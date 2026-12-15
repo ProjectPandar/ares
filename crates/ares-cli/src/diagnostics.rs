@@ -52,13 +52,22 @@ impl DiagnosticLog {
         }
     }
 
-    pub(crate) fn template_error(&mut self, directory: Option<&Path>, plate: u32) {
-        // Native has opened the temporary file before checking placeholders
-        // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
-        let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
-        self.error(format_args!(
-            "found slicing or export error for partplate {plate}"
-        ));
+    pub(crate) fn project_slice_error(
+        &mut self,
+        directory: Option<&Path>,
+        plate: u32,
+        error: &ares_core::SliceError,
+    ) {
+        if matches!(error, ares_core::SliceError::CustomGCode { .. }) {
+            // Native has opened the temporary file before checking placeholders
+            // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
+            let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
+            self.error(format_args!(
+                "found slicing or export error for partplate {plate}"
+            ));
+        } else {
+            self.volume_error(plate, error);
+        }
     }
 
     pub(crate) fn warning(&mut self, message: fmt::Arguments<'_>) {
@@ -71,6 +80,21 @@ impl DiagnosticLog {
         // utils.cpp:160–200: level zero accepts fatal messages, but not errors.
         if self.debug != 0 {
             self.record(message);
+        }
+    }
+
+    // OrcaSlicer.cpp:6563,6617. The same code can also refer to an empty
+    // import or an empty print after apply, which have different diagnostics.
+    pub(crate) fn volume_error(&mut self, plate: u32, error: &ares_core::SliceError) {
+        use ares_core::SliceError;
+        match error {
+            SliceError::PartlyOutside(name) => self.error(format_args!(
+                "plate {plate}: Found Object {name} partly inside, can not be sliced."
+            )),
+            SliceError::EmptyVolumeBeforeApply | SliceError::EmptyVolumeAfterUnrotatedArrange { .. } => self.error(format_args!(
+                "plate {plate}: Nothing to be sliced, Either the print is empty or no object is fully inside the print volume before apply."
+            )),
+            _ => {}
         }
     }
 

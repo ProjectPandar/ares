@@ -168,6 +168,8 @@ pub(super) fn export(
             error,
             SliceError::GcodePathConflict(_)
                 | SliceError::NoSuitableObjects(_)
+                | SliceError::EmptyVolumeBeforeApply
+                | SliceError::PartlyOutside(_)
                 | SliceError::NozzleManualAdmission
                 | SliceError::Validate { .. }
                 | SliceError::FilamentsDifferentTemperature { .. }

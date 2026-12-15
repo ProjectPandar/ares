@@ -89,20 +89,19 @@ pub fn slice_stl_models_with_load_settings<'a>(
                 return None;
             }
             let mut report = SlicedPlate::default();
-            let result = state.report(&mut report).and_then(|()| {
-                slice_plate(
-                    (GenerationMetadata::default(), record_moves),
-                    &mut context,
-                    (Some(&mut report), None),
-                    capture_archive.then_some(super::ArchiveSource::DirectStl),
-                    |_, context| {
-                        perimeters::prepare_post_layer_region_perimeters(
-                            PlateInput::Applied(Box::new(state)),
-                            context,
-                        )
-                    },
-                )
-            });
+            state.report(&mut report);
+            let result = slice_plate(
+                (GenerationMetadata::default(), record_moves),
+                &mut context,
+                (Some(&mut report), None),
+                capture_archive.then_some(super::ArchiveSource::DirectStl),
+                |_, context| {
+                    perimeters::prepare_post_layer_region_perimeters(
+                        PlateInput::Applied(Box::new(state)),
+                        context,
+                    )
+                },
+            );
             *failed = result.is_err();
             Some(match result {
                 Ok(processed) => Ok(SlicedStlPlate {

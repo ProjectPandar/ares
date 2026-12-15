@@ -105,6 +105,10 @@ impl ProjectInstance {
         self.printable && self.is_inside_print_volume()
     }
 
+    pub(crate) fn print_volume_state(&self) -> InstancePvs {
+        self.print_volume_state
+    }
+
     pub(crate) fn is_inside_print_volume(&self) -> bool {
         self.print_volume_state == InstancePvs::Inside
     }
