@@ -67,7 +67,7 @@ pub(super) fn read(path: &Path, output: &Path) -> Result<Vec<u8>, CliFailure> {
             #[cfg(target_os = "linux")]
             output,
         )),
-        Err(_) => Err(CliFailure::invalid_stl_input(
+        Err(_) => Err(CliFailure::invalid_model_input(
             path,
             #[cfg(target_os = "linux")]
             output,
@@ -85,7 +85,7 @@ pub(super) fn import_stl(
     #[cfg(not(target_os = "linux"))]
     let _ = output;
     let mut model = ImportedStl::read(bytes, name).map_err(|_| {
-        CliFailure::invalid_stl_input(
+        CliFailure::invalid_model_input(
             path,
             #[cfg(target_os = "linux")]
             output,

@@ -154,14 +154,14 @@ pub(crate) fn load_input(
             crate::InputFormat::Step => {
                 let meshes =
                     crate::step::load_step_meshes(bytes, crate::CadImportOptions::default())
-                        .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
+                        .map_err(SliceError::model_read)?;
                 let (volumes, ground_z) = crate::cad::build_cad_volumes(filename, meshes)
-                    .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
+                    .map_err(SliceError::model_read)?;
                 Project::from_cad_volumes(filename, volumes, ground_z, settings, raw)
             }
             _ => {
-                let imported = crate::ImportedStl::read(bytes, filename)
-                    .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
+                let imported =
+                    crate::ImportedStl::read(bytes, filename).map_err(SliceError::model_read)?;
                 Project::from_imported_stl(imported, settings, raw)
             }
         },
@@ -270,7 +270,7 @@ fn slice_with_report(
 
 pub(crate) fn byte_api_error(error: SliceError) -> SliceError {
     match error {
-        SliceError::StlModelRead(error) => *error,
+        SliceError::ModelRead(error) => *error,
         SliceError::Validate { message, .. } => SliceError::InvalidInput(message),
         other => other,
     }

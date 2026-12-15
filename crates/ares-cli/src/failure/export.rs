@@ -9,6 +9,28 @@ pub(crate) enum StlExportFailure {
 }
 
 impl CliFailure {
+    pub(crate) fn import_or_export_error(
+        error: ares_core::SliceError,
+        inputs: &[std::path::PathBuf],
+        destination: &Path,
+        #[cfg(target_os = "linux")] report: &Path,
+    ) -> Self {
+        if matches!(error, ares_core::SliceError::ModelRead(_))
+            && let [input] = inputs
+            && matches!(
+                crate::input_extension(input).as_deref(),
+                Some("stl" | "3mf")
+            )
+        {
+            return Self::invalid_model_input(
+                input,
+                #[cfg(target_os = "linux")]
+                report,
+            );
+        }
+        Self::project_export(destination, false, error.to_string())
+    }
+
     pub(crate) fn project_export(output: &Path, invalid_arguments: bool, detail: String) -> Self {
         let (return_code, message) = if invalid_arguments {
             (-2, "Invalid parameters to the slicer.")

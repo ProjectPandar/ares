@@ -199,9 +199,10 @@ impl<'a> CliSavedSlicedProject<'a> {
         archive_config: SavedArchiveConfig,
     ) -> Result<Self, SliceError> {
         if input.is_empty() {
-            return Err(SliceError::EmptyInput);
+            return Err(SliceError::model_read(SliceError::EmptyInput));
         }
-        let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+        let mut archive =
+            ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
         let connection_fields = match archive_config {
             SavedArchiveConfig::Cli | SavedArchiveConfig::CliRefreshed => {
                 RetainedConnectionFields::Preserve

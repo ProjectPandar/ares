@@ -51,7 +51,7 @@ pub(crate) fn ensure_cad_bytes_match(
         _ => return Ok(()),
     };
     if ares_core::InputFormat::detect(bytes) != expected {
-        return Err(CliFailure::invalid_stl_input(
+        return Err(CliFailure::invalid_model_input(
             path,
             #[cfg(target_os = "linux")]
             output,
