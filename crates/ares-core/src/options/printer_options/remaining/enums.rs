@@ -79,6 +79,14 @@ pub enum NozzleVolumeType {
 }
 
 impl NozzleVolumeType {
+    pub(crate) fn name_for_id(id: i32) -> &'static str {
+        match id {
+            0..=3 => Self::TYPE_KEYS[id as usize],
+            5..=6 => Self::TYPE_KEYS[id as usize - 1],
+            _ => "",
+        }
+    }
+
     // PrintConfig.cpp:724-732: shared config keys, independent of GUI choices.
     pub(crate) const TYPE_KEYS: &[&str] = &[
         "Standard",
