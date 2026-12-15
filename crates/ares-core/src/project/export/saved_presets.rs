@@ -13,6 +13,7 @@ use crate::{
 mod orient;
 #[path = "saved_presets/plates.rs"]
 mod plates;
+pub(super) use plates::plate_maps;
 
 /// Unsliced export input, with the first positional 3MF loaded before preset selection.
 pub struct CliUnsliced3mf<'a> {
@@ -236,7 +237,7 @@ fn export_saved(
     // :2498; the loader mirrors this), so later instances of one object
     // emit their allocated label here too, not the saved identify ID.
     let saved_plates = plates::saved_plates(project).ok_or_else(refuse)?;
-    let plate_maps = plates::plate_maps(project);
+    let plate_maps = plate_maps(&project.documents().model_settings.plates[0].metadata);
     // Regenerated from the loaded entries, as on the scene route
     // (`bbs_3mf.cpp:9079-9126`): pause/template strings come from the
     // composed raw config.

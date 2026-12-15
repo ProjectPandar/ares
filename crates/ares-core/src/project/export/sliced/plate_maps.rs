@@ -1,29 +1,31 @@
-//! Plate-block `filament_maps` source for sliced exports.
+//! Plate config setters used by the CLI slice before writing model settings.
+use super::super::{EffectivePlate, PlateMaps};
 
-/// The exported plate block carries `filament_maps` when the loaded archive
-/// is an already-sliced plate (`preserve`, the pre-e4ab gate): Native
-/// re-emits the applied plate map for sliced-valid plates
-/// (`bbs_3mf.cpp:8512-8515` reads it from the plate config, which the
-/// sliced-plate load populates) and stays silent for unsliced inputs.
-/// OrcaSlicer.cpp:7117-7126: on multi-extruder printers in an auto map
-/// mode the CLI slice reads the resolved grouping back onto the plate
-/// (`set_filament_maps(print_fff->get_filament_maps())`) instead, so the
-/// resolved map wins there. Manual modes keep the preserved map
-/// (`:6720-6809` setters need a CLI extra-config `filament_map`, which
-/// these exports do not carry), and single-extruder printers never take
-/// the setter.
 pub(super) fn plate_maps(
     preserve: bool,
     filament_map: &[i32],
     archive: &crate::SlicedArchive,
-) -> Option<Vec<i32>> {
-    let automatic = matches!(
-        archive.filament_map_mode,
-        crate::ProjectFilamentMapMode::AutoForFlush | crate::ProjectFilamentMapMode::AutoForMatch
-    );
-    if archive.extruder_count > 1 && automatic && !archive.resolved_filament_map.is_empty() {
-        Some(archive.resolved_filament_map.clone())
-    } else {
-        preserve.then(|| filament_map.to_vec())
+    record: Option<&EffectivePlate>,
+) -> PlateMaps {
+    use super::super::map_values;
+    let mut maps = record.map(|p| p.maps.clone()).unwrap_or_default();
+    if preserve {
+        maps.0 = Some(map_values(filament_map));
     }
+    if archive.extruder_count > 1 {
+        // OrcaSlicer.cpp:6809,6825–6867,7123–7130 writes both automatic maps,
+        // explicit manual heads and selected multi-nozzle manual volumes.
+        let automatic = matches!(
+            archive.filament_map_mode,
+            crate::ProjectFilamentMapMode::AutoForFlush
+                | crate::ProjectFilamentMapMode::AutoForMatch
+        );
+        if automatic || record.is_some_and(|p| p.manual_head) {
+            maps.0 = Some(map_values(&archive.resolved_filament_map));
+        }
+        if automatic || record.is_some_and(|p| p.manual_volume) {
+            maps.1 = Some(map_values(&archive.resolved_volume_map));
+        }
+    }
+    maps
 }

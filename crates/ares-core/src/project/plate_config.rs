@@ -20,6 +20,18 @@ use super::model_settings::Metadata;
 use super::raw_settings::ProjectSettingsRaw;
 use crate::{ConfigOverrides, SliceError};
 
+pub(super) fn supports_multi_nozzle(raw: &ProjectSettingsRaw) -> bool {
+    raw.get("extruder_max_nozzle_count")
+        .and_then(|value| value.token())
+        .is_some_and(|wire| {
+            wire.split([';', ',']).any(|token| {
+                token
+                    .parse::<i32>()
+                    .is_ok_and(|count| count > 1 && count != i32::MAX)
+            })
+        })
+}
+
 pub(super) fn apply_cli_filament_maps(
     settings: &mut ProjectSettings,
     raw: &mut ProjectSettingsRaw,
@@ -35,16 +47,7 @@ pub(super) fn apply_cli_filament_maps(
     }
     let extruder_count = settings.project.print.nozzle_diameter.0.len();
     let multiple_extruders = extruder_count > 1;
-    let rack = raw
-        .get("extruder_max_nozzle_count")
-        .and_then(|value| value.token())
-        .is_some_and(|wire| {
-            wire.split([';', ',']).any(|token| {
-                token
-                    .parse::<i32>()
-                    .is_ok_and(|count| count > 1 && count != i32::MAX)
-            })
-        });
+    let rack = supports_multi_nozzle(raw);
     // OrcaSlicer.cpp:6819–6836,6873–6877 uses CLI presence, independent of saved maps.
     if multiple_extruders
         && gcode.filament_map_mode == ProjectFilamentMapMode::NozzleManual

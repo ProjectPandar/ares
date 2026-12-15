@@ -41,9 +41,14 @@ pub(super) fn sliced_member(
         ),
         slice_info: xml::slice_info(&archive, &processed, plate, filament_map, catalog)
             .into_bytes(),
+        plate_maps: plate_maps(
+            preserve_saved_plate_metadata,
+            filament_map,
+            &archive,
+            plate_setting,
+        ),
         filament_map: filament_map.to_vec(),
         logical_filament,
-        filament_maps: plate_maps(preserve_saved_plate_metadata, filament_map, &archive),
         gcode: processed.gcode,
         previews,
     };
