@@ -27,6 +27,15 @@ Evidence: a real GUI run saved a Custom-only and a BBL project with no plugin in
   - Rebuilding a non-empty manifest from plugin-backed options (`printer_agent`, `slicing_pipeline_plugin`). That needs GUI plugin resolution, which Ares does not port.
   - A non-empty OrcaSlicer manifest whose plugins are absent. The GUI would erase it; Ares keeps it as an attachment.
 
+## Oracles that slice a browser save
+
+The save omits `plugins`, but the GUI session still holds it.
+
+- **The GUI on reopen.** `add_default_preset` builds the print preset with `apply_only(defaults, print_options)` (`src/libslic3r/Preset.cpp:1773`). `apply_only` creates every listed key with its definition default (`src/libslic3r/Config.cpp:491`), and `plugins` is a print option (`Preset.cpp:1395`). So `full_fff_config` holds `plugins = []` again, and `GCode::append_full_config` (`src/libslic3r/GCode.cpp:8272-8346`) prints `; plugins = `. The browser's live slice does the same.
+- **A source probe.** A probe that applies the save onto `DynamicPrintConfig::full_print_config()` does not recompose the preset. `plugins` belongs to no static config (`src/libslic3r/PrintConfig.hpp`), so `full_print_config()` (`PrintConfig.cpp:10305`) lacks it. Such a probe would slice without the key.
+- **Rule.** An oracle of that kind slices a copy of the save with `"plugins": []` added to `Metadata/project_settings.config` when the key is absent. This is the reopen default. Every other member stays byte-identical, and a non-empty manifest is left as written.
+- **Oracles affected:** the extruder-clip restore probe (`web/e2e/extruderClipOracle.ts`, `runRestoreProbe`).
+
 ## Acceptance
 
 1. **Failing-first web save** (`web/e2e/savePluginsManifest.spec.ts`), per lane:
