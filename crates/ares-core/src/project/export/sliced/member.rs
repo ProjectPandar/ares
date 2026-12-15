@@ -26,19 +26,10 @@ pub(super) fn sliced_member(
     } else {
         DEFAULT_SLICED_FILAMENT_MAP
     };
-    let slot = archive
-        .saved_slot_projection
-        .filter(|_| full_saved_cli_slice);
-    let logical_filament = slot.map_or(0, |slot| slot.logical_filament);
     let sliced = SlicedMembers {
         plate,
         object_ids: super::records::sorted_object_ids(&archive.objects)?,
-        plate_json: xml::plate_json(
-            &archive,
-            first_print_object_id,
-            logical_filament,
-            plate_setting,
-        ),
+        plate_json: xml::plate_json(&archive, first_print_object_id, plate_setting),
         slice_info: xml::slice_info(&archive, &processed, plate, filament_map, catalog)
             .into_bytes(),
         plate_maps: plate_maps(

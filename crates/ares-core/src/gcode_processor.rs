@@ -257,13 +257,6 @@ pub struct SlicedArchiveObject {
     pub(crate) instance_transforms: Vec<Transform3d>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct SavedSlotProjection {
-    pub(crate) logical_filament: u32,
-    pub(crate) used_m: f64,
-    pub(crate) used_g: f64,
-}
-
 /// One used filament on a plate, mirroring upstream
 /// `FilamentInfo` (`ProjectTask.hpp:37-58`): built per plate
 /// from the processor's per-filament volumes
@@ -307,7 +300,7 @@ pub struct SlicedArchive {
     pub(crate) filament_map_mode: crate::ProjectFilamentMapMode,
     pub(crate) extruder_count: usize,
     pub(crate) saved_filament_maps: Option<Vec<i32>>,
-    pub(crate) saved_slot_projection: Option<SavedSlotProjection>,
+    pub(crate) first_extruder: i32,
     pub(crate) layer_filaments: LayerFilaments,
     pub(crate) slice_filaments_info: Vec<FilamentInfo>,
 }
