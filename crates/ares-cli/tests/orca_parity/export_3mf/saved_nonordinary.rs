@@ -1,7 +1,66 @@
 use std::path::Path;
 
-use super::saved_multi_object::{check, native_generated_input};
+use super::saved_multi_object::{check, check_export, native_generated_input};
 use crate::OrcaRunner;
+
+fn check_auxiliary_source(label: &str, seed: &str, repair: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner
+        .work_dir()
+        .join(format!("auxiliary-source-{label}-{repair}"));
+    let input = native_generated_input(&runner, &root.join("resave"), seed);
+    check_export(&runner, &root, &input, repair);
+}
+
+const MODIFIER: &str = "tests/parity/painted-fuzzy/stock-fuzzy-painted-modifier-fuzzy-settings.3mf";
+
+#[test]
+fn saved_auxiliary_source_modifier_matches_native() {
+    check_auxiliary_source("modifier", MODIFIER, false);
+}
+
+#[test]
+fn saved_auxiliary_source_modifier_with_repair_matches_native() {
+    check_auxiliary_source("modifier", MODIFIER, true);
+}
+
+const NEGATIVE: &str = "tests/parity/painted-fuzzy/stock-fuzzy-painted-negative-volume.3mf";
+
+#[test]
+fn saved_auxiliary_source_negative_matches_native() {
+    check_auxiliary_source("negative", NEGATIVE, false);
+}
+
+#[test]
+fn saved_auxiliary_source_negative_with_repair_matches_native() {
+    check_auxiliary_source("negative", NEGATIVE, true);
+}
+
+const BLOCKER: &str = "tests/parity/painted-fuzzy/stock-fuzzy-painted-support-volume-blocker.3mf";
+
+#[test]
+fn saved_auxiliary_source_blocker_matches_native() {
+    check_auxiliary_source("blocker", BLOCKER, false);
+}
+
+#[test]
+fn saved_auxiliary_source_blocker_with_repair_matches_native() {
+    check_auxiliary_source("blocker", BLOCKER, true);
+}
+
+const ENFORCER: &str = "tests/parity/painted-fuzzy/stock-fuzzy-painted-support-volume-enforcer.3mf";
+
+#[test]
+fn saved_auxiliary_source_enforcer_matches_native() {
+    check_auxiliary_source("enforcer", ENFORCER, false);
+}
+
+#[test]
+fn saved_auxiliary_source_enforcer_with_repair_matches_native() {
+    check_auxiliary_source("enforcer", ENFORCER, true);
+}
 
 fn generated_check(runner: &OrcaRunner, root: &Path, label: &str, seed: &str) {
     let input = native_generated_input(runner, &root.join(format!("source-{label}")), seed);
