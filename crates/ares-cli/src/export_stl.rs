@@ -6,13 +6,14 @@ use std::{
 use ares_core::{LoadSettingsRequest, SliceError};
 
 use crate::{
-    CliFailure, SliceArgs, args::DirectSliceArgs, failure::StlExportFailure,
-    preset_sources::borrow_preset_labels,
+    CliFailure, SliceArgs, args::DirectSliceArgs, diagnostics::DiagnosticLog,
+    failure::StlExportFailure, preset_sources::borrow_preset_labels,
 };
 
 mod validate;
 
 struct ExportRequest<'a> {
+    diagnostics: &'a mut DiagnosticLog,
     inputs: &'a [PathBuf],
     outputdir: &'a Path,
     export_stls: Option<&'a Path>,
@@ -31,7 +32,7 @@ pub(crate) fn requested(args: &SliceArgs) -> bool {
     args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some()
 }
 
-pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
+pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let unsupported = [
         (
@@ -62,6 +63,7 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
     ];
     reject_unsupported(outputdir, &unsupported)?;
     export(ExportRequest {
+        diagnostics,
         inputs: &args.inputs,
         outputdir,
         export_stls: args.export_stls.as_deref(),
@@ -85,7 +87,7 @@ pub(super) fn run(args: &SliceArgs) -> Result<(), CliFailure> {
     })
 }
 
-pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
+pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let plural = args.export_stls.is_some();
     let raw = args.arrange.disabled(); // OrcaSlicer.cpp:5051-5066: `--arrange 0` keeps raw placement.
@@ -178,6 +180,7 @@ pub(super) fn run_direct(args: &DirectSliceArgs) -> Result<(), CliFailure> {
         ],
     )?;
     export(ExportRequest {
+        diagnostics: &mut args.diagnostics,
         inputs: &args.inputs,
         outputdir,
         export_stls: args.export_stls.as_deref(),
@@ -262,7 +265,8 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             "unsupported STL export option --arrange".to_owned(),
         ));
     }
-    let artifacts = if args.arrange_default && !saved_any && !files.is_empty() {
+    let arranged = args.arrange_default && !saved_any && !files.is_empty();
+    let artifacts = if arranged {
         validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
         let settings_files = crate::preset_sources::read_preset_files(&args.load_settings)?;
         let filament_files = crate::preset_sources::read_preset_files(&args.load_filaments)?;
@@ -315,9 +319,16 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         ),
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
-    if !(args.arrange_default && !saved_any && !files.is_empty()) {
-        validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
+    let mut upward_machines = Vec::new();
+    if !arranged {
+        let presets =
+            validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
+        if saved_any && let [(input, _)] = files.as_slice() {
+            upward_machines = presets.saved_diagnostics(input, args.diagnostics)?;
+        }
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = upward_machines;
     let dir = args
         .export_stls
         .filter(|path| !path.as_os_str().is_empty())
@@ -342,7 +353,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         layer_height: 0.0,
         wall_loops: 0,
         sparse_infill_density: 0.0,
-        upward_machines: &[],
+        upward_machines: &upward_machines,
         downward_machines: &[],
         sliced_plates: &[],
         warnings: &[],
