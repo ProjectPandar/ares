@@ -127,10 +127,11 @@ fn precheck(
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<Vec<(u32, state::AppliedPlate)>, SliceError> {
     let profile = source.profile.expect("loaded settings supply a profile");
-    let profile_entry::LoadedProfileSlice {
+    let state::LoadedSlice {
         mut project,
         preparation,
         arranged_without_rotations,
+        ..
     } = profile_entry::load_profile_slice(
         &mut source,
         profile,

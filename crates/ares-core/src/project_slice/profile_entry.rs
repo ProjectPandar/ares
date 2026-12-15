@@ -228,15 +228,16 @@ pub(super) fn prepare_profile_slice(
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
-    let LoadedProfileSlice {
+    let state::LoadedSlice {
         project: loaded,
         preparation,
+        plate,
         arranged_without_rotations,
     } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         loaded,
-        (project.plate, Some(profile.printer_name())),
+        (plate, Some(profile.printer_name())),
         state::PlateValidation {
             print: project.validate_print,
             max_triangle_count: project.max_triangle_count,
@@ -257,18 +258,12 @@ pub(super) fn prepare_profile_slice(
     )
 }
 
-pub(super) struct LoadedProfileSlice {
-    pub(super) project: Project,
-    pub(super) preparation: crate::options::flush_matrix::PreparationContext,
-    pub(super) arranged_without_rotations: bool,
-}
-
 pub(super) fn load_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
-) -> Result<LoadedProfileSlice, SliceError> {
+) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
     let (mut loaded, mut preparation) = load_and_place_with_preparation(
         project,
@@ -374,8 +369,9 @@ pub(super) fn load_profile_slice(
     {
         loaded.ensure_import_objects_on_bed();
     }
-    Ok(LoadedProfileSlice {
+    Ok(state::LoadedSlice {
         project: loaded,
+        plate: project.plate,
         preparation,
         arranged_without_rotations,
     })
