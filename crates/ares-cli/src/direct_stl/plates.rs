@@ -77,6 +77,7 @@ pub(super) fn slice_failure(
     {
         return failure;
     }
+    diagnostics.volume_error(plate, &error);
     if let SliceError::TriangleCountExceedsLimit { count, limit } = &error {
         // OrcaSlicer.cpp:6639 writes to the file sink, not to stderr.
         diagnostics.error(format_args!(
