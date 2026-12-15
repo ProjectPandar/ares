@@ -46,9 +46,7 @@ pub(crate) fn run_process(command: &mut Command, dir: &Path) -> (Option<i32>, Ve
 // first preset after import but before merge (OrcaSlicer.cpp:2008,2217,2280-2283).
 #[cfg(unix)]
 fn run_after_import(command: &mut Command, dir: &Path, backup: &Path) -> (Option<i32>, Vec<u8>) {
-    use std::{
-        io::Write, os::unix::fs::OpenOptionsExt, process::Stdio, sync::mpsc, thread, time::Duration,
-    };
+    use std::{io::Write, os::unix::fs::OpenOptionsExt, process::Stdio, sync::mpsc, thread};
 
     fs::create_dir_all(dir.join("report")).unwrap();
     let preset = dir.parent().unwrap().join("machine.json");
@@ -68,36 +66,40 @@ fn run_after_import(command: &mut Command, dir: &Path, backup: &Path) -> (Option
         .stderr(fs::File::create(&stderr).unwrap())
         .spawn()
         .unwrap();
-    let fifo = thread::scope(|scope| {
+    let code = thread::scope(|scope| {
         let (tx, rx) = mpsc::channel();
+        let exited = tx.clone();
+        let waiter = scope.spawn(move || {
+            let status = child.wait();
+            let _ = exited.send(None);
+            status.unwrap().code()
+        });
         let path = &preset;
         let opener = scope.spawn(move || {
-            let _ = tx.send(fs::OpenOptions::new().write(true).open(path));
+            let _ = tx.send(Some(fs::OpenOptions::new().write(true).open(path)));
         });
-        let opened = rx.recv_timeout(Duration::from_secs(15));
-        if opened.is_err() {
-            // Release the blocking writer even if Native exited before reading presets.
+        let Some(opened) = rx.recv().unwrap() else {
+            // Native exited before preset loading. Unblock the writer before restoring the file.
             let _reader = fs::OpenOptions::new()
                 .read(true)
                 .custom_flags(libc::O_NONBLOCK)
                 .open(&preset)
                 .unwrap();
             opener.join().unwrap();
-        }
-        opened
+            fs::rename(&original, &preset).unwrap();
+            let code = waiter.join().unwrap();
+            panic!(
+                "Native did not open the machine.json FIFO before exiting in {dir:?} ({code:?}): {}",
+                String::from_utf8_lossy(&fs::read(&stderr).unwrap())
+            );
+        };
+        fs::rename(&original, &preset).unwrap();
+        let mut writer = opened.unwrap();
+        fs::rename(backup, dir.join("tmp/imported")).unwrap();
+        fs::File::create_new(backup).unwrap();
+        writer.write_all(&fs::read(&preset).unwrap()).unwrap();
+        drop(writer);
+        waiter.join().unwrap()
     });
-    fs::rename(&original, &preset).unwrap();
-    let Ok(Ok(mut writer)) = fifo else {
-        let _ = child.kill();
-        let code = child.wait().unwrap().code();
-        panic!(
-            "Native did not open the machine.json FIFO within 15s in {dir:?} ({code:?}): {}",
-            String::from_utf8_lossy(&fs::read(stderr).unwrap())
-        );
-    };
-    fs::rename(backup, dir.join("tmp/imported")).unwrap();
-    fs::File::create_new(backup).unwrap();
-    writer.write_all(&fs::read(preset).unwrap()).unwrap();
-    drop(writer);
-    (child.wait().unwrap().code(), fs::read(stderr).unwrap())
+    (code, fs::read(stderr).unwrap())
 }
