@@ -11,7 +11,7 @@ pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
 }
 
 pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
-    if let Some(datadir) = args.datadir.as_deref() {
+    if args.selection.is_some() && args.datadir.is_some() {
         if args.selection != Some(0)
             || !selects_single_stl(args)
             || args.load_settings.is_none()
@@ -23,17 +23,7 @@ pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u
             )
             .into());
         }
-        // OrcaSlicer.cpp:8237–8241,1329–1333: setup returns before report handling.
-        if !datadir.as_os_str().is_empty()
-            && !datadir.exists()
-            && fs::create_dir_all(datadir).is_err()
-        {
-            eprintln!(
-                "Could not create data directory: {}\nsetup params error",
-                datadir.display()
-            );
-            std::process::exit(-2);
-        }
+        crate::data_dir::ensure(args.datadir.as_deref());
     }
     #[cfg(not(target_os = "linux"))]
     let _ = output;
