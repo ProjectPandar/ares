@@ -185,7 +185,7 @@ fn cli_object_metadata() -> Vec<Metadata> {
 }
 
 mod ground;
-pub(crate) use ground::placed_stl_model;
+pub(crate) use ground::{placed_plain_model, placed_stl_model};
 
 mod part;
 #[path = "saved.rs"]

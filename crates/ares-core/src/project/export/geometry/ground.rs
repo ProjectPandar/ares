@@ -1,6 +1,20 @@
 use super::{Object, SavedModel};
 use crate::SliceError;
 
+pub(crate) fn placed_plain_model(project: &crate::Project) -> Result<SavedModel, SliceError> {
+    let mut model = placed_stl_model(project, None, true)?;
+    for (index, (object, placed)) in model.objects.iter_mut().zip(project.objects()).enumerate() {
+        let part = &mut object.parts[0];
+        let volume = &placed.volumes()[0];
+        part.source_object = index as i32;
+        part.mesh.source_offset = volume.local_mesh_center_shift();
+        part.mesh.paint_supports = volume.mesh().supported_facets.clone();
+        part.mesh.paint_seam = volume.mesh().seam_facets.clone();
+        part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
+    }
+    Ok(model)
+}
+
 pub(crate) fn placed_stl_model(
     project: &crate::Project,
     source_offset: Option<[f32; 3]>,

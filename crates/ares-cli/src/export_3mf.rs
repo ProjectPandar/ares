@@ -8,6 +8,7 @@ use crate::{
     preset_sources::{as_load_settings_files, read_preset_files, take_cli_config_overrides},
 };
 
+mod plain;
 mod saved;
 mod stl;
 
@@ -43,6 +44,7 @@ pub(super) async fn run_direct(
         && args.selection == Some(0)
         && args.load_settings.is_some()
         && args.load_filaments.is_some();
+    let plain_input = plain::candidate(args, basename);
     let supports_min_save =
         sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some() && basename));
     let placement = if args.arrange.disabled() {
@@ -70,17 +72,20 @@ pub(super) async fn run_direct(
                 if stl {
                     plate != 0 && plate != 1
                 } else {
-                    plate < 0 || (plate != 1 && (args.min_save || args.load_settings.is_some()))
+                    plate < 0
+                        || (plate != 1
+                            && (args.min_save || args.load_settings.is_some())
+                            && !plain_input)
                 }
             }),
             "--slice",
         ),
         (
-            sliced && args.outputdir.is_some() && !publish_stl_gcode,
+            sliced && args.outputdir.is_some() && !publish_stl_gcode && !plain_input,
             "--outputdir",
         ),
         (
-            sliced && !stl && args.load_filaments.is_some(),
+            sliced && !stl && args.load_filaments.is_some() && !plain_input,
             "--load-filaments",
         ),
         (
@@ -89,7 +94,10 @@ pub(super) async fn run_direct(
         ),
         (!stl && args.convert_unit, "--convert-unit"),
         (
-            args.orient.is_some_and(|value| value != 0) && !orient_stl && !orient_saved,
+            args.orient.is_some_and(|value| value != 0)
+                && !orient_stl
+                && !orient_saved
+                && !plain_input,
             "--orient",
         ),
         (args.min_save && !supports_min_save, "--min-save"),
@@ -160,7 +168,15 @@ pub(super) async fn run_direct(
     };
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
-    let archive = if stl {
+    let archive = if plain_input {
+        plain::export(
+            args,
+            (&models[0].0, models[0].1),
+            presets,
+            (&overrides, &mut sliced_plate),
+            &output,
+        )?
+    } else if stl {
         let catalog = if sliced {
             let resources = crate::installed_resources::resolve(None)?;
             crate::project_presets::sliced_export_catalog(&resources, None)?
@@ -281,7 +297,7 @@ pub(super) async fn run_direct(
     })?;
     fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;
     #[cfg(target_os = "linux")]
-    if stl {
+    if stl || plain_input {
         if let Some(selection) = args.selection {
             crate::result_json::Success {
                 strict_mode: args.strict,
@@ -311,36 +327,44 @@ pub(super) async fn run_direct(
             &completed,
         );
     } else {
-        if let Some(selection) = args.selection {
-            crate::result_json::write_plate_batch(
-                &version_report,
-                (selection as u32, args.strict),
-                warnings.take(),
-                (&upward_report, &[]),
-                &completed,
-            );
-        } else {
-            crate::result_json::write_action_result(
-                &version_report,
-                (0, "Success."),
-                (0, args.strict),
-                &upward_report,
-                &warnings.take(),
-            );
-        }
+        crate::result_json::write_action_result(
+            &version_report,
+            (0, "Success."),
+            (0, args.strict),
+            &upward_report,
+            &warnings.take(),
+        );
     }
     Ok(())
 }
 
 fn reject_unsupported(output: &Path, unsupported: &[(bool, &str)]) -> Result<(), CliFailure> {
     if let Some((_, option)) = unsupported.iter().find(|(present, _)| *present) {
-        return Err(CliFailure::project_export(
-            output,
-            true,
-            format!("unsupported 3MF export option {option}"),
-        ));
+        return Err(unsupported_option(output, option));
     }
     Ok(())
+}
+
+fn unsupported_option(output: &Path, option: &str) -> CliFailure {
+    CliFailure::project_export(
+        output,
+        true,
+        format!("unsupported 3MF export option {option}"),
+    )
+}
+
+fn write_loose_gcode(
+    path: &Path,
+    bytes: &[u8],
+    plate: &ares_core::SlicedPlate,
+) -> Result<(), ares_core::SliceError> {
+    fs::write(path, bytes).map_err(|error| ares_core::SliceError::Slicing {
+        message: format!("{}: {error}", path.display()),
+        plate_index: 1,
+        layer_height: plate.layer_height,
+        wall_loops: plate.wall_loops,
+        sparse_infill_density: plate.sparse_infill_density,
+    })
 }
 
 fn read_model<'a>(path: &'a Path, output: &Path) -> Result<(Vec<u8>, &'a str), CliFailure> {
