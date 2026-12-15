@@ -337,6 +337,10 @@ pub(super) fn run(
                 ),
                 CliPlateFailureKind::Slice(reason) => {
                     let plate = error.plate;
+                    if matches!(reason.as_ref(), SliceError::EmptyFirstLayers { .. }) {
+                        // OrcaSlicer.cpp:7114,7141–7156: process threw before this plate's warnings were recorded.
+                        error.report.warnings.clear();
+                    }
                     if matches!(reason.as_ref(), SliceError::CustomGCode { .. })
                         && let Some(diagnostics) = diagnostics
                     {
