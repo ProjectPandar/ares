@@ -52,6 +52,8 @@ mod retained_catalog;
 mod root_cases;
 #[path = "export_3mf_sliced/saved_affine_source_provenance.rs"]
 mod saved_affine_source_provenance;
+#[path = "export_3mf_sliced/saved_affine_source_translation.rs"]
+mod saved_affine_source_translation;
 #[path = "export_3mf_sliced/saved_archive_assets.rs"]
 mod saved_archive_assets;
 #[path = "export_3mf_sliced/saved_auxiliary_source.rs"]
