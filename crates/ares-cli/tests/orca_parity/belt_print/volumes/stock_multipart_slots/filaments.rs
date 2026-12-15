@@ -7,6 +7,9 @@ use crate::native_wall_clock::result_comparison_bytes;
 use Tools::{Both, Only};
 use std::fs;
 
+#[path = "precise_seam.rs"]
+mod precise_seam;
+
 const OUTER_WALL: &[u8] = include_bytes!(
     "../../../../../../../tests/parity/belt-placement/ir3-v2-two-slots-outer-wall.3mf"
 );
