@@ -1,8 +1,5 @@
-use std::{
-    ffi::OsString,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
+use std::{ffi::OsString, fs};
 
 use super::cli_no_check::{gcode, inventory, run};
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
@@ -16,6 +13,8 @@ fn tracked_fixture() -> PathBuf {
 #[path = "cli_repair_sliced/meshes.rs"]
 mod meshes;
 
+#[path = "cli_repair_sliced/contacts.rs"]
+mod contacts;
 #[path = "cli_repair_sliced/cubic.rs"]
 mod cubic;
 #[path = "cli_repair_sliced/facet_meshes.rs"]

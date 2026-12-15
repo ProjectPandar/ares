@@ -14,26 +14,38 @@ the distinct intersecting faces exceed 5% of the shell's faces
 overlaps are left to slicing"). The mesh then reaches slicing unchanged
 (the per-shell post step at `:1119-1143` keeps it as-is).
 
-## Soundness
+## Contact at a shared vertex
 
-Ares' exact proper-intersection test (slice 1,
-`repair/self_intersection.rs`) counts a **subset** of the pairs CGAL
-reports. CGAL `do_faces_intersect`
-(`CGAL/Polygon_mesh_processing/self_intersections.h:223-310`) counts
-closed contact: shared-vertex faces whose opposite segment touches the
-other triangle, boundary-touching crossings, and coplanar positive
-overlap. Ares counts only proper crossings (strict edge piercing,
-vertex strictly inside the other triangle, positive-area coplanar
-overlap) — every Ares pair is a CGAL pair, but CGAL also reports
-boundary contacts Ares does not count. Therefore the distinct-face
-count over Ares pairs is ≤ CGAL's distinct-face count for the same
-shell. Whenever the Ares proper count already exceeds 5% of faces,
-CGAL's count exceeds 5% too, upstream takes the bail, and the shell is
-left unchanged — exactly the admission this slice makes. The converse
-does not hold: shells where only CGAL's closed-contact pairs exceed 5%
-stay refused here. That asymmetry is the sound direction; no
-near-threshold correspondence between the two pair sets is claimed or
-needed.
+CGAL 6.2 uses the EPICK kernel
+(`CGAL/Exact_predicates_inexact_constructions_kernel.h:55–70`).
+Its exact 3D orientation predicate evaluates the sign of the determinant
+of the three differences from the first point
+(`CGAL/Cartesian/function_objects.h:4116–4133` and
+`CGAL/predicates/kernel_ftC3.h:118–126`). When the query equals a
+triangle vertex, the determinant has a zero column or two identical
+columns. Its sign is exactly zero.
+
+In `repair/self_intersection.rs`, `orient3d_sign` returns zero for that
+coordinate equality before any arithmetic. This keeps a rounding residue
+at a shared vertex from turning contact into an apparent piercing.
+`CGAL/Polygon_mesh_processing/self_intersections.h:215–305` still
+checks for overlap across a shared edge and tests the opposite segments
+of triangles that share a vertex. Keep the proper-intersection tests and
+the 5% threshold unchanged.
+
+With exact predicates, strict edge piercings, vertices strictly inside
+the other triangle and positive-area coplanar overlaps count toward
+CGAL's intersecting pairs. CGAL also counts some boundary contacts.
+The proper-pair count can therefore miss a widespread overlap near the
+threshold. On other degenerate inputs the checked `i128` determinant can
+still return `None`. Its fallback to the floating sign is inexact and
+may misclassify pairs. Wider exact arithmetic remains deferred.
+
+Native-resaved `object-layer-profiles/dome.3mf` and
+`object-layer-profiles/tree-support-dome.3mf` have no intersecting
+pairs. Compare the full ordered plate G-code from the CLI and the public
+repair and slice API with Native under `--repair --slice 1`. The folded
+cube continues to exercise genuine widespread intersections.
 
 ## Included behavior
 
@@ -50,7 +62,11 @@ needed.
   output on the bail path, including the exported face rotation
   contract already emulated for the intersection-free path.
 
-## Deferred (stays refused after this slice)
+## Deferred
+
+- Sliced repair still reports an error when no shell survives. Continuing
+  with the original volume after `NoVolume` on this route remains a
+  separate change (`OrcaSlicer.cpp:5246–5258`, `Model.cpp:3029–3048`).
 
 - Intersections at or below 5%: upstream attempts CGAL
   `experimental::remove_self_intersections` (`MeshRepair.cpp:866`,
