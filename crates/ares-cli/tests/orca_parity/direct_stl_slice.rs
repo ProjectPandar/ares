@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_slice/machine_preheating.rs"]
+mod machine_preheating;
 #[path = "direct_stl_slice/obj.rs"]
 mod obj;
 #[path = "direct_stl_slice/preset_overlay.rs"]
