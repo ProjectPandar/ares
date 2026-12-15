@@ -89,6 +89,8 @@ mod saved_sliced_arrange;
 mod saved_support_blocker;
 #[path = "export_3mf_sliced/saved_support_enforcer.rs"]
 mod saved_support_enforcer;
+#[path = "export_3mf_sliced/slice_info_mixed_filaments.rs"]
+mod slice_info_mixed_filaments;
 #[path = "export_3mf_sliced/slice_info_vectors.rs"]
 mod slice_info_vectors;
 #[path = "export_3mf_sliced/tower_bbox.rs"]
