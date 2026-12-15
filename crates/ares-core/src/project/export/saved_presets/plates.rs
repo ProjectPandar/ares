@@ -48,6 +48,9 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
         plates.push(SavedPlate {
             instances: Vec::new(),
             bed_type: metadata.and_then(|plate| plate_bed_type(&plate.metadata)),
+            maps: metadata
+                .map(|p| plate_maps(&p.metadata))
+                .unwrap_or_default(),
             name: metadata
                 .and_then(|plate| {
                     plate

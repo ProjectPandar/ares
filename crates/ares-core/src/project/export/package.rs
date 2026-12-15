@@ -8,6 +8,7 @@ pub(super) struct SavedPlate {
     pub(super) bed_type: Option<String>,
     pub(super) name: String,
     pub(super) locked: bool,
+    pub(super) maps: super::PlateMaps,
     pub(super) options: PlateOptions,
     pub(super) map_mode: crate::ProjectFilamentMapMode,
 }
@@ -19,6 +20,7 @@ impl SavedPlate {
             bed_type: None,
             name: String::new(),
             locked: false,
+            maps: Default::default(),
             options: Vec::new(),
             map_mode: crate::ProjectFilamentMapMode::AutoForFlush,
         }

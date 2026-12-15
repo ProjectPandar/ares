@@ -95,7 +95,6 @@ pub fn export_arranged_sliced_3mf(
             filament_sequence: archive.filament_sequence.clone(),
             plate_maps: super::PlateMaps::default(),
             gcode: source.processed.gcode.clone(),
-            previews: None,
         })
         .collect();
     write_package(
@@ -116,7 +115,6 @@ pub fn export_arranged_sliced_3mf(
             &orca_tag(model.orca_version.as_deref()),
             Vec::new(),
             None,
-            (None, None),
             Vec::new(),
             None,
             None,

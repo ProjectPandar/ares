@@ -191,7 +191,6 @@ impl<'a> CliUnsliced3mf<'a> {
                 &loaded_metadata,
                 saved_plates,
                 None,
-                (None, None),
                 Vec::new(),
                 loaded.mesh_resources,
                 None,
@@ -238,7 +237,6 @@ fn export_saved(
     // :2498; the loader mirrors this), so later instances of one object
     // emit their allocated label here too, not the saved identify ID.
     let saved_plates = plates::saved_plates(project).ok_or_else(refuse)?;
-    let plate_maps = plate_maps(&project.documents().model_settings.plates[0].metadata);
     // Regenerated from the loaded entries, as on the scene route
     // (`bbs_3mf.cpp:9079-9126`): pause/template strings come from the
     // composed raw config.
@@ -257,7 +255,6 @@ fn export_saved(
             &project.documents().model_metadata,
             saved_plates,
             extras.previews,
-            plate_maps,
             crate::project::layer_height_profiles::stored_members(project.objects())?,
             MeshResources::for_project(project, true),
             None,

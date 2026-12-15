@@ -17,13 +17,35 @@ mod preview;
 mod unsliced;
 pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
 
-pub(super) const PREVIEW_REFERENCES: [(&str, &str); 4] = [
-    ("thumbnail_file", "Metadata/plate_1.png"),
-    ("thumbnail_no_light_file", "Metadata/plate_no_light_1.png"),
-    ("top_file", "Metadata/top_1.png"),
-    ("pick_file", "Metadata/pick_1.png"),
+pub(super) const PREVIEW_KEYS: [&str; 4] = [
+    "thumbnail_file",
+    "thumbnail_no_light_file",
+    "top_file",
+    "pick_file",
 ];
-pub(super) const SMALL_PREVIEW: &str = "Metadata/plate_1_small.png";
+
+pub(super) fn preview_paths(plate: u32) -> [String; 4] {
+    [
+        format!("Metadata/plate_{plate}.png"),
+        format!("Metadata/plate_no_light_{plate}.png"),
+        format!("Metadata/top_{plate}.png"),
+        format!("Metadata/pick_{plate}.png"),
+    ]
+}
+
+pub(super) fn small_preview(plate: u32) -> String {
+    format!("Metadata/plate_{plate}_small.png")
+}
+
+fn preview_index(name: &str) -> Option<u32> {
+    let (prefix, number) = name.strip_suffix(".png")?.rsplit_once('_')?;
+    match prefix {
+        "Metadata/plate" | "Metadata/plate_no_light" | "Metadata/top" | "Metadata/pick" => {
+            number.parse().ok()
+        }
+        _ => None,
+    }
+}
 
 // bbs_3mf.cpp:6658–6667,6789–6822,8536–8540,9030–9032 derive these names from plate_index.
 pub(super) fn plate_json_name(plate: u32) -> String {
@@ -58,9 +80,28 @@ pub(super) struct SavedArchiveExtras {
 }
 
 pub(super) struct PlatePreviews {
-    pub primary: Vec<u8>,
-    pub small: Vec<u8>,
-    pub secondary: [Vec<u8>; 3],
+    pub plate: u32,
+    primary: Vec<u8>,
+    secondary: [Vec<u8>; 3],
+}
+
+impl PlatePreviews {
+    pub(super) fn write(
+        self,
+        entries: &mut Vec<(String, Vec<u8>)>,
+        regenerate: bool,
+    ) -> Result<(), SliceError> {
+        let [primary, no_light, top, pick] = preview_paths(self.plate);
+        if regenerate {
+            let (image, small) = preview::regenerate(&self.primary)?;
+            entries.push((primary, image));
+            entries.push((small_preview(self.plate), small));
+        } else {
+            entries.push((primary, self.primary));
+        }
+        entries.extend([no_light, top, pick].into_iter().zip(self.secondary));
+        Ok(())
+    }
 }
 
 pub(super) fn cover_targets(
@@ -87,27 +128,39 @@ pub(super) fn load(
 ) -> Result<SavedArchiveExtras, SliceError> {
     let unsupported = || deferred("additional saved archive members");
     let partial_previews = || deferred("incomplete saved plate previews");
+    // A plate may point to files numbered for a different plate (bbs_3mf.cpp:2452–2458).
     let mut referenced = [None; 4];
-    for plate in &project.documents().model_settings.plates {
-        for field in &plate.metadata {
-            if let Some(index) = PREVIEW_REFERENCES
-                .iter()
-                .position(|(key, _)| *key == field.key)
-                && referenced[index].replace(field.value.as_str()).is_some()
+    let mut owner = None;
+    let records = &project.documents().model_settings.plates;
+    for plate in project.plates() {
+        let Some(record) = super::package::plate_record(records, plate.id()) else {
+            continue;
+        };
+        for field in &record.metadata {
+            if let Some(index) = PREVIEW_KEYS.iter().position(|key| *key == field.key)
+                && (referenced[index].replace(field.value.as_str()).is_some()
+                    || owner.replace(plate.id()).is_some_and(|id| id != plate.id()))
             {
                 return Err(partial_previews());
             }
         }
     }
     let has_previews = referenced.iter().flatten().any(|path| !path.is_empty());
-    if has_previews
-        && !referenced
+    let small = if has_previews {
+        let source = referenced[0]
+            .and_then(preview_index)
+            .ok_or_else(partial_previews)?;
+        if !referenced
             .into_iter()
-            .zip(PREVIEW_REFERENCES)
-            .all(|(input, (_, expected))| input == Some(expected))
-    {
-        return Err(partial_previews());
-    }
+            .zip(preview_paths(source))
+            .all(|(input, expected)| input == Some(expected.as_str()))
+        {
+            return Err(partial_previews());
+        }
+        Some(small_preview(source))
+    } else {
+        None
+    };
 
     additional.sort_unstable_by_key(|path| archive.entry_index(path));
     let mut images = [const { None }; 4];
@@ -116,13 +169,12 @@ pub(super) fn load(
     let mut custom_gcodes = false;
     for path in additional {
         let name = archive.entry_name(&path)?;
-        if has_previews
-            && let Some(index) = PREVIEW_REFERENCES
-                .iter()
-                .position(|(_, entry)| *entry == name)
+        if let Some(index) = referenced
+            .iter()
+            .position(|entry| *entry == Some(name.as_str()))
         {
             images[index] = Some(read_nonempty(archive, &path)?);
-        } else if name == SMALL_PREVIEW {
+        } else if small.as_deref() == Some(name.as_str()) {
             // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462);
             // regenerated from the primary on export (:6534–6543,6976–7012).
         } else if name == "Metadata/custom_gcode_per_layer.xml" {
@@ -146,10 +198,9 @@ pub(super) fn load(
         let [Some(primary), Some(no_light), Some(top), Some(pick)] = images else {
             return Err(partial_previews());
         };
-        let (primary, small) = preview::regenerate(&primary)?;
         Some(PlatePreviews {
+            plate: owner.ok_or_else(partial_previews)?,
             primary,
-            small,
             secondary: [no_light, top, pick],
         })
     } else {

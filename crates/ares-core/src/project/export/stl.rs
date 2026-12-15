@@ -125,7 +125,6 @@ pub fn export_imported_stl_3mf_with_arrange_options(
                     &BTreeMap::new(),
                     saved_plates.into_iter().collect(),
                     None,
-                    (None, None),
                     Vec::new(),
                     None,
                     None,
