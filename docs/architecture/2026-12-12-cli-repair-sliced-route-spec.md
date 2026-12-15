@@ -61,10 +61,39 @@ repair with orientation repair (`repair_unit`/`orient_soup`/`orient_with_cgal`,
 local self-intersection removal and shell splitting (`:1125-1145`), flat
 shell removal, and final shell resolution (`resolve_shells`, `:1145`).
 
-Deliberate divergence, bounded to unported inputs: upstream warns and
-slices the unrepaired mesh when a volume repair fails
-(`OrcaSlicer.cpp:5253-5256`). On the sliced route here, a port refusal
-fails the run instead, so `--repair` never silently degrades to no repair.
+## When no shell survives repair
+
+After shell resolution, an empty result means the mesh encloses no
+volume (`MeshRepair.cpp:1145,1199–1205`). `ModelVolume::repair` works on a
+copy and leaves the original volume intact on failure
+(`Model.cpp:3029–3048`). The CLI logs a warning and tries the next volume
+(`OrcaSlicer.cpp:5246–5258`). The warning is visible at `--debug 2` and
+adds no stderr output at the default log level.
+
+For slicing, pass the typed `NoVolume` outcome from `project/export_stl/repair`
+to `project/domain/repair.rs` before point compaction. Keep the original
+geometry, vertex and triangle indices, face properties and paint. Continue
+repairing the remaining volumes. An empty remainder alongside a surviving
+shell still counts as a successful repair. Propagate `Unsupported` because
+an unimplemented operation cannot prove that no shell survives. The raw
+STL and saved project export policies are unchanged.
+
+In both lanes, have Native resave `arrange-hull/duplicate-minimal.stl`,
+`duplicate-original.3mf` and `mirror-minimal.3mf`, then run
+`--debug 0 --repair --slice 1` on the saved bytes. All three reach the empty-layer
+check. Compare exit 156, stdout, the file inventory (only `out/result.json`)
+and the full report (return code -100, excluding only elapsed times).
+Compare the public API's slicing error and plate settings with Native's
+trailing failure diagnostic and report.
+
+At default verbosity Native writes a slicing error to `00000.log` in the
+working directory with or without repair. Ares lacks this log entry.
+The sliced tests use `--debug 0` on both engines to suppress that file
+and compare the entire working directory. Native still writes two Qhull
+diagnostic blocks to stderr during import. Ares does not port this
+logging. Compare Native stderr with its unrepaired control, identify both
+blocks explicitly and require the remaining no-layers diagnostic to match
+Ares stderr byte for byte.
 
 ## Ares design
 
@@ -129,6 +158,9 @@ match the port's refusal text and produce no plate G-code.
 
 ## Deferred
 
+- Plate admission for `arrange-hull/duplicate-minimal.3mf` is deferred.
+  Even without repair Native reports an empty plate (206, code -50)
+  while Ares reaches the no-layers error (156, code -100).
 - Subcommand sliced route admission (unchanged here by design).
 - The unported `repair_its` branches listed above (tolerance welding, hole
   filling, orientation repair, self-intersection splitting, shell
