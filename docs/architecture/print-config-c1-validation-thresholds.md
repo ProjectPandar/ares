@@ -111,8 +111,8 @@ coverage is implied by passing this validation-focused small-cube fixture.
 - Browser START blocks new Native/build work; wait for END. The current END
   releases the temporary window but future START notices remain authoritative.
   Nix builds, if needed, use `--cores 8`.
-- Explicit seeded Native binary and resources identities; fresh per-case cache,
-  `ARES_ORCA_RUNS=1`, CPU-pinned Ares and Native with explicit ORCA_REPLAY_CPU.
+- Identify the seeded Native binary and resources. Run each case once with a
+  fresh cache. Pin Ares and Native to a CPU and set `ORCA_REPLAY_CPU` explicitly.
 - Whole-case300s deadline covers preparation through comparison; terminate
   owned groups/descendants and preserve partial evidence. TIMEOUT overrides any
   earlier PASS marker. No retries-until-success.
