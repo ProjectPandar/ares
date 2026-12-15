@@ -1,0 +1,40 @@
+{
+  "source": {
+    "upstream_revision": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+    "fixture": "tests/parity/filament-group-flush-context/x2d_pla_three_objects_default_purge.3mf",
+    "sha256": "717250cd867278868a88c646f9754f7761dd73f1f8d461e965b294545cf3db66",
+    "preparation": "Keep the control unchanged. For each variant replace only extruder_nozzle_stats using the settings_variant helper. Save each input with OrcaSlicer 2.5.0 --export-3mf saved.3mf input.3mf.",
+    "verification": "All four saves retain the same project settings except extruder_nozzle_stats. The x-tpu save lists the same object and assembly records in a different order."
+  },
+  "cases": {
+    "x-tpu": {
+      "extruder_nozzle_stats": [
+        "TPU High Flow#1",
+        "Standard#1"
+      ],
+      "source_sha256": "f6b7601cf4abbc459d2a8559398a310a0840cbad9f99a0138f90d0944b003ddf",
+      "sha256": "1026adbea2f54948366d8d70e7faf9cbf4c84727e3a3884a3a91162e5f1c5e87"
+    },
+    "x-e3d": {
+      "extruder_nozzle_stats": [
+        "E3D High Flow#1",
+        "Standard#1"
+      ],
+      "source_sha256": "e6fdda6a3b27f4e936b5c79458e953fc47e71fc97db0995e05600b272a4d4a15",
+      "sha256": "6ca4066ba000a17569b24205a1cafd32efda3a0d3a8431d49c40cb0158a9a302"
+    },
+    "x-extra": {
+      "extruder_nozzle_stats": [
+        "Extra High Flow#1",
+        "Standard#1"
+      ],
+      "source_sha256": "2cb76866f722092cdef086cd2f491548381e6a1ad524804f5cf32cbb0d545e52",
+      "sha256": "053b22988c94526f95bf625f410134af8757e44066e141ac874b924f607f6dff"
+    },
+    "control": {
+      "extruder_nozzle_stats": [],
+      "source_sha256": "717250cd867278868a88c646f9754f7761dd73f1f8d461e965b294545cf3db66",
+      "sha256": "6d870a3bdac59753db0cc05cd1d8c85997fd5230e77a9410b11620c35ca96a73"
+    }
+  }
+}

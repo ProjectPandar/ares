@@ -27,10 +27,7 @@ impl Inventory {
             let stats = wires
                 .get(head)
                 .map_or_else(BTreeMap::new, |wire| parse_nozzle_counts(wire));
-            if !multiple_nozzles
-                && !stats.is_empty()
-                && (stats.len() != 1 || stats.get(&volume) != Some(&1) || hybrid)
-            {
+            if !multiple_nozzles && !stats.is_empty() && (hybrid || !stats.values().eq([&1])) {
                 return Err(unsupported());
             }
             // ToolOrdering.cpp:1506–1526: each populated Hybrid head uses
@@ -44,7 +41,7 @@ impl Inventory {
                 );
                 continue;
             }
-            let count = if multiple_nozzles && !stats.is_empty() {
+            let count = if !stats.is_empty() {
                 stats.get(&volume).copied().unwrap_or_default().max(0) as usize
             } else {
                 maximum

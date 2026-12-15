@@ -150,6 +150,9 @@ impl Context {
             .map(|volume| volume.0)
             .collect();
         let nozzle_groups = inventory.expand(&print.nozzle_diameter);
+        if !multiple_nozzles && nozzle_groups.is_empty() {
+            return Err(unsupported());
+        }
         let use_kmedoids = super::enumeration::use_kmedoids(&nozzle_groups, used.len());
         let matrices = prepare_flush_matrices(settings, total);
         let mut physical: [BTreeSet<usize>; 2] = Default::default();
