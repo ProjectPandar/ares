@@ -24,6 +24,8 @@ mod partial_presets;
 mod plain_slice;
 #[path = "cli_slice_plates/plain_volume.rs"]
 mod plain_volume;
+#[path = "cli_slice_plates/process_replacement.rs"]
+mod process_replacement;
 #[path = "cli_slice_plates/saved_time_limit.rs"]
 mod saved_time_limit;
 #[path = "cli_slice_plates/saved_transforms.rs"]
