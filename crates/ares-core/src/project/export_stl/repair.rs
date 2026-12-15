@@ -37,7 +37,7 @@ fn exact_cleanup(
 }
 
 pub(in crate::project) enum Failure {
-    NoVolume(SliceError),
+    NoVolume,
     Unsupported(SliceError),
 }
 
@@ -69,7 +69,7 @@ fn repair(
     });
     let failure = match result {
         Ok(provenance) if !faces.is_empty() => return Ok(provenance),
-        Ok(_) => Failure::NoVolume(error),
+        Ok(_) => Failure::NoVolume,
         Err(_) => Failure::Unsupported(error),
     };
     vertices.truncate(vertex_count);

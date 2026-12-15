@@ -20,28 +20,13 @@ use crate::{
     },
 };
 
-#[derive(Clone, Copy)]
-enum OnNoVolume {
-    KeepOriginal,
-    ReturnError,
-}
-
 impl Project {
-    pub(crate) fn repair_volumes_for_slicing(&mut self) -> Result<(), SliceError> {
-        self.repair_all(OnNoVolume::KeepOriginal)
-    }
-
-    /// Saved project export still requires a successful repair.
-    pub(in crate::project) fn repair_volumes(&mut self) -> Result<(), SliceError> {
-        self.repair_all(OnNoVolume::ReturnError)
-    }
-
-    /// OrcaSlicer.cpp:5246-5258 visits every model before plate selection.
-    fn repair_all(&mut self, on_empty: OnNoVolume) -> Result<(), SliceError> {
+    /// OrcaSlicer.cpp:5246-5258 visits every volume before slicing or exporting.
+    pub(crate) fn repair_volumes(&mut self) -> Result<(), SliceError> {
         let mut cache = HashMap::new();
         for object in &mut self.objects {
             for volume in &mut object.volumes {
-                volume.repair_mesh(&mut cache, on_empty)?;
+                volume.repair_mesh(&mut cache)?;
             }
         }
         Ok(())
@@ -50,8 +35,7 @@ impl Project {
 
 impl ImportedStl {
     pub fn repair_volume(&mut self) -> Result<(), SliceError> {
-        self.volume
-            .repair_mesh(&mut HashMap::new(), OnNoVolume::KeepOriginal)
+        self.volume.repair_mesh(&mut HashMap::new())
     }
 }
 
@@ -60,16 +44,12 @@ type CleanedGeometry = (Vec<Point3d>, Vec<[u32; 3]>, Vec<Vec<usize>>);
 type FaceCache = HashMap<usize, Option<CleanedGeometry>>;
 
 impl ProjectVolume {
-    fn repair_mesh(
-        &mut self,
-        cache: &mut FaceCache,
-        on_empty: OnNoVolume,
-    ) -> Result<(), SliceError> {
+    fn repair_mesh(&mut self, cache: &mut FaceCache) -> Result<(), SliceError> {
         let geometry = self.mesh.geometry.clone();
         let key = self.mesh.geometry_identity();
         let cleaned = match cache.entry(key) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(repair_geometry(&geometry, on_empty)?),
+            Entry::Vacant(entry) => entry.insert(repair_geometry(&geometry)?),
         };
         let Some((vertices, faces, provenance)) = cleaned.clone() else {
             // Model.cpp:3029-3048 keeps the mesh and its painting intact.
@@ -122,10 +102,7 @@ fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> 
         .collect()
 }
 
-fn repair_geometry(
-    geometry: &MeshGeometry,
-    on_empty: OnNoVolume,
-) -> Result<Option<CleanedGeometry>, SliceError> {
+fn repair_geometry(geometry: &MeshGeometry) -> Result<Option<CleanedGeometry>, SliceError> {
     if geometry
         .vertices
         .iter()
@@ -145,12 +122,8 @@ fn repair_geometry(
         .collect();
     let provenance = match exact_cleanup_indexed_sliced(&mut vertices, &mut faces) {
         Ok(provenance) => provenance,
-        Err(RepairFailure::NoVolume(_)) if matches!(on_empty, OnNoVolume::KeepOriginal) => {
-            return Ok(None);
-        }
-        Err(RepairFailure::NoVolume(error) | RepairFailure::Unsupported(error)) => {
-            return Err(error);
-        }
+        Err(RepairFailure::NoVolume) => return Ok(None),
+        Err(RepairFailure::Unsupported(error)) => return Err(error),
     };
     let faces: Result<Vec<[u32; 3]>, SliceError> = faces
         .into_iter()
