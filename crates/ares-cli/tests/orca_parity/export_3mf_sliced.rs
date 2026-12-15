@@ -89,6 +89,8 @@ mod saved_sliced_arrange;
 mod saved_support_blocker;
 #[path = "export_3mf_sliced/saved_support_enforcer.rs"]
 mod saved_support_enforcer;
+#[path = "export_3mf_sliced/tower_bbox.rs"]
+mod tower_bbox;
 #[path = "export_3mf_sliced/tray_info_idx.rs"]
 mod tray_info_idx;
 #[path = "export_3mf_sliced/two_slot_archive.rs"]
