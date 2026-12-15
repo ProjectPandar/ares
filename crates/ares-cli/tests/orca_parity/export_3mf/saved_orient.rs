@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::Path;
 
-use super::saved_multi_object::sorted_object_block;
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};
 
@@ -111,7 +110,7 @@ fn run_compare(runner: &OrcaRunner, root: &Path, path: &str, orient: &[&str]) {
         );
         archive_members(&cwd.join("export.3mf"))
     };
-    let native = sorted_object_block(export(runner.bin(), "native"));
-    let ares = sorted_object_block(export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares"));
+    let native = export(runner.bin(), "native");
+    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
     compare_archive_members(&native, &ares, &root.join("ares/export.3mf"));
 }
