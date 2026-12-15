@@ -275,12 +275,23 @@ fn one_soup(vertices: usize, faces: &[Face]) -> bool {
 }
 
 fn closed_shell(faces: &[Face]) -> Option<HashSet<usize>> {
+    let shell = oriented_manifold(faces)?;
+    (faces.len() >= 4 && shell.closed && shell.connected)
+        .then(|| faces.iter().flatten().copied().collect())
+}
+
+struct Manifold {
+    closed: bool,
+    connected: bool,
+}
+
+/// `analyze_topology` (MeshRepair.cpp:217–251) allows single-use edges
+/// but requires opposite twins and a single fan at each vertex.
+fn oriented_manifold(faces: &[Face]) -> Option<Manifold> {
     let mut parents: Vec<_> = (0..faces.len()).collect();
     let mut fans: Vec<_> = (0..3 * faces.len()).collect();
     let mut edges = HashMap::new();
-    let mut used = HashSet::new();
     for (i, &[a, b, c]) in faces.iter().enumerate() {
-        used.extend([a, b, c]);
         for (pos, (from, to)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
             if from == to {
                 return None;
@@ -288,42 +299,29 @@ fn closed_shell(faces: &[Face]) -> Option<HashSet<usize>> {
             let forward = from < to;
             match edges.entry((from.min(to), from.max(to))) {
                 Entry::Vacant(entry) => {
-                    entry.insert(Some((i, forward, pos)));
+                    entry.insert(Some((3 * i + pos, forward)));
                 }
                 Entry::Occupied(mut entry) => {
-                    let (other, _, other_pos) = entry
-                        .get_mut()
-                        .take()
-                        .filter(|&(_, dir, _)| dir != forward)?;
-                    union(&mut parents, i, other);
-                    // Fans join corners across a paired edge
-                    // (`MeshRepair.cpp:234-236`).
-                    let (c1, c2) = (3 * i + pos, 3 * other + other_pos);
+                    let (c2, _) = entry.get_mut().take().filter(|&(_, dir)| dir != forward)?;
+                    let c1 = 3 * i + pos;
+                    union(&mut parents, i, c2 / 3);
                     union(&mut fans, c1, c2 - c2 % 3 + (c2 + 1) % 3);
                     union(&mut fans, c1 - c1 % 3 + (c1 + 1) % 3, c2);
                 }
             }
         }
     }
-    // Closed parts have no open or bad faces and no pinched vertex
-    // (`MeshRepair.cpp:340-366,243-250`); genus is not restricted.
     let mut fan_of = HashMap::new();
-    for (i, face) in faces.iter().enumerate() {
-        for (pos, &v) in face.iter().enumerate() {
-            let root = find(&mut fans, 3 * i + pos);
-            match fan_of.entry(v) {
-                Entry::Vacant(entry) => {
-                    entry.insert(root);
-                }
-                Entry::Occupied(entry) if *entry.get() != root => return None,
-                Entry::Occupied(_) => {}
-            }
+    for (corner, &v) in faces.iter().flatten().enumerate() {
+        let root = find(&mut fans, corner);
+        if *fan_of.entry(v).or_insert(root) != root {
+            return None;
         }
     }
-    (faces.len() >= 4
-        && edges.values().all(Option::is_none)
-        && (0..faces.len()).all(|i| find(&mut parents, i) == 0))
-    .then_some(used)
+    Some(Manifold {
+        closed: edges.values().all(Option::is_none),
+        connected: (0..faces.len()).all(|i| find(&mut parents, i) == 0),
+    })
 }
 
 /// Vertices used by `faces` when every edge is paired exactly twice
