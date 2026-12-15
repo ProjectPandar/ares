@@ -122,6 +122,9 @@ pub(super) fn load(
                 .position(|(_, entry)| *entry == name)
         {
             images[index] = Some(read_nonempty(archive, &path)?);
+        } else if name == SMALL_PREVIEW {
+            // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462);
+            // regenerated from the primary on export (:6534–6543,6976–7012).
         } else if name == "Metadata/custom_gcode_per_layer.xml" {
             custom_gcodes = true;
         } else if name == "Metadata/layer_config_ranges.xml" {
