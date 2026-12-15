@@ -1,5 +1,5 @@
 use super::super::SavedPlate;
-use crate::project::{compute_colum_count, plate_dimensions, plate_origin_at};
+use crate::project::{compute_colum_count, plate_bounds, plate_origin_at};
 
 /// The plate's own filament maps as stored (bbs_3mf.cpp:8512-8534): emitted only
 /// when the matching plate metadata keys are present.
@@ -84,22 +84,19 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
 /// outside every plate stays unassigned, as on the unprintable plate.
 fn assign_geometric(project: &crate::Project, plates: &mut [SavedPlate]) {
     let settings = project.settings();
-    let (width, depth) = plate_dimensions(settings);
+    let shape = plate_bounds::shape(settings);
+    let size = plate_bounds::dimensions(shape);
     let cols = compute_colum_count(plates.len());
-    let height = settings.printer.remaining.printable_height.0;
+    let height = settings.printer.remaining.printable_height.0 as i32;
     for (index, object) in project.objects().iter().enumerate() {
         for instance in object.instances() {
-            let Some((min, max)) = instance_bbox(object, instance) else {
+            let Some(bbox) = instance_bbox(object, instance) else {
                 continue;
             };
             let target = (0..plates.len()).find(|&plate_index| {
-                let (x, y) = plate_origin_at(plate_index, cols, (width, depth));
-                min[0] <= x + f64::from(width)
-                    && max[0] >= x
-                    && min[1] <= y + f64::from(depth)
-                    && max[1] >= y
-                    && min[2] <= height
-                    && max[2] >= 0.0
+                let (x, y) = plate_origin_at(plate_index, cols, size);
+                let volume = plate_bounds::build_volume(shape, [x, y], height);
+                plate_bounds::intersects(volume, &bbox)
             });
             if let Some(plate_index) = target {
                 let id = instance
@@ -121,9 +118,9 @@ fn assign_geometric(project: &crate::Project, plates: &mut [SavedPlate]) {
 fn instance_bbox(
     object: &crate::ProjectObject,
     instance: &crate::ProjectInstance,
-) -> Option<([f64; 3], [f64; 3])> {
+) -> Option<plate_bounds::BoundingBox> {
     let instance = instance.transform();
-    let mut bounds: Option<([f64; 3], [f64; 3])> = None;
+    let mut bounds: Option<plate_bounds::BoundingBox> = None;
     for volume in object
         .volumes()
         .iter()
