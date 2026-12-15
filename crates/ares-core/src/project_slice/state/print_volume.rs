@@ -6,7 +6,8 @@ mod convex;
 mod height;
 
 use crate::{
-    Point3d, Project, ProjectObject, SliceError, Transform3d, geometry::CoordinateScale,
+    Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
+    geometry::{CoordinateScale, convex_hull_3d},
     project::InstancePvs,
 };
 use circle::fit_circle;
@@ -239,10 +240,11 @@ pub(crate) fn update_print_volume_state(project: &mut Project) -> Result<usize, 
         .objects()
         .iter()
         .map(|object| {
+            let parts = contributing_parts(object);
             object
                 .instances()
                 .iter()
-                .map(|instance| calc_print_volume_state(object, instance.transform(), &volume))
+                .map(|instance| calc_print_volume_state(&parts, instance.transform(), &volume))
                 .collect()
         })
         .collect();
@@ -291,24 +293,46 @@ pub(crate) fn instance_partly_outside(
     let volume = PrintVolume::at(project, origin)?;
     let object = &project.objects()[object];
     let transform = object.instances()[instance].transform();
-    Ok(calc_print_volume_state(object, transform, &volume) == InstancePvs::PartlyOutside)
+    let parts = contributing_parts(object);
+    Ok(calc_print_volume_state(&parts, transform, &volume) == InstancePvs::PartlyOutside)
 }
 
-/// `ModelInstance::calc_print_volume_state` (`Model.cpp:3423-3469`):
+// Model.cpp:3981–3989 checks the local hull box before applying either transform.
+// All instances of this object share the same local geometry.
+fn contributing_parts(object: &ProjectObject) -> Vec<&ProjectVolume> {
+    object
+        .volumes()
+        .iter()
+        .filter(|part| part.volume_type() == ProjectVolumeType::ModelPart)
+        .filter(|part| has_local_extent(part.mesh().vertices()))
+        .collect()
+}
+
+fn has_local_extent(vertices: &[Point3d]) -> bool {
+    let points: Vec<_> = vertices
+        .iter()
+        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+        .collect();
+    let Some(hull) = convex_hull_3d(&points) else {
+        return false;
+    };
+    hull.vertices.first().is_some_and(|first| {
+        (0..3).all(|axis| hull.vertices.iter().any(|p| p[axis] != first[axis]))
+    })
+}
+
+/// `ModelInstance::calc_print_volume_state` (`Model.cpp:3973–4031`):
 /// aggregates per-volume ObjectState into an instance-level PVS.
 /// Inside requires every model-part volume to be Inside (no OUTSIDE flag);
 /// Below volumes do not prevent Inside.
 fn calc_print_volume_state(
-    object: &ProjectObject,
+    parts: &[&ProjectVolume],
     transform: Transform3d,
     volume: &PrintVolume,
 ) -> InstancePvs {
     let mut has_inside = false;
     let mut has_outside = false;
-    for vol in object.volumes() {
-        if vol.volume_type() != crate::ProjectVolumeType::ModelPart {
-            continue;
-        }
+    for vol in parts {
         let matrix = transform.then(vol.transform());
         let vertices: Vec<Point3d> = vol
             .mesh()
@@ -330,9 +354,9 @@ fn calc_print_volume_state(
         match volume.object_state(&vertices) {
             ObjectState::Inside => has_inside = true,
             ObjectState::Outside => has_outside = true,
-            // Below does not prevent Inside (`Model.cpp:3458-3460`).
+            // Below does not prevent Inside (`Model.cpp:4021–4023`).
             ObjectState::Below => {}
-            // Colliding sets both flags (`Model.cpp:3461-3463`).
+            // Colliding sets both flags (`Model.cpp:4024–4026`).
             ObjectState::Colliding => {
                 has_inside = true;
                 has_outside = true;
