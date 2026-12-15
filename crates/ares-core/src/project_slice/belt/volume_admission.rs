@@ -150,6 +150,14 @@ fn admits_two_part_filaments(
 ) -> bool {
     let settings = &resolved.views.full;
     let printer = &settings.printer.remaining;
+    let volumes = source.volumes();
+    // SeamPlacer.cpp:2131–2141 slices precise helpers separately from the model parts.
+    let has_seam_helper = volumes.len() == 3
+        && volumes.iter().any(|volume| {
+            volume.precise_seam().is_some()
+                && !volume.mesh().triangles().is_empty()
+                && *volume.region_overrides() == RegionOptionOverrides::default()
+        });
     // Print.cpp:689–714 collects model and region selectors even when the
     // explicit feature assignments in PrintObject.cpp:4378–4417 use one tool.
     resolved.logical_filament_count == 2
@@ -161,10 +169,10 @@ fn admits_two_part_filaments(
         && !object.object.belt_purge_tower_object.0
         && !object.object.enable_support.0
         && !super::brim::enabled(settings, &object.object)
-        && source.volumes().len() == 2
+        && (volumes.len() == 2 || has_seam_helper)
         && model_parts(source).count() == 2
         && !source.is_mm_painted(resolved.logical_filament_count)
-        && source.volumes().iter().all(|volume| {
+        && volumes.iter().all(|volume| {
             let overrides = volume.region_overrides();
             *overrides
                 == RegionOptionOverrides {
