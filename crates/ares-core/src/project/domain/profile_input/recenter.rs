@@ -47,6 +47,22 @@ impl Project {
 }
 
 impl SavedCliBed {
+    /// OrcaSlicer.cpp:4414–4443 only compares exclusions when the new list is nonempty.
+    pub(crate) fn needs_adaptation(&self, project: &Project) -> bool {
+        let settings = project.settings();
+        let printer = &settings.printer.remaining;
+        let (width, depth) = crate::project::plate_dimensions(settings);
+        let exclusion = &printer.bed_exclude_area.0;
+        self.size[0] != width
+            || self.size[1] != depth
+            || self.size[2] > printer.printable_height.0 as i32
+            || (!exclusion.is_empty()
+                && !exclusion
+                    .iter()
+                    .map(|p| (p.x, p.y))
+                    .eq(self.exclusion.iter().copied()))
+    }
+
     pub(crate) fn recenter(
         self,
         mut project: Project,
