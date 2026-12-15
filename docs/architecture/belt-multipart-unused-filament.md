@@ -14,13 +14,25 @@ The source references below use OrcaSlicer 2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d
 
 A stock single-nozzle IdeaFormer IR3 V2 can print multiple model parts in one placement using a single assigned filament. Each part participates in the same region, slicing, and transform operations. With three or four parts, the two-slot print has the same ordered positive-extrusion motion as the matching one-slot print.
 
-For multipart belt projects with spare slots, `admits_volumes` in `crates/ares-core/src/project_slice/belt/volume_admission.rs` requires one nozzle, at least two configured slots and exactly one used filament within that range. Multiple placements must print by layer. Each placement has its own print object.
+For multipart belt projects with spare slots, `admits_volumes` in `crates/ares-core/src/project_slice/belt/volume_admission.rs` requires one nozzle, at least two configured slots and exactly one used filament within that range. Each placement has its own print object.
 
-On a plate with distinct printable source objects, count placements separately for each object. `PrintApply.cpp:1956–1959` groups instances by source before creating their print objects. Lines 1156–1170 assign the volumes of that source to regions. A second object on the plate therefore adds no placement to the first. Admit this layout when every printable source has only nonempty model parts with default per-volume region settings and support disabled. Keep the plate-wide placement count for the existing rules on helpers, cutters, support and sequential printing.
+For by-layer printing on a plate with distinct printable source objects, count placements separately for each object. `PrintApply.cpp:1956–1959` groups instances by source before creating their print objects. Lines 1156–1170 assign the volumes of that source to regions. A second object on the plate therefore adds no placement to the first. Admit this layout when every printable source has only nonempty model parts with default per-volume region settings and support disabled. Keep the plate-wide placement count for the existing rules on helpers, cutters, support and sequential printing.
 
-For copies of a single source made up of nonempty model parts, each part may inherit the wall count or override `wall_loops`. The existing region graph registers the resolved settings for each part, so the same wall count applies in every copy. Other per-volume region overrides remain unsupported on copies with unused slots. Copies with [negative volumes](belt-negative-volume-spare-slot.md) still require default region settings on every volume. Single placements and one-slot projects retain their existing rules.
+For by-layer copies of a single source made up of nonempty model parts, each part may inherit the wall count or override `wall_loops`. The existing region graph registers the resolved settings for each part, so the same wall count applies in every copy. Other per-volume region overrides remain unsupported on copies with unused slots. Copies with [negative volumes](belt-negative-volume-spare-slot.md) still require default region settings on every volume. Single placements and one-slot projects retain their existing rules.
+
+## Sequential copies
+
+`PrintApply.cpp:1956–1959` gives each belt instance independent layer heights. For by-object printing, `Print.cpp:2238–2253` checks sequential clearance. `GCode.cpp:3506–3538,3614–3629` counts each instance's printable layers and orders instances in model order. `GCode.cpp:4641–4652,4710–4716` selects the tool ordering for each instance and prints all its layers before starting the next one.
+
+Extend `admits_volumes` for by-object copies when all printable placements belong to one source with only nonempty model parts and default per-volume region settings. Require a single nozzle, one used filament, at least one unused slot, and no support, brim or belt purge tower. Keep clearance validation, the tool ordering in `gcode_emit/layers/schedule.rs` and the copy phases in `gcode_emit/layers.rs` unchanged. Distinct sources, region overrides, helpers and cutters retain their by-layer rules.
+
+### Deferred
+
+Multipart projects with two physical heads require separate filament and nozzle mapping checks (`GCode/ToolOrdering.cpp:1796–1812,3063–3090`).
 
 ## Verification
+
+Compare two lateral copies of a two-part object using each of two slots separately. The by-object prints must finish the first copy before starting the second. Use the same layout with a single configured slot and with both copies printed by layer as controls. For each saved project, compare the complete ordered public API and CLI G-code against live Native, normalizing only the generator line. Verify tool selection, filament amounts and the entire slice report including warnings, normalizing only elapsed times in the report.
 
 Compare full ordered CLI output to Native with generator-line-only normalization for three- and four-part single placements that use only the second of two slots. Use the matched one-slot prints and the existing two-part prints as controls. The five- and 64-slot prints cover the configured slot range.
 
