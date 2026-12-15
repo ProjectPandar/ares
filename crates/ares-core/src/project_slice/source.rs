@@ -134,6 +134,7 @@ pub(crate) enum ProjectInput<'a> {
     },
     SavedCliBytes {
         bytes: &'a [u8],
+        check_clearance: bool,
         arrange: crate::CliArrangeMode,
         allow_rotations: bool,
         allow_multicolor_oneplate: Option<bool>,
