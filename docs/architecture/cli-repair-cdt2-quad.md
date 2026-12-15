@@ -8,7 +8,7 @@ to `PMP::triangulate_hole` with
 CGAL CDT2 phase (`Triangulate_hole_polyline.h`, steps in
 `cli-repair-cdt2-hole-fill.md`) fits a plane to the loop (fan
 average normal from the cycle start point, planarity against
-`(bbox_diagonal/4)^2`, covariance minors), checks simplicity in
+`(z_span/4)^2`, covariance minors), checks simplicity in
 projection along that normal, builds the constrained Delaunay
 triangulation, marks exterior faces across unconstrained edges,
 and rejects the patch if any triangle fails the existing-edge /
@@ -32,7 +32,7 @@ Included:
   unnormalized exactly as CGAL (`normal()` crosses, summed).
 - Planarity: centroid plane along the average normal, mean
   squared distance (duplicate first point included, as CGAL's
-  point list does) against `(bbox_diagonal/4)^2`; covariance
+  point list does) against `(z_span/4)^2`. The covariance
   principal minors must not all vanish.
 - Simplicity and the Delaunay diagonal from filtered signs:
   orientation/incircle determinants over the projected f64
@@ -61,3 +61,31 @@ from the cycle start, and whose Delaunay diagonal differs from the
 fan diagonal — Native emits the CDT2 patch, the port refuses it
 before this slice. The corpus bent-quad families that take the
 dynamic program instead stay refused here.
+
+## Height threshold for saved exports
+
+OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`)
+uses the default threshold in `src/libslic3r/MeshRepair.cpp:820–833`.
+CGAL 6.2.1 `Polygon_mesh_processing/triangulate_hole.h:199–220`
+takes the squared distance between bounding box corners 0 and 5 and
+divides it by 16. Both corners have minimum X and Y. Their Z values
+are the minimum and maximum height (`Iso_cuboid_3.h:106–110`,
+`Kernel/function_objects.h:2738–2740`, `Cartesian/Iso_cuboid_3.h:237–250`).
+
+In `crates/ares-core/src/project/export_stl/repair/cdt2.rs`, `planar` must
+use the loop's squared Z span divided by 16. Including horizontal
+spans can admit a projected patch that changes the roof diagonal.
+Keep the existing centroid, repeated first point in the distance sum,
+and inclusive comparison (`Triangulate_hole_polyline.h:1298–1348`).
+When the mean exceeds this limit, a four-point hole continues to the
+cubic search (`Triangulate_hole_polygon_mesh.h:197–203`,
+`Triangulate_hole_polyline.h:1190–1269,1431–1436`). Fan splitting,
+shell compaction and further triangulation changes are separate work.
+
+Generate an open box with a bent roof and four distinct rim vertices.
+Separate the lowered roof corner from the base so both diagonals are
+available. Its mean squared distance falls between the height and
+full-diagonal limits. Save the STL as a project with live OrcaSlicer,
+then compare both CLIs with repair on and off. Check every ordered
+member name and payload for `--export-3mf` and every output STL byte
+for `--export-stl` and `--export-stls`.
