@@ -17,42 +17,25 @@ pub(super) fn supports_build_transform(
     if volumes.is_empty() || volumes.len() != parts.len() {
         return false;
     }
-    // The sliced route keeps its single-part admission; multipart affine
-    // instances are admitted on the unsliced route only.
-    if sliced_route && volumes.len() != 1 {
-        return false;
-    }
-    // bbs_3mf.cpp:8324-8326,8395-8400: the writer emits each object's and
-    // volume's config keys on both routes; admission does not depend on them.
-    // On the unsliced route a single volume's offset was already folded
-    // into the instances at load (bbs_3mf.cpp:2337-2358,
-    // domain/volume_offsets.rs) and the source matrix is written back
-    // verbatim (bbs_3mf.cpp:8362-8375), so neither transform has to start
-    // at identity there. Several volumes are never folded
-    // (bbs_3mf.cpp:2341); their component and source matrices are written
-    // back verbatim on the unsliced route (bbs_3mf.cpp:7555,8362-8375),
-    // linear parts included. The sliced
-    // route keeps the exact-identity admission for one part (multipart
-    // affine instances are already refused above).
-    let volume_identity = |volume: &crate::ProjectVolume| {
-        if volumes.len() == 1 {
-            !sliced_route
-                || (volume.transform() == Transform3d::IDENTITY
-                    && volume.source_transform() == Transform3d::IDENTITY)
-        } else {
-            !sliced_route
-                || (volume.transform().without_translation() == Transform3d::IDENTITY
-                    && volume.source_transform().without_translation() == Transform3d::IDENTITY)
+    // A source translation is written back with the part independently of
+    // component and build placement (bbs_3mf.cpp:5360-5368,8362-8372).
+    if sliced_route {
+        let [volume] = volumes else {
+            return false;
+        };
+        if volume.transform() != Transform3d::IDENTITY
+            || volume.source_transform().without_translation() != Transform3d::IDENTITY
+        {
+            return false;
         }
-    };
+    }
     settings
         .auto_drop
         .as_deref()
         .is_none_or(|value| value == "1")
         && settings.module.is_empty()
         && volumes.iter().zip(parts).all(|(volume, part)| {
-            volume_identity(volume)
-                && safe_name(volume.name())
+            safe_name(volume.name())
                 && part.id == volume.id()
                 && !part.has_parametric_shape
                 && supported_provenance(part)
