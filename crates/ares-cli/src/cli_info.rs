@@ -55,7 +55,7 @@ pub(super) async fn dispatch_none(
         return Err(failure);
     }
     if direct.export_stl {
-        return crate::export_stl::run_direct(&direct);
+        return crate::export_stl::run_direct(&mut direct);
     }
     if direct.inspect_mesh {
         return crate::mesh_inspect::run(direct);
