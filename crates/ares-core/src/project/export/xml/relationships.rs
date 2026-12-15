@@ -4,16 +4,22 @@ use super::DECL;
 use crate::project::{
     export::{
         MODEL,
-        saved_assets::{PREVIEW_REFERENCES, SMALL_PREVIEW},
+        saved_assets::{preview_paths, small_preview},
     },
     relationships::MODEL_RELATIONSHIP_TYPE,
 };
 
 pub(in crate::project::export) fn root_relationships(
-    has_previews: bool,
+    cover: Option<(u32, bool)>,
     sliced_output: bool,
 ) -> String {
-    let primary = PREVIEW_REFERENCES[0].1;
+    let model = std::iter::once((1, MODEL, MODEL_RELATIONSHIP_TYPE));
+    let Some((plate, has_small)) = cover else {
+        return relationship(model);
+    };
+    let [primary, ..] = preview_paths(plate);
+    let primary = primary.as_str();
+    let small = small_preview(plate);
     let previews = [
         (
             2,
@@ -27,17 +33,20 @@ pub(in crate::project::export) fn root_relationships(
         ),
         (
             5,
-            SMALL_PREVIEW,
+            small.as_str(),
             "http://schemas.bambulab.com/package/2021/cover-thumbnail-small",
         ),
     ];
     let mut out = relationship(
-        std::iter::once((1, MODEL, MODEL_RELATIONSHIP_TYPE))
-            .chain(previews.into_iter().filter(|_| has_previews)),
+        model.chain(
+            previews
+                .into_iter()
+                .filter(|(id, _, _)| *id != 5 || has_small),
+        ),
     );
     // bbs_3mf.cpp:7095 streams the rel-5 line without its leading space on the
     // unsliced route (the sliced route at :7110-7115 keeps it).
-    if has_previews && !sliced_output {
+    if has_small && !sliced_output {
         out = out.replace(
             "\n <Relationship Target=\"/Metadata/plate_1_small.png\"",
             "\n<Relationship Target=\"/Metadata/plate_1_small.png\"",

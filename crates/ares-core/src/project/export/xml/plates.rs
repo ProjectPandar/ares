@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use super::super::super::model_settings::Metadata;
-use super::super::saved_assets::{PREVIEW_REFERENCES, plate_gcode_name};
+use super::super::saved_assets::{PREVIEW_KEYS, plate_gcode_name, preview_paths};
 use super::super::{EffectivePlate, ObjectEntry, PlateMaps, SavedPlates, SlicedMembers};
 use crate::{ProjectFilamentMapMode, SlicedArchiveObject};
 
@@ -57,8 +57,7 @@ pub(crate) fn write_package_plates(
     saved: SavedPlates<'_>,
     skip_model: bool,
 ) {
-    let (saved_plates, previews, plate_maps, plate_count, fallback_bed_type, plate_settings) =
-        saved;
+    let (saved_plates, preview_plate, plate_count, fallback_bed_type, plate_settings) = saved;
     if let Some(plates) = sliced {
         let count = plate_count.unwrap_or(plates.len());
         for plate_id in 1..=count {
@@ -79,7 +78,7 @@ pub(crate) fn write_package_plates(
                     print_sequence: record.and_then(|record| record.print_sequence.as_deref()),
                     plate,
                     instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
-                    previews,
+                    previews: preview_plate == Some(plate_id as u32),
                     options: record.map_or(&[], |r| r.options.as_slice()),
                     plate_maps: plate
                         .map(|member| &member.plate_maps)
@@ -105,9 +104,9 @@ pub(crate) fn write_package_plates(
                 print_sequence: None,
                 plate: None,
                 instances: &[],
-                previews,
+                previews: false,
                 options: &[],
-                plate_maps: Some(plate_maps),
+                plate_maps: None,
                 map_mode: ProjectFilamentMapMode::AutoForFlush,
             },
             skip_model,
@@ -126,9 +125,9 @@ pub(crate) fn write_package_plates(
                 print_sequence: None,
                 plate: None,
                 instances: &plate.instances,
-                previews: previews && index == 0,
+                previews: preview_plate == Some(index as u32 + 1),
                 options: &plate.options,
-                plate_maps: (index == 0).then_some(plate_maps),
+                plate_maps: Some(&plate.maps),
                 map_mode: plate.map_mode,
             },
             skip_model,
@@ -199,9 +198,9 @@ fn write_plate(
         "    <metadata key=\"gcode_file\" value=\"{gcode_file}\"/>"
     )
     .unwrap();
-    if block.previews || plate.is_some_and(|plate| plate.previews.is_some()) {
-        for (key, path) in PREVIEW_REFERENCES {
-            super::metadata(out, "    ", key, path);
+    if block.previews {
+        for (key, path) in PREVIEW_KEYS.into_iter().zip(preview_paths(plate_id)) {
+            super::metadata(out, "    ", key, &path);
         }
     }
     for &(model_index, instance_index, identify_id) in

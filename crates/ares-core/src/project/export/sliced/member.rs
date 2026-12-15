@@ -16,7 +16,6 @@ pub(super) fn sliced_member(
         Option<&PresetCatalogHandle>,
         Option<&EffectivePlate>,
     ),
-    previews: Option<super::super::PlatePreviews>,
 ) -> Result<(Vec<u8>, SlicedMembers), crate::SliceError> {
     let filament_map = if full_saved_cli_slice {
         archive
@@ -50,7 +49,6 @@ pub(super) fn sliced_member(
             .unwrap_or(archive.resolved_filament_map),
         filament_sequence: archive.filament_sequence,
         gcode: processed.gcode,
-        previews,
     };
     Ok((archive.project_settings, sliced))
 }

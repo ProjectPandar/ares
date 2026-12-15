@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use super::{invoke, read_members};
+use super::{comparator::Member, invoke, read_members};
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes, runner::repo_root};
 
 pub(super) fn compare(
@@ -20,6 +20,22 @@ pub(super) fn compare_member(
     options: &[&str],
     member: &str,
     check: impl FnOnce(&[u8], &[u8]),
+) {
+    fn extract<'a>(entries: &'a [Member], member: &str) -> &'a [u8] {
+        let mut matches = entries.iter().filter(|entry| entry.name == member);
+        let bytes = &matches.next().unwrap().bytes;
+        assert!(matches.next().is_none(), "duplicate {member}");
+        bytes
+    }
+    compare_exports(fixture, options, |native, ares| {
+        check(extract(native, member), extract(ares, member));
+    });
+}
+
+pub(super) fn compare_exports(
+    fixture: &str,
+    options: &[&str],
+    check: impl FnOnce(&[Member], &[Member]),
 ) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -49,12 +65,7 @@ pub(super) fn compare_member(
             "{engine} export in {cwd:?}"
         );
         let result = result_comparison_bytes(&fs::read(cwd.join("result.json")).unwrap());
-        let mut entries = read_members(&cwd.join("out.3mf"))
-            .into_iter()
-            .filter(|entry| entry.name == member);
-        let bytes = entries.next().unwrap().bytes;
-        assert!(entries.next().is_none(), "duplicate {member} in {cwd:?}");
-        (result, bytes)
+        (result, read_members(&cwd.join("out.3mf")))
     };
     let native = export(runner.bin(), "native");
     let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
