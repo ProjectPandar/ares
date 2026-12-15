@@ -112,6 +112,7 @@ pub(super) struct LoadedModels {
     pub(super) laid: bool,
     pub(super) ground_point_missed: bool,
     pub(super) single_input: Vec<u8>,
+    pub(super) obj: bool,
     pub(super) filename: String,
 }
 
@@ -135,6 +136,13 @@ pub(super) fn load_models(
         || super::repetitions::active(args.repetitions)
         || filament_ids.requested()
         || skip_fresh_stl;
+    // Model.cpp:357–360 selects the OBJ reader by extension. The operations
+    // that need an imported STL have a separate preparation path below.
+    let obj = !needs_import
+        && args.selection == Some(1)
+        && args.load_settings.is_some()
+        && args.load_filaments.is_some()
+        && matches!(args.inputs.as_slice(), [path] if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("obj")));
     let mut models = Vec::new();
     let mut imported = None;
     let mut laid = false;
@@ -144,7 +152,7 @@ pub(super) fn load_models(
     for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
-        if !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
+        if !obj && !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "expected .stl, .step, or .stp input",
@@ -206,6 +214,7 @@ pub(super) fn load_models(
         }
     }
     Ok(LoadedModels {
+        obj,
         models,
         imported,
         laid,

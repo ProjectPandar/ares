@@ -1,6 +1,5 @@
 use crate::{
-    CliSavedProjectTransform, ConfigOverrides, profiles::RetainedConnectionFields,
-    project::raw_settings::ProjectSettingsRaw,
+    ConfigOverrides, profiles::RetainedConnectionFields, project::raw_settings::ProjectSettingsRaw,
 };
 
 /// Input bytes and caller-selected plate/config. Loading occurs only at the
@@ -122,41 +121,8 @@ impl<'a> ProfileInput<'a> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum ProjectInput<'a> {
-    Bytes(&'a [u8]),
-    ReplacementCliBytes {
-        bytes: &'a [u8],
-        arrange: crate::CliArrangeMode,
-        allow_rotations: bool,
-        align_to_y_axis: Option<bool>,
-        plain_load: bool,
-    },
-    SavedCliBytes {
-        bytes: &'a [u8],
-        check_clearance: bool,
-        arrange: crate::CliArrangeMode,
-        allow_rotations: bool,
-        allow_multicolor_oneplate: Option<bool>,
-        align_to_y_axis: Option<bool>,
-        transforms: &'a [CliSavedProjectTransform],
-        ensure_on_bed: bool,
-    },
-    Model(&'a crate::Project),
-    /// The original model, its import decision and the presets the plater selected at open.
-    ImportedThreeMf(
-        &'a crate::Project,
-        crate::ThreeMfImportDecision,
-        Option<&'a crate::profiles::OpenedSelection>,
-    ),
-    Assembly(&'a crate::Assembly<'a>),
-    ImportedStl(&'a crate::ImportedStl),
-
-    OptionStl {
-        input: super::option_stl::Input<'a>,
-        options: &'a crate::SliceOptions,
-    },
-}
+mod input;
+pub(crate) use input::ProjectInput;
 
 impl ProjectInput<'_> {
     pub(super) fn skip_fresh_stl(self) -> bool {
@@ -179,7 +145,10 @@ impl ProjectInput<'_> {
             }
             Self::Assembly(assembly) => assembly.archive().is_some(),
             Self::ImportedThreeMf(..) => true,
-            Self::Model(_) | Self::ImportedStl(_) | Self::OptionStl { .. } => false,
+            Self::Model(_)
+            | Self::ImportedStl(_)
+            | Self::ImportedObj(_)
+            | Self::OptionStl { .. } => false,
         }
     }
 
@@ -276,6 +245,7 @@ impl ProjectInput<'_> {
             },
             Self::OptionStl { input, options } => super::option_stl::load_input(input, options),
             Self::ImportedStl(_) => unreachable!("imported STL requires profiles or options"),
+            Self::ImportedObj(_) => unreachable!("imported OBJ requires profiles"),
             Self::ImportedThreeMf(model, decision, opened) => {
                 if let Some(refresh) = refresh
                     && decision == crate::ThreeMfImportDecision::Project

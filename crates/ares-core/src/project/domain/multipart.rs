@@ -21,35 +21,47 @@ pub(super) fn stl_volume(
 
 pub(super) fn stl_model_volume(model: &crate::Model, name: &str, id: u32) -> ProjectVolume {
     let (vertices, triangles) = crate::stl::index_vertices(model.triangles());
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for vertex in &vertices {
-        for axis in 0..3 {
-            min[axis] = min[axis].min(f64::from(vertex[axis]));
-            max[axis] = max[axis].max(f64::from(vertex[axis]));
+    ProjectVolume::indexed_model_part(vertices, triangles, name, id)
+}
+
+impl ProjectVolume {
+    pub(crate) fn indexed_model_part(
+        vertices: Vec<[f32; 3]>,
+        triangles: Vec<[u32; 3]>,
+        name: &str,
+        id: u32,
+    ) -> Self {
+        // Model.cpp:2793–2809 centers a fresh volume and retains its offset.
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for vertex in &vertices {
+            for axis in 0..3 {
+                min[axis] = min[axis].min(f64::from(vertex[axis]));
+                max[axis] = max[axis].max(f64::from(vertex[axis]));
+            }
         }
-    }
-    let center: [f64; 3] = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
-    let vertices = vertices
-        .into_iter()
-        .map(|vertex| {
-            let point: [f64; 3] =
-                std::array::from_fn(|axis| f64::from(vertex[axis] - center[axis] as f32));
-            Point3d::new(point[0], point[1], point[2])
-        })
-        .collect();
-    ProjectVolume::new(
-        name.to_owned(),
-        id,
-        ProjectMesh::new(vertices, triangles, Vec::new()),
-        Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2])),
-        (
+        let center: [f64; 3] = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+        let vertices = vertices
+            .into_iter()
+            .map(|vertex| {
+                let point: [f64; 3] =
+                    std::array::from_fn(|axis| f64::from(vertex[axis] - center[axis] as f32));
+                Point3d::new(point[0], point[1], point[2])
+            })
+            .collect();
+        ProjectVolume::new(
             name.to_owned(),
-            ProjectVolumeType::ModelPart,
-            Default::default(),
-            Transform3d::IDENTITY,
-        ),
-    )
+            id,
+            ProjectMesh::new(vertices, triangles, Vec::new()),
+            Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2])),
+            (
+                name.to_owned(),
+                ProjectVolumeType::ModelPart,
+                Default::default(),
+                Transform3d::IDENTITY,
+            ),
+        )
+    }
 }
 
 fn stl_object(name: &str, index: u32, volume: ProjectVolume) -> ProjectObject {

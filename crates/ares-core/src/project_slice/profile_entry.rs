@@ -109,6 +109,9 @@ fn load_with_profile_preparation(
                 loaded.apply_plater_edits(project.edits);
                 (loaded, preparation)
             }),
+        super::ProjectInput::ImportedObj(volume) => {
+            Project::from_obj_with_profiles(volume, selected, project.overrides)
+        }
         super::ProjectInput::ImportedStl(imported) => {
             Project::from_imported_stl_with_profiles(imported, selected, project.overrides).map(
                 |(mut loaded, preparation)| {
@@ -201,7 +204,10 @@ fn load_and_place_with_preparation(
         loaded.center_instances_around_point(bed);
         loaded.drop_instances_to_ground();
     } else if profile.placement == Placement::Arrange
-        && matches!(project.input, super::ProjectInput::ImportedStl(_))
+        && matches!(
+            project.input,
+            super::ProjectInput::ImportedStl(_) | super::ProjectInput::ImportedObj(_)
+        )
     {
         loaded = crate::plater::arrange_cli_stl_with_options(
             loaded,
