@@ -238,7 +238,7 @@ impl ProjectSettingsRaw {
             .collect()
     }
 
-    fn decoded_vector_len(&self, key: &str) -> usize {
+    pub(crate) fn decoded_vector_len(&self, key: &str) -> usize {
         let Some(value) = self.get(key) else {
             return 0;
         };
