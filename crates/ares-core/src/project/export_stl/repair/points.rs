@@ -1,4 +1,4 @@
-//! The point order of the indexed mesh precedes orientation and hole filling.
+//! Vertex numbering through cleaning, boundary joins and shell separation.
 
 use super::{Face, Failure, Vertex, multi};
 
@@ -22,6 +22,16 @@ impl Order {
         }
     }
 
+    pub(super) fn remainder(&mut self, faces: &[Face], count: usize) -> Remainder<'_> {
+        let start = self.0.as_ref().map_or(0, Vec::len);
+        self.cleaned(faces, count);
+        Remainder {
+            order: self.0.as_mut(),
+            start,
+            first_copy: count,
+        }
+    }
+
     pub(super) fn taken(&mut self, shell: &[Face]) {
         // extract_group sorts the indices of each closed take (:265-284).
         if let Some(order) = &mut self.0 {
@@ -35,6 +45,78 @@ impl Order {
     pub(super) fn clear(&mut self) {
         if let Some(order) = &mut self.0 {
             order.clear();
+        }
+    }
+}
+
+/// Only the remainder participates in collection. Earlier closed takes
+/// already have their final vertex order.
+pub(super) struct Remainder<'a> {
+    order: Option<&'a mut Vec<usize>>,
+    start: usize,
+    first_copy: usize,
+}
+
+impl Remainder<'_> {
+    pub(super) fn split(
+        &mut self,
+        count: usize,
+        faces: &[Face],
+        shells: &[Vec<usize>],
+        unit_sizes: &[usize],
+    ) {
+        let Some(order) = self.order.as_mut() else {
+            return;
+        };
+        let mut owner = vec![usize::MAX; count];
+        for (i, shell) in shells.iter().enumerate() {
+            for v in shell.iter().flat_map(|&f| faces[f]) {
+                owner[v] = i;
+            }
+        }
+
+        // Boundary joins leave gaps even in a single shell (MeshRepair.cpp:1064–1069).
+        let mut slots = order.split_off(self.start);
+        slots.extend(self.first_copy..count);
+        compact(&mut slots, |v| owner[v] != usize::MAX);
+        if shells.len() == 1 {
+            order.extend(slots);
+            return;
+        }
+
+        // The first shell in each unit keeps its mesh. Copy the other
+        // shells in ascending slot order before collecting the retained
+        // mesh a second time (MeshRepair.cpp:312–335).
+        let mut retained = Vec::with_capacity(shells.len());
+        for &size in unit_sizes {
+            let first = retained.len();
+            retained.resize(first + size, first);
+        }
+        let mut tables = vec![Vec::new(); shells.len()];
+        for v in slots {
+            let shell = owner[v];
+            tables[retained[shell]].push(v);
+            if retained[shell] != shell {
+                tables[shell].push(v);
+            }
+        }
+        for (i, mut table) in tables.into_iter().enumerate() {
+            if retained[i] == i {
+                compact(&mut table, |v| owner[v] == i);
+            }
+            order.extend(table);
+        }
+    }
+}
+
+// Surface_mesh.h:2605–2615 fills the first gap from the last live slot.
+fn compact(slots: &mut Vec<usize>, live: impl Fn(usize) -> bool) {
+    let mut i = 0;
+    while i < slots.len() {
+        if live(slots[i]) {
+            i += 1;
+        } else {
+            slots.swap_remove(i);
         }
     }
 }
@@ -62,8 +144,7 @@ pub(in crate::project) fn exact_cleanup_sliced(
     }
     let mut order = Order(Some(Vec::new()));
     let provenance = super::repair(vertices, faces, &mut order)?;
-    // Discard points orphaned by shell removal. Vertices appended during
-    // fan splitting follow the original points in allocation order.
+    // Discard removed shells without reordering the surviving shell tables.
     let mut used = vec![false; vertices.len()];
     for &index in faces.iter().flatten() {
         used[index] = true;

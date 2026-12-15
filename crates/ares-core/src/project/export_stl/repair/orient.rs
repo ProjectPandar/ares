@@ -15,21 +15,28 @@ pub(super) fn orient_faces(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
     soup: &mut super::weld_border::Soup,
+    order: &mut super::points::Remainder<'_>,
 ) -> Result<(), crate::SliceError> {
     let vertex_count = vertices.len();
     let Some(mut oriented) = orient_cleaned(vertices, &soup.faces, false) else {
         return Err(unsupported(OPEN_SHELL));
     };
     // MeshRepair.cpp:1059–1066 tests closure after the fan cuts.
-    if vertices.len() > vertex_count && !super::front::edge_closed(&oriented) {
+    let split = vertices.len() > vertex_count;
+    if split && !super::front::edge_closed(&oriented) {
         let rings =
             super::merge_vertices::prepare_split(vertices, &mut oriented, &mut soup.provenance)
                 .ok_or_else(|| unsupported(OPEN_SHELL))?;
-        soup.provenance =
-            super::planar::fill_rings(vertices, faces, oriented, &mut soup.provenance, rings)?;
+        soup.provenance = super::planar::fill_rings(
+            vertices,
+            faces,
+            (oriented, &mut soup.provenance),
+            rings,
+            order,
+        )?;
         return Ok(());
     }
-    let components = super::multi::partition(vertices.len(), &oriented);
+    let (components, unit_sizes) = closed_components(vertices.len(), &soup.faces, &oriented, split);
     let reversed;
     // A weld may leave a single inward shell. Resolve it by winding
     // like every shell in resolve_shells (MeshRepair.cpp:952-971).
@@ -42,13 +49,8 @@ pub(super) fn orient_faces(
         if soup.welded_vertices == 0 && unmodified(vertices, faces, &oriented, &classification) {
             return Ok(());
         }
-        let (classified, kept_provenance) = classified_faces(
-            &soup.faces,
-            &oriented,
-            &soup.provenance,
-            &components,
-            &classification,
-        );
+        let (classified, kept_provenance) =
+            classified_faces(&oriented, &soup.provenance, &components, &classification);
         if classified.is_empty() {
             return Err(unsupported(OPEN_SHELL));
         }
@@ -58,6 +60,7 @@ pub(super) fn orient_faces(
                     "STL repair cannot weld an already closed indexed shell",
                 ));
             }
+            order.split(vertices.len(), &oriented, &components, &unit_sizes);
             *faces = classified;
             soup.provenance = kept_provenance;
         }
@@ -124,40 +127,43 @@ fn all_taken_closed(vertex_count: usize, faces: &[Face]) -> bool {
             })
 }
 
-/// Rebuild the oriented faces in export order with provenance:
-/// components already closed and consistently wound in the cleaned
-/// soup come first (`take_closed_shells`, `MeshRepair.cpp:340-366`),
-/// repaired components follow in component order, removed components
-/// drop out, and a component the classification reverses exports
-/// without the closing-halfedge rotation (reversing faces flips the
-/// representative halfedge) while kept components rotate as in the
-/// single-shell path.
-fn classified_faces(
+/// Closed parts form separate repair units (MeshRepair.cpp:974–1017).
+/// Take intact parts first, then split each repaired unit in its own slots.
+fn closed_components(
+    vertex_count: usize,
     cleaned: &[Face],
+    oriented: &[Face],
+    split: bool,
+) -> (Vec<Vec<usize>>, Vec<usize>) {
+    let mut units = super::multi::partition(vertex_count, cleaned);
+    if units.len() > 1 {
+        units.sort_by_cached_key(|unit| {
+            let shell: Vec<_> = unit.iter().map(|&i| cleaned[i]).collect();
+            closed_shell(&shell).is_none()
+        });
+    }
+    if !split {
+        let sizes = vec![1; units.len()];
+        return (units, sizes);
+    }
+    let shells = super::multi::partition(vertex_count, oriented);
+    super::planar::compact_units(units, shells)
+}
+
+/// Keep source groups aligned with the classified faces through reversal and removal.
+fn classified_faces(
     oriented: &[Face],
     provenance: &[Vec<usize>],
     components: &[Vec<usize>],
     classification: &super::multi::Classification,
 ) -> (Vec<Face>, Vec<Vec<usize>>) {
-    let mut order: Vec<usize> = Vec::with_capacity(components.len());
-    for taken in [true, false] {
-        for (index, component) in components.iter().enumerate() {
-            let cleaned_shell: Vec<Face> = component
-                .iter()
-                .map(|&face_index| cleaned[face_index])
-                .collect();
-            if (closed_shell(&cleaned_shell).is_some()) == taken {
-                order.push(index);
-            }
-        }
-    }
     let mut faces = Vec::with_capacity(oriented.len());
     let mut kept = Vec::with_capacity(provenance.len());
-    for &index in &order {
+    for (index, component) in components.iter().enumerate() {
         if classification.remove[index] {
             continue;
         }
-        for &face_index in &components[index] {
+        for &face_index in component {
             let mut face = oriented[face_index];
             if classification.reverse[index] {
                 face.swap(1, 2);
