@@ -2,7 +2,7 @@
 use serde::Deserialize;
 
 use super::{
-    ArchiveLimits, PackagePath, ProjectArchive, model_identity::ModelIdentity,
+    ArchiveLimits, ProjectArchive, load::read_optional, model_identity::ModelIdentity,
     raw_settings::ProjectSettingsRaw,
 };
 use crate::SliceError;
@@ -44,7 +44,7 @@ struct MachineFields {
 
 impl UpwardMachineSource {
     /// Reads only package identity/settings, without building or copying mesh
-    /// geometry. Non-BBL projects have no original BBL machine fetch.
+    /// geometry. Non-BBL projects and geometry-only saves have no machine source.
     pub fn from_project(input: &[u8]) -> Result<Option<Self>, SliceError> {
         let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
         let identity = ModelIdentity::read(&mut archive)?;
@@ -55,8 +55,9 @@ impl UpwardMachineSource {
         }) {
             return Ok(None);
         }
-        let root = PackagePath::root();
-        let bytes = archive.read(&root.resolve("Metadata/project_settings.config")?)?;
+        let Some(bytes) = read_optional(&mut archive, "Metadata/project_settings.config")? else {
+            return Ok(None);
+        };
         let (raw, _) =
             ProjectSettingsRaw::from_embedded_json(crate::profiles::without_utf8_bom(&bytes))
                 .map_err(|error| {
