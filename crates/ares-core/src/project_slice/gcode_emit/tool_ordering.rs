@@ -20,6 +20,7 @@ mod nozzle_group;
 pub(super) use nozzle_group::{NozzleGroup, nozzle_count, nozzle_volume_types_by_nozzle_id};
 pub(super) mod wiping;
 
+use collect::CollectedLayers;
 pub(super) use collect::{object_options, print_extruders};
 pub(super) use partitions::max_layer_height;
 
@@ -53,20 +54,11 @@ pub(super) struct ToolOrdering {
     pub(super) layers: Vec<LayerTools>,
     pub(super) nozzle_groups: Vec<NozzleGroup>,
     pub(super) grouped_filaments: Vec<usize>,
+    pub(super) used_mixed_filaments: Vec<usize>,
     all_extruders: Vec<usize>,
     last_layer_per_extruder: Vec<Option<f64>>,
     pub(super) first_extruder: Option<usize>,
     pub(super) tower_type: Option<crate::WipeTowerType>,
-}
-
-/// `ToolOrdering.cpp:962-972`: count each distinct extruder of the layer
-/// once (dedup on a reused scratch buffer, then bump the presence counts).
-fn count_layer_extruders(distinct: &mut Vec<usize>, counts: &mut [usize]) {
-    distinct.sort_unstable();
-    distinct.dedup();
-    for extruder in distinct.iter().copied() {
-        counts[extruder] += 1;
-    }
 }
 
 impl ToolOrdering {
@@ -152,7 +144,7 @@ impl ToolOrdering {
         for layer in &self.layers {
             distinct.clear();
             distinct.extend(layer.extruders.iter().map(|f| extruder_of(*f)));
-            count_layer_extruders(&mut distinct, &mut counts);
+            statistics::count_layer_extruders(&mut distinct, &mut counts);
         }
         let mut most_used = 0;
         for (extruder, count) in counts.iter().enumerate().skip(1) {
@@ -232,9 +224,8 @@ pub(super) fn build(
         | OrderingScope::ObjectPrescan { seed_extruder, .. } => seed_extruder.is_some(),
         OrderingScope::All => false,
     };
-    let (layers, bottom_z, max_height) =
-        collect_layers(traversal, objects, support, (raft, &[]), scope)?;
-    finish_layers(traversal, layers, bottom_z, max_height, (scoped, seeded))
+    let collected = collect_layers(traversal, objects, support, (raft, &[]), scope)?;
+    finish_layers(traversal, collected, (scoped, seeded))
 }
 
 fn collect_layers(
@@ -243,7 +234,7 @@ fn collect_layers(
     support: &[Vec<InstalledSupportLayer>],
     (raft, brim): (Option<&RaftSchedule>, &[Option<BeltBrimPlan>]),
     scope: OrderingScope,
-) -> Result<(Vec<LayerTools>, f64, f64), crate::SliceError> {
+) -> Result<CollectedLayers, crate::SliceError> {
     let scoped_object = match scope {
         OrderingScope::All => None,
         OrderingScope::Object { object, .. } | OrderingScope::ObjectPrescan { object, .. } => {
@@ -360,20 +351,25 @@ fn collect_layers(
         }
     }
     first_layer::resolve_tools(&mut layers, traversal, scope)?;
-    mixed.resolve(&mut layers, traversal);
-    Ok((layers, object_bottom_z, max_object_layer_height))
+    let used_mixed_filaments = mixed.resolve(&mut layers, traversal);
+    Ok(CollectedLayers {
+        layers,
+        object_bottom_z,
+        max_object_layer_height,
+        used_mixed_filaments,
+    })
 }
 
 fn finish_layers(
     traversal: &PreparedPostClassicTraversal,
-    mut layers: Vec<LayerTools>,
-    object_bottom_z: f64,
-    max_object_layer_height: f64,
+    collected: CollectedLayers,
     (scoped, seeded): (bool, bool),
 ) -> Result<ToolOrdering, crate::SliceError> {
+    let mut layers = collected.layers;
+    let object_bottom_z = collected.object_bottom_z;
     reorder::apply(&mut layers, traversal, scoped, seeded);
     let settings = &traversal.resolved.views.full;
-    let max_height = max_layer_height(settings, max_object_layer_height);
+    let max_height = max_layer_height(settings, collected.max_object_layer_height);
     partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     if partitions::insert_extruder(&mut layers, settings) {
         reorder::apply(&mut layers, traversal, scoped, seeded);
@@ -392,6 +388,7 @@ fn finish_layers(
         layers,
         nozzle_groups: nozzle_group::static_groups(settings),
         grouped_filaments: Vec::new(),
+        used_mixed_filaments: collected.used_mixed_filaments,
         all_extruders,
         last_layer_per_extruder,
         first_extruder,

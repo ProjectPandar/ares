@@ -8,6 +8,13 @@ use crate::project_slice::{
 };
 use crate::{ExtrusionRole, ObjectOptions};
 
+pub(super) struct CollectedLayers {
+    pub(super) layers: Vec<LayerTools>,
+    pub(super) object_bottom_z: f64,
+    pub(super) max_object_layer_height: f64,
+    pub(super) used_mixed_filaments: Vec<usize>,
+}
+
 pub(in crate::project_slice::gcode_emit) fn object_options(
     traversal: &PreparedPostClassicTraversal,
     object: usize,

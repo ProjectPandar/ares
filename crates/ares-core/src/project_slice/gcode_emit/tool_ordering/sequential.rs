@@ -14,7 +14,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     (0..objects.len())
         .map(|object| {
             let seeded = seed_extruder.is_some();
-            let (layers, bottom_z, max_height) = collect_layers(
+            let collected = collect_layers(
                 traversal,
                 objects,
                 support,
@@ -24,7 +24,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
                     seed_extruder,
                 },
             )?;
-            let ordering = finish_layers(traversal, layers, bottom_z, max_height, (true, seeded))?;
+            let ordering = finish_layers(traversal, collected, (true, seeded))?;
             if ordering.first_extruder.is_some() {
                 seed_extruder = ordering.last_extruder();
             }

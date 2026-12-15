@@ -29,14 +29,15 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
 ) -> Result<ToolOrdering, SliceError> {
     let traversal = &mut horizontal.predecessor;
-    let (layers, bottom_z, max_height) = collect_layers(
+    let collected = collect_layers(
         traversal,
         objects,
         support,
         (raft, brim),
         OrderingScope::All,
     )?;
-    let mut used = used_filaments(&layers);
+    let layers = &collected.layers;
+    let mut used = used_filaments(layers);
     let is_bbl = crate::print::validate::project_is_bbl(
         &traversal.resolved.views.full,
         &traversal.project.documents().project_settings_raw,
@@ -74,7 +75,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     let sequential_layers = (automatic && sequential && traversal.objects.len() > 1)
         .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
         .transpose()?;
-    let grouping_layers = sequential_layers.as_deref().unwrap_or(&layers);
+    let grouping_layers = sequential_layers.as_deref().unwrap_or(layers);
     if sequential_layers.is_some() {
         used = used_filaments(grouping_layers);
     }
@@ -197,7 +198,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             });
         }
     }
-    let mut ordering = finish_layers(traversal, layers, bottom_z, max_height, (false, false))?;
+    let mut ordering = finish_layers(traversal, collected, (false, false))?;
     if let Some(group) = manual_group {
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
@@ -249,7 +250,7 @@ fn sequential_filament_layers(
 ) -> Result<Vec<LayerTools>, SliceError> {
     let mut layers = Vec::new();
     for (object, copies) in instances.iter().enumerate() {
-        let (object_layers, _, _) = collect_layers(
+        let object_layers = collect_layers(
             traversal,
             objects,
             support,
@@ -258,7 +259,8 @@ fn sequential_filament_layers(
                 object,
                 seed_extruder: None,
             },
-        )?;
+        )?
+        .layers;
         for _ in 1..copies.len() {
             layers.extend(object_layers.iter().map(|layer| LayerTools {
                 extruders: layer.extruders.clone(),

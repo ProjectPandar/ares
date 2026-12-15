@@ -41,6 +41,13 @@ pub(in crate::project::export) fn slice_info(
             info.used_for_support,
         ));
     }
+    // bbs_3mf.cpp:8930–8943 writes virtual slots between physical records and warnings.
+    for info in &archive.mixed_filaments_info {
+        filament_lines.push_str(&format!(
+            "    <mixed_filament id=\"{}\" type=\"{}\" color=\"{}\" components=\"{}\"/>\n",
+            info.id, info.filament_type, info.color, info.components,
+        ));
+    }
     // bbs_3mf.cpp:8802–8812 takes the final plate map and the processor limits independently.
     let vectors = &archive.slice_info_vectors;
     let extruder_types = map_values(&vectors.extruder_types);
