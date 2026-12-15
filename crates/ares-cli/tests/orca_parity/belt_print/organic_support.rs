@@ -120,6 +120,18 @@ pub(super) fn native_slice(runner: &OrcaRunner, work: &Path, project: &[u8]) -> 
 
 pub(super) async fn matches_reference(native: &str, work: &Path, project: &[u8]) {
     let result = run_ares(work);
+    let api = crate::runner::application::slice_project_plate_validated(
+        project,
+        GenerationMetadata::deterministic(2026, 1, 1, 0, 0, 0),
+        None,
+        &ConfigOverrides::default(),
+        SlicerContext::new(0),
+    )
+    .await;
+    match &api {
+        Ok(bytes) => fs::write(work.join("ares.api.gcode"), bytes).unwrap(),
+        Err(error) => fs::write(work.join("ares.api.error"), format!("{error:?}")).unwrap(),
+    }
     assert!(
         result.status.success(),
         "Ares exited {} in {work:?}: {}",
@@ -129,16 +141,7 @@ pub(super) async fn matches_reference(native: &str, work: &Path, project: &[u8])
     let cli = fs::read(work.join("out/plate_1.gcode")).unwrap();
     golden::compare_ordered_bytes_generator_only(native.as_bytes(), &cli)
         .unwrap_or_else(|error| panic!("CLI: {error}; {work:?}"));
-    let api = crate::runner::application::slice_project_plate_validated(
-        project,
-        GenerationMetadata::deterministic(2026, 1, 1, 0, 0, 0),
-        None,
-        &ConfigOverrides::default(),
-        SlicerContext::new(0),
-    )
-    .await
-    .unwrap_or_else(|error| panic!("public API: {error:?}; {work:?}"));
-    fs::write(work.join("ares.api.gcode"), &api).unwrap();
+    let api = api.unwrap_or_else(|error| panic!("public API: {error:?}; {work:?}"));
     golden::compare_ordered_bytes_generator_only(native.as_bytes(), &api)
         .unwrap_or_else(|error| panic!("public API: {error}; {work:?}"));
 }
