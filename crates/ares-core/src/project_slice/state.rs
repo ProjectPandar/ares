@@ -73,6 +73,9 @@ pub(super) struct LoadedSlice {
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
 ) -> Result<LoadedSlice, SliceError> {
+    let saved = placement::selected_project(&source);
+    let old_bed = saved.and_then(Project::capture_cli_refresh_bed);
+    let old_clearance = saved.map(placement::saved_clearance);
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -152,11 +155,14 @@ pub(super) fn load_project_source(
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
     }
+    let old_clearance =
+        old_clearance.filter(|_| old_bed.is_none_or(|bed| !bed.needs_adaptation(&project)));
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,
         source.input,
         source.plate,
         source.refresh.is_some(),
+        old_clearance,
     )?;
     if let ProjectInput::SavedCliBytes {
         ensure_on_bed: true,

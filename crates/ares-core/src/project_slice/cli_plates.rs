@@ -199,6 +199,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
+                    check_clearance: load,
                     arrange: if selection != 0 && arrange.forced() {
                         crate::CliArrangeMode::Auto
                     } else {
@@ -219,6 +220,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
+                    check_clearance: false,
                     arrange: (selection == 0 && arrange.forced()).into(),
                     allow_rotations,
                     allow_multicolor_oneplate,

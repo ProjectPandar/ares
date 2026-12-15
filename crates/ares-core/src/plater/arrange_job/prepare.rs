@@ -26,17 +26,22 @@ pub(in crate::plater) fn plate_sequence(
     plates: &PlateList,
     index: usize,
 ) -> Option<ProcessPrintSequence> {
-    let source = plates.plates[index].source?;
-    let plate = project.documents().model_settings.plates.get(source)?;
-    plate
-        .metadata
-        .iter()
-        .find(|item| item.key == "print_sequence")
-        .and_then(|item| match item.value.as_str() {
-            "by layer" => Some(ProcessPrintSequence::ByLayer),
-            "by object" => Some(ProcessPrintSequence::ByObject),
-            _ => None,
-        })
+    project.saved_plate_sequence(plates.plates[index].source?)
+}
+
+impl Project {
+    pub(crate) fn saved_plate_sequence(&self, index: usize) -> Option<ProcessPrintSequence> {
+        let plate = self.documents().model_settings.plates.get(index)?;
+        plate
+            .metadata
+            .iter()
+            .find(|item| item.key == "print_sequence")
+            .and_then(|item| match item.value.as_str() {
+                "by layer" => Some(ProcessPrintSequence::ByLayer),
+                "by object" => Some(ProcessPrintSequence::ByObject),
+                _ => None,
+            })
+    }
 }
 
 /// `PartPlate::get_real_print_seq` (`PartPlate.cpp:370-382`): the plate's print sequence, by
