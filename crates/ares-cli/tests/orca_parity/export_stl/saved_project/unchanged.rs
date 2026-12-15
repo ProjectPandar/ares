@@ -6,7 +6,7 @@ use crate::{
     runner::{repo_root, stages},
 };
 
-fn saved_project(fixture: &str) -> Option<OrcaRunner> {
+pub(super) fn saved_project(fixture: &str) -> Option<OrcaRunner> {
     let runner = OrcaRunner::from_env().unwrap()?;
     let input = repo_root().join("tests/parity").join(fixture);
     if fixture.ends_with(".stl") {
@@ -37,7 +37,7 @@ fn saved_project(fixture: &str) -> Option<OrcaRunner> {
     Some(runner)
 }
 
-fn compare_3mf(runner: &OrcaRunner, label: &str) {
+pub(super) fn compare_3mf(runner: &OrcaRunner, label: &str) {
     let export = |side: &str, binary: &Path| {
         let dir = runner.work_dir().join(format!("{label}-{side}"));
         let mut command = Command::new(binary);
