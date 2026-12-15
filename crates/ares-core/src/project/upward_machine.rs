@@ -17,6 +17,7 @@ pub struct UpwardMachineSource {
     system_process: String,
     system_filaments: Vec<String>,
     embedded: Vec<String>,
+    hybrid_heads: usize,
 }
 
 /// Mutually exclusive upstream source branches. Public CLI refresh/overlay
@@ -103,7 +104,12 @@ impl UpwardMachineSource {
             system_process,
             system_filaments,
             embedded: fields.upward_compatible_machine,
+            hybrid_heads: hybrid_heads(raw),
         })
+    }
+
+    pub fn hybrid_head_count(&self) -> usize {
+        self.hybrid_heads
     }
 
     pub fn system_printer(&self) -> &str {
@@ -171,6 +177,21 @@ impl UpwardMachineSource {
         }
         Ok(values)
     }
+}
+
+// OrcaSlicer.cpp:1824–1845 reads the original head volumes before preset replacement.
+fn hybrid_heads(raw: &ProjectSettingsRaw) -> usize {
+    use super::raw_settings::RawConfigValue;
+    let Some(volumes) = raw.get("nozzle_volume_type") else {
+        return 0;
+    };
+    let heads = raw.get("nozzle_diameter").map_or(1, RawConfigValue::len);
+    (0..heads)
+        .filter(|&head| {
+            matches!(volumes.element(head).or_else(|| volumes.element(0)),
+                Some(RawConfigValue::Text(volume)) if volume == "Hybrid")
+        })
+        .count()
 }
 
 // OrcaSlicer.cpp:2205–2263 accepts system, User and user sources. A failed

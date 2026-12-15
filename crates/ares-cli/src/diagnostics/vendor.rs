@@ -47,6 +47,9 @@ impl DiagnosticLog {
         let Some(source) = source.filter(|_| self.debug != 0) else {
             return;
         };
+        for _ in 0..source.hybrid_head_count() {
+            self.hybrid_nozzle();
+        }
         let Ok(resources) = crate::installed_resources::resolve(resources) else {
             return;
         };

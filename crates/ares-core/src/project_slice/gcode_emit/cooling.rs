@@ -44,6 +44,7 @@ pub(super) fn append_deferred_role_fan(output: &mut Vec<u8>, target: DeferredRol
 }
 
 pub(super) struct CoolingState {
+    pub(super) hybrid: super::hybrid::HybridLookups,
     part_speed: Option<u8>,
     /// CoolingBuffer::m_current_fan_speed: requested percent before PWM clamping.
     current_part_speed: Option<u8>,
@@ -79,6 +80,7 @@ impl CoolingState {
     }
 
     pub(super) fn begin_layer(&mut self, output: &mut Vec<u8>, layer_index: usize) {
+        self.hybrid.begin_layer();
         self.pending_layer_index = Some(layer_index);
         self.provisional_part_speed = self
             .ramp(self.feedrate.current_tool())
@@ -162,6 +164,7 @@ impl CoolingState {
         // `m_current_extruder` at layer entry (the previous layer's last
         // tool), not the tool this layer's text ends on.
         let entry_tool = self.feedrate.current_tool();
+        self.hybrid.fan(entry_tool);
         if self.belt_fan_off {
             role_fans::mark_belt_fan_carry(&mut raw);
         }
@@ -234,6 +237,8 @@ impl CoolingState {
         }
         // `CoolingBuffer.cpp:840-850`: after TYPE_SET_TOOL, the retained
         // baseline follows the last buffered tool of this layer.
+        self.hybrid
+            .finish_cooling(self.equalized_layer_result.is_some());
         let end_tool = self.feedrate.current_tool();
         self.part_speed = Some(
             self.ramp(end_tool)

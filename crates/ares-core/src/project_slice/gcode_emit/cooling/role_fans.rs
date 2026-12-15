@@ -82,6 +82,7 @@ impl CoolingState {
             }
             if let Some(new_tool) = match_set_tool(line, prefix, tool, tool_bound) {
                 tool = new_tool;
+                self.hybrid.fan(tool);
                 layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
                 initial_override = self.ramp(tool).initial_layer_override(layer_index);
                 // CoolingBuffer.cpp:840-850: TYPE_SET_TOOL runs

@@ -55,26 +55,14 @@ pub(super) fn finish_to_sink(
     output: Vec<u8>,
     state: &motion::EmitState,
     traversal: &PreparedPostClassicTraversal,
-    (nozzle_groups, (record_moves, tower_statistics)): (
+    (nozzle_groups, (record_moves, tower_statistics), hybrid): (
         &[tool_ordering::NozzleGroup],
         (bool, (f64, f64)),
+        &hybrid::HybridLookups,
     ),
     (context, sink): (&mut crate::SlicerContext<'_>, &mut dyn crate::GCodeSink),
 ) -> Result<crate::StreamedGCode, SliceError> {
-    // Upstream throws after emit when any custom template failed
-    // (`GCode.cpp:3637-3645` — `failed_templates` collected via
-    // `placeholder_parser_process` `GCode.cpp:3920-3933`).
     let settings = &traversal.resolved.views.full;
-    if !state.failed_templates.is_empty() {
-        // Native already processed the emitted lines before throwing (GCode.cpp:2963–2968).
-        if let Some(report) = context.invalid_tool {
-            processor::filament_change::report_failed_export(&output, settings, report);
-        }
-        return Err(template_failure::from_failed_templates(
-            &state.failed_templates,
-            traversal,
-        ));
-    }
     let nozzle_counts = super::tool_ordering::nozzle_count(traversal);
     let load_time = settings.printer.gcode.machine_load_filament_time.0;
     let post_process = (true, load_time);
@@ -88,7 +76,27 @@ pub(super) fn finish_to_sink(
         .pre_heating(traversal.resolved.views.runtime_gcode.enable_pre_heating.0)
         .nozzle_groups(nozzle_groups)
         .nozzle_counts(&nozzle_counts);
-    config.invalid_tool = context.invalid_tool;
+    config.diagnostics = context
+        .gcode_diagnostic
+        .map(|report| hybrid::ExportDiagnostics {
+            report,
+            hybrid,
+            tags: state.tags,
+            layer: 0,
+        });
+    // Upstream throws after emit when any custom template failed
+    // (`GCode.cpp:3637-3645` — `failed_templates` collected via
+    // `placeholder_parser_process` `GCode.cpp:3920-3933`).
+    if !state.failed_templates.is_empty() {
+        // Native already processed the emitted lines before throwing (GCode.cpp:2963–2968).
+        if config.diagnostics.is_some() {
+            processor::filament_change::report_failed_export(&output, &config);
+        }
+        return Err(template_failure::from_failed_templates(
+            &state.failed_templates,
+            traversal,
+        ));
+    }
     let step = SlicingPipelineStep::GCodePostProcess;
     if let Some(capture) = context.export_capture.as_deref_mut() {
         capture.analysis = Some(FinalAnalysis {

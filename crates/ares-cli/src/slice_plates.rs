@@ -188,9 +188,9 @@ pub(super) fn run(
             log.warning(format_args!("got warnings: {warning}"));
         }
     };
-    let log_tool = |command: &str| {
+    let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
         if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
-            log.invalid_tool(directory, command);
+            log.gcode_diagnostic(directory, event);
         }
     };
     let request = CliPlatesRequest {
@@ -207,7 +207,7 @@ pub(super) fn run(
     };
     let context = context
         .with_downward_check(&targets, &mut downward_report)
-        .with_invalid_tool(&log_tool)
+        .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
