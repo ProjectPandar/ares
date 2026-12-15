@@ -10,7 +10,7 @@ OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19` computes the pla
 
 `project_slice::belt::admit` is a temporary compatibility shell around the upstream belt slicing and ordered region behavior. Extend its negative-volume admission to one printable model part, one negative volume, and one parameter modifier on a plate with one printable placement and one configured filament slot. Cover both cutter and modifier orders using the existing owner-frame slicing and `region_slices::complex::compose_complex_region_slices`. [Belt admission](../../crates/ares-core/src/project_slice/belt.rs#L58) · [Region composition](../../crates/ares-core/src/project_slice/region_slices/complex.rs#L17)
 
-Continue to reject support-volume combinations and other compositions containing a negative volume outside the existing part with one or two cutters and the new part with one cutter and one modifier. The existing multipart rejection also applies to plates with multiple printable placements or multiple configured filament slots.
+The combined cutter and modifier also support [spare filament slots](belt-modifier-spare-slot.md) on one placement with one nozzle and one used filament. Multiple placements with this combination, multiple used filaments and support annotations remain outside this scope.
 
 ## CLI parity
 

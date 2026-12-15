@@ -29,14 +29,15 @@ behavior changes.
   in the belt-rotated frame exactly as regular volumes are.
 - Weak helpers (enforced/blocked/neutral) through the same cache; the
   existing non-belt weak and strong parity behavior is unchanged.
+- [Unused filament slots](belt-modifier-spare-slot.md) on one placement
+  with one nozzle and one used filament.
 - Verification: one committed belt fixture gains a precise-center modifier
   volume by an in-test archive edit, then slices against live upstream
   output in both parity lanes.
 
 ## Deferred
 
-- Multi-slot belt objects carrying modifier volumes stay under the existing
-  belt volume-admission rules; that admission boundary is a separate
-  decision and is not widened here.
+- Modifiers with spare slots on multiple placements, or with multiple
+  nozzles or used filaments.
 - Belt seam visibility, painted seams, and support seams are unchanged;
   only the precise-helper admission changes.
