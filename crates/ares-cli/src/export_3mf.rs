@@ -8,23 +8,10 @@ use crate::{
     preset_sources::{as_load_settings_files, read_preset_files, take_cli_config_overrides},
 };
 
+mod archive;
 mod plain;
 mod saved;
 mod stl;
-
-fn destination(output: &Path, outputdir: Option<&Path>) -> std::path::PathBuf {
-    outputdir.map_or_else(
-        || output.to_owned(),
-        |dir| {
-            // Native concatenates the string rather than treating an absolute
-            // export filename as overriding --outputdir.
-            let mut path = dir.as_os_str().to_owned();
-            path.push("/");
-            path.push(output);
-            path.into()
-        },
-    )
-}
 
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
@@ -32,7 +19,7 @@ pub(super) async fn run_direct(
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
     let basename = output.file_name() == Some(output.as_os_str());
-    let output = destination(output, args.outputdir.as_deref());
+    let output = archive::destination(output, args.outputdir.as_deref());
     let stl = args.inputs.iter().all(|path| {
         path.extension()
             .and_then(|ext| ext.to_str())
@@ -307,7 +294,16 @@ pub(super) async fn run_direct(
             other => import_error(other, &args.inputs),
         }
     })?;
-    fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;
+    if !sliced {
+        fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;
+    } else if !archive::publish(&output, &archive, &mut args.diagnostics) {
+        if plain_input || (stl && !arranged_stl) {
+            completed.push((1, sliced_plate));
+        }
+        return Err(
+            archive::failure(&output, &version_report, completed).with_upward_report(upward_report)
+        );
+    }
     #[cfg(target_os = "linux")]
     if stl || plain_input {
         if let Some(selection) = args.selection {
