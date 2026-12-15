@@ -24,6 +24,8 @@ mod multi_volume;
 mod non_part_volumes;
 #[path = "saved_project/painted.rs"]
 mod painted;
+#[path = "saved_project/repair.rs"]
+mod repair;
 
 const COMMENT_CONTROL: &[u8] = include_bytes!(
     "../../../../../tests/parity/custom-temperature-command-scan/comment-control.3mf"
@@ -207,8 +209,18 @@ fn compare_saved_project_files(label: &str, input: &[u8], plural: bool, expected
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = runner.work_dir().to_owned();
-    fs::write(root.join("saved.3mf"), input).unwrap();
+    fs::write(runner.work_dir().join("saved.3mf"), input).unwrap();
+    compare_prepared_project(&runner, label, plural, false, expected_names);
+}
+
+fn compare_prepared_project(
+    runner: &OrcaRunner,
+    label: &str,
+    plural: bool,
+    repair: bool,
+    expected_names: &[&str],
+) {
+    let root = runner.work_dir();
     let dir_name = if plural { "plurals" } else { "report/stl" };
     let mut expected: Vec<PathBuf> = expected_names
         .iter()
@@ -224,6 +236,9 @@ fn compare_saved_project_files(label: &str, input: &[u8], plural: bool, expected
             .env_remove("WAYLAND_DISPLAY")
             .arg("--arrange")
             .arg("0");
+        if repair {
+            command.arg("--repair");
+        }
         if plural {
             command.args(["--outputdir", "report", "--export-stls", "plurals"]);
         } else {
