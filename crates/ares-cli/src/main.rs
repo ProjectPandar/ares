@@ -43,7 +43,7 @@ pub(crate) use project_checks::{
 };
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let (cli, export_before_slice, info_before_slice) = args::parse();
+    let (mut cli, export_before_slice, info_before_slice) = args::parse();
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict;
     let mut warnings = PositionalWarnings::default();
@@ -55,14 +55,14 @@ async fn main() {
             if let Err(error) = hub_ams::validate(&args) {
                 Err(error)
             } else if export_stl::requested(&args) {
-                export_stl::run(&args)
+                export_stl::run(&args, &mut cli.direct.diagnostics)
             } else {
                 run_slice(*args, &mut warnings).await
             }
         }
         Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
         None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
-            export_stl::run_direct(&cli.direct)
+            export_stl::run_direct(&mut cli.direct)
         }
         None if cli.direct.inspect_mesh => mesh_inspect::run(cli.direct),
         None if cli.direct.inspect_paint.is_some() => paint_inspect::run(cli.direct),

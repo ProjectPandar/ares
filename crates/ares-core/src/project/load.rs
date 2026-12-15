@@ -342,7 +342,7 @@ fn read_project_settings(
     }))
 }
 
-fn read_optional(
+pub(super) fn read_optional(
     archive: &mut ProjectArchive<'_>,
     path: &str,
 ) -> Result<Option<Vec<u8>>, SliceError> {
