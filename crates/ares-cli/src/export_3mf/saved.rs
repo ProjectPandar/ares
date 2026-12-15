@@ -47,6 +47,15 @@ pub(super) fn export(
     if args.outputdir.is_some() && !project.has_single_saved_plate() {
         return Err(super::unsupported_option(version_report, "--outputdir"));
     }
+    let selected = args.selection == Some(1)
+        && !args.min_save
+        && !args.uptodate
+        && presets.settings.is_empty();
+    if selected {
+        project.check_selected_import(1).map_err(|error| {
+            CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
+        })?;
+    }
     if let Err(error) = project.check_post_process() {
         return Ok(Err(error));
     }
@@ -122,14 +131,73 @@ pub(super) fn export(
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_model_metadata(&metadata);
-    if let Some(dir) = &args.outputdir {
-        let path = dir.join("plate_1.gcode");
-        return Ok(project.export_single_plate_with_gcode(
+    if selected && project.has_single_saved_plate() {
+        let context = context
+            .with_cli_manual_filament_check()
+            .with_no_check(args.no_check)
+            .with_cli_path_conflict_check()
+            .with_cli_warning_admission(args.strict);
+        let mut plate = SlicedPlate::default();
+        let result = project.export_single_plate_with_gcode(
             filename,
             (catalog, upward),
-            (context, completed, overrides),
-            |bytes, plate| super::write_loose_gcode(&path, bytes, plate),
-        ));
+            (context, &mut plate, overrides),
+            |bytes, plate| match &args.outputdir {
+                Some(dir) => super::write_loose_gcode(&dir.join("plate_1.gcode"), bytes, plate),
+                None => Ok(()),
+            },
+        );
+        let diagnostics = diagnostics.into_inner();
+        if matches!(result, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
+            crate::failure::slicing::check_direct(
+                (diagnostics, args.no_check, args.strict),
+                #[cfg(target_os = "linux")]
+                version_report,
+                (1, &plate),
+                upward_report,
+            )?;
+        }
+        let error = match result {
+            Ok(bytes) => {
+                completed.push((1, plate));
+                return Ok(Ok(bytes));
+            }
+            Err(error) => error,
+        };
+        if !matches!(
+            error,
+            SliceError::GcodePathConflict(_)
+                | SliceError::NoSuitableObjects(_)
+                | SliceError::NozzleManualAdmission
+                | SliceError::Validate { .. }
+                | SliceError::FilamentsDifferentTemperature { .. }
+                | SliceError::SequentialPrintCollision { .. }
+                | SliceError::LayeredPrintCollision { .. }
+                | SliceError::EmptyFirstLayers { .. }
+                | SliceError::Slicing { .. }
+                | SliceError::FilamentHeadGrouping { .. }
+                | SliceError::CustomGCode { .. }
+        ) {
+            return Ok(Err(error));
+        }
+        #[cfg(target_os = "linux")]
+        let custom = matches!(error, SliceError::CustomGCode { .. });
+        let failure = crate::failure::slicing::selected_failure(
+            error,
+            version_report,
+            (1, &plate),
+            (diagnostics, None, args.no_check),
+            true,
+        )
+        .with_upward_report(std::mem::take(upward_report));
+        // Only a template exception occurs after the warning pass here (OrcaSlicer.cpp:7178–7193).
+        #[cfg(target_os = "linux")]
+        let failure = if custom {
+            failure.with_slicing_warnings(1, plate.warnings)
+        } else {
+            failure
+        };
+        return Err(failure);
     }
     Ok(project.export_with_report(
         filename,
