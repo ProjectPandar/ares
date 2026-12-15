@@ -8,6 +8,7 @@ pub(super) struct SavedPlate {
     pub(super) bed_type: Option<String>,
     pub(super) name: String,
     pub(super) locked: bool,
+    pub(super) options: PlateOptions,
     pub(super) map_mode: crate::ProjectFilamentMapMode,
 }
 
@@ -18,9 +19,41 @@ impl SavedPlate {
             bed_type: None,
             name: String::new(),
             locked: false,
+            options: Vec::new(),
             map_mode: crate::ProjectFilamentMapMode::AutoForFlush,
         }
     }
+}
+
+pub(super) type PlateOptions = Vec<(&'static str, String)>;
+
+// bbs_3mf.cpp:4654–4673,8456–8504 writes only the plate's own options, including explicit zeros.
+pub(super) fn plate_options(metadata: &[crate::project::model_settings::Metadata]) -> PlateOptions {
+    use crate::project::plate_config::{own_imex_mode, parse_int_list};
+
+    let value = |key: &str| {
+        metadata
+            .iter()
+            .rfind(|m| m.key == key)
+            .map(|m| m.value.as_str())
+    };
+    let mut options = Vec::new();
+    for key in ["first_layer_print_sequence", "other_layers_print_sequence"] {
+        if let Some(sequence) = value(key).and_then(parse_int_list) {
+            options.push((key, super::map_values(&sequence)));
+        }
+    }
+    let count = "other_layers_print_sequence_nums";
+    if let Some(n) = value(count).and_then(|s| s.trim().parse::<i32>().ok()) {
+        options.push((count, n.to_string()));
+    }
+    if let Some(mode) = own_imex_mode(metadata).filter(|v| !v.is_empty() && *v != "primary") {
+        options.push(("imex_parallel_mode", mode.to_owned()));
+    }
+    if let Some(map) = value("imex_head_filament_map").filter(|s| !s.is_empty()) {
+        options.push(("imex_head_filament_map", map.to_owned()));
+    }
+    options
 }
 
 /// One loaded plate's effective settings for the sliced writers,
@@ -32,6 +65,7 @@ pub(super) struct EffectivePlate {
     pub(super) plate_id: u32,
     pub(super) map_mode: crate::ProjectFilamentMapMode,
     pub(super) maps: super::PlateMaps,
+    pub(super) options: PlateOptions,
     pub(super) manual_head: bool,
     pub(super) manual_volume: bool,
     /// Wire `bed_type`, present only when the plate record carries the key.
@@ -73,6 +107,9 @@ impl EffectivePlate {
                     maps: metadata
                         .map(|p| super::saved_presets::plate_maps(&p.metadata))
                         .unwrap_or_default(),
+                    options: metadata
+                        .map(|p| plate_options(&p.metadata))
+                        .unwrap_or_default(),
                     manual_head,
                     manual_volume,
                     bed_type: own_bed.map(|bed| bed.as_str().to_owned()),
@@ -99,7 +136,7 @@ impl EffectivePlate {
 
 /// The loaded plate record for `plate_id`, keyed by its `plater_id`
 /// metadata (the lookup `saved_presets.rs` uses).
-fn plate_record(
+pub(super) fn plate_record(
     records: &[crate::project::model_settings::PlateSettings],
     plate_id: u32,
 ) -> Option<&crate::project::model_settings::PlateSettings> {
