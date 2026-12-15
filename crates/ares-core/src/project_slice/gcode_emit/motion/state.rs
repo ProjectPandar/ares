@@ -220,6 +220,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) pending_layer_retract: bool,
     pub(in crate::project_slice::gcode_emit) layer_change_travel_pending: bool,
     pub(in crate::project_slice::gcode_emit) traditional_timelapse: bool,
+    pub(in crate::project_slice::gcode_emit) traditional_timelapse_unsupported: bool,
     pub(in crate::project_slice::gcode_emit) timelapse_picker:
         super::super::timelapse_pos::PickerCache,
     pub(in crate::project_slice::gcode_emit) farthest_point:

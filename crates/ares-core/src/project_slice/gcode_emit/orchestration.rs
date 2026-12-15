@@ -371,6 +371,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         (context, sink),
     )?;
     result.result.path_conflict = path_conflict;
+    result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
     result.archive = archive_facts
         .map(|facts| {
             archive::sliced_archive(
