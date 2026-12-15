@@ -121,8 +121,8 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<Option<CleanedGeometry>, S
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
     let provenance = match exact_cleanup_indexed_sliced(&mut vertices, &mut faces) {
-        Ok(provenance) => provenance,
-        Err(RepairFailure::NoVolume) => return Ok(None),
+        Ok(Some(provenance)) => provenance,
+        Ok(None) | Err(RepairFailure::NoVolume) => return Ok(None),
         Err(RepairFailure::Unsupported(error)) => return Err(error),
     };
     let faces: Result<Vec<[u32; 3]>, SliceError> = faces
