@@ -216,6 +216,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         state.initial_filaments.initial(),
         state.extruders.ids(),
     )?;
+    let hybrid = hybrid::HybridLookups::new(traversal, context.gcode_diagnostic);
     let bed_cache = machine::append_start(
         &mut output,
         &mut state,
@@ -236,11 +237,17 @@ pub(in crate::project_slice) fn emit_to_sink(
         }
     }
     let filtered_layers_start = output.len();
-    let (max_layer_z, mut fan_mover_handle, fan_chunks) = layers::append(
+    let layers::LayerOutput {
+        max_layer_z,
+        mut fan_mover_handle,
+        fan_chunks,
+        hybrid,
+    } = layers::append(
         prepared,
         &mut output,
         &mut state,
         layers::Context {
+            hybrid,
             metadata,
             first_layer_bounds,
             bed_cache,
@@ -367,7 +374,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         output,
         &state,
         traversal,
-        (&nozzle_groups, (record_moves, tower_statistics)),
+        (&nozzle_groups, (record_moves, tower_statistics), &hybrid),
         (context, sink),
     )?;
     result.result.path_conflict = path_conflict;

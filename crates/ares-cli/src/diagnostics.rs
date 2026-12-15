@@ -28,11 +28,27 @@ impl DiagnosticLog {
         ));
     }
 
-    pub(crate) fn invalid_tool(&mut self, directory: Option<&Path>, command: &str) {
+    fn hybrid_nozzle(&mut self) {
+        // PrintConfig.cpp:786–790, unsupported physical nozzle variant.
+        self.error(format_args!(
+            "get_extruder_variant_string, unsupported NozzleVolumeType=2"
+        ));
+    }
+
+    pub(crate) fn gcode_diagnostic(
+        &mut self,
+        directory: Option<&Path>,
+        event: ares_core::GCodeDiagnostic<'_>,
+    ) {
         // Native opens the output before feeding commands to the processor.
         if self.debug != 0 && crate::gcode_file_sink::prepare_parent(directory, Some(self)).is_ok()
         {
-            self.error(format_args!("Invalid T command ({command})."));
+            match event {
+                ares_core::GCodeDiagnostic::InvalidTool(command) => {
+                    self.error(format_args!("Invalid T command ({command})."))
+                }
+                ares_core::GCodeDiagnostic::HybridNozzle => self.hybrid_nozzle(),
+            }
         }
     }
 

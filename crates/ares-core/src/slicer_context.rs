@@ -31,6 +31,12 @@ pub enum CliSavedProjectTransform {
     RotateZ(f64),
 }
 
+/// Errors encountered while generating and processing saved project G-code.
+pub enum GCodeDiagnostic<'a> {
+    InvalidTool(&'a str),
+    HybridNozzle,
+}
+
 /// Execution-local state for one project slice.
 pub struct SlicerContext<'a> {
     seed: u32,
@@ -41,7 +47,7 @@ pub struct SlicerContext<'a> {
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
-    pub(crate) invalid_tool: Option<&'a dyn Fn(&str)>,
+    pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
@@ -77,7 +83,7 @@ impl<'a> SlicerContext<'a> {
             status: None,
             include_warning_statuses: false,
             validation_warning: None,
-            invalid_tool: None,
+            gcode_diagnostic: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
             max_triangle_count: 0,
@@ -257,10 +263,10 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
-    /// Reports rejected tool commands in generated G-code order.
+    /// Reports export errors in generated G-code order.
     #[must_use]
-    pub fn with_invalid_tool(mut self, callback: &'a dyn Fn(&str)) -> Self {
-        self.invalid_tool = Some(callback);
+    pub fn with_gcode_diagnostic(mut self, callback: &'a dyn Fn(GCodeDiagnostic<'_>)) -> Self {
+        self.gcode_diagnostic = Some(callback);
         self
     }
 
