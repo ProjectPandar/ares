@@ -2,8 +2,8 @@ use std::{fs, path::Path, process::Command};
 
 use super::{OrcaRunner, inventory, normalized_gcode, normalized_report};
 
-const TOWER: &str = "layer-fan-priority/step-tower.obj";
-const SHORT_FACE: &str = "model-load/short-face.obj";
+pub(super) const TOWER: &str = "layer-fan-priority/step-tower.obj";
+pub(super) const SHORT_FACE: &str = "model-load/short-face.obj";
 
 const A1: [&str; 3] = [
     "BBL/machine/Bambu Lab A1 0.4 nozzle.json",
@@ -40,12 +40,12 @@ const NEPTUNE_4: [&str; 3] = [
     "Elegoo/process/EN4SERIES/0.20mm Standard @Elegoo N4 0.4 nozzle.json",
     "Elegoo/filament/EN4SERIES/Elegoo PLA @EN4 Series.json",
 ];
-const KOBRA_3: [&str; 3] = [
+pub(super) const KOBRA_3: [&str; 3] = [
     "Anycubic/machine/Anycubic Kobra 3 0.4 nozzle.json",
     "Anycubic/process/0.16mm Optimal @Anycubic Kobra 3 0.4 nozzle.json",
     "Anycubic/filament/Anycubic PLA @Anycubic Kobra 3 0.4 nozzle.json",
 ];
-const X1_CARBON: [&str; 3] = [
+pub(super) const X1_CARBON: [&str; 3] = [
     "BBL/machine/Bambu Lab X1 Carbon 0.4 nozzle.json",
     "BBL/process/0.20mm Standard @BBL X1C.json",
     "BBL/filament/Bambu PLA Basic @BBL X1C.json",
@@ -55,7 +55,7 @@ const P1S: [&str; 3] = [
     "BBL/process/0.20mm Standard @BBL X1C.json",
     "BBL/filament/Bambu PLA Basic @BBL P1S 0.4 nozzle.json",
 ];
-const ENDER_3: [&str; 3] = [
+pub(super) const ENDER_3: [&str; 3] = [
     "Creality/machine/Creality Ender-3 0.4 nozzle.json",
     "Creality/process/0.20mm Standard @Creality Ender3 0.4.json",
     "Creality/filament/CR-PLA @Ender-3-all.json",
