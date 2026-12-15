@@ -56,11 +56,9 @@ pub(in crate::project::export) fn saved_part(
     // facets as paint_fuzzy_skin.
     saved.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
     if non_ordinary_admitted {
-        if !full_cli_slice {
-            // bbs_3mf.cpp:8374-8387 writes explicit sources for every volume type.
-            saved.apply_loaded_source(&part.source_provenance);
-            saved.strip_source_directory();
-        }
+        // bbs_3mf.cpp:8374-8387 writes explicit sources for every volume type.
+        saved.apply_loaded_source(&part.source_provenance);
+        saved.strip_source_directory();
         saved.metadata.extend(config_metadata);
         if full_cli_slice {
             saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
