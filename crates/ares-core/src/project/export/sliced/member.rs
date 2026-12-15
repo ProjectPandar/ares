@@ -47,8 +47,10 @@ pub(super) fn sliced_member(
             &archive,
             plate_setting,
         ),
-        filament_map: filament_map.to_vec(),
-        logical_filament,
+        filament_map: archive
+            .sequence_map
+            .unwrap_or(archive.resolved_filament_map),
+        filament_sequence: archive.filament_sequence,
         gcode: processed.gcode,
         previews,
     };
