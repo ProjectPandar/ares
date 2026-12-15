@@ -301,6 +301,7 @@ pub struct SlicedArchive {
     pub(crate) extruder_count: usize,
     pub(crate) saved_filament_maps: Option<Vec<i32>>,
     pub(crate) first_extruder: i32,
+    pub(crate) wipe_tower: Option<(u32, [f64; 4])>,
     pub(crate) layer_filaments: LayerFilaments,
     pub(crate) slice_filaments_info: Vec<FilamentInfo>,
 }
