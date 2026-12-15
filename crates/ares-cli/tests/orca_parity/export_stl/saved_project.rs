@@ -13,6 +13,8 @@ use super::{
 };
 use crate::{OrcaRunner, case_support::export_3mf::archive_members};
 
+#[path = "saved_project/diagnostics.rs"]
+mod diagnostics;
 #[path = "saved_project/general_transforms.rs"]
 mod general_transforms;
 #[path = "saved_project/hole_height.rs"]
@@ -294,7 +296,9 @@ fn compare_prepared_project(
         .iter()
         .map(|name| Path::new(dir_name).join(name))
         .collect();
+    let log = |side: &str| root.join(format!("{label}-{side}.log"));
     let run = |side: &str, mut command: Command| {
+        command.arg("--logfile").arg(log(side));
         let dir = root.join(format!("{label}-{side}"));
         fs::create_dir_all(dir.join("tmp")).unwrap();
         command
@@ -323,10 +327,7 @@ fn compare_prepared_project(
         let files = inventory(&dir);
         (dir, files, stderr)
     };
-    let mut orca = Command::new(runner.bin());
-    orca.arg("--logfile")
-        .arg(root.join(format!("{label}-native.log")));
-    let (native, native_files, expected_stderr) = run("native", orca);
+    let (native, native_files, expected_stderr) = run("native", Command::new(runner.bin()));
     assert_eq!(expected_stderr, b"", "Native stderr");
     if cfg!(target_os = "linux") {
         expected.push("report/result.json".into());
@@ -337,15 +338,12 @@ fn compare_prepared_project(
     let (ares, actual_files, actual_stderr) = run("ares", Command::new(env!("CARGO_BIN_EXE_ares")));
     assert_eq!(actual_stderr, expected_stderr, "stderr");
     assert_eq!(actual_files, expected, "complete file inventory");
+    assert_eq!(vendor_records(&log("ares")), vendor_records(&log("native")));
     for path in &expected {
         let expected = fs::read(native.join(path)).unwrap();
         let actual = fs::read(ares.join(path)).unwrap();
         if path.ends_with("result.json") {
-            let mut actual = report(&actual);
-            let mut expected = report(&expected);
-            strip_upward_machines(&mut actual);
-            strip_upward_machines(&mut expected);
-            assert_eq!(actual, expected, "{path:?}");
+            assert_eq!(report(&actual), report(&expected), "{path:?}");
         } else {
             assert_eq!(actual.len(), expected.len(), "{path:?}");
             assert_eq!(
@@ -357,8 +355,15 @@ fn compare_prepared_project(
     }
 }
 
-fn strip_upward_machines(value: &mut serde_json::Value) {
-    if let Some(object) = value.as_object_mut() {
-        object.remove("upward_compatible_machine");
+// Some geometry fixtures also emit unrelated Native nozzle diagnostics.
+fn vendor_records(path: &Path) -> Vec<String> {
+    if !path.exists() {
+        return Vec::new();
     }
+    fs::read_to_string(path)
+        .unwrap()
+        .split_inclusive('\n')
+        .filter(|line| line.starts_with("find_preset_vendor "))
+        .map(str::to_owned)
+        .collect()
 }
