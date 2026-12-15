@@ -144,7 +144,8 @@ fn repair_geometry(
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
     let provenance = match exact_cleanup_indexed_sliced(&mut vertices, &mut faces) {
-        Ok(provenance) => provenance,
+        Ok(None) => return Ok(None),
+        Ok(Some(provenance)) => provenance,
         Err(RepairFailure::NoVolume(_)) if matches!(on_empty, OnNoVolume::KeepOriginal) => {
             return Ok(None);
         }
