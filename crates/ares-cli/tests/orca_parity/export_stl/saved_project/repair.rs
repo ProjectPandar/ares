@@ -11,7 +11,7 @@ use crate::{
     runner::{repo_root, stages},
 };
 
-fn resave(runner: &OrcaRunner, input: &Path) {
+pub(super) fn resave(runner: &OrcaRunner, input: &Path) {
     stages::run_live(
         runner.bin(),
         [
