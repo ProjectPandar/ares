@@ -93,6 +93,9 @@ mod two_slot_archive;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/uptodate.rs"]
 mod uptodate;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/write_failure.rs"]
+mod write_failure;
 
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/replacement.rs"]
