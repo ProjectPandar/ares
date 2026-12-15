@@ -12,6 +12,8 @@ use crate::OrcaRunner;
 
 #[path = "saved_project/general_transforms.rs"]
 mod general_transforms;
+#[path = "saved_project/hole_height.rs"]
+mod hole_height;
 #[path = "saved_project/multi_instance.rs"]
 mod multi_instance;
 #[path = "saved_project/multi_object.rs"]
