@@ -90,6 +90,35 @@ pub(super) fn nonfinite_feedrate(output: &Path, error: ares_core::SliceError) ->
     )
 }
 
+// OrcaSlicer.cpp:7274–7279 uses the joined object errors in both outputs.
+pub(super) fn empty_first_layers(_output: &Path, error: ares_core::SliceError) -> CliFailure {
+    let message = error.to_string();
+    #[cfg(target_os = "linux")]
+    let ares_core::SliceError::EmptyFirstLayers {
+        plate_index,
+        layer_height,
+        wall_loops,
+        sparse_infill_density,
+        ..
+    } = error
+    else {
+        unreachable!("slice error mapping selected empty first layers");
+    };
+    make(
+        -100,
+        #[cfg(target_os = "linux")]
+        (
+            _output,
+            plate_index,
+            layer_height,
+            wall_loops,
+            sparse_infill_density,
+            &message,
+        ),
+        format!("{message}\n"),
+    )
+}
+
 fn make(
     return_code: i32,
     #[cfg(target_os = "linux")]

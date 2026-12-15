@@ -298,6 +298,7 @@ pub(crate) fn slice_error_to_failure(
             String::new(),
         ),
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),
+        SliceError::EmptyFirstLayers { .. } => family::empty_first_layers(output, error),
         // OrcaSlicer.cpp:6286–6291: generic slicing/export exceptions share -100.
         SliceError::Slicing {
             #[cfg(target_os = "linux")]
