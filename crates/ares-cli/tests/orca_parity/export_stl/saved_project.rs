@@ -30,6 +30,8 @@ mod repair;
 mod split_shells;
 #[path = "saved_project/unchanged.rs"]
 mod unchanged;
+#[path = "saved_project/vertex_order.rs"]
+mod vertex_order;
 
 const COMMENT_CONTROL: &[u8] = include_bytes!(
     "../../../../../tests/parity/custom-temperature-command-scan/comment-control.3mf"
