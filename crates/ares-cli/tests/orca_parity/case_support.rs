@@ -22,6 +22,9 @@ mod arachne_top_wall_split;
 
 #[path = "cli_compatible_expression_group.rs"]
 pub(crate) mod cli_compatible_expression_group;
+#[cfg(target_os = "linux")]
+#[path = "cli_filament_map_mode.rs"]
+mod cli_filament_map_mode;
 #[path = "cli_normative_check.rs"]
 mod cli_normative_check;
 #[cfg(unix)]
