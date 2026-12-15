@@ -16,12 +16,12 @@ fn tracked_fixture() -> PathBuf {
 #[path = "cli_repair_sliced/meshes.rs"]
 mod meshes;
 
+#[path = "cli_repair_sliced/cubic.rs"]
+mod cubic;
 #[path = "cli_repair_sliced/facet_meshes.rs"]
 mod facet_meshes;
-
 #[path = "cli_repair_sliced/holes.rs"]
 mod holes;
-
 #[path = "cli_repair_sliced/winding.rs"]
 mod winding;
 
@@ -238,7 +238,7 @@ fn two_l_prisms() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
     joined_mesh(vec![shifted(-6.0), shifted(6.0)])
 }
 
-fn compare_resaved(name: &str, mesh: (Vec<[f32; 3]>, Vec<[usize; 3]>)) {
+pub(super) fn compare_resaved(name: &str, mesh: (Vec<[f32; 3]>, Vec<[usize; 3]>)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };

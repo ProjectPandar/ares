@@ -5,7 +5,10 @@ use std::{
 };
 
 use super::super::cli_no_check::{gcode, inventory, run};
-use super::{box_mesh, compare_input, compare_resaved, joined_mesh, resaved_by_native};
+use super::{
+    box_mesh, compare_input, compare_resaved, joined_mesh, materialize, mesh_fixture,
+    resaved_by_native,
+};
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
 /// Closed cube whose top patch (both faces) and one side face are
@@ -226,4 +229,99 @@ fn cli_repair_winding_decimated_cube_saved_volume_matches_native() {
         "cli-repair-winding-decimated-cube-",
         "../../tests/parity/crosshatch-ordering/target-decim.3mf",
     );
+}
+
+fn open_cube_with_reversed_front() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let (vertices, mut triangles) = box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]);
+    triangles.retain(|face| *face != [4, 5, 6] && *face != [4, 6, 7]);
+    for face in &mut triangles {
+        if *face == [0, 5, 4] {
+            face.swap(1, 2);
+        }
+    }
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_open_flipped_face_saved_volume_matches_native() {
+    let fixture = materialize(
+        "flipped-face-cube.3mf",
+        &mesh_fixture(open_cube_with_reversed_front()),
+    );
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_open_touching_holes_saved_volume_matches_native() {
+    // The top and the missing front triangle meet only at vertex 5.
+    let (vertices, mut triangles) = open_cube_with_reversed_front();
+    triangles.retain(|face| *face != [0, 1, 5]);
+    let fixture = materialize("touching-holes.3mf", &mesh_fixture((vertices, triangles)));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_open_equal_area_vote_saved_volume_matches_native() {
+    let (vertices, mut triangles) = open_cube_with_reversed_front();
+    // Four more reversals give five equal-area triangles of each sign.
+    for face in &mut triangles[6..] {
+        face.swap(1, 2);
+    }
+    let fixture = materialize("equal-area-vote.3mf", &mesh_fixture((vertices, triangles)));
+    compare_input(&fixture, &["--repair", "--slice", "1"], None);
+}
+
+#[test]
+fn cli_repair_open_odd_original_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-original-",
+        "../../tests/parity/mesh-edge-pairing/odd-original.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_open_odd_reverse_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-reverse-",
+        "../../tests/parity/mesh-edge-pairing/odd-reverse.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_open_odd_rotated_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-open-odd-rotated-",
+        "../../tests/parity/mesh-edge-pairing/odd-rotated.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_weld_border_slits_saved_volume_matches_native() {
+    compare_tracked_resaved(
+        "cli-repair-weld-border-slits-",
+        "../../tests/parity/crosshatch-ordering/target-zeronormal.3mf",
+    );
+}
+
+#[test]
+fn cli_repair_weld_border_wider_gaps_beside_closed_box_matches_native() {
+    let (corners, faces) = box_mesh([-5.0; 3], [5.0; 3]);
+    // Each pair of opposite panels has its own vertices. After the
+    // first weld 16 of 26 edges are open in the remaining soup. The
+    // intact box must leave before that fraction is calculated.
+    let mut parts = vec![box_mesh([8.0, -2.0, -5.0], [12.0, 2.0, -1.0])];
+    for (panels, (axis, gap)) in
+        faces
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip([(2, 0.0), (1, 0.001), (0, 0.01)])
+    {
+        let mut vertices = corners.clone();
+        for vertex in &mut vertices {
+            vertex[axis] -= gap * vertex[axis].signum();
+        }
+        parts.push((vertices, panels.to_vec()));
+    }
+    compare_resaved("gapped-panels.3mf", joined_mesh(parts));
 }

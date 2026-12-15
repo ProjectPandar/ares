@@ -1,398 +1,254 @@
-//! Exact-planar hole fill for the sliced repair route
-//! (`MeshRepair.cpp:761-837` `fill_holes`, planar-loop case), plus
-//! the single-diagonal quadrilateral rule (`quad.rs`) and per-shell
-//! admission when a volume holds several shells.
-//!
-//! A loop whose points lie in one plane is filled by upstream through
-//! the 2D constrained Delaunay phase of `triangulate_hole`
-//! (`MeshRepair.cpp:827-831`); every triangulation of the loop spans
-//! the same planar region, so the deterministic ear clipping here
-//! produces the same sliced surface without replicating CGAL's
-//! connectivity. Exported meshes would expose the connectivity
-//! itself, so this path is wired only into the sliced routes; every
-//! check failure returns the closed-shell refusal unchanged.
+//! Planar regions and individual holes (MeshRepair.cpp:664-837).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
-use super::{Face, OPEN_SHELL, Vertex, cleaned_faces, merged_indices, unsupported};
+use super::{Face, OPEN_SHELL, Vertex, cdt, cdt2, cross, dot, find, multi, union, unsupported};
 
 type Point = [f64; 3];
 
-struct Cycle {
-    verts: Vec<usize>,
-    anchor: Point,
-    normal: Point,
-    offset: f64,
-    basis: (Point, Point),
-    flat: Vec<(f64, f64)>,
+struct Border {
+    ring: Vec<usize>,
+    lo: Point,
+    hi: Point,
+    plane: Option<(Point, f64)>,
 }
 
 pub(super) fn fill_planar_holes(
+    vertices: &mut Vec<Vertex>,
+    faces: &mut Vec<Face>,
+    soup: super::weld_border::Soup,
+) -> Result<Vec<Vec<usize>>, crate::SliceError> {
+    let mut filled = soup.faces;
+    let mut provenance = soup.provenance;
+    let rings = super::merge_vertices::prepare_open(vertices, &mut filled, &mut provenance)
+        .ok_or_else(|| unsupported(OPEN_SHELL))?;
+    fill_rings(vertices, faces, filled, &mut provenance, rings)
+}
+
+/// Both open inputs and validated fan cuts reach this point. Cleaning
+/// again would weld the copies whose indices distinguish the two fans.
+pub(super) fn fill_rings(
     vertices: &[Vertex],
     faces: &mut Vec<Face>,
+    mut filled: Vec<Face>,
+    provenance: &mut Vec<Vec<usize>>,
+    rings: Vec<Vec<usize>>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
-    let merged = merged_indices(vertices);
-    let (cleaned, provenance) = cleaned_faces(faces, &merged)?;
-    let Some((filled, patch_counts)) = plan_fill(vertices, &cleaned) else {
-        return Err(unsupported(OPEN_SHELL));
-    };
-    // Upstream order after the per-unit fill: flat shells drop
-    // first (`MeshRepair.cpp:1119-1122`, via `front::admitted_shells`),
-    // then `resolve_shells` classification (:952-971) drops or
-    // reverses the survivors by winding. When every shell is
-    // dropped the result is empty; the whole-soup caller treats
-    // that as a refusal, while a remainder-only caller accepts it.
-    let filled_components = super::multi::partition(vertices.len(), &filled);
-    let admitted = super::front::admitted_shells(vertices, &filled, &filled_components)?;
-    let (kept_filled, kept) =
-        super::resolve::resolve_admitted(vertices, &filled, &filled_components, &admitted)?;
-    let cleaned_components = super::multi::partition(vertices.len(), &cleaned);
-    // `plan_fill` groups faces per shell (cleaned faces of the shell,
-    // then its patch faces) to match upstream's per-shell export
-    // order, and `filled` assembles shells in cleaned-component
-    // order, so kept positions align. Patch faces have no source
-    // face; they carry an empty provenance group, so the paint
-    // remap leaves them at the default state (see
-    // `domain/repair.rs`). Dropped shells contribute neither faces
-    // nor provenance.
-    let mut grouped = Vec::with_capacity(kept_filled.len());
-    for &position in &kept {
-        grouped.extend(
-            cleaned_components[position]
-                .iter()
-                .map(|&index| provenance[index].clone()),
-        );
-        grouped.resize(grouped.len() + patch_counts[position], Vec::new());
-    }
-    *faces = kept_filled;
-    Ok(grouped)
+    fill_holes(vertices, &mut filled, rings).ok_or_else(|| unsupported(OPEN_SHELL))?;
+    // A planar patch may join walls that were separate when we entered
+    // fill_holes. Split only now and carry the face indices through both
+    // admission and resolution. Newly added faces have no source paint.
+    let mut components = multi::partition(vertices.len(), &filled);
+    compact_largest(&mut components);
+    let admitted = super::front::admitted_shells(vertices, &filled, &components)?;
+    let (resolved, kept) =
+        super::resolve::resolve_admitted(vertices, &filled, &components, &admitted)?;
+    // A failed fan-cut fill leaves the welded groups for the open attempt.
+    provenance.resize_with(filled.len(), Vec::new);
+    *faces = resolved;
+    Ok(kept
+        .into_iter()
+        .flat_map(|i| &components[i])
+        .map(|&i| std::mem::take(&mut provenance[i]))
+        .collect())
 }
 
-fn plan_fill(vertices: &[Vertex], cleaned: &[Face]) -> Option<(Vec<Face>, Vec<usize>)> {
-    let mut directed: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::new();
-    for &[a, b, c] in cleaned {
-        for (from, to) in [(a, b), (b, c), (c, a)] {
-            directed
-                .entry((from.min(to), from.max(to)))
-                .or_default()
-                .push((from, to));
-        }
+/// split_shells copies the smaller shells in face order and compacts
+/// the largest in place by swapping the last live face into each gap
+/// (MeshRepair.cpp:302-336, Surface_mesh::collect_garbage).
+fn compact_largest(components: &mut [Vec<usize>]) {
+    if components.len() <= 1 {
+        return;
     }
-    let mut boundary: Vec<(usize, usize)> = Vec::new();
-    for uses in directed.values() {
-        match uses.as_slice() {
-            [(from, to)] => boundary.push((*from, *to)),
-            [x, y] if x.0 == y.1 && x.1 == y.0 => {}
-            _ => return None,
-        }
+    let largest = (0..components.len())
+        .rev()
+        .max_by_key(|&i| components[i].len())
+        .unwrap();
+    components[..=largest].rotate_right(1);
+    let retained = &mut components[0];
+    let count = retained.len();
+    let mut live = std::mem::take(retained).into_iter().peekable();
+    for slot in 0..count {
+        let index = live
+            .next_if_eq(&slot)
+            .unwrap_or_else(|| live.next_back().unwrap());
+        retained.push(index);
     }
-    if boundary.is_empty() {
-        return None;
+}
+
+fn fill_holes(vertices: &[Vertex], faces: &mut Vec<Face>, rings: Vec<Vec<usize>>) -> Option<()> {
+    if rings.is_empty() {
+        // The second stitch can close the last gap before filling.
+        return Some(());
     }
-    let tol = tolerance(vertices, cleaned);
-    let components = super::multi::partition(vertices.len(), cleaned);
-    let mut component_of: HashMap<usize, usize> = HashMap::new();
-    for (index, component) in components.iter().enumerate() {
-        for &face_index in component {
-            for vertex in cleaned[face_index] {
-                component_of.insert(vertex, index);
+    let (lo, hi) = bounds(vertices, faces.iter().flatten().copied());
+    let tolerance = 1e-4 * length(super::minus(hi, lo));
+    let borders: Vec<_> = rings
+        .into_iter()
+        .map(|r| Border::new(vertices, r, tolerance))
+        .collect();
+    let mut done = vec![false; borders.len()];
+    for members in groups(vertices, &borders, tolerance) {
+        if let Some(patch) = region(vertices, faces, &borders, &members) {
+            faces.extend(patch);
+            for index in members {
+                done[index] = true;
             }
         }
     }
-    let mut patches: Vec<Vec<Face>> = vec![Vec::new(); components.len()];
-    let mut cycles = Vec::new();
-    for ring in cycles_of(&boundary)? {
-        let ring = super::quad::upstream_start(cleaned, &ring)?;
-        if let Some(cycle) = prepare(vertices, &ring, tol) {
-            cycles.push(cycle);
-        } else if ring.len() == 4 {
-            let index = component_of[&ring[0]];
-            // Shipped one-diagonal rule first; the CDT2 phase
-            // (`cdt2.rs`) decides loops both diagonals pass. A CDT2
-            // failure is where upstream's dynamic program follows.
-            let patch = super::quad::quad_patch(vertices, cleaned, &ring)
-                .or_else(|| super::cdt2::quad_patch_cdt2(vertices, cleaned, &ring));
-            patches[index].extend(patch?);
-        } else {
-            return None;
+    for (border, filled) in borders.iter().zip(done) {
+        if !filled {
+            let patch = cdt2::hole_patch(vertices, faces, &border.ring)?;
+            faces.extend(patch);
         }
     }
-    for (i, a) in cycles.iter().enumerate() {
-        for b in &cycles[i + 1..] {
-            if nested(a, b, tol) || nested(b, a, tol) {
-                return None;
-            }
-        }
-    }
-    for cycle in &cycles {
-        let index = component_of[&cycle.verts[0]];
-        let mut patch = ear_clip(cycle)?;
-        // CGAL's tracer emits the triangle away from the loop
-        // start first; ear clipping clips the start ear first.
-        // Only observable on routes that write the mesh.
-        if cycle.verts.len() == 4 {
-            patch.reverse();
-        }
-        patches[index].extend(patch);
-    }
-    let mut filled = Vec::new();
-    let mut patch_counts = Vec::new();
-    super::quad::assemble(
-        &components,
-        cleaned,
-        &mut patches,
-        &mut filled,
-        &mut patch_counts,
-    );
-    Some((filled, patch_counts))
+    Some(())
 }
 
-fn tolerance(vertices: &[Vertex], faces: &[Face]) -> f64 {
+fn bounds(vertices: &[Vertex], indices: impl Iterator<Item = usize>) -> (Point, Point) {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
-    for face in faces {
-        for &i in face {
-            for axis in 0..3 {
-                let value = f64::from(vertices[i][axis]);
-                lo[axis] = lo[axis].min(value);
-                hi[axis] = hi[axis].max(value);
+    for index in indices {
+        for (i, x) in vertices[index].map(f64::from).into_iter().enumerate() {
+            lo[i] = lo[i].min(x);
+            hi[i] = hi[i].max(x);
+        }
+    }
+    (lo, hi)
+}
+
+fn length(v: Point) -> f64 {
+    dot(v, v).sqrt()
+}
+
+impl Border {
+    fn new(vertices: &[Vertex], ring: Vec<usize>, tolerance: f64) -> Self {
+        let (lo, hi) = bounds(vertices, ring.iter().copied());
+        let mut this = Self {
+            ring,
+            lo,
+            hi,
+            plane: None,
+        };
+        let mut newell = [0.0; 3];
+        for (i, j) in this.edges() {
+            let n = cross(vertices[i].map(f64::from), vertices[j].map(f64::from));
+            for k in 0..3 {
+                newell[k] += n[k];
+            }
+        }
+        let len = length(newell);
+        if len > 0.0 {
+            let normal = newell.map(|x| x / len);
+            let offset = dot(
+                vertices[this.ring[this.ring.len() - 1]].map(f64::from),
+                normal,
+            );
+            if this.on_plane(vertices, normal, offset, tolerance) {
+                this.plane = Some((normal, offset));
+            }
+        }
+        this
+    }
+
+    // prepare_open records border targets. The region CDT inserts
+    // sources, starting with the closing edge's source.
+    fn edges(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let ring = &self.ring;
+        ring[ring.len() - 1..]
+            .iter()
+            .chain(ring)
+            .copied()
+            .zip(ring.iter().copied())
+    }
+
+    fn on_plane(&self, vertices: &[Vertex], n: Point, offset: f64, tol: f64) -> bool {
+        self.ring
+            .iter()
+            .all(|&i| (dot(vertices[i].map(f64::from), n) - offset).abs() <= tol)
+    }
+
+    fn contains(&self, other: &Self, vertices: &[Vertex], tol: f64) -> bool {
+        let (Some((n, offset)), Some((m, _))) = (self.plane, other.plane) else {
+            return false;
+        };
+        dot(n, m) <= -0.99
+            && (0..3).all(|i| self.lo[i] - tol <= other.lo[i] && other.hi[i] <= self.hi[i] + tol)
+            && other.on_plane(vertices, n, offset, tol)
+    }
+
+    fn extent(&self) -> f64 {
+        super::minus(self.hi, self.lo).iter().sum()
+    }
+}
+
+fn groups(vertices: &[Vertex], borders: &[Border], tolerance: f64) -> Vec<Vec<usize>> {
+    let mut parents: Vec<_> = (0..borders.len()).collect();
+    for (i, a) in borders.iter().enumerate() {
+        for (j, b) in borders.iter().enumerate() {
+            if i != j && a.contains(b, vertices, tolerance) {
+                union(&mut parents, i, j);
             }
         }
     }
-    let diag = (0..3)
-        .map(|axis| (hi[axis] - lo[axis]).powi(2))
-        .sum::<f64>()
-        .sqrt();
-    1e-4 * diag
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for i in 0..borders.len() {
+        groups.entry(find(&mut parents, i)).or_default().push(i);
+    }
+    groups
+        .into_values()
+        .filter(|g| g.len() > 1)
+        .map(|mut members| {
+            members.sort_by(|&i, &j| borders[j].extent().total_cmp(&borders[i].extent()));
+            members
+        })
+        .collect()
 }
 
-/// Directed boundary cycles: a fill traverses each boundary edge
-/// opposite its sole face direction (the border halfedges CGAL walks
-/// at `MeshRepair.cpp:827`), so following reversed edges walks each
-/// hole exactly once.
-fn cycles_of(boundary: &[(usize, usize)]) -> Option<Vec<Vec<usize>>> {
-    let mut next: HashMap<usize, usize> = HashMap::new();
-    let mut degree: HashMap<usize, usize> = HashMap::new();
-    for &(from, to) in boundary {
-        *degree.entry(from).or_default() += 1;
-        *degree.entry(to).or_default() += 1;
-        if next.insert(to, from).is_some() {
-            return None;
-        }
-    }
-    if degree.values().any(|&d| d != 2) {
-        return None;
-    }
-    let mut visited: HashSet<usize> = HashSet::new();
-    let mut cycles = Vec::new();
-    for &start in next.keys() {
-        if visited.contains(&start) {
-            continue;
-        }
-        let mut cycle = Vec::new();
-        let mut cur = start;
-        while visited.insert(cur) {
-            cycle.push(cur);
-            cur = *next.get(&cur)?;
-        }
-        if cur != start || cycle.len() < 3 {
-            return None;
-        }
-        cycles.push(cycle);
-    }
-    Some(cycles)
-}
-
-fn point(vertices: &[Vertex], index: usize) -> Point {
-    vertices[index].map(f64::from)
-}
-
-fn prepare(vertices: &[Vertex], ring: &[usize], tol: f64) -> Option<Cycle> {
-    let pts: Vec<Point> = ring.iter().map(|&i| point(vertices, i)).collect();
-    let mut normal = [0.0; 3];
-    for i in 0..pts.len() {
-        let cross = cross(pts[i], pts[(i + 1) % pts.len()]);
-        for axis in 0..3 {
-            normal[axis] += cross[axis];
-        }
-    }
-    let len = norm(normal);
-    if len == 0.0 {
-        return None;
-    }
-    let normal = normal.map(|v| v / len);
-    let offset = dot(pts[0], normal);
-    if pts.iter().any(|p| (dot(*p, normal) - offset).abs() > tol) {
-        return None;
-    }
-    // Plane basis as in `fill_planar_region` (`MeshRepair.cpp:695`).
+/// Build and validate the complete region before mutating the soup.
+/// A failed group leaves all its borders available for single-hole fill.
+fn region(
+    vertices: &[Vertex],
+    faces: &[Face],
+    borders: &[Border],
+    members: &[usize],
+) -> Option<Vec<Face>> {
+    let (normal, _) = borders[members[0]].plane?;
     let helper = if normal[0].abs() < 0.9 {
         [1.0, 0.0, 0.0]
     } else {
         [0.0, 1.0, 0.0]
     };
-    let e1 = normalized(cross(normal, helper))?;
+    let u = cross(normal, helper);
+    let len = length(u);
+    let e1 = u.map(|x| x / len);
     let e2 = cross(normal, e1);
-    let flat: Vec<(f64, f64)> = pts.iter().map(|p| (dot(*p, e1), dot(*p, e2))).collect();
-    if !simple_polygon(&flat) {
-        return None;
+    let mut index = Vec::new();
+    let mut ranges = Vec::new();
+    for &member in members {
+        let start = index.len();
+        index.extend(borders[member].edges().map(|(a, _)| a));
+        ranges.push(start..index.len());
     }
-    Some(Cycle {
-        verts: ring.to_vec(),
-        anchor: pts[0],
-        normal,
-        offset,
-        basis: (e1, e2),
-        flat,
-    })
-}
-
-fn simple_polygon(flat: &[(f64, f64)]) -> bool {
-    let unique: HashSet<(u64, u64)> = flat
+    let projected: Vec<_> = index
         .iter()
-        .map(|&(x, y)| (x.to_bits(), y.to_bits()))
-        .collect();
-    if unique.len() != flat.len() {
-        return false;
-    }
-    let n = flat.len();
-    for i in 0..n {
-        for j in i + 1..n {
-            if i == 0 && j == n - 1 || j == i + 1 {
-                continue;
-            }
-            if segments_cross(flat[i], flat[(i + 1) % n], flat[j], flat[(j + 1) % n]) {
-                return false;
-            }
-        }
-    }
-    true
-}
-
-fn orient(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
-    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
-}
-
-fn segments_cross(p1: (f64, f64), p2: (f64, f64), p3: (f64, f64), p4: (f64, f64)) -> bool {
-    let d1 = orient(p3, p4, p1);
-    let d2 = orient(p3, p4, p2);
-    let d3 = orient(p1, p2, p3);
-    let d4 = orient(p1, p2, p4);
-    ((d1 > 0.0) != (d2 > 0.0))
-        && ((d3 > 0.0) != (d4 > 0.0))
-        && d1 != 0.0
-        && d2 != 0.0
-        && d3 != 0.0
-        && d4 != 0.0
-}
-
-/// Is `inner`'s anchor inside (or on) `outer`'s polygon, coplanar
-/// within tolerance? Nested planar groups belong to
-/// `fill_planar_region` upstream and stay refused here.
-fn nested(outer: &Cycle, inner: &Cycle, tol: f64) -> bool {
-    if (dot(inner.anchor, outer.normal) - outer.offset).abs() > tol {
-        return false;
-    }
-    let p = (
-        dot(inner.anchor, outer.basis.0),
-        dot(inner.anchor, outer.basis.1),
-    );
-    let poly = &outer.flat;
-    let n = poly.len();
-    let mut inside = false;
-    for i in 0..n {
-        let a = poly[i];
-        let b = poly[(i + 1) % n];
-        if orient(a, b, p) == 0.0
-            && p.0 >= a.0.min(b.0)
-            && p.0 <= a.0.max(b.0)
-            && p.1 >= a.1.min(b.1)
-            && p.1 <= a.1.max(b.1)
-        {
-            return true;
-        }
-        if (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) * (b.0 - a.0) / (b.1 - a.1) {
-            inside = !inside;
-        }
-    }
-    inside
-}
-
-fn ear_clip(cycle: &Cycle) -> Option<Vec<Face>> {
-    let flat = &cycle.flat;
-    let mut ring: Vec<usize> = (0..flat.len()).collect();
-    let area2: f64 = (0..flat.len())
-        .map(|i| {
-            let a = flat[i];
-            let b = flat[(i + 1) % flat.len()];
-            a.0 * b.1 - b.0 * a.1
+        .map(|&i| {
+            let p = vertices[i].map(f64::from);
+            [dot(p, e1), dot(p, e2)]
         })
-        .sum();
-    if area2 == 0.0 {
+        .collect();
+    let patch: Vec<_> = cdt::triangulate(&projected, &ranges)?
+        .into_iter()
+        .map(|f| f.map(|i| index[i]))
+        .collect();
+    let edges = |&[a, b, c]: &Face| [(a, b), (b, c), (c, a)];
+    let added: HashSet<_> = patch.iter().flat_map(edges).collect();
+    if faces.iter().flat_map(edges).any(|e| added.contains(&e)) {
         return None;
     }
-    let flipped = area2 < 0.0;
-    if flipped {
-        ring.reverse();
-    }
-    let tri = |a: usize, b: usize, c: usize| {
-        let face = [cycle.verts[a], cycle.verts[b], cycle.verts[c]];
-        if flipped {
-            [face[0], face[2], face[1]]
-        } else {
-            face
-        }
-    };
-    let mut patch = Vec::new();
-    while ring.len() > 3 {
-        let m = ring.len();
-        let mut clipped = false;
-        for i in 0..m {
-            let (ia, ib, ic) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m]);
-            let (a, b, c) = (flat[ia], flat[ib], flat[ic]);
-            if orient(a, b, c) <= 0.0 {
-                continue;
-            }
-            let contains = ring.iter().any(|&p| {
-                p != ia
-                    && p != ib
-                    && p != ic
-                    && orient(a, b, flat[p]) > 0.0
-                    && orient(b, c, flat[p]) > 0.0
-                    && orient(c, a, flat[p]) > 0.0
-            });
-            if !contains {
-                patch.push(tri(ia, ib, ic));
-                ring.remove(i);
-                clipped = true;
-                break;
-            }
-        }
-        if !clipped {
-            return None;
-        }
-    }
-    patch.push(tri(ring[0], ring[1], ring[2]));
-    Some(patch)
-}
-
-fn cross(a: Point, b: Point) -> Point {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn dot(a: Point, b: Point) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-fn norm(v: Point) -> f64 {
-    dot(v, v).sqrt()
-}
-
-fn normalized(v: Point) -> Option<Point> {
-    let len = norm(v);
-    (len > 0.0).then(|| v.map(|x| x / len))
+    members
+        .iter()
+        .flat_map(|&i| borders[i].edges())
+        .all(|e| added.contains(&e))
+        .then_some(patch)
 }

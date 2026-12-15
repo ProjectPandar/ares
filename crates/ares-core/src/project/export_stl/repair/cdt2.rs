@@ -1,81 +1,75 @@
-//! CDT2 phase for quadrilateral holes (`MeshRepair.cpp:827-831`
-//! entry, CGAL `Triangulate_hole_polyline.h` phase steps 1–7):
-//! fitted-plane planarity from the fan average normal at the
-//! cycle start, simplicity in projection, Delaunay diagonal in
-//! the fitted projection, and the literal validity predicate.
-//! Orientation and incircle signs over the projected f64 points
-//! use the filtered-predicate pattern: an f64 determinant with a
-//! wide permanent error bound, then exact evaluation over the
-//! same points when the filter cannot prove the sign —
-//! certification never decides a refusal. Loops with more than
-//! four points stay refused (general CDT dispatch is a later slice).
+//! Single-loop CDT phase (CGAL 6.2, Triangulate_hole_polyline.h:1281-1547).
+
+use std::collections::HashMap;
 
 use super::self_intersection::exact::{exact_incircle_f64, exact_orient2d_f64};
-use super::{Face, Vertex, cross, dot, minus, quad};
+use super::{Face, Vertex, cdt, cross, cubic, dot, minus, quad};
 
-/// The CDT2 patch for a four-point loop, or `None` when the phase
-/// fails any step (planarity, simplicity, certified predicates,
-/// validity) — upstream then falls through to its dynamic
-/// program, which this port does not yet admit.
-pub(super) fn quad_patch_cdt2(
-    vertices: &[Vertex],
-    faces: &[Face],
-    ring: &[usize],
-) -> Option<Vec<Face>> {
-    if ring.len() != 4 {
+pub(super) fn hole_patch(vertices: &[Vertex], faces: &[Face], ring: &[usize]) -> Option<Vec<Face>> {
+    let points: Vec<_> = ring.iter().map(|&v| vertices[v].map(f64::from)).collect();
+    let existing = quad::existing_edges(faces, ring);
+    let valid = |&[i, j, k]: &Face| quad::triangle_valid_sorted(&points, &existing, (i, j, k));
+    if let Some(patch) = projected_patch(&points).filter(|patch| patch.iter().all(valid)) {
+        let mut apex: HashMap<_, _> = patch.into_iter().map(|[i, j, k]| ((i, k), j)).collect();
+        let faces = trace(ring, |i, k| apex.remove(&(i, k)))?;
+        return apex.is_empty().then_some(faces);
+    }
+    // Larger holes first require the 3D Delaunay search (MeshRepair.cpp:825–833).
+    if ring.len() > 100 {
         return None;
     }
-    let ring = quad::rotated_to_first_boundary_target(faces, ring)?;
-    let points: Vec<[f64; 3]> = ring
-        .iter()
-        .map(|&vertex| vertices[vertex].map(f64::from))
-        .collect();
-    let average = average_normal(&points)?;
-    if !planar(&points, &average) {
-        return None;
-    }
-    // Projection basis as in `fill_planar_region`
-    // (`MeshRepair.cpp:696`): right-handed with the average normal.
-    let normal = normalized(average)?;
-    let helper = if normal[0].abs() < 0.9 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
-    };
-    let e1 = normalized(cross(normal, helper))?;
-    let e2 = cross(normal, e1);
-    let projected: Vec<[f64; 2]> = points.iter().map(|&p| [dot(p, e1), dot(p, e2)]).collect();
-    let signs = [
-        orient_sign(&projected, 0, 1, 2),
-        orient_sign(&projected, 1, 2, 3),
-        orient_sign(&projected, 2, 3, 0),
-        orient_sign(&projected, 3, 0, 1),
-    ];
-    if signs.contains(&0) {
-        return None;
-    }
-    let diagonal = delaunay_diagonal(&projected, &signs)?;
-    let existing = quad::existing_edges(faces, &ring);
-    let triangles: [(usize, usize, usize); 2] = match diagonal {
-        Diagonal::Ac => [(0, 1, 2), (0, 2, 3)],
-        Diagonal::Bd => [(0, 1, 3), (1, 2, 3)],
-    };
-    if triangles
-        .iter()
-        .any(|&tri| !quad::triangle_valid_sorted(&points, &existing, tri))
-    {
-        return None;
-    }
-    let face = |a: usize, b: usize, c: usize| [ring[a], ring[b], ring[c]];
-    Some(match diagonal {
-        Diagonal::Ac => vec![face(0, 1, 2), face(0, 2, 3)],
-        Diagonal::Bd => vec![face(1, 2, 3), face(3, 0, 1)],
-    })
+    cubic::fill(vertices, faces, ring, &points, &existing)
 }
 
-enum Diagonal {
-    Ac,
-    Bd,
+fn projected_patch(points: &[[f64; 3]]) -> Option<Vec<Face>> {
+    let normal = average_normal(points)?;
+    if !planar(points, &normal) {
+        return None;
+    }
+    // Projection_traits_base_3.h:444-460. Positive rescaling to a
+    // common unit length retains the lexicographic perturbation order.
+    let [x, y, z] = normal;
+    let u = normalized(if z.abs() >= y.abs() {
+        [z, 0.0, -x]
+    } else {
+        [y, -x, 0.0]
+    })?;
+    let v = normalized(cross(normal, u))?;
+    let projected: Vec<_> = points.iter().map(|&p| [dot(p, u), dot(p, v)]).collect();
+    let ring = 0..points.len();
+    let mut patch = cdt::triangulate(&projected, std::slice::from_ref(&ring))?;
+    for face in &mut patch {
+        face.sort_unstable();
+    }
+    Some(patch)
+}
+
+/// Tracer_polyhedron (Triangulate_hole_polygon_mesh.h:46-85) visits
+/// left child, right child, then their parent. Store the vertices one
+/// step before the closing-edge rotation performed by resolve_admitted.
+pub(super) fn trace(
+    ring: &[usize],
+    mut apex: impl FnMut(usize, usize) -> Option<usize>,
+) -> Option<Vec<Face>> {
+    let last = ring.len() - 1;
+    let mut stack = vec![(0, last, None)];
+    let mut out = Vec::with_capacity(last - 1);
+    while let Some((i, k, ready)) = stack.pop() {
+        if let Some(j) = ready {
+            let face = if i != 0 || k != last {
+                [i, j, k]
+            } else if k == 2 {
+                [j, k, i]
+            } else {
+                [k, i, j]
+            };
+            out.push(face.map(|v| ring[v]));
+        } else if i + 1 < k {
+            let j = apex(i, k)?;
+            stack.extend([(i, k, Some(j)), (j, k, None), (i, j, None)]);
+        }
+    }
+    Some(out)
 }
 
 /// Fan average normal from the cycle start point: unnormalized
@@ -84,7 +78,7 @@ enum Diagonal {
 fn average_normal(points: &[[f64; 3]]) -> Option<[f64; 3]> {
     let mut sum = [0.0; 3];
     let mut count = 0usize;
-    for i in 1..3 {
+    for i in 1..points.len() - 1 {
         let mut normal = cross(minus(points[i], points[0]), minus(points[i + 1], points[0]));
         if normal == [0.0; 3] {
             continue;
@@ -159,7 +153,7 @@ fn planar(points: &[[f64; 3]], average: &[f64; 3]) -> bool {
 /// Filtered orientation sign of projected points: the f64
 /// determinant when its permanent error bound proves it,
 /// otherwise the exact determinant over the same points.
-fn orient_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize) -> i32 {
+pub(super) fn orient_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize) -> i32 {
     let (pa, pb, pc) = (points[a], points[b], points[c]);
     let (ux, uy) = (pb[0] - pa[0], pb[1] - pa[1]);
     let (vx, vy) = (pc[0] - pa[0], pc[1] - pa[1]);
@@ -171,7 +165,7 @@ fn orient_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize) -> i32 {
 /// Filtered incircle sign for point `d` against triangle
 /// `a, b, c` in projected coordinates (positive = inside when
 /// the triangle is counter-clockwise), exact on filter failure.
-fn incircle_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize, d: usize) -> i32 {
+pub(super) fn incircle_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize, d: usize) -> i32 {
     let rel = |index: usize| {
         [
             points[index][0] - points[d][0],
@@ -186,7 +180,11 @@ fn incircle_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize, d: usize) ->
         lift(pc) * (pa[0] * pb[1] - pb[0] * pa[1]),
     ];
     let det = terms[0] + terms[1] + terms[2];
-    let bound = 1e-12 * terms.iter().map(|term| term.abs()).sum::<f64>();
+    let permanent = |p: [f64; 2], q: [f64; 2]| (p[0] * q[1]).abs() + (p[1] * q[0]).abs();
+    let bound = 1e-12
+        * (lift(pa) * permanent(pb, pc)
+            + lift(pb) * permanent(pc, pa)
+            + lift(pc) * permanent(pa, pb));
     certified(det, bound)
         .unwrap_or_else(|| exact_incircle_f64(points[a], points[b], points[c], points[d]))
 }
@@ -199,40 +197,6 @@ fn certified(det: f64, bound: f64) -> Option<i32> {
     } else {
         None
     }
-}
-
-/// The Delaunay diagonal of the projected quadrilateral: for a
-/// convex projection the diagonal whose opposite vertex lies
-/// outside the other triangle's circumcircle; for a concave
-/// projection the reflex-to-opposite diagonal. Alternating
-/// signs mean the projection self-intersects.
-fn delaunay_diagonal(points: &[[f64; 2]], signs: &[i32; 4]) -> Option<Diagonal> {
-    let same = signs.iter().all(|&sign| sign == signs[0]);
-    if same {
-        // Diagonal (0,2) is Delaunay exactly when point 3 lies
-        // outside the circumcircle of (0,1,2); test it on the
-        // counter-clockwise ordering of that triangle.
-        let (a, b, c) = if signs[0] > 0 { (0, 1, 2) } else { (0, 2, 1) };
-        let inside = incircle_sign(points, a, b, c, 3);
-        return Some(if inside > 0 {
-            Diagonal::Bd
-        } else {
-            Diagonal::Ac
-        });
-    }
-    // Concave: exactly one triangle orientation carries the
-    // minority sign; its middle vertex is the reflex vertex and
-    // the diagonal from it to the opposite vertex stays inside.
-    let minority = (0..4).find(|&index| {
-        signs[index] != signs[(index + 1) % 4]
-            && signs[index] != signs[(index + 2) % 4]
-            && signs[index] != signs[(index + 3) % 4]
-    })?;
-    let reflex = (minority + 1) % 4;
-    Some(match reflex % 2 {
-        0 => Diagonal::Ac,
-        _ => Diagonal::Bd,
-    })
 }
 
 fn normalized(vector: [f64; 3]) -> Option<[f64; 3]> {
