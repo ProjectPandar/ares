@@ -157,6 +157,42 @@ pub(crate) fn check_direct(
     Ok(())
 }
 
+pub(crate) fn selected_failure(
+    error: SliceError,
+    output: &std::path::Path,
+    (plate, _report): (u32, &SlicedPlate),
+    (diagnostics, directory, _no_check): (
+        &mut crate::diagnostics::DiagnosticLog,
+        Option<&std::path::Path>,
+        bool,
+    ),
+    saved: bool,
+) -> CliFailure {
+    if matches!(&error, SliceError::CustomGCode { .. }) {
+        diagnostics.template_error(directory, plate);
+    }
+    if let Some(failure) = path_conflict(
+        &error,
+        diagnostics,
+        #[cfg(target_os = "linux")]
+        output,
+        plate,
+        #[cfg(target_os = "linux")]
+        _report,
+    ) {
+        return failure;
+    }
+    #[cfg(target_os = "linux")]
+    let detail = match &error {
+        SliceError::Validate { message, .. } if _no_check => Some(message.clone()),
+        _ => None,
+    };
+    let failure = CliFailure::selected_project_error(error, output, (plate, saved));
+    #[cfg(target_os = "linux")]
+    let failure = failure.with_validation_detail(detail);
+    failure
+}
+
 pub(crate) fn path_conflict(
     error: &SliceError,
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
