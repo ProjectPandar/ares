@@ -1,10 +1,34 @@
 use super::super::{layers::Schedule, motion::format::ostream};
 use crate::ProjectSettings;
-use crate::gcode_processor::{FilamentNozzles, MixedFilamentInfo, SliceInfoVectors};
+use crate::gcode_processor::{FilamentNozzles, MixedFilamentInfo, SliceInfoVectors, SliceNozzle};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 impl SliceInfoVectors {
+    pub(crate) fn configured_diameter(&self, head: usize) -> f64 {
+        self.nozzle_diameters
+            .get(head)
+            .or_else(|| self.nozzle_diameters.first())
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn configured_volume(&self, head: usize) -> &'static str {
+        self.nozzle_volume_types
+            .get(head)
+            .or_else(|| self.nozzle_volume_types.first())
+            .map_or("", |&id| crate::NozzleVolumeType::name_for_id(id))
+    }
+
+    pub(crate) fn mapped_nozzle(&self, head: usize) -> SliceNozzle {
+        SliceNozzle {
+            id: head,
+            extruder: head,
+            diameter: ostream(self.configured_diameter(head)),
+            volume: self.configured_volume(head),
+        }
+    }
+
     pub(crate) fn diameter_list(&self) -> String {
         self.nozzle_diameters
             .iter()
@@ -113,6 +137,43 @@ fn stamp<'a>(
         diameter: diameter.unwrap_or_default(),
         volume: volume.map_or("", crate::NozzleVolumeType::name_for_id),
     }
+}
+
+// MultiNozzleUtils.cpp:269–293,369–375. Use the grouping's used slots,
+// including filaments without a measured volume in the processor.
+pub(super) fn used_nozzles(
+    traversal: &PreparedPostClassicTraversal,
+    schedule: &Schedule,
+    assignments: &[FilamentNozzles],
+    vectors: &SliceInfoVectors,
+) -> Option<Vec<SliceNozzle>> {
+    let ordering = &schedule.tool_ordering;
+    if ordering.nozzle_groups.is_empty() && traversal.resolved.manual_nozzle_maps.is_none() {
+        return None;
+    }
+    let ids = ordering
+        .grouped_filaments
+        .iter()
+        .filter_map(|&slot| assignments.get(slot))
+        .flat_map(|n| n.group_ids.iter().copied())
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut used = Vec::with_capacity(ids.len());
+    for id in ids {
+        let group = &ordering.nozzle_groups[id];
+        // bbs_3mf.cpp:8945–8955 keeps the matching key on clustered printers.
+        let diameter = vectors
+            .nozzle_diameters
+            .get(group.extruder)
+            .filter(|_| !vectors.has_multi_nozzle_extruder)
+            .map_or_else(|| format!("{:.1}", group.diameter), |&d| ostream(d));
+        used.push(SliceNozzle {
+            id: group.group_id,
+            extruder: group.extruder,
+            diameter,
+            volume: crate::NozzleVolumeType::name_for_id(group.volume),
+        });
+    }
+    Some(used)
 }
 
 pub(super) fn mixed_filaments(
