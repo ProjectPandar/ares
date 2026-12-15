@@ -50,6 +50,8 @@ impl Estimate {
                     *volume != 0.0
                         && temperatures
                             .get(id)
+                            // GCodeProcessor.cpp:3210 uses Config.hpp:676–680 get_at.
+                            .or_else(|| temperatures.first())
                             .is_some_and(|t| t.0 != 0 && self.highest_bed_temperature >= t.0)
                 })
     }
