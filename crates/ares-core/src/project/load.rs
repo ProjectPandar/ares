@@ -126,11 +126,22 @@ fn load_project_raw(
     retained_defaults: Option<RetainedConnectionFields>,
     cli_flags: (bool, bool),
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
-    if input.is_empty() {
-        return Err(SliceError::EmptyInput);
+    let (cli_import, _) = cli_flags;
+    let mut archive = if input.is_empty() {
+        Err(SliceError::EmptyInput)
+    } else {
+        ProjectArchive::open(input, ArchiveLimits::PROJECT)
     }
-    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    .map_err(|error| import_error(error, cli_import))?;
     load_project_from_archive(&mut archive, overrides, retained_defaults, cli_flags)
+}
+
+fn import_error(error: SliceError, cli_import: bool) -> SliceError {
+    if cli_import {
+        SliceError::model_read(error)
+    } else {
+        error
+    }
 }
 
 fn load_project_from_archive(
@@ -149,16 +160,22 @@ fn load_project_from_archive(
         path.as_str()
             .eq_ignore_ascii_case(LAYER_HEIGHT_PROFILE_PATH)
     });
+    let model_read = |error| import_error(error, capture_cli_metadata);
     let root_relationships: Relationships = match prefetched_rels {
-        Some(bytes) => deserialize_xml(&bytes, XmlRole::Relationships)?,
-        None => read_xml(archive, ROOT_RELATIONSHIPS_PATH, XmlRole::Relationships)?,
-    };
-    root_relationships.validate_unique_ids(&PackagePath::root())?;
-    let root_model =
-        root_relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
+        Some(bytes) => deserialize_xml(&bytes, XmlRole::Relationships),
+        None => read_xml(archive, ROOT_RELATIONSHIPS_PATH, XmlRole::Relationships),
+    }
+    .map_err(model_read)?;
+    root_relationships
+        .validate_unique_ids(&PackagePath::root())
+        .map_err(model_read)?;
+    let root_model = root_relationships
+        .resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)
+        .map_err(model_read)?;
     previews::validate_root_previews(&root_relationships)?;
 
-    let graph = graph::load(archive, &archive_paths, root_model, prefetched_root)?;
+    let graph =
+        graph::load(archive, &archive_paths, root_model, prefetched_root).map_err(model_read)?;
 
     let model_settings: ModelSettings = read_optional(archive, MODEL_SETTINGS_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::ModelSettings))

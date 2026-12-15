@@ -35,8 +35,7 @@ impl Project {
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
-        let imported = crate::ImportedStl::read(input, filename)
-            .map_err(|error| SliceError::StlModelRead(Box::new(error)))?;
+        let imported = crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
         Ok((
             Self::from_imported_stl(imported, settings, raw),
             preparation,

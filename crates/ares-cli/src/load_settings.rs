@@ -67,8 +67,8 @@ pub(super) async fn slice(
         context,
     ) {
         Ok(gcode) => gcode,
-        Err(ares_core::SliceError::StlModelRead(_)) => {
-            return Err(CliFailure::invalid_stl_input(
+        Err(ares_core::SliceError::ModelRead(_)) => {
+            return Err(CliFailure::invalid_model_input(
                 args.input(),
                 #[cfg(target_os = "linux")]
                 args.output(),

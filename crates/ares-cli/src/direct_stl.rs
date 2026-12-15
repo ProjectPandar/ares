@@ -250,7 +250,7 @@ pub(super) async fn run(
                         0,
                     )
                 }
-                SliceError::StlModelRead(_) => CliFailure::invalid_stl_input(
+                SliceError::ModelRead(_) => CliFailure::invalid_model_input(
                     &args.inputs[0],
                     #[cfg(target_os = "linux")]
                     &output,

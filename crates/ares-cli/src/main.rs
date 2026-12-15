@@ -302,8 +302,8 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
                 .unwrap_or("input.stl");
             match ares_core::slice_stl_named_validated(input, filename, options).await {
                 Ok(gcode) => gcode,
-                Err(ares_core::SliceError::StlModelRead(_)) => {
-                    return Err(CliFailure::invalid_stl_input(
+                Err(ares_core::SliceError::ModelRead(_)) => {
+                    return Err(CliFailure::invalid_model_input(
                         args.input(),
                         #[cfg(target_os = "linux")]
                         args.output(),
