@@ -22,6 +22,70 @@ fn cli_repair_sliced_empty_mirrored_volume_reaches_layer_check() {
     compare("mirror-minimal.3mf");
 }
 
+#[test]
+fn cli_hull_admission_empty_before_slicing() {
+    compare_admission("duplicate-minimal.3mf", false, -50);
+}
+
+#[test]
+fn cli_hull_admission_empty_after_repair() {
+    compare_admission("duplicate-minimal.3mf", true, -50);
+}
+
+#[test]
+fn cli_hull_admission_nonempty_with_matching_mesh_bounds() {
+    compare_admission("duplicate-original.3mf", false, -100);
+}
+
+#[test]
+fn cli_hull_admission_nonempty_after_repair() {
+    compare_admission("duplicate-original.3mf", true, -100);
+}
+
+fn compare_admission(name: &str, repair: bool, code: i32) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("cli-hull-admission-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/arrange-hull")
+        .join(name);
+    let saved = resaved_by_native(&runner, &root, &source);
+    let mut args = vec![OsString::from("--debug"), "0".into()];
+    if repair {
+        args.push("--repair".into());
+    }
+    args.extend(["--slice", "1", "--outputdir", "out"].map(OsString::from));
+    args.push(saved.into_os_string());
+    let native = run(runner.bin(), &root, "native", &args);
+    let cli = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &args);
+    let expected = root.join("native/cwd");
+    let actual = root.join("ares/cwd");
+    let report = fs::read(expected.join("out/result.json")).unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&report).unwrap();
+    assert_eq!(result["return_code"], code, "{root:?}");
+    assert_eq!(native.status.code(), Some(256 + code), "{root:?}");
+    assert_eq!(cli.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(inventory(&expected), ["out/", "out/result.json"]);
+    assert_eq!(inventory(&actual), inventory(&expected));
+    assert_eq!(cli.stdout, native.stdout);
+    assert_eq!(
+        result_comparison_bytes(&fs::read(actual.join("out/result.json")).unwrap()),
+        result_comparison_bytes(&report),
+    );
+    if code == -50 {
+        assert!(native.stderr.is_empty());
+        assert_eq!(cli.stderr, native.stderr);
+    } else {
+        assert!(cli.stderr.starts_with(b"No layers were detected."));
+        compare_hull_warnings(&native.stderr, &cli.stderr);
+    }
+}
+
 fn compare(name: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -89,10 +153,13 @@ fn compare(name: &str) {
     assert_eq!(report["wall_loops"], wall_loops);
     assert_eq!(report["sparse_infill_density"], sparse_infill_density);
     assert_eq!(cli.stderr, format!("{message}\n").as_bytes());
+    compare_hull_warnings(&native.stderr, &cli.stderr);
+}
+
+fn compare_hull_warnings(native: &[u8], cli: &[u8]) {
     // Native also logs hull precision warnings during import, even without repair.
     let hull = native
-        .stderr
-        .strip_suffix(cli.stderr.as_slice())
+        .strip_suffix(cli)
         .expect("failure diagnostic differs");
     let hull = std::str::from_utf8(hull).unwrap();
     assert_eq!(hull.matches("Qhull messages at ~Qhull()").count(), 2);
