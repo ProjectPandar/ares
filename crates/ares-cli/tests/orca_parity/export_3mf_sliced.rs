@@ -89,6 +89,8 @@ mod saved_plate_bbox;
 mod saved_plate_options;
 #[path = "export_3mf_sliced/saved_plate_previews.rs"]
 mod saved_plate_previews;
+#[path = "export_3mf_sliced/saved_shared_split_meshes.rs"]
+mod saved_shared_split_meshes;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/saved_small_preview.rs"]
