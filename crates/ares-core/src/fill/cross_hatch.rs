@@ -5,7 +5,7 @@ pub(crate) use transform::line_spacing;
 
 use super::{
     connect::{FillConnectionParams, connect_infill},
-    multiline_offset,
+    corner_smoothing, multiline_offset,
 };
 use crate::geometry::{
     ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polyline,
@@ -21,6 +21,8 @@ pub(crate) struct CrossHatchFillParams {
     pub(crate) angle: f32,
     pub(crate) density: f32,
     pub(crate) multiline: i32,
+    pub(crate) smooth_factor: f64,
+    pub(crate) resolution: f64,
     pub(crate) anchor_length: f32,
     pub(crate) anchor_length_max: f32,
     pub(crate) dont_sort: bool,
@@ -92,6 +94,13 @@ fn fill_component(
         height,
     )?;
     translate_polylines(&mut polylines, bbox_min)?;
+    // FillCrossHatch.cpp:213–220 rounds transition corners before multiline expansion.
+    if corner_smoothing::sanitize_factor(params.smooth_factor) > 0.0 {
+        let tolerance = params.resolution / scale.factor();
+        for line in &mut polylines {
+            corner_smoothing::smooth(line, params.smooth_factor, tolerance);
+        }
+    }
     let polylines = multiline_offset::apply(polylines, params.multiline, params.spacing, scale)?;
 
     let (contour, holes) = component.into_parts();
