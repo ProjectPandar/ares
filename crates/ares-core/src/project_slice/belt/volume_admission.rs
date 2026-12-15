@@ -7,11 +7,32 @@ use crate::{
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
+pub(super) fn admits_distinct_parts(
+    source: &ProjectObject,
+    object: &ResolvedProjectObject,
+) -> bool {
+    // PrintApply.cpp:1956-1959 creates one belt print object per printable instance of this source.
+    let placements = source
+        .instances()
+        .iter()
+        .filter(|instance| instance.is_printable())
+        .count();
+    object.print_objects.len() == placements
+        && !object.object.enable_support.0
+        && !object.object.belt_purge_tower_object.0
+        && source.volumes().iter().all(|volume| {
+            volume.volume_type() == ProjectVolumeType::ModelPart
+                && !volume.mesh().triangles().is_empty()
+                && *volume.region_overrides() == RegionOptionOverrides::default()
+        })
+}
+
 pub(super) fn admits_volumes(
     source: &ProjectObject,
     placements: usize,
     resolved: &BoundedResolvedProjectConfig,
     object: &ResolvedProjectObject,
+    distinct_parts: bool,
 ) -> bool {
     let volumes = source.volumes();
     let slots = resolved.logical_filament_count;
@@ -34,9 +55,10 @@ pub(super) fn admits_volumes(
             (2.., [slot]) if *slot < slots
         )
         && (placements == 1
-            || (object.print_objects.len() == placements
-                && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
-                && admits_copy_overrides(volumes)));
+            || (settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
+                && (distinct_parts
+                    || (object.print_objects.len() == placements
+                        && admits_copy_overrides(volumes)))));
     let admits_enforcer_pair = object.object.enable_support.0
         && volumes.len() == 3
         && volumes
