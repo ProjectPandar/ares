@@ -138,14 +138,15 @@ pub(super) async fn run(
         );
     }
     let map_err = |error| {
-        slice_error_to_failure(
+        CliFailure::positional_project_load_error(
             error,
+            input,
             &output,
             #[cfg(target_os = "linux")]
             selected_plate,
         )
     };
-    let mut project = CliPresetProject::open(&bytes, args.allow_newer_file).map_err(map_err)?;
+    let mut project = CliPresetProject::open_3mf(&bytes, args.allow_newer_file).map_err(map_err)?;
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
     if files == (None, None)
         && let Some(loaded) = project.project()

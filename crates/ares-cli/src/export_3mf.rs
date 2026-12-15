@@ -137,11 +137,20 @@ pub(super) async fn run_direct(
     {
         crate::check_positional_project_version(input, args.allow_newer_file, &version_report)?;
     }
+    let import_error = |error, inputs: &[std::path::PathBuf]| {
+        CliFailure::import_or_export_error(
+            error,
+            inputs,
+            &output,
+            #[cfg(target_os = "linux")]
+            &version_report,
+        )
+    };
     let mut upward_report = Vec::new();
     let unsliced_project = if !stl && !sliced {
         let (input, filename) = &models[0];
         let project = ares_core::CliUnsliced3mf::admit(input, filename)
-            .map_err(|error| failed(error.to_string()))?;
+            .map_err(|error| import_error(error, &args.inputs))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
         if let Some(source) = project
             .upward_source()
@@ -278,13 +287,6 @@ pub(super) async fn run_direct(
             )
         };
         match err {
-            SliceError::StlModelRead(_) if stl && args.inputs.len() == 1 => {
-                CliFailure::invalid_stl_input(
-                    &args.inputs[0],
-                    #[cfg(target_os = "linux")]
-                    &version_report,
-                )
-            }
             SliceError::InvalidValuesInProject(_) if !sliced => slice_failure(err),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
@@ -302,7 +304,7 @@ pub(super) async fn run_direct(
             {
                 CliFailure::project_export(&output, true, detail)
             }
-            other => failed(other.to_string()),
+            other => import_error(other, &args.inputs),
         }
     })?;
     fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;

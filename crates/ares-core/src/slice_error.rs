@@ -51,7 +51,7 @@ pub enum SliceError {
     /// The CLI flush calculation cannot index the support flags for each slot.
     FilamentSupportCount,
     /// Model admission failed before any CLI action (`OrcaSlicer.cpp:1999–2002`).
-    StlModelRead(Box<SliceError>),
+    ModelRead(Box<SliceError>),
     PresetAdmission(PresetAdmissionError),
     /// `CLI_FILE_VERSION_NOT_SUPPORTED` (`Utils.hpp:67`): a BBL project
     /// whose effective major/minor version is newer than the CLI.
@@ -215,6 +215,12 @@ fn write_empty_first_layers(f: &mut fmt::Formatter<'_>, object_names: &[String])
     Ok(())
 }
 
+impl SliceError {
+    pub(crate) fn model_read(error: Self) -> Self {
+        Self::ModelRead(Box::new(error))
+    }
+}
+
 impl fmt::Display for SliceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -233,7 +239,7 @@ impl fmt::Display for SliceError {
             Self::TriangleCountExceedsLimit { .. } => {
                 f.write_str("plate triangle count exceeds the limit")
             }
-            Self::StlModelRead(error) => fmt::Display::fmt(error, f),
+            Self::ModelRead(error) => fmt::Display::fmt(error, f),
             Self::PresetAdmission(error) => error.fmt(f),
             Self::InvalidPresetFile(message) => f.write_str(message),
             Self::PresetScalarOverflow(key) => write!(f, "invalid Orca option {key}: numeric prefix overflows"),
