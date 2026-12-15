@@ -80,6 +80,7 @@ pub(crate) fn write_package_plates(
                     plate,
                     instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
                     previews,
+                    options: record.map_or(&[], |r| r.options.as_slice()),
                     plate_maps: plate
                         .map(|member| &member.plate_maps)
                         .or_else(|| record.map(|record| &record.maps)),
@@ -105,6 +106,7 @@ pub(crate) fn write_package_plates(
                 plate: None,
                 instances: &[],
                 previews,
+                options: &[],
                 plate_maps: Some(plate_maps),
                 map_mode: ProjectFilamentMapMode::AutoForFlush,
             },
@@ -125,6 +127,7 @@ pub(crate) fn write_package_plates(
                 plate: None,
                 instances: &plate.instances,
                 previews: previews && index == 0,
+                options: &plate.options,
                 plate_maps: (index == 0).then_some(plate_maps),
                 map_mode: plate.map_mode,
             },
@@ -142,6 +145,7 @@ struct PlateBlock<'a> {
     plate: Option<&'a SlicedMembers>,
     instances: &'a [(usize, u32, u32)],
     previews: bool,
+    options: &'a [(&'static str, String)],
     plate_maps: Option<&'a PlateMaps>,
     map_mode: ProjectFilamentMapMode,
 }
@@ -163,6 +167,22 @@ fn write_plate(
     }
     if let Some(print_sequence) = block.print_sequence {
         super::metadata(out, "    ", "print_sequence", print_sequence);
+    }
+    for (key, value) in block.options {
+        // utils.cpp:1661–1681 preserves IMEX attribute whitespace across XML parsing.
+        write!(out, "    <metadata key=\"{key}\" value=\"").unwrap();
+        for ch in value.chars() {
+            match ch {
+                '"' => out.push_str("&quot;"),
+                '&' => out.push_str("&amp;"),
+                '<' => out.push_str("&lt;"),
+                '\r' => out.push_str("&#xD;"),
+                '\n' => out.push_str("&#xA;"),
+                '\t' => out.push_str("&#x9;"),
+                _ => out.push(ch),
+            }
+        }
+        out.push_str("\"/>\n");
     }
     let map_mode = serde_json::to_value(block.map_mode).unwrap();
     super::metadata(out, "    ", "filament_map_mode", map_mode.as_str().unwrap());
