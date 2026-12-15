@@ -11,6 +11,30 @@ use crate::{
     },
 };
 
+macro_rules! witness {
+    ($name:ident, $pattern:literal, $lines:literal, $factor:literal $(, $option:literal)*) => {
+        mod $name {
+            const FLAGS: &[&str] = &[
+                "--sparse-infill-pattern", $pattern,
+                "--fill-multiline", $lines,
+                $($option,)*
+                "--sparse-infill-smooth-factor", $factor,
+            ];
+
+            #[test]
+            fn resaved() {
+                super::compare_resaved(super::GROUP, stringify!($name), FLAGS);
+            }
+
+            #[test]
+            fn direct() {
+                super::compare_direct(super::GROUP, stringify!($name), FLAGS);
+            }
+        }
+    };
+}
+pub(super) use witness;
+
 fn native_save(runner: &OrcaRunner, label: &str) -> PathBuf {
     let stock = include_bytes!("../../../../tests/parity/adaptive-cubic-bodies/mk4-stock.3mf");
     assert_eq!(

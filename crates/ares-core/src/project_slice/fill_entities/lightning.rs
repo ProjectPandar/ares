@@ -1,15 +1,13 @@
-//! `FillLightning::_fill_surface_single` emit (`FillLightning.cpp:10-37`): the
-//! per-object `Generator` (built once in `prepare`) converts the layer's
-//! lightning trees to lines clipped to the fill surface; `multiline_fill`
-//! expands them; `chain_or_connect_infill` merges them into entities.
+//! `FillLightning.cpp:18–46` converts the layer's trees to lines, rounds
+//! branches, expands multiline outlines and clips and connects them.
 use crate::project_slice::perimeters::classic::materialize::Polyline3;
 
 use crate::{
     SliceError,
     fill::connect::{FillConnectionParams, connect_infill},
     fill::lightning::generator::Generator,
-    geometry::{CoordinateScale, ExPolygon, Polygon},
-    project_slice::group_fills::SurfaceFill,
+    geometry::{CoordinateScale, ExPolygon, Polygon, Polyline},
+    project_slice::group_fills::{SurfaceFill, SurfaceFillParams},
 };
 
 use super::{FillExtrusionCollection, FillExtrusionEntity, FillExtrusionPath, LayerFillEntities};
@@ -19,6 +17,25 @@ fn to_polygons(expolygon: &ExPolygon) -> Vec<Polygon> {
     let mut v = vec![expolygon.contour().clone()];
     v.extend(expolygon.holes().iter().cloned());
     v
+}
+
+/// `FillLightning.cpp:36–39` bounds the cut by branch spacing, or by
+/// printed width when multiline outlines need to stay joined.
+pub(in crate::project_slice) fn smooth_branches(
+    lines: &mut [Polyline],
+    params: &SurfaceFillParams,
+    scale: CoordinateScale,
+) {
+    let width = params.spacing / scale.factor() * f64::from(params.multiline);
+    let density = (0.01 * f64::from(params.density)) as f32;
+    let spacing = width / f64::from(density).max(1.0e-4);
+    let max_reach = 0.5 * if params.multiline > 1 { width } else { spacing };
+    crate::fill::corner_smoothing::smooth_polylines(
+        lines,
+        params.smooth_factor,
+        params.resolution / scale.factor(),
+        max_reach,
+    );
 }
 
 pub(super) fn append(
@@ -44,11 +61,10 @@ pub(super) fn append(
         .map_err(lightning_error)?;
         for expolygon in &domains {
             let outline = to_polygons(expolygon);
-            let lines = generator
+            let mut lines = generator
                 .convert_to_lines(layer_id, &outline, line_overlap)
                 .map_err(lightning_error)?;
-            // `multiline_fill(fill_lines, params, spacing)` (FillLightning.cpp:20)
-            // — offset the lightning lines BEFORE the second `intersection_pl`.
+            smooth_branches(&mut lines, &fill.params, scale);
             let lines = crate::fill::multiline_offset::apply(
                 lines,
                 fill.params.multiline,
