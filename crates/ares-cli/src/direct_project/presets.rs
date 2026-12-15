@@ -60,6 +60,7 @@ pub(super) fn load<'a>(
                     crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
                 let catalog = crate::project_presets::retained_printer_catalog(
                     &resources,
+                    args.datadir.as_deref(),
                     source.as_ref(),
                     false,
                 )?;

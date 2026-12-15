@@ -23,11 +23,7 @@ pub(super) async fn run(
     mut args: DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
-    let datadir = args.datadir.take();
-    let datadir = datadir
-        .as_deref()
-        .filter(|path| !path.as_os_str().is_empty());
-    crate::data_dir::ensure(datadir);
+    crate::data_dir::ensure(args.datadir.as_deref());
     let selection = args
         .selection
         .expect("--slice is required without a subcommand");
@@ -98,7 +94,7 @@ pub(super) async fn run(
                 input,
                 directory,
                 actions: &args.project_actions,
-                datadir,
+                datadir: args.datadir.as_deref(),
                 time_limit: args.mstpp.last().copied().unwrap_or_default(),
                 load_settings: files.0.map(crate::preset_sources::borrow_preset_labels),
                 load_filaments: files.1.map(crate::preset_sources::borrow_preset_labels),
@@ -232,7 +228,7 @@ pub(super) async fn run(
                     settings,
                     filaments,
                     diagnostics: &diagnostics,
-                    datadir,
+                    datadir: args.datadir.as_deref(),
                     overrides: &overrides,
                     refresh_settings: replacement_refresh_settings,
                     orient,

@@ -235,7 +235,19 @@ fn fields_from_raw(raw: &ProjectSettingsRaw) -> Result<MachineFields, SliceError
                         | "different_settings_to_system"
                 )
             })
-            .map(|(key, value)| (key.clone(), value.clone())),
+            .map(|(key, value)| {
+                // The CLI reads scalar preset IDs from a singleton array too.
+                let value = match value {
+                    super::raw_settings::RawConfigValue::List(items)
+                        if matches!(key.as_str(), "printer_settings_id" | "print_settings_id")
+                            && items.len() == 1 =>
+                    {
+                        &items[0]
+                    }
+                    _ => value,
+                };
+                (key.clone(), value.clone())
+            }),
     );
     selected
         .normalize_option_scalars()
