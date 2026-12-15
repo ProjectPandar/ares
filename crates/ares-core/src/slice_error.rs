@@ -83,6 +83,10 @@ pub enum SliceError {
     /// empty or has no object fully inside it. The payload keeps the
     /// model-read detail for the stderr channel.
     NoSuitableObjects(String),
+    /// No instance was fully inside the selected plate before print application.
+    EmptyVolumeBeforeApply,
+    /// The first unskipped instance crossing the plate boundary, by object name.
+    PartlyOutside(String),
     /// `CLI_NO_SUITABLE_OBJECTS_AFTER_SKIP` (`Utils.hpp:81`).
     NoPrintableObjectsAfterSkip,
     /// The pre-apply build-volume count was zero after arranging without rotations.
@@ -216,6 +220,9 @@ fn write_empty_first_layers(f: &mut fmt::Formatter<'_>, object_names: &[String])
 }
 
 impl SliceError {
+    /// Default CLI_NO_SUITABLE_OBJECTS reason (OrcaSlicer.cpp:220).
+    pub const EMPTY_PLATE_REASON: &'static str = "The plate has nothing to slice: it is empty, or no object on it is both printable and fully inside the print volume.";
+
     pub(crate) fn model_read(error: Self) -> Self {
         Self::ModelRead(Box::new(error))
     }
@@ -269,6 +276,8 @@ impl fmt::Display for SliceError {
                 "Printer Settings: the printable size {{{width}, {depth}, {height}}} exceeds the default size."
             ),
             Self::NoSuitableObjects(message) => f.write_str(message),
+            Self::EmptyVolumeBeforeApply => f.write_str(Self::EMPTY_PLATE_REASON),
+            Self::PartlyOutside(_) => f.write_str("Some objects are located over the boundary of the heated bed."),
             Self::NoPrintableObjectsAfterSkip => {
                 f.write_str("No printable objects to slice after skipping.")
             }
