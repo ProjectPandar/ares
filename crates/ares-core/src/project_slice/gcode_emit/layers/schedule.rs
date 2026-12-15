@@ -162,7 +162,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         raft.as_ref(),
         (&belt_brim, &instances),
     )?;
-    tool_ordering.plan_belt_purge(original, objects, support)?;
+    let belt_purge = tool_ordering.plan_belt_purge(original, objects, support)?;
     let traversal = &original
         .predecessor
         .predecessor
@@ -172,6 +172,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .predecessor;
     let settings = &traversal.resolved.views.full;
 
+    empty_layers::check_print(traversal, &tool_ordering, belt_purge)?;
     tool_ordering.install_tower_support_layers(support);
     let mut merged = Vec::new();
     let mut raw_zs = Vec::new();
