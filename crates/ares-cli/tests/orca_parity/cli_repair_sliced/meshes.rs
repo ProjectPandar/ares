@@ -350,7 +350,11 @@ pub(super) fn exported_mesh(
     ];
     let result = run(bin, root, label, &argv);
     assert_eq!(result.status.code(), Some(0), "{root:?}");
-    let mut archive = zip::ZipArchive::new(Cursor::new(fs::read(&out).unwrap())).unwrap();
+    read_mesh(&out)
+}
+
+pub(super) fn read_mesh(out: &Path) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let mut archive = zip::ZipArchive::new(Cursor::new(fs::read(out).unwrap())).unwrap();
     let mut xml = String::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).unwrap();
@@ -363,7 +367,7 @@ pub(super) fn exported_mesh(
             xml = body;
         }
     }
-    assert!(!xml.is_empty(), "{root:?}");
+    assert!(!xml.is_empty(), "{out:?}");
     let vertices = xml
         .split("<vertex ")
         .skip(1)
