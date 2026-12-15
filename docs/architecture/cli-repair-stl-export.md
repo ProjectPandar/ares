@@ -24,8 +24,9 @@ Both successful and unsuccessful attempts must preserve source-face
 provenance for the sliced caller. On failure discard appended vertices
 and restore the original faces. An empty remainder beside a surviving
 closed shell is a successful repair of the volume. Only the combined
-shell result decides whether the volume is empty. The sliced route keeps
-its existing failure policy.
+shell result decides whether the volume is empty. See the
+[sliced repair contract](2026-12-12-cli-repair-sliced-route-spec.md) for
+continuation before slicing.
 
 On raw `--export-stl` and `--export-stls` with `--repair`,
 `project/export_stl.rs` exports the restored mesh for a proved empty
