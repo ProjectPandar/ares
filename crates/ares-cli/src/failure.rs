@@ -59,6 +59,17 @@ impl CliFailure {
         )
     }
 
+    fn preset_admission(_output: &Path, reason: ares_core::PresetAdmissionError) -> Self {
+        Self::config_file_error(
+            #[cfg(target_os = "linux")]
+            _output,
+            format!(
+                "operator(): can not resolve preset {}: {reason}\n",
+                reason.source
+            ),
+        )
+    }
+
     pub(super) fn invalid_parameters(
         #[cfg(target_os = "linux")] output: &Path,
         stderr: String,

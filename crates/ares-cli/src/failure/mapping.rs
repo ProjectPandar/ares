@@ -388,12 +388,11 @@ pub(crate) fn slice_error_to_failure(
         | SliceError::UnsupportedProjectFeature(_) => CliFailure::Legacy(Box::new(error)),
         // OrcaSlicer.cpp:2216–2220 logs lexical preset rejection, without a stderr line.
         SliceError::PresetScalarOverflow(_) => CliFailure::invalid_preset_file(output),
-        SliceError::InvalidPresetFile(_) | SliceError::PresetAdmission(_) => {
-            CliFailure::config_file_error(
-                #[cfg(target_os = "linux")]
-                output,
-                format!("{error}\n"),
-            )
-        }
+        SliceError::PresetAdmission(reason) => CliFailure::preset_admission(output, reason),
+        SliceError::InvalidPresetFile(_) => CliFailure::config_file_error(
+            #[cfg(target_os = "linux")]
+            output,
+            format!("{error}\n"),
+        ),
     }
 }

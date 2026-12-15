@@ -26,13 +26,30 @@ pub(super) fn saved_project(
     input: &[u8],
     unit: Option<StlUnit>,
     repair: bool,
+    presets: Option<&crate::LoadSettingsRequest<'_>>,
 ) -> Result<Vec<Mesh>, SliceError> {
     if unit.is_some() {
         return Err(unsupported(
             "saved STL export does not support unit conversion",
         ));
     }
-    let mut project = crate::load_project(input)?;
+    let mut project = if let Some(presets) = presets {
+        // OrcaSlicer.cpp:4414–4443,4602–4690 translates instances to the new bed
+        // before either the 3MF or the STL writer visits the model.
+        let mut archive =
+            ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
+        let loaded = crate::project::LoadedProfileProject::open_for_export(&mut archive)?;
+        loaded.validate_post_process()?;
+        crate::profiles::project_for_3mf_export(
+            (input, presets, &crate::ConfigOverrides::default()),
+            Box::new(loaded),
+            None,
+            None,
+        )?
+        .0
+    } else {
+        crate::load_project(input)?
+    };
     if project.objects().is_empty() {
         return Err(unsupported("saved STL export requires at least one object"));
     }
