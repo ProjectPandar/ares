@@ -10,6 +10,8 @@ use crate::geometry::{BoundingBox, ClipperError, CoordinateScale, ExPolygon, Pol
 pub(crate) struct SurfaceGeometry {
     pub(crate) layer_id: usize,
     pub(crate) thickness_layers: u16,
+    pub(crate) smooth_factor: f64,
+    pub(crate) resolution: f64,
     pub(crate) bounds: BoundingBox,
 }
 
@@ -39,7 +41,7 @@ pub(crate) fn fill_surface(
     finish(
         rotated,
         lines,
-        params,
+        (params, geometry.smooth_factor, geometry.resolution),
         (angle, row_direction, center),
         scale,
     )

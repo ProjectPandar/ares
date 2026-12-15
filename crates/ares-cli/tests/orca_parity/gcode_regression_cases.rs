@@ -190,3 +190,7 @@ mod curl_source_order;
 
 #[path = "crosshatch_smoothing.rs"]
 mod crosshatch_smoothing;
+#[path = "sparse_infill_smoothing.rs"]
+mod sparse_infill_smoothing;
+#[path = "trapezoidal_smoothing.rs"]
+mod trapezoidal_smoothing;
