@@ -17,6 +17,8 @@ pub use vendor::PresetVendorMiss;
 mod project;
 pub(crate) use project::project_for_3mf_export;
 
+use serde::Deserialize;
+
 use self::preset_names::load_settings_preset_names;
 use super::catalog::{Catalog, ComposedSelection, ProfileDocument};
 use super::{ProfileKind, ProfileSelection};
@@ -289,6 +291,14 @@ fn compose_with_project(
     } else {
         catalog.compose(&selection)?
     };
+    // Preset.cpp:1640 stores this on the machine, while the typed G-code
+    // view reads it from the process. Use the final preset overlay so that
+    // GCode.cpp:4405–4411,4844–4848 sees the same value as the config block.
+    if direct_stl && let Some(value) = composed.raw.get("enable_pre_heating") {
+        composed.profile.settings.process.gcode.enable_pre_heating =
+            crate::options::OrcaBool::deserialize(value)
+                .map_err(|error| invalid(error.to_string()))?;
+    }
     let ids = &mut composed.profile.settings.project.gcode.filament_ids.0;
     for (index, (slot, authored)) in loaded_indices.iter().zip(authored_ids).enumerate() {
         ids[if sparse { *slot } else { index }] = authored;
