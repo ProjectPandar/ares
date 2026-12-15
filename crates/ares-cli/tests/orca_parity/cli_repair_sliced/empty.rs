@@ -7,6 +7,9 @@ use super::{
     result_comparison_bytes, run,
 };
 
+#[path = "empty/saved_exports.rs"]
+mod saved_exports;
+
 #[test]
 fn cli_repair_sliced_empty_stl_volume_reaches_layer_check() {
     compare("duplicate-minimal.stl");
@@ -31,14 +34,7 @@ fn compare(name: &str) {
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/parity/arrange-hull")
-        .join(name);
-    let saved = if name.ends_with(".stl") {
-        save_stl(&runner, &root, &fixture)
-    } else {
-        resaved_by_native(&runner, &root, &fixture)
-    };
+    let saved = save_fixture(&runner, &root, name);
     let mut args = vec![
         OsString::from("--debug"),
         "0".into(),
@@ -89,10 +85,13 @@ fn compare(name: &str) {
     assert_eq!(report["wall_loops"], wall_loops);
     assert_eq!(report["sparse_infill_density"], sparse_infill_density);
     assert_eq!(cli.stderr, format!("{message}\n").as_bytes());
+    compare_stderr(&native.stderr, &cli.stderr);
+}
+
+fn compare_stderr(native: &[u8], actual: &[u8]) {
     // Native also logs hull precision warnings during import, even without repair.
     let hull = native
-        .stderr
-        .strip_suffix(cli.stderr.as_slice())
+        .strip_suffix(actual)
         .expect("failure diagnostic differs");
     let hull = std::str::from_utf8(hull).unwrap();
     assert_eq!(hull.matches("Qhull messages at ~Qhull()").count(), 2);
@@ -115,7 +114,13 @@ fn slice_repaired(input: &[u8]) -> Result<Vec<u8>, SliceError> {
     slice_plate(project, context)
 }
 
-fn save_stl(runner: &OrcaRunner, root: &Path, fixture: &Path) -> std::path::PathBuf {
+fn save_fixture(runner: &OrcaRunner, root: &Path, name: &str) -> std::path::PathBuf {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/arrange-hull")
+        .join(name);
+    if !name.ends_with(".stl") {
+        return resaved_by_native(runner, root, &fixture);
+    }
     let out = root.join("resaved.3mf");
     let mut args = super::stock_presets().to_vec();
     args.extend([
