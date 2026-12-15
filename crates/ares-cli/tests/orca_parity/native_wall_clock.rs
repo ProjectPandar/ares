@@ -1,5 +1,3 @@
-#![cfg(target_os = "linux")]
-
 pub(crate) fn result_comparison_bytes(bytes: &[u8]) -> Vec<u8> {
     // OrcaSlicer.cpp:5540/436 and :7104/437 serialize UTC elapsed seconds, and so does every
     // success-report plate entry (sliced_time / sliced_time_with_cache, :7259-7260 at the beta).

@@ -80,8 +80,12 @@ pub(crate) fn write_package_plates(
                     plate,
                     instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
                     previews,
-                    plate_maps: None,
-                    map_mode: ProjectFilamentMapMode::AutoForFlush,
+                    plate_maps: plate
+                        .map(|member| &member.plate_maps)
+                        .or_else(|| record.map(|record| &record.maps)),
+                    map_mode: record.map_or(ProjectFilamentMapMode::AutoForFlush, |record| {
+                        record.map_mode
+                    }),
                 },
                 skip_model,
             );
@@ -162,14 +166,6 @@ fn write_plate(
     }
     let map_mode = serde_json::to_value(block.map_mode).unwrap();
     super::metadata(out, "    ", "filament_map_mode", map_mode.as_str().unwrap());
-    if let Some(filament_maps) = plate.and_then(|plate| plate.filament_maps.as_deref()) {
-        let values = filament_maps
-            .iter()
-            .map(i32::to_string)
-            .collect::<Vec<_>>()
-            .join(" ");
-        super::metadata(out, "    ", "filament_maps", &values);
-    }
     if let Some(maps) = block.plate_maps {
         if let Some(value) = &maps.0 {
             super::metadata(out, "    ", "filament_maps", value);

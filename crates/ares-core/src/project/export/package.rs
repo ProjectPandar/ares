@@ -30,6 +30,10 @@ impl SavedPlate {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct EffectivePlate {
     pub(super) plate_id: u32,
+    pub(super) map_mode: crate::ProjectFilamentMapMode,
+    pub(super) maps: super::PlateMaps,
+    pub(super) manual_head: bool,
+    pub(super) manual_volume: bool,
     /// Wire `bed_type`, present only when the plate record carries the key.
     pub(super) bed_type: Option<String>,
     /// Wire `print_sequence`, present only when the plate record carries the key.
@@ -43,7 +47,15 @@ pub(super) struct EffectivePlate {
 }
 
 impl EffectivePlate {
-    pub(super) fn for_project(project: &crate::Project) -> Vec<Self> {
+    pub(super) fn for_project(
+        project: &crate::Project,
+        overrides: &crate::ConfigOverrides,
+    ) -> Vec<Self> {
+        use crate::project::plate_config::{own_map_mode, supports_multi_nozzle};
+        let cli = overrides.cli_filament_maps.as_ref();
+        let manual_head = cli.is_some_and(|(_, maps)| maps.extruders.is_some());
+        let manual_volume = cli.is_some_and(|(selected, _)| *selected)
+            && supports_multi_nozzle(&project.documents().project_settings_raw);
         let settings = project.settings();
         let global_bed = settings.project.print.curr_bed_type;
         let global_seq = settings.process.print.print_sequence;
@@ -57,6 +69,12 @@ impl EffectivePlate {
                 let own_seq = metadata.and_then(|record| own_print_sequence(&record.metadata));
                 EffectivePlate {
                     plate_id: plate.id(),
+                    map_mode: own_map_mode(metadata.map_or(&[], |p| p.metadata.as_slice())),
+                    maps: metadata
+                        .map(|p| super::saved_presets::plate_maps(&p.metadata))
+                        .unwrap_or_default(),
+                    manual_head,
+                    manual_volume,
                     bed_type: own_bed.map(|bed| bed.as_str().to_owned()),
                     print_sequence: own_seq.map(|sequence| {
                         match sequence {
