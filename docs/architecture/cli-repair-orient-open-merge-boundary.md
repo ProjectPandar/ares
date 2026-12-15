@@ -39,17 +39,36 @@ original source groups to hole filling when this happens. Failed cut
 validation still refuses repair. A surface that stays closed goes through
 the existing closed-shell classification.
 
-Keep the existing fill path for consistently oriented, simple boundary
-loops in the cleaned soup. This preserves the existing-edge constraint
-on bent quadrilaterals. On the stacked boxes the column endpoint has a
-closed fan and an open fan. Splitting it before the existing quadrilateral
-check hides the column edge and changes the patch diagonal. Native fills
-each bent loop across the top. The original edge indices already give that
-result. The general triangulation policy stays with the hole filler.
+## Pinched fans on simple boundary loops
 
-When the edges do not form such loops, orient the cleaned faces, find loops
-on the split indices, then rejoin identical points within each loop and fill
-the resulting rings. Only facing loops (normal dot product at most −0.99,
+In OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`),
+`src/libslic3r/MeshRepair.cpp:217–251` joins the corners at each endpoint
+of an edge used twice in opposite directions. Open edges make no joins.
+Two roots at the same vertex mark separate fans even when the border
+forms a simple cycle. A closed fan touching the border only at that vertex
+is invisible to a walk of the border.
+
+In `crates/ares-core/src/project/export_stl/repair/merge_vertices.rs`,
+`prepare_open` can pass the cleaned soup directly to `prepare_split` when
+its edges are consistently directed and each vertex has a single fan.
+Use the same corner connectivity test as the closed-shell check. A bad
+edge or pinched vertex requires `orient::orient_cleaned` before crack
+closure (`repair_unit`, lines 1034–1060). After the area vote, `orient_soup`
+joins corners across uncut twins. In face and corner order the first fan
+keeps its vertex and each later fan gets a copy (lines 551–579). Failed
+cut validation still refuses repair (lines 582–600).
+
+Pass the split faces and their source groups through `prepare_split` and
+`planar::fill_rings`. The duplicate merge sees only targets on the same
+boundary cycle. A copy on the border therefore stays separate from the
+closed fan. Cleaning again would weld them together and lose a vertex in
+saved 3MF. The existing hole-height limit selects the cubic patch for the
+bent rims even when splitting removes the column edge from consideration.
+Keep the existing shell collection order in `points::Remainder::split`
+(lines 302–336, 1064–1072). Repair unit grouping, crack handling, shell
+ordering and triangulation policy are unchanged.
+
+Only facing loops (normal dot product at most −0.99,
 lines 785–797) can form a nested planar region. Perpendicular gaps can
 share a point and still fill independently.
 
@@ -91,6 +110,13 @@ remain outside this change.
 - Compare repaired STL bytes for the `crossing-gaps` geometry. Native exits
   155 when slicing this input. The synthetic STL exercises export without
   auxiliary project members and already yields twelve triangles at import.
+- Save `tests/parity/overhang.stl` as a project using live OrcaSlicer.
+  Each of its two boxes has an open roof and a closed fan meeting at
+  one corner. With `--repair`, `--export-3mf` must retain both copies in
+  shell order. Compare every ordered member name and uncompressed byte.
+  The two roof diagonals also determine the coordinates, winding and
+  normals in `--export-stl` and `--export-stls`. Compare each complete
+  STL byte stream. Exercise all three commands with repair off as well.
 - Preserve the existing bent-loop sliced comparisons and the exact repaired
   `overhang.stl` export. The raw open cube also exposes the planar square's
   triangulation choice, which needs the general hole triangulator.

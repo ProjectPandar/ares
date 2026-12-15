@@ -5,15 +5,14 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use super::{Face, Vertex, orient};
 
-/// A consistently directed soup with simple boundaries already has the
-/// loops the filler needs. Keep its edge indices, including chords between
-/// loop vertices whose other incident fan is closed.
+/// A simple boundary can share a vertex with a closed fan. Split such
+/// fans before closing cracks or filling holes (MeshRepair.cpp:1034–1065).
 pub(super) fn prepare_open(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
     provenance: &mut Vec<Vec<usize>>,
 ) -> Option<Vec<Vec<usize>>> {
-    if rings(faces).is_none() {
+    if super::oriented_manifold(faces).is_none() {
         *faces = orient::orient_cleaned(vertices, faces, true)?;
     }
     prepare_split(vertices, faces, provenance)

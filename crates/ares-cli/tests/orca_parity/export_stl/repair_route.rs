@@ -258,7 +258,7 @@ fn joined_mesh(parts: Vec<Mesh>) -> Mesh {
     (vertices, triangles)
 }
 
-fn soup_stl(vertices: &[[f32; 3]], triangles: &[[usize; 3]]) -> Vec<u8> {
+pub(super) fn soup_stl(vertices: &[[f32; 3]], triangles: &[[usize; 3]]) -> Vec<u8> {
     let mut model = vec![b'X'; 80];
     model.extend(u32::try_from(triangles.len()).unwrap().to_le_bytes());
     for face in triangles {
