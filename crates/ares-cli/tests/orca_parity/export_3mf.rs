@@ -29,6 +29,9 @@ mod legacy_feature_filament;
 mod legacy_recursive_bookkeeping;
 #[path = "export_3mf/loaded_config.rs"]
 mod loaded_config;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/model_load_status.rs"]
+mod model_load_status;
 #[path = "export_3mf/parallel_members.rs"]
 pub(super) mod parallel_members;
 #[cfg(target_os = "linux")]
