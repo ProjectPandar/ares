@@ -57,7 +57,7 @@ pub(super) async fn run(
         {
             args.diagnostics.startup_version();
             let overrides = crate::preset_sources::take_cli_config_overrides(&mut args)?;
-            return settings_export::run(input, &destination, &args, &overrides, warnings);
+            return settings_export::run(input, &destination, &mut args, &overrides, warnings);
         }
         export_settings::reject_stdout_conflicts(&destination, &args, &output)?;
     }

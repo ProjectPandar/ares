@@ -12,6 +12,7 @@ use crate::{
 };
 
 pub(super) struct Options<'a> {
+    pub diagnostics: &'a std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
     pub settings: &'a [String],
     pub filaments: Option<&'a [String]>,
     pub datadir: Option<&'a Path>,
@@ -56,6 +57,12 @@ pub(super) fn slice(
         &settings,
         &filaments,
     )?;
+    options.diagnostics.borrow_mut().project_vendors(
+        admitted.upward_source().ok().flatten(),
+        (&settings, &filaments),
+        refresh.as_ref(),
+        None,
+    );
     let filename = input
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?

@@ -221,7 +221,14 @@ fn converted_filament_preset_name(source: &ProjectSettingsRaw, name: &str) -> Op
         .into_iter()
         .next()
         .unwrap_or_default();
-    match machine.as_str() {
+    filament_name_conversion(&machine, name)
+}
+
+pub(in crate::profiles) fn filament_name_conversion(
+    machine: &str,
+    name: &str,
+) -> Option<&'static str> {
+    match machine {
         "Bambu Lab H2D 0.6 nozzle" => match name {
             "Bambu PLA Basic @BBL H2D" => Some("Bambu PLA Basic @BBL H2D 0.6 nozzle"),
             "Bambu PLA Matte @BBL H2D" => Some("Bambu PLA Matte @BBL H2D 0.6 nozzle"),

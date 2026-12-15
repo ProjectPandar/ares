@@ -1,3 +1,5 @@
+mod vendor;
+
 use std::{ffi::OsString, fmt, fs, io::Write, path::Path};
 
 #[derive(clap::Args)]

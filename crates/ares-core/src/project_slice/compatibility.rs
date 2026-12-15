@@ -12,7 +12,7 @@ use crate::{
 /// (`:2608-2620`). An absent or empty list keeps the old-3mf compatible
 /// rule (`:2614-2618`); rejection is `CLI_PROCESS_NOT_COMPATIBLE`
 /// (`:2653-2654`, `Utils.hpp:42`).
-pub(super) fn reject_incompatible_process(raw: &ProjectSettingsRaw) -> Result<(), SliceError> {
+pub(crate) fn reject_incompatible_process(raw: &ProjectSettingsRaw) -> Result<(), SliceError> {
     let Some(compatible) = text_list(raw, "print_compatible_printers") else {
         return Ok(());
     };
