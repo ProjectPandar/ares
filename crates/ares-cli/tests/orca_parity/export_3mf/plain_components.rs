@@ -144,7 +144,10 @@ fn check(base: &str, corpus: bool) {
 }
 
 fn compare_export(runner: &OrcaRunner, base: &str, flags: &[&str]) {
-    let dir = runner.work_dir();
+    compare_in(runner, runner.work_dir(), base, flags).unwrap();
+}
+
+fn compare_in(runner: &OrcaRunner, dir: &Path, base: &str, flags: &[&str]) -> Result<(), String> {
     let path = dir.join("export.3mf");
     let invoke = |bin: &Path| {
         Command::new(bin)
@@ -166,17 +169,19 @@ fn compare_export(runner: &OrcaRunner, base: &str, flags: &[&str]) {
     let expected = sorted_object_block(archive_members(&path));
     fs::remove_file(&path).unwrap();
     let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")));
-    assert!(
-        ares.status.success(),
-        "export failed in {}: {}",
-        dir.display(),
-        String::from_utf8_lossy(&ares.stderr)
-    );
+    if !ares.status.success() {
+        return Err(format!(
+            "export failed in {}: {}",
+            dir.display(),
+            String::from_utf8_lossy(&ares.stderr)
+        ));
+    }
     compare_archive_members(
         &expected,
         &sorted_object_block(archive_members(&path)),
         &path,
     );
+    Ok(())
 }
 
 /// Split object members are written by a parallel loop upstream
@@ -255,6 +260,76 @@ fn unsliced_plain_components_nested_matches_native() {
 #[test]
 fn unsliced_plain_unreferenced_object_matches_native() {
     check("gen-unreferenced-object.3mf", false);
+}
+
+fn two_part_input(second: String, transform: &str, repeated: bool) -> Vec<u8> {
+    let mut items = vec![item(3, None)];
+    if repeated {
+        items.push(item(3, Some("1 0 0 0 1 0 0 0 1 50 20 0")));
+    }
+    generated_3mf(
+        &[
+            mesh_object(1, "alpha"),
+            second,
+            components_object(
+                3,
+                "comp",
+                &[component(1, IDENTITY), component(2, transform)],
+            ),
+        ],
+        &items,
+    )
+}
+
+const IDENTITY: &str = "1 0 0 0 1 0 0 0 1 0 0 0";
+const SECOND_SHIFT: &str = "1 0 0 0 1 0 0 0 1 30 0 0";
+
+#[test]
+fn unsliced_plain_multi_volume_components_preserve_transforms_and_sharing() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let distinct = two_part_input(mesh_object(2, "beta"), SECOND_SHIFT, false);
+    let shared = generated_3mf(
+        &[
+            mesh_object(1, "cube"),
+            components_object(
+                2,
+                "comp",
+                &[
+                    component(1, IDENTITY),
+                    component(1, "1 0 0 0 1 0 0 0 1 20 0 0"),
+                ],
+            ),
+        ],
+        &[item(2, None)],
+    );
+    let rotated = two_part_input(mesh_object(2, "beta"), "0 1 0 -1 0 0 0 0 1 30 4 2", false);
+    let offset_mesh = mesh_object(2, "beta")
+        .replace("x=\"10\"", "x=\"12\"")
+        .replace("x=\"0\"", "x=\"2\"")
+        .replace("z=\"10\"", "z=\"14\"");
+    let offset = two_part_input(offset_mesh, SECOND_SHIFT, false);
+    let repeated = two_part_input(mesh_object(2, "beta"), SECOND_SHIFT, true);
+    let disabled = &["--arrange", "0"][..];
+    let mut failures = Vec::new();
+    for (case, input, flags) in [
+        ("distinct", &distinct, &[][..]),
+        ("shared", &shared, &[]),
+        ("distinct-disabled", &distinct, disabled),
+        ("shared-disabled", &shared, disabled),
+        ("rotated", &rotated, &[]),
+        ("offset", &offset, &[]),
+        ("repeated", &repeated, &[]),
+    ] {
+        let dir = runner.work_dir().join(case);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("model.3mf"), input).unwrap();
+        if let Err(error) = compare_in(&runner, &dir, "model.3mf", flags) {
+            failures.push(error);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 fn check_single_cube(build_item: String, flags: &[&str]) {

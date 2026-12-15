@@ -18,7 +18,7 @@ impl Project {
         stem: &str,
         xml_names: &XmlNames,
         labels: &InstanceLabels,
-    ) -> Vec<(u32, u32)> {
+    ) -> usize {
         let single_root = self.objects.len() == 1;
         let mut source_ids: Vec<u32> = self.objects.iter().map(|object| object.id).collect();
         source_ids.sort_unstable();
@@ -29,7 +29,6 @@ impl Project {
             .unwrap_or_default()
             .saturating_add(1);
         let mut copies: Vec<(u32, ProjectObject)> = Vec::new();
-        let mut created: Vec<(u32, u32)> = Vec::new();
         for source_id in source_ids {
             let Some(position) = self
                 .objects
@@ -59,16 +58,16 @@ impl Project {
                         &popped,
                     ),
                 ));
-                created.push((next_id, source_id));
                 next_id = next_id.saturating_add(1);
             }
         }
+        let count = copies.len();
         for (source_id, copy) in copies {
             let new_id = copy.id;
             self.objects.push(copy);
             insert_after_source(&mut self.models, source_id, new_id);
         }
-        created
+        count
     }
 }
 
@@ -93,6 +92,11 @@ fn make_copy(
         popped.auto_drop,
         popped.transform,
     );
+    // The importer names the new object's volumes after the split (:2179, :5479).
+    let mut volumes = source.volumes.clone();
+    for (index, volume) in volumes.iter_mut().enumerate() {
+        volume.name = super::ProjectVolume::default_name(&name, index + 1);
+    }
     ProjectObject::new(
         source.source_model_path.clone(),
         next_id,
@@ -102,7 +106,7 @@ fn make_copy(
             source.object_overrides.clone(),
             source.region_overrides.clone(),
         ),
-        source.volumes.clone(),
+        volumes,
         vec![instance],
     )
 }
