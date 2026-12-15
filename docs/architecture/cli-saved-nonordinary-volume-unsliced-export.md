@@ -52,13 +52,9 @@ Each measured input is a state the GUI save writes:
 
 ## Included
 
-- On the unsliced route, parameter-modifier, negative, support-enforcer
-  and support-blocker volumes are admitted. The sliced route keeps its
-  admission exactly: the same three types on the full CLI slice route,
-  support blockers still refused there, and the sliced-only `mesh_stat`
-  emission unchanged. The options-carrying branch gains support
-  blockers (reachable on the unsliced route only) and carries the loaded
-  part options on both routes, as the sliced branch already does.
+- The unsliced route admits parameter modifiers, negative volumes,
+  support enforcers and support blockers. Both routes carry the loaded
+  part options. Sliced admission and `mesh_stat` emission are unchanged.
 - Mesh sharing on the saved route follows the upstream per-volume rule:
   a volume that is not an unpainted split part (a non-ordinary volume, a
   painted part, or an unsplit part) keeps a fresh slot instead of
@@ -80,24 +76,31 @@ missing indices (`bbs_3mf.cpp:2360–2374`). When a filename is present,
 the exporter writes its basename, both indices and the three offsets
 regardless of volume type (`bbs_3mf.cpp:8374–8387`).
 
-For unsliced saved projects, apply the loaded source in
+For both sliced and unsliced saved projects, apply the loaded source in
 `project/export/geometry/saved_part.rs` before returning a parameter
 modifier, negative volume, support blocker or support enforcer. Reuse
 `Part::apply_loaded_source` and `Part::strip_source_directory`. A helper
 with no source file keeps the filename empty. Leave the model-part
-fallback, XML writer, sliced exports, repair, paint and placement unchanged.
+fallback, XML writer, repair, paint and placement unchanged.
 
 Compare all archive members, including the full model settings, after
 Native resaves the `painted-fuzzy` projects for modifier settings, negative
 volume, support blocker and support enforcer.
-Run each comparison with and without `--repair` in both lanes.
+Run each unsliced comparison with and without `--repair` in both lanes.
+
+For `--slice 1 --export-3mf`, give each of the four existing sliced
+auxiliary fixtures a source file, indices and offsets before the Native
+resave. Check that the resaved input contains all six fields. Compare
+the resulting sliced archives against Native in both lanes, including
+the full part records. The same writer serializes these fields on every
+save (`bbs_3mf.cpp:8374–8387`).
 
 ## Deferred
 
-- Support blockers on the sliced route (still refused), precise-seam
-  volumes (load-invalid; upstream writes them as a stored modifier type
-  plus a dormant type key), painted facets, parametric shapes, and
-  per-part options beyond the loaded options carried here.
+- The four `painted-fuzzy` projects themselves still hit the earlier
+  `painted saved mesh` refusal on sliced export.
+- Precise-seam volumes, parametric shapes and per-part options beyond
+  the loaded options carried here remain outside this change.
 - Affine instances of objects carrying non-ordinary volumes (the
   build-transform predicate is unchanged and not measured here).
 - The retained-settings `project_settings.config` refresh.
