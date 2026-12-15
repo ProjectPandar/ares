@@ -115,7 +115,21 @@ pub(super) fn facts(
         .iter()
         .map(|id| id.0)
         .collect();
+    // OrcaSlicer.cpp:6866–6867 stores the manual assignment before processing.
+    // Only the automatic paths take the final grouping at :7125–7127.
     let filament_map_mode = settings.project.gcode.filament_map_mode;
+    let volumes = match filament_map_mode {
+        crate::ProjectFilamentMapMode::Manual | crate::ProjectFilamentMapMode::NozzleManual => {
+            &traversal
+                .project
+                .settings()
+                .project
+                .gcode
+                .filament_volume_map
+        }
+        _ => &traversal.resolved.views.runtime_gcode.filament_volume_map,
+    };
+    let resolved_volume_map = volumes.0.iter().map(|id| id.0).collect();
     let extruder_count = settings.project.print.nozzle_diameter.0.len();
     let saved_logical_filament = if saved_single_nozzle {
         single_layer_filament(schedule)
@@ -165,6 +179,7 @@ pub(super) fn facts(
         saved_single_nozzle_filament_map,
         saved_filament_maps,
         resolved_filament_map,
+        resolved_volume_map,
         filament_map_mode,
         extruder_count,
         saved_logical_filament,
@@ -325,6 +340,7 @@ pub(super) fn sliced_archive(
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
         saved_filament_maps: facts.saved_filament_maps,
         resolved_filament_map: facts.resolved_filament_map,
+        resolved_volume_map: facts.resolved_volume_map,
         filament_map_mode: facts.filament_map_mode,
         extruder_count: facts.extruder_count,
         saved_slot_projection: facts

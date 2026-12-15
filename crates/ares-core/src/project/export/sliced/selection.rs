@@ -65,7 +65,7 @@ impl CliSavedSlicedProject<'_> {
         let mut cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
         let model_metadata = context.model_metadata().to_vec();
         let full = self.loaded.project();
-        let plate_settings = EffectivePlate::for_project(full);
+        let plate_settings = EffectivePlate::for_project(full, overrides);
         if let Some(id) = selected
             && !full.plates().iter().any(|plate| plate.id() == id)
         {
