@@ -45,6 +45,7 @@ mod plain_raw;
 mod plain_raw_orient;
 #[path = "export_stl/plain_raw_orient_convert.rs"]
 mod plain_raw_orient_convert;
+#[cfg(target_os = "linux")]
 #[path = "export_stl/planar_region.rs"]
 mod planar_region;
 #[path = "export_stl/raw_convert_unit.rs"]
