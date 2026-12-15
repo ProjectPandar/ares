@@ -60,7 +60,7 @@ pub(super) fn slice(
     options.diagnostics.borrow_mut().project_vendors(
         admitted.upward_source().ok().flatten(),
         (&settings, &filaments),
-        refresh.as_ref(),
+        (refresh.as_ref(), None),
         None,
     );
     let filename = input

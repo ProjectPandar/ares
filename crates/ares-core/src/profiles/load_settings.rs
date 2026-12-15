@@ -13,7 +13,7 @@
 mod metadata;
 mod preset_names;
 mod vendor;
-pub use vendor::PresetVendorMiss;
+pub use vendor::{PresetVendorMiss, ProjectPresetLookup};
 mod project;
 pub(crate) use project::project_for_3mf_export;
 
