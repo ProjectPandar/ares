@@ -32,8 +32,7 @@ pub(super) async fn run(
     let selection = args
         .selection
         .expect("--slice is required without a subcommand");
-    #[cfg(target_os = "linux")]
-    let progress_plate = u32::try_from(selection.max(0)).unwrap_or(0);
+    let selected_plate = u32::try_from(selection).unwrap_or(0);
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let overrides = take_cli_config_overrides(&mut args)?;
@@ -143,10 +142,26 @@ pub(super) async fn run(
             error,
             &output,
             #[cfg(target_os = "linux")]
-            progress_plate,
+            selected_plate,
         )
     };
     let mut project = CliPresetProject::open(&bytes, args.allow_newer_file).map_err(map_err)?;
+    // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
+    if files == (None, None)
+        && let Some(loaded) = project.project()
+        && let Err(error) = loaded.check_selected_import(selected_plate)
+    {
+        let path = crate::positional_warnings::resolve_input(input);
+        return Err(CliFailure::admission_error(
+            #[cfg(target_os = "linux")]
+            &output,
+            format!("{}: {error}\n", path.display()),
+            -6,
+            #[cfg(target_os = "linux")]
+            0,
+            "The input model file to the slicer can not be parsed.",
+        ));
+    }
     #[cfg(target_os = "linux")]
     pipe.require_saved_project(&project)?;
     let orient = args.orient == Some(1);
