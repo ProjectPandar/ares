@@ -43,13 +43,20 @@ use super::{
     fan_mover, layer_gcode, motion, object, spiral_vase,
 };
 
+pub(super) struct LayerOutput {
+    pub(super) max_layer_z: f64,
+    pub(super) fan_mover_handle: Option<fan_mover::FanMover>,
+    pub(super) fan_chunks: LayerChunks,
+    pub(super) hybrid: super::hybrid::HybridLookups,
+}
+
 pub(super) fn append(
     prepared: &mut PreparedPostIslandPrintOrder,
     output: &mut Vec<u8>,
     state: &mut motion::EmitState,
     context: Context<'_>,
     slicer: &mut crate::SlicerContext,
-) -> Result<(f64, Option<fan_mover::FanMover>, LayerChunks), SliceError> {
+) -> Result<LayerOutput, SliceError> {
     let Context {
         metadata,
         first_layer_bounds,
@@ -58,6 +65,7 @@ pub(super) fn append(
         skirt,
         schedule,
         farthest_object_targets,
+        hybrid,
     } = context;
     let traversal = &prepared
         .predecessor
@@ -84,7 +92,7 @@ pub(super) fn append(
         .gcode_label_objects
         .0;
     let mut object_skirt_done = vec![(0, 0.0); skirt.as_ref().map_or(0, |plan| plan.group_count())];
-    let mut cooling = cooling::CoolingState::from_traversal(traversal, state);
+    let mut cooling = cooling::CoolingState::from_traversal(traversal, state, hybrid);
     let mut spiral = spiral_vase::SpiralVaseFilter::from_traversal(
         traversal,
         brim.iter().any(Option::is_some),
@@ -289,5 +297,10 @@ pub(super) fn append(
             },
         )?;
     }
-    Ok((max_layer_z, fan_mover_handle, fan_chunks))
+    Ok(LayerOutput {
+        max_layer_z,
+        fan_mover_handle,
+        fan_chunks,
+        hybrid: cooling.hybrid,
+    })
 }

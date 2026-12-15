@@ -278,6 +278,7 @@
         let mut wrapping_inserted = false;
 
         for (tool, tool_entries) in &mut by_tool {
+            cooling.hybrid.extrusion(*tool);
             if let Some(instances) = &filament_instances {
                 state.filament_instances_code = Some(
                     instances.encode(tool_entries.instances.iter().map(|entry| entry.instance.label_id)),

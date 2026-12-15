@@ -1,6 +1,6 @@
 //! `GCodeProcessor::process_filament_change` timing state, independent of the writer.
 
-use super::{GCodeFlavor, ProcessorConfig};
+use super::{super::hybrid::ExportDiagnostics, GCodeFlavor, ProcessorConfig};
 
 pub(super) struct FilamentChange<'a> {
     map: &'a [crate::options::OrcaInt],
@@ -19,7 +19,7 @@ impl<'a> FilamentChange<'a> {
     pub(super) fn new(config: &ProcessorConfig<'a>, load: f64) -> Self {
         Self {
             map: &config.settings.project.gcode.filament_map.0,
-            tools: ToolCommands::new(config.settings, config.invalid_tool),
+            tools: ToolCommands::new(config.settings, config.diagnostics),
             physical: None,
             current: [None; 64],
             last: [None; 64],
@@ -95,6 +95,9 @@ impl<'a> FilamentChange<'a> {
                 extra += self.change;
             }
         }
+        if let Some(diagnostics) = self.tools.diagnostics {
+            diagnostics.change(filament);
+        }
         Some((filament, extra))
     }
 
@@ -146,20 +149,23 @@ struct ToolCommands<'a> {
     count: usize,
     manual: bool,
     flavor: GCodeFlavor,
-    invalid: Option<&'a dyn Fn(&str)>,
+    diagnostics: Option<ExportDiagnostics<'a>>,
 }
 
 impl<'a> ToolCommands<'a> {
-    fn new(settings: &crate::ProjectSettings, invalid: Option<&'a dyn Fn(&str)>) -> Self {
+    fn new(settings: &crate::ProjectSettings, diagnostics: Option<ExportDiagnostics<'a>>) -> Self {
         Self {
             count: settings.filament.gcode.filament_diameter.0.len(),
             manual: settings.printer.gcode.manual_filament_change.0,
             flavor: settings.printer.gcode.gcode_flavor,
-            invalid,
+            diagnostics,
         }
     }
 
-    fn command<'s>(&self, code: &'s str, line: &'s str) -> Option<&'s str> {
+    fn command<'s>(&mut self, code: &'s str, line: &'s str) -> Option<&'s str> {
+        if let Some(diagnostics) = &mut self.diagnostics {
+            diagnostics.line(line);
+        }
         // GCodeProcessor.cpp:4592–4598 passes the whole manual tag payload.
         if self.manual
             && let Some(tool) = line.strip_prefix("; MANUAL_TOOL_CHANGE ")
@@ -183,7 +189,7 @@ impl<'a> ToolCommands<'a> {
             // Preserve the estimator's uppercase-only selection for valid changes.
             return command.starts_with('T').then_some(id as usize);
         }
-        if let Some(report) = self.invalid
+        if let Some(diagnostics) = self.diagnostics
             && !matches!(
                 (self.flavor, id),
                 (
@@ -195,7 +201,7 @@ impl<'a> ToolCommands<'a> {
                 )
             )
         {
-            report(command);
+            (diagnostics.report)(crate::GCodeDiagnostic::InvalidTool(command));
         }
         None
     }
@@ -203,18 +209,15 @@ impl<'a> ToolCommands<'a> {
 
 pub(in crate::project_slice::gcode_emit) fn report_failed_export(
     output: &[u8],
-    settings: &crate::ProjectSettings,
-    report: &dyn Fn(&str),
+    config: &ProcessorConfig<'_>,
 ) {
-    let tools = ToolCommands::new(settings, Some(report));
+    let mut filaments = FilamentChange::new(config, 0.0);
     for line in std::str::from_utf8(output)
         .expect("generated G-code is UTF-8")
         .lines()
     {
         let code = line.split(';').next().unwrap_or_default();
-        if let Some(command) = tools.command(code, line) {
-            tools.selected_filament(command);
-        }
+        filaments.command(code, line);
     }
 }
 
