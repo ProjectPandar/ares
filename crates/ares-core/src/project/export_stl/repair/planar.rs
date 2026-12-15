@@ -17,12 +17,13 @@ pub(super) fn fill_planar_holes(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
     soup: super::weld_border::Soup,
+    order: &mut super::points::Remainder<'_>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     let mut filled = soup.faces;
     let mut provenance = soup.provenance;
     let rings = super::merge_vertices::prepare_open(vertices, &mut filled, &mut provenance)
         .ok_or_else(|| unsupported(OPEN_SHELL))?;
-    fill_rings(vertices, faces, filled, &mut provenance, rings)
+    fill_rings(vertices, faces, (filled, &mut provenance), rings, order)
 }
 
 /// Both open inputs and validated fan cuts reach this point. Cleaning
@@ -30,9 +31,9 @@ pub(super) fn fill_planar_holes(
 pub(super) fn fill_rings(
     vertices: &[Vertex],
     faces: &mut Vec<Face>,
-    mut filled: Vec<Face>,
-    provenance: &mut Vec<Vec<usize>>,
+    (mut filled, provenance): (Vec<Face>, &mut Vec<Vec<usize>>),
     rings: Vec<Vec<usize>>,
+    order: &mut super::points::Remainder<'_>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     fill_holes(vertices, &mut filled, rings).ok_or_else(|| unsupported(OPEN_SHELL))?;
     // A planar patch may join walls that were separate when we entered
@@ -43,6 +44,7 @@ pub(super) fn fill_rings(
     let admitted = super::front::admitted_shells(vertices, &filled, &components)?;
     let (resolved, kept) =
         super::resolve::resolve_admitted(vertices, &filled, &components, &admitted)?;
+    order.split(vertices.len(), &filled, &components, &[components.len()]);
     // A failed fan-cut fill leaves the welded groups for the open attempt.
     provenance.resize_with(filled.len(), Vec::new);
     *faces = resolved;
@@ -58,10 +60,11 @@ pub(super) fn fill_rings(
 pub(super) fn compact_units(
     units: Vec<Vec<usize>>,
     mut shells: Vec<Vec<usize>>,
-) -> Vec<Vec<usize>> {
+) -> (Vec<Vec<usize>>, Vec<usize>) {
     if units.len() == 1 {
         compact_largest(&mut shells);
-        return shells;
+        let size = shells.len();
+        return (shells, vec![size]);
     }
     let mut slots = vec![(0, 0); units.iter().map(Vec::len).sum()];
     for (unit, faces) in units.iter().enumerate() {
@@ -77,6 +80,7 @@ pub(super) fn compact_units(
         }
         groups[unit].push(shell);
     }
+    let sizes = groups.iter().map(Vec::len).collect();
     for (mut group, faces) in groups.into_iter().zip(units) {
         compact_largest(&mut group);
         for face in group.iter_mut().flatten() {
@@ -84,7 +88,7 @@ pub(super) fn compact_units(
         }
         shells.extend(group);
     }
-    shells
+    (shells, sizes)
 }
 
 /// split_shells copies the smaller shells in face order and compacts

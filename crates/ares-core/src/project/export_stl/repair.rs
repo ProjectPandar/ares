@@ -86,14 +86,14 @@ fn repair_remainder(
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     let mut soup = weld_border::clean(vertices, faces)?;
     let vertex_count = vertices.len();
-    order.cleaned(&soup.faces, vertex_count);
-    if orient::orient_faces(vertices, faces, &mut soup).is_ok() {
+    let mut remainder = order.remainder(&soup.faces, vertex_count);
+    if orient::orient_faces(vertices, faces, &mut soup, &mut remainder).is_ok() {
         return Ok(soup.provenance);
     }
     // A failed fan split can append vertices. Fill the same welded soup.
     vertices.truncate(vertex_count);
     soup.provenance.truncate(soup.faces.len());
-    planar::fill_planar_holes(vertices, faces, soup)
+    planar::fill_planar_holes(vertices, faces, soup, &mut remainder)
 }
 
 fn exact_single(
