@@ -177,7 +177,7 @@ fn external_entities(
     scale: CoordinateScale,
     layer_index: usize,
 ) -> Result<Vec<ExternalEntityPoints>, SliceError> {
-    let mut entities = Vec::new();
+    let mut collections = Vec::new();
     for island in &layer.islands {
         // `perimeter_regions` is a queue aligned with the Perimeter
         // entities in `entities` order (consumed like
@@ -187,10 +187,16 @@ fn external_entities(
         for entity in &island.entities {
             if let IslandPrintEntity::Perimeter(collection) = entity {
                 let &region_index = regions.next().expect("perimeter retains its source region");
-                let width = widths.resolve(region_index, layer_index)?;
-                push_entity_points(&collection.entities, width, scale, &mut entities);
+                collections.push((collection, region_index));
             }
         }
+    }
+    // SupportSpotsGenerator.cpp:146–176 visits region perimeters before island grouping.
+    collections.sort_unstable_by_key(|(collection, _)| collection.source_order);
+    let mut entities = Vec::new();
+    for (collection, region_index) in collections {
+        let width = widths.resolve(region_index, layer_index)?;
+        push_entity_points(&collection.entities, width, scale, &mut entities);
     }
     Ok(entities)
 }
