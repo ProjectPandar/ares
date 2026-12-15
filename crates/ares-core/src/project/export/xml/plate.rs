@@ -28,20 +28,7 @@ pub(in crate::project::export) fn plate_json(
         nozzle_diameter: f64,
         version: u32,
     }
-    let bbox_all = archive
-        .objects
-        .iter()
-        .map(|object| object.bounds)
-        .reduce(|a, b| {
-            [
-                a[0].min(b[0]),
-                a[1].min(b[1]),
-                a[2].max(b[2]),
-                a[3].max(b[3]),
-            ]
-        })
-        .expect("sliced plate has objects");
-    let bbox_objects = archive
+    let mut bbox_objects: Vec<_> = archive
         .objects
         .iter()
         .enumerate()
@@ -53,6 +40,30 @@ pub(in crate::project::export) fn plate_json(
             name: &object.name,
         })
         .collect();
+    if let Some((id, bbox)) = archive.wipe_tower {
+        // OrcaSlicer.cpp:8027–8040 supplies only name, id and bbox for the tower.
+        bbox_objects.push(Object {
+            area: 0.0,
+            bbox,
+            id,
+            layer_height: 0.0,
+            name: "wipe_tower",
+        });
+    }
+    let bbox_all = bbox_objects
+        .iter()
+        .map(|object| object.bbox)
+        // BoundingBox.hpp:25–26 and BoundingBox.cpp:99–111 skip reversed corners.
+        .filter(|[x0, y0, x1, y1]| x0 < x1 && y0 < y1)
+        .reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        })
+        .expect("sliced plate has objects");
     let mut bytes = Vec::new();
     // OrcaSlicer.cpp:7982–8005 obtains the tool independently of print sequence.
     let is_seq_print = plate_setting.is_some_and(|plate| plate.is_seq_print);
