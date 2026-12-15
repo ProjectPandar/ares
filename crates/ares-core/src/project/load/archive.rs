@@ -212,7 +212,7 @@ fn global_config(
         return Ok(Default::default());
     };
     let mut substitutions = raw
-        .reset_malformed_embedded_values()
+        .load_embedded_values()
         .map_err(SliceError::InvalidInput)?;
     settings::normalize_embedded(&mut raw, &mut substitutions);
     raw.normalize_wire_vector_shapes()

@@ -13,6 +13,9 @@ pub(super) mod native_user_presets;
 #[path = "profile_entry/normal_support_entry_route.rs"]
 mod normal_support_entry_route;
 
+#[path = "profile_entry/partial_project_settings.rs"]
+mod partial_project_settings;
+
 #[path = "profile_entry/nozzle_diameter_system.rs"]
 mod nozzle_diameter_system;
 

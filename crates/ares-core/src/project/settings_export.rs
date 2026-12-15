@@ -55,12 +55,21 @@ pub(crate) fn export_loaded_project_settings(
     let raw = if documents.bbl_family_3mf
         && let Some(catalog) = catalog
     {
-        let refreshed = catalog.refresh_direct_filaments(&documents.project_settings_raw)?;
+        // OrcaSlicer.cpp:3167–3200 fills the missing suffix from the retained
+        // machine and process before completing FullPrintConfig defaults.
+        let embedded = &documents.project_settings_raw;
+        let (refreshed, retained_thumbnails) = if embedded.load_interrupted() {
+            let (mut raw, retained) = catalog.refresh_direct(embedded, false)?;
+            crate::profiles::RetainedConnectionFields::Reset.apply_defaults(&mut raw)?;
+            (raw, retained)
+        } else {
+            (catalog.refresh_direct_filaments(embedded)?, false)
+        };
         if refreshed.contains_key("flush_volumes_matrix") {
             refreshed
         } else {
             // OrcaSlicer.cpp:2775–2815 loads retained filaments before flush preparation.
-            project.apply_project_preset_refresh(refreshed, &overrides, false)?;
+            project.apply_project_preset_refresh(refreshed, &overrides, retained_thumbnails)?;
             project.documents().project_settings_raw.clone()
         }
     } else {
