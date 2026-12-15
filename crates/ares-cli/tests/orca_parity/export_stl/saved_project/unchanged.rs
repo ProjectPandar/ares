@@ -10,27 +10,7 @@ fn saved_project(fixture: &str) -> Option<OrcaRunner> {
     let runner = OrcaRunner::from_env().unwrap()?;
     let input = repo_root().join("tests/parity").join(fixture);
     if fixture.ends_with(".stl") {
-        let profiles = repo_root().join("OrcaSlicer/resources/profiles/Snapmaker");
-        let machine = profiles.join("machine/Snapmaker U1 (0.4 nozzle).json");
-        let process = profiles.join("process/0.20 Standard @Snapmaker U1 (0.4 nozzle).json");
-        let filament = profiles.join("filament/Generic PETG @U1 0.4 nozzle.json");
-        stages::run_live(
-            runner.bin(),
-            [
-                "--load-settings".to_owned(),
-                format!("{};{}", machine.display(), process.display()),
-                "--load-filaments".to_owned(),
-                filament.to_str().unwrap().to_owned(),
-                "--arrange".to_owned(),
-                "1".to_owned(),
-                "--export-3mf".to_owned(),
-                "saved.3mf".to_owned(),
-                input.to_str().unwrap().to_owned(),
-            ],
-            stages::Stage::Export,
-            runner.work_dir(),
-        )
-        .unwrap();
+        resave_stl(&runner, &input);
     } else {
         super::repair::resave(&runner, &input);
     }
@@ -71,6 +51,30 @@ fn compare_3mf(runner: &OrcaRunner, label: &str) {
             "first differing byte in {name}"
         );
     }
+}
+
+pub(super) fn resave_stl(runner: &OrcaRunner, input: &Path) {
+    let profiles = repo_root().join("OrcaSlicer/resources/profiles/Snapmaker");
+    let machine = profiles.join("machine/Snapmaker U1 (0.4 nozzle).json");
+    let process = profiles.join("process/0.20 Standard @Snapmaker U1 (0.4 nozzle).json");
+    let filament = profiles.join("filament/Generic PETG @U1 0.4 nozzle.json");
+    stages::run_live(
+        runner.bin(),
+        [
+            "--load-settings".to_owned(),
+            format!("{};{}", machine.display(), process.display()),
+            "--load-filaments".to_owned(),
+            filament.to_str().unwrap().to_owned(),
+            "--arrange".to_owned(),
+            "1".to_owned(),
+            "--export-3mf".to_owned(),
+            "saved.3mf".to_owned(),
+            input.to_str().unwrap().to_owned(),
+        ],
+        stages::Stage::Export,
+        runner.work_dir(),
+    )
+    .unwrap();
 }
 
 macro_rules! closed_shells {
