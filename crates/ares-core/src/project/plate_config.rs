@@ -29,7 +29,8 @@ pub(super) fn apply_cli_filament_maps(
         return Ok(());
     };
     let gcode = &mut settings.project.gcode;
-    let multiple_extruders = settings.project.print.nozzle_diameter.0.len() > 1;
+    let extruder_count = settings.project.print.nozzle_diameter.0.len();
+    let multiple_extruders = extruder_count > 1;
     let rack = raw
         .get("extruder_max_nozzle_count")
         .and_then(|value| value.token())
@@ -55,9 +56,13 @@ pub(super) fn apply_cli_filament_maps(
         && rack
         && multiple_extruders
         && gcode.filament_map_mode == ProjectFilamentMapMode::Manual
-        && overrides.contains_key("nozzle_volume_type")
     {
-        // OrcaSlicer.cpp:6838–6867 derives the selected plate's volumes from fixed head types.
+        // OrcaSlicer.cpp:3417–3431,6838–6867 starts with CLI head types or Standard.
+        let types = if overrides.contains_key("nozzle_volume_type") {
+            gcode.nozzle_volume_type.0.as_slice()
+        } else {
+            &[]
+        };
         let inventory = NozzleInventory::read(raw);
         let count = settings.project.preset.filament_settings_id.0.len();
         let mut volumes = maps.volumes.clone().unwrap_or_default();
@@ -69,14 +74,18 @@ pub(super) fn apply_cli_filament_maps(
             else {
                 continue;
             };
-            if let Some(nozzle) = gcode.nozzle_volume_type.0.get(index)
-                && *nozzle != NozzleVolumeType::Hybrid
+            let nozzle = types
+                .get(index)
+                .copied()
+                .unwrap_or(NozzleVolumeType::Standard);
+            if index < extruder_count
+                && nozzle != NozzleVolumeType::Hybrid
                 && inventory
                     .counts()
                     .get(index)
                     .is_none_or(|types| types.len() <= 1)
             {
-                *volume = *nozzle as i32;
+                *volume = nozzle as i32;
             }
         }
         let serialized_volumes: Vec<_> = volumes.iter().map(i32::to_string).collect();
