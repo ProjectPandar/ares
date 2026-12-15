@@ -1,6 +1,6 @@
 use super::{
     model_parts,
-    support_admission::{admits_lateral_enforcer_pair, admits_support},
+    support_admission::{admits_lateral_enforcer_pair, admits_support, lateral_placement_frame},
 };
 use crate::{
     ProcessPrintSequence, ProjectObject, ProjectVolume, ProjectVolumeType, RegionOptionOverrides,
@@ -46,13 +46,9 @@ pub(super) fn admits_volumes(
                 ProjectVolumeType::ModelPart
                 | ProjectVolumeType::NegativeVolume
                 | ProjectVolumeType::ParameterModifier => true,
-                ProjectVolumeType::SupportBlocker | ProjectVolumeType::SupportEnforcer => {
-                    // PrintObject.cpp:998–1001 skips support generation here.
-                    // admits_support below also rules out forced layers and rafts.
-                    placements == 1
-                        && volumes.len() == 2
-                        && slots == 2
-                        && !object.object.enable_support.0
+                annotation @ (ProjectVolumeType::SupportBlocker
+                | ProjectVolumeType::SupportEnforcer) => {
+                    admits_spare_slot_annotation(source, placements, resolved, object, annotation)
                 }
             };
             allowed && !volume.mesh().triangles().is_empty()
@@ -141,6 +137,41 @@ pub(super) fn admits_volumes(
             || slots == 1
             || admits_unused_slot
             || (placements == 1 && admits_two_part_filaments(source, resolved, object)))
+}
+
+fn admits_spare_slot_annotation(
+    source: &ProjectObject,
+    placements: usize,
+    resolved: &BoundedResolvedProjectConfig,
+    object: &ResolvedProjectObject,
+    annotation: ProjectVolumeType,
+) -> bool {
+    if source.volumes().len() != 2 || resolved.logical_filament_count != 2 {
+        return false;
+    }
+    let options = &object.object;
+    if !options.enable_support.0 {
+        // PrintObject.cpp:998–1001 skips generation without forced layers or a raft.
+        return placements == 1;
+    }
+    let settings = &resolved.views.full;
+    let printer = &settings.printer.remaining;
+    // Model.cpp:2713–2720 excludes the mask. Zero selectors use the object tool (Print.cpp:730–769).
+    options.support_filament.0 == 0
+        && options.support_interface_filament.0 == 0
+        && !options.belt_purge_tower_object.0
+        && !printer.enable_belt_purge_tower.0
+        && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
+        && printer.belt_slice_rotation == crate::BeltRotationAxis::X
+        && source
+            .volumes()
+            .iter()
+            .all(|volume| *volume.region_overrides() == RegionOptionOverrides::default())
+        // PrintApply.cpp:1956–1959 gives each copy its own layer planes for the blocker.
+        && (placements == 1
+            || (placements == 2
+                && annotation == ProjectVolumeType::SupportBlocker
+                && lateral_placement_frame(source, printer.belt_slice_rotation, placements).is_some()))
 }
 
 fn admits_two_part_filaments(
