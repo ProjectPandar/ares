@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { expect, type TestInfo } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { oraclePath } from "./oracleEnv";
 
 type ExtruderClipReceipt = {
@@ -40,13 +41,26 @@ export function runRestoreProbe(
   const cwd = info.outputPath("native", lane);
   const data = join(cwd, "data");
   mkdirSync(data, { recursive: true });
+  // The GUI reopens a save into a print preset holding `plugins = []` (Preset.cpp:1395,1773; Config.cpp:491).
+  // The probe applies the save onto full_print_config(), which lacks it (PrintConfig.cpp:10305), so the input
+  // gets that default when the save has no manifest; every other member stays byte-identical.
+  const members = unzipSync(readFileSync(project));
+  const settings = strFromU8(members["Metadata/project_settings.config"]!);
+  if (!/^\t"plugins": /m.test(settings)) {
+    const next = [...settings.matchAll(/^\t"([^"]+)": /gm)].find(([, key]) => key! > "plugins")!;
+    members["Metadata/project_settings.config"] = strToU8(
+      `${settings.slice(0, next.index)}\t"plugins": [],\n${settings.slice(next.index)}`,
+    );
+  }
+  const input = join(cwd, basename(project));
+  writeFileSync(input, zipSync(members));
   const gcode = join(cwd, "result.gcode");
   const manifest = join(cwd, "result.json");
   const cpu = process.env.ORCA_REPLAY_CPU;
   if (!cpu || !/^\d+$/.test(cpu)) throw new Error(`ORCA_REPLAY_CPU=${cpu ?? "(unset)"} must name the probe CPU`);
   const run = spawnSync(
     "taskset",
-    ["-c", cpu, probe, "restore", `${extruder}`, project, resources, data, gcode, manifest],
+    ["-c", cpu, probe, "restore", `${extruder}`, input, resources, data, gcode, manifest],
     {
       cwd,
       env: { ...process.env, ORCA_REPLAY_SEED: "0", LC_ALL: "C", TZ: "UTC" },

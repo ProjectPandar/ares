@@ -55,6 +55,10 @@ for (const lane of lanes) {
     expect(extruders(`${work}undone.3mf`), "the browser save holds the Native GUI save's extruder").toEqual(
       extruders(fixture),
     );
+    expect(
+      JSON.parse(strFromU8(unzipSync(readFileSync(`${work}undone.3mf`))["Metadata/project_settings.config"]!)),
+      "the browser save drops the empty plugins manifest like the GUI save (Config.cpp:1596-1601)",
+    ).not.toHaveProperty("plugins");
 
     const actual = await slicePlate(page, `${work}undone.gcode`);
     const { receipt, gcode: expected } = runRestoreProbe(probe!, lane, `${work}undone.3mf`, 3, info);
