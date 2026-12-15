@@ -345,7 +345,7 @@ fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<
     match repair::repair_volume(vertices, faces) {
         // OrcaSlicer.cpp:5246-5258 continues with the original volume.
         // Its warning is silent at the default log level.
-        Err(repair::Failure::NoVolume(_)) => return Ok(()),
+        Err(repair::Failure::NoVolume) => return Ok(()),
         Err(repair::Failure::Unsupported(error)) => return Err(error),
         Ok(_) => {}
     }
