@@ -84,6 +84,13 @@ fn slice_repaired(input: &[u8]) -> Result<Vec<u8>, SliceError> {
     let context = SlicerContext::new(0).with_cli_load_placement(true);
     let mut project = CliPresetProject::admit(input, &context)?;
     project.repair_volumes()?;
+    slice_plate(project, context)
+}
+
+pub(super) fn slice_plate(
+    mut project: CliPresetProject<'_>,
+    context: SlicerContext<'_>,
+) -> Result<Vec<u8>, SliceError> {
     let plate = project.validate_plate_selection(1)?;
     let source = project.take_upward_source()?;
     let processed = project.slice_project(
