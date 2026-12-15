@@ -162,6 +162,36 @@ impl<'a> CliPresetProject<'a> {
         export_loaded_project_settings(project, preparation, Some(catalog))
     }
 
+    /// Refresh the original project with the same dirty columns as a 3MF export.
+    pub fn export_settings_with_refresh(
+        self,
+        (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
+        (uptodate, skip_modified_gcodes): (bool, bool),
+    ) -> Result<Vec<u8>, SliceError> {
+        let loaded = self
+            .loaded
+            .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
+        let retained = refresh.map(|presets| {
+            crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
+                .with_cli_uptodate(uptodate)
+        });
+        let (project, preparation) = crate::profiles::project_for_3mf_export(
+            (self.input, request, overrides),
+            loaded,
+            retained,
+            catalog,
+        )?;
+        export_prepared_settings(
+            &project,
+            project.documents().project_settings_raw.clone(),
+            &preparation,
+            overrides,
+            project.cli_filament_count(),
+        )
+    }
+
     /// Save the composed configuration of a BBL 3MF without slicing a plate.
     pub fn export_settings_with_load_settings(
         self,

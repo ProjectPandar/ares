@@ -26,30 +26,6 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
             .direct
             .datadir
             .filter(|path| !path.as_os_str().is_empty());
-        let args = &cli.direct;
-        if args.datadir.is_some()
-            && args.selection.is_none()
-            && !args.export_stl
-            && args.export_stls.is_none()
-            && (args.inspect_mesh
-                || args.inspect_paint.is_some()
-                || args.uptodate
-                || args.uptodate_settings.is_some()
-                || args.uptodate_filaments.is_some()
-                || args.project_actions.skip_modified_gcodes
-                || (!args.info
-                    && args.load_settings.is_none()
-                    && args.load_filaments.is_none()
-                    && args
-                        .inputs
-                        .iter()
-                        .any(|path| crate::input_extension(path).as_deref() == Some("3mf"))))
-        {
-            // Retained preset refresh still needs the installed vendor lookup.
-            print_options::command()
-                .mut_arg("datadir", |arg| arg.requires("selection"))
-                .get_matches();
-        }
         preset_lists::resolve(&mut cli.direct, &matches);
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);

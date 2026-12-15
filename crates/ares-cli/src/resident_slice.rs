@@ -106,6 +106,7 @@ impl Session {
         let machine = crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
         let catalog = crate::project_presets::retained_printer_catalog(
             &resources,
+            None,
             source.as_ref(),
             args.resources_dir.is_some(),
         )?;
