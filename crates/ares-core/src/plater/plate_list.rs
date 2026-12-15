@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 
 use crate::Project;
 use crate::arrangement::imex_zones::ImexZoneLayout;
+pub(super) use crate::project::plate_bounds::BoundingBox;
+use crate::project::plate_bounds::{self, SCENE_EPSILON, Shape};
 use crate::project::{compute_colum_count, plate_origin_at};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 
@@ -32,12 +34,6 @@ pub(super) type InstanceKey = (usize, usize);
 /// IMEX zones (`PlateList::imex_zones`), computed once per pass.
 pub(super) type OutsideInputs<'a> = (&'a Project, &'a DynamicPrintConfig, &'a [ImexZoneLayout]);
 
-/// A world bounding box `(min, max)`.
-pub(super) type BoundingBox = ([f64; 3], [f64; 3]);
-
-/// `BuildVolume::SceneEpsilon` (`BuildVolume.hpp:106`, `EPSILON`, `libslic3r.h:52`).
-const SCENE_EPSILON: f64 = 1e-4;
-
 /// The model the plate list reads and moves (`PartPlate::m_model`).
 pub(super) trait PlateModel {
     /// Every instance in `Model::objects` / `instances` order.
@@ -59,7 +55,7 @@ pub(super) struct PlateList {
     size: (i32, i32),
     height: i32,
     /// The printable area's bounding box before the plate offset (`m_shape`).
-    shape: ([f64; 2], [f64; 2]),
+    shape: Shape,
     cols: usize,
 }
 
@@ -68,7 +64,7 @@ impl PlateList {
         plates: Vec<BTreeSet<InstanceKey>>,
         size: (i32, i32),
         height: i32,
-        shape: ([f64; 2], [f64; 2]),
+        shape: Shape,
     ) -> Self {
         let cols = compute_colum_count(plates.len());
         let plates = plates
@@ -167,21 +163,8 @@ impl PlateList {
         ))
     }
 
-    /// `PartPlate::get_build_volume` (`PartPlate.cpp:3280-3299`) of a plate at `origin`.
     pub(in crate::plater) fn plate_box(&self, origin: [f64; 2]) -> BoundingBox {
-        let (min, max) = self.shape;
-        (
-            [
-                min[0] + origin[0] - SCENE_EPSILON,
-                min[1] + origin[1] - SCENE_EPSILON,
-                -SCENE_EPSILON,
-            ],
-            [
-                max[0] + origin[0] + SCENE_EPSILON,
-                max[1] + origin[1] + SCENE_EPSILON,
-                f64::from(self.height) + SCENE_EPSILON,
-            ],
-        )
+        plate_bounds::build_volume(self.shape, origin, self.height)
     }
 
     /// `PartPlate::intersect_instance` (`PartPlate.cpp:2665-2688`); the
@@ -190,8 +173,7 @@ impl PlateList {
         if !printable {
             return plate.origin[0] <= bbox.0[0] && plate.origin[1] >= bbox.0[1];
         }
-        let (min, max) = self.plate_box(plate.origin);
-        (0..3).all(|axis| min[axis] < bbox.1[axis] && max[axis] > bbox.0[axis])
+        plate_bounds::intersects(self.plate_box(plate.origin), bbox)
     }
 
     /// `PartPlateList::notify_instance_update` (`PartPlate.cpp:5039-5170`)
