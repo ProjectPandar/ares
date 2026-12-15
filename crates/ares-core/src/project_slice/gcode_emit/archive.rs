@@ -220,6 +220,7 @@ pub(super) fn facts(
         first_extruder,
         wipe_tower,
         layer_filaments,
+        mixed_filaments_info: slice_info::mixed_filaments(settings, raw, schedule),
         project_settings,
         stl_model,
     })
@@ -347,6 +348,7 @@ pub(super) fn sliced_archive(
         wipe_tower: facts.wipe_tower,
         layer_filaments: facts.layer_filaments,
         slice_filaments_info: slice_filaments_info(statistics, settings),
+        mixed_filaments_info: facts.mixed_filaments_info,
         project_settings: write_project_settings_raw(
             &facts.project_settings,
             matches!(
