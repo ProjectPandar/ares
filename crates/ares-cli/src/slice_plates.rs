@@ -352,10 +352,8 @@ pub(super) fn run(
                         // OrcaSlicer.cpp:7114,7141–7156: process threw before this plate's warnings were recorded.
                         error.report.warnings.clear();
                     }
-                    if matches!(reason.as_ref(), SliceError::CustomGCode { .. })
-                        && let Some(diagnostics) = diagnostics
-                    {
-                        diagnostics.template_error(directory, plate);
+                    if let Some(diagnostics) = diagnostics {
+                        diagnostics.project_slice_error(directory, plate, &reason);
                     }
                     slice_error_to_failure(
                         *reason,

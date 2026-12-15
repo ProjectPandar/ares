@@ -115,24 +115,25 @@ pub(crate) fn slice_error_to_failure(
             depth,
             height,
         ),
-        // OrcaSlicer.cpp:6522-6531 selects the active plate; :6572 passes
-        // index+1 to record_exit_reson, and :552 writes that plate_id.
-        // The progress callback's m_plate_index (:305,:319) is separate.
-        // The reason is cli_errors[CLI_NO_SUITABLE_OBJECTS] (:220).
-        SliceError::NoSuitableObjects(_) => family(
-            -50,
-            #[cfg(target_os = "linux")]
-            selected_plate_index,
-            #[cfg(target_os = "linux")]
-            0.0,
-            #[cfg(target_os = "linux")]
-            0,
-            #[cfg(target_os = "linux")]
-            0.0,
-            #[cfg(target_os = "linux")]
-            "The plate has nothing to slice: it is empty, or no object on it is both printable and fully inside the print volume.",
-            String::new(),
-        ),
+        // OrcaSlicer.cpp:220,222,6572,6618 reports the active plate and the
+        // CLI reason, even when the loader supplied a more specific message.
+        SliceError::NoSuitableObjects(_)
+        | SliceError::EmptyVolumeBeforeApply
+        | SliceError::PartlyOutside(_) => {
+            let (code, reason) = match error {
+                SliceError::PartlyOutside(_) => (-52, error),
+                _ => (-50, SliceError::EmptyVolumeBeforeApply),
+            };
+            CliFailure::admission_error(
+                #[cfg(target_os = "linux")]
+                output,
+                String::new(),
+                code,
+                #[cfg(target_os = "linux")]
+                selected_plate_index,
+                reason.to_string(),
+            )
+        }
         SliceError::NoPrintableObjectsAfterSkip => family::no_printable_objects_after_skip(
             output,
             #[cfg(target_os = "linux")]

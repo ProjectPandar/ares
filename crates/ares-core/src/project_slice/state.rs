@@ -12,8 +12,7 @@ mod placement;
 mod print_volume;
 mod report;
 pub(crate) use print_volume::{
-    BedShape, Circle, PrintVolume, global_bed_points, inside_triangle_count,
-    instance_partly_outside,
+    BedShape, Circle, PrintVolume, global_bed_points, instance_partly_outside,
 };
 use report::ReportConfig;
 
@@ -235,21 +234,19 @@ pub(super) fn apply_plate(
                 plate_index: plate_id,
             }
         } else {
-            no_printable_objects()
+            SliceError::EmptyVolumeBeforeApply
         });
     }
     // OrcaSlicer.cpp:6580–6589,6670–6673: fresh IDs match together after the volume gate.
     if validation.skip_fresh_stl {
         return Err(SliceError::NoPrintableObjectsAfterSkip);
     }
-    if validation.max_triangle_count != 0 {
-        inside_triangle_count(&project, validation.max_triangle_count)?;
-    }
+    let triangle_count = print_volume::check_instances(&project, validation.max_triangle_count)?;
     after_volume_checks(&project);
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
     }
-    let base_report_config = ReportConfig::from_settings(project.settings());
+    let base_report_config = ReportConfig::from_settings(project.settings(), triangle_count);
     let assembly_settings_applied =
         project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     if let Some((_, overrides)) = preparation {
@@ -287,7 +284,7 @@ pub(super) fn apply_plate(
     let report_config = if assembly_settings_applied {
         base_report_config
     } else {
-        ReportConfig::from_settings(&resolved.views.full)
+        ReportConfig::from_settings(&resolved.views.full, triangle_count)
     };
     Ok(AppliedPlate {
         project,
@@ -298,15 +295,12 @@ pub(super) fn apply_plate(
 }
 
 fn no_printable_objects() -> SliceError {
-    SliceError::NoSuitableObjects(
-        "The plate has nothing to slice: it is empty, or no object on it is both printable and fully inside the print volume."
-            .to_owned(),
-    )
+    SliceError::NoSuitableObjects(SliceError::EmptyVolumeBeforeApply.to_string())
 }
 
 impl AppliedPlate {
-    pub(super) fn report(&self, report: &mut crate::SlicedPlate) -> Result<(), SliceError> {
-        self.report_config.write(&self.project, report)
+    pub(super) fn report(&self, report: &mut crate::SlicedPlate) {
+        self.report_config.write(report);
     }
 
     pub(super) fn prepare(
@@ -368,7 +362,7 @@ impl AppliedPlate {
 }
 
 impl ProjectSliceState {
-    pub(super) fn report(&self, report: &mut crate::SlicedPlate) -> Result<(), SliceError> {
-        self.report_config.write(&self.project, report)
+    pub(super) fn report(&self, report: &mut crate::SlicedPlate) {
+        self.report_config.write(report);
     }
 }

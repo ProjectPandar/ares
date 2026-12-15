@@ -319,9 +319,7 @@ pub(super) async fn run(
     }
     let outcome = outcome.map_err(|error| {
         let mut diagnostics = diagnostics.borrow_mut();
-        if matches!(&error, SliceError::CustomGCode { .. }) {
-            diagnostics.template_error(directory, plate);
-        }
+        diagnostics.project_slice_error(directory, plate, &error);
         if let Some(failure) = crate::failure::slicing::path_conflict(
             &error,
             &mut diagnostics,

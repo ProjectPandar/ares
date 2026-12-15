@@ -35,12 +35,20 @@ pub(super) fn prepare_post_closing(
                         .map(|report| &mut report.upward_machines),
                     cli_manual_filament_check,
                     cancel,
-                )?
+                )
             } else {
-                state::prepare_project_source(*source, cli_manual_filament_check, cancel)?
+                state::prepare_project_source(*source, cli_manual_filament_check, cancel)
+            };
+            // The CLI report distinguishes pre-apply emptiness for logging. Keep
+            // the existing empty-volume error for callers without a report.
+            let state = match state {
+                Err(error @ SliceError::EmptyVolumeBeforeApply) if report.is_none() => {
+                    return Err(SliceError::NoSuitableObjects(error.to_string()));
+                }
+                state => state?,
             };
             if let Some(report) = report {
-                state.report(report)?;
+                state.report(report);
                 if let Some(size) = &mut report.object_size {
                     let (min, max) = state.project.instances_world_bbox();
                     *size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];

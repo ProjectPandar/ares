@@ -321,8 +321,16 @@ fn prepare_plates(
         .into_iter()
         .map(|plate| {
             progress(plate, None);
+            // A globally loaded model can have an empty plate. Selected import
+            // rejects an empty model earlier (Model.cpp:500–501).
+            let view = match project.plate_view(plate, loaded.plate.is_some()) {
+                Err(SliceError::NoSuitableObjects(_)) if loaded.plate.is_none() => {
+                    return Err(SliceError::EmptyVolumeBeforeApply);
+                }
+                view => view?,
+            };
             let state = state::apply_plate(
-                project.plate_view(plate, loaded.plate.is_some())?,
+                view,
                 selected_printer,
                 state::PlateValidation {
                     print: true,
@@ -335,7 +343,7 @@ fn prepare_plates(
                 |_| {},
             )?;
             let mut report = SlicedPlate::default();
-            state.report(&mut report)?;
+            state.report(&mut report);
             progress(plate, Some(&report));
             Ok((plate, state, report))
         })
