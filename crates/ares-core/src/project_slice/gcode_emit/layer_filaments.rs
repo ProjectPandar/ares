@@ -13,6 +13,7 @@ fn visit(
     map: &mut GccHashMap<Vec<u32>, Vec<(u32, u32)>>,
     index: &mut u32,
     ordering: &ToolOrdering,
+    sequence: &mut Vec<u32>,
 ) {
     for layer in &ordering.layers {
         let mut set: Vec<u32> = layer
@@ -20,6 +21,12 @@ fn visit(
             .iter()
             .map(|extruder| *extruder as u32)
             .collect();
+        // GCode.cpp:5015–5029 walks each layer before sorting for the range table.
+        for &filament in &set {
+            if sequence.last() != Some(&filament) {
+                sequence.push(filament);
+            }
+        }
         set.sort_unstable();
         if map.get(&set).is_none() {
             map.insert(set.clone(), Vec::new());
@@ -38,7 +45,8 @@ fn visit(
 /// concatenate the scoped orderings once per printed instance
 /// (`GCode.cpp:4723-4726`), skipping objects that yield no first
 /// extruder; by-layer plates read the single ordering.
-pub(super) fn layer_filaments(schedule: &Schedule, by_object: bool) -> LayerFilaments {
+pub(super) fn layer_filaments(schedule: &Schedule, by_object: bool) -> (LayerFilaments, Vec<u32>) {
+    let mut sequence = Vec::new();
     let mut map: GccHashMap<Vec<u32>, Vec<(u32, u32)>> = GccHashMap::default();
     let mut index = 0u32;
     if by_object {
@@ -47,13 +55,15 @@ pub(super) fn layer_filaments(schedule: &Schedule, by_object: bool) -> LayerFila
                 continue;
             }
             for _ in copies {
-                visit(&mut map, &mut index, ordering);
+                visit(&mut map, &mut index, ordering, &mut sequence);
             }
         }
     } else {
-        visit(&mut map, &mut index, &schedule.tool_ordering);
+        visit(&mut map, &mut index, &schedule.tool_ordering, &mut sequence);
     }
-    map.iter()
+    let ranges = map
+        .iter()
         .map(|(set, ranges)| (set.clone(), ranges.clone()))
-        .collect()
+        .collect();
+    (ranges, sequence)
 }

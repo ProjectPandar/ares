@@ -95,8 +95,12 @@ pub fn export_arranged_sliced_3mf(
                 catalog,
             )
             .into_bytes(),
-            filament_map: DEFAULT_SLICED_FILAMENT_MAP.to_vec(),
-            logical_filament: 0,
+            filament_map: archive
+                .sequence_map
+                .as_ref()
+                .unwrap_or(&archive.resolved_filament_map)
+                .clone(),
+            filament_sequence: archive.filament_sequence.clone(),
             plate_maps: super::PlateMaps::default(),
             gcode: source.processed.gcode.clone(),
             previews: None,

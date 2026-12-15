@@ -36,6 +36,8 @@ pub(crate) struct ArchivePlate {
     pub(crate) saved_filament_maps: Option<Vec<i32>>,
     pub(crate) resolved_filament_map: Vec<i32>,
     pub(crate) resolved_volume_map: Vec<i32>,
+    pub(crate) filament_sequence: Vec<u32>,
+    pub(crate) sequence_map: Option<Vec<i32>>,
     pub(crate) filament_map_mode: crate::ProjectFilamentMapMode,
     pub(crate) extruder_count: usize,
     pub(crate) saved_logical_filament: Option<u32>,

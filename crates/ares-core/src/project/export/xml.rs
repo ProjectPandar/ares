@@ -198,27 +198,40 @@ fn write_assemble(out: &mut String, objects: &[ObjectEntry<'_>]) {
 }
 
 pub(super) fn filament_sequence(members: &[SlicedMembers], count: usize) -> Vec<u8> {
-    let mut result = String::from("{");
+    let mut plates = serde_json::Map::new();
     for id in 1..=count {
-        if id > 1 {
-            result.push(',');
-        }
-        write!(result, "\"plate_{id}\":").unwrap();
-        let Some(member) = members.iter().find(|member| member.plate as usize == id) else {
-            result.push_str("{\"nozzle_sequence\":[],\"optimal_assignment\":[],\"sequence\":[]}");
-            continue;
-        };
-        result.push_str("{\"nozzle_sequence\":[0],\"optimal_assignment\":[");
-        for (slot, id) in member.filament_map.iter().enumerate() {
-            if slot > 0 {
-                result.push(',');
+        let plate = members.iter().find(|member| member.plate as usize == id);
+        let mut optimal_assignment = Vec::new();
+        let mut nozzle_sequence = Vec::new();
+        let mut sequence = Vec::new();
+        if let Some(member) = plate {
+            // GCode.cpp:5015–5036. The assignment includes unused slots.
+            optimal_assignment.extend(
+                member
+                    .filament_map
+                    .iter()
+                    .map(|&head| (head.max(1) - 1) as u32),
+            );
+            for &filament in &member.filament_sequence {
+                nozzle_sequence.push(
+                    optimal_assignment
+                        .get(filament as usize)
+                        .copied()
+                        .unwrap_or(0),
+                );
+                sequence.push(filament + 1);
             }
-            write!(result, "{}", id.saturating_sub(1).max(0)).unwrap();
         }
-        write!(result, "],\"sequence\":[{}]}}", member.logical_filament + 1).unwrap();
+        plates.insert(
+            format!("plate_{id}"),
+            serde_json::json!({
+                "nozzle_sequence": nozzle_sequence,
+                "optimal_assignment": optimal_assignment,
+                "sequence": sequence,
+            }),
+        );
     }
-    result.push('}');
-    result.into_bytes()
+    serde_json::to_vec(&plates).unwrap()
 }
 
 pub(super) fn slice_info_many(members: &[SlicedMembers]) -> String {

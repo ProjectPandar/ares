@@ -156,7 +156,8 @@ pub(super) fn facts(
     // wipe tower (mirrors the emission drive in layers.rs).
     let by_object = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
         && schedule.tower.is_none();
-    let layer_filaments = super::layer_filaments::layer_filaments(schedule, by_object);
+    let (layer_filaments, filament_sequence) =
+        super::layer_filaments::layer_filaments(schedule, by_object);
     // PrintApply.cpp:1389-1392,2273: the plate record is support-used when
     // the full config or any object config enables support.
     let support_used = settings.process.object.enable_support.0
@@ -180,6 +181,19 @@ pub(super) fn facts(
         saved_filament_maps,
         resolved_filament_map,
         resolved_volume_map,
+        filament_sequence,
+        // GCode.cpp:10900–10919,4969 uses the grouping's physical assignment
+        // for every slot, including entries skipped by print config write-back.
+        sequence_map: traversal
+            .resolved
+            .process_nozzle_assignments
+            .as_ref()
+            .map(|assignments| {
+                assignments
+                    .iter()
+                    .map(|slot| slot.as_ref().map_or(0, |nozzle| nozzle.physical as i32 + 1))
+                    .collect()
+            }),
         filament_map_mode,
         extruder_count,
         saved_logical_filament,
@@ -341,6 +355,8 @@ pub(super) fn sliced_archive(
         saved_filament_maps: facts.saved_filament_maps,
         resolved_filament_map: facts.resolved_filament_map,
         resolved_volume_map: facts.resolved_volume_map,
+        filament_sequence: facts.filament_sequence,
+        sequence_map: facts.sequence_map,
         filament_map_mode: facts.filament_map_mode,
         extruder_count: facts.extruder_count,
         saved_slot_projection: facts
