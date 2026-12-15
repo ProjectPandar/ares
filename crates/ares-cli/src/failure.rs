@@ -74,6 +74,23 @@ impl CliFailure {
         )
     }
 
+    pub(super) fn empty_selected_import(
+        input: &Path,
+        _output: &Path,
+        error: ares_core::SliceError,
+    ) -> Self {
+        let path = crate::positional_warnings::resolve_input(input);
+        Self::admission_error(
+            #[cfg(target_os = "linux")]
+            _output,
+            format!("{}: {error}\n", path.display()),
+            -6,
+            #[cfg(target_os = "linux")]
+            0,
+            "The input model file to the slicer can not be parsed.",
+        )
+    }
+
     pub(super) fn selected_project_error(
         error: ares_core::SliceError,
         output: &Path,
