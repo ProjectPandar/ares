@@ -5,14 +5,12 @@ use super::object_ids::{print_object_id_for_plates, validate_saved_objects};
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
     PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SliceError, Sliced, SlicedPlate,
-    SlicerContext, geometry, invalid, orca_tag, sliced_member, write_package,
+    SlicerContext, custom_gcodes, geometry, invalid, orca_tag, sliced_member, write_package,
 };
 use crate::{
     CliUpwardMachine,
     project_slice::{ProjectInput, ProjectSource, slice_saved_archive_plates},
 };
-
-mod custom_gcodes;
 
 pub(super) type PlateWriter<'a> = &'a dyn Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>;
 

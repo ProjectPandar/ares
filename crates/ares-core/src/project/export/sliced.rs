@@ -20,6 +20,7 @@ use crate::{
 
 pub use member::export_sliced_3mf;
 
+mod custom_gcodes;
 mod member;
 mod object_ids;
 mod plate_maps;
@@ -41,6 +42,7 @@ struct PackageOptions<'a> {
     stored_members: Vec<(String, Vec<u8>)>,
     model_metadata: Vec<(String, String)>,
     plate_settings: Vec<EffectivePlate>,
+    custom_gcodes: Option<Vec<u8>>,
 }
 
 fn write_sliced_3mf_package(
@@ -57,6 +59,7 @@ fn write_sliced_3mf_package(
         stored_members,
         model_metadata,
         plate_settings,
+        custom_gcodes,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -113,7 +116,7 @@ fn write_sliced_3mf_package(
         Some(Sliced {
             members: vec![sliced],
             plate_count: None,
-            custom_gcodes: None,
+            custom_gcodes: custom_gcodes.filter(|_| extras.custom_gcodes),
             cover_targets: [
                 model
                     .thumbnails
@@ -346,6 +349,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             arranged: context.cli_arrange.forced(),
             stored_members,
             plate_settings: EffectivePlate::for_project(loaded.project()),
+            custom_gcodes: custom_gcodes::write(loaded.project()),
         };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
