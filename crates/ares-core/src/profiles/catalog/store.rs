@@ -95,6 +95,7 @@ impl Catalog {
             source_records: Vec::new(),
             index: BTreeMap::new(),
             selectable: BTreeMap::new(),
+            system_overrides: BTreeMap::new(),
             vendor_names: Vec::new(),
             vendor_ids: Vec::new(),
             vendor_versions: Vec::new(),

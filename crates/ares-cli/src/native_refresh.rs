@@ -101,7 +101,11 @@ pub(super) fn load_for_replacement(
     {
         let resources = crate::installed_resources::resolve(inputs.resources_dir)?;
         refresh = Some(NativeRefreshPresets {
-            system_catalog: Some(crate::project_presets::load_resources_catalog(&resources)?),
+            system_catalog: Some(crate::project_presets::load_system_catalog(
+                &resources,
+                inputs.datadir,
+                admitted.upward_source().map_err(io::Error::other)?,
+            )?),
             ..Default::default()
         });
     }
@@ -110,7 +114,7 @@ pub(super) fn load_for_replacement(
 
 pub(super) fn load_for_saved_export(
     args: &DirectSliceArgs,
-    project: &ares_core::CliUnsliced3mf<'_>,
+    source: Option<&UpwardMachineSource>,
     presets: &LoadSettingsRequest<'_>,
     #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
@@ -120,16 +124,17 @@ pub(super) fn load_for_saved_export(
         // the filament catalog application keeps its own gate in core.
         let catalog = if presets.settings.is_empty() && presets.filaments.is_empty() {
             let resources = crate::installed_resources::resolve(None)?;
-            Some(crate::project_presets::load_resources_catalog(&resources)?)
+            Some(crate::project_presets::load_system_catalog(
+                &resources,
+                args.datadir.as_deref(),
+                source,
+            )?)
         } else {
             None
         };
         return Ok((None, catalog));
     }
-    let Some(source) = project
-        .upward_source()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
-    else {
+    let Some(source) = source else {
         return Ok((None, None));
     };
     let filaments = presets.filaments;
@@ -230,7 +235,11 @@ fn load(
     if (presets.machine.is_none() || presets.process.is_none() || missing_unreplaced_filament)
         && resources.join("profiles").is_dir()
     {
-        presets.system_catalog = Some(crate::project_presets::load_resources_catalog(&resources)?);
+        presets.system_catalog = Some(crate::project_presets::load_system_catalog(
+            &resources,
+            inputs.datadir,
+            Some(source),
+        )?);
     }
     Ok(presets)
 }

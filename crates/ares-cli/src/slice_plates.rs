@@ -143,6 +143,7 @@ pub(super) fn run(
                 crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
             system_catalog = crate::project_presets::retained_printer_catalog(
                 &resources,
+                args.datadir,
                 source.as_ref(),
                 args.resources_dir.is_some(),
             )?;

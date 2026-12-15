@@ -71,7 +71,7 @@ pub(in crate::profiles) struct VendorEntry {
 }
 
 impl VendorEntry {
-    fn row_name(&self) -> Option<&str> {
+    pub(super) fn row_name(&self) -> Option<&str> {
         self.metadata
             .iter()
             .rev()
