@@ -100,7 +100,7 @@ pub(super) fn export(
     args.diagnostics.project_vendors(
         source.as_ref(),
         (presets.settings, presets.filaments),
-        refresh.as_ref(),
+        (refresh.as_ref(), catalog),
         Some(&resources),
     );
     let metadata = args.model_metadata();

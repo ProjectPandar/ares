@@ -155,7 +155,7 @@ pub use profiles::{
     slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
     validate_stl_export_presets, validate_with_profiles,
 };
-pub use profiles::{LoadedPresetSources, PresetVendorMiss};
+pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
     PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,

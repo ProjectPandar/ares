@@ -2,8 +2,54 @@ use super::{
     super::project_refresh::preset::{connection, strings},
     config::{PresetConfig, typed},
 };
-use crate::{ProfileKind, SliceError, project::raw_settings::RawConfigValue};
+use crate::{
+    PresetCatalogHandle, ProfileKind, SliceError, UpwardMachineSource,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+};
 use std::collections::BTreeSet;
+
+impl ProjectSettingsRaw {
+    pub(crate) fn printer_variant_counts(&self) -> (usize, usize) {
+        // Preset.cpp:1095–1105 overlays the project on singleton printer
+        // defaults (PrintConfig.cpp:6392–6404). Explicit empty lists stay empty.
+        let count = |key| {
+            if self.contains_key(key) {
+                self.decoded_vector_len(key)
+            } else {
+                1
+            }
+        };
+        (
+            count("printer_extruder_variant"),
+            count("printer_extruder_id"),
+        )
+    }
+}
+
+impl UpwardMachineSource {
+    pub fn printer_variant_mismatch(
+        &self,
+        catalog: &PresetCatalogHandle,
+    ) -> Option<(usize, usize)> {
+        let target = super::super::project_refresh::preset::system_config(
+            catalog.catalog(),
+            ProfileKind::Machine,
+            self.system_printer(),
+        )
+        .ok()??;
+        mismatch(self.printer_variant_counts, target.printer_variant_counts())
+    }
+}
+
+// PrintConfig.cpp:12164–12180 checks the current side first and reports at most once.
+fn mismatch(current: (usize, usize), target: (usize, usize)) -> Option<(usize, usize)> {
+    if current.0 == 0 {
+        return None;
+    }
+    [current, target]
+        .into_iter()
+        .find(|&(variants, ids)| ids != 0 && variants != ids)
+}
 
 // PrintConfig.cpp:12139-12265, update_non_diff_values_to_base_config.
 pub(super) fn refresh(
@@ -44,8 +90,11 @@ pub(super) fn refresh(
             &[],
             &base_ids[..base_ids.len().min(1)],
         )
-    } else if (!current_ids.is_empty() && current_ids.len() != current_variants.len())
-        || (!base_ids.is_empty() && base_ids.len() != base_variants.len())
+    } else if mismatch(
+        (current_variants.len(), current_ids.len()),
+        (base_variants.len(), base_ids.len()),
+    )
+    .is_some()
     {
         vec![None; base_variants.len()]
     } else {

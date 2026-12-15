@@ -237,7 +237,7 @@ pub(super) async fn run_direct(
         args.diagnostics.project_vendors(
             project.upward_source().ok().flatten(),
             (presets.settings, presets.filaments),
-            refresh.as_ref(),
+            (refresh.as_ref(), catalog.as_ref()),
             None,
         );
         project.export_with_refresh_and_overrides(
