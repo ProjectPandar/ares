@@ -7,6 +7,9 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 #[path = "volumes/copy_wall_slots.rs"]
 mod copy_wall_slots;
+#[cfg(target_os = "linux")]
+#[path = "volumes/distinct_objects.rs"]
+mod distinct_objects;
 #[path = "volumes/modifier_slots.rs"]
 mod modifier_slots;
 #[path = "volumes/stock_multipart_copies.rs"]

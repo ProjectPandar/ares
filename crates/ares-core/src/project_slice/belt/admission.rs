@@ -35,9 +35,15 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         return Ok(());
     }
     let slots = resolved.logical_filament_count;
+    let distinct_parts = slots > 1
+        && objects.clone().nth(1).is_some()
+        && objects.clone().all(|object| {
+            let source = &project.objects()[object.source_object_index];
+            volume_admission::admits_distinct_parts(source, object)
+        });
     for object in objects.clone() {
         let source = &project.objects()[object.source_object_index];
-        if !volume_admission::admits_volumes(source, placements, resolved, object) {
+        if !volume_admission::admits_volumes(source, placements, resolved, object, distinct_parts) {
             return Err(unsupported("volumes"));
         }
     }
