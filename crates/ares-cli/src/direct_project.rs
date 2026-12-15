@@ -214,7 +214,10 @@ pub(super) async fn run(
             .borrow_mut()
             .warning(format_args!("got warnings: {warning}"));
     };
-    let context = context.with_validation_warning(&mut log_validation_warning);
+    let log_tool = |command: &str| diagnostics.borrow_mut().invalid_tool(directory, command);
+    let context = context
+        .with_invalid_tool(&log_tool)
+        .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
     let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]

@@ -1,11 +1,10 @@
 //! `GCodeProcessor::process_filament_change` timing state, independent of the writer.
 
-use super::ProcessorConfig;
+use super::{GCodeFlavor, ProcessorConfig};
 
 pub(super) struct FilamentChange<'a> {
     map: &'a [crate::options::OrcaInt],
-    count: usize,
-    manual: bool,
+    tools: ToolCommands<'a>,
     physical: Option<usize>,
     current: [Option<usize>; 64],
     last: [Option<usize>; 64],
@@ -20,8 +19,7 @@ impl<'a> FilamentChange<'a> {
     pub(super) fn new(config: &ProcessorConfig<'a>, load: f64) -> Self {
         Self {
             map: &config.settings.project.gcode.filament_map.0,
-            count: config.settings.filament.gcode.filament_diameter.0.len(),
-            manual: config.settings.printer.gcode.manual_filament_change.0,
+            tools: ToolCommands::new(config.settings, config.invalid_tool),
             physical: None,
             current: [None; 64],
             last: [None; 64],
@@ -39,23 +37,16 @@ impl<'a> FilamentChange<'a> {
 
     /// Returns the selected filament and the change's extra time.
     pub(super) fn command(&mut self, code: &str, line: &str) -> Option<(usize, f32)> {
-        // GCodeProcessor.cpp:4592–4598 treats the reserved comment as a T selection.
-        if self.manual
-            && let Some(tool) = line.strip_prefix("; MANUAL_TOOL_CHANGE ")
-            && tool.starts_with('T')
-        {
-            return self.select(selected_filament(tool, self.count)?);
-        }
-        let command = code.split_whitespace().next()?;
+        let command = self.tools.command(code, line)?;
         if unloads_filament(code) {
             // Upstream sets this before consulting its unload-time getter.
             self.unloaded = true;
         }
-        let filament = match selected_filament(command, self.count) {
+        let filament = match self.tools.selected_filament(command) {
             Some(filament) => filament,
             // `GCodeProcessor.cpp:1829` binds M1020 to the same
             // filament-change accounting as T (`:5444-5466`).
-            None => m1020_filament(command, code, self.count)?,
+            None => m1020_filament(command, code, self.tools.count)?,
         };
         self.select(filament)
     }
@@ -151,21 +142,80 @@ fn m1020_filament(command: &str, code: &str, count: usize) -> Option<usize> {
         .filter(|filament| *filament < count)
 }
 
-/// `GCodeProcessor.cpp:5470–5499`: logical T validation, not writer selection.
-pub(in crate::project_slice::gcode_emit) fn selected_filament(
-    code: &str,
+struct ToolCommands<'a> {
     count: usize,
-) -> Option<usize> {
-    let command = code.split_whitespace().next()?;
-    let digits = command.strip_prefix('T')?;
-    let length = digits.bytes().take_while(u8::is_ascii_digit).count();
-    if length == 0 {
-        return None;
+    manual: bool,
+    flavor: GCodeFlavor,
+    invalid: Option<&'a dyn Fn(&str)>,
+}
+
+impl<'a> ToolCommands<'a> {
+    fn new(settings: &crate::ProjectSettings, invalid: Option<&'a dyn Fn(&str)>) -> Self {
+        Self {
+            count: settings.filament.gcode.filament_diameter.0.len(),
+            manual: settings.printer.gcode.manual_filament_change.0,
+            flavor: settings.printer.gcode.gcode_flavor,
+            invalid,
+        }
     }
-    // unsigned from_chars leaves the initialized destination at zero on
-    // overflow; trailing nonnumeric characters do not reject a prefix.
-    let filament = digits[..length].parse::<u32>().unwrap_or(0) as usize;
-    (filament <= 254 && filament < count).then_some(filament)
+
+    fn command<'s>(&self, code: &'s str, line: &'s str) -> Option<&'s str> {
+        // GCodeProcessor.cpp:4592–4598 passes the whole manual tag payload.
+        if self.manual
+            && let Some(tool) = line.strip_prefix("; MANUAL_TOOL_CHANGE ")
+            && tool.starts_with('T')
+        {
+            return Some(tool);
+        }
+        code.split_whitespace().next()
+    }
+
+    // GCodeProcessor.cpp:2892–2920,7116–7149 registers both cases and
+    // uses the unsigned prefix. Overflow leaves the initial zero unchanged.
+    fn selected_filament(&self, command: &str) -> Option<usize> {
+        let digits = command.strip_prefix(['T', 't'])?;
+        let end = digits.bytes().take_while(u8::is_ascii_digit).count();
+        if end == 0 {
+            return None;
+        }
+        let id = digits[..end].parse::<u32>().unwrap_or(0);
+        if id <= 254 && (id as usize) < self.count {
+            // Preserve the estimator's uppercase-only selection for valid changes.
+            return command.starts_with('T').then_some(id as usize);
+        }
+        if let Some(report) = self.invalid
+            && !matches!(
+                (self.flavor, id),
+                (
+                    GCodeFlavor::MarlinLegacy | GCodeFlavor::MarlinFirmware,
+                    255 | 1000 | 1001 | 1100 | 65279 | 65535
+                ) | (
+                    GCodeFlavor::RepRapFirmware | GCodeFlavor::RepRapSprinter,
+                    u32::MAX
+                )
+            )
+        {
+            report(command);
+        }
+        None
+    }
+}
+
+pub(in crate::project_slice::gcode_emit) fn report_failed_export(
+    output: &[u8],
+    settings: &crate::ProjectSettings,
+    report: &dyn Fn(&str),
+) {
+    let tools = ToolCommands::new(settings, Some(report));
+    for line in std::str::from_utf8(output)
+        .expect("generated G-code is UTF-8")
+        .lines()
+    {
+        let code = line.split(';').next().unwrap_or_default();
+        if let Some(command) = tools.command(code, line) {
+            tools.selected_filament(command);
+        }
+    }
 }
 
 pub(super) fn unloads_filament(code: &str) -> bool {

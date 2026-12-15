@@ -28,6 +28,14 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn invalid_tool(&mut self, directory: Option<&Path>, command: &str) {
+        // Native opens the output before feeding commands to the processor.
+        if self.debug != 0 && crate::gcode_file_sink::prepare_parent(directory, Some(self)).is_ok()
+        {
+            self.error(format_args!("Invalid T command ({command})."));
+        }
+    }
+
     pub(crate) fn template_error(&mut self, directory: Option<&Path>, plate: u32) {
         // Native has opened the temporary file before checking placeholders
         // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
