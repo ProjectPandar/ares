@@ -26,8 +26,8 @@ loads an indexed mesh and adds one object named from the basename.
 ## Rust destination and scope
 
 `ares-cli/src/direct_stl/inputs.rs` selects the reader for one positional
-OBJ with `--slice 1`, `--load-settings` and `--load-filaments`. Use the
-existing direct placement, preset composition, reporting and publication.
+OBJ with `--slice 0` or `--slice 1`, `--load-settings` and
+`--load-filaments`. Use the existing preset composition and reporting.
 `ares-core` reads the bytes, checks indices, uses `project/indexed_winding`
 and builds a centered `ProjectVolume` with its original face order. Reuse
 the format-independent parts of fresh model construction in `project/domain`
@@ -42,7 +42,36 @@ index behavior. Leave generic format detection, default presets, unit
 conversion, other plate selectors, multiple inputs, exports, the `slice`
 subcommand and resident sessions unchanged.
 
+## Placement on the first plate
+
+Fresh input requests arrangement and is grounded before slicing
+(`OrcaSlicer.cpp` lines 1924–1927 and 1969–1981). The working plate is
+reset for fresh geometry at lines 2042–2046. The slice action reads the
+requested selector at lines 6441–6446. With one object on one plate,
+selecting all plates or selecting the first produces `plate_1.gcode`.
+
+The default and `--arrange 1` use the arrangement job. `--arrange 0`
+keeps the imported position (`OrcaSlicer.cpp` lines 5051–5065 and
+5619–5628). The job uses `best_object_pos`, the reduced bed and exclusion
+areas before applying the instance translation (lines 4360, 5958–6013
+and 6043–6064, `libslic3r/Arrange.cpp` lines 354–365 and 417–425).
+This matters for the H2D's off-centre target and the Kobra 3's exclusions.
+
+In `ares-cli/src/direct_stl.rs`, decide whether STL preparation is needed
+separately from placement. Pass the selected OBJ placement through
+`LoadSettingsSliceRequest` to the existing `ImportedObj` branch of
+`ares-core/src/project_slice/profile_entry.rs`. Use the same
+`plater::arrange_cli_stl_with_options` job as for imported STL.
+
 ## Public CLI comparisons
+
+Slice `tests/parity/layer-fan-priority/step-tower.obj` with both selectors
+on eleven stock machine, process and filament combinations. Repeat with
+arrangement forced and disabled on the H2D and Kobra 3. Compare exits,
+output names, reports apart from wall-clock measurements, and every G-code
+byte except the generator line. Retain coordinates, machine markers,
+duration headers and progress commands. Check model-read failures with
+`short-face.obj` on both selectors.
 
 Run both Native references with the Creality Ender-3 0.4 nozzle presets,
 `--slice 1 --arrange 1 --outputdir out` and the two preset options. Use
