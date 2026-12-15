@@ -26,6 +26,8 @@ mod non_part_volumes;
 mod painted;
 #[path = "saved_project/repair.rs"]
 mod repair;
+#[path = "saved_project/unchanged.rs"]
+mod unchanged;
 
 const COMMENT_CONTROL: &[u8] = include_bytes!(
     "../../../../../tests/parity/custom-temperature-command-scan/comment-control.3mf"
