@@ -6,22 +6,42 @@
 //! plus exact-planar hole fill for slicing and saved project export
 //! (`docs/architecture/cli-repair-planar-hole-fill.md`).
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    sync::Arc,
+};
 
 use super::{ImportedStl, Point3d, Project, ProjectVolume, mesh::MeshGeometry};
 use crate::{
     SliceError,
-    project::{export_stl::exact_cleanup_indexed_sliced, facets_annotation::FacetsAnnotation},
+    project::{
+        export_stl::{RepairFailure, exact_cleanup_indexed_sliced},
+        facets_annotation::FacetsAnnotation,
+    },
 };
 
+#[derive(Clone, Copy)]
+enum OnNoVolume {
+    KeepOriginal,
+    ReturnError,
+}
+
 impl Project {
-    /// Repair every object volume (`OrcaSlicer.cpp:5247-5260` iterates all
-    /// models, not only the plate being sliced).
-    pub(crate) fn repair_volumes(&mut self) -> Result<(), SliceError> {
+    pub(crate) fn repair_volumes_for_slicing(&mut self) -> Result<(), SliceError> {
+        self.repair_all(OnNoVolume::KeepOriginal)
+    }
+
+    /// Saved project export still requires a successful repair.
+    pub(in crate::project) fn repair_volumes(&mut self) -> Result<(), SliceError> {
+        self.repair_all(OnNoVolume::ReturnError)
+    }
+
+    /// OrcaSlicer.cpp:5246-5258 visits every model before plate selection.
+    fn repair_all(&mut self, on_empty: OnNoVolume) -> Result<(), SliceError> {
         let mut cache = HashMap::new();
         for object in &mut self.objects {
             for volume in &mut object.volumes {
-                volume.repair_mesh(&mut cache)?;
+                volume.repair_mesh(&mut cache, on_empty)?;
             }
         }
         Ok(())
@@ -30,25 +50,30 @@ impl Project {
 
 impl ImportedStl {
     pub fn repair_volume(&mut self) -> Result<(), SliceError> {
-        self.volume.repair_mesh(&mut HashMap::new())
+        self.volume
+            .repair_mesh(&mut HashMap::new(), OnNoVolume::KeepOriginal)
     }
 }
 
 type CleanedGeometry = (Vec<Point3d>, Vec<[u32; 3]>, Vec<Vec<usize>>);
 
-type FaceCache = HashMap<usize, CleanedGeometry>;
+type FaceCache = HashMap<usize, Option<CleanedGeometry>>;
 
 impl ProjectVolume {
-    fn repair_mesh(&mut self, cache: &mut FaceCache) -> Result<(), SliceError> {
+    fn repair_mesh(
+        &mut self,
+        cache: &mut FaceCache,
+        on_empty: OnNoVolume,
+    ) -> Result<(), SliceError> {
         let geometry = self.mesh.geometry.clone();
-        let key = std::ptr::from_ref(geometry.as_ref()) as usize;
-        let (vertices, faces, provenance) = match cache.get(&key) {
-            Some(cached) => cached.clone(),
-            None => {
-                let cleaned = repair_geometry(&geometry)?;
-                cache.insert(key, cleaned.clone());
-                cleaned
-            }
+        let key = self.mesh.geometry_identity();
+        let cleaned = match cache.entry(key) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(repair_geometry(&geometry, on_empty)?),
+        };
+        let Some((vertices, faces, provenance)) = cleaned.clone() else {
+            // Model.cpp:3029-3048 keeps the mesh and its painting intact.
+            return Ok(());
         };
         if faces == geometry.triangles && vertices.len() <= geometry.vertices.len() {
             return Ok(());
@@ -97,7 +122,10 @@ fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> 
         .collect()
 }
 
-fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceError> {
+fn repair_geometry(
+    geometry: &MeshGeometry,
+    on_empty: OnNoVolume,
+) -> Result<Option<CleanedGeometry>, SliceError> {
     if geometry
         .vertices
         .iter()
@@ -115,7 +143,15 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceErro
         .iter()
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
-    let provenance = exact_cleanup_indexed_sliced(&mut vertices, &mut faces)?;
+    let provenance = match exact_cleanup_indexed_sliced(&mut vertices, &mut faces) {
+        Ok(provenance) => provenance,
+        Err(RepairFailure::NoVolume(_)) if matches!(on_empty, OnNoVolume::KeepOriginal) => {
+            return Ok(None);
+        }
+        Err(RepairFailure::NoVolume(error) | RepairFailure::Unsupported(error)) => {
+            return Err(error);
+        }
+    };
     let faces: Result<Vec<[u32; 3]>, SliceError> = faces
         .into_iter()
         .map(|face| {
@@ -133,7 +169,7 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<CleanedGeometry, SliceErro
         .into_iter()
         .map(|[x, y, z]| Point3d::new(f64::from(x), f64::from(y), f64::from(z)))
         .collect();
-    Ok((vertices, faces?, provenance))
+    Ok(Some((vertices, faces?, provenance)))
 }
 
 fn unsupported(reason: &str) -> SliceError {
