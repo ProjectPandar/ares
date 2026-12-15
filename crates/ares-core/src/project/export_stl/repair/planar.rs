@@ -53,6 +53,40 @@ pub(super) fn fill_rings(
         .collect())
 }
 
+/// Each closed unit has its own face slots. Translate interleaved source
+/// indices to local slots for compaction, then restore the source indices.
+pub(super) fn compact_units(
+    units: Vec<Vec<usize>>,
+    mut shells: Vec<Vec<usize>>,
+) -> Vec<Vec<usize>> {
+    if units.len() == 1 {
+        compact_largest(&mut shells);
+        return shells;
+    }
+    let mut slots = vec![(0, 0); units.iter().map(Vec::len).sum()];
+    for (unit, faces) in units.iter().enumerate() {
+        for (slot, &face) in faces.iter().enumerate() {
+            slots[face] = (unit, slot);
+        }
+    }
+    let mut groups = vec![Vec::new(); units.len()];
+    for mut shell in shells.drain(..) {
+        let unit = slots[shell[0]].0;
+        for face in &mut shell {
+            *face = slots[*face].1;
+        }
+        groups[unit].push(shell);
+    }
+    for (mut group, faces) in groups.into_iter().zip(units) {
+        compact_largest(&mut group);
+        for face in group.iter_mut().flatten() {
+            *face = faces[*face];
+        }
+        shells.extend(group);
+    }
+    shells
+}
+
 /// split_shells copies the smaller shells in face order and compacts
 /// the largest in place by swapping the last live face into each gap
 /// (MeshRepair.cpp:302-336, Surface_mesh::collect_garbage).
