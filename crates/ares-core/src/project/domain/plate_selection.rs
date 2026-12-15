@@ -1,4 +1,5 @@
 use super::{ImportScope, Project};
+use crate::project::plate_bounds;
 use crate::{ConfigOverrides, ProjectSettings, SliceError};
 
 fn empty_import_error() -> SliceError {
@@ -241,17 +242,8 @@ pub(crate) fn compute_colum_count(count: usize) -> usize {
     }
 }
 
-/// The plate dimensions: the printable area's bounding box size, truncated to
-/// integers (`static_cast<int>(BoundingBoxf(area).size())`, `OrcaSlicer.cpp:1899-1903,
-/// 4371-4374` at v2.5.0-beta `345efec64`; 2.4.2 took points [2]-[0]).
 pub(crate) fn plate_dimensions(settings: &ProjectSettings) -> (i32, i32) {
-    let area = &settings.printer.remaining.printable_area.0;
-    let (mut min, mut max) = ([f64::MAX; 2], [f64::MIN; 2]);
-    for p in area {
-        min = [min[0].min(p.x), min[1].min(p.y)];
-        max = [max[0].max(p.x), max[1].max(p.y)];
-    }
-    ((max[0] - min[0]) as i32, (max[1] - min[1]) as i32)
+    plate_bounds::dimensions(plate_bounds::shape(settings))
 }
 
 /// `PartPlateList::compute_origin` / `compute_shape_position`

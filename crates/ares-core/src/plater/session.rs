@@ -147,13 +147,7 @@ impl PlaterSession {
                     .collect::<BTreeSet<_>>()
             })
             .collect::<Vec<_>>();
-        let settings = project.settings();
-        let area = &settings.printer.remaining.printable_area.0;
-        let mut shape = ([f64::MAX; 2], [f64::MIN; 2]);
-        for point in area {
-            shape.0 = [shape.0[0].min(point.x), shape.0[1].min(point.y)];
-            shape.1 = [shape.1[0].max(point.x), shape.1[1].max(point.y)];
-        }
+        let shape = crate::project::plate_bounds::shape(project.settings());
         let mut plates = PlateList::new(plates, size, height, shape);
         let loaded_instances = project
             .objects()
