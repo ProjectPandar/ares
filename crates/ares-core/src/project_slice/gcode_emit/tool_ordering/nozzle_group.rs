@@ -25,12 +25,7 @@ pub(in crate::project_slice::gcode_emit) fn nozzle_volume_types_by_nozzle_id(
     let mut volume_types = vec![keys[0]; used_group_ids.max().unwrap_or(0) + 1];
     for group in groups {
         if let Some(name) = volume_types.get_mut(group.group_id) {
-            *name = match group.volume {
-                0..=3 => keys[group.volume as usize],
-                // PrintConfig.hpp:619–630 reserves volume type 4.
-                5..=6 => keys[group.volume as usize - 1],
-                _ => "",
-            };
+            *name = NozzleVolumeType::name_for_id(group.volume);
         }
     }
     volume_types

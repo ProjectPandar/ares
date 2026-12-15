@@ -6,7 +6,7 @@ pub(in crate::project::export) fn slice_info(
     archive: &SlicedArchive,
     processed: &ProcessedGCode,
     plate: u32,
-    plate_map: Option<&str>,
+    plate_map: Option<&[i32]>,
     catalog: Option<&PresetCatalogHandle>,
 ) -> String {
     // PartPlate.cpp:8470–8481: integer seconds and std::to_string(float).
@@ -22,6 +22,12 @@ pub(in crate::project::export) fn slice_info(
     // bbs_3mf.cpp:8905-8928: one <filament> line per used-filament
     // record, in record order. OrcaSlicer.cpp:7417-7426 translates
     // the tray id of each plate record, not the project config.
+    let vectors = &archive.slice_info_vectors;
+    // bbs_3mf.cpp:8802–8807 uses the plate map before the config fallback.
+    let heads = plate_map
+        .filter(|map| !map.is_empty())
+        .or(archive.saved_filament_maps.as_deref())
+        .unwrap_or(DEFAULT_SLICED_FILAMENT_MAP);
     let mut filament_lines = String::new();
     for info in &archive.slice_filaments_info {
         let tray_id = catalog
@@ -29,14 +35,49 @@ pub(in crate::project::export) fn slice_info(
             .map_or(info.filament_id.as_str(), |catalog| {
                 catalog.bambu_filament_id(&info.filament_id)
             });
+        // bbs_3mf.cpp:8876–8915. The mapped head supplies the exact
+        // configured diameter unless a cluster has a stamped diameter.
+        let head = heads
+            .get(info.id as usize)
+            .copied()
+            .filter(|&v| v > 0)
+            .map_or(0, |v| (v - 1) as usize);
+        let groups = if info.nozzle.group_ids.is_empty() {
+            head.to_string()
+        } else {
+            info.nozzle
+                .group_ids
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let diameter = if vectors.has_multi_nozzle_extruder && info.nozzle.diameter > 0.0 {
+            info.nozzle.diameter
+        } else {
+            vectors
+                .nozzle_diameters
+                .get(head)
+                .or_else(|| vectors.nozzle_diameters.first())
+                .copied()
+                .unwrap_or_default()
+        };
+        let volume = if info.nozzle.volume.is_empty() {
+            vectors
+                .nozzle_volume_types
+                .get(head)
+                .or_else(|| vectors.nozzle_volume_types.first())
+                .map_or("", |&id| crate::NozzleVolumeType::name_for_id(id))
+        } else {
+            info.nozzle.volume
+        };
         filament_lines.push_str(&format!(
-            "    <filament id=\"{}\" tray_info_idx=\"{tray_id}\" type=\"{}\" color=\"{}\" used_m=\"{:.2}\" used_g=\"{:.2}\" group_id=\"0\" nozzle_diameter=\"{:.2}\" volume_type=\"Standard\" used_for_object=\"{}\" used_for_support=\"{}\"/>\n",
+            "    <filament id=\"{}\" tray_info_idx=\"{tray_id}\" type=\"{}\" color=\"{}\" used_m=\"{:.2}\" used_g=\"{:.2}\" group_id=\"{groups}\" nozzle_diameter=\"{diameter:.2}\" volume_type=\"{volume}\" used_for_object=\"{}\" used_for_support=\"{}\"/>\n",
             info.id + 1,
             info.filament_type,
             info.color,
             info.used_m,
             info.used_g,
-            archive.nozzle_diameter,
             info.used_for_object,
             info.used_for_support,
         ));
@@ -48,18 +89,10 @@ pub(in crate::project::export) fn slice_info(
             info.id, info.filament_type, info.color, info.components,
         ));
     }
-    // bbs_3mf.cpp:8802–8812 takes the final plate map and the processor limits independently.
-    let vectors = &archive.slice_info_vectors;
     let extruder_types = map_values(&vectors.extruder_types);
     let nozzle_volume_types = map_values(&vectors.nozzle_volume_types);
-    let nozzle_diameters = &vectors.nozzle_diameters;
-    let config_map = archive
-        .saved_filament_maps
-        .as_deref()
-        .unwrap_or(DEFAULT_SLICED_FILAMENT_MAP);
-    let filament_maps = plate_map
-        .filter(|map| !map.is_empty())
-        .map_or_else(|| map_values(config_map), str::to_owned);
+    let nozzle_diameters = vectors.diameter_list();
+    let filament_maps = map_values(heads);
     let limit_line = if vectors.limit_filament_maps.is_empty() {
         String::new()
     } else {

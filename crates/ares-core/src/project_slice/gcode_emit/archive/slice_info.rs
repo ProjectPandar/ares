@@ -1,13 +1,26 @@
 use super::super::{layers::Schedule, motion::format::ostream};
 use crate::ProjectSettings;
-use crate::gcode_processor::{MixedFilamentInfo, SliceInfoVectors};
+use crate::gcode_processor::{FilamentNozzles, MixedFilamentInfo, SliceInfoVectors};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
+use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+
+impl SliceInfoVectors {
+    pub(crate) fn diameter_list(&self) -> String {
+        self.nozzle_diameters
+            .iter()
+            .copied()
+            .map(ostream)
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+}
 
 pub(super) fn vectors(
-    settings: &ProjectSettings,
+    traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
     map_len: usize,
 ) -> SliceInfoVectors {
+    let settings = &traversal.resolved.views.full;
     let diameters = &settings.project.print.nozzle_diameter.0;
     let mut limits = vec![0u64; map_len];
     // Print.cpp:4913–4946, GCodeProcessor.cpp:2944,3115–3121. Each used slot
@@ -40,12 +53,65 @@ pub(super) fn vectors(
             .iter()
             .map(|v| *v as i32)
             .collect(),
-        nozzle_diameters: diameters
+        nozzle_diameters: diameters.iter().map(|v| v.0).collect(),
+        has_multi_nozzle_extruder: super::super::tool_ordering::nozzle_count(traversal)
             .iter()
-            .map(|v| ostream(v.0))
-            .collect::<Vec<_>>()
-            .join(","),
+            .any(|&n| n > 1),
         limit_filament_maps: limits,
+    }
+}
+
+// MultiNozzleUtils.cpp:390–415. Static assignments use the default map,
+// including the print-wide result retained for sequential manual prints.
+pub(super) fn filament_nozzles(
+    traversal: &PreparedPostClassicTraversal,
+    schedule: &Schedule,
+    clustered: bool,
+) -> Vec<FilamentNozzles> {
+    let resolved = &traversal.resolved;
+    let config = &resolved.views.full.project.gcode;
+    let groups = &schedule.tool_ordering.nozzle_groups;
+    let (map, offset) = if let Some(manual) = &resolved.manual_nozzle_maps {
+        (&manual.nozzles, 0)
+    } else if config.filament_map_mode == crate::ProjectFilamentMapMode::Manual && !clustered {
+        // ToolOrdering.cpp:1769–1775 converts one-based heads to logical IDs.
+        (&config.filament_map, 1)
+    } else {
+        (&config.filament_nozzle_map, 0)
+    };
+    map.0
+        .iter()
+        .map(|slot| {
+            let group = usize::try_from(slot.0 - offset)
+                .ok()
+                .and_then(|id| groups.get(id));
+            stamp(group)
+        })
+        .collect()
+}
+
+// bbs_3mf.cpp:759–777. The grouping result supplies logical IDs, even
+// when several nozzles belong to the same extruder.
+fn stamp<'a>(
+    groups: impl IntoIterator<Item = &'a super::super::tool_ordering::NozzleGroup>,
+) -> FilamentNozzles {
+    let mut ids = Vec::new();
+    let mut diameter = None::<f64>;
+    let mut volume = None;
+    for group in groups {
+        ids.push(group.group_id);
+        diameter = Some(diameter.map_or(group.diameter, |d| d.min(group.diameter)));
+        volume = Some(match volume {
+            Some(v) if v != group.volume => crate::NozzleVolumeType::Hybrid as i32,
+            _ => group.volume,
+        });
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    FilamentNozzles {
+        group_ids: ids,
+        diameter: diameter.unwrap_or_default(),
+        volume: volume.map_or("", crate::NozzleVolumeType::name_for_id),
     }
 }
 

@@ -186,6 +186,7 @@ pub(super) fn facts(
             .objects
             .iter()
             .any(|resolved| resolved.object.enable_support.0);
+    let slice_info_vectors = slice_info::vectors(traversal, schedule, resolved_filament_map.len());
     Ok(ArchivePlate {
         source,
         objects,
@@ -199,7 +200,12 @@ pub(super) fn facts(
         bbl_printer: bbl,
         saved_single_nozzle_filament_map,
         saved_filament_maps,
-        slice_info_vectors: slice_info::vectors(settings, schedule, resolved_filament_map.len()),
+        filament_nozzles: slice_info::filament_nozzles(
+            traversal,
+            schedule,
+            slice_info_vectors.has_multi_nozzle_extruder,
+        ),
+        slice_info_vectors,
         resolved_filament_map,
         resolved_volume_map,
         filament_sequence,
@@ -229,6 +235,7 @@ pub(super) fn facts(
 fn slice_filaments_info(
     statistics: &PrintEstimatedStatistics,
     settings: &ProjectSettings,
+    mut nozzles: Vec<crate::gcode_processor::FilamentNozzles>,
 ) -> Vec<FilamentInfo> {
     // bbs_3mf.cpp:729-785: one record per processor filament with a
     // nonzero accumulated volume; OrcaSlicer.cpp:7417-7426 stamps
@@ -257,6 +264,7 @@ fn slice_filaments_info(
             let section = std::f64::consts::PI * (0.5 * diameter).powi(2);
             FilamentInfo {
                 id: id as u32,
+                nozzle: nozzles.get_mut(id).map(std::mem::take).unwrap_or_default(),
                 filament_type: record_filament_type(
                     &filament.filament_type.0,
                     &filament.filament_is_support.0,
@@ -347,7 +355,7 @@ pub(super) fn sliced_archive(
         first_extruder: facts.first_extruder,
         wipe_tower: facts.wipe_tower,
         layer_filaments: facts.layer_filaments,
-        slice_filaments_info: slice_filaments_info(statistics, settings),
+        slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
         mixed_filaments_info: facts.mixed_filaments_info,
         project_settings: write_project_settings_raw(
             &facts.project_settings,

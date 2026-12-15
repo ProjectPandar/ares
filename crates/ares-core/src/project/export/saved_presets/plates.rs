@@ -28,10 +28,7 @@ pub(in crate::project::export) fn plate_maps(
             }
             _ => None,
         });
-    (
-        maps.as_deref().map(map_values),
-        volumes.as_deref().map(map_values),
-    )
+    (maps, volumes.as_deref().map(map_values))
 }
 
 /// The plate records as written by the per-plate store
