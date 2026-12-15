@@ -74,7 +74,7 @@ impl Filament {
             };
             volume / first_area
         });
-        let pre_heating = settings.process.gcode.enable_pre_heating.0;
+        let pre_heating = settings.printer.gcode.enable_pre_heating.0;
         let extruder_precool_target = match at(&g.filament_pre_cooling_temperature, index) {
             Nullable::Value(temp) if pre_heating && temp.0 != 0 => Some(temp.0),
             _ => None,
