@@ -4,6 +4,9 @@ use super::{Volume, with_volumes};
 #[cfg(target_os = "linux")]
 #[path = "stock_multipart_slots/cutters.rs"]
 mod cutters;
+#[cfg(target_os = "linux")]
+#[path = "stock_multipart_slots/filaments.rs"]
+mod filaments;
 
 const SINGLE_PART_TWO_SLOTS: &[u8] = include_bytes!(
     "../../../../../../tests/parity/belt-placement/ir3-v2-single-part-two-slots.3mf"
