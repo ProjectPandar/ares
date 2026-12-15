@@ -10,6 +10,7 @@ use super::{ProjectSource, perimeters, slice_plate, slice_plate_to_sink};
 #[derive(Clone, Copy)]
 pub(crate) enum ArchiveSource {
     Saved(SavedArchiveConfig),
+    PlainThreeMf,
     DirectStl,
 }
 
