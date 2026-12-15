@@ -187,6 +187,13 @@ pub(super) fn facts(
             .iter()
             .any(|resolved| resolved.object.enable_support.0);
     let slice_info_vectors = slice_info::vectors(traversal, schedule, resolved_filament_map.len());
+    let filament_nozzles = slice_info::filament_nozzles(
+        traversal,
+        schedule,
+        slice_info_vectors.has_multi_nozzle_extruder,
+    );
+    let used_nozzles =
+        slice_info::used_nozzles(traversal, schedule, &filament_nozzles, &slice_info_vectors);
     Ok(ArchivePlate {
         source,
         objects,
@@ -200,11 +207,8 @@ pub(super) fn facts(
         bbl_printer: bbl,
         saved_single_nozzle_filament_map,
         saved_filament_maps,
-        filament_nozzles: slice_info::filament_nozzles(
-            traversal,
-            schedule,
-            slice_info_vectors.has_multi_nozzle_extruder,
-        ),
+        filament_nozzles,
+        used_nozzles,
         slice_info_vectors,
         resolved_filament_map,
         resolved_volume_map,
@@ -346,6 +350,7 @@ pub(super) fn sliced_archive(
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
         saved_filament_maps: facts.saved_filament_maps,
         slice_info_vectors: facts.slice_info_vectors,
+        used_nozzles: facts.used_nozzles,
         resolved_filament_map: facts.resolved_filament_map,
         resolved_volume_map: facts.resolved_volume_map,
         filament_sequence: facts.filament_sequence,
