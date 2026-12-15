@@ -261,12 +261,7 @@ fn generate(
         objects: &traversal.objects,
         shifts,
         owner,
-        // Keep enforced-only support on its existing brim path.
-        support: if options.enable_support.0 {
-            support
-        } else {
-            &[]
-        },
+        support,
     };
     let mut width = wall_width.iter().copied().flatten().next().unwrap_or(0.0);
     let first_inset = 0.5 * width - options.xy_contour_compensation.0;

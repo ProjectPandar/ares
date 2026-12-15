@@ -6,6 +6,8 @@ mod active_purge;
 mod blocked_seam;
 #[path = "belt_print/brim.rs"]
 mod brim;
+#[path = "belt_print/brim_enforced_support.rs"]
+mod brim_enforced_support;
 #[cfg(target_os = "linux")]
 #[path = "belt_print/brim_fallback_advisory.rs"]
 mod brim_fallback_advisory;
