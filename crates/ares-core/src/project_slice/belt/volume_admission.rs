@@ -3,7 +3,7 @@ use super::{
     support_admission::{admits_lateral_enforcer_pair, admits_support},
 };
 use crate::{
-    ProcessPrintSequence, ProjectObject, ProjectVolumeType, RegionOptionOverrides,
+    ProcessPrintSequence, ProjectObject, ProjectVolume, ProjectVolumeType, RegionOptionOverrides,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
@@ -37,9 +37,7 @@ pub(super) fn admits_volumes(
         && (placements == 1
             || (object.print_objects.len() == placements
                 && settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
-                && volumes
-                    .iter()
-                    .all(|volume| *volume.region_overrides() == RegionOptionOverrides::default())));
+                && admits_copy_overrides(volumes)));
     let admits_enforcer_pair = object.object.enable_support.0
         && volumes.len() == 3
         && volumes
@@ -96,4 +94,19 @@ pub(super) fn admits_volumes(
             }
         })
         && (volumes.len() <= 1 || slots == 1 || admits_unused_slot)
+}
+
+fn admits_copy_overrides(volumes: &[ProjectVolume]) -> bool {
+    let parts_only = volumes
+        .iter()
+        .all(|volume| volume.volume_type() == ProjectVolumeType::ModelPart);
+    volumes.iter().all(|volume| {
+        let overrides = volume.region_overrides();
+        let mut allowed = RegionOptionOverrides::default();
+        if parts_only {
+            // PrintObject.cpp:4410-4419 applies each part's settings in every copy.
+            allowed.wall_loops = overrides.wall_loops;
+        }
+        *overrides == allowed
+    })
 }
