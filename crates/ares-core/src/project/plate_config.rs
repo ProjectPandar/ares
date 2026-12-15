@@ -29,6 +29,10 @@ pub(super) fn apply_cli_filament_maps(
         return Ok(());
     };
     let gcode = &mut settings.project.gcode;
+    // OrcaSlicer.cpp:6730–6734,6924–6926 uses the explicit mode over the plate for both checks and slicing.
+    if let Some([mode]) = overrides.tokens("filament_map_mode") {
+        gcode.filament_map_mode = parse_map_mode(mode).expect("validated CLI filament map mode");
+    }
     let extruder_count = settings.project.print.nozzle_diameter.0.len();
     let multiple_extruders = extruder_count > 1;
     let rack = raw
