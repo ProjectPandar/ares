@@ -79,11 +79,18 @@ pub(super) fn apply(
     } else {
         apply_master_extruder_preference(&context, &mut result);
     }
+    // ToolOrdering.cpp:1859–1880,1901–1916: single-nozzle results index
+    // the default list even when a physical head had no matching volume.
+    let result_groups = if context.manual_multi_nozzle || context.auto_multi_nozzle {
+        context.nozzle_groups
+    } else {
+        super::super::nozzle_group::static_groups(current)
+    };
     let mut refreshed = current.clone();
     let mut heads = sized_seed(&current.project.gcode.filament_map, context.total, 1);
     let mut volumes = sized_seed(&current.project.gcode.filament_volume_map, context.total, 0);
     for &id in &context.used {
-        let nozzle = &context.nozzle_groups[result[id]];
+        let nozzle = &result_groups[result[id]];
         heads.0[id] = OrcaInt(nozzle.extruder as i32 + 1);
         volumes.0[id] = OrcaInt(nozzle.volume);
     }
@@ -117,7 +124,7 @@ pub(super) fn apply(
         views.runtime.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime_gcode.filament_nozzle_map = nozzles;
     }
-    Ok((views, context.nozzle_groups))
+    Ok((views, result_groups))
 }
 
 // ToolOrdering.cpp:1858–1873 checks the solver result against the Manual
