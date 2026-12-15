@@ -188,6 +188,8 @@ mod scarf_min_length_zero;
 #[path = "curl_source_order.rs"]
 mod curl_source_order;
 
+#[path = "concentric_smoothing.rs"]
+mod concentric_smoothing;
 #[path = "crosshatch_smoothing.rs"]
 mod crosshatch_smoothing;
 #[path = "lightning_smoothing.rs"]
