@@ -15,6 +15,12 @@ mod disabled_support;
 mod distinct_objects;
 #[path = "volumes/modifier_slots.rs"]
 mod modifier_slots;
+#[cfg(target_os = "linux")]
+#[path = "volumes/placement.rs"]
+mod placement;
+#[cfg(target_os = "linux")]
+#[path = "volumes/sequential_copies.rs"]
+mod sequential_copies;
 #[path = "volumes/stock_multipart_copies.rs"]
 mod stock_multipart_copies;
 #[path = "volumes/stock_multipart_slots.rs"]
