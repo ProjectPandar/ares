@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::super::super::{PackagePath, Project, ProjectArchive};
-use super::{PREVIEW_REFERENCES, SMALL_PREVIEW};
+use super::preview_index;
 use crate::SliceError;
 use crate::project::export::deferred;
 use quick_xml::{Reader, events::Event};
@@ -22,10 +22,10 @@ pub(in crate::project::export) fn unsliced_admitted<'a>(
     let mut admitted = Vec::new();
     for path in additional {
         let name = path.as_str();
-        if name == SMALL_PREVIEW || super::is_saved_sliced_member(name, 1) {
+        if super::is_saved_sliced_member(name, 1) {
             continue;
         }
-        if PREVIEW_REFERENCES.iter().any(|(_, entry)| *entry == name)
+        if preview_index(name).is_some()
             || name == crate::project::cut_information::PATH
             || name == "Metadata/custom_gcode_per_layer.xml"
             || name == "Metadata/layer_config_ranges.xml"

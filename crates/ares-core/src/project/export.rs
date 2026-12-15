@@ -38,10 +38,7 @@ use crate::{LoadSettingsRequest, SliceError};
 pub(crate) use geometry::{SavedModel, placed_plain_model, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
 pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
-use saved_assets::{
-    PREVIEW_REFERENCES, PlatePreviews, SMALL_PREVIEW, plate_gcode_checksum_name, plate_gcode_name,
-    plate_json_name,
-};
+use saved_assets::{PlatePreviews, plate_gcode_checksum_name, plate_gcode_name, plate_json_name};
 
 const MODEL: &str = "3D/3dmodel.model";
 const SETTINGS: &str = "Metadata/project_settings.config";
@@ -79,7 +76,6 @@ struct SlicedMembers {
     filament_map: Vec<i32>,
     filament_sequence: Vec<u32>,
     plate_maps: PlateMaps,
-    previews: Option<PlatePreviews>,
 }
 
 /// Export one ordinary mesh or saved project as a headless unsliced FFF project. The model and
@@ -112,8 +108,7 @@ fn map_values(values: &[i32]) -> String {
 
 type SavedPlates<'a> = (
     &'a [SavedPlate],
-    bool,
-    &'a PlateMaps,
+    Option<u32>,
     Option<usize>,
     Option<&'a str>,
     &'a [EffectivePlate],
@@ -123,7 +118,6 @@ type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
     Vec<SavedPlate>,
     Option<PlatePreviews>,
-    PlateMaps,
     Vec<(String, Vec<u8>)>,
     Option<MeshResources>,
     Option<String>,
@@ -137,8 +131,7 @@ fn write_package(
     (
         loaded_metadata,
         saved_plates,
-        mut previews,
-        plate_maps,
+        previews,
         stored_members,
         saved_sharing,
         plate_bed_type,
@@ -167,7 +160,7 @@ fn write_package(
     let plate_settings = sliced
         .as_ref()
         .map_or_else(Vec::new, |sliced| sliced.plate_settings.clone());
-    let (mut sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {
+    let (sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {
         (Some(sliced.members), sliced.auxiliary)
     });
     let sliced_output = sliced.is_some();
@@ -176,8 +169,7 @@ fn write_package(
         sliced.as_deref(),
         (
             saved_plates.as_slice(),
-            previews.is_some(),
-            &plate_maps,
+            previews.as_ref().map(|p| p.plate),
             plate_count,
             plate_bed_type.as_deref(),
             plate_settings.as_slice(),
@@ -186,48 +178,25 @@ fn write_package(
         skip_model,
     )
     .into_bytes();
-    let has_previews = previews.is_some()
-        || sliced
-            .as_ref()
-            .is_some_and(|members| members.iter().any(|member| member.previews.is_some()));
     let mut entries = vec![(
         "[Content_Types].xml".to_owned(),
         xml::content_types().into_bytes(),
     )];
-    if let Some(sliced) = &mut sliced {
+    let mut cover = None;
+    if let Some(images) = previews {
+        // With a single complete group, a second participating plate needs GL rendering.
+        // Headless export then copies the available files (OrcaSlicer.cpp:7504–7578).
+        let participating = sliced.as_ref().map_or(saved_plates.len(), Vec::len);
+        let regenerate = participating == 1;
+        if images.plate == 1 || (sliced_output && regenerate) {
+            cover = Some((images.plate, regenerate));
+        }
+        images.write(&mut entries, regenerate)?;
+    }
+    if let Some(sliced) = &sliced {
         for member in sliced {
-            if let Some(PlatePreviews {
-                primary,
-                small,
-                secondary,
-            }) = member.previews.take()
-            {
-                entries.push((PREVIEW_REFERENCES[0].1.to_owned(), primary));
-                entries.push((SMALL_PREVIEW.to_owned(), small));
-                entries.extend(
-                    PREVIEW_REFERENCES[1..]
-                        .iter()
-                        .zip(secondary)
-                        .map(|((_, path), bytes)| (path.to_string(), bytes)),
-                );
-            }
             entries.push((plate_json_name(member.plate), member.plate_json.clone()));
         }
-    }
-    if let Some(PlatePreviews {
-        primary,
-        small,
-        secondary,
-    }) = previews.take()
-    {
-        entries.push((PREVIEW_REFERENCES[0].1.to_owned(), primary));
-        entries.push((SMALL_PREVIEW.to_owned(), small));
-        entries.extend(
-            PREVIEW_REFERENCES[1..]
-                .iter()
-                .zip(secondary)
-                .map(|((_, path), bytes)| (path.to_string(), bytes)),
-        );
     }
     // bbs_3mf.cpp:7404,7437,7465: SkipModel writes no object resources, build items, object
     // files or their relationships.
@@ -320,7 +289,7 @@ fn write_package(
     entries.extend(auxiliary);
     entries.push((
         "_rels/.rels".to_owned(),
-        xml::root_relationships(has_previews, sliced_output).into_bytes(),
+        xml::root_relationships(cover, sliced_output).into_bytes(),
     ));
     if sliced_output {
         let stream = members::write_members(ZipWriter::new_stream(Vec::new()), entries)?;
