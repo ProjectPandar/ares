@@ -75,8 +75,9 @@ to `project/domain/repair.rs` before point compaction. Keep the original
 geometry, vertex and triangle indices, face properties and paint. Continue
 repairing the remaining volumes. An empty remainder alongside a surviving
 shell still counts as a successful repair. Propagate `Unsupported` because
-an unimplemented operation cannot prove that no shell survives. The raw
-STL and saved project export policies are unchanged.
+an unimplemented operation cannot prove that no shell survives.
+[Saved 3MF and STL exports](cli-repair-saved-no-volume.md) use the same
+per-volume rule.
 
 In both lanes, have Native resave `arrange-hull/duplicate-minimal.stl`,
 `duplicate-original.3mf` and `mirror-minimal.3mf`, then run
@@ -158,7 +159,6 @@ match the port's refusal text and produce no plate G-code.
 
 ## Deferred
 
-- Saved 3MF and STL exports with `--repair` still refuse `NoVolume`, while Native warns and keeps the original mesh.
 - Plate admission for `arrange-hull/duplicate-minimal.3mf` is deferred.
   Even without repair Native reports an empty plate (206, code -50)
   while Ares reaches the no-layers error (156, code -100).
