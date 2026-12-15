@@ -301,6 +301,7 @@ pub struct SlicedArchive {
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,
     pub(crate) resolved_filament_map: Vec<i32>,
+    pub(crate) resolved_volume_map: Vec<i32>,
     pub(crate) filament_map_mode: crate::ProjectFilamentMapMode,
     pub(crate) extruder_count: usize,
     pub(crate) saved_filament_maps: Option<Vec<i32>>,

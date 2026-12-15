@@ -345,7 +345,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 .flatten(),
             arranged: context.cli_arrange.forced(),
             stored_members,
-            plate_settings: EffectivePlate::for_project(loaded.project()),
+            plate_settings: EffectivePlate::for_project(loaded.project(), overrides),
         };
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
