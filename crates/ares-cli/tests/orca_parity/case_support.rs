@@ -158,6 +158,8 @@ mod cli_debug_logfile;
 mod cli_empty_layer_warning;
 #[path = "cli_enable_timelapse.rs"]
 mod cli_enable_timelapse;
+#[path = "cli_export_datadir.rs"]
+mod cli_export_datadir;
 #[path = "cli_export_settings_stl.rs"]
 mod cli_export_settings_stl;
 #[path = "cli_info.rs"]
