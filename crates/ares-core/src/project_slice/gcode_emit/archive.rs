@@ -1,3 +1,5 @@
+mod slice_info;
+
 use super::{brim, footprint, layers};
 use crate::gcode_processor::FilamentInfo;
 use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
@@ -91,9 +93,7 @@ pub(super) fn facts(
             .map(|id| id.0)
             .collect()
     });
-    // bbs_3mf.cpp:8802-8806: slice_info carries the loaded plate filament_map,
-    // falling back to the config option only when the loaded plate had none;
-    // the resolved per-filament expansion is not the plate record.
+    // bbs_3mf.cpp:8802–8806 uses the export config when the final plate map is empty.
     let saved_filament_maps = matches!(source, ArchiveSource::Saved(_))
         .then(|| {
             let value = raw.get("filament_map")?;
@@ -199,6 +199,7 @@ pub(super) fn facts(
         bbl_printer: bbl,
         saved_single_nozzle_filament_map,
         saved_filament_maps,
+        slice_info_vectors: slice_info::vectors(settings, schedule, resolved_filament_map.len()),
         resolved_filament_map,
         resolved_volume_map,
         filament_sequence,
@@ -335,6 +336,7 @@ pub(super) fn sliced_archive(
         bbl_printer: facts.bbl_printer,
         saved_single_nozzle_filament_map: facts.saved_single_nozzle_filament_map,
         saved_filament_maps: facts.saved_filament_maps,
+        slice_info_vectors: facts.slice_info_vectors,
         resolved_filament_map: facts.resolved_filament_map,
         resolved_volume_map: facts.resolved_volume_map,
         filament_sequence: facts.filament_sequence,

@@ -26,18 +26,25 @@ pub(super) fn sliced_member(
     } else {
         DEFAULT_SLICED_FILAMENT_MAP
     };
+    let plate_maps = plate_maps(
+        preserve_saved_plate_metadata,
+        filament_map,
+        &archive,
+        plate_setting,
+    );
     let sliced = SlicedMembers {
         plate,
         object_ids: super::records::sorted_object_ids(&archive.objects)?,
         plate_json: xml::plate_json(&archive, first_print_object_id, plate_setting),
-        slice_info: xml::slice_info(&archive, &processed, plate, filament_map, catalog)
-            .into_bytes(),
-        plate_maps: plate_maps(
-            preserve_saved_plate_metadata,
-            filament_map,
+        slice_info: xml::slice_info(
             &archive,
-            plate_setting,
-        ),
+            &processed,
+            plate,
+            plate_maps.0.as_deref(),
+            catalog,
+        )
+        .into_bytes(),
+        plate_maps,
         filament_map: archive
             .sequence_map
             .unwrap_or(archive.resolved_filament_map),

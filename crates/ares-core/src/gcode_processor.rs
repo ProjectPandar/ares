@@ -275,6 +275,14 @@ pub(crate) struct FilamentInfo {
     pub(crate) used_for_support: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SliceInfoVectors {
+    pub(crate) extruder_types: Vec<i32>,
+    pub(crate) nozzle_volume_types: Vec<i32>,
+    pub(crate) nozzle_diameters: String,
+    pub(crate) limit_filament_maps: Vec<u64>,
+}
+
 /// Per-layer filament sets merged into ranges, in map
 /// iteration order (`GCode.cpp:4964-5015`).
 pub(crate) type LayerFilaments = Vec<(Vec<u32>, Vec<(u32, u32)>)>;
@@ -300,6 +308,7 @@ pub struct SlicedArchive {
     pub(crate) filament_map_mode: crate::ProjectFilamentMapMode,
     pub(crate) extruder_count: usize,
     pub(crate) saved_filament_maps: Option<Vec<i32>>,
+    pub(crate) slice_info_vectors: SliceInfoVectors,
     pub(crate) first_extruder: i32,
     pub(crate) wipe_tower: Option<(u32, [f64; 4])>,
     pub(crate) layer_filaments: LayerFilaments,

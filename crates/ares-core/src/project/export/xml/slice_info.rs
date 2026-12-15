@@ -1,3 +1,4 @@
+use super::super::{DEFAULT_SLICED_FILAMENT_MAP, map_values};
 use super::{BAMBU_VERSION, DECL, ORCA_VERSION};
 use crate::{PresetCatalogHandle, ProcessedGCode, SlicedArchive};
 
@@ -5,7 +6,7 @@ pub(in crate::project::export) fn slice_info(
     archive: &SlicedArchive,
     processed: &ProcessedGCode,
     plate: u32,
-    filament_map: &[i32],
+    plate_map: Option<&str>,
     catalog: Option<&PresetCatalogHandle>,
 ) -> String {
     // PartPlate.cpp:8470–8481: integer seconds and std::to_string(float).
@@ -40,17 +41,29 @@ pub(in crate::project::export) fn slice_info(
             info.used_for_support,
         ));
     }
-    let filament_maps = archive
+    // bbs_3mf.cpp:8802–8812 takes the final plate map and the processor limits independently.
+    let vectors = &archive.slice_info_vectors;
+    let extruder_types = map_values(&vectors.extruder_types);
+    let nozzle_volume_types = map_values(&vectors.nozzle_volume_types);
+    let nozzle_diameters = &vectors.nozzle_diameters;
+    let config_map = archive
         .saved_filament_maps
         .as_deref()
-        .unwrap_or(filament_map)
-        .iter()
-        .map(i32::to_string)
-        .collect::<Vec<_>>()
-        .join(" ");
-    let limit_filament_maps = std::iter::repeat_n("0", filament_map.len())
-        .collect::<Vec<_>>()
-        .join(" ");
+        .unwrap_or(DEFAULT_SLICED_FILAMENT_MAP);
+    let filament_maps = plate_map
+        .filter(|map| !map.is_empty())
+        .map_or_else(|| map_values(config_map), str::to_owned);
+    let limit_line = if vectors.limit_filament_maps.is_empty() {
+        String::new()
+    } else {
+        let limits = vectors
+            .limit_filament_maps
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(" ");
+        format!("    <metadata key=\"limit_filament_maps\" value=\"{limits}\"/>\n")
+    };
     let mut objects = archive.objects.iter().collect::<Vec<_>>();
     objects.sort_by_key(|object| object.model_index);
     let object_entries = super::plates::object_entries(&objects);
@@ -104,7 +117,7 @@ pub(in crate::project::export) fn slice_info(
         layer_lists.push_str("    </layer_filament_lists>\n");
     }
     format!(
-        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"0\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"0\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{:.1}\"/>\n    <metadata key=\"timelapse_type\" value=\"{timelapse_type}\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"{support_used}\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"{filament_maps}\"/>\n    <metadata key=\"limit_filament_maps\" value=\"{limit_filament_maps}\"/>\n{object_entries}{filament_lines}{warning}    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n{layer_lists}  </plate>\n</config>\n",
-        archive.nozzle_diameter, archive.nozzle_diameter,
+        "{DECL}<config>\n  <header>\n    <header_item key=\"X-BBL-Client-Type\" value=\"slicer\"/>\n    <header_item key=\"X-BBL-Client-Version\" value=\"{BAMBU_VERSION}\"/>\n    <header_item key=\"OrcaSlicer-Version\" value=\"{ORCA_VERSION}\"/>\n  </header>\n  <plate>\n    <metadata key=\"index\" value=\"{plate}\"/>\n    <metadata key=\"extruder_type\" value=\"{extruder_types}\"/>\n    <metadata key=\"nozzle_volume_type\" value=\"{nozzle_volume_types}\"/>\n    <metadata key=\"printer_model_id\" value=\"\"/>\n    <metadata key=\"nozzle_diameters\" value=\"{nozzle_diameters}\"/>\n    <metadata key=\"timelapse_type\" value=\"{timelapse_type}\"/>\n    <metadata key=\"prediction\" value=\"{prediction}\"/>\n    <metadata key=\"weight\" value=\"{weight}\"/>\n    <metadata key=\"first_layer_time\" value=\"{first_layer_time}\"/>\n    <metadata key=\"outside\" value=\"false\"/>\n    <metadata key=\"support_used\" value=\"{support_used}\"/>\n    <metadata key=\"label_object_enabled\" value=\"{label_object_enabled}\"/>\n    <metadata key=\"enable_filament_dynamic_map\" value=\"false\"/>\n    <metadata key=\"has_filament_switcher\" value=\"false\"/>\n    <metadata key=\"filament_maps\" value=\"{filament_maps}\"/>\n{limit_line}{object_entries}{filament_lines}{warning}    <nozzle id=\"0\" extruder_id=\"1\" nozzle_diameter=\"{:.1}\" volume_type=\"Standard\"/>\n{layer_lists}  </plate>\n</config>\n",
+        archive.nozzle_diameter,
     )
 }
