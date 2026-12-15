@@ -1,11 +1,7 @@
-use std::{fs, path::Path, process::Command};
+use std::fs;
 
-use super::{
-    super::{compare, repair_route::soup_stl},
-    inventory, report,
-    unchanged::resave_stl,
-};
-use crate::{OrcaRunner, case_support::export_3mf::archive_members};
+use super::{super::repair_route::soup_stl, compare_export, unchanged::resave_stl};
+use crate::OrcaRunner;
 
 // Lower one roof corner close to the base without joining it to the base
 // vertex. Both diagonals of the bent rim are available to the hole filler.
@@ -46,58 +42,7 @@ fn compare_roof(args: &[&str], payload: &str, repair: bool) {
     let source = root.join("roof.stl");
     fs::write(&source, separated_roof()).unwrap();
     resave_stl(&runner, &source);
-
-    let export = |side: &str, mut command: Command| {
-        let dir = root.join(side);
-        fs::create_dir_all(dir.join("out")).unwrap();
-        fs::create_dir(dir.join("tmp")).unwrap();
-        command.current_dir(&dir).env("TMPDIR", dir.join("tmp"));
-        if repair {
-            command.arg("--repair");
-        }
-        let output = command
-            .args(args)
-            .args(["--outputdir", "out", "../saved.3mf"])
-            .output()
-            .unwrap();
-        fs::write(dir.with_extension("stdout"), output.stdout).unwrap();
-        fs::write(dir.with_extension("stderr"), &output.stderr).unwrap();
-        assert_eq!(
-            output.status.code(),
-            Some(0),
-            "{side}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(
-            output.stderr.is_empty(),
-            "{side}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let mut files = vec![Path::new(payload).to_owned()];
-        if cfg!(target_os = "linux") {
-            files.push("out/result.json".into());
-        }
-        files.sort();
-        assert_eq!(inventory(&dir), files, "{side} files");
-        dir
-    };
-    let mut native = Command::new(runner.bin());
-    native.arg("--logfile").arg(root.join("native.log"));
-    let expected = export("native", native);
-    let actual = export("ares", Command::new(env!("CARGO_BIN_EXE_ares")));
-    if cfg!(target_os = "linux") {
-        let read = |dir: &Path| report(&fs::read(dir.join("out/result.json")).unwrap());
-        assert_eq!(read(&actual), read(&expected));
-    }
-    let contents = |dir: &Path| {
-        let path = dir.join(payload);
-        if payload.ends_with(".3mf") {
-            archive_members(&path)
-        } else {
-            vec![(payload.to_owned(), fs::read(path).unwrap())]
-        }
-    };
-    compare(&contents(&expected), &contents(&actual));
+    compare_export(&runner, args, payload, repair);
 }
 
 #[test]

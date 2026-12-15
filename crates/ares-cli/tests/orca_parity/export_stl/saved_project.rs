@@ -7,8 +7,11 @@ use std::{
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-use super::default_placement::{inventory, report};
-use crate::OrcaRunner;
+use super::{
+    compare,
+    default_placement::{inventory, report},
+};
+use crate::{OrcaRunner, case_support::export_3mf::archive_members};
 
 #[path = "saved_project/general_transforms.rs"]
 mod general_transforms;
@@ -24,6 +27,8 @@ mod multi_plate;
 mod multi_volume;
 #[path = "saved_project/non_part_volumes.rs"]
 mod non_part_volumes;
+#[path = "saved_project/open_fans.rs"]
+mod open_fans;
 #[path = "saved_project/painted.rs"]
 mod painted;
 #[path = "saved_project/repair.rs"]
@@ -207,6 +212,61 @@ fn without_model_settings_object(input: &[u8]) -> Vec<u8> {
         zip.write_all(&bytes).unwrap();
     }
     zip.finish().unwrap().into_inner()
+}
+
+fn compare_export(runner: &OrcaRunner, args: &[&str], payload: &str, repair: bool) {
+    let root = runner.work_dir();
+    let export = |side: &str, mut command: Command| {
+        let dir = root.join(side);
+        fs::create_dir_all(dir.join("out")).unwrap();
+        fs::create_dir(dir.join("tmp")).unwrap();
+        command.current_dir(&dir).env("TMPDIR", dir.join("tmp"));
+        if repair {
+            command.arg("--repair");
+        }
+        let output = command
+            .args(args)
+            .args(["--outputdir", "out", "../saved.3mf"])
+            .output()
+            .unwrap();
+        fs::write(dir.with_extension("stdout"), output.stdout).unwrap();
+        fs::write(dir.with_extension("stderr"), &output.stderr).unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{side}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            output.stderr.is_empty(),
+            "{side}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let mut files = vec![Path::new(payload).to_owned()];
+        if cfg!(target_os = "linux") {
+            files.push("out/result.json".into());
+        }
+        files.sort();
+        assert_eq!(inventory(&dir), files, "{side} files");
+        dir
+    };
+    let mut native = Command::new(runner.bin());
+    native.arg("--logfile").arg(root.join("native.log"));
+    let expected = export("native", native);
+    let actual = export("ares", Command::new(env!("CARGO_BIN_EXE_ares")));
+    if cfg!(target_os = "linux") {
+        let read = |dir: &Path| report(&fs::read(dir.join("out/result.json")).unwrap());
+        assert_eq!(read(&actual), read(&expected));
+    }
+    let contents = |dir: &Path| {
+        let path = dir.join(payload);
+        if payload.ends_with(".3mf") {
+            archive_members(&path)
+        } else {
+            vec![(payload.to_owned(), fs::read(path).unwrap())]
+        }
+    };
+    compare(&contents(&expected), &contents(&actual));
 }
 
 fn compare_saved_project(label: &str, input: &[u8], plural: bool, expected_name: &str) {
