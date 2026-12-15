@@ -21,9 +21,12 @@ pub(crate) fn supports_slice_orientation(args: &DirectSliceArgs) -> bool {
         && args.load_settings.is_some()
         && args.load_filaments.is_some()
         && args.export_settings.is_none()
-        && !args.inputs.is_empty()
-        && args
-            .inputs
-            .iter()
-            .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
+        && match args.inputs.as_slice() {
+            [] => false,
+            // OrcaSlicer.cpp:4987-4996 orients every loaded object, 3MF objects included.
+            [input] if crate::input_extension(input).as_deref() == Some("3mf") => true,
+            inputs => inputs
+                .iter()
+                .all(|input| crate::input_extension(input).as_deref() == Some("stl")),
+        }
 }

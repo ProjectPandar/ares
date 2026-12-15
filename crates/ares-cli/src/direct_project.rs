@@ -149,7 +149,7 @@ pub(super) async fn run(
     let mut project = CliPresetProject::open(&bytes, args.allow_newer_file).map_err(map_err)?;
     #[cfg(target_os = "linux")]
     pipe.require_saved_project(&project)?;
-    let orient = args.saved_orientation(&project).map_err(map_err)?;
+    let orient = args.orient == Some(1);
     project.check_post_process(&context).map_err(map_err)?;
     if args.repair == Some(true) {
         project.repair_volumes().map_err(map_err)?;
@@ -221,6 +221,7 @@ pub(super) async fn run(
                     datadir,
                     overrides: &overrides,
                     refresh_settings: replacement_refresh_settings,
+                    orient,
                 },
                 context
                     .with_cli_arrange_mode(args.arrange.core_mode())
