@@ -9,6 +9,9 @@ pub(in crate::profiles) fn system_config(
     kind: ProfileKind,
     name: &str,
 ) -> Result<Option<ProjectSettingsRaw>, SliceError> {
+    if let Some(raw) = catalog.system_overrides.get(&(kind, name.to_owned())) {
+        return Ok(raw.clone());
+    }
     let Some(position) = catalog
         .selectable_position(kind, name)
         .filter(|position| !catalog.is_user_scope(*position))

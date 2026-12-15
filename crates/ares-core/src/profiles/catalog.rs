@@ -72,6 +72,8 @@ pub(super) struct Catalog {
     source_records: Vec<source_records::SourceRecord>,
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
     selectable: BTreeMap<(ProfileKind, String), usize>,
+    /// PresetBundle.cpp:724–758. A selected but unusable bundle leaves a miss.
+    pub(super) system_overrides: BTreeMap<(ProfileKind, String), Option<ProjectSettingsRaw>>,
     /// Vendor index name per vendor scope (`VendorProfile::name`).
     vendor_names: Vec<String>,
     /// Vendor id per vendor scope (`VendorProfile::id`, the `PresetBundle::vendors` key).
@@ -210,6 +212,54 @@ impl PresetCatalogHandle {
             index: manifest.index,
             files: parsed,
         })
+    }
+
+    /// PresetBundle.cpp:403–481 finds the vendor in the installation before
+    /// opening the data directory's copy. Only that bundle can supply the name.
+    pub fn select_system_vendor(
+        &mut self,
+        installed: &VendorManifest,
+        source: &crate::UpwardMachineSource,
+        load: impl FnOnce() -> Option<Self>,
+    ) {
+        let index = &installed.index;
+        let filaments = source
+            .system_filaments()
+            .iter()
+            .map(|name| (ProfileKind::Filament, name.as_str(), &index.filament_list));
+        let mut listed = [
+            (
+                ProfileKind::Machine,
+                source.system_printer(),
+                &index.machine_list,
+            ),
+            (
+                ProfileKind::Process,
+                source.system_process(),
+                &index.process_list,
+            ),
+        ]
+        .into_iter()
+        .chain(filaments)
+        .filter(|(_, name, list)| {
+            !name.is_empty() && list.iter().any(|entry| entry.row_name() == Some(*name))
+        })
+        .peekable();
+        if listed.peek().is_none() {
+            return;
+        }
+        let vendor = load();
+        for (kind, name, _) in listed {
+            self.catalog
+                .system_overrides
+                .entry((kind, name.to_owned()))
+                .or_insert_with(|| {
+                    let bundle = vendor.as_ref()?;
+                    super::project_refresh::preset::system_config(bundle.catalog(), kind, name)
+                        .ok()
+                        .flatten()
+                });
+        }
     }
 
     /// CLI:2793–2817 refreshes resolvable system filaments without compacting slots.
