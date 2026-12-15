@@ -101,6 +101,14 @@ pub(super) fn append_layer_end_timelapse(
         return Ok(());
     }
     if traditional {
+        // GCode.cpp:8208–8221. Remember the first unsupported layer-end fallback.
+        let views = &context.traversal.resolved.views;
+        state.traditional_timelapse_unsupported |= views.full.process.print.timelapse_type
+            == crate::ProcessTimelapseType::Traditional
+            && (views.runtime_gcode.printer_structure == crate::PrinterStructure::I3
+                || (views.full.project.print.nozzle_diameter.0.len() == 2
+                    && state.extruder_selected
+                    && state.extruders.active_physical() != state.most_used_extruder));
         // `GCode.cpp:5538-5546` `add_object_change_labels`: pending
         // object-end labels flush before the layer-end template. When the
         // mid-layer insert already ran, the tail block is skipped
