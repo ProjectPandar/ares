@@ -1,16 +1,16 @@
 use crate::{
-    OrcaInt, Project, ProjectFilamentMapMode, ProjectObject, ProjectSettings, SliceError,
-    gcode_processor::CustomGCodeType, plater::volume_extruders,
+    OrcaInt, Project, ProjectObject, ProjectSettings, SliceError, gcode_processor::CustomGCodeType,
+    options::bed_exclusion::is_auto_filament_map_mode, plater::volume_extruders,
     project::raw_settings::RawConfigValue,
     project_slice::gcode_emit::wipe_tower_estimate::parse_mixed_components,
 };
 
-/// OrcaSlicer.cpp:6676,6724–6736,6891–6907 checks the saved map before Print::apply.
+/// OrcaSlicer.cpp:6676,6724–6736,6891–6907 checks the effective map in both manual modes.
 pub(super) fn check(project: &Project) -> Result<(), SliceError> {
     let settings = project.settings();
     let map = &settings.project.gcode;
     let physical_count = settings.project.print.nozzle_diameter.0.len();
-    if physical_count <= 1 || map.filament_map_mode != ProjectFilamentMapMode::Manual {
+    if physical_count <= 1 || is_auto_filament_map_mode(map.filament_map_mode) {
         return Ok(());
     }
 
