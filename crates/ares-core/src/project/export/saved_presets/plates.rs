@@ -3,15 +3,10 @@ use crate::project::{compute_colum_count, plate_dimensions, plate_origin_at};
 
 /// The plate's own filament maps as stored (bbs_3mf.cpp:8512-8534): emitted only
 /// when the matching plate metadata keys are present.
-pub(super) fn plate_maps(project: &crate::Project) -> (Option<String>, Option<String>) {
-    let metadata = &project.documents().model_settings.plates[0].metadata;
-    let join = |values: Vec<i32>| {
-        values
-            .iter()
-            .map(i32::to_string)
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
+pub(in crate::project::export) fn plate_maps(
+    metadata: &[crate::project::model_settings::Metadata],
+) -> super::super::PlateMaps {
+    use super::super::map_values;
     let maps = metadata
         .iter()
         .rev()
@@ -30,7 +25,10 @@ pub(super) fn plate_maps(project: &crate::Project) -> (Option<String>, Option<St
             }
             _ => None,
         });
-    (maps.map(join), volumes.map(join))
+    (
+        maps.as_deref().map(map_values),
+        volumes.as_deref().map(map_values),
+    )
 }
 
 /// The plate records as written by the per-plate store

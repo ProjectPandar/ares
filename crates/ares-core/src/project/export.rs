@@ -78,7 +78,7 @@ struct SlicedMembers {
     slice_info: Vec<u8>,
     filament_map: Vec<i32>,
     logical_filament: u32,
-    filament_maps: Option<Vec<i32>>,
+    plate_maps: PlateMaps,
     previews: Option<PlatePreviews>,
 }
 
@@ -101,6 +101,14 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
 }
 
 type PlateMaps = (Option<String>, Option<String>);
+
+fn map_values(values: &[i32]) -> String {
+    values
+        .iter()
+        .map(i32::to_string)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 type SavedPlates<'a> = (
     &'a [SavedPlate],
