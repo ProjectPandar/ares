@@ -129,7 +129,7 @@ pub(super) fn load_models(
     // Model.cpp:357–360 selects the OBJ reader by extension. The operations
     // that need an imported STL have a separate preparation path below.
     let obj = !needs_import
-        && args.selection == Some(1)
+        && matches!(args.selection, Some(0 | 1))
         && args.load_settings.is_some()
         && args.load_filaments.is_some()
         && matches!(args.inputs.as_slice(), [path] if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("obj")));
