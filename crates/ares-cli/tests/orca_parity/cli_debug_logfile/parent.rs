@@ -79,7 +79,7 @@ fn all_plates_template_error_follows_creation() {
 
 fn template_failure(selection: &str) {
     run(
-        SINGLE,
+        ("gcode-parent-", SINGLE),
         &["--layer-change-gcode", "{unresolved_log_probe}"],
         &["--slice", selection, "--outputdir", "out"],
         false,
@@ -98,11 +98,17 @@ fn compare(
     expected: &str,
 ) {
     let args = [&["--slice", selection, "--outputdir", output][..], flags].concat();
-    run(source, &[], &args, existing, (0, expected));
+    run(
+        ("gcode-parent-", source),
+        &[],
+        &args,
+        existing,
+        (0, expected),
+    );
 }
 
-fn run(
-    source: &str,
+pub(super) fn run(
+    (prefix, source): (&str, &str),
     save_flags: &[&str],
     flags: &[&str],
     existing: bool,
@@ -111,7 +117,7 @@ fn run(
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = artifact_dir("gcode-parent-");
+    let root = artifact_dir(prefix);
     let save = root.join("save/cwd");
     fs::create_dir_all(&save).unwrap();
     let path = repo_root().join("tests/parity").join(source);

@@ -112,7 +112,10 @@ pub(super) fn export(
         ),
         report: upward_report,
     };
+    let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
+    let log_tool = |command: &str| diagnostics.borrow_mut().invalid_tool(None, command);
     let context = SlicerContext::new(0)
+        .with_invalid_tool(&log_tool)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
