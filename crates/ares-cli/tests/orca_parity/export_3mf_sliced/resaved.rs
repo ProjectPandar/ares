@@ -1,0 +1,53 @@
+use std::{fs, path::Path};
+
+use super::{invoke, read_members};
+use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes, runner::repo_root};
+
+pub(super) fn compare(
+    fixture: &str,
+    selector: &str,
+    options: &[&str],
+    member: &str,
+    check: impl FnOnce(&[u8], &[u8]),
+) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let save = root.join("save/cwd");
+    fs::create_dir_all(&save).unwrap();
+    let input = repo_root().join("tests/parity").join(fixture);
+    assert_eq!(
+        invoke(
+            runner.bin(),
+            &save,
+            &["--export-3mf", "saved.3mf", input.to_str().unwrap()]
+        ),
+        Some(0),
+        "Native resave of {fixture} in {root:?}"
+    );
+    let saved = save.join("saved.3mf");
+    let mut args = vec!["--slice", selector];
+    args.extend_from_slice(options);
+    args.extend(["--export-3mf", "out.3mf", saved.to_str().unwrap()]);
+    let export = |bin: &Path, engine: &str| {
+        let cwd = root.join(engine).join("cwd");
+        fs::create_dir_all(&cwd).unwrap();
+        assert_eq!(
+            invoke(bin, &cwd, &args),
+            Some(0),
+            "{engine} export in {cwd:?}"
+        );
+        let result = result_comparison_bytes(&fs::read(cwd.join("result.json")).unwrap());
+        let mut entries = read_members(&cwd.join("out.3mf"))
+            .into_iter()
+            .filter(|entry| entry.name == member);
+        let bytes = entries.next().unwrap().bytes;
+        assert!(entries.next().is_none(), "duplicate {member} in {cwd:?}");
+        (result, bytes)
+    };
+    let native = export(runner.bin(), "native");
+    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    assert_eq!(native.0, ares.0, "slice report for {fixture}");
+    check(&native.1, &ares.1);
+}
