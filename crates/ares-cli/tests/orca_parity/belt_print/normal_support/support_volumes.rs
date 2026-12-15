@@ -1,6 +1,6 @@
 use super::{Axis, fixture_on, golden, matches_reference, native_slice, reference};
 use crate::object_emission_cases::belt_print::{
-    multi_filament::{configure_filaments, extrudes},
+    multi_filament::extrudes,
     rejects_project, rewrite_project,
     volumes::{Volume, with_volumes},
 };
@@ -175,19 +175,9 @@ fn disabled_blocker_preserves_both_belt_copies_without_support() {
     disabled(BLOCKER);
 }
 
-#[test]
-fn support_volumes_require_one_configured_slot() {
-    let project = with_volumes(&fixture_on(ACROSS, Axis::X, "0", &[]), &[BLOCKER]);
-    let input = rewrite_project(&project, |name, bytes| {
-        if name != "Metadata/project_settings.config" {
-            return bytes;
-        }
-        let mut config = serde_json::from_slice(&bytes).unwrap();
-        configure_filaments(&mut config, 2);
-        serde_json::to_vec(&config).unwrap()
-    });
-    rejects_project(Some("volumes"), input);
-}
+#[cfg(target_os = "linux")]
+#[path = "support_volumes/unused_slot.rs"]
+mod unused_slot;
 
 #[test]
 fn support_volumes_reject_unwitnessed_active_modes() {
