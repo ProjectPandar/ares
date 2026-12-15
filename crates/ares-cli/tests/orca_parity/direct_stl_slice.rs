@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_slice/empty_print.rs"]
+mod empty_print;
 #[path = "direct_stl_slice/machine_preheating.rs"]
 mod machine_preheating;
 #[path = "direct_stl_slice/obj.rs"]
@@ -22,6 +24,8 @@ mod project_progress_pipe;
 mod repeated_load_settings;
 #[path = "direct_stl_slice/repetitions.rs"]
 mod repetitions;
+#[path = "direct_stl_slice/stock.rs"]
+mod stock;
 
 const INVALID_PARAMS_EXIT: i32 = 254;
 
