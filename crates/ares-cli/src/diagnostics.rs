@@ -28,6 +28,15 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn template_error(&mut self, directory: Option<&Path>, plate: u32) {
+        // Native has opened the temporary file before checking placeholders
+        // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
+        let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
+        self.error(format_args!(
+            "found slicing or export error for partplate {plate}"
+        ));
+    }
+
     pub(crate) fn warning(&mut self, message: fmt::Arguments<'_>) {
         if self.debug >= 2 {
             self.record(message);
