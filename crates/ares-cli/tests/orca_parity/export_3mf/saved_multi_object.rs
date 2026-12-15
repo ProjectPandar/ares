@@ -167,6 +167,10 @@ fn with_extruder(input: &[u8], occurrence: usize) -> Vec<u8> {
 }
 
 pub(super) fn check(runner: &OrcaRunner, root: &Path, input: &[u8]) {
+    check_export(runner, root, input, false);
+}
+
+pub(super) fn check_export(runner: &OrcaRunner, root: &Path, input: &[u8], repair: bool) {
     let input_path: PathBuf = root.join("input.3mf");
     fs::create_dir_all(root).unwrap();
     fs::write(&input_path, input).unwrap();
@@ -182,6 +186,7 @@ pub(super) fn check(runner: &OrcaRunner, root: &Path, input: &[u8]) {
             .current_dir(&cwd)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
+            .args(repair.then_some("--repair"))
             .args(ARGV)
             .output()
             .unwrap();

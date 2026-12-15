@@ -19,7 +19,7 @@ const SLICED_ARGV: [&str; 7] = [
     "input.3mf",
 ];
 
-const BLOCKER_MESH: &str = include_str!("saved_support_blocker_mesh.xml");
+pub(super) const BLOCKER_MESH: &str = include_str!("saved_support_blocker_mesh.xml");
 const BRIDGE_BLOCKER_MESH: &str = include_str!("saved_support_blocker_bridge_mesh.xml");
 
 // Canonicalize a tracked GUI-saved fixture through an unsliced Native
@@ -46,7 +46,7 @@ fn write_resaved_input(runner: &OrcaRunner, root: &Path, label: &str, fixture: &
 // Add one support blocker volume (component, split mesh, part record) —
 // the archive-level image of "Add support blocker" in the GUI. The
 // result is re-saved through Native before it is measured.
-fn add_support_blocker(fixture: &[u8], blocker_mesh: &str) -> Vec<u8> {
+pub(super) fn add_support_blocker(fixture: &[u8], blocker_mesh: &str) -> Vec<u8> {
     let mut reader = ZipArchive::new(Cursor::new(fixture)).unwrap();
     let mut members = Vec::new();
     for index in 0..reader.len() {
