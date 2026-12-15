@@ -46,7 +46,7 @@ pub(super) fn export(
     };
     let count = model.objects().len() as u32;
     let resources = crate::installed_resources::resolve(None)?;
-    let catalog = crate::project_presets::sliced_export_catalog(&resources, None)?;
+    let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
     let context = SlicerContext::new(0)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
