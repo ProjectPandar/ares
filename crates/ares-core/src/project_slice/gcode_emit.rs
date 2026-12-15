@@ -19,6 +19,7 @@ mod file_start;
 mod finish;
 pub(super) mod footprint;
 mod header;
+mod hybrid;
 mod klipper_acceleration;
 mod layer_filaments;
 mod layer_gcode;

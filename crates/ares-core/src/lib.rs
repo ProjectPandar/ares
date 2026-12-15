@@ -203,7 +203,8 @@ pub use slice_error::{
     PresetAdmissionError, PresetAdmissionReason, PrintValidationKind, SliceError,
 };
 pub use slicer_context::{
-    CancelToken, CliArrangeMode, CliSavedProjectTransform, SlicerContext, SlicingStatus,
+    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SlicerContext,
+    SlicingStatus,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -71,7 +71,7 @@ pub(super) struct ProcessorLimits {
 pub(super) struct ProcessorConfig<'a> {
     limits: ProcessorLimits,
     settings: &'a crate::ProjectSettings,
-    pub(super) invalid_tool: Option<&'a dyn Fn(&str)>,
+    pub(super) diagnostics: Option<super::hybrid::ExportDiagnostics<'a>>,
     detect_layer_based_on_tag: bool,
     /// Also record `GCodeProcessorResult::moves` (`GCodeProcessor::process_file`).
     record_moves: bool,
@@ -91,7 +91,7 @@ impl ProcessorLimits {
         ProcessorConfig {
             limits: self,
             settings,
-            invalid_tool: None,
+            diagnostics: None,
             detect_layer_based_on_tag: settings.process.print.spiral_mode.0
                 || settings.project.gcode.has_scarf_joint_seam.0,
             record_moves: false,

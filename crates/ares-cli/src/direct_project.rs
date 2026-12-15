@@ -214,9 +214,11 @@ pub(super) async fn run(
             .borrow_mut()
             .warning(format_args!("got warnings: {warning}"));
     };
-    let log_tool = |command: &str| diagnostics.borrow_mut().invalid_tool(directory, command);
+    let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
+        diagnostics.borrow_mut().gcode_diagnostic(directory, event)
+    };
     let context = context
-        .with_invalid_tool(&log_tool)
+        .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
     let mut progress = pipe.begin_selected_project(&project, plate);

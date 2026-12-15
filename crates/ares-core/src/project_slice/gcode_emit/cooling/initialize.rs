@@ -8,6 +8,7 @@ impl CoolingState {
     pub(in crate::project_slice::gcode_emit) fn from_traversal(
         traversal: &PreparedPostClassicTraversal,
         writer: &super::super::motion::EmitState,
+        hybrid: super::super::hybrid::HybridLookups,
     ) -> Self {
         let full = &traversal.resolved.views.full;
         let filament = &full.filament.print;
@@ -88,6 +89,7 @@ impl CoolingState {
             )
         });
         Self {
+            hybrid,
             equalizer,
             part_speed: None,
             current_part_speed: None,
