@@ -48,11 +48,6 @@ pub(super) fn run(
     let pipe = args.pipe;
     #[cfg(target_os = "linux")]
     pipe.require_saved_project(&admitted)?;
-    if args.orient && !admitted.is_bbl_family_3mf() {
-        return Err(map_err(SliceError::InvalidInput(
-            "--orient requires a saved Orca/BBL 3MF".into(),
-        )));
-    }
     admitted.check_post_process(&context).map_err(map_err)?;
     if args.repair {
         admitted.repair_volumes().map_err(map_err)?;

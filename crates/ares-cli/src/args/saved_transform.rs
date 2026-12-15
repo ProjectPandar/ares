@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ares_core::{CliPresetProject, CliSavedProjectTransform, SliceError};
+use ares_core::CliSavedProjectTransform;
 use clap::ArgMatches;
 
 use super::{Cli, DirectSliceArgs, print_options};
@@ -114,19 +114,6 @@ impl DirectSliceArgs {
             #[cfg(target_os = "linux")]
             self.strict,
         );
-    }
-
-    pub(crate) fn saved_orientation(
-        &self,
-        project: &CliPresetProject<'_>,
-    ) -> Result<bool, SliceError> {
-        match self.orient {
-            Some(_) if !project.is_bbl_family_3mf() => Err(SliceError::InvalidInput(
-                "--orient requires a saved Orca/BBL 3MF".into(),
-            )),
-            Some(1) => Ok(true),
-            _ => Ok(false),
-        }
     }
 }
 
