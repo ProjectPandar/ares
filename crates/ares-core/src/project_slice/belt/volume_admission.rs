@@ -55,10 +55,22 @@ pub(super) fn admits_volumes(
             (2.., [slot]) if *slot < slots
         )
         && (placements == 1
-            || (settings.process.print.print_sequence == ProcessPrintSequence::ByLayer
-                && (distinct_parts
-                    || (object.print_objects.len() == placements
-                        && admits_copy_overrides(volumes)))));
+            || match settings.process.print.print_sequence {
+                ProcessPrintSequence::ByLayer => {
+                    distinct_parts
+                        || (object.print_objects.len() == placements
+                            && admits_copy_overrides(volumes))
+                }
+                ProcessPrintSequence::ByObject => {
+                    // GCode.cpp:4641–4652,4710–4716 prints each instance's layers in turn.
+                    object.print_objects.len() == placements
+                        && admits_distinct_parts(source, object)
+                        && object.object.enforce_support_layers.0 == 0
+                        && object.object.raft_layers.0 == 0
+                        && !super::brim::enabled(settings, &object.object)
+                        && !settings.printer.remaining.enable_belt_purge_tower.0
+                }
+            });
     let admits_enforcer_pair = object.object.enable_support.0
         && volumes.len() == 3
         && volumes
