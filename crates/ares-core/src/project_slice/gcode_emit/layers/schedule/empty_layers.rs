@@ -1,7 +1,9 @@
 //! `GCode.cpp:2386–2467`: empty first layers and gaps between extrusions.
 use super::{LayerToPrint, raft_schedule};
 use crate::project_slice::{
-    belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
+    belt::brim::BeltBrimPlan,
+    gcode_emit::{empty_print_error, tool_ordering::ToolOrdering},
+    island_print_order::OrderedExtrusionLayer,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
     support_material::InstalledSupportLayer,
 };
@@ -13,6 +15,26 @@ type LayerExtrusions<'a> = (
     &'a [Option<BeltBrimPlan>],
     Option<&'a raft_schedule::RaftSchedule>,
 );
+
+// Print.cpp:3614–3625 checks ordinary print-wide tools before collecting object errors.
+pub(super) fn check_print(
+    traversal: &PreparedPostClassicTraversal,
+    ordering: &ToolOrdering,
+    belt_purge: bool,
+) -> Result<(), crate::SliceError> {
+    let settings = &traversal.resolved.views.full;
+    if !belt_purge
+        && settings.process.print.print_sequence != crate::ProcessPrintSequence::ByObject
+        && ordering.last_extruder().is_none()
+        && !crate::project::effective_config::usage::has_wipe_tower(
+            settings,
+            settings.filament.gcode.filament_diameter.0.len(),
+        )
+    {
+        return Err(empty_print_error(traversal));
+    }
+    Ok(())
+}
 
 pub(super) fn first_layer_error(
     traversal: &PreparedPostClassicTraversal,
