@@ -13,12 +13,13 @@ use crate::project_slice::{
 const EPSILON: f64 = 1e-4;
 
 impl ToolOrdering {
+    /// Returns whether the belt prism owns the ordering, even without tool changes.
     pub(in crate::project_slice::gcode_emit) fn plan_belt_purge(
         &mut self,
         original: &mut PreparedPostExtrusionIslands,
         ordered: &mut [Vec<OrderedExtrusionLayer>],
         support: &[Vec<InstalledSupportLayer>],
-    ) -> Result<(), crate::SliceError> {
+    ) -> Result<bool, crate::SliceError> {
         let traversal = &original
             .predecessor
             .predecessor
@@ -36,25 +37,15 @@ impl ToolOrdering {
             || settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
             || config.filament_diameter.0.len() <= 1
         {
-            return Ok(());
+            return Ok(false);
         }
         let is_prism = |index| object_options(traversal, index).belt_purge_tower_object.0;
         let Some(prism) = (0..ordered.len()).find(|&index| is_prism(index)) else {
-            return Ok(());
+            return Ok(false);
         };
         let first = self
             .first_extruder
-            .ok_or_else(|| crate::SliceError::Slicing {
-                message:
-                    "The print is empty. The model is not printable with current print settings."
-                        .to_owned(),
-                plate_index: traversal.project.first_plate_id(),
-                layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-                wall_loops: settings.process.region.wall_loops.0,
-                sparse_infill_density: f64::from(
-                    settings.process.region.sparse_infill_density.0 as f32,
-                ),
-            })?;
+            .ok_or_else(|| super::super::empty_print_error(traversal))?;
         // A print-wide no-change return precedes all trimming, fill removal and repair.
         if self
             .layers
@@ -62,7 +53,7 @@ impl ToolOrdering {
             .flat_map(|layer| &layer.extruders)
             .all(|&tool| tool == first)
         {
-            return Ok(());
+            return Ok(true);
         }
 
         // BeltPurge.cpp:198–256,353–368: keep the ordering, but remove the
@@ -157,7 +148,7 @@ impl ToolOrdering {
             });
             tools.wiping = wiping;
         }
-        Ok(())
+        Ok(true)
     }
 }
 
