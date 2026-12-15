@@ -37,6 +37,14 @@ pub(super) fn compare_exports(
     options: &[&str],
     check: impl FnOnce(&[Member], &[Member]),
 ) {
+    compare_archives(fixture, options, |native, ares| check(&native, &ares));
+}
+
+pub(super) fn compare_archives(
+    fixture: &str,
+    options: &[&str],
+    check: impl FnOnce(Vec<Member>, Vec<Member>),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -70,5 +78,5 @@ pub(super) fn compare_exports(
     let native = export(runner.bin(), "native");
     let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
     assert_eq!(native.0, ares.0, "slice report for {fixture}");
-    check(&native.1, &ares.1);
+    check(native.1, ares.1);
 }
