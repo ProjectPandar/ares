@@ -18,7 +18,7 @@ use crate::{
 pub(super) use options::PlateOptions;
 
 pub(super) fn run(
-    args: PlateOptions<'_>,
+    mut args: PlateOptions<'_>,
     selection: i32,
     input: &[u8],
     overrides: &ConfigOverrides,
@@ -157,6 +157,12 @@ pub(super) fn run(
             )
         }
     };
+    if let Some(log) = args.diagnostics.as_deref_mut() {
+        let original = source
+            .as_ref()
+            .or_else(|| admitted.upward_source().ok().flatten());
+        log.plate_vendors(original, &settings, args.resources_dir);
+    }
     let upward_input = match &settings {
         CliPlatesSettings::RetainedRefresh(refresh) => UpwardMachineInput::RetainedRefresh(refresh),
         _ if catalog.is_some() => UpwardMachineInput::Embedded,

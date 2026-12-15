@@ -233,6 +233,7 @@ pub(super) async fn run(
                 replacement::Options {
                     settings,
                     filaments,
+                    diagnostics: &diagnostics,
                     datadir,
                     overrides: &overrides,
                     refresh_settings: replacement_refresh_settings,
@@ -253,6 +254,12 @@ pub(super) async fn run(
             catalog,
             refresh,
         } => {
+            diagnostics.borrow_mut().project_vendors(
+                source.as_ref(),
+                (&[], &[]),
+                refresh.as_deref(),
+                None,
+            );
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
                 PlateSink::File(AtomicFileSink::new_with_parent(output.clone(), None))
             });

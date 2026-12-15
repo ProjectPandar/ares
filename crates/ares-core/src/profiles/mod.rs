@@ -60,7 +60,9 @@ pub use entry::{
 pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
 pub use import::{ParsedPresetBundle, parse_preset_bundle};
 pub use inheritance::{MergedProfile, MergedProfileMetadata};
-pub use load_settings::{LoadSettingsFile, LoadSettingsRequest, validate_stl_export_presets};
+pub use load_settings::{
+    LoadSettingsFile, LoadSettingsRequest, PresetVendorMiss, validate_stl_export_presets,
+};
 pub(crate) use load_settings::{export_settings, project_for_3mf_export};
 pub use project_refresh::{NativeRefreshFile, NativeRefreshPresets};
 

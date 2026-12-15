@@ -2,6 +2,7 @@ mod collection;
 mod config;
 mod explicit;
 mod external;
+pub(super) use external::filament_name_conversion;
 mod groups;
 mod loaded;
 mod process_editor;
