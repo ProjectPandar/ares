@@ -26,6 +26,8 @@ mod non_part_volumes;
 mod painted;
 #[path = "saved_project/repair.rs"]
 mod repair;
+#[path = "saved_project/split_shells.rs"]
+mod split_shells;
 #[path = "saved_project/unchanged.rs"]
 mod unchanged;
 
