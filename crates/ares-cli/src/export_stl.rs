@@ -3,11 +3,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ares_core::{LoadSettingsRequest, SliceError};
+use ares_core::SliceError;
 
 use crate::{
-    CliFailure, SliceArgs, args::DirectSliceArgs, diagnostics::DiagnosticLog,
-    failure::StlExportFailure, preset_sources::borrow_preset_labels,
+    CliFailure, SliceArgs,
+    args::DirectSliceArgs,
+    diagnostics::DiagnosticLog,
+    failure::StlExportFailure,
+    preset_sources::{ExportPresets, as_load_settings_files, borrow_preset_labels},
 };
 
 mod validate;
@@ -16,6 +19,7 @@ struct ExportRequest<'a> {
     diagnostics: &'a mut DiagnosticLog,
     inputs: &'a [PathBuf],
     outputdir: &'a Path,
+    datadir: Option<&'a Path>,
     export_stls: Option<&'a Path>,
     repair: bool,
     convert_unit: bool,
@@ -67,6 +71,7 @@ pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(
         inputs: &args.inputs,
         outputdir,
         export_stls: args.export_stls.as_deref(),
+        datadir: args.datadir.as_deref(),
         repair: args.repair.unwrap_or_default(),
         convert_unit: false,
         orient: false,
@@ -184,6 +189,7 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
         inputs: &args.inputs,
         outputdir,
         export_stls: args.export_stls.as_deref(),
+        datadir: args.datadir.as_deref(),
         repair: args.repair == Some(true),
         convert_unit: args.convert_unit,
         orient: args.orient == Some(1),
@@ -265,52 +271,43 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             "unsupported STL export option --arrange".to_owned(),
         ));
     }
+    let read_presets = || {
+        let presets = ExportPresets::load(
+            args.datadir,
+            &args.load_settings,
+            &args.load_filaments,
+            &report_path,
+        )?;
+        presets.validate(&report_path)?;
+        Ok::<_, CliFailure>(presets)
+    };
     let arranged = args.arrange_default && !saved_any && !files.is_empty();
-    let artifacts = if arranged {
-        validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
-        let settings_files = crate::preset_sources::read_preset_files(&args.load_settings)?;
-        let filament_files = crate::preset_sources::read_preset_files(&args.load_filaments)?;
-        let settings = crate::preset_sources::as_load_settings_files(&settings_files);
-        let filaments = crate::preset_sources::as_load_settings_files(&filament_files);
-        let presets = LoadSettingsRequest {
-            loaded_sources: None,
-            settings: &settings,
-            filaments: &filaments,
-        };
-        if args.convert_unit {
+    // Only a replacement printer can change the saved bed placement.
+    let saved_presets = saved_any && !args.convert_unit && !args.load_settings.is_empty();
+    let loaded = (arranged || saved_presets).then(read_presets).transpose()?;
+    let inputs = files
+        .iter()
+        .map(|(bytes, filename)| (bytes.as_slice(), *filename));
+    let artifacts = if let Some(loaded) = &loaded {
+        let settings = as_load_settings_files(&loaded.settings);
+        let filaments = as_load_settings_files(&loaded.filaments);
+        let presets = loaded.request(&settings, &filaments);
+        if saved_presets {
+            ares_core::export_stls_with_presets(inputs, &presets, args.repair, args.orient)
+        } else if args.convert_unit {
             ares_core::export_stls_arranged_with_unit_conversion(
-                files
-                    .iter()
-                    .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
+                inputs,
                 presets,
                 args.orient,
                 args.arrange_options,
             )
         } else {
-            ares_core::export_stls_arranged(
-                files
-                    .iter()
-                    .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
-                presets,
-                args.orient,
-                args.arrange_options,
-            )
+            ares_core::export_stls_arranged(inputs, presets, args.orient, args.arrange_options)
         }
     } else if args.convert_unit {
-        ares_core::export_stls_with_unit_conversion(
-            files
-                .iter()
-                .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
-            args.orient,
-        )
+        ares_core::export_stls_with_unit_conversion(inputs, args.orient)
     } else {
-        ares_core::export_stls(
-            files
-                .iter()
-                .map(|(bytes, filename)| (bytes.as_slice(), *filename)),
-            args.repair,
-            args.orient,
-        )
+        ares_core::export_stls(inputs, args.repair, args.orient)
     }
     .map_err(|err| match err {
         SliceError::UnsupportedProjectFeature(reason) => failure(
@@ -319,14 +316,15 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         ),
         _ => failure(StlExportFailure::Input, err.to_string()),
     })?;
-    let mut upward_machines = Vec::new();
-    if !arranged {
-        let presets =
-            validate::validate_presets(&args.load_settings, &args.load_filaments, &report_path)?;
-        if saved_any && let [(input, _)] = files.as_slice() {
-            upward_machines = presets.saved_diagnostics(input, args.diagnostics)?;
-        }
-    }
+    let presets = match loaded {
+        Some(presets) => presets,
+        None => read_presets()?,
+    };
+    let upward_machines = if saved_any && let [(input, _)] = files.as_slice() {
+        presets.saved_diagnostics(input, args.diagnostics)?
+    } else {
+        Vec::new()
+    };
     #[cfg(not(target_os = "linux"))]
     let _ = upward_machines;
     let dir = args

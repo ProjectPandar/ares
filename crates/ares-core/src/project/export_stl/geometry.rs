@@ -25,6 +25,7 @@ pub(super) fn load(
     filename: &str,
     unit: Option<StlUnit>,
     repair_saved_volumes: bool,
+    presets: Option<&crate::LoadSettingsRequest<'_>>,
 ) -> Result<Vec<Mesh>, SliceError> {
     let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl")) {
@@ -32,7 +33,7 @@ pub(super) fn load(
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
         if is_saved_project(input, filename) {
-            return saved::saved_project(input, unit, repair_saved_volumes);
+            return saved::saved_project(input, unit, repair_saved_volumes, presets);
         }
         return plain(input, unit);
     }

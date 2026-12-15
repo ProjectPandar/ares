@@ -9,6 +9,7 @@ const SENTINEL: &[u8] = b"preserve\n";
 #[derive(Clone, Copy)]
 enum DataDir {
     Omitted,
+    Empty,
     New,
     Existing,
     Blocked,
@@ -44,6 +45,11 @@ fn omitted_datadir_does_not_create_the_directory() {
     compare(DataDir::Omitted, false);
 }
 
+#[test]
+fn empty_datadir_slices_without_creating_a_directory() {
+    compare(DataDir::Empty, false);
+}
+
 fn compare(state: DataDir, before_slice: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -56,6 +62,7 @@ fn compare(state: DataDir, before_slice: bool) {
     let args = fixture_arguments(&root, "0");
     let argv = match (state, before_slice) {
         (DataDir::Omitted, _) => args(&[]),
+        (DataDir::Empty, _) => args(&["--datadir", ""]),
         (_, true) => ["--datadir", DATADIR]
             .into_iter()
             .map(OsString::from)
@@ -93,7 +100,7 @@ fn compare(state: DataDir, before_slice: bool) {
             DataDir::New => &["data/", "data/nested/"],
             DataDir::Existing => &["data/", "data/nested/", "data/nested/sentinel"],
             DataDir::Blocked => &["data"],
-            DataDir::Omitted => &[],
+            DataDir::Omitted | DataDir::Empty => &[],
         };
         assert_eq!(data_tree, expected, "{cwd:?}");
         if matches!(state, DataDir::Existing) {

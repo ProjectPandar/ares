@@ -1,100 +1,12 @@
-use std::{fs, path::Path};
+use ares_core::{UpwardMachineInput, UpwardMachineSource};
 
-use ares_core::{
-    LoadSettingsFile, LoadSettingsRequest, SliceError, UpwardMachineInput, UpwardMachineSource,
+use crate::{
+    CliFailure,
+    diagnostics::DiagnosticLog,
+    preset_sources::{ExportPresets, as_load_settings_files},
 };
 
-use crate::{CliFailure, diagnostics::DiagnosticLog};
-
-pub(super) struct ValidatedPresets<'a> {
-    settings: Vec<(&'a str, String)>,
-    filaments: Vec<(&'a str, String)>,
-}
-
-fn preset_files<'a>(files: &'a [(&str, String)]) -> Vec<LoadSettingsFile<'a>> {
-    files
-        .iter()
-        .map(|(label, json)| LoadSettingsFile {
-            label,
-            json,
-            source_identity: None,
-        })
-        .collect()
-}
-
-pub(super) fn validate_presets<'a>(
-    settings: &[&'a str],
-    filaments: &[&'a str],
-    report: &Path,
-) -> Result<ValidatedPresets<'a>, CliFailure> {
-    let preset_error = |code, message, stderr| {
-        CliFailure::export_failure(
-            #[cfg(target_os = "linux")]
-            report,
-            (code, message),
-            stderr,
-        )
-    };
-    #[cfg(not(target_os = "linux"))]
-    let _ = report;
-    let invalid = |stderr| {
-        preset_error(
-            -5,
-            "The input preset file is invalid and can not be parsed.",
-            stderr,
-        )
-    };
-    let read = |label: &str| {
-        fs::read_to_string(label).map_err(|err| match err.kind() {
-            std::io::ErrorKind::NotFound => preset_error(
-                -3,
-                "The input files to the slicer are not found.",
-                format!("operator(): can not find setting file: {label}\n"),
-            ),
-            _ => invalid(String::new()),
-        })
-    };
-
-    let settings = settings
-        .iter()
-        .copied()
-        .map(|label| read(label).map(|json| (label, json)))
-        .collect::<Result<Vec<_>, _>>()?;
-    // Vendor lookup needs the original slot numbers, including gaps in --load-filaments.
-    let filaments = filaments
-        .iter()
-        .copied()
-        .map(|label| {
-            let json = if label.is_empty() {
-                String::new()
-            } else {
-                read(label)?
-            };
-            Ok((label, json))
-        })
-        .collect::<Result<Vec<_>, CliFailure>>()?;
-    let mut supplied = preset_files(&filaments);
-    supplied.retain(|file| !file.label.is_empty());
-    ares_core::validate_stl_export_presets(&LoadSettingsRequest {
-        loaded_sources: None,
-        settings: &preset_files(&settings),
-        filaments: &supplied,
-    })
-    .map_err(|err| {
-        invalid(match err {
-            SliceError::InvalidInput(detail) if detail.starts_with("duplicate ") => {
-                format!("{detail}\n")
-            }
-            _ => String::new(),
-        })
-    })?;
-    Ok(ValidatedPresets {
-        settings,
-        filaments,
-    })
-}
-
-impl ValidatedPresets<'_> {
+impl ExportPresets {
     pub(super) fn saved_diagnostics(
         &self,
         input: &[u8],
@@ -110,8 +22,9 @@ impl ValidatedPresets<'_> {
         diagnostics.project_vendors(
             Some(&source),
             (
-                &preset_files(&self.settings),
-                &preset_files(&self.filaments),
+                &as_load_settings_files(&self.settings),
+                // Vendor lookup indexes the original slots, including empty labels.
+                &as_load_settings_files(&self.filaments),
             ),
             (None, None),
             Some(&resources),

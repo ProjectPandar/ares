@@ -122,10 +122,12 @@ pub(crate) fn reject_incompatible_load_settings(
     }
     let compatible = if let Some(process) = &names.process {
         if !process.compatible_printers.is_empty() {
-            process
-                .compatible_printers
-                .iter()
-                .any(|entry| entry == new_printer_system_name)
+            // Preset.cpp:968–971 accepts a user printer with no system parent.
+            new_printer_system_name.is_empty()
+                || process
+                    .compatible_printers
+                    .iter()
+                    .any(|entry| entry == new_printer_system_name)
         } else {
             machine_condition_compatible(
                 &process.compatible_printers_condition,

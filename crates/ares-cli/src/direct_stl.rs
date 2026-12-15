@@ -220,7 +220,7 @@ pub(super) async fn run(
             }
         }
         let loaded_sources = crate::preset_sources::sources_for_slice(
-            None,
+            args.datadir.as_deref(),
             settings.iter().chain(&filaments).copied(),
             &output,
             #[cfg(target_os = "linux")]
@@ -240,8 +240,10 @@ pub(super) async fn run(
                 },
             )
             .map_err(|error| match error {
-                SliceError::InvalidValuesInProject(_)
-                    if args.selection.is_none() && destination != Path::new("-") =>
+                SliceError::PresetAdmission(_) | SliceError::InvalidValuesInProject(_)
+                    if args.selection.is_none()
+                        && (matches!(error, SliceError::PresetAdmission(_))
+                            || destination != Path::new("-")) =>
                 {
                     slice_error_to_failure(
                         error,
