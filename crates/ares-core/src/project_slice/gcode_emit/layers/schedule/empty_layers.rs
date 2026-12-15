@@ -1,4 +1,4 @@
-//! `GCode.cpp:2404–2467`: last-extrusion gaps and the critical layer warning.
+//! `GCode.cpp:2386–2467`: empty first layers and gaps between extrusions.
 use super::{LayerToPrint, raft_schedule};
 use crate::project_slice::{
     belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
@@ -13,6 +13,20 @@ type LayerExtrusions<'a> = (
     &'a [Option<BeltBrimPlan>],
     Option<&'a raft_schedule::RaftSchedule>,
 );
+
+pub(super) fn first_layer_error(
+    traversal: &PreparedPostClassicTraversal,
+    object_names: Vec<String>,
+) -> crate::SliceError {
+    let process = &traversal.resolved.views.full.process;
+    crate::SliceError::EmptyFirstLayers {
+        object_names,
+        plate_index: traversal.project.first_plate_id(),
+        layer_height: f64::from(process.object.layer_height.0 as f32),
+        wall_loops: process.region.wall_loops.0,
+        sparse_infill_density: f64::from(process.region.sparse_infill_density.0 as f32),
+    }
+}
 
 pub(super) fn collect(
     merged: &[(f64, LayerToPrint)],

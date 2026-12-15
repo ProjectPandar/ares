@@ -158,6 +158,14 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+    /// `GCode.cpp:2505–2526` collects failures in print object order.
+    EmptyFirstLayers {
+        object_names: Vec<String>,
+        plate_index: u32,
+        layer_height: f64,
+        wall_loops: i32,
+        sparse_infill_density: f64,
+    },
     /// OrcaSlicer.cpp:6286-6291: a slicing/export exception, returned as CLI -100.
     Slicing {
         message: String,
@@ -191,6 +199,20 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+}
+
+// Print.cpp:1955–1970 prefixes each error with its model object's name.
+fn write_empty_first_layers(f: &mut fmt::Formatter<'_>, object_names: &[String]) -> fmt::Result {
+    for (index, name) in object_names.iter().enumerate() {
+        if index != 0 {
+            writeln!(f)?;
+        }
+        if !name.is_empty() {
+            write!(f, "{name}: ")?;
+        }
+        f.write_str("One object has an empty first layer and can't be printed. Please Cut the bottom or enable supports.")?;
+    }
+    Ok(())
 }
 
 impl fmt::Display for SliceError {
@@ -257,6 +279,7 @@ impl fmt::Display for SliceError {
                 write!(f, "Grouping error: {filament_type} cannot be placed in the {head} nozzle")
             }
             Self::NonFiniteFeedrate { .. } => f.write_str("non-finite feedrate cannot be emitted"),
+            Self::EmptyFirstLayers { object_names, .. } => write_empty_first_layers(f, object_names),
             Self::Validate { message, .. }
             | Self::FilamentsDifferentTemperature { message, .. }
             | Self::SequentialPrintCollision { message, .. }
