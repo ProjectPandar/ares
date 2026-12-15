@@ -86,7 +86,7 @@ pub fn export_arranged_sliced_3mf(
                     )
                 })
                 .collect(),
-            plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, 0, None),
+            plate_json: xml::plate_json(archive, first_print_object_id + source.id - 1, None),
             slice_info: xml::slice_info(
                 archive,
                 &source.processed,

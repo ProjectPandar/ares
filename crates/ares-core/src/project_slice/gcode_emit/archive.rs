@@ -1,5 +1,5 @@
 use super::{brim, footprint, layers};
-use crate::gcode_processor::{FilamentInfo, SavedSlotProjection};
+use crate::gcode_processor::FilamentInfo;
 use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
 use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
 use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
@@ -131,10 +131,16 @@ pub(super) fn facts(
     };
     let resolved_volume_map = volumes.0.iter().map(|id| id.0).collect();
     let extruder_count = settings.project.print.nozzle_diameter.0.len();
-    let saved_logical_filament = if saved_single_nozzle {
-        single_layer_filament(schedule)
+    // Print.cpp:3612–3627,5250–5253. Sequential plates without a tower
+    // build only the per-object orderings. The plate ordering stays empty.
+    let sequential = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
+    let first_extruder = if sequential && super::wipe_tower::requested(settings, bbl).is_none() {
+        -1
     } else {
-        None
+        schedule
+            .tool_ordering
+            .first_extruder
+            .map_or(-1, |id| id as i32)
     };
     let (project_settings, stl_model) = match source {
         // Native refresh already determines which sparse options are present.
@@ -154,8 +160,7 @@ pub(super) fn facts(
     };
     // GCode.cpp:3284: the sequential by-object pass, only without a
     // wipe tower (mirrors the emission drive in layers.rs).
-    let by_object = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
-        && schedule.tower.is_none();
+    let by_object = sequential && schedule.tower.is_none();
     let (layer_filaments, filament_sequence) =
         super::layer_filaments::layer_filaments(schedule, by_object);
     // PrintApply.cpp:1389-1392,2273: the plate record is support-used when
@@ -196,49 +201,10 @@ pub(super) fn facts(
             }),
         filament_map_mode,
         extruder_count,
-        saved_logical_filament,
+        first_extruder,
         layer_filaments,
         project_settings,
         stl_model,
-    })
-}
-
-fn single_layer_filament(schedule: &layers::Schedule) -> Option<u32> {
-    let ordering = &schedule.tool_ordering;
-    let first = ordering.first_extruder?;
-    // GCode.cpp:4996–5028 collapses this case to one layer set and one sequence entry.
-    (schedule.tower.is_none()
-        && !ordering.layers.is_empty()
-        && ordering
-            .layers
-            .iter()
-            .all(|layer| layer.extruders == [first]))
-    .then_some(first as u32)
-}
-
-fn slot_projection(
-    logical_filament: u32,
-    statistics: &PrintEstimatedStatistics,
-    settings: &ProjectSettings,
-) -> Option<SavedSlotProjection> {
-    // The existing saved filament record is processor record zero, not the logical layer tool.
-    let (&volume, other_records) = statistics.total_volumes_per_extruder.split_first()?;
-    if other_records.iter().any(|&volume| volume != 0.0) {
-        return None;
-    }
-    // PlateData::parse_filament_info (bbs_3mf.cpp:729–750) uses processor floats.
-    let filament = &settings.filament.gcode;
-    let diameter = f64::from(filament.filament_diameter.0.first()?.0 as f32);
-    let density = f64::from(filament.filament_density.0.first()?.0 as f32);
-    let section = std::f64::consts::PI * (0.5 * diameter).powi(2);
-    Some(SavedSlotProjection {
-        logical_filament,
-        used_m: if section < 1e-4 {
-            0.0
-        } else {
-            0.001 * volume / section
-        },
-        used_g: volume * density * 0.001,
     })
 }
 
@@ -359,9 +325,7 @@ pub(super) fn sliced_archive(
         sequence_map: facts.sequence_map,
         filament_map_mode: facts.filament_map_mode,
         extruder_count: facts.extruder_count,
-        saved_slot_projection: facts
-            .saved_logical_filament
-            .and_then(|filament| slot_projection(filament, statistics, settings)),
+        first_extruder: facts.first_extruder,
         layer_filaments: facts.layer_filaments,
         slice_filaments_info: slice_filaments_info(statistics, settings),
         project_settings: write_project_settings_raw(

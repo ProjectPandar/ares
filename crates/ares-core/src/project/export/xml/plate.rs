@@ -5,7 +5,6 @@ use crate::SlicedArchive;
 pub(in crate::project::export) fn plate_json(
     archive: &SlicedArchive,
     first_print_object_id: u32,
-    logical_filament: u32,
     plate_setting: Option<&super::super::package::EffectivePlate>,
 ) -> Vec<u8> {
     #[derive(Serialize)]
@@ -55,9 +54,7 @@ pub(in crate::project::export) fn plate_json(
         })
         .collect();
     let mut bytes = Vec::new();
-    // OrcaSlicer.cpp:7982-8005: the plate's effective bed type and
-    // sequential state; a sequential plate has no single first
-    // extruder (ToolOrdering.cpp:1247).
+    // OrcaSlicer.cpp:7982–8005 obtains the tool independently of print sequence.
     let is_seq_print = plate_setting.is_some_and(|plate| plate.is_seq_print);
     Plate {
         bbox_all,
@@ -75,11 +72,7 @@ pub(in crate::project::export) fn plate_json(
             .iter()
             .map(|info| info.id)
             .collect(),
-        first_extruder: if is_seq_print {
-            -1
-        } else {
-            logical_filament as i32
-        },
+        first_extruder: archive.first_extruder,
         first_layer_time: 0.0,
         is_seq_print,
         nozzle_diameter: f64::from(archive.nozzle_diameter),
