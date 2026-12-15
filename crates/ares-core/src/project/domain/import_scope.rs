@@ -10,6 +10,14 @@ pub(super) enum ImportScope {
     Unplated,
 }
 
+impl PlateMetadata {
+    // Only the object ID selects geometry. A stale instance index skips label
+    // assignment later (bbs_3mf.cpp:2216,2466–2499).
+    pub(super) fn lists_object(&self, id: u32) -> bool {
+        self.instances().iter().any(|record| record[0] == id)
+    }
+}
+
 impl Project {
     pub(super) fn selected_import_objects(&self, selected: &PlateMetadata) -> Vec<ProjectObject> {
         if self.import_scope == ImportScope::Plate(selected.id()) {
@@ -18,12 +26,7 @@ impl Project {
         let mut objects = self
             .objects
             .iter()
-            .filter(|object| {
-                selected
-                    .instances()
-                    .iter()
-                    .any(|identity| identity[0] == object.id())
-            })
+            .filter(|object| selected.lists_object(object.id()))
             .cloned()
             .collect::<Vec<_>>();
         if self.import_scope == ImportScope::Unplated {
