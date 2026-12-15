@@ -30,11 +30,7 @@ impl<'a> SupportFrame<'a> {
                 layer.print_z -= offset;
             }
         }
-        // PrintObjectSlice.cpp:1034–1041 shifts the object layers and floor together.
-        let global_floor = plan
-            .belt_slice
-            .and_then(|slice| slice.floor)
-            .map(|floor| BeltFloorContext::new(floor, printer.belt_support_floor_offset.0));
+        let global_floor = super::super::global_belt_floor(plan, printer);
         let floor = global_floor.map(|floor| floor.local(offset));
         Self {
             layers,
