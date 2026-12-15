@@ -1,30 +1,9 @@
 //! OrcaSlicer 2.5.0 `FillRectilinear.cpp:3418–3437` rounds the positioned
 //! trapezoids before the centerline crop and multiline expansion.
 
-use super::sparse_infill_smoothing::{compare_direct, compare_resaved};
+use super::sparse_infill_smoothing::{compare_direct, compare_resaved, witness};
 
-macro_rules! witness {
-    ($name:ident, $pattern:literal, $lines:literal, $factor:literal $(, $option:literal)*) => {
-        mod $name {
-            const FLAGS: &[&str] = &[
-                "--sparse-infill-pattern", $pattern,
-                "--fill-multiline", $lines,
-                $($option,)*
-                "--sparse-infill-smooth-factor", $factor,
-            ];
-
-            #[test]
-            fn resaved() {
-                super::compare_resaved("trapezoidal", stringify!($name), FLAGS);
-            }
-
-            #[test]
-            fn direct() {
-                super::compare_direct("trapezoidal", stringify!($name), FLAGS);
-            }
-        }
-    };
-}
+const GROUP: &str = "trapezoidal";
 
 witness!(grid, "grid", "2", "50%");
 witness!(triangles, "triangles", "2", "50%");
