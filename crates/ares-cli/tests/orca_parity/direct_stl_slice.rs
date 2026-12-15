@@ -10,6 +10,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 mod machine_preheating;
 #[path = "direct_stl_slice/obj.rs"]
 mod obj;
+#[path = "direct_stl_slice/obj_placement.rs"]
+mod obj_placement;
 #[path = "direct_stl_slice/preset_overlay.rs"]
 mod preset_overlay;
 #[path = "direct_stl_slice/progress_pipe.rs"]
