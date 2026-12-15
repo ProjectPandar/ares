@@ -14,6 +14,8 @@ use crate::{
 
 #[path = "cli_slice_plates/direct.rs"]
 mod direct;
+#[path = "cli_slice_plates/empty_first_layer.rs"]
+mod empty_first_layer;
 #[path = "cli_slice_plates/exclusion_collision.rs"]
 mod exclusion_collision;
 #[path = "cli_slice_plates/filament_slots.rs"]
