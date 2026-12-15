@@ -2,7 +2,7 @@ use std::{
     fs,
     io::{Cursor, Write},
     path::Path,
-    process::{Command, Output},
+    process::Command,
 };
 
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -117,7 +117,7 @@ fn compare_plain_multi_convert_unit(label: &str, objects: &[PlainObject<'_>], st
                 "../filament.json",
                 "../Plain.3mf",
             ]);
-        let (status, stderr) = run_process(&mut command, &dir, side == "native");
+        let (status, stderr) = super::run_process(&mut command, &dir);
         assert_eq!(
             status,
             Some(0),
@@ -228,37 +228,4 @@ fn plain_3mf_multi(objects: &[PlainObject<'_>]) -> Vec<u8> {
         zip.write_all(body.as_bytes()).unwrap();
     }
     zip.finish().unwrap().into_inner()
-}
-
-fn run_process(command: &mut Command, dir: &Path, native: bool) -> (Option<i32>, Vec<u8>) {
-    let mut attempt = 1;
-    loop {
-        fs::create_dir_all(dir.join("report")).unwrap();
-        let Output {
-            status,
-            stdout,
-            stderr,
-        } = command.output().unwrap();
-        fs::write(dir.with_extension("stdout"), stdout).unwrap();
-        fs::write(dir.with_extension("stderr"), &stderr).unwrap();
-        let cleanup_abort = status.code().is_none()
-            && String::from_utf8_lossy(&stderr)
-                .ends_with("boost::filesystem::remove: Directory not empty [system:39]: \"3D\"\n");
-        if !native || !cleanup_abort || attempt == 5 {
-            return (status.code(), stderr);
-        }
-        let saved = dir.with_file_name(format!(
-            "{}-cleanup-abort-{attempt}",
-            dir.file_name().unwrap().to_string_lossy()
-        ));
-        fs::rename(dir, &saved).unwrap();
-        for extension in ["stdout", "stderr"] {
-            fs::rename(
-                dir.with_extension(extension),
-                saved.with_extension(extension),
-            )
-            .unwrap();
-        }
-        attempt += 1;
-    }
 }
