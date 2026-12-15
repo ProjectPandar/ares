@@ -13,7 +13,6 @@ use crate::{
     slice_plates::{self, PlateOptions},
 };
 
-mod data_dir;
 mod presets;
 mod replacement;
 mod time_limit;
@@ -28,7 +27,7 @@ pub(super) async fn run(
     let datadir = datadir
         .as_deref()
         .filter(|path| !path.as_os_str().is_empty());
-    data_dir::ensure(datadir);
+    crate::data_dir::ensure(datadir);
     let selection = args
         .selection
         .expect("--slice is required without a subcommand");

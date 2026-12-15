@@ -3,6 +3,7 @@ mod assembly;
 mod cli_info;
 mod compatible_machine;
 mod custom_gcodes;
+mod data_dir;
 mod diagnostics;
 mod direct_project;
 mod direct_stl;
@@ -44,6 +45,9 @@ pub(crate) use project_checks::{
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let (cli, export_before_slice, info_before_slice) = args::parse();
+    if cli.command.is_none() && cli.direct.selection.is_none() {
+        data_dir::ensure(cli.direct.datadir.as_deref());
+    }
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict;
     let mut warnings = PositionalWarnings::default();
