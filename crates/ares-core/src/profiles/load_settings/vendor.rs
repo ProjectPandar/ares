@@ -38,15 +38,21 @@ impl<'a> PresetVendorMiss<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum ProjectPresetLookup<'a> {
+    VendorMiss(PresetVendorMiss<'a>),
+    ListedPrinter,
+}
+
 impl UpwardMachineSource {
     /// Visit retained CLI lookups in Native order. Each manifest is read once
     /// for all pending slots. An unreadable index interrupts discovery.
-    pub fn report_vendor_misses<'a>(
+    pub fn visit_project_presets<'a>(
         &'a self,
         (settings, filaments): (&[LoadSettingsFile<'_>], &[LoadSettingsFile<'_>]),
         refresh: Option<&NativeRefreshPresets>,
         manifests: impl IntoIterator<Item = Option<Vec<u8>>>,
-        report: impl FnMut(PresetVendorMiss<'a>),
+        mut visit: impl FnMut(ProjectPresetLookup<'a>),
     ) {
         let mut machine = false;
         let mut process = false;
@@ -69,11 +75,11 @@ impl UpwardMachineSource {
         // OrcaSlicer.cpp:3000–3004,3167–3200: a rejected project stops
         // after the filament lookups and before printer/process discovery.
         let compatible = machine || process || self.process_compatible;
-        if compatible
+        let retained_printer = compatible
             && !machine
             && !self.system_printer().is_empty()
-            && refresh.is_none_or(|r| r.machine.is_none())
-        {
+            && refresh.is_none_or(|r| r.machine.is_none());
+        if retained_printer {
             pending.push(PresetVendorMiss::Machine(self.system_printer()));
         }
         if compatible
@@ -93,7 +99,19 @@ impl UpwardMachineSource {
             };
             pending.retain(|lookup| !lookup.listed_in(&manifest));
         }
-        pending.into_iter().for_each(report);
+        // OrcaSlicer.cpp:3197–3200 resolves the retained printer before the process.
+        let process = pending.pop_if(|miss| matches!(miss, PresetVendorMiss::Process(_)));
+        let listed =
+            retained_printer && !matches!(pending.last(), Some(PresetVendorMiss::Machine(_)));
+        for miss in pending {
+            visit(ProjectPresetLookup::VendorMiss(miss));
+        }
+        if listed {
+            visit(ProjectPresetLookup::ListedPrinter);
+        }
+        if let Some(miss) = process {
+            visit(ProjectPresetLookup::VendorMiss(miss));
+        }
     }
 
     fn retained_filaments<'a>(
