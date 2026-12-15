@@ -219,9 +219,11 @@ pub(super) async fn run(
     let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
-    enum DirectOutcome {
+    let prepare_parent =
+        || crate::gcode_file_sink::prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
+    enum DirectOutcome<'a> {
         Buffered(ProcessedGCode),
-        Streamed(ares_core::StreamedGCode, PlateSink),
+        Streamed(ares_core::StreamedGCode, PlateSink<'a>),
     }
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
@@ -261,7 +263,11 @@ pub(super) async fn run(
                 None,
             );
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
-                PlateSink::File(AtomicFileSink::new_with_parent(output.clone(), None))
+                PlateSink::File(AtomicFileSink::new_with_parent(
+                    output.clone(),
+                    None,
+                    &prepare_parent,
+                ))
             });
             let streamed = project.slice_project_to_sink(
                 CliProjectSliceRequest {
@@ -296,10 +302,9 @@ pub(super) async fn run(
             streamed.map(|streamed| DirectOutcome::Streamed(streamed, sink))
         }
     };
-    let mut diagnostics = diagnostics.into_inner();
     if matches!(&outcome, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
         crate::failure::slicing::check_direct(
-            (&mut diagnostics, args.no_check, args.strict),
+            (&mut diagnostics.borrow_mut(), args.no_check, args.strict),
             #[cfg(target_os = "linux")]
             &output,
             (plate, &sliced_plate),
@@ -308,10 +313,9 @@ pub(super) async fn run(
         .map_err(|failure| failure.with_downward_report(downward_machines.clone()))?;
     }
     let outcome = outcome.map_err(|error| {
+        let mut diagnostics = diagnostics.borrow_mut();
         if matches!(&error, SliceError::CustomGCode { .. }) {
-            diagnostics.error(format_args!(
-                "found slicing or export error for partplate {plate}"
-            ));
+            diagnostics.template_error(directory, plate);
         }
         if let Some(failure) = crate::failure::slicing::path_conflict(
             &error,
@@ -343,10 +347,8 @@ pub(super) async fn run(
     })?;
     match outcome {
         DirectOutcome::Buffered(processed) => {
-            if let Some(directory) = directory {
-                if !directory.exists() {
-                    fs::create_dir(directory)?;
-                }
+            if directory.is_some() {
+                prepare_parent()?;
                 crate::statistics::write(&output, processed, args.export_statistics, plate)?;
             }
         }
@@ -359,7 +361,13 @@ pub(super) async fn run(
     }
     #[cfg(target_os = "linux")]
     pipe.plate_finished();
-    time_limit::check(timer, &output, &mut diagnostics, plate, &sliced_plate)?;
+    time_limit::check(
+        timer,
+        &output,
+        &mut diagnostics.borrow_mut(),
+        plate,
+        &sliced_plate,
+    )?;
     #[cfg(target_os = "linux")]
     crate::result_json::Success {
         strict_mode: args.strict,
