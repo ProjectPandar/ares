@@ -142,6 +142,19 @@ fn reset_finished(native: &Value, ares: &Value) -> bool {
     masked(native) == masked(ares)
 }
 
+pub(super) fn start_progress_capture(fifo: PathBuf) -> impl FnOnce() -> Vec<u8> {
+    let guard = reader_presence(&fifo).unwrap();
+    let mut input = guard.try_clone().unwrap();
+    let reader = thread::spawn(move || read_all(&mut input));
+    move || {
+        // Supply EOF if the CLI exited without opening the FIFO. Keep a read end
+        // open so the empty writer also connects after a normal EOF.
+        drop(OpenOptions::new().write(true).open(fifo).unwrap());
+        drop(guard);
+        reader.join().unwrap().unwrap()
+    }
+}
+
 /// Spawns the reader thread. The ready channel yields once the reader
 /// holds the FIFO open; the data channel yields the collected records
 /// at EOF, when the last writer closes.
