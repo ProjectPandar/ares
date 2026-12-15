@@ -168,7 +168,12 @@ fn write_plate(
     super::metadata(out, "    ", "filament_map_mode", map_mode.as_str().unwrap());
     if let Some(maps) = block.plate_maps {
         if let Some(value) = &maps.0 {
-            super::metadata(out, "    ", "filament_maps", value);
+            super::metadata(
+                out,
+                "    ",
+                "filament_maps",
+                &super::super::map_values(value),
+            );
         }
         if let Some(value) = &maps.1 {
             super::metadata(out, "    ", "filament_volume_maps", value);

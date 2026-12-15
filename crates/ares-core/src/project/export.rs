@@ -100,7 +100,7 @@ fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
         .collect()
 }
 
-type PlateMaps = (Option<String>, Option<String>);
+type PlateMaps = (Option<Vec<i32>>, Option<String>);
 
 fn map_values(values: &[i32]) -> String {
     values
