@@ -140,9 +140,9 @@ RED controls. 本片 RED 不依赖该差异。
 
 ## Directed execution and records
 
-Fresh isolated caches; explicit Native/resources identity; seed0;
-ARES_ORCA_RUNS1. One attempt/case, shared whole-case deadline300s with owned
-process/descendant termination and partial captures; TIMEOUT overrides PASS.
+Use fresh isolated caches, explicit Native and resource identities, and seed 0.
+Run each case once with a 300-second deadline covering the whole case. On timeout,
+terminate owned processes and descendants and retain partial captures. TIMEOUT overrides PASS.
 
 Persist input, source model, settings request, Native channels/metadata,
 producer/cache receipts, complete Native/Ares streams and comparator detail.

@@ -2125,11 +2125,9 @@ TBB fill race inside OrcaSlicer 2.4.2 flips tiny concentric survivors
 (between-runs) plus M73 placement. Every value-level audit that came back
 identical was correct.
 
-Harness change: `ARES_ORCA_RUNS` (default 3) — on DIVERGENT the runner
-re-slices the reference (plate_1.gcode cache deleted) and re-compares; PASS
-if any genuine oracle run byte-matches. The strict byte comparator itself is
-untouched. `runner.slice_case` now borrows ExportedCase; new
-`runner.rerun_reference`; new `parity::compare_exported` / `export_selection_case`.
+The September 2026 sweeps allowed up to three reference slices by default.
+Any byte match could produce a PASS, masking an earlier divergence.
+The current harness keeps the first comparison and its artifacts.
 
 Live smoke suite after the change: 113/118 PASS. Stable real divergences
 left (all three re-verified across 5-8 fresh oracle runs):
@@ -2139,7 +2137,7 @@ left (all three re-verified across 5-8 fresh oracle runs):
 3. staggered_inner_seams: line 543 col 9 (ares -29 bytes).
 
 NEXT: the estimator M73 boundary fix, then hilbert/staggered_inner_seams,
-then full re-sweep under ARES_ORCA_RUNS=3.
+then a full sweep with the historical three-attempt limit.
 
 ## M73 knife-edge: f64 promotion in the percent division (2026-09-18 v)
 
@@ -2219,14 +2217,13 @@ So the remaining divergence class is the fill CONNECT/CHAIN stage
 the hilbert generator itself. NEXT: port-audit connect_infill path
 grouping (the n=4/n=9 split classes) against Fill.cpp.
 
-Sweeps relaunched under the ARES_ORCA_RUNS=3 multi-run protocol
-(printer sweep first, then option coverage) — authoritative
-reclassification pending; note parallel test runs flake on oracle
-contention, serial (--test-threads=1) is authoritative.
+The printer sweep and subsequent option coverage sweep used up to three
+attempts per case. The reported results came from serial runs because
+parallel runs encountered oracle contention.
 
 ## Full sweeps under the multi-run protocol (2026-09-18 y)
 
-- PRINTER SWEEP (ARES_ORCA_RUNS=3, serial): **853/1001 PASS** (was 630).
+- The serial printer sweep allowed up to three attempts and reported **853/1001 PASS** (was 630).
   122 DIVERGENT + 16 ORCA_ERROR + 10 VENDOR_INCOMPLETE. Class breakdown of
   the 122: 57 M73-shift, 20 estimator-time-header (BBL family, ~2s drift),
   44 vendor-scattered (Eryone 6, Flashforge 5, Prusa 5, Ratrig 5, Creality
@@ -2339,7 +2336,7 @@ Remaining ledger (priority order):
 
 ## Budget-6 serial sweep: 876/1001 (2026-09-18 ee)
 
-ARES_ORCA_RUNS=6 serial printer sweep: **876 PASS / 94 DIVERGENT / 21
+The serial printer sweep allowed up to six attempts and reported **876 PASS / 94 DIVERGENT / 21
 ORCA_ERROR / 10 VENDOR_INCOMPLETE** (was 857 at budget 3 — the M73
 oracle-race knife edges absorb with more runs). Remaining 94 classes:
 - 51 M73-shift (start-gcode delay-landing boundary)
@@ -4221,9 +4218,9 @@ flush-matrix serialization, absolute-E stats path).
 
 ## Option-coverage targeted re-verification + attributable slice rejections (2026-09-21 liii)
 
-Fresh `ARES_OPTION_KEYS`-scoped sweeps (ARES_ORCA_RUNS=8) on the Ender-3
-fixture re-classified several earlier FAIL entries that were stale or
-oracle-race noise, and surfaced which are genuine gaps:
+The `ARES_OPTION_KEYS` sweeps on the Ender-3 fixture allowed up to eight
+attempts per case. They reclassified several earlier FAIL entries affected
+by stale output or oracle races.
 
 - **host_type / input_shaping_type / infill_combination / machine_max_jerk_e
   — all PASS now.** Earlier "no match across N runs" verdicts were the M73
@@ -6404,10 +6401,8 @@ ares=3609). The diff is dominated by:
    `during`/`distribution_distance`/`dE` probe.
 2. Reordering pairs (`67a68`, `160a161`) — M73/emit ordering + oracle hash
    variance.
-NOTE: the parity TEST harness (`orca_parity.rs::compare_exported_for`) already
-re-slices the oracle up to `ARES_ORCA_RUNS`=3 on divergence — the suite
-correctly treats oracle non-determinism; only `/tmp` sweep artifacts were
-stale-snapshot comparisons. Test methodology is sound.
+The harness used for these measurements could accept a match on the second
+or third reference slice. The separate sweep compared stored snapshots.
 
 ### clxxxix. wipe-E residual narrowed to wipe-path length, NOT wipe_speed
 `case-59tGO2` wipe-E `±1–2e-5` residual narrowed: emitted wipe `F` values match

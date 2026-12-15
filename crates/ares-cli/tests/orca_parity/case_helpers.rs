@@ -212,24 +212,6 @@ pub(crate) fn export_selection_case(
         .map_err(|error| error.to_string())
 }
 
-/// Number of OrcaSlicer reference slices a diverging case may consume before
-/// being declared DIVERGENT (`ARES_ORCA_RUNS`, default 3: the 2.4.2 oracle
-/// can change tiny concentric survivors and M73 placement between runs).
-pub(crate) fn oracle_run_budget() -> usize {
-    std::env::var("ARES_ORCA_RUNS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|runs| *runs >= 1)
-        .unwrap_or(3)
-}
-
-/// Compares an exported case against the OrcaSlicer reference, re-slicing
-/// the reference up to the configured run budget on divergence: the 2.4.2
-/// oracle is itself non-deterministic across runs (observed: tiny concentric
-/// loop survivors and M73 progress placement flip between runs of the same
-/// binary), so parity means byte-equality with at least one genuine oracle
-/// output, not with one arbitrarily chosen run. Every PASS requires the strict
-/// ordered-byte comparator; an observed match does not prove oracle stability.
 pub(crate) fn compare_exported(
     runner: &OrcaRunner,
     exported: &runner::ExportedCase,
@@ -248,9 +230,7 @@ pub(crate) fn compare_exported_for(
     exported: &runner::ExportedCase,
     option_key: Option<&str>,
 ) -> ParityOutcome {
-    let budget = oracle_run_budget();
-    let mut attempt = 1;
-    let mut outcome = match runner.slice_case(exported) {
+    match runner.slice_case(exported) {
         Ok(case) => compare_case(&case),
         Err(error) => {
             if let Some(outcome) = print_validation::rejections::compare(exported, &error) {
@@ -264,30 +244,7 @@ pub(crate) fn compare_exported_for(
                     artifacts: None,
                 };
             }
-            return ares_error(&exported.label, error.to_string());
-        }
-    };
-    while outcome.status == "DIVERGENT" && attempt < budget {
-        attempt += 1;
-        match runner.rerun_reference(exported) {
-            Ok(case) => {
-                outcome = compare_case(&case);
-            }
-            // A failed retry must not erase an already-established
-            // divergence — keep the mismatch and attach the retry
-            // failure as evidence instead.
-            Err(error) => {
-                outcome.detail =
-                    format!("{} (retry {attempt} oracle error: {error})", outcome.detail);
-                break;
-            }
+            ares_error(&exported.label, error.to_string())
         }
     }
-    if outcome.status == "DIVERGENT" && attempt > 1 {
-        outcome.detail = format!(
-            "(no match across {attempt} completed oracle runs of {budget} budgeted) {}",
-            outcome.detail
-        );
-    }
-    outcome
 }

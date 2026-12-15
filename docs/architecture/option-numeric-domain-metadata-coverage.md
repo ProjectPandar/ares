@@ -94,9 +94,9 @@ First write isolated inventory/definition tests for these failure modes before
 changing generation. These tests verify the upstream planning boundary without
 running a slicer; existing E2E byte comparisons remain behavioral authority.
 
-Then run one directed scan of the196 historical numerical keys under the revised
-sample obligations, with explicit identified seeded Native, `ARES_ORCA_RUNS=1`
-and fresh cache. Preserve complete original input/config/output/M73/footer and
+Then scan the 196 historical numerical keys under the revised sample obligations.
+Use the identified seeded Native binary and a fresh cache for one attempt per case.
+Preserve complete original input/config/output/M73/footer and
 stage/producer receipts for completed cases. The bounded scan driver is external
 test orchestration, not a production timeout API. Set a300-second wall-clock
 deadline per case, covering input
