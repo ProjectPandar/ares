@@ -41,6 +41,7 @@ pub struct SlicerContext<'a> {
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
+    pub(crate) invalid_tool: Option<&'a dyn Fn(&str)>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
@@ -76,6 +77,7 @@ impl<'a> SlicerContext<'a> {
             status: None,
             include_warning_statuses: false,
             validation_warning: None,
+            invalid_tool: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
             max_triangle_count: 0,
@@ -252,6 +254,13 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_validation_warning(mut self, callback: &'a mut dyn FnMut(&str)) -> Self {
         self.validation_warning = Some(callback);
+        self
+    }
+
+    /// Reports rejected tool commands in generated G-code order.
+    #[must_use]
+    pub fn with_invalid_tool(mut self, callback: &'a dyn Fn(&str)) -> Self {
+        self.invalid_tool = Some(callback);
         self
     }
 
