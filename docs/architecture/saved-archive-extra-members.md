@@ -23,6 +23,7 @@ All ranges below refer to `bbs_3mf.cpp` unless otherwise specified.
 | Supported input | Output and source |
 | --- | --- |
 | Selected plate's referenced `Metadata/plate_<n>.png` (8-bit RGBA) | Decode to bottom-up RGBA (`OrcaSlicer.cpp:588–619,7893–7915`; `src/libslic3r/PNGReadWrite.cpp:137–207`). Write a new `plate_<n>.png` and derive `plate_<n>_small.png`, both stored without ZIP compression (`:6530–6542,6959–7024`). Do not write the original PNG bytes in place of the decoded/re-encoded primary preview. |
+| Selected plate's `Metadata/plate_<n>_small.png` | Admit it and do not read it. The importer extracts it with every `Metadata/*.png` (`:2124–2126,2966–2992`), but no plate field refers to it (`:2452–2456,4714–4728`). The output small is the companion derived from the decoded primary preview, as in the row above (`:6534–6543,6976–7012`); do not copy the input bytes. |
 | Selected plate's referenced `Metadata/plate_no_light_<n>.png`, `Metadata/top_<n>.png`, and `Metadata/pick_<n>.png` | Keep the three PNG payloads unchanged, written with the selected plate's output names and ZIP Store (`:6595–6627,6912–6919`). The primary and small preview precede those three; the preview block precedes the first-layer plate JSON (`:6485–6667`). |
 | `Auxiliaries/.thumbnails/thumbnail_3mf.png`, `thumbnail_middle.png`, and `thumbnail_small.png`; `Auxiliaries/Model Pictures/<file>.webp` and `Auxiliaries/Profile Pictures/<file>.webp` | Keep nonempty files by validated relative name and payload. `_extract_auxiliary_file_from_archive` checks the destination stays within the auxiliary root (`:2115–2119,2921–2964`). `_add_auxiliary_dir_to_archive` walks regular files, writing their relative paths before root relationships (`:6864–6893,9136–9189`). PNG uses ZIP Store and WebP uses Deflate (`:6912–6919`). Preview folder names are defined by `src/slic3r/GUI/Project.cpp:448–453`, and the cover names by `bbs_3mf.cpp:224–226`. |
 | `Metadata/cut_information.xml` with only nil cut identities, zero connector counts and no connector records | Admit a well-formed inert document but omit the member from output. Load parses records indexed by the one-based object ordinal and applies their cut IDs and connectors (`:2062–2065,2321–2335,2718–2775`). An ID of zero does not make an object cut (`src/libslic3r/Model.hpp:577`, `ObjectID.hpp:36–37`). `_add_cut_information_file_to_archive` only writes a member when a cut object contributed to the tree (`:7883–7943`). Do not apply this omission to active or unrecognized cut data. |
@@ -94,6 +95,15 @@ and absence of `cut_information.xml`. Keep the existing sliced archive
 comparator unchanged, including its banner/checksum handling and existing
 parallel spans. Do not add payload masks. Retain the no-asset positive and
 unsupported-shape controls in the paired export regression cohort.
+
+A saved project carrying the small companion is verified from a tracked
+fixture rather than a synthetic archive. Resave
+`tests/parity/height-range-extruder-above-count/x1c-range-extruder-3-of-2.3mf`
+with live Native `--export-3mf`, whose preview set includes the small
+companion, then run `--slice 1 --export-3mf` with both executables. Require
+successful exits and compare the five preview members, `[Content_Types].xml`
+and `_rels/.rels`; the other plate members of that fixture are outside this
+slice.
 
 Run committed test-only and final focused cases in the Official and Seeded
 v2.5.0 lanes; pair the adjacent saved/sliced export cohort against the parent
