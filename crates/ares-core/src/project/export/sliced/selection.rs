@@ -115,7 +115,7 @@ impl CliSavedSlicedProject<'_> {
             .paths()
             .map(|path| path.as_str().to_owned())
             .collect();
-        let (model, mut extras) =
+        let (model, extras) =
             geometry::from_saved_selection(self.archive, (full, &scoped), filename, true, false)?;
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
@@ -191,7 +191,6 @@ impl CliSavedSlicedProject<'_> {
                         catalog,
                         EffectivePlate::find(&plate_settings, id),
                     ),
-                    extras.previews.take(),
                 )?;
                 first_id += count;
                 settings = config;
@@ -217,8 +216,9 @@ impl CliSavedSlicedProject<'_> {
             (
                 &orca_tag(model.orca_version.as_deref()),
                 Vec::new(),
-                None,
-                (None, None),
+                extras
+                    .previews
+                    .filter(|p| selected.is_none_or(|id| id == p.plate)),
                 Vec::new(),
                 None,
                 None,

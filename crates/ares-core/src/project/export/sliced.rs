@@ -105,7 +105,6 @@ fn write_sliced_3mf_package(
             catalog,
             EffectivePlate::find(&plate_settings, 1),
         ),
-        extras.previews,
     )?;
     write_package(
         &model.objects,
@@ -135,8 +134,7 @@ fn write_sliced_3mf_package(
         (
             &orca_tag(model.orca_version.as_deref()),
             Vec::new(),
-            None,
-            (None, None),
+            extras.previews,
             stored_members,
             None,
             None,
