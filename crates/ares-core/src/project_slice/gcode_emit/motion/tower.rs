@@ -165,7 +165,13 @@ pub(in crate::project_slice::gcode_emit) fn finish(
     wipe: impl IntoIterator<Item = [f32; 2]>,
 ) {
     set_exit_position(state, scale, end);
-    prepare_wipe(state, scale, wipe);
+    // Nozzle changes and Type2 include the plate origin in the wipe path (GCode.cpp:1255,1973).
+    let [dx, dy] = state.xy_offset_f32();
+    prepare_wipe(
+        state,
+        scale,
+        wipe.into_iter().map(|[x, y]| [x + dx, y + dy]),
+    );
     state.use_external_mp_once = true;
 }
 
@@ -184,6 +190,7 @@ pub(in crate::project_slice::gcode_emit) fn set_exit_position(
     state.positioned = true;
 }
 
+/// Same-height Type1 exits pass the transformed points directly (GCode.cpp:1655–1656).
 pub(in crate::project_slice::gcode_emit) fn prepare_wipe(
     state: &mut EmitState,
     scale: CoordinateScale,
@@ -192,7 +199,7 @@ pub(in crate::project_slice::gcode_emit) fn prepare_wipe(
     state.wipe_path = wipe
         .into_iter()
         .map(|point| {
-            let point = object_point(point, state, scale);
+            let point = scaled_object_point(point, state, scale);
             arc::Point {
                 x: scale.unscale(point.0),
                 y: scale.unscale(point.1),
@@ -294,11 +301,15 @@ pub(in crate::project_slice::gcode_emit) fn type1_unretract(
     travel::unretract_with_extra(output, state, extra);
 }
 
-/// `wipe_tower_point_to_object_point` (`GCode.cpp:752-755`) of a plate-frame tower point plus
-/// `plate_origin_2d`, the `Vec2f` every tower caller adds (`GCode.cpp:1146-1945`).
+/// Tower entry and exit positions include the plate origin.
 fn object_point(point: [f32; 2], state: &EmitState, scale: CoordinateScale) -> (i64, i64) {
     let [origin_x, origin_y] = state.xy_offset_f32();
     let point = [point[0] + origin_x, point[1] + origin_y];
+    scaled_object_point(point, state, scale)
+}
+
+/// `wipe_tower_point_to_object_point` (GCode.cpp:752–755).
+fn scaled_object_point(point: [f32; 2], state: &EmitState, scale: CoordinateScale) -> (i64, i64) {
     (
         ((f64::from(point[0]) - state.origin.0) / scale.factor()).round() as i64,
         ((f64::from(point[1]) - state.origin.1) / scale.factor()).round() as i64,
