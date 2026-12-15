@@ -276,6 +276,14 @@ pub(crate) struct FilamentInfo {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MixedFilamentInfo {
+    pub(crate) id: usize,
+    pub(crate) filament_type: String,
+    pub(crate) color: String,
+    pub(crate) components: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SliceInfoVectors {
     pub(crate) extruder_types: Vec<i32>,
     pub(crate) nozzle_volume_types: Vec<i32>,
@@ -313,6 +321,7 @@ pub struct SlicedArchive {
     pub(crate) wipe_tower: Option<(u32, [f64; 4])>,
     pub(crate) layer_filaments: LayerFilaments,
     pub(crate) slice_filaments_info: Vec<FilamentInfo>,
+    pub(crate) mixed_filaments_info: Vec<MixedFilamentInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

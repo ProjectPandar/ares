@@ -94,7 +94,10 @@ impl VolumeRuns {
 
 impl MixedFilaments {
     pub(in crate::project_slice::gcode_emit::tool_ordering) fn has_volume_runs(&self) -> bool {
-        self.0.iter().flatten().any(|slot| slot.volumes.is_some())
+        self.slots
+            .iter()
+            .flatten()
+            .any(|slot| slot.volumes.is_some())
     }
 
     pub(in crate::project_slice::gcode_emit::tool_ordering) fn record_volumes(
@@ -126,7 +129,7 @@ impl MixedFilaments {
     }
 
     fn record_volume_on_slot(&mut self, role: i32, key: VolumeKey, layer: usize) {
-        if let Some(Some(slot)) = self.0.get_mut((role as usize).wrapping_sub(1))
+        if let Some(Some(slot)) = self.slots.get_mut((role as usize).wrapping_sub(1))
             && let Some(volumes) = &mut slot.volumes
         {
             volumes.record(key, layer);

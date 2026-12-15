@@ -1,6 +1,7 @@
 use super::super::{layers::Schedule, motion::format::ostream};
 use crate::ProjectSettings;
-use crate::gcode_processor::SliceInfoVectors;
+use crate::gcode_processor::{MixedFilamentInfo, SliceInfoVectors};
+use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
 pub(super) fn vectors(
     settings: &ProjectSettings,
@@ -46,4 +47,46 @@ pub(super) fn vectors(
             .join(","),
         limit_filament_maps: limits,
     }
+}
+
+pub(super) fn mixed_filaments(
+    settings: &ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    schedule: &Schedule,
+) -> Vec<MixedFilamentInfo> {
+    // Print.cpp:3785–3793,3805–3814 takes the union across sequential objects.
+    let orderings = if schedule.scoped_orderings.is_empty() {
+        std::slice::from_ref(&schedule.tool_ordering)
+    } else {
+        &schedule.scoped_orderings
+    };
+    let slots = orderings
+        .iter()
+        .flat_map(|ordering| ordering.used_mixed_filaments.iter().copied())
+        .collect::<std::collections::BTreeSet<_>>();
+    let filament = &settings.filament.gcode;
+    let components = raw.get("filament_mixed_components");
+    // PartPlate.cpp:8510–8519 leaves missing entries empty.
+    slots
+        .into_iter()
+        .map(|id| MixedFilamentInfo {
+            id: id + 1,
+            filament_type: filament
+                .filament_type
+                .0
+                .get(id)
+                .cloned()
+                .unwrap_or_default(),
+            color: filament
+                .filament_colour
+                .0
+                .get(id)
+                .cloned()
+                .unwrap_or_default(),
+            components: components
+                .and_then(|values| values.element(id))
+                .and_then(RawConfigValue::token)
+                .unwrap_or_default(),
+        })
+        .collect()
 }

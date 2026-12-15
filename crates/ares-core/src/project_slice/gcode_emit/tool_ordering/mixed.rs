@@ -51,7 +51,10 @@ impl MixedSublayerGroup {
 }
 
 #[derive(Default)]
-pub(super) struct MixedFilaments(Vec<Option<Slot>>);
+pub(super) struct MixedFilaments {
+    slots: Vec<Option<Slot>>,
+    mixed_ids: Vec<usize>,
+}
 
 struct Slot {
     components: Vec<usize>,
@@ -81,7 +84,8 @@ impl MixedFilaments {
                 .and_then(RawConfigValue::token)
                 .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
         };
-        if !(0..flags.len()).any(is_mixed) {
+        let mixed_ids: Vec<_> = (0..flags.len()).filter(|&id| is_mixed(id)).collect();
+        if mixed_ids.is_empty() {
             return Self::default();
         }
         let wire = |key, index| {
@@ -90,8 +94,9 @@ impl MixedFilaments {
                 .and_then(RawConfigValue::token)
                 .unwrap_or_default()
         };
-        Self(
-            (0..flags.len())
+        Self {
+            mixed_ids,
+            slots: (0..flags.len())
                 .map(|index| {
                     if !is_mixed(index) {
                         return None;
@@ -148,15 +153,18 @@ impl MixedFilaments {
                     })
                 })
                 .collect(),
-        )
+        }
     }
 
     pub(super) fn record_object(&mut self, object: usize, layer: usize, filaments: &[usize]) {
-        if self.0.is_empty() {
+        if self.slots.is_empty() {
             return;
         }
         for &filament in filaments {
-            let Some(Some(slot)) = filament.checked_sub(1).and_then(|id| self.0.get_mut(id)) else {
+            let Some(Some(slot)) = filament
+                .checked_sub(1)
+                .and_then(|id| self.slots.get_mut(id))
+            else {
                 continue;
             };
             let present = slot.owners.entry(object).or_default();
@@ -170,12 +178,15 @@ impl MixedFilaments {
         mut self,
         layers: &mut [LayerTools],
         traversal: &PreparedPostClassicTraversal,
-    ) {
-        if self.0.iter().all(Option::is_none) || layers.is_empty() {
-            return;
+    ) -> Vec<usize> {
+        // ToolOrdering.cpp:2261–2271 captures layer membership before expansion.
+        self.mixed_ids
+            .retain(|id| layers.iter().any(|layer| layer.extruders.contains(id)));
+        if self.slots.iter().all(Option::is_none) || layers.is_empty() {
+            return self.mixed_ids;
         }
         let mut relevant = Vec::new();
-        for (logical, slot) in self.0.iter_mut().enumerate() {
+        for (logical, slot) in self.slots.iter_mut().enumerate() {
             let Some(slot) = slot else { continue };
             relevant.push(slot.prepare_runs(logical, layers, traversal));
         }
@@ -183,7 +194,7 @@ impl MixedFilaments {
         for (index, layer) in layers.iter_mut().enumerate() {
             self.resolve_layer(layer, prev_z, index);
             for (slot, _) in self
-                .0
+                .slots
                 .iter_mut()
                 .flatten()
                 .zip(&relevant)
@@ -193,11 +204,12 @@ impl MixedFilaments {
             }
             prev_z = layer.print_z;
         }
+        self.mixed_ids
     }
 
     fn resolve_layer(&mut self, layer: &mut LayerTools, prev_z: f64, index: usize) {
         for tool in &mut layer.extruders {
-            let Some(Some(slot)) = self.0.get_mut(*tool) else {
+            let Some(Some(slot)) = self.slots.get_mut(*tool) else {
                 continue;
             };
             let base = slot.last_z.map_or(prev_z, |z| z.max(slot.last_relevant_z));
