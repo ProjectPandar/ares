@@ -110,6 +110,21 @@ impl<'a> CliPresetProject<'a> {
         }
     }
 
+    /// Select the original printer's list before replacement. The slice
+    /// publishes it only after the compatibility check succeeds.
+    pub fn prepare_replacement_upward(
+        &mut self,
+        input: crate::UpwardMachineInput<'_>,
+    ) -> Result<(), SliceError> {
+        if let Some(loaded) = self.loaded.as_deref_mut() {
+            loaded.replacement_upward = loaded
+                .upward_source()?
+                .map(|source| source.select(input))
+                .transpose()?;
+        }
+        Ok(())
+    }
+
     /// Whether the imported 3MF producer belongs to the Bambu/Orca family.
     pub fn is_bbl_family_3mf(&self) -> bool {
         self.loaded
