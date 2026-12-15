@@ -27,6 +27,8 @@ mod comparator;
 mod comparison_tests;
 #[path = "export_3mf_sliced/direct_variants.rs"]
 mod direct_variants;
+#[path = "export_3mf_sliced/filament_sequence.rs"]
+mod filament_sequence;
 #[path = "export_3mf_sliced/host_fields.rs"]
 mod host_fields;
 #[path = "export_3mf_sliced/invoke.rs"]
