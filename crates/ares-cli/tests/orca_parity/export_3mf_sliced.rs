@@ -31,6 +31,10 @@ mod direct_variants;
 mod host_fields;
 #[path = "export_3mf_sliced/invoke.rs"]
 mod invoke;
+#[path = "export_3mf_sliced/plate_maps.rs"]
+mod plate_maps;
+#[path = "export_3mf_sliced/resaved.rs"]
+mod resaved;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/stl_outputdir.rs"]
 mod stl_outputdir;
