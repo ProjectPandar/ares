@@ -42,12 +42,20 @@ pub(super) fn admits_volumes(
     // sliced frame separately (SeamPlacer.cpp:2131-2141).
     let admits_unused_slot = volumes.len() >= 2
         && volumes.iter().all(|volume| {
-            matches!(
-                volume.volume_type(),
+            let allowed = match volume.volume_type() {
                 ProjectVolumeType::ModelPart
-                    | ProjectVolumeType::NegativeVolume
-                    | ProjectVolumeType::ParameterModifier
-            ) && !volume.mesh().triangles().is_empty()
+                | ProjectVolumeType::NegativeVolume
+                | ProjectVolumeType::ParameterModifier => true,
+                ProjectVolumeType::SupportBlocker | ProjectVolumeType::SupportEnforcer => {
+                    // PrintObject.cpp:998–1001 skips support generation here.
+                    // admits_support below also rules out forced layers and rafts.
+                    placements == 1
+                        && volumes.len() == 2
+                        && slots == 2
+                        && !object.object.enable_support.0
+                }
+            };
+            allowed && !volume.mesh().triangles().is_empty()
         })
         && settings.project.print.nozzle_diameter.0.len() == 1
         && matches!(
