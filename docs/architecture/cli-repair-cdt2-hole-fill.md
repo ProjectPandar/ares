@@ -26,11 +26,10 @@ outside that class, as does every export route.
 All line references are to the CGAL 6.2.1 headers used by the
 upstream build.
 
-1. Fitted plane (`triangulate_hole.h:200-221`): the maximum mean
-   squared distance is one sixteenth of the squared bounding-box
-   diagonal of the loop points (one quarter of the diagonal,
-   squared), unless a threshold parameter overrides it. Upstream
-   passes no threshold, so the default applies.
+1. The default maximum mean squared distance is one sixteenth of
+   the squared Z span of the loop (`triangulate_hole.h:199–220`,
+   `Cartesian/Iso_cuboid_3.h:237–250`). OrcaSlicer passes no
+   threshold override.
 2. Average normal (`Triangulate_hole_polyline.h:1384-1424`): fan
    triangles from the loop's first point, skipping collinear fans;
    each fan normal is sign-normalized to the lexicographically
@@ -167,12 +166,11 @@ non-planar loop a quadrilateral. Re-running the remaining steps
   (incircle determinants nonzero in both projections), forced by
   the collinear projected triple in the first variant and by the
   reflex vertex in the second.
-- The A–C diagonal is also a mesh edge: the vertical corner edge
-  shared by the two side walls. Step 7 therefore rejects the
-  candidate patch, the phase fails, and upstream's cubic dynamic
-  program (loop size 4, so cubic search is enabled) closes the
-  loop with diagonal B–D, the only diagonal whose triangles pass
-  step 7. That is the patch Native emits.
+- In the welded soup A–C coincides with the vertical corner edge
+  shared by the two side walls. After fan splitting, the open fan
+  can have a distinct index at A. In the stacked `overhang.stl`
+  case both loops exceed the height threshold at step 3. The cubic
+  search closes each loop with diagonal B–D.
 
 So for this family the byte-relevant patch comes from the dynamic
 program, not from the CDT2 phase. A CDT2-only port that implements
