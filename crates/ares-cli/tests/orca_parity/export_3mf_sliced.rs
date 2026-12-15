@@ -77,6 +77,8 @@ mod saved_part_provenance;
 mod saved_plate_bbox;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
+#[path = "export_3mf_sliced/saved_small_preview.rs"]
+mod saved_small_preview;
 #[path = "export_3mf_sliced/saved_support_blocker.rs"]
 mod saved_support_blocker;
 #[path = "export_3mf_sliced/saved_support_enforcer.rs"]
