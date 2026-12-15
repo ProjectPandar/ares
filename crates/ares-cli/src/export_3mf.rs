@@ -1,11 +1,9 @@
 use std::{fs, path::Path};
 
-use ares_core::LoadSettingsRequest;
-
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
-    preset_sources::{as_load_settings_files, read_preset_files, take_cli_config_overrides},
+    preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
 };
 
 mod archive;
@@ -155,15 +153,10 @@ pub(super) async fn run_direct(
     } else {
         None
     };
-    let settings_files = read_preset_files(args.load_settings.as_deref().unwrap_or_default())?;
-    let filament_files = read_preset_files(args.load_filaments.as_deref().unwrap_or_default())?;
-    let settings = as_load_settings_files(&settings_files);
-    let filaments = as_load_settings_files(&filament_files);
-    let presets = LoadSettingsRequest {
-        loaded_sources: None,
-        settings: &settings,
-        filaments: &filaments,
-    };
+    let files = ExportPresets::read(args, &version_report)?;
+    let settings = as_load_settings_files(&files.settings);
+    let filaments = as_load_settings_files(&files.filaments);
+    let presets = files.request(&settings, &filaments);
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if plain_input {
@@ -279,12 +272,14 @@ pub(super) async fn run_direct(
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::ProcessNotCompatible => slice_failure(err),
-            SliceError::FileVersionNotSupported => crate::failure::slice_error_to_failure(
-                err,
-                &version_report,
-                #[cfg(target_os = "linux")]
-                0,
-            ),
+            SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
+                crate::failure::slice_error_to_failure(
+                    err,
+                    &version_report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            }
             SliceError::InvalidInput(detail)
                 if detail == "unsupported 3MF export option --orient"
                     || detail == "unsupported 3MF export option --arrange" =>

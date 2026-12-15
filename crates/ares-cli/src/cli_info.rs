@@ -1,4 +1,4 @@
-//! `--info` action for direct STL inputs without a slice/export action:
+//! `--info` action for direct inputs without a slice/export action:
 //! prints each loaded object's `ModelObject::print_info` text
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
@@ -71,6 +71,8 @@ pub(super) async fn dispatch_none(
 
 pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
     let output = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+    let report = output.join("result.json");
+    let mut text = String::new();
     for input_path in args.inputs.iter().rev() {
         let input = fs::read(input_path).map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound {
@@ -87,35 +89,50 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("input.stl");
-        if crate::input_extension(input_path).as_deref() != Some("stl") {
-            return Err(CliFailure::invalid_parameters(
+        let load_error = |error| {
+            slice_error_to_failure(
+                error,
+                &report,
                 #[cfg(target_os = "linux")]
-                output,
-                "--info requires STL input\n".to_owned(),
-            ));
-        }
-        let mut project =
-            ares_core::load_cli_inspect_project(&[(&input, filename)], None, &[], &[]).map_err(
-                |error| {
-                    slice_error_to_failure(
-                        error,
-                        &output.join("plate_1.gcode"),
-                        #[cfg(target_os = "linux")]
-                        0,
-                    )
-                },
-            )?;
-        project.add_default_instances();
-        let text = project.print_info_text().map_err(|error| {
+                0,
+            )
+        };
+        let info_error = |error| {
             info_failure(
                 error,
                 #[cfg(target_os = "linux")]
-                output,
+                &report,
             )
-        })?;
-        print_text(&text)?;
+        };
+        match crate::input_extension(input_path).as_deref() {
+            Some("3mf") => {
+                let opened = ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file)
+                    .map_err(load_error)?;
+                for object in opened.project().unwrap().objects() {
+                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
+                }
+            }
+            Some("stl") => {
+                let mut project =
+                    ares_core::load_cli_inspect_project(&[(&input, filename)], None, &[], &[])
+                        .map_err(load_error)?;
+                project.add_default_instances();
+                text.push_str(&project.print_info_text().map_err(info_error)?);
+            }
+            _ => {
+                return Err(CliFailure::invalid_parameters(
+                    #[cfg(target_os = "linux")]
+                    &report,
+                    "--info requires STL or 3MF input\n".to_owned(),
+                ));
+            }
+        }
     }
+    if args.load_settings.is_some() || args.load_filaments.is_some() {
+        crate::preset_sources::ExportPresets::read(&args, &report)?.validate(&report)?;
+    }
+    print_text(&text)?;
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(output, (0, "Success."), (0, args.strict), &[], &[]);
+    crate::result_json::write_action_result(&report, (0, "Success."), (0, args.strict), &[], &[]);
     Ok(())
 }
