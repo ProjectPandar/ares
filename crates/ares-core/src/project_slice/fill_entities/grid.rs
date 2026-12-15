@@ -135,6 +135,8 @@ fn expolygon_polylines(
             crate::fill::grid_trapezoidal::SurfaceGeometry {
                 layer_id: geometry.layer_id,
                 thickness_layers: fill.representative.thickness_layers,
+                smooth_factor: fill.params.smooth_factor,
+                resolution: fill.params.resolution,
                 bounds,
             },
             scale,
