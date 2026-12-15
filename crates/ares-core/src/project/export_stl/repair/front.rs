@@ -20,10 +20,11 @@ use super::{
 pub(super) fn take_closed_repair(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
+    order: &mut super::points::Order,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     let original_faces = faces.clone();
     let vertex_count = vertices.len();
-    match take_closed_inner(vertices, faces) {
+    match take_closed_inner(vertices, faces, order) {
         Ok(provenance) => Ok(provenance),
         Err(error) => {
             *faces = original_faces;
@@ -36,6 +37,7 @@ pub(super) fn take_closed_repair(
 fn take_closed_inner(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
+    order: &mut super::points::Order,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     // A soup already closed over its own indices is left to the
     // existing paths, which refuse to weld it.
@@ -76,8 +78,13 @@ fn take_closed_inner(
             }
         }
         let orig_shell: Vec<Face> = orig_sources.iter().map(|&index| faces[index]).collect();
-        if closed_shell(&orig_shell).is_some() && shell != orig_shell {
-            return Err(unsupported(OPEN_SHELL));
+        if closed_shell(&orig_shell).is_some() {
+            if shell != orig_shell {
+                return Err(unsupported(OPEN_SHELL));
+            }
+            order.taken(&shell);
+        } else {
+            order.cleaned(&shell, vertices.len());
         }
         for &index in component {
             let mut face = cleaned[index];
@@ -102,7 +109,7 @@ fn take_closed_inner(
     // take_closed_shells erases faces without regrouping the survivors.
     remainder_sources.sort_unstable();
     let mut rem: Vec<Face> = remainder_sources.iter().map(|&i| faces[i]).collect();
-    let rem_provenance = super::repair_remainder(vertices, &mut rem)?;
+    let rem_provenance = super::repair_remainder(vertices, &mut rem, order)?;
     let mapped: Vec<Vec<usize>> = rem_provenance
         .iter()
         .map(|group| {
