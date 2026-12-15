@@ -1,65 +1,9 @@
 use std::{fs, path::Path, process::Command};
 
-use super::{OrcaRunner, inventory, normalized_gcode, normalized_report};
+use super::{OrcaRunner, inventory, normalized_gcode, normalized_report, stock::*};
 
 const TOWER: &str = "layer-fan-priority/step-tower.obj";
 const SHORT_FACE: &str = "model-load/short-face.obj";
-
-const A1: [&str; 3] = [
-    "BBL/machine/Bambu Lab A1 0.4 nozzle.json",
-    "BBL/process/0.20mm Standard @BBL A1.json",
-    "BBL/filament/Bambu PLA Basic @BBL A1.json",
-];
-const H2D: [&str; 3] = [
-    "BBL/machine/Bambu Lab H2D 0.4 nozzle.json",
-    "BBL/process/0.20mm Standard @BBL H2D.json",
-    "BBL/filament/Bambu PLA Basic @BBL H2D.json",
-];
-const MK4: [&str; 3] = [
-    "Prusa/machine/Prusa MK4 0.4 nozzle.json",
-    "Prusa/process/0.20mm Standard @MK4.json",
-    "Prusa/filament/Generic PLA @Prusa MK4.json",
-];
-const K1: [&str; 3] = [
-    "Creality/machine/Creality K1 (0.4 nozzle).json",
-    "Creality/process/0.20mm Standard @Creality K1 (0.4 nozzle).json",
-    "Creality/filament/Generic PLA HF @Creality.json",
-];
-const VORON_24: [&str; 3] = [
-    "Voron/machine/Voron 2.4 300 0.4 nozzle.json",
-    "Voron/process/0.20mm Standard @Voron.json",
-    "OrcaFilamentLibrary/filament/Generic PLA @System.json",
-];
-const QIDI_Q1_PRO: [&str; 3] = [
-    "Qidi/machine/Qidi Q1 Pro 0.4 nozzle.json",
-    "Qidi/process/0.20mm Standard @Qidi Q1 Pro.json",
-    "Qidi/filament/Generic PLA @Qidi Q1 Pro 0.4 nozzle.json",
-];
-const NEPTUNE_4: [&str; 3] = [
-    "Elegoo/machine/EN4SERIES/Elegoo Neptune 4 0.4 nozzle.json",
-    "Elegoo/process/EN4SERIES/0.20mm Standard @Elegoo N4 0.4 nozzle.json",
-    "Elegoo/filament/EN4SERIES/Elegoo PLA @EN4 Series.json",
-];
-const KOBRA_3: [&str; 3] = [
-    "Anycubic/machine/Anycubic Kobra 3 0.4 nozzle.json",
-    "Anycubic/process/0.16mm Optimal @Anycubic Kobra 3 0.4 nozzle.json",
-    "Anycubic/filament/Anycubic PLA @Anycubic Kobra 3 0.4 nozzle.json",
-];
-const X1_CARBON: [&str; 3] = [
-    "BBL/machine/Bambu Lab X1 Carbon 0.4 nozzle.json",
-    "BBL/process/0.20mm Standard @BBL X1C.json",
-    "BBL/filament/Bambu PLA Basic @BBL X1C.json",
-];
-const P1S: [&str; 3] = [
-    "BBL/machine/Bambu Lab P1S 0.4 nozzle.json",
-    "BBL/process/0.20mm Standard @BBL X1C.json",
-    "BBL/filament/Bambu PLA Basic @BBL P1S 0.4 nozzle.json",
-];
-const ENDER_3: [&str; 3] = [
-    "Creality/machine/Creality Ender-3 0.4 nozzle.json",
-    "Creality/process/0.20mm Standard @Creality Ender3 0.4.json",
-    "Creality/filament/CR-PLA @Ender-3-all.json",
-];
 
 macro_rules! selectors {
     ($case:ident, $profiles:ident, $arrange:expr, $model:ident) => {
