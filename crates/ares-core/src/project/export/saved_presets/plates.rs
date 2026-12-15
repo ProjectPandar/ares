@@ -1,4 +1,7 @@
-use super::super::SavedPlate;
+use super::super::{
+    SavedPlate,
+    package::{plate_options, plate_record},
+};
 use crate::project::{compute_colum_count, plate_bounds, plate_origin_at};
 
 /// The plate's own filament maps as stored (bbs_3mf.cpp:8512-8534): emitted only
@@ -41,11 +44,7 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
     let settings_plates = &project.documents().model_settings.plates;
     let mut plates = Vec::with_capacity(project.plates().len());
     for plate in project.plates() {
-        let metadata = settings_plates.iter().find(|candidate| {
-            candidate.metadata.iter().any(|item| {
-                item.key == "plater_id" && item.value.trim().parse::<u32>() == Ok(plate.id())
-            })
-        });
+        let metadata = plate_record(settings_plates, plate.id());
         plates.push(SavedPlate {
             instances: Vec::new(),
             bed_type: metadata.and_then(|plate| plate_bed_type(&plate.metadata)),
@@ -61,6 +60,9 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
                 .unwrap_or_default(),
             locked: metadata
                 .is_some_and(|plate| crate::project::plate_config::own_locked(&plate.metadata)),
+            options: metadata
+                .map(|p| plate_options(&p.metadata))
+                .unwrap_or_default(),
             map_mode: crate::project::plate_config::own_map_mode(
                 metadata.map_or(&[], |plate| plate.metadata.as_slice()),
             ),
