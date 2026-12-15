@@ -1,8 +1,4 @@
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use std::{fs, path::Path, process::Command};
 
 use super::default_placement::{inventory, report};
 use super::write_native_presets;
@@ -73,10 +69,8 @@ fn compare_raw_orient(inputs: &[&str], plural: bool, extra: &[&str]) {
     let label = format!("raw-orient-{}", inputs.join("-"));
     let run = |side: &str, mut command: Command| {
         let dir = root.join(format!("{label}-{side}"));
-        fs::create_dir_all(dir.join("tmp")).unwrap();
         command
             .current_dir(&dir)
-            .env("TMPDIR", dir.join("tmp"))
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args(extra);
@@ -93,7 +87,8 @@ fn compare_raw_orient(inputs: &[&str], plural: bool, extra: &[&str]) {
                 "../filament.json",
             ])
             .args(&input_args);
-        let (status, stderr) = run_process(&mut command, &dir, side == "native");
+        let (status, stderr) =
+            super::run_inputs(&mut command, &dir, side, &input_args, &dir.join("tmp"));
         assert_eq!(
             status,
             Some(0),
@@ -178,37 +173,4 @@ fn box_stl(sx: f32, sy: f32, sz: f32) -> Vec<u8> {
         bytes.extend_from_slice(&0u16.to_le_bytes());
     }
     bytes
-}
-
-fn run_process(command: &mut Command, dir: &Path, native: bool) -> (Option<i32>, Vec<u8>) {
-    let mut attempt = 1;
-    loop {
-        fs::create_dir_all(dir.join("report")).unwrap();
-        let Output {
-            status,
-            stdout,
-            stderr,
-        } = command.output().unwrap();
-        fs::write(dir.with_extension("stdout"), stdout).unwrap();
-        fs::write(dir.with_extension("stderr"), &stderr).unwrap();
-        let cleanup_abort = status.code().is_none()
-            && String::from_utf8_lossy(&stderr)
-                .ends_with("boost::filesystem::remove: Directory not empty [system:39]: \"3D\"\n");
-        if !native || !cleanup_abort || attempt == 5 {
-            return (status.code(), stderr);
-        }
-        let saved = dir.with_file_name(format!(
-            "{}-cleanup-abort-{attempt}",
-            dir.file_name().unwrap().to_string_lossy()
-        ));
-        fs::rename(dir, &saved).unwrap();
-        for extension in ["stdout", "stderr"] {
-            fs::rename(
-                dir.with_extension(extension),
-                saved.with_extension(extension),
-            )
-            .unwrap();
-        }
-        attempt += 1;
-    }
 }

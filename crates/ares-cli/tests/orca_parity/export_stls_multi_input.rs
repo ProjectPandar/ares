@@ -1,10 +1,12 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::Command,
 };
 
-use super::export_stl::{synthetic_3mf, synthetic_stl, write_native_presets};
+use super::export_stl::{
+    run_inputs, run_process, synthetic_3mf, synthetic_stl, write_native_presets,
+};
 use crate::OrcaRunner;
 
 #[test]
@@ -74,15 +76,16 @@ fn cli_export_stls_rejects_missing_and_wrong_type_presets_before_writing_meshes(
             b"".as_slice(),
         ),
     ] {
-        let args = [
-            "--export-stls",
-            "custom/deep",
-            flags[0],
-            flags[1],
-            "../Zed.stl",
-            "../Scene.3mf",
-        ];
-        compare(&runner, case, &args, (Some(code), stderr), (&[], true));
+        compare(
+            &runner,
+            case,
+            (
+                &["--export-stls", "custom/deep", flags[0], flags[1]],
+                &["../Zed.stl", "../Scene.3mf"],
+            ),
+            (Some(code), stderr),
+            (&[], true),
+        );
     }
 }
 
@@ -115,10 +118,10 @@ fn compare_top(two_inputs: bool, presets: bool) {
             "../filament.json",
         ]);
     }
-    args.push("../Zed.stl");
+    let mut inputs = vec!["../Zed.stl"];
     let mut names = vec!["obj_1_Zed.stl"];
     if two_inputs {
-        args.push("../Aye.stl");
+        inputs.push("../Aye.stl");
         names.push("obj_2_Aye.stl");
     }
     let expected = names
@@ -128,7 +131,7 @@ fn compare_top(two_inputs: bool, presets: bool) {
     compare(
         &runner,
         "export-top",
-        &args,
+        (&args, &inputs),
         (Some(0), b""),
         (&expected, false),
     );
@@ -159,16 +162,17 @@ fn compare_single(inputs: &[&str]) {
         return;
     };
     write_inputs(runner.work_dir());
-    let mut args = vec![
+    let args = [
         "--export-stl",
         "--load-settings",
         "../machine.json;../process.json",
         "--load-filaments",
         "../filament.json",
     ];
+    let mut paths = Vec::new();
     let mut expected = Vec::new();
     for (index, name) in inputs.iter().enumerate() {
-        args.push(if *name == "Zed" {
+        paths.push(if *name == "Zed" {
             "../Zed.stl"
         } else {
             "../Aye.stl"
@@ -178,7 +182,7 @@ fn compare_single(inputs: &[&str]) {
     compare(
         &runner,
         "export-single-top",
-        &args,
+        (&args, &paths),
         (Some(0), b""),
         (&expected, false),
     );
@@ -200,7 +204,7 @@ fn cli_top_level_export_stl_non_stl_input_matches_native_refusal() {
     compare(
         &runner,
         "export-non-stl-top",
-        &["--export-stl", input],
+        (&["--export-stl"], &[input]),
         (Some(250), stderr.as_bytes()),
         (&[], false),
     );
@@ -224,19 +228,23 @@ fn compare_exports(plural: bool, mixed: bool, presets: bool) {
             "../filament.json",
         ]);
     }
-    args.push("../Zed.stl");
+    let second = if mixed { "../Scene.3mf" } else { "../Aye.stl" };
     let names = if mixed {
-        args.push("../Scene.3mf");
         ["obj_1_Zed.stl", "obj_2_Beta.stl", "obj_3_Alpha.stl"].as_slice()
     } else {
-        args.push("../Aye.stl");
         ["obj_1_Zed.stl", "obj_2_Aye.stl"].as_slice()
     };
     let expected = names
         .iter()
         .map(|name| Path::new(destination).join(name))
         .collect::<Vec<_>>();
-    compare(&runner, "export", &args, (Some(0), b""), (&expected, true));
+    compare(
+        &runner,
+        "export",
+        (&args, &["../Zed.stl", second]),
+        (Some(0), b""),
+        (&expected, true),
+    );
 }
 
 fn write_inputs(dir: &Path) {
@@ -258,11 +266,13 @@ fn write_inputs(dir: &Path) {
 fn compare(
     runner: &OrcaRunner,
     case: &str,
-    args: &[&str],
+    (args, inputs): (&[&str], &[&str]),
     (code, stderr): (Option<i32>, &[u8]),
     (stls, slice_route): (&[PathBuf], bool),
 ) {
     let root = runner.work_dir();
+    // Keep temporary files and diagnostics outside the artifact tree.
+    let temp = root.join(format!("{case}-native-tmp"));
     let run = |side: &str, mut command: Command| {
         let dir = root.join(format!("{case}-{side}"));
         command
@@ -270,23 +280,25 @@ fn compare(
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args(["--arrange", "0", "--orient", "0", "--outputdir", "report"])
-            .args(args);
-        let (status, stderr) = run_process(&mut command, &dir, side == "native");
+            .args(args)
+            .args(inputs);
+        let (status, stderr) = if side == "native" {
+            run_inputs(&mut command, &dir, side, inputs, &temp)
+        } else {
+            run_process(&mut command, &dir)
+        };
+        fs::write(dir.with_extension("exit"), format!("{status:?}\n")).unwrap();
         assert_eq!(
             status,
             code,
-            "{side} {args:?}: {}",
+            "{side} {args:?} {inputs:?}: {}",
             String::from_utf8_lossy(&stderr)
         );
         let files = inventory(&dir);
         (dir, files, stderr)
     };
-    // Keep temporary files and diagnostics outside the artifact tree.
-    let temp = root.join(format!("{case}-native-tmp"));
-    fs::create_dir(&temp).unwrap();
     let mut orca = Command::new(runner.bin());
-    orca.env("TMPDIR", &temp)
-        .env("TMP", &temp)
+    orca.env("TMP", &temp)
         .env("TEMP", &temp)
         .arg("--logfile")
         .arg(root.join(format!("{case}-native.log")));
@@ -319,43 +331,6 @@ fn compare(
                 "first differing byte in {path:?}"
             );
         }
-    }
-}
-
-fn run_process(command: &mut Command, dir: &Path, native: bool) -> (Option<i32>, Vec<u8>) {
-    let mut attempt = 1;
-    loop {
-        fs::create_dir_all(dir.join("report")).unwrap();
-        let Output {
-            status,
-            stdout,
-            stderr,
-        } = command.output().unwrap();
-        fs::write(dir.with_extension("stdout"), stdout).unwrap();
-        fs::write(dir.with_extension("stderr"), &stderr).unwrap();
-        fs::write(dir.with_extension("exit"), format!("{:?}\n", status.code())).unwrap();
-        // The merged model shares the first input's backup path (OrcaSlicer.cpp:4044).
-        // The backup worker can recreate 3D/Objects while :8122 removes 3D.
-        // Repeat only that Native teardown abort, never an artifact or status mismatch.
-        let cleanup_abort = status.code().is_none()
-            && String::from_utf8_lossy(&stderr)
-                .ends_with("boost::filesystem::remove: Directory not empty [system:39]: \"3D\"\n");
-        if !native || !cleanup_abort || attempt == 5 {
-            return (status.code(), stderr);
-        }
-        let saved = dir.with_file_name(format!(
-            "{}-cleanup-abort-{attempt}",
-            dir.file_name().unwrap().to_string_lossy()
-        ));
-        fs::rename(dir, &saved).unwrap();
-        for extension in ["stdout", "stderr", "exit"] {
-            fs::rename(
-                dir.with_extension(extension),
-                saved.with_extension(extension),
-            )
-            .unwrap();
-        }
-        attempt += 1;
     }
 }
 

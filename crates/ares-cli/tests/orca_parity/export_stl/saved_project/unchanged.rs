@@ -49,7 +49,7 @@ pub(super) fn compare_3mf(runner: &OrcaRunner, label: &str) {
             "report",
             "../saved.3mf",
         ]);
-        let (status, stderr) = super::run_process(&mut command, &dir, side == "native");
+        let (status, stderr) = super::super::run_process(&mut command, &dir);
         assert_eq!(
             status,
             Some(0),
