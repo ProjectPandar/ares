@@ -15,6 +15,7 @@ pub(super) fn orient_faces(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
     soup: &mut super::weld_border::Soup,
+    order: &mut super::points::Remainder<'_>,
 ) -> Result<(), crate::SliceError> {
     let vertex_count = vertices.len();
     let Some(mut oriented) = orient_cleaned(vertices, &soup.faces, false) else {
@@ -26,11 +27,16 @@ pub(super) fn orient_faces(
         let rings =
             super::merge_vertices::prepare_split(vertices, &mut oriented, &mut soup.provenance)
                 .ok_or_else(|| unsupported(OPEN_SHELL))?;
-        soup.provenance =
-            super::planar::fill_rings(vertices, faces, oriented, &mut soup.provenance, rings)?;
+        soup.provenance = super::planar::fill_rings(
+            vertices,
+            faces,
+            (oriented, &mut soup.provenance),
+            rings,
+            order,
+        )?;
         return Ok(());
     }
-    let components = closed_components(vertices.len(), &soup.faces, &oriented, split);
+    let (components, unit_sizes) = closed_components(vertices.len(), &soup.faces, &oriented, split);
     let reversed;
     // A weld may leave a single inward shell. Resolve it by winding
     // like every shell in resolve_shells (MeshRepair.cpp:952-971).
@@ -54,6 +60,7 @@ pub(super) fn orient_faces(
                     "STL repair cannot weld an already closed indexed shell",
                 ));
             }
+            order.split(vertices.len(), &oriented, &components, &unit_sizes);
             *faces = classified;
             soup.provenance = kept_provenance;
         }
@@ -127,7 +134,7 @@ fn closed_components(
     cleaned: &[Face],
     oriented: &[Face],
     split: bool,
-) -> Vec<Vec<usize>> {
+) -> (Vec<Vec<usize>>, Vec<usize>) {
     let mut units = super::multi::partition(vertex_count, cleaned);
     if units.len() > 1 {
         units.sort_by_cached_key(|unit| {
@@ -136,7 +143,8 @@ fn closed_components(
         });
     }
     if !split {
-        return units;
+        let sizes = vec![1; units.len()];
+        return (units, sizes);
     }
     let shells = super::multi::partition(vertex_count, oriented);
     super::planar::compact_units(units, shells)
