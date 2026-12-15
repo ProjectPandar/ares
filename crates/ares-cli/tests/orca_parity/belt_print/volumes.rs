@@ -17,7 +17,7 @@ mod distinct_objects;
 mod modifier_slots;
 #[cfg(target_os = "linux")]
 #[path = "volumes/placement.rs"]
-mod placement;
+pub(super) mod placement;
 #[cfg(target_os = "linux")]
 #[path = "volumes/sequential_copies.rs"]
 mod sequential_copies;

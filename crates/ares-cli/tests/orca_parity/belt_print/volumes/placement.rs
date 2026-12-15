@@ -5,6 +5,17 @@ use crate::{
 };
 use std::fs;
 
+pub(in super::super) fn compare_with_spare_slot(
+    project: &[u8],
+    prefix: &str,
+    check_native: impl FnOnce(&str),
+) {
+    compare(project, prefix, |native| {
+        super::stock_multipart_slots::uses_only_slot(native, 0, 2);
+        check_native(native);
+    });
+}
+
 pub(super) fn compare(project: &[u8], prefix: &str, check_native: impl FnOnce(&str)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("belt placements require Native OrcaSlicer");
