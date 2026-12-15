@@ -2,6 +2,16 @@
 
 use super::LayerTools;
 
+/// `ToolOrdering.cpp:962-972`: count each distinct extruder of the layer
+/// once (dedup on a reused scratch buffer, then bump the presence counts).
+pub(super) fn count_layer_extruders(distinct: &mut Vec<usize>, counts: &mut [usize]) {
+    distinct.sort_unstable();
+    distinct.dedup();
+    for extruder in distinct.iter().copied() {
+        counts[extruder] += 1;
+    }
+}
+
 pub(super) fn collect(
     layers: &[LayerTools],
     prime_multi_material: bool,

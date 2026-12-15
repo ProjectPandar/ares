@@ -44,6 +44,7 @@ pub(crate) struct ArchivePlate {
     pub(crate) first_extruder: i32,
     pub(crate) wipe_tower: Option<(u32, [f64; 4])>,
     pub(crate) layer_filaments: crate::LayerFilaments,
+    pub(crate) mixed_filaments_info: Vec<crate::gcode_processor::MixedFilamentInfo>,
     pub(crate) project_settings: ProjectSettingsRaw,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
 }
