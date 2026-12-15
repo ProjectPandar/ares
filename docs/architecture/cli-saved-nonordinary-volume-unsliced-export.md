@@ -71,6 +71,27 @@ Each measured input is a state the GUI save writes:
   non-ordinary type, and the cloned shared-mesh object plus a support
   enforcer volume.
 
+## Explicit source metadata on auxiliary volumes
+
+The importer reads each volume's source filename, object and volume
+indices, offsets and unit flags (`bbs_3mf.cpp:5440–5455`). Only model
+parts with an empty source filename receive a fallback filename and
+missing indices (`bbs_3mf.cpp:2360–2374`). When a filename is present,
+the exporter writes its basename, both indices and the three offsets
+regardless of volume type (`bbs_3mf.cpp:8374–8387`).
+
+For unsliced saved projects, apply the loaded source in
+`project/export/geometry/saved_part.rs` before returning a parameter
+modifier, negative volume, support blocker or support enforcer. Reuse
+`Part::apply_loaded_source` and `Part::strip_source_directory`. A helper
+with no source file keeps the filename empty. Leave the model-part
+fallback, XML writer, sliced exports, repair, paint and placement unchanged.
+
+Compare all archive members, including the full model settings, after
+Native resaves the `painted-fuzzy` projects for modifier settings, negative
+volume, support blocker and support enforcer.
+Run each comparison with and without `--repair` in both lanes.
+
 ## Deferred
 
 - Support blockers on the sliced route (still refused), precise-seam
