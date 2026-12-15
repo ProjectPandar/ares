@@ -93,6 +93,8 @@ mod saved_support_enforcer;
 mod slice_info_mixed_filaments;
 #[path = "export_3mf_sliced/slice_info_physical_assignments.rs"]
 mod slice_info_physical_assignments;
+#[path = "export_3mf_sliced/slice_info_traditional_timelapse.rs"]
+mod slice_info_traditional_timelapse;
 #[path = "export_3mf_sliced/slice_info_used_nozzles.rs"]
 mod slice_info_used_nozzles;
 #[path = "export_3mf_sliced/slice_info_vectors.rs"]
