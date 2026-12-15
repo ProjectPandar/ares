@@ -99,6 +99,8 @@ mod slice_info_traditional_timelapse;
 mod slice_info_used_nozzles;
 #[path = "export_3mf_sliced/slice_info_vectors.rs"]
 mod slice_info_vectors;
+#[path = "export_3mf_sliced/slice_info_vitrification.rs"]
+mod slice_info_vitrification;
 #[path = "export_3mf_sliced/tower_bbox.rs"]
 mod tower_bbox;
 #[path = "export_3mf_sliced/tray_info_idx.rs"]
