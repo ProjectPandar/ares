@@ -8,6 +8,8 @@ use crate::{artifacts, runner::OrcaRunner};
 
 const SINGLE: &[u8] =
     include_bytes!("../../../../../tests/parity/custom-gcode-overview/overview.3mf");
+const MK4: &[u8] =
+    include_bytes!("../../../../../tests/parity/adaptive-cubic-bodies/mk4-stock.3mf");
 
 #[test]
 fn saved_triangle_limit_rejects_a_later_plate_before_any_export() {
@@ -16,12 +18,19 @@ fn saved_triangle_limit_rejects_a_later_plate_before_any_export() {
         &["--mtcpp", "23", "--slice", "0"],
         Some(2),
         &[],
+        Some("plate 2: triangle count 24 exceeds the limit:23\n"),
     );
 }
 
 #[test]
 fn saved_triangle_limit_rejects_the_first_plate_before_recording_settings() {
-    verify(PROJECT, &["--mtcpp", "11", "--slice", "0"], Some(1), &[]);
+    verify(
+        PROJECT,
+        &["--mtcpp", "11", "--slice", "0"],
+        Some(1),
+        &[],
+        Some("plate 1: triangle count 12 exceeds the limit:11\n"),
+    );
 }
 
 #[test]
@@ -31,6 +40,7 @@ fn saved_triangle_limit_allows_a_plate_at_the_limit() {
         &["--mtcpp", "24", "--slice", "0"],
         None,
         &[12, 24],
+        None,
     );
 }
 
@@ -41,20 +51,49 @@ fn saved_triangle_limit_after_slice_does_not_apply() {
         &["--slice", "0", "--mtcpp", "23"],
         None,
         &[12, 24],
+        None,
     );
 }
 
 #[test]
 fn saved_triangle_limit_omitted_keeps_single_plate_output() {
-    verify(SINGLE, &["--slice", "0"], None, &[12]);
+    verify(SINGLE, &["--slice", "0"], None, &[12], None);
 }
 
 #[test]
 fn saved_triangle_limit_omitted_keeps_all_plate_outputs() {
-    verify(PROJECT, &["--slice", "0"], None, &[12, 12]);
+    verify(PROJECT, &["--slice", "0"], None, &[12, 12], None);
 }
 
-fn verify(input: &[u8], flags: &[&str], rejected_plate: Option<u32>, counts: &[u32]) {
+#[test]
+fn saved_triangle_limit_debug_zero_suppresses_log() {
+    verify(
+        PROJECT,
+        &["--debug", "0", "--mtcpp", "11", "--slice", "0"],
+        Some(1),
+        &[],
+        None,
+    );
+}
+
+#[test]
+fn saved_triangle_limit_precedes_validation_and_logs_only_triangle() {
+    verify(
+        MK4,
+        &["--mtcpp", "1", "--bridge-line-width", "50%", "--slice", "0"],
+        Some(1),
+        &[],
+        Some("plate 1: triangle count 696 exceeds the limit:1\n"),
+    );
+}
+
+fn verify(
+    input: &[u8],
+    flags: &[&str],
+    rejected_plate: Option<u32>,
+    counts: &[u32],
+    expected_log: Option<&str>,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -63,10 +102,23 @@ fn verify(input: &[u8], flags: &[&str], rejected_plate: Option<u32>, counts: &[u
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let input_path = root.join("project.3mf");
-    fs::write(&input_path, input).unwrap();
+    let source_path = root.join("project.3mf");
+    fs::write(&source_path, input).unwrap();
+    let save_args = [
+        OsString::from("--export-3mf"),
+        OsString::from("saved.3mf"),
+        source_path.into_os_string(),
+    ];
+    let saved = run(runner.bin(), &root, "resave", &save_args);
+    assert!(saved.status.success(), "{root:?}: {saved:?}");
+    let input_path = root.join("resave/cwd/saved.3mf");
+    let saved_input = fs::read(&input_path).unwrap();
     let mut argv: Vec<OsString> = flags.iter().map(OsString::from).collect();
-    argv.extend(["--outputdir".into(), "out".into(), input_path.into()]);
+    argv.extend([
+        "--outputdir".into(),
+        "out".into(),
+        input_path.clone().into(),
+    ]);
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
     let names: Vec<_> = (1..=counts.len())
         .map(|id| format!("plate_{id}.gcode"))
@@ -111,12 +163,38 @@ fn verify(input: &[u8], flags: &[&str], rejected_plate: Option<u32>, counts: &[u
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    assert_eq!(fs::read(&input_path).unwrap(), saved_input, "{root:?}");
     let ares_cwd = root.join("ares/cwd");
     assert_eq!(
         inventory(&ares_cwd.join("out")),
         expected_inventory,
         "{root:?}"
     );
+    let native_log = fs::read(native_cwd.join("00000.log")).ok();
+    let ares_log = fs::read(ares_cwd.join("00000.log")).ok();
+    assert_eq!(ares_log, native_log, "{root:?}");
+    match expected_log {
+        Some(line) => {
+            let log = native_log.as_deref().unwrap_or_default();
+            assert!(log.ends_with(line.as_bytes()), "{root:?}");
+            assert_eq!(
+                log.windows(line.len())
+                    .filter(|window| *window == line.as_bytes())
+                    .count(),
+                1,
+                "{root:?}"
+            );
+        }
+        None => {
+            for log in [&native_log, &ares_log].into_iter().flatten() {
+                assert!(
+                    !log.windows(b"triangle count".len())
+                        .any(|window| window == b"triangle count".as_slice()),
+                    "{root:?}"
+                );
+            }
+        }
+    }
     compare(
         &expected,
         &outputs(&ares_cwd, true, &gcode_names),
