@@ -24,6 +24,8 @@ mod slicing_refusal;
 mod variant_counts;
 #[path = "cli_debug_logfile/vendor.rs"]
 mod vendor;
+#[path = "cli_debug_logfile/write_stage.rs"]
+mod write_stage;
 
 enum Destination<'a> {
     Default,
