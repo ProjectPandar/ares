@@ -154,6 +154,16 @@ directory state. Relative inputs that stay inside the working directory are
 available through that mirror; relative inputs that escape it are mirrored at
 the same lexical location inside the sandbox. Absolute inputs are unchanged.
 
+The capture artifact directory created by `command::run_recorded`
+(`command-<id>` inside the working directory) is harness state, not part of the
+Native working-directory baseline. When that artifact directory is a strict
+descendant of the canonical working directory, it is excluded explicitly from
+the read-only mirror and from baseline copies made for remapped outputs. If a
+remapped canonical output path contains the artifact directory, materialization
+preserves the artifact directory and restores it after replacing the canonical
+path, so the capture directory and its attempt files remain available. No other
+entries are excluded and no symlink-metadata policy is added.
+
 Only output path flags used by current capture callers are remapped. The
 complete allowed list is:
 
