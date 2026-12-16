@@ -205,4 +205,4 @@ use build_transform::PlainBuildTransform;
 pub(crate) mod load;
 mod plain_labels;
 
-pub(crate) use load::load;
+pub(crate) use load::{PlainLoadOptions, load};
