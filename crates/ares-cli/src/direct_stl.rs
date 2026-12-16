@@ -84,11 +84,6 @@ pub(super) async fn run(
             )
             .into());
         }
-        if args.mtcpp.is_some() && args.selection != Some(0) {
-            return Err(
-                io::Error::new(io::ErrorKind::InvalidInput, "--mtcpp requires STL input").into(),
-            );
-        }
         return crate::direct_project::run(args, warnings).await;
     }
     let selection = inputs::slice_selection(&args, &output)?;
