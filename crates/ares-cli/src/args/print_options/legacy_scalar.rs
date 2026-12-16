@@ -7,9 +7,9 @@ use clap::{
 };
 
 #[derive(Clone, Debug)]
-pub(super) struct ScalarOperand {
-    pub(super) key: String,
-    pub(super) value: String,
+pub(super) enum ScalarOperand {
+    Value { key: String, value: String },
+    Cleared,
 }
 
 #[derive(Clone)]
@@ -38,13 +38,13 @@ where
         value: &OsStr,
     ) -> Result<Self::Value, Error> {
         let raw = StringValueParser::new().parse_ref(cmd, arg, value)?;
-        let (key, operand) =
-            match ares_core::normalize_cli_scalar_operand(self.kind, self.key, &raw) {
-                Some(normalized) => normalized,
-                None => (self.key.to_owned(), raw),
-            };
+        let Some((key, operand)) =
+            ares_core::normalize_cli_scalar_operand(self.kind, self.key, &raw)
+        else {
+            return Ok(ScalarOperand::Cleared);
+        };
         let parsed = self.inner.parse_ref(cmd, arg, OsStr::new(&operand))?;
-        Ok(ScalarOperand { key, value: parsed })
+        Ok(ScalarOperand::Value { key, value: parsed })
     }
 
     fn possible_values(&self) -> Option<Box<dyn Iterator<Item = PossibleValue> + '_>> {
