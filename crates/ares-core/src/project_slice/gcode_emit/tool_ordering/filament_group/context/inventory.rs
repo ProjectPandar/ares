@@ -7,7 +7,7 @@ use crate::project_slice::gcode_emit::tool_ordering::nozzle_group::{
 };
 
 pub(super) struct Inventory {
-    by_head: [Vec<(i32, usize)>; 2],
+    by_head: Vec<Vec<(i32, usize)>>,
 }
 
 impl Inventory {
@@ -15,11 +15,13 @@ impl Inventory {
         config: &DynamicPrintConfig,
         volumes: [NozzleVolumeType; 2],
         maxima: &[usize],
+        heads: usize,
     ) -> Self {
         let stats_option = config.option("extruder_nozzle_stats");
         let wires = stats_option.strings();
-        let mut by_head = [Vec::new(), Vec::new()];
-        for (head, (groups, volume)) in by_head.iter_mut().zip(volumes).enumerate() {
+        let mut by_head = Vec::with_capacity(heads);
+        for (head, volume) in volumes.into_iter().take(heads).enumerate() {
+            let mut groups = Vec::new();
             let hybrid = volume == NozzleVolumeType::Hybrid;
             let volume = volume as i32;
             let maximum = maxima.get(head).copied().unwrap_or(1);
@@ -35,6 +37,7 @@ impl Inventory {
                         .into_iter()
                         .map(|(volume, count)| (volume, count.max(0) as usize)),
                 );
+                by_head.push(groups);
                 continue;
             }
             let count = if !stats.is_empty() {
@@ -43,6 +46,7 @@ impl Inventory {
                 maximum
             };
             groups.push((volume, count));
+            by_head.push(groups);
         }
         Self { by_head }
     }
