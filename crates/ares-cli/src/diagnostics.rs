@@ -117,6 +117,37 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn obj_load_error(&mut self, path: &Path, error: &ares_core::SliceError) {
+        use ares_core::SliceError;
+        // OBJ.cpp:46-47,93,98,141,227; OrcaSlicer.cpp:8216-8217 resolves positional inputs.
+        let path = crate::positional_warnings::resolve_input(path);
+        let path = path.display();
+        let message = match error {
+            SliceError::ModelRead(inner) => match inner.as_ref() {
+                SliceError::InvalidInput(message) => Some(message.as_str()),
+                _ => None,
+            },
+            SliceError::InvalidInput(message) => Some(message.as_str()),
+            _ => None,
+        };
+        match message {
+            Some(message) if message == "This OBJ file couldn't be read because it's empty." => {
+                self.error(format_args!("load_obj: {message} {path}"));
+            }
+            Some(message)
+                if matches!(
+                    message,
+                    "The file contains polygons with more than 4 vertices."
+                        | "The file contains polygons with less than 2 vertices."
+                        | "The file contains invalid vertex index."
+                ) =>
+            {
+                self.error(format_args!("load_obj: failed to parse {path}. {message}"));
+            }
+            _ => self.error(format_args!("load_obj: failed to parse {path}")),
+        }
+    }
+
     pub(crate) fn invalid_plate_selection(&mut self, selection: i32, total: usize) {
         // OrcaSlicer.cpp:5293
         self.error(format_args!("invalid plate id {selection}, total {total}"));

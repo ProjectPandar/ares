@@ -112,7 +112,7 @@ pub(super) async fn run(
         ground_point_missed,
         single_input,
         filename,
-    } = inputs::load_models(&args, &output, ground_face, plate_batch, &filament_ids)?;
+    } = inputs::load_models(&mut args, &output, ground_face, plate_batch, &filament_ids)?;
     let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
