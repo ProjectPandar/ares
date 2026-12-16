@@ -116,6 +116,20 @@ impl DiagnosticLog {
                     "6833, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
                 ));
             }
+            SliceError::ToolpathOutsidePrintableArea { error_code, .. } => {
+                let label = if (*error_code & 0b11100) != 0 {
+                    "the printers!"
+                } else {
+                    "multi extruder printers!"
+                };
+                // GCode.cpp:2904–2908 creates the parent before the result is
+                // checked at OrcaSlicer.cpp:7196–7205.
+                if crate::gcode_file_sink::prepare_parent(directory, Some(self)).is_ok() {
+                    self.error(format_args!(
+                        "plate {plate}: found gcode in unprintable area of {label} gcode_result->gcode_check_result.error_code = {error_code}"
+                    ));
+                }
+            }
             SliceError::TriangleCountExceedsLimit { count, limit } => {
                 // OrcaSlicer.cpp:6639 writes to the file sink, not to stderr.
                 self.error(format_args!(
