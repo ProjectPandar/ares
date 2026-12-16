@@ -10,6 +10,8 @@ use crate::{native_wall_clock::result_comparison_bytes, runner::EarlyExit};
 mod filament_palette;
 #[path = "cli_missing_project_plate.rs"]
 mod missing_project_plate;
+#[path = "cli_missing_setting_file.rs"]
+mod missing_setting_file;
 #[path = "cli_success_result.rs"]
 mod success_result;
 
