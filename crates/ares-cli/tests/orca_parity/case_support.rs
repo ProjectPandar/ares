@@ -303,6 +303,8 @@ mod fan_mover_custom_fan_state;
 mod fan_mover_lead_time_endpoint;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
+#[path = "other_layers_print_sequence.rs"]
+mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
 mod outer_brim_width_quantization;
 #[path = "sequential_fan_mover.rs"]
