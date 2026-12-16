@@ -36,80 +36,182 @@ When a multi-input error exit reaches `flush_and_exit`, the main thread removes
 the backup directory while the background manager is still removing or
 recreating `3D/Objects`. `remove_all` can then fail with
 `boost::filesystem::remove: Directory not empty [system:39]: "3D"`, aborting
-the process with `SIGABRT` after the error report and the stdout return line
-were already written. This is an OrcaSlicer process-internal race; isolating
-or changing the temporary directory does not remove it.
+the process with `SIGABRT` after the error report and possibly after the stdout
+return line were written. The abort can also truncate diagnostic output such
+as `00000.log` or omit the stdout return line. This is an OrcaSlicer
+process-internal race; isolating or changing the temporary directory does not
+remove it.
 
 ## Detection contract
 
-A captured Native process is a cleanup-abort incident only when all of these
-hold:
+A captured Native process is a cleanup-abort incident only when both hold:
 
 1. The process ended by `SIGABRT` on Unix with no normal exit code: the status
    code is absent and the terminating signal is `6`.
-2. Stderr contains both of these exact lines as logical lines, in any order
-   and in addition to any other diagnostics:
+2. Stderr contains both of these exact logical lines, in any order and in
+   addition to any other diagnostics:
    - `terminate called after throwing an instance of 'boost::filesystem::filesystem_error'`
    - `  what():  boost::filesystem::remove: Directory not empty [system:39]: "3D"`
-3. The last stdout line is the `flush_and_exit` line
-   `run found error, return N, exit...`, where `N` is a canonical decimal
-   signed 32-bit integer produced by the macro.
 
 The detector must not trigger for a normal nonzero exit, a different signal,
 a missing or altered abort line, a different exception, message, system code,
 or path component (for example `"3D/Objects"` or a suffixed line), or an abort
-line embedded in unrelated text. When condition 3 is missing, malformed, or
-not the final line while conditions 1 and 2 hold, the capture is still a cleanup
-abort incident, but it cannot be reconstructed.
+line embedded in unrelated text. No stdout line, log size, or exit report is
+required for the incident signature.
 
-## Reconstructed comparison
+## Single mechanism: capped Native-only rerun
 
-For a reconstructed incident, the Native exit code used by comparison becomes
-`N & 0xff` (for example `-52` becomes `204`, `-64` becomes `192`). The detector
-returns stdout with the matched final `flush_and_exit` line removed and stderr
-with the two exact abort lines removed. Every other stdout and stderr byte
-remains subject to the existing strict comparison. `result.json`, log files,
-declared outputs, and all other assertions remain unchanged. A zero-byte or
-truncated Native log or result report must still fail exactly as before.
+The previous reconstruction mechanism was removed. There is one mechanism for
+this signature: a capped rerun of the Native process only. Output streams are
+never filtered or synthesized, and the final incident-free attempt is compared
+verbatim by the existing assertions, including its complete stdout, stderr,
+result report, log files, and declared outputs. A zero-byte or truncated log
+or result report still fails exactly as before.
 
-Each capture writes `oracle-incident.json` in its capture artifact directory
-with:
+Only the Native oracle process is rerun. Ares is never rerun, and a whole test
+is never rerun. The retry cap is `MAX_NATIVE_ATTEMPTS = 3` in one place
+(`crates/ares-cli/tests/orca_parity/runner/native_cleanup_abort.rs`), meaning
+one initial attempt plus at most two reruns. The policy is:
 
-- `signal`: `6`;
-- `return_code`: the parsed `N`, or `null` when no valid final line exists;
-- `reconstructed_code`: `N & 0xff`, or `null` when no valid final line exists;
-- `leftover_backup_path`: the backup directory matching the child pid under its
-  temporary directory, or `null` if no such directory remains.
+1. Run the Native process in attempt 1 inside a fresh attempt sandbox.
+2. If the attempt is not a strict cleanup-abort incident, finish with that
+   attempt's raw capture. No other failure, timeout, or mismatch is rerun.
+3. If the attempt is a cleanup-abort incident and attempts remain, print one
+   `ORACLE_INCIDENT` line for that incident and run the next fresh attempt.
+4. If the cap is exhausted, print the incident line with `outcome=exhausted`,
+   persist the marker, and fail loudly. Generic stage captures report
+   `FailureKind::OracleIncident`, which suite classification maps to
+   `ORACLE_INCIDENT`; the direct capture helpers panic with the incident
+   fields and marker path. No comparison is attempted for an exhausted cap.
 
-The capture also prints one single-line message beginning with
-`ORACLE_INCIDENT` containing the same fields. A missing, malformed, or
-non-final `flush_and_exit` line does not reconstruct an exit code: the capture
-writes the marker with null code fields, prints the `ORACLE_INCIDENT` line, and
-fails loudly with an oracle-incident failure. No retry, skip, timeout change,
-or suppression is allowed.
+Each incident line is a single `ORACLE_INCIDENT` line naming the test, lane,
+aborted attempt, next attempt when one will run, outcome, signal, exit code,
+and leftover backup directory:
+
+```
+ORACLE_INCIDENT test=<test> lane=<official|seeded> attempt=<n> next_attempt=<m|none> outcome=<rerun|exhausted> signal=6 exit_code=<code|none> leftover_backup_path=<path|none>
+```
+
+The test name comes from the running test (`std::thread::current().name()` or
+the exact-test argument), and the lane comes from `ARES_PARITY_LANE` (falling
+back to `ARES_PARITY_SEEDED_REFERENCE=1` for seeded, otherwise official). The
+leftover backup directory is the directory matching the child pid under that
+attempt's temporary directory, or `none`.
+
+The capture artifact directory contains `oracle-incident.json` whenever at
+least one incident occurred. It records every attempt in the rerun sequence,
+including the final incident-free attempt or the exhausted attempt:
+
+```json
+{
+  "schema": "native-cleanup-abort-rerun-v1",
+  "test": "<test>",
+  "lane": "<official|seeded>",
+  "max_attempts": 3,
+  "attempts": [
+    {
+      "attempt": 1,
+      "incident": true,
+      "signal": 6,
+      "exit_code": null,
+      "leftover_backup_path": "<path or null>",
+      "outcome": "rerun"
+    },
+    {
+      "attempt": 2,
+      "incident": false,
+      "signal": null,
+      "exit_code": 0,
+      "leftover_backup_path": null,
+      "outcome": "complete"
+    }
+  ]
+}
+```
+
+Per-attempt `outcome` is `rerun` for an incident followed by another attempt,
+`exhausted` for the final capped incident, and `complete` for the final
+incident-free attempt. The marker is removed at the start of a new capture so
+it never mixes sequences.
+
+## Attempt sandbox and output remap
+
+Every attempt gets a fresh attempt directory under
+`<capture artifact>/attempts/attempt-<n>/`, with its own working directory and
+`TMPDIR`. Aborted attempts keep their sandboxes as evidence. Only the final
+incident-free attempt is materialized: its files are moved from the attempt
+sandbox to the canonical paths, and the aborted attempts' partial outputs never
+reach the canonical paths. The command cache stores only the final
+incident-free capture and materialized outputs; incident attempts remain in
+the command evidence directory and marker.
+
+The Native working directory in the sandbox mirrors the canonical working
+directory. Existing entries are exposed read-only by symlink except mutable
+output paths and implicit working-directory outputs (`result.json`, default
+`00000.log`, and `stl` for `--export-stl`), whose baseline is copied into the
+attempt sandbox so each attempt starts fresh while seeing the same pre-existing
+directory state. Relative inputs that stay inside the working directory are
+available through that mirror; relative inputs that escape it are mirrored at
+the same lexical location inside the sandbox. Absolute inputs are unchanged.
+
+Only output path flags used by current capture callers are remapped. The
+complete allowed list is:
+
+- `--outputdir` (directory)
+- `--export-3mf` (file)
+- `--export-settings` (file; `-` means stdout and is not a path output)
+- `--logfile` (file; empty means the default working-directory log)
+- `--export-stls` (directory)
+- `--dump-moves` (file)
+- `--dump-color-change` (file)
+- `--dump-move-dynamics` (file)
+
+The no-path output modifiers `--export-stl` and `--min-save` are also allowed;
+their products live under the remapped output directory, exported file, or
+fresh working directory. Relative output paths that stay inside the working
+directory keep their original argv spelling so diagnostics still name the
+original relative path; the fresh sandbox working directory isolates them and
+the final attempt's files are moved back into the canonical working directory.
+Absolute output paths and relative output paths that escape the working
+directory are rewritten to attempt-local paths for the child and moved to their
+canonical targets from the final incident-free attempt. Existing baseline
+state at a remapped output path is copied into the attempt sandbox; the final
+attempt replaces the canonical output path.
+
+Any other output-producing flag fails loudly in the planner; it is never
+silently ignored. This includes `--output`/`-o`, `--pipe`,
+`--export-statistics`, `--export-slicedata`, any other `--export-*` flag, and
+any other `--dump-*` flag. A planner failure reports the unsupported flag and
+fails the capture as an infrastructure error.
 
 ## Capture points
 
-The shared detector lives in the parity harness and is applied at these Native
-capture boundaries:
+The shared detector and rerun loop live in the parity harness and wrap only
+Native captures at these boundaries:
 
-- `crates/ares-cli/tests/orca_parity/cli_no_check.rs::run`, used by the
-  `partial_volume` and other direct CLI checks;
+- `crates/ares-cli/tests/orca_parity/cli_no_check.rs::run`, only for the Native
+  engine; the Ares call runs directly and is never wrapped or retried;
 - `crates/ares-cli/tests/orca_parity/direct_stl_slice/positional.rs::compare`,
-  used by direct multi-input placement checks;
-- `crates/ares-cli/tests/orca_parity/runner/command.rs::run_recorded`, used by
-  generic stage captures.
+  only for the Native engine; the Ares call runs directly and is never wrapped
+  or retried;
+- `crates/ares-cli/tests/orca_parity/runner/command.rs::run_recorded`, which
+  captures Native stage executions.
 
-The generic stage runner reports an unreconstructable incident as its own
-failure kind, and suite outcome classification maps that failure to
-`ORACLE_INCIDENT`. Raw captured bytes and lifecycle status remain available in
-the capture artifact directory.
+Raw captured stdout, stderr, lifecycle status, and attempt evidence remain
+available in the capture artifact directory. Generic stage captures keep
+`FailureKind::OracleIncident` distinct from input rejections and ordinary
+process failures. No fixed wall-clock timeout is added; existing stage
+timeouts remain unchanged.
 
 ## Checks
 
-The harness tests must cover recorded incident byte streams and reject normal
-nonzero exits, wrong signals, partial abort signatures, altered exception or
-path text, embedded lines, and missing, malformed, or non-final flush lines.
-They must also verify that unrelated stdout/stderr bytes survive filtering,
-that the marker records signal, parsed return code, reconstructed code, and
-leftover backup path, and that result reports and logs are not waived.
+Harness tests must cover recorded incident byte streams replayed through the
+rerun path, including zero-byte logs and missing stdout flush lines. They must
+verify the exact signature negatives, the three-attempt cap, cap exhaustion
+failing loudly, one rerun line per incident with test/lane/attempt fields, the
+marker recording every attempt, fresh per-attempt working/tmp/output
+directories, aborted partial outputs never reaching canonical paths, and only
+the final incident-free attempt's files being moved to canonical paths. Tests
+must also cover output remap of the listed flags and loud failure for every
+other output flag, verify result reports and logs are still compared verbatim,
+and verify Ares is never wrapped by the rerun mechanism.
