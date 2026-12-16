@@ -29,7 +29,12 @@ const SLICED_ARGV: [&str; 7] = [
 // Canonicalize a tracked fixture through an unsliced Native re-export so
 // the measured input is Native-written, exactly like the other saved
 // sliced match tests. Returns the seed bytes.
-fn write_resaved_input(runner: &OrcaRunner, root: &Path, label: &str, fixture: &[u8]) -> Vec<u8> {
+pub(super) fn write_resaved_input(
+    runner: &OrcaRunner,
+    root: &Path,
+    label: &str,
+    fixture: &[u8],
+) -> Vec<u8> {
     let resave = root.join(format!("{label}-resave/cwd"));
     fs::create_dir_all(resave.join("out")).unwrap();
     fs::write(resave.join("fixture.3mf"), fixture).unwrap();
@@ -109,7 +114,7 @@ fn write_two_copy_input(runner: &OrcaRunner, root: &Path, label: &str, no_brim: 
     input
 }
 
-fn assert_sliced_match(
+pub(super) fn assert_sliced_match(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
