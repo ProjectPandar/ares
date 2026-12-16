@@ -30,7 +30,9 @@ OrcaSlicer `8500fcdccaa10b5099ac20d252af3a7c560046f1`，下表路径相对 `src/
 - 两个输入保持字节不变：`print-bed-two-plates-min.3mf` SHA256
   `089a713170acb6c57b03f0b082e41710420424eb873f62a2c4156c15902bf829`；
   `print-bed-two-plates.3mf` SHA256
-  `a5aa1fafb4ed2daffa2a496f4e8853b559fe0710be09a13c77da03a13f653a07`。
+  `2cf8d751b35978b6dde2842f3a122124e1fc8df7eee66904d9aab7af304b8f6d`
+  （后经 [2026-12-17 修复](2026-12-17-print-bed-two-plates-tower-return.md) 只改
+  `prime_tower_skip_points`）。
 
 迁移后保留原测试名 `plate_two_min_slices_like_native`，仍 active；Ares 调用
 `slice_project_plate(min_bytes, GenerationMetadata::default(), Some(2),

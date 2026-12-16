@@ -49,7 +49,7 @@ fn print_bed_compat_native_multi_sorted_first_zero_is_index_zero() {
 #[test]
 fn print_bed_compat_native_selected_second_plate_reports_plate_two() {
     let input = include_bytes!("../../../../../tests/parity/validation/print-bed-two-plates.3mf");
-    let hash = "a5aa1fafb4ed2daffa2a496f4e8853b559fe0710be09a13c77da03a13f653a07";
+    let hash = "2cf8d751b35978b6dde2842f3a122124e1fc8df7eee66904d9aab7af304b8f6d";
     assert_eq!(super::sha256(input), hash);
     let project = ares_core::load_project(input).unwrap();
     assert_eq!(project.plates().len(), 2);
