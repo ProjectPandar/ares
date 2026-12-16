@@ -6,6 +6,7 @@ mod retraction;
 mod timestamp;
 mod volumetric;
 
+pub(super) use bounds::head_wrap_detect_zone;
 pub(super) use cut_retraction::insert_aliases as refresh_filament_aliases;
 pub(super) use volumetric::outer_wall_volumetric_speed;
 
@@ -24,6 +25,7 @@ struct CacheKey {
     timestamp: (u16, u8, u8, u8, u8, u8),
     first_layer_bounds: Option<(u64, u64, u64, u64)>,
     first_layer_center: Option<[u64; 2]>,
+    in_head_wrap_detect_zone: bool,
     layer_count: usize,
     temperatures: (i32, i32),
     non_support: usize,
@@ -42,10 +44,10 @@ pub(in crate::project_slice) struct PlaceholderCache {
 pub(super) fn base_config(
     traversal: &PreparedPostClassicTraversal,
     metadata: GenerationMetadata,
-    (first_layer_bounds, first_layer_center, first_layer_hull): (
+    (first_layer_bounds, first_layer_center, in_head_wrap_detect_zone): (
         Option<super::footprint::FirstLayerBounds>,
         Option<[f64; 2]>,
-        &[crate::geometry::Point],
+        bool,
     ),
     rng: Option<&value::TemplateRng>,
     (layer_count, writer_temperatures, non_support): (
@@ -59,6 +61,7 @@ pub(super) fn base_config(
         first_layer_bounds: first_layer_bounds
             .map(|(a, b, c, d)| (a.to_bits(), b.to_bits(), c.to_bits(), d.to_bits())),
         first_layer_center: first_layer_center.map(|center| center.map(f64::to_bits)),
+        in_head_wrap_detect_zone,
         layer_count,
         temperatures: (
             writer_temperatures.minimum_vitrification,
@@ -163,7 +166,7 @@ pub(super) fn base_config(
     );
     volumetric::insert_outer_wall_volumetric_speed(&mut config, traversal, non_support)?;
     bounds::insert_adaptive_bed_mesh(&mut config);
-    bounds::insert_head_wrap_detect_zone(&mut config, traversal, first_layer_hull)?;
+    bounds::insert_head_wrap_detect_zone(&mut config, in_head_wrap_detect_zone);
     let base = config.into_shared_map();
     *traversal.placeholder_cache.cached.lock().unwrap() = Some((key, Arc::clone(&base)));
     Ok(value::Config::from_shared_base(base, rng.cloned()))

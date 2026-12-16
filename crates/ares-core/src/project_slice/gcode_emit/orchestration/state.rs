@@ -74,6 +74,8 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     let first_layer_hull = observed_hull.unwrap_or_else(|| {
         footprint::first_layer_convex_hull(traversal, skirt, brim, tower_corners, &islands.plate)
     });
+    let in_head_wrap_detect_zone =
+        placeholders::head_wrap_detect_zone(traversal, &first_layer_hull)?;
     let runtime = &traversal.resolved.views.runtime_gcode;
     let needed = !runtime.change_extrusion_role_gcode.0.is_empty()
         || !runtime.process_change_extrusion_role_gcode.0.is_empty()
@@ -87,7 +89,11 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             placeholders::base_config(
                 traversal,
                 metadata,
-                (first_layer_bounds, first_layer_center, &first_layer_hull),
+                (
+                    first_layer_bounds,
+                    first_layer_center,
+                    in_head_wrap_detect_zone,
+                ),
                 Some(&template_rng),
                 (sliced_layer_count, writer_temperatures, non_support),
             )
@@ -120,6 +126,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         writer_temperatures,
         first_layer_center,
         first_layer_hull,
+        in_head_wrap_detect_zone,
         hold_chamber_temp_for_flat_print: chamber::hold_temperature(
             traversal,
             &prepared.support_layers,
