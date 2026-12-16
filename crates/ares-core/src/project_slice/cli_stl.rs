@@ -136,7 +136,7 @@ fn precheck(
         profile,
         None,
         (
-            single_input && context.cli_arrange_rotations,
+            context.cli_arrange_rotations,
             context.cli_align_to_y_axis.filter(|_| !single_input),
             ensure_on_bed,
         ),
@@ -170,7 +170,7 @@ fn precheck(
                     print: source.validate_print,
                     max_triangle_count: context.max_triangle_count,
                     allow_mix_temp: context.allow_mix_temp(),
-                    arranged_without_rotations: single_input && arranged_without_rotations,
+                    arranged_without_rotations,
                     fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
                     skip_fresh_stl,
                     ..Default::default()
