@@ -185,6 +185,9 @@ mod saved_routes_scalar_string;
 #[path = "export_3mf_sliced/saved_routes_strings_vector.rs"]
 mod saved_routes_strings_vector;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/saved_triangle_limit.rs"]
+mod saved_triangle_limit;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/selection.rs"]
 mod selection;
 #[path = "export_3mf_sliced/selection_stored_members.rs"]
