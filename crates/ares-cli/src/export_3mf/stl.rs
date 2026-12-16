@@ -38,7 +38,11 @@ pub(super) async fn export_stl(
         &DirectArrangeArgs,
         bool,
     ),
-    (sliced_plate, loose_gcode): (&mut SlicedPlate, Option<&Path>),
+    (sliced_plate, loose_gcode, log): (
+        &mut SlicedPlate,
+        Option<&Path>,
+        &mut crate::diagnostics::DiagnosticLog,
+    ),
     (min_save, catalog, model_metadata): (
         bool,
         Option<&ares_core::PresetCatalogHandle>,
@@ -91,7 +95,7 @@ pub(super) async fn export_stl(
     )
     .await?;
     if let Some(path) = loose_gcode {
-        super::write_loose_gcode(path, &processed.gcode, sliced_plate)?;
+        super::write_loose_gcode(path, &processed.gcode, sliced_plate, log)?;
     }
     ares_core::export_sliced_3mf(
         &[],

@@ -148,9 +148,11 @@ pub(super) async fn run_direct(
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if plain_input {
+        let (bytes, filename) = models.into_iter().next().unwrap();
+        let filename = filename.to_owned();
         plain::export(
             args,
-            (&models[0].0, models[0].1),
+            (&bytes, &filename),
             presets,
             (&overrides, &mut sliced_plate),
             &output,
@@ -196,7 +198,11 @@ pub(super) async fn run_direct(
                         &args.arrange,
                         args.uptodate,
                     ),
-                    (&mut sliced_plate, loose_gcode.as_deref()),
+                    (
+                        &mut sliced_plate,
+                        loose_gcode.as_deref(),
+                        &mut args.diagnostics,
+                    ),
                     (args.min_save, catalog.as_ref(), &metadata),
                 )
                 .await
@@ -281,10 +287,8 @@ pub(super) async fn run_direct(
             other => import_error(other, &args.inputs),
         }
     })?;
-    if !sliced {
-        fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;
-    } else if !archive::publish(&output, &archive, &mut args.diagnostics) {
-        if plain_input || (stl && !arranged_stl) {
+    if !archive::publish(&output, &archive, &mut args.diagnostics) {
+        if sliced && (plain_input || (stl && !arranged_stl)) {
             completed.push((1, sliced_plate));
         }
         return Err(
@@ -352,14 +356,17 @@ fn write_loose_gcode(
     path: &Path,
     bytes: &[u8],
     plate: &ares_core::SlicedPlate,
+    log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), ares_core::SliceError> {
-    fs::write(path, bytes).map_err(|error| ares_core::SliceError::Slicing {
-        message: format!("{}: {error}", path.display()),
-        plate_index: 1,
-        layer_height: plate.layer_height,
-        wall_loops: plate.wall_loops,
-        sparse_infill_density: plate.sparse_infill_density,
-    })
+    crate::gcode_file_sink::prepare_parent(path.parent(), Some(log))
+        .and_then(|()| fs::write(path, bytes))
+        .map_err(|error| ares_core::SliceError::Slicing {
+            message: format!("{}: {error}", path.display()),
+            plate_index: 1,
+            layer_height: plate.layer_height,
+            wall_loops: plate.wall_loops,
+            sparse_infill_density: plate.sparse_infill_density,
+        })
 }
 
 fn read_model<'a>(path: &'a Path, output: &Path) -> Result<(Vec<u8>, &'a str), CliFailure> {
