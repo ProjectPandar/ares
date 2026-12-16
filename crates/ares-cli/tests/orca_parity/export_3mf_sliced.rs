@@ -142,6 +142,9 @@ mod write_failure;
 #[path = "export_3mf_sliced/replacement.rs"]
 mod replacement;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/saved_outputdir_replacements.rs"]
+mod saved_outputdir_replacements;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/saved_routes.rs"]
 mod saved_routes;
 #[cfg(target_os = "linux")]
