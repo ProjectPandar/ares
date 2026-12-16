@@ -68,6 +68,7 @@ pub struct ImportedStl {
     solid_volume: Option<f32>,
     cli_source_offset: Option<[f32; 3]>,
     instance_transform: Transform3d,
+    extra_instance_transforms: Vec<Transform3d>,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_skip_fresh_stl: bool,
 }
@@ -130,6 +131,7 @@ impl ImportedStl {
             solid_volume,
             cli_source_offset: None,
             instance_transform,
+            extra_instance_transforms: Vec::new(),
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
         }
@@ -194,11 +196,28 @@ impl ImportedStl {
     #[must_use]
     pub fn with_plain_instance(mut self, instance: Transform3d) -> Self {
         self.instance_transform = instance;
+        self.extra_instance_transforms.clear();
+        self
+    }
+
+    /// Plain 3MF decomposition with repeated build items: the first
+    /// instance is the grounded primary frame and the rest follow in
+    /// build-item order.
+    pub(crate) fn with_plain_instances(mut self, instances: Vec<Transform3d>) -> Self {
+        let mut instances = instances.into_iter();
+        self.instance_transform = instances
+            .next()
+            .expect("plain meshes carry at least one instance");
+        self.extra_instance_transforms = instances.collect();
         self
     }
 
     pub(super) fn ground_transform(&self) -> Transform3d {
         self.instance_transform
+    }
+
+    pub(super) fn extra_instance_transforms(&self) -> &[Transform3d] {
+        &self.extra_instance_transforms
     }
 
     pub fn scale_cli_volume(&mut self, ratio: f64) -> Result<(), SliceError> {

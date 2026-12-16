@@ -1,8 +1,11 @@
+use std::path::Path;
+
 use ares_core::{UpwardMachineInput, UpwardMachineSource};
 
 use crate::{
     CliFailure,
     diagnostics::DiagnosticLog,
+    failure::StlExportFailure,
     preset_sources::{ExportPresets, as_load_settings_files},
 };
 
@@ -34,4 +37,33 @@ impl ExportPresets {
             .select(UpwardMachineInput::FetchOriginal(machine.as_deref()))
             .map_err(std::io::Error::other)?)
     }
+}
+
+pub(super) fn reject_unsupported(
+    outputdir: &Path,
+    options: &[(bool, &str)],
+) -> Result<(), CliFailure> {
+    if let Some((_, option)) = options.iter().find(|(present, _)| *present) {
+        return Err(stl_failure(
+            &outputdir.join("result.stl"),
+            StlExportFailure::Unsupported,
+            format!("unsupported STL export option {option}"),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn stl_failure(
+    report_path: &Path,
+    kind: StlExportFailure,
+    detail: String,
+) -> CliFailure {
+    #[cfg(not(target_os = "linux"))]
+    let _ = report_path;
+    CliFailure::stl_export(
+        #[cfg(target_os = "linux")]
+        report_path,
+        kind,
+        detail,
+    )
 }
