@@ -131,10 +131,10 @@ pub use project_slice::option_stl::{
     slice_imported_stl_with_defaults_processed, slice_stl_named_validated, slice_stl_validated,
 };
 pub use project_slice::{
-    HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp, LayerHeightTexture,
-    LayerHeightTextureLevel, SlicedStlPlate, StlPlateFailure, adjust_layer_height_profile,
-    generate_adaptive_layer_height_profile, slice_stl_models_with_load_settings,
-    smooth_layer_height_profile,
+    CliModel, HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp,
+    LayerHeightTexture, LayerHeightTextureLevel, SlicedStlPlate, StlPlateFailure,
+    adjust_layer_height_profile, generate_adaptive_layer_height_profile,
+    slice_stl_models_with_load_settings, smooth_layer_height_profile,
 };
 
 pub use plater::{GroundFace, GroundFaceOutcome};

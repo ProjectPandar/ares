@@ -38,9 +38,8 @@ with the positional path and requested report directory.
 
 Defer textures, materials, vertex colours, authored normals, UV data,
 partitioning by object or group, malformed numeric recovery and unchecked
-index behavior. Leave generic format detection, default presets, unit
-conversion, other plate selectors, multiple inputs, exports, the `slice`
-subcommand and resident sessions unchanged.
+index behavior. Leave generic format detection, unit conversion, multiple
+inputs, exports, the `slice` subcommand and resident sessions unchanged.
 
 ## Placement on the first plate
 
@@ -83,5 +82,32 @@ separately on a binary STL twin of the triangulated box.
 
 For `short-face.obj`, `long-face.obj`, `out-of-range-position.obj` and
 `empty-mesh.obj` in `tests/parity/model-load/`, require Linux exit 250,
-`out/result.json` code −6 and no G-code. Exact diagnostic wording is
-outside these comparisons.
+`out/result.json` code −6 and no G-code.
+
+## Default settings and plate selection for one OBJ
+
+`OrcaSlicer.cpp` lines 1724–1768 read the model before applying presets or
+selecting plates. `Model::read_from_file` preserves the reader's exception
+text (`Model.cpp` lines 493–507). In `ares-core/src/project/obj.rs`, keep
+the distinct short face, long face, invalid vertex and empty mesh reasons
+from `Format/OBJ.cpp` lines 93–100, 140–143 and 225–229. In
+`ares-cli/src/direct_stl/inputs.rs` and `failure/report.rs`, report the
+positional path and that reason on stderr. The report still uses the shared
+model error at plate 0 (`OrcaSlicer.cpp` lines 1999–2003).
+
+The CLI grounds the object and resets the working plate for fresh inputs
+(lines 1924–1928, 1969–1981 and 2042–2046). The slice action reads its own
+selector and skips unmatched plates (lines 6441–6446, 6522–6533 and
+7289–7292). Reuse `project_slice/cli_stl.rs` for plate selection and
+`profiles/entry/load_settings.rs` to compose defaults from empty lists.
+Keep OBJ geometry out of the STL byte reader and STL preset overlay.
+
+Compare both Native references on the step tower with no presets, with
+arrangement automatic, forced and disabled. Selectors 0 and 1 reach
+`Print::validate` (`Print.cpp` lines 2744–2768). The missing layer reset
+for relative extrusion gives exit 205 and report −51 on plate 1
+(`OrcaSlicer.cpp` lines 6925–6932 and 7009–7040). With or without preset
+lists, selector 2 succeeds with `plate_index` 2 and only `result.json`.
+Malformed input still fails before selection. Check exact stderr, exit,
+output inventory and the entire report apart from elapsed times. Retain
+the loaded 0 and 1 placement and G-code comparisons above.

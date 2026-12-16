@@ -1,4 +1,4 @@
-//! Native CLI's apply and process passes for arranged STL inputs.
+//! Native CLI's apply and process passes for fresh positional models.
 
 use crate::{
     GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
@@ -9,6 +9,25 @@ use crate::{
 use super::{
     ProjectInput, ProjectSource, perimeters, profile_entry, slice_plate, source::PlateInput, state,
 };
+
+/// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
+pub enum CliModel {
+    Stl(Box<ImportedStl>),
+    Obj(Box<crate::ProjectVolume>),
+}
+
+impl From<ImportedStl> for CliModel {
+    fn from(model: ImportedStl) -> Self {
+        Self::Stl(Box::new(model))
+    }
+}
+
+impl CliModel {
+    pub fn obj(input: &[u8], name: &str) -> Result<Self, SliceError> {
+        let volume = crate::project::obj::read(input, name).map_err(SliceError::model_read)?;
+        Ok(Self::Obj(Box::new(volume)))
+    }
+}
 
 /// The output and report of one plate from the direct STL slice action.
 pub struct SlicedStlPlate {
@@ -45,14 +64,16 @@ impl StlPlateFailure {
 
 /// Arrange and precheck the requested plates before processing any of them.
 /// Pull each result in turn to process that plate and stop after the first error.
-pub fn slice_stl_models_with_load_settings<'a>(
-    models: Vec<ImportedStl>,
+pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
+    models: Vec<M>,
     request: LoadSettingsSliceRequest<'_>,
     selection: u32,
     mut context: SlicerContext<'a>,
     record_moves: bool,
-) -> Result<impl Iterator<Item = Result<SlicedStlPlate, StlPlateFailure>> + use<'a>, StlPlateFailure>
-{
+) -> Result<
+    impl Iterator<Item = Result<SlicedStlPlate, StlPlateFailure>> + use<'a, M>,
+    StlPlateFailure,
+> {
     let capture_archive = request.placement == Placement::Arrange;
     if models.is_empty() {
         return Err(StlPlateFailure::before_process(
@@ -62,16 +83,36 @@ pub fn slice_stl_models_with_load_settings<'a>(
         ));
     }
     let single_input = models.len() == 1;
-    let ensure_on_bed = single_input && models[0].cli_ensure_on_bed;
-    let skip_fresh_stl = models.iter().any(|model| model.cli_skip_fresh_stl);
-    let model = Project::from_cli_stl_models(models);
+    let models: Vec<_> = models.into_iter().map(Into::into).collect();
+    let ensure_on_bed = matches!(models.as_slice(), [CliModel::Stl(stl)] if stl.cli_ensure_on_bed);
+    let skip_fresh_stl = models
+        .iter()
+        .any(|model| matches!(model, CliModel::Stl(stl) if stl.cli_skip_fresh_stl));
+    let project;
+    let input = if let [CliModel::Obj(volume)] = models.as_slice() {
+        ProjectInput::ImportedObj(volume)
+    } else {
+        let stls = models
+            .into_iter()
+            .map(|model| match model {
+                CliModel::Stl(stl) => Ok(*stl),
+                CliModel::Obj(_) => Err(StlPlateFailure::before_process(
+                    SliceError::UnsupportedProjectFeature("multiple inputs with OBJ".into()),
+                    0,
+                    None,
+                )),
+            })
+            .collect::<Result<_, _>>()?;
+        project = Project::from_cli_stl_models(stls);
+        ProjectInput::Model(&project)
+    };
     let mut print_settings = None;
     let mut plate = 0;
     let pending = with_load_settings_source(
-        (ProjectInput::Model(&model), &[], None),
+        (input, &[], None),
         request,
         None,
-        true,
+        matches!(input, ProjectInput::Model(_)),
         |source| {
             precheck(
                 source,
