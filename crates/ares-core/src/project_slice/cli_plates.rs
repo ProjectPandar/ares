@@ -56,6 +56,16 @@ pub struct CliPlateFailure {
     pub report: Box<SlicedPlate>,
 }
 
+impl From<SliceError> for CliPlateFailure {
+    fn from(error: SliceError) -> Self {
+        Self {
+            kind: CliPlateFailureKind::Slice(Box::new(error)),
+            plate: 0,
+            report: Box::default(),
+        }
+    }
+}
+
 fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     (input, loaded): (&[u8], Option<Box<crate::project::LoadedProfileProject>>),
     request: CliPlatesRequest<'_>,
