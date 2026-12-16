@@ -9,6 +9,47 @@ pub(crate) struct PlainEmbedded {
     pub metadata: std::collections::BTreeMap<String, String>,
 }
 
+/// One retained build-item instance of a loaded plain object.
+pub(crate) struct PlainLoadedInstance {
+    pub(crate) transform: Transform3d,
+    pub(crate) printable: bool,
+    pub(crate) instance_id: u32,
+}
+
+/// The component-expanded volumes and retained instances of one plain object.
+pub(crate) struct PlainLoadedObject<'a> {
+    pub(crate) volumes: &'a [crate::ProjectVolume],
+    pub(crate) instances: Vec<PlainLoadedInstance>,
+}
+
+/// Read one loaded plain object without discarding repeated instances or
+/// component-expanded volumes. BBL-family input keeps every build item on its
+/// object (`bbs_3mf.cpp:2140-2188`, `:4361-4392`); the other-vendor route
+/// splits multi-instance objects first and requests one instance per object.
+pub(crate) fn plain_loaded_object(
+    object: &crate::ProjectObject,
+    require_single_instance: bool,
+) -> Result<PlainLoadedObject<'_>, SliceError> {
+    let instances = object.instances();
+    if instances.is_empty() || (require_single_instance && instances.len() != 1) {
+        return Err(deferred("expected one instance per object"));
+    }
+    if object.volumes().is_empty() {
+        return Err(deferred("object has no mesh volumes"));
+    }
+    Ok(PlainLoadedObject {
+        volumes: object.volumes(),
+        instances: instances
+            .iter()
+            .map(|instance| PlainLoadedInstance {
+                transform: instance.transform(),
+                printable: instance.printable(),
+                instance_id: instance.instance_id(),
+            })
+            .collect(),
+    })
+}
+
 pub(crate) fn load(
     input: &[u8],
     filename: &str,
@@ -124,38 +165,22 @@ fn plain(
     if doc.build.items.is_empty() {
         return Err(deferred("expected one build item"));
     }
-    // Bbl-family inputs keep the one-item-per-object admission; other
-    // inputs follow the upstream instance creation and split
-    // (`bbs_3mf.cpp:4361`, `:2140-2185`).
+    // Build items may repeat an object, name a component-only resource, and
+    // leave resource objects unreferenced (`bbs_3mf.cpp:2140-2188`, `:3750-3755`,
+    // `:4361-4392`); the loaded project supplies component expansion.
     let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
     let ground = !bbl_family;
-    let mut pairs = Vec::with_capacity(doc.build.items.len());
-    let mut used = std::collections::HashSet::new();
     for item in &doc.build.items {
-        let Some(object) = doc
+        if !doc
             .resources
             .objects
             .iter()
-            .find(|object| object.id == item.object_id)
-        else {
+            .any(|object| object.id == item.object_id)
+        {
             return Err(deferred("expected one object"));
-        };
-        if !used.insert(item.object_id) && !ground {
-            return Err(deferred("expected one object"));
-        }
-        pairs.push((object, item));
-    }
-    if !ground {
-        if pairs.len() != doc.resources.objects.len() {
-            return Err(deferred("expected one object"));
-        }
-        for (object, _) in &pairs {
-            if object.mesh.is_none() {
-                return Err(deferred("object components"));
-            }
         }
     }
-    if pairs.iter().any(|(_, item)| item.path.is_some()) {
+    if doc.build.items.iter().any(|item| item.path.is_some()) {
         return Err(deferred("build item path"));
     }
     let metadata: std::collections::BTreeMap<String, String> = doc
@@ -238,16 +263,14 @@ fn plain(
     };
     let mut loaded: Vec<_> = project.objects().iter().collect();
     loaded.sort_by_key(|object| object.id());
-    if (!ground && loaded.len() != pairs.len()) || loaded.is_empty() {
+    if loaded.is_empty() {
         return Err(deferred("expected one object"));
     }
     let mut objects = Vec::with_capacity(loaded.len());
     for (position, loaded_object) in loaded.into_iter().enumerate() {
-        let [instance] = loaded_object.instances() else {
-            return Err(deferred("expected one instance per object"));
-        };
-        let mut parts = Vec::with_capacity(loaded_object.volumes().len());
-        for (index, volume) in loaded_object.volumes().iter().enumerate() {
+        let source = plain_loaded_object(loaded_object, ground)?;
+        let mut parts = Vec::with_capacity(source.volumes.len());
+        for (index, volume) in source.volumes.iter().enumerate() {
             let mut part = model_part(volume);
             part.mesh.paint_seam = volume.mesh().seam_facets.clone();
             part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
@@ -259,29 +282,31 @@ fn plain(
             part.source_volume = index as i32;
             parts.push(part);
         }
-        if parts.is_empty() {
-            return Err(deferred("object has no mesh volumes"));
-        }
-        // The loader already folded the sole volume's offset into the instance
-        // (bbs_3mf.cpp:2337-2358). Multiple parts retain their own translations.
-        let transform = if ground {
-            PlainBuildTransform::ground(instance.transform(), &parts)
-        } else {
-            instance.transform()
-        };
-        let order = orders
-            .get(&(loaded_object.id(), instance.instance_id()))
+        let order = source
+            .instances
+            .first()
+            .and_then(|instance| orders.get(&(loaded_object.id(), instance.instance_id)))
             .copied()
             .unwrap_or(i32::MAX);
-        let placed = Instance {
-            transform,
-            printable: instance.printable(),
-            assemble: None,
-        };
+        // The loader already folded the sole volume's offset into the instance
+        // (bbs_3mf.cpp:2337-2358). Multiple parts retain their own translations.
+        let instances = source
+            .instances
+            .into_iter()
+            .map(|instance| Instance {
+                transform: if ground {
+                    PlainBuildTransform::ground(instance.transform, &parts)
+                } else {
+                    instance.transform
+                },
+                printable: instance.printable,
+                assemble: None,
+            })
+            .collect();
         let mut object = Object {
             name: loaded_object.name().to_owned(),
             backup_id: None,
-            instances: vec![placed],
+            instances,
             parts,
             metadata: cli_object_metadata(),
             auto_drop: true,
