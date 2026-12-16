@@ -10,6 +10,7 @@
 mod deserialize;
 mod filament_variants;
 mod grown;
+mod legacy;
 pub(crate) use filament_variants::SelfIndexRule;
 mod numeric;
 
@@ -31,51 +32,6 @@ pub(crate) struct ProjectSettingsRaw(
     // Last bound option if the embedded JSON reader stopped mid-document.
     Option<&'static str>,
 );
-type RawEntry = (String, RawConfigValue);
-
-fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Option<RawEntry> {
-    let mut wire = String::new();
-    crate::options::legacy::handle_legacy_scalar(&mut key, &mut wire);
-    if key.is_empty() {
-        return None;
-    }
-    let Some(definition) = crate::options::registry::option_definition(&key) else {
-        return Some((key, RawConfigValue::List(values)));
-    };
-    let Ok(array_wire) = crate::options::json_deserialize::encode_array(definition.kind, &values)
-    else {
-        return Some((key, RawConfigValue::List(values)));
-    };
-    wire.push_str(&array_wire);
-    crate::options::legacy::handle_legacy_scalar(&mut key, &mut wire);
-    if key.is_empty() {
-        return None;
-    }
-    let value = if crate::options::json_deserialize::is_vector(definition.kind) {
-        crate::options::json_deserialize::decode(definition.kind, &wire)
-            .unwrap_or(RawConfigValue::Text(wire))
-    } else {
-        RawConfigValue::Text(wire)
-    };
-    Some((key, value))
-}
-
-fn normalize_legacy_scalar(mut key: String, mut token: String) -> Option<RawEntry> {
-    crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
-    (!key.is_empty()).then_some((key, RawConfigValue::Text(token)))
-}
-
-fn normalize_legacy_non_string(mut key: String, value: RawConfigValue) -> Option<RawEntry> {
-    let mut token = value.token().unwrap_or_default();
-    crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
-    (!key.is_empty()).then_some((key, RawConfigValue::Text(token)))
-}
-
-fn normalize_legacy_non_wire(mut key: String, value: RawConfigValue) -> Option<RawEntry> {
-    let mut token = String::new();
-    crate::options::legacy::handle_legacy_scalar(&mut key, &mut token);
-    (!key.is_empty()).then_some((key, value))
-}
 
 impl ProjectSettingsRaw {
     pub(crate) fn extend(&mut self, values: impl IntoIterator<Item = (String, RawConfigValue)>) {
@@ -189,59 +145,6 @@ impl ProjectSettingsRaw {
     /// `Slic3r::validate` and export then see the bound scalar, not the array.
     pub(crate) fn normalize_scalar_arrays(&mut self) -> Result<(), String> {
         crate::options::json_deserialize::normalize_scalar_arrays(&mut self.0)
-    }
-
-    /// `PrintConfigDef::handle_legacy` (`PrintConfig.cpp:8033`) runs within
-    /// `set_deserialize` (`Config.cpp:577-579`) before binding each key and wire.
-    /// String arrays run it with an empty wire, then with the joined members
-    /// before substitution and decoding (`Config.cpp:1008-1058`).
-    /// Cleared keys drop; arrays without a definition keep their original value.
-    pub(crate) fn handle_legacy(&mut self) {
-        self.handle_legacy_entries(true);
-    }
-
-    /// `OrcaSlicer.cpp:3202-3223` edits bound bookkeeping without rebinding it.
-    pub(crate) fn handle_legacy_after_merge(&mut self, overrides: &crate::ConfigOverrides) {
-        self.handle_legacy_entries(overrides.contains_key("different_settings_to_system"));
-    }
-
-    fn handle_legacy_entries(&mut self, normalize_bookkeeping: bool) {
-        let mut normalized = BTreeMap::new();
-        let mut derived = Vec::new();
-        for (key, value) in std::mem::take(&mut self.0) {
-            if !self.load_interrupted()
-                && let RawConfigValue::Text(token) = &value
-                && let Some(assignment) = crate::options::legacy::handle_legacy_derived(&key, token)
-            {
-                derived.push(assignment);
-            }
-            let normalized_entry = match value {
-                value if !normalize_bookkeeping && key == "different_settings_to_system" => {
-                    Some((key, value))
-                }
-                RawConfigValue::List(values)
-                    if !(values.is_empty() && self.2 == Some(&key))
-                        && crate::options::json_deserialize::is_string_array(&values) =>
-                {
-                    normalize_legacy_array(key, values)
-                }
-                RawConfigValue::Text(token) => normalize_legacy_scalar(key, token),
-                other @ (RawConfigValue::Number(_) | RawConfigValue::Flag(_)) => {
-                    normalize_legacy_non_string(key, other)
-                }
-                other => normalize_legacy_non_wire(key, other),
-            };
-            if let Some((key, value)) = normalized_entry {
-                normalized.insert(key, value);
-            }
-        }
-        normalized.extend(derived.into_iter().map(|(key, value)| {
-            (
-                key.to_owned(),
-                RawConfigValue::Text(u8::from(value).to_string()),
-            )
-        }));
-        self.0 = normalized;
     }
 
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&String, &RawConfigValue)> {

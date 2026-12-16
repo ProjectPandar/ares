@@ -13,6 +13,46 @@ pub(super) fn parse_entries(
         .map_err(|error| SliceError::InvalidInput(format!("invalid overrides JSON: {error}")))
 }
 
+pub(super) fn threshold_error(key: &str, numbers: &[f64]) -> Option<String> {
+    let threshold = match key {
+        "filament_diameter" => Some(1.0),
+        "filament_flow_ratio" => Some(0.0),
+        _ => None,
+    };
+    if let Some(threshold) = threshold {
+        if !numbers
+            .iter()
+            .any(|&value| value < threshold || (threshold == 0.0 && value == 0.0))
+        {
+            return None;
+        }
+        return Some(format!(
+            "invalid value {}",
+            numbers
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+    }
+    if !matches!(
+        key,
+        "layer_height"
+            | "initial_layer_print_height"
+            | "bridge_flow"
+            | "internal_bridge_flow"
+            | "extruder_clearance_radius"
+            | "extruder_clearance_height_to_rod"
+            | "extruder_clearance_height_to_lid"
+            | "nozzle_height"
+    ) {
+        return None;
+    }
+    let value = numbers[0];
+    (value <= 0.0 || (key == "layer_height" && (value % 0.000001).abs() > 1e-4))
+        .then(|| format!("invalid value {value:.6}"))
+}
+
 impl CliFilamentMaps {
     fn provided(&self) -> impl Iterator<Item = (&'static str, &[i32], MapField)> {
         let maps: [(_, _, MapField); 3] = [
@@ -47,6 +87,14 @@ impl CliFilamentMaps {
 impl ConfigOverrides {
     /// Adds the generic registry-driven print options to an existing CLI bag.
     pub fn with_cli_print_overrides(mut self, print: Self) -> Self {
+        let marked = print.cli_print_option_keys;
+        for key in print.values.keys() {
+            if marked.contains(key) {
+                self.cli_print_option_keys.insert(key.clone());
+            } else {
+                self.cli_print_option_keys.remove(key);
+            }
+        }
         self.values.extend(print.values);
         self.cli_print_options |= print.cli_print_options;
         self

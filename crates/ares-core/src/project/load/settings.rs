@@ -197,9 +197,11 @@ fn resolve_parts(
             })?;
             Ok(())
         })?;
-    let settings = <crate::options::ProjectSettingsBuilder as serde::Deserialize>::deserialize(
-        materialized_settings_raw.clone().into_object(),
-    )
+    let settings = crate::options::json_deserialize::with_overrides::
+        deserialize_project_builder_with_overrides(
+            materialized_settings_raw.clone().into_object(),
+            overrides,
+        )
     .map_err(|error| SliceError::InvalidInput(format!("invalid project settings JSON: {error}")))?
     .resolve();
 
