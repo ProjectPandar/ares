@@ -59,11 +59,18 @@ pub(super) fn apply_cli_filament_maps(
     }
 
     maps.apply_to_plate(gcode);
-    // OrcaSlicer.cpp:4168 copies explicit CLI options into m_print_config;
-    // the manual synthesis below updates only the plate configuration.
-    if let Some(volumes) = &maps.volumes {
-        let serialized: Vec<_> = volumes.iter().map(i32::to_string).collect();
-        raw.insert_strings("filament_volume_map", &serialized);
+    // OrcaSlicer.cpp:4168 copies explicit CLI maps into m_print_config before
+    // plate setup normalizes the extruder map (:6770-6809) or synthesizes the
+    // Manual volume map (:6838-6867); keep those changes off project_settings_raw.
+    for (key, values) in [
+        ("filament_map", maps.extruders.as_deref()),
+        ("filament_nozzle_map", maps.nozzles.as_deref()),
+        ("filament_volume_map", maps.volumes.as_deref()),
+    ] {
+        if let Some(values) = values {
+            let serialized: Vec<_> = values.iter().map(i32::to_string).collect();
+            raw.insert_strings(key, &serialized);
+        }
     }
     if *selected
         && rack
