@@ -49,6 +49,15 @@ pub(super) async fn export_stl(
         &[(String, String)],
     ),
 ) -> Result<Vec<u8>, ares_core::SliceError> {
+    if let Some(selection) = selection
+        && selection < 0
+    {
+        log.invalid_plate_selection(selection, models.len());
+        return Err(ares_core::SliceError::InvalidPlateSelection {
+            selection,
+            total: models.len(),
+        });
+    }
     let [model] = models.as_slice() else {
         let plates = ares_core::slice_stl_models_with_load_settings(
             models,
@@ -68,7 +77,7 @@ pub(super) async fn export_stl(
         .collect::<Result<Vec<_>, _>>()?;
         return ares_core::export_arranged_sliced_3mf(plates, catalog, model_metadata);
     };
-    if selection.is_none() {
+    if selection.is_none_or(|plate| plate > 1) {
         return ares_core::export_imported_stl_3mf_with_arrange_options(
             model,
             (presets, overrides),
