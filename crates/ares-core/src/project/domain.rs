@@ -87,14 +87,11 @@ pub struct Project {
     import_scope: ImportScope,
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
+    pub(crate) merged_saved_first: bool,
+    pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
+    pub(crate) import_skipped_ids: u32,
     pub(in crate::project) unsupported_cut_information: bool,
-    /// The selected plate's grid origin in the project-global coordinate
-    /// space (`PartPlate.cpp:3914-3962`; zero until a plate is selected).
-    /// Instances stay in global coordinates upstream
-    /// (`OrcaSlicer.cpp:4837-4845`), so the volume gate tests them against
-    /// the bed shape translated to this origin (`PartPlate.cpp:3179-3187`)
-    /// and the G-code emitter subtracts it again
-    /// (`Print.cpp:2636-2638` `set_gcode_offset`).
+    /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
     pub(in crate::project) plates_custom_gcodes:
         std::collections::BTreeMap<i32, super::plate_custom_gcodes::CustomGCodeInfo>,
@@ -123,6 +120,9 @@ impl Project {
             documents,
             plate_view: false,
             cli_plate_placement: CliPlatePlacement::Unchanged,
+            merged_saved_first: false,
+            merged_saved_plate_size: None,
+            import_skipped_ids: 0,
             unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),

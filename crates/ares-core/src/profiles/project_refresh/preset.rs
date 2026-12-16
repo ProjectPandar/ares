@@ -35,6 +35,7 @@ pub(super) fn is_gcode_key(key: &str) -> bool {
 
 pub(super) enum RefreshScope<'a> {
     Project(Option<&'a crate::ProjectSettings>),
+    ProjectMachineProcess(Option<&'a crate::ProjectSettings>),
     Filaments(Option<LoadedFilaments<'a>>),
 }
 
@@ -61,7 +62,9 @@ pub(super) fn refresh(
     let mut retained_thumbnails = false;
     // CLI:3167–3200: machine and process refresh, not replacement selection.
     let supplied = match scope {
-        RefreshScope::Project(selected) => selected.map(|selected| &selected.project.preset),
+        RefreshScope::Project(selected) | RefreshScope::ProjectMachineProcess(selected) => {
+            selected.map(|selected| &selected.project.preset)
+        }
         RefreshScope::Filaments(loaded) => loaded.map(|loaded| &loaded.settings.project.preset),
     };
     for (kind, identity_key, slot, replaced) in [
@@ -154,6 +157,12 @@ pub(super) fn refresh(
             dirty_out[slot] = dirty_columns::encode(protected.into_iter().collect())?;
             dirty_changed = true;
         }
+    }
+    if matches!(scope, RefreshScope::ProjectMachineProcess(_)) {
+        if dirty_changed {
+            result.insert_strings(columns, &dirty_out);
+        }
+        return Ok((result, retained_thumbnails));
     }
     // CLI:2295,2693,2793: a supplied named machine skips catalog filament refresh
     // (but still allows Native --uptodate-filaments / filament_full files);

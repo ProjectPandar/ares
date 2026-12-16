@@ -206,7 +206,7 @@ pub(super) async fn run(
             vec![SlicedStlPlate {
                 id: 1,
                 processed,
-                report: sliced_plate,
+                report: std::mem::take(&mut sliced_plate),
             }]
         }
     } else {
@@ -345,7 +345,7 @@ pub(super) async fn run(
             vec![SlicedStlPlate {
                 id: 1,
                 processed,
-                report: sliced_plate,
+                report: std::mem::take(&mut sliced_plate),
             }]
         } else {
             let has_complete_presets = !settings.is_empty() && !filaments.is_empty();
@@ -356,6 +356,7 @@ pub(super) async fn run(
                         .align_to_y_axis
                         .filter(|_| multiple && has_complete_presets),
                 );
+            let system_catalog = plates::saved_catalog(&args, &models, has_loaded_presets)?;
             plates::slice_arranged(
                 (&args.inputs[0], &output),
                 (
@@ -364,7 +365,7 @@ pub(super) async fn run(
                     args.strict,
                     args.export_statistics,
                 ),
-                (models, request, selection, context),
+                (models, request, system_catalog.as_ref(), selection, context),
                 limit,
                 &mut completed,
             )?;
@@ -389,6 +390,6 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     pipe.finish();
     #[cfg(target_os = "linux")]
-    plates::write_result(&output, (selection, args.strict), &completed);
+    plates::write_result(&output, (selection, args.strict), &sliced_plate, &completed);
     Ok(())
 }

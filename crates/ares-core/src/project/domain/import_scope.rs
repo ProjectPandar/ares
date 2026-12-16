@@ -51,6 +51,17 @@ impl Project {
             return;
         };
         let id = selected.id();
+        if self.import_scope != ImportScope::Plate(id) {
+            self.import_skipped_ids += self
+                .objects
+                .iter()
+                .filter(|object| !selected.lists_object(object.id()))
+                .map(|object| match object.import_instances.len() {
+                    0 => 0,
+                    count => 3 + count as u32,
+                })
+                .sum::<u32>();
+        }
         self.objects = self.selected_import_objects(selected);
         self.import_scope = ImportScope::Plate(id);
     }

@@ -240,6 +240,9 @@ impl Project {
         project.prepare_import_scope(plate);
         project.settings = resolved;
         project.documents.project_settings_raw = merged;
+        if project.merged_saved_first {
+            project = crate::plater::reload_slice_plate_membership(project);
+        }
         if let Some(bed) = saved_bed {
             project = bed.recenter(project, plate, profile.enable_timelapse)?;
         }

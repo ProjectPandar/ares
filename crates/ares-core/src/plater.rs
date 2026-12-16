@@ -90,7 +90,7 @@ pub(crate) use arrange_job::{
     arrange_cli_stl_with_options, place_cli_assembly_list,
 };
 pub use edits::PlaterEdits;
-pub(crate) use initial_plate::initialize_slice_plates;
+pub(crate) use initial_plate::{initialize_slice_plates, reload_slice_plate_membership};
 pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
