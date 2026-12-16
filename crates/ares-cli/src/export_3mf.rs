@@ -278,7 +278,7 @@ pub(super) async fn run_direct(
             SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
             }
-            SliceError::Slicing { .. }
+            SliceError::Slicing { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
                 if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
             {
                 slice_failure(err)

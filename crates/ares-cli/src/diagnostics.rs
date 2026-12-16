@@ -94,6 +94,15 @@ impl DiagnosticLog {
                     "found slicing or export error for partplate {plate}"
                 ));
             }
+            SliceError::WipeTowerOutsidePrintableArea {
+                footprint_record, ..
+            } => {
+                // Print.cpp:5637 records the generated footprint bounds before the thrown error.
+                self.error(format_args!("{footprint_record}"));
+                self.error(format_args!(
+                    "found slicing or export error for partplate {plate}"
+                ));
+            }
             SliceError::EmptyFirstLayers { .. } => {
                 // OrcaSlicer.cpp:7274–7279: SlicingErrors logs the aggregated per-object
                 // message after the plate prefix.
