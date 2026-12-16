@@ -89,7 +89,7 @@ impl<'a> CliPresetProject<'a> {
                 len
             }
         });
-        if selection < 0 || selection as usize > total {
+        if selection < 0 || (self.is_bbl_family_3mf() && selection as usize > total) {
             return Err(SliceError::InvalidPlateSelection { selection, total });
         }
         Ok(selection as u32)

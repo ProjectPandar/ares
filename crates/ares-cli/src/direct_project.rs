@@ -222,6 +222,7 @@ pub(super) async fn run(
     enum DirectOutcome<'a> {
         Buffered(ProcessedGCode),
         Streamed(ares_core::StreamedGCode, PlateSink<'a>),
+        ReportOnly,
     }
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
@@ -246,7 +247,10 @@ pub(super) async fn run(
                 args.export_statistics,
             )?;
             upward_machines = std::mem::take(&mut sliced_plate.upward_machines);
-            processed.map(DirectOutcome::Buffered)
+            processed.map(|processed| match processed {
+                Some(processed) => DirectOutcome::Buffered(processed),
+                None => DirectOutcome::ReportOnly,
+            })
         }
         ProjectPresets::Saved {
             source,
@@ -305,6 +309,8 @@ pub(super) async fn run(
             }
         }
     };
+    #[cfg(target_os = "linux")]
+    let report_only = matches!(&outcome, Ok(DirectOutcome::ReportOnly));
     if matches!(&outcome, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
         crate::failure::slicing::check_direct(
             (&mut diagnostics.borrow_mut(), args.no_check, args.strict),
@@ -339,6 +345,7 @@ pub(super) async fn run(
                 crate::statistics::write_sidecar(&output, &streamed.result, plate)?;
             }
         }
+        DirectOutcome::ReportOnly => {}
     }
     #[cfg(target_os = "linux")]
     pipe.plate_finished();
@@ -350,16 +357,22 @@ pub(super) async fn run(
         &sliced_plate,
     )?;
     #[cfg(target_os = "linux")]
-    crate::result_json::Success {
-        strict_mode: args.strict,
-        output: &output,
-        plate,
-        plate_index: plate,
-        sliced_plate,
-        upward_machines: &upward_machines,
-        downward_machines: &downward_machines,
+    {
+        let success = crate::result_json::Success {
+            strict_mode: args.strict,
+            output: &output,
+            plate,
+            plate_index: plate,
+            sliced_plate,
+            upward_machines: &upward_machines,
+            downward_machines: &downward_machines,
+        };
+        if report_only {
+            success.write_report_only(warnings.take());
+        } else {
+            success.write(warnings.take());
+        }
     }
-    .write(warnings.take());
     #[cfg(target_os = "linux")]
     pipe.finish_project();
     Ok(())
