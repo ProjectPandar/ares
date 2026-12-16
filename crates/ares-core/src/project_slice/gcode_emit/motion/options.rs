@@ -173,6 +173,7 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) wipe_inward_distance: FloatOrPercent,
     pub(in crate::project_slice::gcode_emit) wipe_before_external_loop: bool,
     pub(in crate::project_slice::gcode_emit) wall_loops: i32,
+    pub(in crate::project_slice::gcode_emit) inner_wall_follows_outer: bool,
     pub(in crate::project_slice::gcode_emit) nozzle_diameter: f64,
     pub(in crate::project_slice::gcode_emit) retract_when_changing_layer: bool,
     pub(in crate::project_slice::gcode_emit) z_hop_type: crate::ZHopType,

@@ -204,6 +204,9 @@ pub(in crate::project_slice::gcode_emit) fn apply(
             value.wipe_before_external_loop.0
         });
     options.wall_loops = region.map_or(default.wall_loops.0, |value| value.wall_loops.0);
+    options.inner_wall_follows_outer = region
+        .map_or(default.wall_sequence, |value| value.wall_sequence)
+        != crate::ProcessWallSequence::InnerOuter;
     options.seam_gap = absolute(
         region.map_or(default.seam_gap, |value| value.seam_gap),
         nozzle,
