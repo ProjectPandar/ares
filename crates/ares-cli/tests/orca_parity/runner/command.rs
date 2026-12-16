@@ -1,13 +1,14 @@
 //! Portable file-backed command capture: never wait for inherited-handle EOF.
 use super::{
     native_cleanup_abort,
-    stages::{Captured, FailureKind, Stage, StageError, capture_error, finish},
+    stages::{Captured, FailureKind, Stage, StageError, finish},
 };
+#[path = "command_attempt.rs"]
+mod command_attempt;
+use command_attempt::{AttemptContext, AttemptValue};
 use std::{
-    fs::File,
-    io::Read,
+    ffi::OsString,
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
     time::{Duration, Instant},
 };
 
@@ -58,7 +59,7 @@ pub(super) fn run_recorded(
         work,
         timeout,
     }: Limits,
-) -> Result<std::path::PathBuf, StageError> {
+) -> Result<PathBuf, StageError> {
     let started = Instant::now();
     let mut timings = serde_json::json!({"clock": "monotonic", "unit": "microseconds"});
     let io_error = |error| StageError::new(stage, FailureKind::Io, error);
@@ -70,6 +71,7 @@ pub(super) fn run_recorded(
         .map_err(io_error)?
         .keep();
     let args: Vec<String> = args.into_iter().collect();
+    let run_args: Vec<OsString> = args.iter().cloned().map(OsString::from).collect();
     let environment = [
         "ORCA_APPDIR",
         "ORCA_LIB_CACHE",
@@ -86,136 +88,145 @@ pub(super) fn run_recorded(
         )
     })
     .collect::<std::collections::BTreeMap<_, _>>();
-    std::fs::write(directory.join("command.json"), serde_json::to_vec_pretty(&serde_json::json!({
-        "binary": bin, "requested_binary": requested_bin, "args": args, "stage": format!("{stage:?}"),
-        "test_id": std::env::args().skip(1).find(|arg| arg.contains("::")),
-        "cwd": work, "timeout_millis": timeout.as_millis(), "shutdown_grace_millis": 2000,
-        "environment": environment, "set_environment": envs,
-        "capture_policy": "file-backed; immutable length-bounded snapshots; no inherited-pipe EOF wait",
-        "process_tree_termination": "not guaranteed",
-    })).unwrap()).map_err(io_error)?;
-    let stdout_path = directory.join("stdout.live");
-    let stderr_path = directory.join("stderr.live");
-    let stdout_file = File::create(&stdout_path).map_err(io_error)?;
-    let stderr_file = File::create(&stderr_path).map_err(io_error)?;
+    std::fs::write(
+        directory.join("command.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "binary": bin, "requested_binary": requested_bin, "args": args, "stage": format!("{stage:?}"),
+            "test_id": std::env::args().skip(1).find(|arg| arg.contains("::")),
+            "cwd": work, "timeout_millis": timeout.as_millis(), "shutdown_grace_millis": 2000,
+            "environment": environment, "set_environment": envs,
+            "capture_policy": "file-backed; immutable length-bounded snapshots; no inherited-pipe EOF wait",
+            "process_tree_termination": "not guaranteed",
+        }))
+        .unwrap(),
+    )
+    .map_err(io_error)?;
     timings["prepared_at_us"] = serde_json::json!(started.elapsed().as_micros());
-    let spawn_started = Instant::now();
-    let spawned = Command::new(&bin)
-        .args(&args)
-        .envs(envs.iter().copied())
-        .current_dir(work)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(stdout_file))
-        .stderr(Stdio::from(stderr_file))
-        .spawn();
-    timings["spawn_us"] = serde_json::json!(spawn_started.elapsed().as_micros());
-    timings["spawn_returned_at_us"] = serde_json::json!(started.elapsed().as_micros());
-    let mut child = match spawned {
-        Ok(child) => child,
-        Err(error) => {
-            return timed_finish(
+    let test = native_cleanup_abort::test_name();
+    let lane = native_cleanup_abort::lane();
+    let config = native_cleanup_abort::RunConfig {
+        artifact_dir: &directory,
+        source_cwd: work,
+        args: &run_args,
+        test: &test,
+        lane: &lane,
+    };
+    let executed = {
+        let mut context = AttemptContext {
+            bin: &bin,
+            envs,
+            timeout,
+            started,
+            timings: &mut timings,
+        };
+        native_cleanup_abort::run_capped(&config, |plan, _| {
+            command_attempt::execute(plan, &mut context)
+        })
+    };
+    let finished = match executed {
+        Ok(success) => {
+            copy_attempt_side_evidence(&success.attempt_root, &directory)
+                .map_err(|detail| StageError::new(stage, FailureKind::Io, detail))?;
+            let AttemptValue {
+                failure,
+                status,
+                spawn_error,
+            } = success.value;
+            if let Some(detail) = spawn_error {
+                timed_finish(
+                    &directory,
+                    stage,
+                    Some((FailureKind::Spawn, detail)),
+                    Captured {
+                        code: None,
+                        status: "not spawned".into(),
+                        stdout: Vec::new(),
+                        stderr: Vec::new(),
+                    },
+                    (timings, started),
+                )
+            } else {
+                let captured = Captured {
+                    code: success.exit_code,
+                    status,
+                    stdout: success.stdout,
+                    stderr: success.stderr,
+                };
+                timed_finish(&directory, stage, failure, captured, (timings, started))
+            }
+        }
+        Err(native_cleanup_abort::RunError::Exhausted { last, marker }) => {
+            let root = directory.join("attempts").join(format!(
+                "attempt-{}",
+                native_cleanup_abort::MAX_NATIVE_ATTEMPTS
+            ));
+            copy_attempt_side_evidence(&root, &directory)
+                .map_err(|detail| StageError::new(stage, FailureKind::Io, detail))?;
+            let detail = format!(
+                "native cleanup abort reruns exhausted; marker={}; signal={:?}; exit_code={:?}",
+                marker.display(),
+                last.signal,
+                last.exit_code
+            );
+            let status = last.signal.map_or_else(
+                || "exhausted".to_owned(),
+                |signal| format!("signal={signal}"),
+            );
+            let captured = Captured {
+                code: last.exit_code,
+                status,
+                stdout: last.stdout,
+                stderr: last.stderr,
+            };
+            timed_finish(
                 &directory,
                 stage,
-                Some((FailureKind::Spawn, error.to_string())),
+                Some((FailureKind::OracleIncident, detail)),
+                captured,
+                (timings, started),
+            )
+        }
+        Err(native_cleanup_abort::RunError::Setup { attempt, detail }) => {
+            let detail =
+                format!("native cleanup abort rerun setup failed at attempt {attempt}: {detail}");
+            timed_finish(
+                &directory,
+                stage,
+                Some((FailureKind::Io, detail)),
                 Captured {
                     code: None,
                     status: "not spawned".into(),
-                    stdout: vec![],
-                    stderr: vec![],
+                    stdout: Vec::new(),
+                    stderr: Vec::new(),
                 },
                 (timings, started),
             )
-            .map(|_| directory);
         }
     };
-    let pid = child.id();
-    let deadline = Instant::now() + timeout;
-    let mut failure = None;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
-            result => {
-                let reason = match result {
-                    Err(error) => (FailureKind::Wait, error.to_string()),
-                    Ok(_) => (FailureKind::Timeout, "orca-slicer timed out".into()),
-                };
-                timings["failure_detected_at_us"] =
-                    serde_json::json!(started.elapsed().as_micros());
-                let (status, shutdown, shutdown_timings) = shutdown(&mut child);
-                timings["shutdown"] = shutdown_timings;
-                failure = Some((reason.0, format!("{}; {shutdown}", reason.1)));
-                break status;
-            }
+    finished.map(|_| directory)
+}
+
+fn copy_attempt_side_evidence(attempt_root: &Path, directory: &Path) -> Result<(), String> {
+    for name in ["stdout.live", "stderr.live"] {
+        let source = attempt_root.join(name);
+        if !source.is_file() {
+            continue;
         }
-    };
-    timings["child_wait_completed_at_us"] = serde_json::json!(started.elapsed().as_micros());
-    if failure.is_none() && status.is_some_and(|status| !status.success()) {
-        failure = Some((FailureKind::Process, "unsuccessful Orca process".into()));
-    }
-    let lifecycle_started = Instant::now();
-    let lifecycle = serde_json::json!({"direct_child_pid": pid, "direct_child_reaped": status.is_some(),
-        "native_status": status.map(|status| status.to_string()), "process_tree_termination": "not guaranteed"});
-    if let Err(error) = std::fs::write(
-        directory.join("lifecycle.json"),
-        serde_json::to_vec_pretty(&lifecycle).unwrap(),
-    ) {
-        capture_error(&mut failure, error.to_string());
-    }
-    timings["lifecycle_persist_us"] = serde_json::json!(lifecycle_started.elapsed().as_micros());
-    let snapshot_started = Instant::now();
-    let (stdout, stdout_error) = snapshot(&stdout_path);
-    timings["stdout_snapshot_us"] = serde_json::json!(snapshot_started.elapsed().as_micros());
-    let snapshot_started = Instant::now();
-    let (stderr, stderr_error) = snapshot(&stderr_path);
-    timings["stderr_snapshot_us"] = serde_json::json!(snapshot_started.elapsed().as_micros());
-    for error in [stdout_error, stderr_error].into_iter().flatten() {
-        capture_error(&mut failure, error);
-    }
-    timings["snapshots_completed_at_us"] = serde_json::json!(started.elapsed().as_micros());
-    let temp_dir = envs
-        .iter()
-        .rev()
-        .find(|(key, _)| *key == "TMPDIR")
-        .map(|(_, value)| PathBuf::from(value))
-        .unwrap_or_else(std::env::temp_dir);
-    let mut captured = Captured {
-        code: status.and_then(|status| status.code()),
-        status: status.map_or_else(|| "unavailable".into(), |status| status.to_string()),
-        stdout,
-        stderr,
-    };
-    if let Some(exit_status) = status.as_ref()
-        && let Some(incident) =
-            native_cleanup_abort::record_process(native_cleanup_abort::ProcessRecord {
-                artifact_dir: &directory,
-                tmp_root: &temp_dir,
-                pid,
-                status: exit_status,
-                stdout: &captured.stdout,
-                stderr: &captured.stderr,
-            })
-    {
-        eprintln!("{}", incident.line);
-        if let Some(code) = incident.detection.reconstructed_code {
-            captured.code = Some(code);
-            captured.stdout = incident.detection.stdout;
-            captured.stderr = incident.detection.stderr;
-            if failure
-                .as_ref()
-                .is_none_or(|(kind, _)| *kind == FailureKind::Process)
-            {
-                failure =
-                    (code != 0).then(|| (FailureKind::Process, "unsuccessful Orca process".into()));
-            }
-        } else {
-            failure = Some((
-                FailureKind::OracleIncident,
-                "native cleanup abort without flush_and_exit line".into(),
-            ));
+        let destination = directory.join(name);
+        if std::fs::symlink_metadata(&destination).is_ok() {
+            std::fs::remove_file(&destination)
+                .map_err(|error| format!("remove old {destination:?}: {error}"))?;
         }
+        std::fs::hard_link(&source, &destination)
+            .or_else(|_| std::fs::copy(&source, &destination).map(|_| ()))
+            .map_err(|error| format!("copy {source:?} to {destination:?}: {error}"))?;
     }
-    timed_finish(&directory, stage, failure, captured, (timings, started)).map(|_| directory)
+    let lifecycle = attempt_root.join("lifecycle.json");
+    if lifecycle.is_file() {
+        std::fs::copy(&lifecycle, directory.join("lifecycle.json"))
+            .map_err(|error| format!("copy {lifecycle:?}: {error}"))?;
+    }
+    Ok(())
 }
 
 fn timed_finish(
@@ -246,41 +257,4 @@ fn timed_finish(
         }
     }
     result
-}
-
-fn shutdown(child: &mut Child) -> (Option<ExitStatus>, String, serde_json::Value) {
-    let kill_started = Instant::now();
-    let kill = child.kill();
-    let kill_us = kill_started.elapsed().as_micros();
-    let reap_started = Instant::now();
-    let deadline = Instant::now() + Duration::from_secs(2);
-    let reap = loop {
-        match child.try_wait() {
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
-            result => break result,
-        }
-    };
-    let detail = format!("kill={kill:?}; reap={reap:?}");
-    // None/error is an explicitly unreaped child, never a successful stage.
-    (
-        reap.ok().flatten(),
-        detail,
-        serde_json::json!({"kill_us": kill_us, "reap_us": reap_started.elapsed().as_micros()}),
-    )
-}
-
-fn snapshot(path: &Path) -> (Vec<u8>, Option<String>) {
-    let mut bytes = Vec::new();
-    let result = (|| -> std::io::Result<()> {
-        let file = File::open(path)?;
-        let length = file.metadata()?.len();
-        file.take(length).read_to_end(&mut bytes)?;
-        Ok(())
-    })();
-    (
-        bytes,
-        result
-            .err()
-            .map(|error| format!("snapshot {path:?}: {error}")),
-    )
 }

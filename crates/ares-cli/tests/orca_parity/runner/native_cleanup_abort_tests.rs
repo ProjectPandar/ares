@@ -3,8 +3,8 @@ use std::fs;
 use serde_json::Value;
 
 use super::{
-    AttemptResult, Detection, MARKER_FILE, MAX_NATIVE_ATTEMPTS, RunConfig, RunError, detect,
-    incident_line, run_capped,
+    AttemptResult, Detection, IncidentLine, MARKER_FILE, MAX_NATIVE_ATTEMPTS, RunConfig, RunError,
+    detect, incident_line, run_capped,
 };
 
 const STDOUT_52: &[u8] = b"run found error, return -52, exit...\n";
@@ -81,29 +81,29 @@ fn detect_requires_signal_six_and_both_exact_lines() {
 #[test]
 fn incident_line_names_test_lane_attempt_and_outcome() {
     assert_eq!(
-        incident_line(
-            "suite::case",
-            "seeded",
-            1,
-            Some(2),
-            "rerun",
-            Some(6),
-            None,
-            Some(std::path::Path::new("/tmp/backup#1234#3")),
-        ),
+        incident_line(IncidentLine {
+            test: "suite::case",
+            lane: "seeded",
+            attempt: 1,
+            next_attempt: Some(2),
+            outcome: "rerun",
+            signal: Some(6),
+            exit_code: None,
+            leftover_backup_path: Some(std::path::Path::new("/tmp/backup#1234#3")),
+        }),
         "ORACLE_INCIDENT test=suite::case lane=seeded attempt=1 next_attempt=2 outcome=rerun signal=6 exit_code=none leftover_backup_path=/tmp/backup#1234#3"
     );
     assert_eq!(
-        incident_line(
-            "suite::case",
-            "official",
-            3,
-            None,
-            "exhausted",
-            Some(6),
-            Some(-52),
-            None,
-        ),
+        incident_line(IncidentLine {
+            test: "suite::case",
+            lane: "official",
+            attempt: 3,
+            next_attempt: None,
+            outcome: "exhausted",
+            signal: Some(6),
+            exit_code: Some(-52),
+            leftover_backup_path: None,
+        }),
         "ORACLE_INCIDENT test=suite::case lane=official attempt=3 next_attempt=none outcome=exhausted signal=6 exit_code=-52 leftover_backup_path=none"
     );
 }
@@ -338,7 +338,8 @@ fn non_signature_failures_are_not_rerun() {
     let message_only =
         b"  what():  boost::filesystem::remove: Directory not empty [system:39]: \"3D\"\n";
     let altered = b"terminate called after throwing an instance of 'std::runtime_error'\n  what():  boost::filesystem::remove: Directory not empty [system:39]: \"3D\"\n";
-    let cases: Vec<(Option<i32>, Option<i32>, Vec<u8>, Vec<u8>)> = vec![
+    type NonIncidentCase = (Option<i32>, Option<i32>, Vec<u8>, Vec<u8>);
+    let cases: Vec<NonIncidentCase> = vec![
         (None, Some(1), STDOUT_52.to_vec(), STDERR_ABORT.to_vec()),
         (Some(11), None, STDOUT_52.to_vec(), STDERR_ABORT.to_vec()),
         (Some(6), None, STDOUT_52.to_vec(), exception_only.to_vec()),
