@@ -1,9 +1,11 @@
 //! Public Native premises for beta `WipePathHelpers` and `GCode.cpp:8729-8801`.
 
 use ares_core::GenerationMetadata;
+use std::{fs, process::Command};
 
 use crate::{
     OrcaRunner,
+    golden::compare_ordered_bytes_generator_only,
     runner::{native_api_cli::NativeCase, native_stream_case},
 };
 
@@ -187,6 +189,55 @@ fn check(case: (&str, &[u8], &str), premise: Premise) {
             }
         }),
     );
+}
+
+fn compare_mk4(label: &str, options: &[&str]) {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native slicing oracle");
+    let project = include_bytes!("../../../../tests/parity/adaptive-cubic-bodies/mk4-stock.3mf");
+    let case = NativeCase::slice_live_with_args(&runner, project, label, options);
+    assert!(case.native.contains("; wipe_inward = 1\n"));
+    assert!(
+        observe(&case.native)
+            .iter()
+            .any(|wipe| wipe.role == "Outer wall" && wipe.negative_e)
+    );
+
+    let output = case.root.join("ares");
+    fs::create_dir(&output).unwrap();
+    let cli = Command::new(env!("CARGO_BIN_EXE_ares"))
+        .args(options.iter().copied())
+        .args(["--slice", "0", "--outputdir"])
+        .arg(&output)
+        .arg(case.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    fs::write(case.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    assert!(cli.status.success(), "{label} {:?}: {cli:?}", case.root);
+    compare_ordered_bytes_generator_only(
+        case.native.as_bytes(),
+        &fs::read(output.join("plate_1.gcode")).unwrap(),
+    )
+    .unwrap_or_else(|error| panic!("{label} {:?}: {error}", case.root));
+}
+
+#[test]
+fn inward_wipe_follows_the_outgoing_wall_at_an_inner_endpoint() {
+    compare_mk4("inward-at-endpoint-", &["--wipe-inward=1"]);
+}
+
+#[test]
+fn short_inward_wipe_uses_local_support_across_the_seam_gap() {
+    compare_mk4(
+        "inward-short-offset-",
+        &["--wipe-inward=1", "--wipe-inward-distance=0.1"],
+    );
+}
+
+#[test]
+fn closed_seam_wipe_uses_the_nearest_inner_wall() {
+    compare_mk4("inward-closed-", &["--wipe-inward=1", "--seam-gap=0"]);
 }
 
 #[test]
