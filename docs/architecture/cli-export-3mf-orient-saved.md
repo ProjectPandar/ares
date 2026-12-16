@@ -13,9 +13,8 @@ Deferred, keeping today's `unsupported 3MF export option --orient` refusal
 settings output already differs from Native in `filament_retract_length_nc`,
 written unset by Native and filled with the default by Ares when the saved
 project lacks the key — a separate pre-existing gap), every other saved shape
-(multi-plate, multi-object,
-multi-instance, multi-part, modifier/negative/support parts), non-saved
-plain 3MF inputs, STL inputs under the default arrangement, orient values other
+(multi-object, multi-instance, multi-part, modifier/negative/support parts),
+non-saved plain 3MF inputs, STL inputs under the default arrangement, orient values other
 than 1, and the sliced export route (already supported there). Shape-matching
 saved projects the plain writer defers (multi-nozzle, additional archive
 members, saved metadata/transforms, painted meshes, flattened preset
@@ -179,8 +178,8 @@ support parts, keep the named refusal: scoring excludes non-model parts
 (`Model.cpp:1692-1701`) while rotation rotates every volume
 (`Model.cpp:1967-1976`), and the Ares recentring bounds currently span all
 volumes (`project/domain/placement.rs:186-194`) rather than only model parts,
-so that semantics is not yet covered. Multi-plate projects keep their
-deferral above.
+so that semantics is not yet covered. Multi-plate projects are specified
+below.
 
 Witnesses: six two-object single-filament inputs (the tracked corpus has no
 single-part-per-object multi-object inputs with more than two objects at one
@@ -280,3 +279,47 @@ files are resolved transitively, so the additional-members check no longer
 refuses the latter two. `local-id-bfs` and `same-path-repeat` on the plain
 route are the witnesses. `nested-bfs` matches Native on the plain route
 without the occurrence lookup, so it is a control, not a witness.
+
+## Multi-plate saved projects with `--orient 1`
+
+Upstream's orient request marks every object of every loaded model
+(`OrcaSlicer.cpp:4973-5001`), and the orient loop runs over every flagged
+object (`OrcaSlicer.cpp:5270-5288`) before plate-specific processing. Each
+object's mesh, rotation, recentring and bed shift depend only on that object's
+volumes and instances (`Model.cpp:1675-1701`, `:1896-1921`, `:1967-1979`);
+plate membership is not consulted. The saved export still stores every loaded
+plate after orientation: the CLI builds `plate_data_list` from all plates
+(`OrcaSlicer.cpp:7344-7345`), `export_project` passes it to the exporter
+(`OrcaSlicer.cpp:8377-8405`), and the exporter writes each plate's metadata
+and assigned instances (`bbs_3mf.cpp:8433-8449`, `:8575-8611`).
+
+Drop the one-plate condition from saved-project orient admission while keeping
+the other shape requirements (nonempty objects, each with at least one
+instance and exactly one normal model part, and one filament). The unsliced
+route already admits orientation through `orient::apply`
+(`project/export/saved_presets.rs:129`), and the object loop in
+`apply_cli_orientation` (`plater/auto_orient/project.rs:49-62`) does not depend
+on plates. The saved writer emits every plate through `saved_plates`
+(`project/export/saved_presets/plates.rs:40-72`) and geometric assignment
+(`:106-132`). Multi-object, multi-part, multi-instance, and multi-filament
+conditions keep the named `unsupported 3MF export option --orient` refusal.
+
+Witnesses: Native-resaved inputs from the eleven tracked clean multi-plate
+projects (`tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf`,
+`tests/parity/belt-brim-fallback/auto-brim-on-both-plates.3mf`,
+`auto-brim-on-first-plate.3mf`, `auto-brim-on-second-plate.3mf` in the same
+directory, `tests/parity/custom-gcode-overview/two-plates.3mf`,
+`tests/parity/object-layer-profiles/selected-plate-absent.3mf`,
+`selected-plate.3mf` in the same directory,
+`tests/parity/planar-cut/align-cross-plate-two-objects.3mf`,
+`distribute-three-objects-two-plates.3mf` in the same directory,
+`tests/parity/shared-mesh-centering/default-scope.3mf`, and
+`plate-local.3mf` in the same directory). Each input is first resaved by
+Native with `--arrange 0 --export-3mf resaved.3mf saved.3mf`, then exported
+with `--orient 1 --export-3mf export.3mf resaved.3mf` in both lanes against
+live Native with ordered archive-member compare. Two inherited-settings rows
+(`tests/parity/validation/cli-exit/empty-plate.3mf`,
+`tests/parity/validation/print-bed-two-plates-min.3mf`) differ on plain
+`Metadata/project_settings.config` and are not asserted.
+`tests/parity/validation/print-bed-two-plates.3mf` remains refused on the
+filament condition.
