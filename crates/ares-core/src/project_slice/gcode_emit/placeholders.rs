@@ -271,16 +271,9 @@ fn insert_runtime_placeholders(
     let max_print_z = traversal
         .objects
         .iter()
-        .map(|object| {
-            object
-                .records
-                .iter()
-                .filter_map(Option::as_ref)
-                .map(|record| record.layer_height)
-                .sum::<f64>()
-        })
+        .flat_map(|object| object.physical_layers().iter().map(|layer| layer.print_z))
         .fold(0.0, f64::max);
-    // GCode.cpp:2968-2973: one shared integer-ceiling binding for all templates.
+    // GCode.cpp:3962-3968: one shared integer-ceiling binding for all templates.
     config.insert("max_print_z", Value::Integer(max_print_z.ceil() as i64));
     if let Some(value) = config.get("initial_layer_print_height").cloned() {
         config.insert("first_layer_height", value);
