@@ -62,6 +62,8 @@ mod plain_multi;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/plain_negative_winding.rs"]
 mod plain_negative_winding;
+#[path = "export_3mf/plain_orient.rs"]
+mod plain_orient;
 #[path = "export_3mf/plain_painted.rs"]
 mod plain_painted;
 #[path = "export_3mf/plain_pid.rs"]
