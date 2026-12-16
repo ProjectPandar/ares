@@ -1,10 +1,7 @@
 use super::{
-    positional::{Expected::*, compare},
+    positional::{Expected::*, SHORT_FACE, TOWER, compare},
     stock::*,
 };
-
-const TOWER: &str = "layer-fan-priority/step-tower.obj";
-const SHORT_FACE: &str = "model-load/short-face.obj";
 
 macro_rules! selection_cases {
     ($($case:ident: $profiles:expr, $plate:literal, $arrange:expr, $model:expr => $expected:expr;)+) => {
