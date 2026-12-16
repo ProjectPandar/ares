@@ -21,14 +21,6 @@ pub(in crate::project::export) fn saved_part(
     if volume.volume_type() != crate::ProjectVolumeType::ModelPart && !non_ordinary_admitted {
         return Err(deferred("expected ordinary model parts"));
     }
-    // Precise-seam placement is slice-pipeline behaviour
-    // (SeamPlacer.cpp, not ported); never export one as a plain
-    // modifier on the sliced route.
-    if full_cli_slice && volume.precise_seam().is_some() {
-        return Err(deferred(
-            "precise-seam volumes are not supported on the sliced route",
-        ));
-    }
     let mut saved = model_part(volume);
     // bbs_3mf.cpp:8395-8400 writes each volume's own config keys with
     // the typed values re-serialized, in sorted key order; a
