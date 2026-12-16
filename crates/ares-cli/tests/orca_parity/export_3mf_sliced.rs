@@ -58,6 +58,8 @@ mod saved_affine_source_translation;
 mod saved_archive_assets;
 #[path = "export_3mf_sliced/saved_auxiliary_source.rs"]
 mod saved_auxiliary_source;
+#[path = "export_3mf_sliced/saved_bed_placement.rs"]
+mod saved_bed_placement;
 #[path = "export_3mf_sliced/saved_brim_ear_points.rs"]
 mod saved_brim_ear_points;
 #[path = "export_3mf_sliced/saved_build_transforms.rs"]
@@ -93,6 +95,8 @@ mod saved_plate_membership;
 mod saved_plate_options;
 #[path = "export_3mf_sliced/saved_plate_previews.rs"]
 mod saved_plate_previews;
+#[path = "export_3mf_sliced/saved_sequential_clearance.rs"]
+mod saved_sequential_clearance;
 #[path = "export_3mf_sliced/saved_shared_split_meshes.rs"]
 mod saved_shared_split_meshes;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]

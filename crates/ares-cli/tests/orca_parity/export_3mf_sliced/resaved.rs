@@ -45,6 +45,15 @@ pub(super) fn compare_archives(
     options: &[&str],
     check: impl FnOnce(Vec<Member>, Vec<Member>),
 ) {
+    compare_with_save_options(fixture, &[], options, check);
+}
+
+pub(super) fn compare_with_save_options(
+    fixture: &str,
+    save_options: &[&str],
+    options: &[&str],
+    check: impl FnOnce(Vec<Member>, Vec<Member>),
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -52,12 +61,10 @@ pub(super) fn compare_archives(
     let save = root.join("save/cwd");
     fs::create_dir_all(&save).unwrap();
     let input = repo_root().join("tests/parity").join(fixture);
+    let mut save_args = save_options.to_vec();
+    save_args.extend(["--export-3mf", "saved.3mf", input.to_str().unwrap()]);
     assert_eq!(
-        invoke(
-            runner.bin(),
-            &save,
-            &["--export-3mf", "saved.3mf", input.to_str().unwrap()]
-        ),
+        invoke(runner.bin(), &save, &save_args),
         Some(0),
         "Native resave of {fixture} in {root:?}"
     );
