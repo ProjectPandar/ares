@@ -117,6 +117,7 @@ impl Project {
                 },
                 project_settings_raw: Default::default(),
                 embedded_post_process_nonempty: false,
+                embedded_process_compatible: true,
                 config_substitutions: Vec::new(),
                 slice_info: crate::project::slice_info::SliceInfo {
                     header: crate::project::slice_info::SliceInfoHeader { items: Vec::new() },
