@@ -5,7 +5,7 @@ mod flow;
 mod kmedoids;
 mod sequence;
 
-use super::super::{LayerTools, NozzleGroup};
+use super::super::{LayerTools, NozzleGroup, print_sequence};
 use crate::options::{project_config_views::ProjectConfigViews, refresh_filament_map};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
@@ -143,21 +143,11 @@ fn check_manual_heads(
     }) {
         return Ok(());
     }
-    Err(slicing_failure(
+    Err(print_sequence::slicing_failure(
         settings,
         plate_index,
         "Group error in manual mode. Please check nozzle count or regroup.",
     ))
-}
-
-fn slicing_failure(settings: &ProjectSettings, plate_index: u32, message: &str) -> SliceError {
-    SliceError::Slicing {
-        message: message.into(),
-        plate_index,
-        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-        wall_loops: settings.process.region.wall_loops.0,
-        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
-    }
 }
 
 // ToolOrdering.cpp:1682–1745,1842–1856: without loaded filaments, the

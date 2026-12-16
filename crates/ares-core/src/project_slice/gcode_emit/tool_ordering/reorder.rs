@@ -5,20 +5,21 @@ mod solve;
 
 use std::collections::BTreeMap;
 
-use super::LayerTools;
+use super::{LayerTools, print_sequence};
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
-use crate::{ProcessToolChangeOrdering, ProjectSettings, WipeTowerType};
+use crate::{OrcaInt, ProcessToolChangeOrdering, ProjectSettings, SliceError, WipeTowerType};
 
 pub(super) fn apply(
     layers: &mut [LayerTools],
     traversal: &PreparedPostClassicTraversal,
     scoped: bool,
     seeded: bool,
-) {
+) -> Result<(), SliceError> {
     if layers.is_empty() {
-        return;
+        return Ok(());
     }
     let settings = &traversal.resolved.views.full;
+    let ranges = print_sequence::rows(settings, traversal.project.first_plate_id())?;
     let bbl = settings
         .printer
         .remaining
@@ -36,9 +37,10 @@ pub(super) fn apply(
         })
         .collect::<Vec<_>>();
     let matrices = matrices(settings, count, bbl);
-    let custom = custom_sequences(layers, settings, scoped, seeded);
+    let custom = custom_sequences(layers, settings, &ranges, scoped, seeded);
     groups::reorder(layers, &maps, &matrices, &custom);
     super::mixed::enforce_component_order(layers);
+    Ok(())
 }
 
 fn matrices(settings: &ProjectSettings, count: usize, bbl: bool) -> Vec<Vec<Vec<f32>>> {
@@ -87,19 +89,11 @@ fn nozzle_matrix(
 fn custom_sequences(
     layers: &[LayerTools],
     settings: &ProjectSettings,
+    ranges: &[&[OrcaInt]],
     scoped: bool,
     seeded: bool,
 ) -> BTreeMap<usize, Vec<usize>> {
-    let project = &settings.project.print;
-    let configured = &project.other_layers_print_sequence.0;
-    let count = project.other_layers_print_sequence_nums.0 as usize;
-    let ranges = if scoped || count == 0 || configured.is_empty() {
-        Vec::new()
-    } else {
-        configured
-            .chunks_exact(configured.len() / count)
-            .collect::<Vec<_>>()
-    };
+    let ranges: &[&[OrcaInt]] = if scoped { &[] } else { ranges };
     let process = &settings.process.print;
     let cyclic = (process.toolchange_ordering == ProcessToolChangeOrdering::Cyclic).then(|| {
         parse_cyclic_order(
@@ -132,6 +126,7 @@ fn custom_sequences(
         let layer_number = index as i32 + 1;
         let row = ranges
             .iter()
+            .copied()
             .rev()
             .find(|row| layer_number >= row[0].0 && layer_number <= row[1].0);
         if let Some(row) = row {
@@ -140,8 +135,9 @@ fn custom_sequences(
                 .map(|id| (id.0 as u32).wrapping_sub(1) as usize)
                 .filter(|id| layer.extruders.contains(id))
                 .collect::<Vec<_>>();
-            assert_eq!(sequence.len(), layer.extruders.len());
-            custom.insert(index, sequence);
+            if !sequence.is_empty() {
+                custom.insert(index, sequence);
+            }
         } else if let Some(order) = &cyclic {
             let mut sequence = layer.extruders.clone();
             sort_cyclic(&mut sequence, order);
