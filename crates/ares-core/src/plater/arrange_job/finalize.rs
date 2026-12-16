@@ -8,7 +8,6 @@ use crate::arrangement::{ArrangePolygon, SCALING_FACTOR};
 use crate::geometry::fixed_gcc_sort_by;
 use crate::plater::PlaterSession;
 use crate::plater::plate_list::InstanceKey;
-use crate::plater::session::Model;
 use crate::plater::transformation;
 
 /// `apply`: the instance takes the item's Z rotation and position and its arrange order
@@ -38,8 +37,8 @@ pub(super) fn apply(
 impl PlaterSession {
     /// `finalize` for "Arrange all" (`current` `None`) or the plate at `current`
     /// (`only_on_partplate`), then the `uncompatible` plates `prepare_all` locked are unlocked
-    /// (`:953-955`). Nothing is applied, and nothing unlocked, when no item could be placed
-    /// (`:834-842`).
+    /// (`:953-955`). The GUI returns without applying when no item could be placed
+    /// (`:834-842`); the CLI rebuilds and recycles plates regardless (`OrcaSlicer.cpp:6091-6093`).
     pub(super) fn finalize(
         &mut self,
         prepared: Prepared,
@@ -52,7 +51,10 @@ impl PlaterSession {
             mut unprintable,
             mut locked,
         } = prepared;
-        if !selected.is_empty() && selected.iter().all(|(_, ap)| !ap.is_arranged()) {
+        if cli_config.is_none()
+            && !selected.is_empty()
+            && selected.iter().all(|(_, ap)| !ap.is_arranged())
+        {
             return Ok(());
         }
         self.plates.clear_instances();
@@ -107,19 +109,11 @@ impl PlaterSession {
         fixed_gcc_sort_by(&mut objects, |a, b| a.0 < b.0);
         let ids: Vec<u32> = objects.into_iter().map(|(_, id)| id).collect();
         self.project.order_objects(&ids);
-        let outside_inputs = cli_config.map(|config| {
-            let zones = self.plates.imex_zones(&self.project, config);
-            (config, zones)
-        });
-        self.plates.reload_all_objects_for_arrangement(
-            &mut self.project,
-            outside_inputs
-                .as_ref()
-                .map(|(config, zones)| (*config, zones.as_slice())),
-        )?;
-        if cli_config.is_some() {
+        self.plates
+            .reload_all_objects_for_arrangement(&mut self.project, cli_config)?;
+        if let Some(config) = cli_config {
             self.plates
-                .recycle_trailing_plates(&mut Model(&mut self.project));
+                .recycle_trailing_plates(&mut self.project, config)?;
         }
         Ok(())
     }
