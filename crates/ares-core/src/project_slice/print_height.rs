@@ -1,8 +1,8 @@
 //! Print.cpp:2365–2439: validate object-layer upper bounds and Organic tree profiles.
 
 use crate::{
-    PrintValidationKind, ProcessSupportStyle, ProcessSupportType, Project, ProjectSettings,
-    SliceError,
+    PrintValidationKind, ProcessSupportStyle, ProcessSupportType, Project, ProjectObject,
+    ProjectSettings, SliceError,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
@@ -21,11 +21,13 @@ pub(crate) fn validate(
     let belt = settings.printer.remaining.belt_printer.0;
     if belt {
         validate_belt_height(project, resolved, (plate_index, height + EPSILON))?;
-        if !resolved
-            .objects
-            .iter()
-            .any(|object| checks_organic_profile(project, object))
-        {
+        let source_objects = project.objects();
+        if !resolved.objects.iter().any(|object| {
+            (0..object.print_objects.len()).any(|index| {
+                let source = object.schedule_source(index, source_objects);
+                checks_organic_profile(source, object)
+            })
+        }) {
             return Ok(());
         }
     }
@@ -33,12 +35,16 @@ pub(crate) fn validate(
         &settings.printer.remaining.printable_area,
     );
     let mut variable_organic_profile = false;
-    let objects =
-        super::planning::plan_project(project, resolved, scale, |object, params, profile| {
-            variable_organic_profile |= checks_organic_profile(project, object)
+    let objects = super::planning::plan_project(
+        project,
+        resolved,
+        scale,
+        |object, source, params, profile| {
+            variable_organic_profile |= checks_organic_profile(source, object)
                 && !profile.is_empty()
                 && !super::profile::is_fixed(params, profile);
-        })?;
+        },
+    )?;
     if !belt {
         validate_generated_height(project, settings, plate_index, height, &objects)?;
     }
@@ -52,9 +58,8 @@ pub(crate) fn validate(
     Ok(())
 }
 
-fn checks_organic_profile(project: &Project, resolved: &ResolvedProjectObject) -> bool {
+fn checks_organic_profile(source: &ProjectObject, resolved: &ResolvedProjectObject) -> bool {
     let object = &resolved.object;
-    let source = resolved.schedule_source(project.objects());
     // Print.cpp:2429–2439 makes this an object-local guard, not a plate-wide support rule.
     let has_support_material =
         object.enable_support.0 || object.enforce_support_layers.0 > 0 || object.raft_layers.0 > 0;
@@ -115,22 +120,36 @@ fn validate_belt_height(
     let settings = &resolved.views.full;
     // Print.cpp:2365–2422 compares the model's unrotated maximum Z.
     let shrinkage = resolved.shrinkage_z;
+    let source_objects = project.objects();
     for object in &resolved.objects {
-        let source = object.schedule_source(project.objects());
-        let max_z = super::bounds::object_height(source)?;
-        if max_z * shrinkage > limit {
-            let name = source.name();
-            let message = if shrinkage != 1. && max_z <= limit {
-                format!(
-                    "While the object {name} itself fits the build volume, it exceeds the maximum build volume height because of material shrinkage compensation."
-                )
-            } else {
-                format!("The object {name} exceeds the maximum build volume height.")
-            };
-            return Err(layer_error(settings, plate_index, message));
+        for index in 0..object.print_objects.len() {
+            let source = object.schedule_source(index, source_objects);
+            validate_belt_source_height(settings, plate_index, source, shrinkage, limit)?;
         }
     }
     Ok(())
+}
+
+fn validate_belt_source_height(
+    settings: &ProjectSettings,
+    plate_index: u32,
+    source: &ProjectObject,
+    shrinkage: f64,
+    limit: f64,
+) -> Result<(), SliceError> {
+    let max_z = super::bounds::object_height(source)?;
+    if max_z * shrinkage <= limit {
+        return Ok(());
+    }
+    let name = source.name();
+    let message = if shrinkage != 1. && max_z <= limit {
+        format!(
+            "While the object {name} itself fits the build volume, it exceeds the maximum build volume height because of material shrinkage compensation."
+        )
+    } else {
+        format!("The object {name} exceeds the maximum build volume height.")
+    };
+    Err(layer_error(settings, plate_index, message))
 }
 
 fn layer_error(settings: &ProjectSettings, plate_index: u32, message: String) -> SliceError {

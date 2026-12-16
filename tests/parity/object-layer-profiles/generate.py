@@ -169,4 +169,59 @@ for name, payload in members.items():
             '<object id="1"', '<object id="3"', 1).encode('utf-8')
 write_variant('modifier', modifier, {'modifier_object': 3, 'baseline': 'selected-plate-absent'})
 
+transform_group = dict(absent)
+root = ET.fromstring(transform_group['3D/3dmodel.model'])
+resources = root.find(f'{{{CORE}}}resources')
+object_template = resources.find(f'{{{CORE}}}object')
+for object_id in (3, 4):
+    obj = copy.deepcopy(object_template)
+    obj.set('id', str(object_id))
+    obj.set(f'{{{PRODUCTION}}}UUID', str(uuid.uuid5(uuid.NAMESPACE_URL, f'transform-group-object-{object_id}')))
+    component = obj.find(f'{{{CORE}}}components/{{{CORE}}}component')
+    component.set(f'{{{PRODUCTION}}}UUID', str(uuid.uuid5(uuid.NAMESPACE_URL, f'transform-group-component-{object_id}')))
+    resources.append(obj)
+build = root.find(f'{{{CORE}}}build')
+item_template = build.find(f'{{{CORE}}}item')
+for child in list(build):
+    build.remove(child)
+placements = [(2, 0, 90, 110), (3, 90, 130, 110), (4, 0, 170, 110), (4, 90, 60, 180)]
+for index, (object_id, angle, x, y) in enumerate(placements):
+    item = copy.deepcopy(item_template)
+    item.set('objectid', str(object_id))
+    item.set(f'{{{PRODUCTION}}}UUID', str(uuid.uuid5(uuid.NAMESPACE_URL, f'transform-group-item-{index}')))
+    rotation = '1 0 0 0 1 0 0 0 1' if angle == 0 else '0 1 0 -1 0 0 0 0 1'
+    item.set('transform', f'{rotation} {x} {y} 0')
+    build.append(item)
+transform_group['3D/3dmodel.model'] = xml_bytes(root)
+settings = ET.fromstring(transform_group['Metadata/model_settings.config'])
+object_template = settings.find('object')
+plate = settings.find('plate')
+for object_id in (3, 4):
+    obj = copy.deepcopy(object_template)
+    obj.set('id', str(object_id))
+    settings.insert(list(settings).index(plate), obj)
+for child in list(plate):
+    if child.tag == 'model_instance':
+        plate.remove(child)
+for index, (object_id, instance_id) in enumerate([(2, 0), (3, 0), (4, 0), (4, 1)]):
+    instance = ET.SubElement(plate, 'model_instance')
+    for key, value in (('object_id', object_id), ('instance_id', instance_id), ('identify_id', 14 + index)):
+        meta = ET.SubElement(instance, 'metadata')
+        meta.set('key', key)
+        meta.set('value', str(value))
+transform_group['Metadata/model_settings.config'] = xml_bytes(settings)
+transform_group['Metadata/layer_config_ranges.xml'] = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<objects>'
+    '<object id="1"><range min_z="0.3" max_z="0.6">'
+    '<option opt_key="layer_height">0.1</option></range></object>'
+    '<object id="2"><range min_z="0.3" max_z="0.6">'
+    '<option opt_key="layer_height">0.15</option></range></object>'
+    '</objects>\n'
+).encode('utf-8')
+write_variant('transform-group-ranges', transform_group, {
+    'ranges': {'1': 0.1, '2': 0.15},
+    'multi_group_source_id': 4,
+})
+
 (DEST / 'provenance.json').write_text(json.dumps(manifest, indent=2) + '\n')
