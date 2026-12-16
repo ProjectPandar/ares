@@ -149,7 +149,7 @@ where
         &mut crate::FloatOrPercent,
     ) -> (f64, bool, super::super::small_area::Gate),
 {
-    // GCode.cpp:8889-8933: support is local to this region and perimeter pass.
+    // GCode.cpp:8927-8967: support is local to this region and perimeter pass.
     for (&id, region) in regions {
         if !region.had_perimeters {
             continue;
@@ -172,6 +172,11 @@ where
             && state.options.wipe_distance / geometry.scale.factor()
                 > super::path::SOURCE_EPSILON_MM / geometry.scale.factor())
         .then(WipeInwardSupport::default);
+        if state.options.inner_wall_follows_outer
+            && let Some(support) = wipe_support.as_mut()
+        {
+            support.collect_inner_targets(&region.perimeters);
+        }
         if !is_infill_first
             && unsupported_loops_only
             && let Some(support) = wipe_support.as_mut()

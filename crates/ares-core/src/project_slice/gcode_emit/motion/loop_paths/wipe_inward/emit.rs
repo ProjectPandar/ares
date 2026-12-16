@@ -47,21 +47,29 @@ fn replace_wipe_path(
         || !state.options.wipe_inward
         || state.options.wipe_inward_distance.is_non_positive()
         || !support.has_inner()
-        || !paths
-            .iter()
-            .any(|path| path.role == ExtrusionRole::ExternalPerimeter)
         || state.wipe_path.len() < 2
     {
         return;
     }
-    let width = f64::from(paths[0].width);
+    let Some(external) = paths
+        .iter()
+        .find(|path| path.role == ExtrusionRole::ExternalPerimeter)
+    else {
+        return;
+    };
+    let width = f64::from(external.width);
     let requested = match state.options.wipe_inward_distance {
         crate::FloatOrPercent::Float(value) => value,
         crate::FloatOrPercent::Percent(value) => width * value.0 / 100.0,
     };
     let factor = geometry.scale.factor();
     let epsilon = super::super::super::path::SOURCE_EPSILON_MM / factor;
-    let offset = requested.min(width) / factor;
+    let max_offset = if state.options.inner_wall_follows_outer {
+        width * 0.5
+    } else {
+        width
+    };
+    let offset = requested.min(max_offset) / factor;
     if offset <= epsilon {
         return;
     }
