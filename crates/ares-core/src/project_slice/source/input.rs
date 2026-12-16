@@ -21,6 +21,7 @@ pub(crate) enum ProjectInput<'a> {
         ensure_on_bed: bool,
     },
     Model(&'a crate::Project),
+    SavedModel(&'a crate::Project, bool),
     /// The original model, its import decision and the presets the plater selected at open.
     ImportedThreeMf(
         &'a crate::Project,

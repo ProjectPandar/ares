@@ -2,11 +2,10 @@
 //! (`OrcaSlicer.cpp:1624-1640,4376-4392`).
 
 use super::{
-    ProjectSource,
+    ProjectInput, ProjectSource,
     source::ProfileInput,
     state::{self, ProjectSliceState},
 };
-
 mod load_helpers;
 
 use crate::{
@@ -96,13 +95,16 @@ fn load_with_profile_preparation(
         super::ProjectInput::OptionStl { .. } => {
             unreachable!("not a selected-profile input")
         }
-        super::ProjectInput::ImportedThreeMf(model, ..) => Project::with_3mf_profiles(
+        ProjectInput::ImportedThreeMf(model, ..) => Project::with_3mf_profiles(
             model.prepare_import_slice(&crate::ConfigOverrides::default())?,
             selected,
             project.overrides,
             (project.plate, project.edits),
-            (upward_report, None),
+            (upward_report, None, model.documents().bbl_family_3mf),
         ),
+        super::ProjectInput::SavedModel(model, cli_bbl_3mf) => {
+            load_helpers::saved_model(model, selected, project, upward_report, cli_bbl_3mf)
+        }
         super::ProjectInput::Model(model) => model
             .with_stl_profiles(selected, project.overrides)
             .map(|(mut loaded, preparation)| {
@@ -364,7 +366,9 @@ pub(super) fn load_profile_slice(
             }
             _ => (loaded, false),
         },
-        super::ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
+        ProjectInput::Model(_) | ProjectInput::SavedModel(..)
+            if profile.placement == Placement::Arrange =>
+        {
             crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
         }
         super::ProjectInput::ReplacementCliBytes {

@@ -74,8 +74,13 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     let input = if let [CliModel::Obj(volume)] = models.as_slice() {
         ProjectInput::ImportedObj(volume)
     } else {
+        let cli_bbl_3mf = matches!(models.as_slice(), [CliModel::Saved(_)]);
         project = Project::from_cli_models(models);
-        ProjectInput::Model(&project)
+        if project.documents().bbl_family_3mf {
+            ProjectInput::SavedModel(&project, cli_bbl_3mf)
+        } else {
+            ProjectInput::Model(&project)
+        }
     };
     let mut print_settings = None;
     let mut plate = 0;
