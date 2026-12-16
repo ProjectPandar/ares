@@ -254,7 +254,9 @@ for (const staleTables of [true, false]) {
       const fromReference = info.outputPath(leg, "reference", "exported.3mf");
       if (!nativeExport(downloaded, fromWeb, leg)) continue;
       nativeExport(reference, fromReference, leg);
-      expect.soft(comparedMembers(fromWeb), `${leg} OrcaSlicer re-export`).toEqual(comparedMembers(fromReference));
+      expect
+        .soft(comparedMembers(fromWeb, true), `${leg} OrcaSlicer re-export`)
+        .toEqual(comparedMembers(fromReference, true));
     }
   });
 }
@@ -308,7 +310,7 @@ async function expectGuiSave(
     const fromReference = info.outputPath(leg, "reference", "exported.3mf");
     if (!nativeExport(downloaded, fromWeb, leg)) continue;
     nativeExport(reference, fromReference, leg);
-    expect(comparedMembers(fromWeb), `${leg} OrcaSlicer re-export`).toEqual(comparedMembers(fromReference));
+    expect(comparedMembers(fromWeb, true), `${leg} OrcaSlicer re-export`).toEqual(comparedMembers(fromReference, true));
   }
 }
 
