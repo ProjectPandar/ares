@@ -1,11 +1,11 @@
 # Place a saved CLI project after a bed override
 
-This slice ports the single-plate branch of OrcaSlicer v2.5.0
+This slice ports saved plate placement from OrcaSlicer v2.5.0
 `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`. References below use
 `OrcaSlicer/src`. The inputs are current BBL-family 3MF projects sliced
 through the direct CLI with embedded presets, a rectangular bed and no
-active wipe tower. Both the all-plates selector and a positive selector
-can load a single plate.
+active wipe tower. Selector 0 loads all plates. A positive selector
+limits the imported objects while retaining the original plate slots.
 
 ## Read the bed twice
 
@@ -74,6 +74,40 @@ combined overrides, origin shifts, unchanged dimensions and the log
 controls. Compare full ordered plate G-code after the generator banner,
 reports apart from elapsed times, exit status, streams and log bytes.
 
-Multi-plate grid translation follows separately. Shared-extruder centers,
-legacy grid migration, active tower estimation, general polygon placement,
-export-only actions and altered refresh behavior are outside this slice.
+## Retain the saved grid
+
+`libslic3r/Format/bbs_3mf.cpp:2202–2221,2432–2499` selects objects by
+plate membership on import. `OrcaSlicer.cpp:4445–4456,4525–4597,4628–4696`
+measures all loaded plate bounds before moving any instance. An empty
+slot has a zero box. For zero-based column and row indices, the origin
+is `(column × 1.2W, −row × 1.2D)` using the integer dimensions of that
+grid (`slic3r/GUI/PartPlate.cpp:6010–6032,7041–7054`).
+
+* For growth, add the change in plate origin to the half-size delta.
+  Each local tower anchor receives only the plate-zero shift. Growing
+  a 220 mm square to 330 mm moves the second plate origin from X 264
+  to 396 mm. Its model shifts by (187, 55) and its anchor by (55, 55).
+* For reduction or changed exclusion, subtract each old world bounds
+  center from the target plus the new origin. The anchor takes this
+  shift plus the old origin minus the new origin. Apply each shift to
+  its original slot, including the unloaded ones.
+* `libslic3r/Config.hpp:451–459,676–679` reads a missing tower entry
+  from the current first entry and extends the vector on write. The
+  first entry has already moved by the time the second one is read.
+
+In `project_slice/state.rs`, pass the selection to `BedChange::apply`
+in `project/domain/profile_input/recenter/direct.rs`. Use the existing
+`prepare_import_scope` before measuring the reduction or exclusion
+bounds. Reuse `recenter_shrunk_bed` and `translate_to_larger_bed` for
+world and local shifts. Retain the existing final plate selection,
+forced arrangement and reduced-size diagnostic order.
+
+Resave `tests/parity/custom-gcode-overview/two-plates.3mf` with Native.
+For the 27 × 42 exclusion, check tower X values `28.5,42` on selector 0,
+`28.5,416` on selector 1 and `138.5,152` on selector 2 through the full
+G-code comparisons. Cover combined overrides, height, origin changes,
+forced and disabled packing, and plate filenames after selection.
+
+Shared-extruder centers, legacy grid migration, active tower estimation,
+general polygon placement, stale plate membership, export-only actions
+and altered refresh behavior are outside this slice.
