@@ -106,6 +106,8 @@ mod saved_part_extruder;
 mod saved_part_provenance;
 #[path = "export_3mf_sliced/saved_plate_bbox.rs"]
 mod saved_plate_bbox;
+#[path = "export_3mf_sliced/saved_plate_bbox_efc.rs"]
+mod saved_plate_bbox_efc;
 #[path = "export_3mf_sliced/saved_plate_membership.rs"]
 mod saved_plate_membership;
 #[path = "export_3mf_sliced/saved_plate_options.rs"]

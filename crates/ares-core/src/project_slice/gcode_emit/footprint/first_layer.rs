@@ -2,10 +2,15 @@
 
 use super::FirstLayerBounds;
 use crate::{
+    SliceError,
     geometry::{BoundingBox, CoordinateScale, Point},
     project::effective_config::usage::has_brim,
     project_slice::{
-        gcode_emit::{brim::BrimPlan, layers::Schedule, skirt::SkirtPlan},
+        gcode_emit::{
+            brim::{BrimPlan, outline},
+            layers::Schedule,
+            skirt::SkirtPlan,
+        },
         perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
 };
@@ -21,20 +26,22 @@ pub(in crate::project_slice::gcode_emit) struct ObjectFootprint {
 /// copy (`Print.cpp:3205-3211`); when the brim-defined gate holds
 /// (`Print.hpp:419-424` on a flat plate), also merge per copy the front
 /// support layer's spacing coverage and the brim plan's covered bounds.
-/// Without the gate only the first copy's slice boxes — plus any
-/// belt-brim apron areas merged above — form the bounds
-/// (`Print.cpp:3205-3218`).
+/// Under the EFC outline gate (`Brim.cpp:96-102,152-158,963-984`) the
+/// slice boxes come from the closed post-EFC bottom regions; the raw
+/// first slice still supplies `area` (`Print.cpp:3212-3214`). Without
+/// the gate only the first copy's slice boxes — plus any belt-brim apron
+/// areas merged above — form the bounds (`Print.cpp:3205-3218`).
 pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     traversal: &PreparedPostClassicTraversal,
     schedule: &Schedule,
     brim: Option<&BrimPlan>,
     support_spacing: &[Point],
     index: usize,
-) -> Option<ObjectFootprint> {
+) -> Result<Option<ObjectFootprint>, SliceError> {
     let prepared = &traversal.objects[index];
     let copies = schedule.instances[index].as_slice();
     if copies.is_empty() {
-        return None;
+        return Ok(None);
     }
     let object = &prepared
         .predecessor
@@ -42,8 +49,12 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
         .predecessor
         .predecessor
         .object;
-    let first_slice = object.object.as_parts().1.first()?;
-    let first_record = prepared.records.iter().flatten().next()?;
+    let Some(first_slice) = object.object.as_parts().1.first() else {
+        return Ok(None);
+    };
+    let Some(first_record) = prepared.records.iter().flatten().next() else {
+        return Ok(None);
+    };
     let (plate_x, plate_y) = traversal.project.plate_origin();
     let scale = traversal.scale;
     // `Brim.cpp:941-943`: belt printers record no defined box.
@@ -55,15 +66,24 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
         .remaining
         .belt_printer
         .0;
+    let options = &traversal.print_object_config(index).0.object;
     let has_brim = flat_plate
         && has_brim(
-            &traversal.print_object_config(index).0.object,
+            options,
             traversal.project.objects()[object.identity().0].has_brim_points(),
         );
+    // `Brim.cpp:96-102,152-158,963-984`: under the EFC outline gate the
+    // plate box consumes the closed post-EFC bottom regions.
+    let efc_bottom = if has_brim && outline::efc_enabled(options) {
+        Some(outline::bottom_regions(&object.object, scale)?)
+    } else {
+        None
+    };
+    let outline_slices = efc_bottom.as_deref().unwrap_or(first_slice.as_slice());
     let mut bounds = None;
     let slice_copies = if has_brim { copies.len() } else { 1 };
     for copy in copies.iter().take(slice_copies) {
-        for polygon in first_slice {
+        for polygon in outline_slices {
             include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
         }
     }
@@ -75,7 +95,7 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     }
     if let Some(Some(belt)) = schedule.belt_brim.get(index) {
         if copies.len() > 1 {
-            return None;
+            return Ok(None);
         }
         for area in belt
             .by_layer
@@ -92,15 +112,17 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
             &mut bounds,
         );
     }
-    let (x0, y0, x1, y1) = bounds?;
+    let Some((x0, y0, x1, y1)) = bounds else {
+        return Ok(None);
+    };
     let scaled_area = first_slice.iter().fold(0_f32, |area, polygon| {
         (f64::from(area) + polygon.area()) as f32
     });
-    Some(ObjectFootprint {
+    Ok(Some(ObjectFootprint {
         bounds: [x0 - plate_x, y0 - plate_y, x1 - plate_x, y1 - plate_y],
         area: (f64::from(scaled_area) * scale.factor().powi(2)) as f32,
         layer_height: first_record.layer_height as f32,
-    })
+    }))
 }
 
 pub(in crate::project_slice::gcode_emit) fn first_layer_bounds(

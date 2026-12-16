@@ -395,5 +395,5 @@ mod combined;
 mod speed;
 pub(super) use combined::{GroupBrim, group_brims};
 mod emit;
-mod outline;
+pub(super) mod outline;
 mod owner;
