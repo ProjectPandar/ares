@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// `use_brim_efc_outline` (Brim.cpp:96-102).
-pub(super) fn efc_enabled(options: &ObjectOptions) -> bool {
+pub(in crate::project_slice::gcode_emit) fn efc_enabled(options: &ObjectOptions) -> bool {
     options.brim_use_efc_outline.0
         && options.elefant_foot_compensation.0 > 0.0
         && options.elefant_foot_compensation_layers.0 > 0
@@ -22,7 +22,7 @@ pub(super) fn efc_enabled(options: &ObjectOptions) -> bool {
 /// (the EFC-adjusted outline, un-intersected). Computed once per object
 /// under the gate and shared by `select` and the painted-ear snap
 /// (upstream stores it lazily, Brim.cpp:364-367).
-pub(super) fn bottom_regions(
+pub(in crate::project_slice::gcode_emit) fn bottom_regions(
     object: &PostCompensationPrintObject,
     scale: CoordinateScale,
 ) -> Result<Vec<ExPolygon>, SliceError> {

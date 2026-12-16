@@ -37,7 +37,7 @@ pub(super) fn facts(
                 brim[index].as_ref(),
                 &support_spacing[index],
                 index,
-            )
+            )?
             .ok_or_else(|| {
                 SliceError::InvalidInput(
                     "sliced 3MF requires printable instances per object".into(),
