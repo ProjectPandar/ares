@@ -67,7 +67,16 @@ fn plain_sliced_project_without_orientation_matches_native() {
     compare_plain("0");
 }
 
+#[test]
+fn plain_creates_gcode_parent() {
+    plain_project("0", true);
+}
+
 fn compare_plain(orient: &str) {
+    plain_project(orient, false);
+}
+
+fn plain_project(orient: &str, missing: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -76,7 +85,7 @@ fn compare_plain(orient: &str) {
     let ares = root.join("ares/cwd");
     let prism = super::super::cli_orient_3mf_slice::prism_3mf();
     for dir in [&native, &ares] {
-        fs::create_dir_all(dir.join("out")).unwrap();
+        prepare(dir, missing);
         fs::write(dir.join("model.3mf"), &prism).unwrap();
     }
     super::super::export_stl::write_native_presets(&native);
@@ -101,6 +110,9 @@ fn compare_plain(orient: &str) {
     );
     let exit = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &args);
     assert_eq!(exit, Some(0), "Ares at {root:?}");
+    if missing {
+        compare_creation_log(&native, &ares);
+    }
     compare_outputs(root, &native, &ares, (true, true), 0);
 }
 
@@ -124,7 +136,16 @@ fn saved_sliced_outputdir_without_export_publishes_only_loose_gcode() {
     compare_saved("1", true, false);
 }
 
+#[test]
+fn saved_creates_gcode_parent() {
+    saved_project("0", true, true, true);
+}
+
 fn compare_saved(orient: &str, outputdir: bool, archive: bool) {
+    saved_project(orient, outputdir, archive, false);
+}
+
+fn saved_project(orient: &str, outputdir: bool, archive: bool, missing: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -165,7 +186,7 @@ fn compare_saved(orient: &str, outputdir: bool, archive: bool) {
         (runner.bin().as_path(), &native),
         (Path::new(env!("CARGO_BIN_EXE_ares")), &ares),
     ] {
-        fs::create_dir_all(dir.join("out")).unwrap();
+        prepare(dir, missing);
         fs::copy(resave.join("resaved.3mf"), dir.join("resaved.3mf")).unwrap();
         assert_eq!(invoke(bin, dir, &args), Some(0), "{dir:?}");
         for stream in ["stdout.log", "stderr.log"] {
@@ -186,10 +207,43 @@ fn compare_saved(orient: &str, outputdir: bool, archive: bool) {
         files.retain(|file| file != "00000.log");
         assert_eq!(files, expected, "{dir:?}");
     }
+    if missing {
+        compare_creation_log(&native, &ares);
+    }
     compare_outputs(root, &native, &ares, (outputdir, archive), 1);
 }
 
+fn prepare(dir: &Path, missing: bool) {
+    fs::create_dir_all(dir).unwrap();
+    if !missing {
+        fs::create_dir(dir.join("out")).unwrap();
+    }
+}
+
+fn compare_creation_log(native: &Path, ares: &Path) {
+    let creation = |dir: &Path| {
+        fs::read_to_string(dir.join("00000.log"))
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with("[WARNING]: the parent path "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let expected = creation(native);
+    assert_eq!(expected.len(), 1);
+    assert_eq!(creation(ares), expected);
+}
+
+#[test]
+fn stl_creates_gcode_parent() {
+    direct_stl(&["--slice", "0", "--export-3mf", ARCHIVE], true, true, true);
+}
+
 fn compare(actions: &[&str], outputdir: bool, archive: bool) {
+    direct_stl(actions, outputdir, archive, false);
+}
+
+fn direct_stl(actions: &[&str], outputdir: bool, archive: bool, missing: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -197,7 +251,7 @@ fn compare(actions: &[&str], outputdir: bool, archive: bool) {
     let native = root.join("native/cwd");
     let ares = root.join("ares/cwd");
     for dir in [&native, &ares] {
-        fs::create_dir_all(dir.join("out")).unwrap();
+        prepare(dir, missing);
     }
     super::write_inputs(&native);
     for name in [STL, "machine.json", "process.json", "filament.json"] {
@@ -218,6 +272,9 @@ fn compare(actions: &[&str], outputdir: bool, archive: bool) {
     let ares_exit = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &argv);
     assert_eq!(ares_exit, native_exit, "Ares at {}", root.display());
 
+    if missing {
+        compare_creation_log(&native, &ares);
+    }
     compare_outputs(root, &native, &ares, (outputdir, archive), 0);
 }
 
