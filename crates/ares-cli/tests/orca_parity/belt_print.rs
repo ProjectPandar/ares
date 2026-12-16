@@ -4,6 +4,8 @@
 mod active_purge;
 #[path = "belt_print/blocked_seam.rs"]
 mod blocked_seam;
+#[path = "belt_print/bounds.rs"]
+mod bounds;
 #[path = "belt_print/brim.rs"]
 mod brim;
 #[path = "belt_print/brim_enforced_support.rs"]
