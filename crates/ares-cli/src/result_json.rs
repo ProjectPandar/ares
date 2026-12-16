@@ -213,7 +213,7 @@ impl Success<'_> {
         self.write_with_plate(false, warnings);
     }
 
-    fn write_with_plate(self, include_plate: bool, mut warnings: Vec<CliWarning>) {
+    pub(super) fn write_with_plate(self, include_plate: bool, mut warnings: Vec<CliWarning>) {
         let warning_message = self
             .sliced_plate
             .warnings
