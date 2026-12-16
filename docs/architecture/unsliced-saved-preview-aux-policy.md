@@ -34,11 +34,14 @@ copying source members verbatim:
 - Root relationships are rebuilt from the writer state, never copied from the
   input (`bbs_3mf.cpp:7045-7118`; `_rels/.rels` at `:6864-6893`). A written
   plate preview contributes rel-2 thumbnail, rel-4 cover-middle, and rel-5
-  cover-small targets. When the input carries
+  cover-small targets. On the unsliced root branch
+  (`export_plate_idx < 0`), when the input carries
   `Auxiliaries/.thumbnails/thumbnail_3mf.png`, the auxiliary walker records it
   as `data._3mf_thumbnail` (`:224-226,9136-9193`) and that path replaces the
   plate target for rel-2 while rel-4/rel-5 still follow the written plate
-  preview. Loaded `Thumbnail_Middle` and `Thumbnail_Small` model metadata are
+  preview; the sliced selected-plate branch (`:7104-7118`) always writes the
+  selected plate's cover targets. Loaded `Thumbnail_Middle` and
+  `Thumbnail_Small` model metadata are
   preserved independently of whether those output members or relationships
   exist (`:1967-1970,6337-6341,7224-7314`).
 - The auxiliary directory walker re-emits regular files under the
@@ -73,8 +76,10 @@ route-neutral policy consumed by every unsliced saved export:
   position and compression method on plain, orient, and arrange routes.
   Unknown auxiliary paths continue to be refused by the shared loader.
 - The package writer's root relationship builder gives an emitted
-  `Auxiliaries/.thumbnails/thumbnail_3mf.png` the rel-2 thumbnail target and
-  retains the plate rel-4/rel-5 targets only when a plate cover is written.
+  `Auxiliaries/.thumbnails/thumbnail_3mf.png` the rel-2 thumbnail target on the
+  unsliced root branch and retains the plate rel-4/rel-5 targets only when a
+  plate cover is written. Sliced selected-plate outputs always keep the
+  selected plate's rel-2/rel-4/rel-5 targets.
 
 Do not change orient or arrange admission shapes, the sliced route's selected
 plate preview behavior, unknown-member refusal for non-auxiliary paths, or
