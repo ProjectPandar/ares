@@ -3,25 +3,22 @@
 ## Scope
 
 Support `--orient 1` on the unsliced `--export-3mf` route for saved Bambu-family
-projects whose loaded project has exactly one plate, one object, one instance,
-one normal model part, and one filament, and which the plain unsliced writer
-already admits (901 tracked corpus inputs). `--orient 1` rotates that object's
-volumes through the existing Auto Orient port before the saved project is written.
+projects whose loaded project has one filament and nonempty objects, each with
+at least one instance, and which the plain unsliced writer already admits.
+`--orient 1` rotates every object's volumes through the existing Auto Orient
+port before the saved project is written.
 
 Deferred, keeping today's `unsupported 3MF export option --orient` refusal
-(result `-2`): the same shape with more than one filament (its plain-route
-settings output already differs from Native in `filament_retract_length_nc`,
-written unset by Native and filled with the default by Ares when the saved
-project lacks the key — a separate pre-existing gap), every other saved shape
-(multi-object, multi-instance, multi-part, modifier/negative/support parts),
-non-saved plain 3MF inputs, STL inputs under the default arrangement, orient values other
+(result `-2`): multi-filament saved projects (its plain-route settings output
+already differs from Native in `filament_retract_length_nc`, written unset by
+Native and filled with the default by Ares when the saved project lacks the key
+— a separate pre-existing gap), non-saved plain 3MF inputs, orient values other
 than 1, and the sliced export route (already supported there). Shape-matching
 saved projects the plain writer defers (multi-nozzle, additional archive
 members, saved metadata/transforms, painted meshes, flattened preset
 selections) surface the writer's existing refusal unchanged after the shape
-check. Request load and
-configuration validation failures surface as on the plain route. `--arrange 1`
-on this route is unchanged by this spec.
+check. Request load and configuration validation failures surface as on the
+plain route. `--arrange 1` on this route is unchanged by this spec.
 
 ## Upstream behavior
 
@@ -173,13 +170,8 @@ objects.
 Support `--orient 1` for saved projects with one plate, at least one object
 (each with at least one instance and exactly one normal model part), and one
 filament — the multi-object extension of the shape above; arrange admission
-is unchanged. Objects with more than one part, or with modifier, negative, or
-support parts, keep the named refusal: scoring excludes non-model parts
-(`Model.cpp:1692-1701`) while rotation rotates every volume
-(`Model.cpp:1967-1976`), and the Ares recentring bounds currently span all
-volumes (`project/domain/placement.rs:186-194`) rather than only model parts,
-so that semantics is not yet covered. Multi-plate projects are specified
-below.
+is unchanged. Multi-part and non-normal volumes are specified in the
+multi-part section below; multi-plate projects are specified after that.
 
 Witnesses: six two-object single-filament inputs (the tracked corpus has no
 single-part-per-object multi-object inputs with more than two objects at one
@@ -295,14 +287,13 @@ and assigned instances (`bbs_3mf.cpp:8433-8449`, `:8575-8611`).
 
 Drop the one-plate condition from saved-project orient admission while keeping
 the other shape requirements (nonempty objects, each with at least one
-instance and exactly one normal model part, and one filament). The unsliced
-route already admits orientation through `orient::apply`
-(`project/export/saved_presets.rs:129`), and the object loop in
-`apply_cli_orientation` (`plater/auto_orient/project.rs:49-62`) does not depend
-on plates. The saved writer emits every plate through `saved_plates`
+instance, and one filament). The unsliced route already admits orientation
+through `orient::apply` (`project/export/saved_presets.rs:129`), and the object
+loop in `apply_cli_orientation` (`plater/auto_orient/project.rs:49-62`) does not
+depend on plates. The saved writer emits every plate through `saved_plates`
 (`project/export/saved_presets/plates.rs:40-72`) and geometric assignment
-(`:106-132`). Multi-object, multi-part, multi-instance, and multi-filament
-conditions keep the named `unsupported 3MF export option --orient` refusal.
+(`:106-132`). Multi-filament projects keep the named
+`unsupported 3MF export option --orient` refusal.
 
 Witnesses: Native-resaved inputs from the eleven tracked clean multi-plate
 projects (`tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf`,
@@ -323,3 +314,69 @@ live Native with ordered archive-member compare. Two inherited-settings rows
 `Metadata/project_settings.config` and are not asserted.
 `tests/parity/validation/print-bed-two-plates.3mf` remains refused on the
 filament condition.
+
+## Multi-part and non-normal saved projects with `--orient 1`
+
+Upstream's orient loop runs per model object without inspecting volume count or
+type (`OrcaSlicer.cpp:4973-5001`, `:5270-5288`). Scoring builds
+`ModelObject::mesh()` from `raw_mesh()`, which merges only `is_model_part()`
+volumes (`Model.cpp:1675-1701`); rotation turns every volume
+(`Model.cpp:1967-1976`) and recentres on the raw model-part bounds
+(`Model.cpp:1883-1894`); `ensure_on_bed` shifts instances by the model-part
+minimum Z (`Model.cpp:1896-1921`). Ares already mirrors the scoring filter
+(`plater/auto_orient/project.rs:65-105`) and bed drop
+(`project/domain/auto_orient.rs:7-38`); its saved writer emits every volume's
+subtype, provenance and component/source matrices
+(`project/export/geometry/saved_part.rs`).
+
+Drop the single-normal-part conjunct from `orient_supported`, retaining
+nonempty objects, each with at least one instance, and one filament. The saved
+writer's own refusal still runs after orientation for missing plates, objects,
+instances or volumes. This admits additional model parts and modifier,
+negative, support-blocker and support-enforcer volumes; `--arrange` admission is
+unchanged.
+
+Native computes geometric plate membership when loading the 3MF
+(`OrcaSlicer.cpp:4699-4701`, `PartPlate.cpp:8537`, `:8690` via
+`reload_all_objects`, `:7490-7544`, `instance_convex_hull_bounding_box`,
+`Model.cpp:1803-1813`, and `intersect_instance`, `PartPlate.cpp:4619-4638`) and
+the orient loop never rebuilds it. Ares recomputed membership in `saved_plates`
+after orientation (`saved_presets/plates.rs:40-72`, `:106-132`), dropping
+instances moved off the plate (missing `<model_instance>` records in
+`Metadata/model_settings.config`). Snapshot the pre-orient plate records in
+`orient::apply` and pass them to the saved writer when orientation runs without
+arrangement; arranged exports still recompute membership from the arranged
+geometry. On the 302-row modelpart set, relaxing admission gives 158
+admitted inputs: 39 exact matches, 58 inherited plain-settings differences, and
+61 specific differences. The 49 specific membership rows are fixed by the
+snapshot; the remaining 12 are symmetric tie cases below.
+
+Witnesses: Native-resaved inputs from the 39 clean rows (including multi-part
+`painted-fuzzy/stock-fuzzy-painted-two-model-parts`, modifier
+`...painted-modifier-fuzzy-settings`, negative `...negative-volume`, support
+`...support-volume-blocker`/`...enforcer`, `saved-nonordinary-volumes/mixed`,
+`shared-mesh-centering/local-id-bfs`, `zaa-modifier-ironing-admission/mixed`,
+and multi-instance/multi-part rows) and specific membership rows such as
+`bbl-eager-enforce/all-surfaces`, `modifier-bottom-shell/classic-one`,
+`negative-volume-seam-occlusion/negative-target`, `fan-layer-tag/control`,
+`ironing-equivalent-span/equal-angle-target`, and
+`object-layer-ranges/modifier-range`. Each is resaved by Native with
+`--arrange 0 --export-3mf resaved.3mf saved.3mf`, then exported with
+`--orient 1 --export-3mf export.3mf resaved.3mf` in both lanes; membership
+witnesses compare all members except inherited `Metadata/project_settings.config`.
+The 58 inherited-settings rows (including `adaptive-octree-spacing/*`,
+`seam-paint-volumes/*`, `belt-placement/ir3-v2-*`) are not asserted on plain
+settings. The 144 remaining refused rows require multiple filaments and keep
+the named refusal.
+
+Twelve specific rows differ only from symmetric orientation ties, not transform
+application: three under `auto-brim-exact-group-assignment`
+(`overlap-auto`, `separated-auto`, `separated-none`),
+`coints-comma-regression/seam-variant`, two under
+`front-edge-numeric-cursor`, and six under `spiral-lift-printable-area`.
+Native's own candidate scan reports equal costs for the +/-Y directions and
+chooses one sign while Ares deterministically chooses the other. Per
+`docs/architecture/ard-auto-orientation-determinism.md`, symmetric or tied
+meshes verify only Ares reproducibility and worker-count invariance; no test
+asserts equality or inequality against Native, and selection order is not tuned
+to standard-library container iteration.
