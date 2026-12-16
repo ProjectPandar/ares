@@ -129,17 +129,23 @@ impl<'a> CliUnsliced3mf<'a> {
             let project = orient::apply(project, orient, arrange)?;
             return export_saved(archive, self.filename, &project, &preparation, overrides);
         }
-        if orient {
-            return Err(orient::refusal("--orient"));
-        }
         if arrange.0 {
             return Err(orient::refusal("--arrange"));
         }
-        // The plain branch refuses --orient/--arrange above, so the argv
-        // rotation and disabled values reaching the loader are arrange.2
-        // and arrange.1; the unsliced tuple carries no y-align argv, so
-        // the arrange job default applies (`None`).
-        let loaded = geometry::load(self.input, self.filename, arrange.2, arrange.1, None)?;
+        // The plain branch refuses --arrange above, so the argv rotation
+        // and disabled values reaching the loader are arrange.2 and
+        // arrange.1; the unsliced tuple carries no y-align argv, so the
+        // arrange job default applies (`None`).
+        let loaded = geometry::load(
+            self.input,
+            self.filename,
+            geometry::PlainLoadOptions {
+                allow_rotations: arrange.2,
+                arrange_disabled: arrange.1,
+                align_to_y_axis: None,
+                orient,
+            },
+        )?;
         let (objects, embedded) = (loaded.objects, loaded.embedded);
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config
