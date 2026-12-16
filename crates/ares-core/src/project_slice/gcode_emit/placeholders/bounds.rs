@@ -1,18 +1,18 @@
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 use super::super::{
-    footprint::FirstLayerBounds,
+    footprint::{FirstLayerBounds, instance_model_bounds},
     value::{self, Value},
 };
 
-/// `in_head_wrap_detect_zone` (`GCode.cpp:2958-2968`): true when the
-/// first-layer projection of any object intersects the printer's head wrap
-/// detect zone polygon.
+/// `in_head_wrap_detect_zone` (`GCode.cpp:3936-3959`): true when any
+/// first-layer object hull or selected instance bounding-box projection
+/// intersects the printer's head wrap detect zone polygon.
 pub(super) fn insert_head_wrap_detect_zone(
     config: &mut value::Config,
     traversal: &PreparedPostClassicTraversal,
 ) {
-    use crate::geometry::{Polygon, intersection_polygons_paths};
+    use crate::geometry::{Point, Polygon, intersection_polygons_paths};
 
     let zone_mm = &traversal
         .resolved
@@ -22,21 +22,44 @@ pub(super) fn insert_head_wrap_detect_zone(
         .remaining
         .head_wrap_detect_zone;
     let scale = traversal.scale;
-    let zone: Vec<crate::geometry::Point> = zone_mm
+    let zone: Vec<Point> = zone_mm
         .0
         .iter()
         .filter_map(|point| {
             let x = scale.checked_scale(point.x)?;
             let y = scale.checked_scale(point.y)?;
-            Some(crate::geometry::Point::new(x, y))
+            Some(Point::new(x, y))
         })
         .collect();
     let in_zone = if zone.len() < 3 {
         false
     } else {
         let zone_polygon = Polygon::new(zone.clone());
+        let intersects_zone = |polygon: &Polygon| {
+            matches!(
+                intersection_polygons_paths(
+                    std::slice::from_ref(polygon),
+                    std::slice::from_ref(&zone_polygon),
+                ),
+                Ok(intersection) if !intersection.is_empty()
+            )
+        };
+        let projection =
+            |source: &crate::ProjectObject, instance: &crate::ProjectInstance| -> Option<Polygon> {
+                let (min, max) = instance_model_bounds(source, instance)?;
+                let min_x = scale.checked_scale(min.x)?;
+                let min_y = scale.checked_scale(min.y)?;
+                let max_x = scale.checked_scale(max.x)?;
+                let max_y = scale.checked_scale(max.y)?;
+                Some(Polygon::new(vec![
+                    Point::new(min_x, min_y),
+                    Point::new(max_x, min_y),
+                    Point::new(max_x, max_y),
+                    Point::new(min_x, max_y),
+                ]))
+            };
         let mut hit = false;
-        for object in &traversal.objects {
+        for (index, object) in traversal.objects.iter().enumerate() {
             let layers = &object
                 .predecessor
                 .predecessor
@@ -46,25 +69,25 @@ pub(super) fn insert_head_wrap_detect_zone(
                 .object
                 .as_parts()
                 .1;
-            let Some(first) = layers.first() else {
-                continue;
-            };
-            let points: Vec<crate::geometry::Point> = first
-                .iter()
-                .flat_map(|expolygon| expolygon.contour().points().iter().copied())
-                .collect();
-            if points.len() < 3 {
-                continue;
+            let first_hull = layers.first().map(|first| {
+                let points: Vec<Point> = first
+                    .iter()
+                    .flat_map(|expolygon| expolygon.contour().points().iter().copied())
+                    .collect();
+                crate::geometry::convex_hull(&points)
+            });
+            if first_hull
+                .is_some_and(|hull| hull.len() >= 3 && intersects_zone(&Polygon::new(hull)))
+            {
+                hit = true;
+                break;
             }
-            let hull = crate::geometry::convex_hull(&points);
-            if hull.len() < 3 {
-                continue;
-            }
-            let clipped = intersection_polygons_paths(
-                &[Polygon::new(hull)],
-                std::slice::from_ref(&zone_polygon),
-            );
-            if matches!(clipped, Ok(intersection) if !intersection.is_empty()) {
+            let (resolved, group) = traversal.print_object_config(index);
+            let source = &traversal.project.objects()[resolved.source_object_index];
+            if group.instance_indices.iter().any(|&member| {
+                projection(source, &source.instances()[member])
+                    .is_some_and(|polygon| intersects_zone(&polygon))
+            }) {
                 hit = true;
                 break;
             }
