@@ -18,21 +18,21 @@ use crate::{
     },
 };
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) enum IslandInfillEntity {
     Fill(FillExtrusionEntity),
     FillCollection(FillExtrusionCollection),
     Thin(GapFillEntity),
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::project_slice) struct ExtrusionIsland {
     // Canonical region and original collection identity, before path flattening.
     pub(in crate::project_slice) infills: Vec<(usize, usize, IslandInfillEntity)>,
     pub(in crate::project_slice) perimeters: Vec<(usize, ExtrusionEntityCollection)>,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) struct LayerExtrusionIslands {
     pub(in crate::project_slice) islands: Vec<ExtrusionIsland>,
     pub(in crate::project_slice) tool_regions: Vec<RegionToolUsage>,

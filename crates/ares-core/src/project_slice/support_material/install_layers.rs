@@ -8,6 +8,7 @@ use crate::geometry::ExPolygon;
 
 const EPSILON: f64 = 1e-4;
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct InstalledSupportLayer {
     pub(in crate::project_slice) id: usize,
     /// Upstream `SupportInnerType` fact: only the classic-tree layer

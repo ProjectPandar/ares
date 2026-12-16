@@ -10,6 +10,7 @@ use crate::{
 mod compatibility;
 pub(super) mod redistribute;
 
+#[derive(Clone)]
 pub(super) struct PerimeterGroup {
     pub(super) owner: RegionLayerIndex,
     pub(super) members: Vec<RegionLayerIndex>,

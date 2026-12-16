@@ -13,6 +13,7 @@ use crate::{
     },
 };
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct SupportExtrusionPath {
     pub(in crate::project_slice) polyline: Polyline3,
     pub(in crate::project_slice) role: ExtrusionRole,
@@ -60,6 +61,7 @@ impl SupportExtrusionPath {
     }
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) enum SupportExtrusionEntity {
     Path(SupportExtrusionPath),
     Loop(SupportExtrusionPath),

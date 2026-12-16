@@ -12,7 +12,7 @@ use crate::{
     },
 };
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) struct CollectionVolume {
     pub(in crate::project_slice) id: usize,
     pub(in crate::project_slice) region: usize,
@@ -22,7 +22,7 @@ pub(in crate::project_slice) struct CollectionVolume {
     pub(in crate::project_slice) volume: f64,
 }
 
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::project_slice) struct LayerVolumes {
     pub(in crate::project_slice) perimeters: Vec<CollectionVolume>,
     pub(in crate::project_slice) infills: Vec<CollectionVolume>,
