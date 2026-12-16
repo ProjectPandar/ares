@@ -97,15 +97,14 @@ is no wipe-tower polygon (`OrcaSlicer.cpp:5739-5748` needs more than one
 filament, or smooth timelapse) and plate membership is already final.
 
 Support `--arrange 1` on this route for the same shape as orient above (one
-plate, one object, one instance, one normal part, one filament) whose volume
-and source transforms are identity. The identity condition is the writer's
-single-part admission for emitting a rotated instance transform
-(`project/export/saved/transform.rs`, `supports_build_transform`); the two
-resource fixtures above carry a Z-offset volume transform, so arrange keeps
-the named refusal for them while orient (which rotates volumes, leaving
-instances translation-only) still admits them; when the writer's
-single-part transform fold for such volumes lands, these shapes may become
-admissible here without further route changes. After load
+plate, one object, one instance, one normal part, one filament), without a
+volume/source transform identity condition. The unsliced writer emits each
+volume's component and source matrices verbatim
+(`project/export/geometry/saved_part.rs:105-107`) and admits finite invertible
+affine build transforms (`project/export/saved/transform.rs`,
+`supports_build_transform`; the volume/source identity checks apply only when
+`sliced_route` is true). The two resource fixtures above carry a Z-offset
+volume transform and arrange them on the same route. After load
 and the shape check (non-matching shapes keep the named
 `unsupported 3MF export option --arrange` refusal, result `-2`), apply the
 existing saved-project arrange (`plater::arrange_cli_saved_project`,
@@ -123,7 +122,10 @@ changes the build transform (`tests/parity/arachne-alternate-extra-wall/two-isla
 `tests/parity/arachne-near-self-intersections/short-step.3mf`,
 `tests/parity/auto-brim-rotated-instance/quarter-auto.3mf`,
 `tests/parity/auto-brim-rotated-instance/unrotated-auto.3mf`, and
-`tests/parity/classic_three_hole_wall_order/three_holes.3mf`), run with
+`tests/parity/classic_three_hole_wall_order/three_holes.3mf`), translated
+single-object fixtures (`tests/parity/3mf-resource-build/positive.3mf`, matrix
+Z offset 7.5, and `tests/parity/adaptive-cubic-bodies/k1-adaptive.3mf`, matrix
+X/Y/Z offset), and the identity control `tests/adaptive/d15.3mf`, run with
 `--arrange 1` in both lanes against live Native, ordered archive-member
 compare, plus the plain control. The arrange result's rotated instance
 transform reaches the writer through the build item
@@ -198,16 +200,14 @@ input). Settings are unchanged: one filament means no wipe-tower polygon
 
 Support `--arrange 1` for saved projects with one plate, any number of
 objects (each with at least one instance and only normal model parts),
-and one filament, where every object's volumes satisfy the writer's
-identity condition for emitting rotated instance transforms (exact
-identity volume and source transforms for single-volume objects, identity
-linear parts for multi-volume objects;
-`project/export/saved/transform.rs`, `supports_build_transform`). The two
-resource fixtures above carry a Z-offset volume transform, so arrange keeps
-the named refusal for them while orient (which rotates volumes, leaving
-instances translation-only) still admits them; when the writer's
-single-part transform fold for such volumes lands, these shapes may become
-admissible here without further route changes. Multi-part objects are
+and one filament, without a volume/source transform identity condition. The
+unsliced writer emits each volume's component and source matrices verbatim
+(`project/export/geometry/saved_part.rs:105-107`) and its per-object
+admission requires a finite invertible affine build transform without
+restricting the volume/source transforms (`project/export/saved/transform.rs`,
+`supports_build_transform`; the identity checks apply only when
+`sliced_route` is true). The translated resource fixtures above are admitted
+on the same route. Multi-part objects are
 admitted now that the unsliced writer seeds `source_offset_*` for second
 and later parts (previous section). The existing saved-project arrange
 core (`plater::arrange_cli_saved_project`, the same core the STL route and
@@ -222,8 +222,9 @@ Witnesses: six inputs spanning object/instance counts — 1 object with
 `belt-placement/staggered`), 2 objects (`belt-placement/by-object`,
 `crosshatch-ordering/target`, `crosshatch-ordering/target-decim`) — run with
 `--arrange 1` in both lanes against live Native, ordered archive-member
-compare, plus the plain control, and the multi-part
-`auto-brim-exact-group-assignment/overlap-auto` input under `--arrange 1`.
+compare, plus the plain control, the multi-part
+`auto-brim-exact-group-assignment/overlap-auto` input, and translated
+multi-object `tests/parity/arachne/default-prisms.3mf` under `--arrange 1`.
 
 ## Source offsets for multi-part objects on the plain unsliced route
 
