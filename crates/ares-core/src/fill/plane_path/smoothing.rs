@@ -23,7 +23,7 @@ impl PolylineOutput for InfillPolylineOutput {
 
 pub(super) struct SmoothingPolylineOutput<'a> {
     output: &'a mut InfillPolylineOutput,
-    smoother: CornerSmoother,
+    smoother: CornerSmoother<'a>,
     last_snapped: Option<Point>,
 }
 

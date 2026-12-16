@@ -130,11 +130,15 @@ pub(super) fn append_areas(
                         crate::fill::concentric_sparse::fill_concentric_sparse(
                             &domain,
                             spacing,
-                            &crate::fill::FillParams {
-                                density: 1.0,
-                                multiline: 1,
-                                dont_adjust: true,
-                            },
+                            (
+                                &crate::fill::FillParams {
+                                    density: 1.0,
+                                    multiline: 1,
+                                    dont_adjust: true,
+                                },
+                                0.0,
+                                0.0125,
+                            ),
                             0,
                             input.scale,
                         )
