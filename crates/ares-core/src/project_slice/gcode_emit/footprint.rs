@@ -87,6 +87,12 @@ pub(super) struct InstanceDefinition {
     pub(super) klipper_body: Option<String>,
 }
 
+struct KlipperOutline {
+    scale: CoordinateScale,
+    print_origin: (f64, f64),
+    tolerance_mm: f64,
+}
+
 pub(super) fn definitions(
     traversal: &PreparedPostClassicTraversal,
     print_origin: (f64, f64),
@@ -102,15 +108,24 @@ pub(super) fn definitions(
         .0;
     let mut unique_id = 0;
     let mut output = Vec::new();
+    let outline = KlipperOutline {
+        scale,
+        print_origin,
+        tolerance_mm,
+    };
+    // Model.cpp:2811-2815 caches each ModelVolume's convex hull once and reuses it.
+    let mut object_hulls = vec![None::<Vec<Vec<[f32; 3]>>>; traversal.project.objects().len()];
     for object_index in 0..traversal.objects.len() {
         let (resolved, group) = traversal.print_object_config(object_index);
         let object = &traversal.project.objects()[resolved.source_object_index];
+        let hulls = object_hulls[resolved.source_object_index]
+            .get_or_insert_with(|| model_part_volume_hulls(object));
         for (instance_index, &member) in group.instance_indices.iter().enumerate() {
             let instance = &object.instances()[member];
             output.push(InstanceDefinition {
                 name: instance_name(object.name(), object_index as u32, instance_index as u32),
                 unique_id,
-                klipper_body: klipper_body(object, instance, scale, print_origin, tolerance_mm),
+                klipper_body: klipper_body(object, hulls, instance, &outline),
             });
             unique_id += 1;
         }
@@ -177,20 +192,40 @@ pub(super) fn in_print_labels(
     (Some(start), Some(end))
 }
 
-fn klipper_body(
-    object: &ProjectObject,
-    instance: &ProjectInstance,
-    scale: CoordinateScale,
-    print_origin: (f64, f64),
-    tolerance_mm: f64,
-) -> Option<String> {
-    let mut min = [f64::INFINITY; 2];
-    let mut max = [f64::NEG_INFINITY; 2];
-    let mut points = Vec::new();
-    for volume in object
+fn model_part_volume_hulls(object: &ProjectObject) -> Vec<Vec<[f32; 3]>> {
+    object
         .volumes()
         .iter()
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        .map(|volume| {
+            let source: Vec<_> = volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32])
+                .collect();
+            convex_hull_3d(&source).map_or_else(Vec::new, |hull| hull.vertices)
+        })
+        .collect()
+}
+
+fn klipper_body(
+    object: &ProjectObject,
+    volume_hulls: &[Vec<[f32; 3]>],
+    instance: &ProjectInstance,
+    outline: &KlipperOutline,
+) -> Option<String> {
+    let scale = outline.scale;
+    let print_origin = outline.print_origin;
+    let tolerance_mm = outline.tolerance_mm;
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    let mut points = Vec::new();
+    for (volume, volume_hull) in object
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        .zip(volume_hulls)
     {
         let transform = instance.transform().then(volume.transform());
         // Model.cpp:2818–2837: project the cached 3D hull vertices, truncate
@@ -211,22 +246,12 @@ fn klipper_body(
                 max[axis] = max[axis].max(coordinate);
             }
         }
-        let source: Vec<_> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32])
-            .collect();
-        let Some(volume_hull) = convex_hull_3d(&source) else {
-            continue;
-        };
-        if volume_hull.vertices.is_empty() {
+        if volume_hull.is_empty() {
             continue;
         }
         let projected = volume_hull
-            .vertices
-            .into_iter()
-            .map(|[x, y, z]| {
+            .iter()
+            .map(|&[x, y, z]| {
                 let x = f64::from(x);
                 let y = f64::from(y);
                 let z = f64::from(z);
