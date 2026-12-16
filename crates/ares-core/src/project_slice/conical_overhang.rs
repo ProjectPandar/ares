@@ -109,10 +109,22 @@ pub(super) fn apply_project_conical_overhang(
             .map(|resolved| &resolved.object)
             .collect::<Vec<_>>(),
     )?;
+    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects);
+    let layout = &layout;
     let flattened = resolved_objects
         .iter()
         .zip(validated)
-        .flat_map(|(resolved, options)| std::iter::repeat_n(options, resolved.print_objects.len()))
+        .flat_map(|(resolved, options)| {
+            resolved
+                .print_objects
+                .iter()
+                .enumerate()
+                .filter_map(move |(transform_index, _)| {
+                    layout
+                        .keeps(resolved.source_object_index, transform_index)
+                        .then_some(options)
+                })
+        })
         .collect::<Vec<_>>();
     assert_eq!(
         objects.len(),

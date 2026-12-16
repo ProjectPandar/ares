@@ -43,12 +43,13 @@ impl PreparedPostClassicTraversal {
     }
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PostClassicTraversalPrintObject {
     pub(in crate::project_slice) predecessor: PostClassicHierarchyPrintObject,
     pub(in crate::project_slice) records: Vec<Option<ClassicTraversalRecord>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::project_slice) struct ClassicTraversalRecord {
     pub(in crate::project_slice) surfaces: Vec<PreparedTraversalSurface>,
     pub(in crate::project_slice) layer_id: usize,
@@ -65,7 +66,7 @@ pub(in crate::project_slice) struct ClassicTraversalRecord {
     pub(in crate::project_slice) branch: PendingPathBranch,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) struct PreparedTraversalSurface {
     pub(in crate::project_slice) source_index: usize,
     pub(in crate::project_slice) roots: Vec<TraversalSeed>,
@@ -108,7 +109,7 @@ pub(in crate::project_slice) enum PendingPathBranch {
     },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) struct TraversalSeed {
     pub(in crate::project_slice) polygon: crate::geometry::Polygon,
     pub(in crate::project_slice) depth: u16,
