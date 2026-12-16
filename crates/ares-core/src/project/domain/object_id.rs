@@ -70,4 +70,8 @@ impl ObjectIdCounter {
             self.add_volume();
         }
     }
+
+    pub(super) fn add_import_skips(&mut self, ids: u32) {
+        self.0 += ids;
+    }
 }
