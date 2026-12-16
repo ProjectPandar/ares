@@ -1,5 +1,7 @@
 use crate::SliceError;
 
+use super::super::SavedPlate;
+
 pub(super) fn refusal(option: &str) -> SliceError {
     SliceError::InvalidInput(format!("unsupported 3MF export option {option}"))
 }
@@ -13,19 +15,17 @@ fn one_filament(project: &crate::Project) -> bool {
     filaments == Some(1)
 }
 
-/// Orient admits every object of every loaded plate at the upstream loop
-/// (`OrcaSlicer.cpp:5270-5283`): nonempty objects, each with at least one
-/// instance and exactly one normal part, and one filament.
+/// Orient admits every object at the upstream loop
+/// (`OrcaSlicer.cpp:5270-5283`) without inspecting volume count or type:
+/// nonempty objects, each with at least one instance, and one filament.
+/// The saved writer refuses empty volumes after orientation.
 pub(super) fn orient_supported(project: &crate::Project) -> bool {
-    if project.objects().is_empty() {
-        return false;
-    }
-    let single_parts = project.objects().iter().all(|object| {
-        !object.instances().is_empty()
-            && object.volumes().len() == 1
-            && object.volumes()[0].volume_type() == crate::ProjectVolumeType::ModelPart
-    });
-    single_parts && one_filament(project)
+    !project.objects().is_empty()
+        && project
+            .objects()
+            .iter()
+            .all(|object| !object.instances().is_empty())
+        && one_filament(project)
 }
 
 /// Arrange admits nonempty objects with at least one instance and volume.
@@ -52,18 +52,23 @@ pub(super) fn apply(
     mut project: crate::Project,
     orient: bool,
     arrange: (bool, bool, bool, Option<bool>),
-) -> Result<crate::Project, SliceError> {
+) -> Result<(crate::Project, Option<Vec<SavedPlate>>), SliceError> {
     if orient && !orient_supported(&project) {
         return Err(refusal("--orient"));
     }
     if arrange.0 && !arrange_supported(&project) {
         return Err(refusal("--arrange"));
     }
+    let saved_plates = if orient && !arrange.0 {
+        super::plates::saved_plates(&project)
+    } else {
+        None
+    };
     if orient {
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
     if arrange.0 {
         project = crate::plater::arrange_cli_saved_project(project, arrange.2, arrange.3)?;
     }
-    Ok(project)
+    Ok((project, saved_plates))
 }
