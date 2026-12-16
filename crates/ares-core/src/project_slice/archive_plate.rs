@@ -9,9 +9,21 @@ use super::{ProjectSource, perimeters, slice_plate, slice_plate_to_sink};
 
 #[derive(Clone, Copy)]
 pub(crate) enum ArchiveSource {
-    Saved(SavedArchiveConfig),
+    Saved {
+        config: SavedArchiveConfig,
+        plate_members: bool,
+    },
     PlainThreeMf,
     DirectStl,
+}
+
+impl ArchiveSource {
+    pub(super) fn saved(config: SavedArchiveConfig) -> Self {
+        Self::Saved {
+            config,
+            plate_members: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -24,6 +36,7 @@ pub(crate) enum SavedArchiveConfig {
 pub(crate) struct ArchivePlate {
     pub(crate) source: ArchiveSource,
     pub(crate) objects: Vec<crate::SlicedArchiveObject>,
+    pub(crate) plate_instances: Vec<crate::gcode_processor::PlateInstance>,
     pub(crate) layer_count: usize,
     pub(crate) filament_color: String,
     pub(crate) filament_type: String,

@@ -1,10 +1,13 @@
 use crate::Project;
 
-pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static str> {
+pub(super) fn saved_print_object_id(
+    project: &Project,
+    plate_members: bool,
+) -> Result<u32, &'static str> {
     if project.plates().len() != 1 {
         return Err("sliced export requires one saved plate");
     }
-    let (volumes, instances) = validate_saved_objects(project)?;
+    let (volumes, instances) = validate_saved_objects(project, plate_members)?;
     Ok(print_object_id_for_plates(
         project.objects().len() as u32,
         volumes,
@@ -13,17 +16,21 @@ pub(super) fn saved_print_object_id(project: &Project) -> Result<u32, &'static s
     ))
 }
 
-pub(super) fn validate_saved_objects(project: &Project) -> Result<(u32, u32), &'static str> {
+pub(super) fn validate_saved_objects(
+    project: &Project,
+    plate_members: bool,
+) -> Result<(u32, u32), &'static str> {
     let mut volumes = 0u32;
     let mut instances = 0u32;
     for object in project.objects() {
         if object.instances().is_empty() {
             return Err("sliced export requires one saved instance per object");
         }
-        if object
-            .instances()
-            .iter()
-            .any(|instance| !instance.printable())
+        if (!plate_members
+            && object
+                .instances()
+                .iter()
+                .any(|instance| !instance.printable()))
             || object.volumes().iter().any(|volume| {
                 !matches!(
                     volume.volume_type(),

@@ -16,7 +16,7 @@ pub(super) fn sliced_member(
         Option<&PresetCatalogHandle>,
         Option<&EffectivePlate>,
     ),
-) -> Result<(Vec<u8>, SlicedMembers), crate::SliceError> {
+) -> (Vec<u8>, SlicedMembers) {
     let filament_map = if full_saved_cli_slice {
         archive
             .saved_single_nozzle_filament_map
@@ -33,7 +33,17 @@ pub(super) fn sliced_member(
     );
     let sliced = SlicedMembers {
         plate,
-        object_ids: super::records::sorted_object_ids(&archive.objects)?,
+        object_ids: archive
+            .plate_instances
+            .iter()
+            .map(|instance| {
+                (
+                    instance.model_index,
+                    instance.instance_index,
+                    instance.identify_id,
+                )
+            })
+            .collect(),
         plate_json: xml::plate_json(&archive, first_print_object_id, plate_setting),
         slice_info: xml::slice_info(
             &archive,
@@ -50,7 +60,7 @@ pub(super) fn sliced_member(
         filament_sequence: archive.filament_sequence,
         gcode: processed.gcode,
     };
-    Ok((archive.project_settings, sliced))
+    (archive.project_settings, sliced)
 }
 
 pub fn export_sliced_3mf(

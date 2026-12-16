@@ -1,3 +1,4 @@
+mod instances;
 mod slice_info;
 
 use super::{brim, footprint, layers};
@@ -46,7 +47,7 @@ pub(super) fn facts(
             Ok(crate::SlicedArchiveObject {
                 model_index,
                 instance_transforms: match source {
-                    ArchiveSource::Saved(_) => projected
+                    ArchiveSource::Saved { .. } => projected
                         .instances()
                         .iter()
                         .map(|instance| instance.transform())
@@ -54,23 +55,20 @@ pub(super) fn facts(
                     ArchiveSource::DirectStl | ArchiveSource::PlainThreeMf => Vec::new(),
                 },
                 name: projected.name().to_owned(),
-                gcode_names: copies
-                    .iter()
-                    .enumerate()
-                    .map(|(ordinal, _)| {
-                        use_gcode_name.then(|| {
-                            footprint::instance_name(projected.name(), index as u32, ordinal as u32)
-                        })
-                    })
-                    .collect(),
                 identify_ids: copies.iter().map(|copy| copy.label_id).collect(),
-                instance_indices: copies.iter().map(|copy| copy.source_instance).collect(),
                 bounds: footprint.bounds,
                 area: footprint.area,
                 layer_height: footprint.layer_height,
             })
         })
-        .collect::<Result<_, SliceError>>()?;
+        .collect::<Result<Vec<_>, SliceError>>()?;
+    let plate_instances = instances::capture(
+        &traversal.project,
+        &objects,
+        schedule,
+        source,
+        use_gcode_name,
+    )?;
     let raw = &traversal.project.documents().project_settings_raw;
     let setting = |key: &str| {
         raw.get(key)
@@ -79,7 +77,7 @@ pub(super) fn facts(
             .unwrap_or_default()
     };
     let nozzle_diameter = settings.project.print.nozzle_diameter.0[0].0 as f32;
-    let saved_single_nozzle = matches!(source, ArchiveSource::Saved(_))
+    let saved_single_nozzle = matches!(source, ArchiveSource::Saved { .. })
         && traversal.project.documents().bbl_family_3mf
         && settings.project.print.nozzle_diameter.0.len() == 1;
     // Print.cpp:4913–4918 leaves the restriction masks unset for one nozzle.
@@ -94,7 +92,7 @@ pub(super) fn facts(
             .collect()
     });
     // bbs_3mf.cpp:8802–8806 uses the export config when the final plate map is empty.
-    let saved_filament_maps = matches!(source, ArchiveSource::Saved(_))
+    let saved_filament_maps = matches!(source, ArchiveSource::Saved { .. })
         .then(|| {
             let value = raw.get("filament_map")?;
             (0..value.len())
@@ -159,8 +157,11 @@ pub(super) fn facts(
     });
     let (project_settings, stl_model) = match source {
         // Native refresh already determines which sparse options are present.
-        ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed) => (raw.clone(), None),
-        ArchiveSource::Saved(_) => (saved_settings(raw), None),
+        ArchiveSource::Saved {
+            config: SavedArchiveConfig::CliRefreshed,
+            ..
+        } => (raw.clone(), None),
+        ArchiveSource::Saved { .. } => (saved_settings(raw), None),
         ArchiveSource::PlainThreeMf | ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
@@ -190,6 +191,7 @@ pub(super) fn facts(
     Ok(ArchivePlate {
         source,
         objects,
+        plate_instances,
         layer_count: schedule.layer_count(),
         filament_color: setting("filament_colour"),
         filament_type: settings.filament.gcode.filament_type.0[0].clone(),
@@ -329,12 +331,16 @@ pub(super) fn sliced_archive(
 ) -> Result<crate::SlicedArchive, SliceError> {
     if matches!(
         facts.source,
-        ArchiveSource::Saved(SavedArchiveConfig::Secure)
+        ArchiveSource::Saved {
+            config: SavedArchiveConfig::Secure,
+            ..
+        }
     ) {
         erase_private_print_host_fields(&mut facts.project_settings);
     }
     Ok(crate::SlicedArchive {
         objects: facts.objects,
+        plate_instances: facts.plate_instances,
         layer_count: facts.layer_count,
         filament_color: facts.filament_color,
         filament_type: facts.filament_type,
@@ -361,7 +367,10 @@ pub(super) fn sliced_archive(
             &facts.project_settings,
             matches!(
                 facts.source,
-                ArchiveSource::Saved(SavedArchiveConfig::Cli | SavedArchiveConfig::Secure)
+                ArchiveSource::Saved {
+                    config: SavedArchiveConfig::Cli | SavedArchiveConfig::Secure,
+                    ..
+                }
             ),
         )?,
         stl_model: facts.stl_model,
