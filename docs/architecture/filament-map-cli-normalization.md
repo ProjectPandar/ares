@@ -2,7 +2,7 @@
 
 ## Upstream rewrite boundary
 
-This slice ports `OrcaSlicer.cpp:6027-6034` before `Print::apply`, together
+This slice ports `OrcaSlicer.cpp:6973-6980` before `Print::apply`, together
 with the overlong-map admission exercised by that entry path. Its Rust
 normalization destination is `options/project_variants.rs::expanded_filament_map`.
 The additional API admission boundary is
@@ -21,10 +21,12 @@ length gate, not by input truncation.
 - Never truncate an overlong map at this normalization boundary.
 - For one physical extruder, set only entries `0..filament_count` to `1`.
   Do not overwrite the overlong tail.
-- Require enough map entries for the logical filaments. Check raw source IDs
-  before normalization can reset single-extruder slots, preserving the existing
-  API positive/in-range gate (`print_applied_map_invalid_input_still_rejected_before_print`).
-  Keep the materialized entry-range and variant-index bounds checks as well.
+- Require enough map entries for the logical filaments. For a refreshed
+  single-extruder machine, the materializer's prefix reset precedes entry
+  validation, so raw source IDs that name a second extruder do not refuse the
+  project; validate the materialized entry range and variant-index bounds.
+  Keep the source entry-range check for multi-extruder inputs as a separate
+  deferred alignment (see `single-extruder-filament-map-refresh.md`).
 - Refresh recommended-map variants only in auto mode, as in
   `ToolOrdering.cpp:1291-1303` / `Print.cpp:2485-2492`; within that mode refresh
   when the applied map differs (`Print.cpp:3166-3175`). A manual map must not
@@ -45,9 +47,10 @@ length gate, not by input truncation.
   current normalized settings. Do not copy the entire filament family or
   reconcile arbitrary fields. Existing config export retains raw
   normalized-option values; do not introduce a new snapshot layer.
-- Do not add a fallback at an error or change variant selection. The raw-ID
-  guard is an existing Ares API admission constraint, not a claimed upstream
-  validation port.
+- Do not add a fallback at an error or change variant selection. The remaining
+  multi-extruder raw-ID check is an existing Ares API admission constraint
+  deferred from this normalization slice, not a claimed upstream validation
+  port.
 - `expanded_filament_map` remains a temporary compatibility-shell name around
   the cited CLI normalization; it is not a new Ares mapping policy.
 - This platform-neutral logic remains within `ares-core`: no filesystem,
@@ -97,8 +100,9 @@ cardinality owner with map length 2, diameter count 1, and nozzle count 1;
 that owner returns the reported `InvalidInput` before slicing. RED precedes
 any production edit.
 
-For the TiQ2 regression, the existing input-rejection and two TiQ2 canonical
-checks are mandatory official+seeded controls alongside the overlong-map witness;
+For the TiQ2 regression, the existing applied-map validation control and two
+TiQ2 canonical checks are mandatory official+seeded controls alongside the
+overlong-map witness;
 no assertions or fixture bytes change. A Native GDB probe at
 `Print::update_filament_maps_to_config` confirms the TiQ2 auto-map update runs
 from `ToolOrdering.cpp:1303` with runtime `enable_prime_tower == false`, while
@@ -110,7 +114,7 @@ required correction.
 
 The frozen Ender-3 refresh witness has two filament-diameter records but one
 filament colour and an initial map `[1]`. CLI entry grows the map to `[1,1]`
-(`OrcaSlicer.cpp:6027-6034`). Later, ToolOrdering constructs a one-entry map
+(`OrcaSlicer.cpp:6973-6980`). Later, ToolOrdering constructs a one-entry map
 from the colour count (`ToolOrdering.cpp:1114,1151`), converts its IDs to one-based,
 and supplies `[1]` to `Print::update_filament_maps_to_config` (`:1302-1303`).
 `Print.cpp:3171-3175` retains that exact vector; it does not repeat CLI growth.
