@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::{DynamicPrintConfig, NozzleGroup, SliceError, unsupported};
+use super::{DynamicPrintConfig, NozzleGroup};
 use crate::NozzleVolumeType;
 use crate::project_slice::gcode_emit::tool_ordering::nozzle_group::{
     canonical_diameter, parse_nozzle_counts,
@@ -15,8 +15,7 @@ impl Inventory {
         config: &DynamicPrintConfig,
         volumes: [NozzleVolumeType; 2],
         maxima: &[usize],
-        multiple_nozzles: bool,
-    ) -> Result<Self, SliceError> {
+    ) -> Self {
         let stats_option = config.option("extruder_nozzle_stats");
         let wires = stats_option.strings();
         let mut by_head = [Vec::new(), Vec::new()];
@@ -27,9 +26,6 @@ impl Inventory {
             let stats = wires
                 .get(head)
                 .map_or_else(BTreeMap::new, |wire| parse_nozzle_counts(wire));
-            if !multiple_nozzles && !stats.is_empty() && (hybrid || !stats.values().eq([&1])) {
-                return Err(unsupported());
-            }
             // ToolOrdering.cpp:1506–1526: each populated Hybrid head uses
             // all keyed volumes. Concrete heads use their own entry; absent
             // or empty inventory falls back to the configured maximum.
@@ -48,7 +44,7 @@ impl Inventory {
             };
             groups.push((volume, count));
         }
-        Ok(Self { by_head })
+        Self { by_head }
     }
 
     pub(super) fn has_empty_head(&self) -> bool {
