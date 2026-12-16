@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{archive_members, compare_archive_members};
 use crate::case_support::export_3mf_sliced_rejection::rewrite_project;
@@ -130,6 +130,43 @@ fn unsliced_saved_nonprintable_object_export_arrange_matches_native() {
     run_compare(&runner, &root, input.to_str().unwrap(), &["--arrange", "1"]);
 }
 
+/// Saved non-ordinary volume subtypes use the same arrange admission as model
+/// parts once their stored subtype round-trips through Native.
+#[test]
+fn unsliced_saved_modifier_volume_export_arrange_matches_native() {
+    check_resaved("tests/parity/arachne-fuzzy-f2/external-none.3mf");
+}
+
+#[test]
+fn unsliced_saved_negative_volume_export_arrange_matches_native() {
+    check_resaved("tests/parity/planar-cut/clone-multivolume.3mf");
+}
+
+#[test]
+fn unsliced_saved_support_volume_export_arrange_matches_native() {
+    check_resaved("tests/parity/saved-nonordinary-volumes/mixed.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_matches_native_two_plates() {
+    check_resaved("tests/parity/custom-gcode-overview/two-plates.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_matches_native_distributed() {
+    check_resaved("tests/parity/planar-cut/distribute-three-objects-two-plates.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_matches_native_rotated_two_cubes() {
+    check_resaved("tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_recycles_trailing_plate_matches_native() {
+    check_resaved("tests/parity/partial-volume/second-plate.3mf");
+}
+
 fn check(path: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -144,15 +181,54 @@ fn check(path: &str) {
     run_compare(&runner, &root, path, &["--arrange", "1"]);
 }
 
+fn check_resaved(path: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let tag = Path::new(path)
+        .file_stem()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let root = runner.work_dir().join(format!("arrange-resaved-{tag}"));
+    let resaved = resave_native(&runner, &root, path);
+    run_compare_source(&runner, &root, &resaved, &["--arrange", "1"]);
+}
+
+fn resave_native(runner: &OrcaRunner, root: &Path, path: &str) -> PathBuf {
+    let dir = root.join("native-resave");
+    fs::create_dir_all(&dir).unwrap();
+    fs::copy(repo_root().join(path), dir.join("saved.3mf")).unwrap();
+    let result = std::process::Command::new(runner.bin())
+        .current_dir(&dir)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(["--arrange", "0", "--export-3mf", "resaved.3mf", "saved.3mf"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "Native resave failed for {path} in {dir:?}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    dir.join("resaved.3mf")
+}
+
 fn run_compare(runner: &OrcaRunner, root: &Path, path: &str, arrange: &[&str]) {
     let source = repo_root().join(path);
+    run_compare_source(runner, root, &source, arrange);
+}
+
+fn run_compare_source(runner: &OrcaRunner, root: &Path, source: &Path, arrange: &[&str]) {
+    let path = source.display();
     let export = |bin: &Path, label: &str| {
         let cwd = root.join(label);
         fs::create_dir_all(&cwd).unwrap();
         let name = source.file_name().unwrap().to_str().unwrap().to_owned();
-        fs::copy(&source, cwd.join(&name)).unwrap();
+        fs::copy(source, cwd.join(&name)).unwrap();
         let mut args: Vec<String> = arrange.iter().map(|flag| flag.to_string()).collect();
-        args.extend(["--export-3mf".into(), "export.3mf".into(), name]);
+        args.extend(["--export-3mf".into(), "export.3mf".into(), name.clone()]);
         let result = std::process::Command::new(bin)
             .current_dir(&cwd)
             .env_remove("DISPLAY")
