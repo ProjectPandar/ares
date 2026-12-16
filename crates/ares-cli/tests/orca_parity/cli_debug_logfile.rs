@@ -18,6 +18,8 @@ mod parent;
 mod saved_template;
 #[path = "cli_debug_logfile/saved_validation.rs"]
 mod saved_validation;
+#[path = "cli_debug_logfile/slicing_refusal.rs"]
+mod slicing_refusal;
 #[path = "cli_debug_logfile/variant_counts.rs"]
 mod variant_counts;
 #[path = "cli_debug_logfile/vendor.rs"]

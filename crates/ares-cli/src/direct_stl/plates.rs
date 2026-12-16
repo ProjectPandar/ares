@@ -77,22 +77,7 @@ pub(super) fn slice_failure(
     {
         return failure;
     }
-    match &error {
-        SliceError::TriangleCountExceedsLimit { count, limit } => {
-            // OrcaSlicer.cpp:6639 writes to the file sink, not to stderr.
-            diagnostics.error(format_args!(
-                "plate {plate}: triangle count {count} exceeds the limit:{limit}"
-            ));
-        }
-        // OrcaSlicer.cpp:7009–7016 preserves any trailing LF in err.string.
-        SliceError::Validate { message, .. }
-        | SliceError::FilamentsDifferentTemperature { message, .. }
-        | SliceError::SequentialPrintCollision { message, .. }
-        | SliceError::LayeredPrintCollision { message, .. } => {
-            diagnostics.error(format_args!("got error when validate: {message}"));
-        }
-        _ => diagnostics.volume_error(plate, &error),
-    }
+    diagnostics.project_slice_error(None, plate, &error);
     match error {
         SliceError::ModelRead(_) => CliFailure::invalid_model_input(
             input,
