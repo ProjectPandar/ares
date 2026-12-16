@@ -241,8 +241,7 @@ impl<'a> CliSavedSlicedProject<'a> {
 
     pub fn export_with_report(
         self,
-        filename: &str,
-        min_save: bool,
+        (filename, min_save): (&str, bool),
         (system_catalog, refresh, replacement, upward): (
             Option<&PresetCatalogHandle>,
             Option<&NativeRefreshPresets>,
