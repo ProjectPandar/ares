@@ -64,6 +64,8 @@ mod three_mf_import;
 #[path = "perimeter_printable_lower_slices.rs"]
 mod perimeter_printable_lower_slices;
 
+#[path = "arachne_top_expansion.rs"]
+mod arachne_top_expansion;
 #[path = "classic_top_expansion.rs"]
 mod classic_top_expansion;
 #[path = "top_wall_expansion.rs"]
