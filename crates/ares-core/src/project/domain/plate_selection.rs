@@ -17,6 +17,27 @@ fn empty_import_error() -> SliceError {
 }
 
 impl Project {
+    pub(crate) fn cli_plate_count(&self) -> usize {
+        let len = self.plates.len();
+        if len == 0 && !self.objects.is_empty() {
+            1
+        } else {
+            len
+        }
+    }
+
+    pub(crate) fn validate_plate_selection(
+        &self,
+        selection: i32,
+        bbl_family: bool,
+    ) -> Result<u32, SliceError> {
+        let total = self.cli_plate_count();
+        if selection < 0 || (bbl_family && selection as usize > total) {
+            return Err(SliceError::InvalidPlateSelection { selection, total });
+        }
+        Ok(selection as u32)
+    }
+
     pub(crate) fn apply_fresh_plate_map_mode(&mut self) {
         // PartPlate::init (PartPlate.cpp:264) initializes each new plate's mode.
         self.settings.project.gcode.filament_map_mode = crate::ProjectFilamentMapMode::AutoForFlush;
