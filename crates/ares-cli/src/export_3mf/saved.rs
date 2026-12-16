@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use ares_core::{
-    CliSavedSlicedProject, CliUpwardMachine, ConfigOverrides, LoadSettingsRequest,
-    NativeRefreshPresets, SavedSlicedReplacement, SliceError, SlicedPlate, SlicerContext,
-    UpwardMachineInput,
+    CliPlateFailure, CliPlateFailureKind, CliSavedSlicedProject, CliUpwardMachine, ConfigOverrides,
+    LoadSettingsRequest, NativeRefreshPresets, SavedSlicedReplacement, SliceError, SlicedPlate,
+    SlicerContext, UpwardMachineInput,
 };
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
@@ -151,7 +151,8 @@ pub(super) fn export(
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
-        .with_model_metadata(&metadata);
+        .with_model_metadata(&metadata)
+        .with_max_triangle_count(args.mtcpp.unwrap_or_default());
     if selected && project.has_single_saved_plate() {
         let context = context
             .with_cli_manual_filament_check()
@@ -213,6 +214,7 @@ pub(super) fn export(
                 | SliceError::Slicing { .. }
                 | SliceError::FilamentHeadGrouping { .. }
                 | SliceError::CustomGCode { .. }
+                | SliceError::TriangleCountExceedsLimit { .. }
         ) {
             return Ok(Err(error));
         }
@@ -242,7 +244,7 @@ pub(super) fn export(
     } else {
         context
     };
-    Ok(project.export_with_report(
+    let result = project.export_with_report(
         (filename, args.min_save),
         (
             catalog,
@@ -267,5 +269,39 @@ pub(super) fn export(
             ),
             None => Ok(()),
         },
-    ))
+    );
+    let diagnostics = diagnostics.into_inner();
+    let exported = match result {
+        Ok(bytes) => return Ok(Ok(bytes)),
+        Err(failure) => failure,
+    };
+    let CliPlateFailure {
+        kind,
+        plate,
+        report,
+    } = exported;
+    let CliPlateFailureKind::Slice(error) = kind else {
+        return Err(CliFailure::invalid_slice_selection(
+            #[cfg(target_os = "linux")]
+            version_report,
+        ));
+    };
+    let error = *error;
+    if !matches!(error, SliceError::TriangleCountExceedsLimit { .. }) {
+        return Ok(Err(error));
+    }
+    diagnostics.project_slice_error(None, plate, &error);
+    let failure = crate::failure::slicing::all_plates_failure(
+        error,
+        version_report,
+        #[cfg(target_os = "linux")]
+        plate,
+        args.no_check,
+    )
+    .with_upward_report(std::mem::take(upward_report));
+    #[cfg(target_os = "linux")]
+    let failure = failure.with_plate_batch(plate, *report, std::mem::take(completed));
+    #[cfg(not(target_os = "linux"))]
+    let _ = report;
+    Err(failure)
 }
