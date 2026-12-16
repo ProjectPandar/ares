@@ -17,8 +17,8 @@ pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     }
 }
 
-pub(super) struct FilamentIds<'a> {
-    ids: &'a [i32],
+pub(super) struct FilamentIds {
+    ids: Vec<i32>,
     preset_count: usize,
 }
 
@@ -29,11 +29,8 @@ pub(super) fn preset_count(args: &DirectSliceArgs) -> usize {
     }
 }
 
-pub(super) fn admit<'a>(
-    args: &'a DirectSliceArgs,
-    output: &Path,
-) -> Result<FilamentIds<'a>, CliFailure> {
-    let ids = &args.load_filament_ids;
+pub(super) fn admit(args: &DirectSliceArgs, output: &Path) -> Result<FilamentIds, CliFailure> {
+    let ids = args.load_filament_ids.clone();
     let preset_count = preset_count(args);
     // OrcaSlicer.cpp:1692–1706 checks prerequisites before reading model files.
     if !ids.is_empty() && (ids.len() != args.inputs.len() || preset_count == 0) {
@@ -42,7 +39,7 @@ pub(super) fn admit<'a>(
     Ok(FilamentIds { ids, preset_count })
 }
 
-impl FilamentIds<'_> {
+impl FilamentIds {
     pub(super) fn requested(&self) -> bool {
         !self.ids.is_empty()
     }
