@@ -62,8 +62,14 @@ impl CliModel {
 fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
     let transform = model.ground_transform();
     let count = usize::from(model.cli_clone_count);
+    let extras = model.extra_instance_transforms().to_vec();
     for (copy, volume) in std::iter::repeat_n(model.volume, count).enumerate() {
         let mut object = mesh_object(volume, transform);
+        for extra in &extras {
+            object
+                .instances
+                .push(ProjectInstance::new([1, 0, 0], true, true, *extra));
+        }
         object.region_overrides.extruder = model.cli_filament_slot;
         if count > 1 {
             object.name = format!("{}_{}", object.name, copy + 1);
@@ -95,7 +101,10 @@ impl Project {
         }
         if models.len() == 1 {
             match models.pop().unwrap() {
-                CliModel::Stl(model) if model.cli_clone_count == 1 => {
+                CliModel::Stl(model)
+                    if model.cli_clone_count == 1
+                        && model.extra_instance_transforms().is_empty() =>
+                {
                     return Self::from_imported_stl(*model, Default::default(), Default::default());
                 }
                 model => models.push(model),
@@ -140,7 +149,9 @@ impl Project {
                 volume_id += 1;
             }
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                let label = original_label.unwrap_or_else(|| labels.add_instance());
+                let label = original_label
+                    .filter(|_| i == 0)
+                    .unwrap_or_else(|| labels.add_instance());
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(
                     identity,

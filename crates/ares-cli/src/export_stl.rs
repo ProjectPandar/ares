@@ -15,6 +15,7 @@ use crate::{
 };
 
 mod validate;
+use validate::{reject_unsupported, stl_failure};
 
 struct ExportRequest<'a> {
     diagnostics: &'a mut DiagnosticLog,
@@ -204,28 +205,6 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
     })
 }
 
-fn reject_unsupported(outputdir: &Path, options: &[(bool, &str)]) -> Result<(), CliFailure> {
-    if let Some((_, option)) = options.iter().find(|(present, _)| *present) {
-        return Err(stl_failure(
-            &outputdir.join("result.stl"),
-            StlExportFailure::Unsupported,
-            format!("unsupported STL export option {option}"),
-        ));
-    }
-    Ok(())
-}
-
-fn stl_failure(report_path: &Path, kind: StlExportFailure, detail: String) -> CliFailure {
-    #[cfg(not(target_os = "linux"))]
-    let _ = report_path;
-    CliFailure::stl_export(
-        #[cfg(target_os = "linux")]
-        report_path,
-        kind,
-        detail,
-    )
-}
-
 fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
@@ -294,6 +273,15 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let inputs = files
         .iter()
         .map(|(bytes, filename)| (bytes.as_slice(), *filename));
+    let source_paths = args
+        .inputs
+        .iter()
+        .map(|path| {
+            crate::positional_warnings::resolve_input(path)
+                .display()
+                .to_string()
+        })
+        .collect::<Vec<_>>();
     let artifacts = if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
@@ -309,8 +297,10 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                 args.arrange_options,
             )
         } else {
-            ares_core::export_stls_arranged(
-                inputs,
+            ares_core::export_stls_arranged_with_source_paths(
+                inputs
+                    .zip(&source_paths)
+                    .map(|((input, filename), path)| (input, filename, path.as_str())),
                 presets,
                 args.arrange,
                 args.orient,
