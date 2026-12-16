@@ -14,6 +14,7 @@ pub(crate) struct ProjectObjectTransformGroups {
 pub(crate) struct GroupedPrintObjects {
     pub(crate) by_object: Vec<ProjectObjectTransformGroups>,
     pub(crate) effective_print_object_count: usize,
+    pub(crate) belt: bool,
 }
 
 fn transform_order(left: &Transform3d, right: &Transform3d) -> Ordering {
@@ -60,9 +61,11 @@ pub(crate) fn group_print_object_transforms(
             {
                 last.instance_indices.push(index);
             } else {
+                let transform_index = groups.len();
                 groups.push(ResolvedPrintObjectConfig {
                     transform,
                     instance_indices: vec![index],
+                    representative: (source_object_index, transform_index),
                 });
             }
         }
@@ -76,5 +79,6 @@ pub(crate) fn group_print_object_transforms(
     GroupedPrintObjects {
         by_object,
         effective_print_object_count,
+        belt: belt_shrinkage.is_some(),
     }
 }

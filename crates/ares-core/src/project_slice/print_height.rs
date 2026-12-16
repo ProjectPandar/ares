@@ -54,7 +54,7 @@ pub(crate) fn validate(
 
 fn checks_organic_profile(project: &Project, resolved: &ResolvedProjectObject) -> bool {
     let object = &resolved.object;
-    let source = &project.objects()[resolved.source_object_index];
+    let source = resolved.schedule_source(project.objects());
     // Print.cpp:2429–2439 makes this an object-local guard, not a plate-wide support rule.
     let has_support_material =
         object.enable_support.0 || object.enforce_support_layers.0 > 0 || object.raft_layers.0 > 0;
@@ -116,7 +116,7 @@ fn validate_belt_height(
     // Print.cpp:2365–2422 compares the model's unrotated maximum Z.
     let shrinkage = resolved.shrinkage_z;
     for object in &resolved.objects {
-        let source = &project.objects()[object.source_object_index];
+        let source = object.schedule_source(project.objects());
         let max_z = super::bounds::object_height(source)?;
         if max_z * shrinkage > limit {
             let name = source.name();
