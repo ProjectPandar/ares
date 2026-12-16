@@ -66,7 +66,11 @@ fn saved_slice_all_nil_filament_z_hop_types_matches_native() {
 
 #[test]
 fn saved_slice_filament_retract_lift_enforce_matches_native() {
-    let pair = run_saved_slice(&["--filament-retract-lift-enforce=Top Only"]);
+    let pair = run_saved_slice(&[
+        "--filament-retract-lift-enforce=Top Only",
+        "--filament-retract-lift-above=0.3",
+        "--retraction-minimum-travel=0",
+    ]);
     assert_saved_slice(&pair, "; filament_retract_lift_enforce = Top Only");
 }
 
