@@ -127,11 +127,10 @@ pub(super) fn load_models(
         || skip_fresh_stl;
     let needs_import = plate_batch || stl_actions;
     // Model.cpp:357–360 reads OBJ before the action selects plates.
-    let obj = !stl_actions
+    let fresh = !stl_actions
         && !args.info
         && args.selection.is_some()
-        && args.load_settings.is_some() == args.load_filaments.is_some()
-        && matches!(args.inputs.as_slice(), [path] if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("obj")));
+        && args.load_settings.is_some() == args.load_filaments.is_some();
     let mut models = Vec::new();
     let mut imported = None;
     let mut laid = false;
@@ -141,7 +140,8 @@ pub(super) fn load_models(
     for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
-        if !obj && !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
+        let read_obj = fresh && ext.as_deref() == Some("obj");
+        if !read_obj && !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "expected .stl, .step, or .stp input",
@@ -179,7 +179,7 @@ pub(super) fn load_models(
                 output,
             )?;
         }
-        if obj {
+        if read_obj {
             let model = ares_core::CliModel::obj(&bytes, name).map_err(|error| {
                 CliFailure::invalid_model_input(
                     path,
@@ -210,12 +210,12 @@ pub(super) fn load_models(
                 imported = Some(model);
             }
         }
-        if !multiple && !obj {
+        if !multiple && !read_obj {
             single_input = bytes;
         }
     }
     Ok(LoadedModels {
-        obj,
+        obj: matches!(models.as_slice(), [ares_core::CliModel::Obj(_)]),
         models,
         imported,
         laid,
