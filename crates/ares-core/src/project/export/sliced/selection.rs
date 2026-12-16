@@ -48,12 +48,12 @@ impl CliSavedSlicedProject<'_> {
             Option<&NativeRefreshPresets>,
             CliUpwardMachine<'_>,
         ),
-        (context, completed, overrides): (
+        (context, completed, overrides, publish): (
             SlicerContext<'_>,
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
+            PlateWriter<'_>,
         ),
-        publish: PlateWriter<'_>,
     ) -> Result<Vec<u8>, SliceError> {
         let selected =
             u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
