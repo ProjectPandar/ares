@@ -28,8 +28,11 @@ pub(super) fn slice(
     sliced_plate: &mut SlicedPlate,
     record_moves: bool,
 ) -> Result<Result<Option<ProcessedGCode>, SliceError>, CliFailure> {
-    let settings_files = read_setting_files(options.settings, output)?;
-    let filament_files = read_setting_files(options.filaments.unwrap_or_default(), output)?;
+    let mut log = options.diagnostics.borrow_mut();
+    let settings_files = read_setting_files(options.settings, output, Some(&mut *log))?;
+    let filaments = options.filaments.unwrap_or_default();
+    let filament_files = read_setting_files(filaments, output, Some(&mut *log))?;
+    drop(log);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources = sources_for_slice(
