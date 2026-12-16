@@ -158,6 +158,7 @@ fn recorded_incident_reruns_and_moves_only_final_attempt_files() {
                 },
             }
         } else {
+            fs::create_dir(plan.cwd.join("data")).unwrap();
             fs::write(plan.cwd.join("out/plate_1.gcode"), b"clean gcode").unwrap();
             fs::write(plan.cwd.join("result.json"), b"clean report").unwrap();
             AttemptResult {
@@ -202,6 +203,7 @@ fn recorded_incident_reruns_and_moves_only_final_attempt_files() {
         b"clean gcode"
     );
     assert_eq!(fs::read(cwd.join("result.json")).unwrap(), b"clean report");
+    assert!(cwd.join("data").is_dir());
     assert_eq!(fs::read(cwd.join("out/keep")).unwrap(), b"keep");
     assert_eq!(fs::read(cwd.join("input.3mf")).unwrap(), b"input");
     let marker = marker(&artifact);
