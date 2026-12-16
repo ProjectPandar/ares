@@ -20,7 +20,10 @@ It then records `CLI_TRIANGLE_COUNT_EXCEEDS_LIMIT` (`-59`) and exits before vali
 
 Included: saved-route `-59` log bytes for the first plate and a later plate; at-limit, after-slice, omitted-limit, and `--debug 0` controls; and the `--bridge-line-width` witness showing `-59` precedes validation and emits only the triangle record.
 
-Deferred: selected saved `--mtcpp` argument/exit behavior; triangle-count geometry and predicates; report, stdout, stderr, and exit-code changes; other diagnostics.
+Selected saved `--mtcpp` argument and exit behavior is specified in
+[Saved selected-plate triangle limit](cli-saved-selected-mtcpp.md).
+Deferred: triangle-count geometry and predicates; report, stdout, stderr,
+and exit-code changes; other diagnostics.
 
 ## Verification
 
