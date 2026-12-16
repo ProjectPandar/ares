@@ -72,7 +72,11 @@ pub(super) async fn run_direct(
             "--outputdir",
         ),
         (
-            sliced && !stl && args.load_filaments.is_some() && !plain_input,
+            sliced
+                && !stl
+                && args.load_filaments.is_some()
+                && !plain_input
+                && !saved::can_replace(args, basename),
             "--load-filaments",
         ),
         (
