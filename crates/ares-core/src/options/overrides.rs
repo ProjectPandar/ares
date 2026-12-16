@@ -28,7 +28,7 @@ use crate::{
 /// Boundary-validated `{key: serialized value}` map. `Default`/empty is a
 /// no-op: slicing with no overrides is byte-identical to the unedited
 /// project.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ConfigOverrides {
     /// Per-key element tokens in the document's array-of-strings shape.
     /// Scalar options carry exactly one token; vector options carry one
@@ -38,14 +38,6 @@ pub struct ConfigOverrides {
     pub(crate) cli_print_options: bool,
     /// Entries supplied through the generic CLI print-option adapter.
     cli_print_option_keys: BTreeSet<String>,
-}
-
-impl PartialEq for ConfigOverrides {
-    fn eq(&self, other: &Self) -> bool {
-        self.values == other.values
-            && self.cli_filament_maps == other.cli_filament_maps
-            && self.cli_print_options == other.cli_print_options
-    }
 }
 
 /// Explicit filament map arguments for the Orca-compatible CLI.
