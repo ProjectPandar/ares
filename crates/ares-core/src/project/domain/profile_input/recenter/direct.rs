@@ -83,6 +83,7 @@ impl BedChange {
     pub(crate) fn apply(
         self,
         mut project: Project,
+        plate: Option<u32>,
         options: CliLoadPlacement<'_>,
     ) -> Result<Project, SliceError> {
         let [width, depth, _] = self.new;
@@ -102,6 +103,10 @@ impl BedChange {
             return Ok(project);
         }
         let exclude = exclusion_span_or_zero(&printer.bed_exclude_area.0);
+        // bbs_3mf.cpp:2202–2221 limits loaded objects while retaining empty grid slots.
+        if project.plates().len() > 1 {
+            project.prepare_import_scope(plate);
+        }
         recenter_shrunk_bed(project, self.old, bed, exclude, options.enable_timelapse)
     }
 }
