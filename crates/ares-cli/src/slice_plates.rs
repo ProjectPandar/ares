@@ -5,6 +5,7 @@ use ares_core::{
     GenerationMetadata, SliceError, SlicerContext, UpwardMachineInput,
 };
 
+mod admission;
 mod options;
 mod time_limit;
 
@@ -31,25 +32,9 @@ pub(super) fn run(
         .and_then(|name| name.to_str())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?;
     let loaded_files = args.load_settings.is_some() || args.load_filaments.is_some();
-    let map_err = |error| {
-        CliFailure::positional_project_load_error(
-            error,
-            args.input,
-            &result_path,
-            #[cfg(target_os = "linux")]
-            args.report_plate,
-        )
-    };
-    let mut admitted =
-        ares_core::CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
+    let mut admitted = admission::admit(&args, input, &result_path, overrides, &context)?;
     #[cfg(target_os = "linux")]
     let pipe = args.pipe;
-    #[cfg(target_os = "linux")]
-    pipe.require_saved_project(&admitted)?;
-    admitted.check_post_process(&context).map_err(map_err)?;
-    if args.repair {
-        admitted.repair_volumes().map_err(map_err)?;
-    }
     let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());
     let catalog = args
