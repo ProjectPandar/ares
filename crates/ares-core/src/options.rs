@@ -78,6 +78,7 @@ pub use model_config_deserialize::wire::{decode_float_or_percent_vector, decode_
 
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;
+pub use legacy::{cli_scalar_uses_legacy, normalize_cli_scalar_operand};
 pub(crate) use model_config_deserialize::{
     deserialize_object_model_field, deserialize_region_model_field,
 };

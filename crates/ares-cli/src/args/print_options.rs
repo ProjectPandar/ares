@@ -1,18 +1,20 @@
 use std::collections::{BTreeMap, HashSet};
 
 use ares_core::{
-    ConfigOverrides, OptionDefinition, OptionMetadata, OptionValueKind, option_cli_spellings,
-    option_definition, option_metadata_table,
+    ConfigOverrides, OptionDefinition, OptionMetadata, OptionValueKind, cli_scalar_uses_legacy,
+    option_cli_spellings, option_definition, option_metadata_table,
 };
 use clap::{
     Arg, ArgAction, ArgMatches, Command, Error,
-    builder::{PossibleValuesParser, ValueParser},
+    builder::{PossibleValuesParser, TypedValueParser, ValueParser},
     error::ErrorKind,
 };
 
 use super::{Cli, points_groups, preset_lists, strings};
+use legacy_scalar::{LegacyScalarParser, ScalarOperand};
 use operands::*;
 
+mod legacy_scalar;
 mod operands;
 
 const ID_PREFIX: &str = "print-option:";
@@ -24,6 +26,13 @@ fn is_int_vector(key: &str) -> bool {
             OptionValueKind::Ints | OptionValueKind::IntsNullable
         )
     })
+}
+
+fn legacy_scalar_parser<P>(key: &'static str, kind: OptionValueKind, inner: P) -> ValueParser
+where
+    P: TypedValueParser<Value = String>,
+{
+    ValueParser::new(LegacyScalarParser::new(key, kind, inner))
 }
 
 pub(super) fn command() -> Command {
@@ -52,12 +61,20 @@ pub(super) fn command() -> Command {
             continue;
         };
         let parser = match definition.kind {
-            OptionValueKind::Float => ValueParser::new(parse_scalar_float_operand),
-            OptionValueKind::Int => ValueParser::new(parse_scalar_int_operand),
-            OptionValueKind::Percent => ValueParser::new(parse_scalar_percent_operand),
-            OptionValueKind::FloatOrPercent => {
-                ValueParser::new(parse_scalar_float_or_percent_operand)
+            OptionValueKind::Float => {
+                legacy_scalar_parser(metadata.key, definition.kind, parse_scalar_float_operand)
             }
+            OptionValueKind::Int => {
+                legacy_scalar_parser(metadata.key, definition.kind, parse_scalar_int_operand)
+            }
+            OptionValueKind::Percent => {
+                legacy_scalar_parser(metadata.key, definition.kind, parse_scalar_percent_operand)
+            }
+            OptionValueKind::FloatOrPercent => legacy_scalar_parser(
+                metadata.key,
+                definition.kind,
+                parse_scalar_float_or_percent_operand,
+            ),
             OptionValueKind::Floats
             | OptionValueKind::FloatsNullable
             | OptionValueKind::Percents
@@ -82,12 +99,18 @@ pub(super) fn command() -> Command {
             }
             OptionValueKind::Bool => ValueParser::new(parse_scalar_bool_operand),
             OptionValueKind::String => ValueParser::new(parse_scalar_string_operand),
-            OptionValueKind::Point => ValueParser::new(parse_scalar_point_operand),
+            OptionValueKind::Point => {
+                legacy_scalar_parser(metadata.key, definition.kind, parse_scalar_point_operand)
+            }
             OptionValueKind::Bools => ValueParser::new(parse_bool_operand),
             OptionValueKind::BoolsNullable => ValueParser::new(parse_bool_nullable_operand),
             OptionValueKind::Enum => {
                 let keys = enum_keys(definition, metadata);
-                PossibleValuesParser::new(keys.iter().copied()).into()
+                legacy_scalar_parser(
+                    metadata.key,
+                    definition.kind,
+                    PossibleValuesParser::new(keys.iter().copied()),
+                )
             }
             OptionValueKind::EnumsNullable => {
                 let keys = enum_keys(definition, metadata);
@@ -160,26 +183,25 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.
-    let mut entries: BTreeMap<&str, Vec<String>> = matches
+    let mut entries: BTreeMap<String, Vec<String>> = matches
         .ids()
         .filter_map(|id| {
             let key = id.as_str().strip_prefix(ID_PREFIX)?;
+            let definition = option_definition(key).unwrap();
+            if cli_scalar_uses_legacy(definition.kind) {
+                let mut operands = matches.get_many::<ScalarOperand>(id.as_str())?;
+                let operand = operands.next_back()?;
+                return Some((operand.key.clone(), vec![operand.value.clone()]));
+            }
             let mut operands = matches.get_many::<String>(id.as_str())?;
             let values = if matches!(
-                option_definition(key).unwrap().kind,
-                OptionValueKind::Enum
-                    | OptionValueKind::Float
-                    | OptionValueKind::Int
-                    | OptionValueKind::Percent
-                    | OptionValueKind::FloatOrPercent
-                    | OptionValueKind::Bool
-                    | OptionValueKind::String
-                    | OptionValueKind::Point
+                definition.kind,
+                OptionValueKind::Bool | OptionValueKind::String
             ) {
                 operands.next_back().cloned().into_iter().collect()
-            } else if option_definition(key).unwrap().kind == OptionValueKind::PointsGroups {
+            } else if definition.kind == OptionValueKind::PointsGroups {
                 vec![points_groups::join_operands(operands)]
-            } else if option_definition(key).unwrap().kind == OptionValueKind::Strings {
+            } else if definition.kind == OptionValueKind::Strings {
                 vec![strings::join_operands(operands)]
             } else {
                 operands
@@ -187,7 +209,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     .map(str::to_owned)
                     .collect()
             };
-            Some((key, values))
+            Some((key.to_owned(), values))
         })
         .collect();
     if direct_print {
@@ -199,7 +221,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                 .filter(|key| is_int_vector(key))
                 .filter_map(|key| {
                     let values = matches.get_many::<i32>(key)?;
-                    Some((key, values.map(i32::to_string).collect()))
+                    Some((key.to_owned(), values.map(i32::to_string).collect()))
                 }),
         );
     }

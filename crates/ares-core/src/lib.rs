@@ -101,8 +101,9 @@ pub use options::{
     ProcessSurfaceFillOrder, ProcessToolChangeOrdering, RemapAxis,
 };
 pub use options::{
-    decode_config_value, decode_config_value_by_key, decode_float_or_percent_vector,
-    decode_numeric_vector, encode_config_value, encode_config_value_by_key, scalar_float_prefix,
+    cli_scalar_uses_legacy, decode_config_value, decode_config_value_by_key,
+    decode_float_or_percent_vector, decode_numeric_vector, encode_config_value,
+    encode_config_value_by_key, normalize_cli_scalar_operand, scalar_float_prefix,
     scalar_int_prefix,
 };
 pub use plater::{
