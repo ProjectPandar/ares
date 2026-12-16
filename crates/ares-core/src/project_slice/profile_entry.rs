@@ -181,7 +181,7 @@ pub(crate) fn load_and_place_with_arrange_options(
     arrange: (bool, Option<bool>, bool, Option<bool>),
 ) -> Result<Project, SliceError> {
     load_and_place_with_preparation(project, profile, None, None, (project.orient, arrange))
-        .map(|(loaded, _)| loaded)
+        .map(|(loaded, _, _)| loaded)
 }
 
 fn load_and_place_with_preparation(
@@ -193,9 +193,17 @@ fn load_and_place_with_preparation(
         orient_before_placement,
         (allow_rotations, align_to_y_axis, avoid_extrusion_cali_region, allow_multicolor_oneplate),
     ): (bool, (bool, Option<bool>, bool, Option<bool>)),
-) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+) -> Result<
+    (
+        Project,
+        crate::options::flush_matrix::PreparationContext,
+        bool,
+    ),
+    SliceError,
+> {
     let (mut loaded, preparation) =
         load_with_profile_preparation(project, profile, upward_report, loaded)?;
+    let mut arranged_without_rotations = false;
     if orient_before_placement {
         crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
@@ -209,7 +217,7 @@ fn load_and_place_with_preparation(
             super::ProjectInput::ImportedStl(_) | super::ProjectInput::ImportedObj(_)
         )
     {
-        loaded = crate::plater::arrange_cli_stl_with_options(
+        let (arranged, without_rotations) = crate::plater::arrange_cli_stl_with_options(
             loaded,
             AssemblyArrangeOptions {
                 allow_rotations,
@@ -217,10 +225,11 @@ fn load_and_place_with_preparation(
                 avoid_extrusion_cali_region,
                 allow_multicolor_oneplate,
             },
-        )?
-        .0;
+        )?;
+        loaded = arranged;
+        arranged_without_rotations = without_rotations;
     }
-    Ok((loaded, preparation))
+    Ok((loaded, preparation, arranged_without_rotations))
 }
 
 /// Prepares the slice state for a selected-profile request: the loaded
@@ -251,8 +260,7 @@ pub(super) fn prepare_profile_slice(
             cli_manual_filament_check,
             fresh_plate_map_mode: project.uses_fresh_plate_map_mode(),
             skip_fresh_stl: project.input.skip_fresh_stl(),
-            arranged_without_rotations: profile.placement != Placement::Arrange
-                && arranged_without_rotations,
+            arranged_without_rotations,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.
@@ -271,7 +279,7 @@ pub(super) fn load_profile_slice(
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
-    let (mut loaded, mut preparation) = load_and_place_with_preparation(
+    let (mut loaded, mut preparation, placed_without_rotations) = load_and_place_with_preparation(
         project,
         profile,
         upward_report,
@@ -367,7 +375,7 @@ pub(super) fn load_profile_slice(
         } if plain_cli_load && !arrange.disabled() => {
             crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)?
         }
-        _ => (loaded, false),
+        _ => (loaded, placed_without_rotations),
     };
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
     if ensure_on_bed
