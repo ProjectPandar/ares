@@ -29,6 +29,9 @@ mod comparison_tests;
 mod direct_variants;
 #[path = "export_3mf_sliced/filament_sequence.rs"]
 mod filament_sequence;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/filename_scale.rs"]
+mod filename_scale;
 #[path = "export_3mf_sliced/first_extruder.rs"]
 mod first_extruder;
 #[path = "export_3mf_sliced/host_fields.rs"]
