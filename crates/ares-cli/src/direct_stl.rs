@@ -352,9 +352,7 @@ pub(super) async fn run(
         } else {
             let has_complete_presets = !settings.is_empty() && !filaments.is_empty();
             let context = context
-                .with_cli_arrange_rotations(
-                    single_loaded_stl_slice && has_complete_presets && args.arrange.allow_rotations,
-                )
+                .with_cli_arrange_rotations(has_complete_presets && args.arrange.allow_rotations)
                 .with_cli_align_to_y_axis(
                     args.arrange
                         .align_to_y_axis
