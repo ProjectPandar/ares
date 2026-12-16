@@ -1,19 +1,26 @@
-# Saved sliced project settings volume map
+# Saved sliced project settings filament maps
 
 OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) keeps the
 loaded project configuration separate from a plate's configuration when the
 CLI slices and exports a saved multi-nozzle project. A selected Manual plate
 receives a synthesized per-filament volume map for slicing, while
-`Metadata/project_settings.config` keeps the map loaded from the input (or an
-explicit CLI override).
+`Metadata/project_settings.config` keeps the maps loaded from the input (or an
+explicit CLI override). The same separation applies to explicit
+`--filament-map` and `--filament-nozzle-map`: they enter `m_print_config` but
+plate setup and manual synthesis do not rewrite the project settings member.
 
 ## Source and destination
 
 - `src/OrcaSlicer.cpp:1352` copies command-line options into
   `m_extra_config`. `src/OrcaSlicer.cpp:4168` applies those options to
-  `m_print_config`, which starts as the loaded project configuration. An
-  explicit `--filament-volume-map` therefore enters `m_print_config` here;
-  without the flag the loaded `filament_volume_map` stays unchanged.
+  `m_print_config`, which starts as the loaded project configuration. Explicit
+  `--filament-map`, `--filament-nozzle-map` and `--filament-volume-map`
+  therefore enter `m_print_config` here; without a flag the loaded value stays
+  unchanged.
+- `src/OrcaSlicer.cpp:6770-6809` normalizes `-1` entries in the explicit
+  `--filament-map` inside `m_extra_config` and applies the result to the plate
+  (`:6809`); this does not update `m_print_config`. `:6869-6870` applies an
+  explicit `--filament-nozzle-map` to the plate only.
 - `src/OrcaSlicer.cpp:6819-6871` handles a positive plate selector on a
   multi-nozzle printer in Manual or Nozzle Manual mode. The Manual branch
   (`:6838-6864`) starts from `m_extra_config`'s `filament_volume_map` (created
@@ -42,23 +49,25 @@ and plate metadata. Keep these two destinations separate:
 
 - The Manual synthesis updates only the plate/typed slice volume map; it must
   not rewrite `filament_volume_map` inside `project_settings_raw`.
-- When `--filament-volume-map` is supplied, write that explicit value into
-  `project_settings_raw` as `m_print_config` receives it at `:4168`, without
-  the per-head synthesis applied to the plate map.
+- When `--filament-map`, `--filament-nozzle-map` or `--filament-volume-map` is
+  supplied, write that original CLI value into `project_settings_raw` as
+  `m_print_config` receives it at `:4168`, without plate normalization or the
+  per-head synthesis applied to the plate map. In particular an explicit
+  `--filament-map -1` stays `-1` in project settings while the plate/slice map
+  uses the normalized value (`:6770-6809`).
 - Without the flag, `project_settings_raw` keeps the loaded value.
 
 ## Included and deferred behavior
 
 Included: the saved sliced export `Metadata/project_settings.config`
 `filament_volume_map` on Manual multi-nozzle projects, including explicit
-`--filament-volume-map` overrides. The typed slice configuration, G-code
-config block, grouping result, `plate_N.json` and plate metadata stay as
-before.
+`--filament-volume-map`, `--filament-map` and `--filament-nozzle-map`
+overrides (provided and all-plate selectors, preserving the original CLI
+value including `-1`). The typed slice configuration, G-code config block,
+grouping result, `plate_N.json` and plate metadata stay as before.
 
-Deferred: explicit `--filament-map` and `--filament-nozzle-map` writes to
-`project_settings_raw`; automatic grouping map write-back; Nozzle Manual
-admission; plate metadata serialization; and the separate sliced wipe-tower
-area issue.
+Deferred: automatic grouping map write-back; Nozzle Manual admission; plate
+metadata serialization; and the separate sliced wipe-tower area issue.
 
 ## Checks
 
@@ -69,7 +78,12 @@ member: `h2c-manual-hybrid/mixed-high-flow.3mf`,
 `non-tower-retraction/h2c-outgoing.3mf`, the sibling
 `cli-nozzle-volume-type/h2c-mixed-flow.3mf` (project settings member only),
 `h2c-manual-hybrid/mixed-standard.3mf` and an all-plate `--slice 0` control.
-Also cover an explicit `--filament-map 1 --filament-volume-map 1` selection on
-`h2c-manual-hybrid/mixed-high-flow.3mf` and compare its project-settings
-`filament_volume_map`. Keep the existing selected-plate G-code and plate JSON
-comparisons passing in both Native comparison environments.
+Also compare the full project settings member for explicit overrides:
+`h2c-manual-hybrid/mixed-high-flow.3mf` with selector `1` and
+`--filament-map 1 --filament-volume-map 1`, `--filament-nozzle-map 1` or
+`--filament-map -1`; and `cli-nozzle-volume-type/h2c-mixed-flow.3mf` with
+selector `1` and `--filament-map 1,1 --filament-volume-map 1,0` or
+`--filament-nozzle-map 1,0`, plus selector `0` with
+`--filament-map 2,1 --filament-nozzle-map 1,0`. Keep the existing
+selected-plate G-code and plate JSON comparisons passing in both Native
+comparison environments.
