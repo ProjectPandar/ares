@@ -1,8 +1,11 @@
-use super::direct_stl_print_vectors::{compare, compare_footer, rejects};
+use super::direct_stl_print_vectors::{
+    FooterCase, compare, compare_footer, compare_footer_with_input, rejects,
+};
 
 const NOZZLE_DIRTY: &str = ";;;nozzle_type";
 const FILAMENT_Z_HOP_DIRTY: &str = ";filament_z_hop_types;filament_z_hop_types;";
-const FILAMENT_LIFT_DIRTY: &str = ";filament_retract_lift_enforce;filament_retract_lift_enforce;";
+const FILAMENT_LIFT_DIRTY: &str = ";\"filament_retract_lift_above;filament_retract_lift_enforce\";\"filament_retract_lift_above;filament_retract_lift_enforce\";retraction_minimum_travel";
+const CUBE10: &[u8] = include_bytes!("../../../../tests/parity/cube10.stl");
 
 #[test]
 fn attached_nozzle_type_matches_native() {
@@ -94,12 +97,21 @@ fn all_nil_filament_z_hop_types_matches_loaded_preset() {
 
 #[test]
 fn attached_filament_retract_lift_enforce_matches_native() {
-    compare(
-        &["--slice", "0", "--filament-retract-lift-enforce=Top Only"],
-        "filament_retract_lift_enforce",
-        "Top Only",
-        FILAMENT_LIFT_DIRTY,
-        &[],
+    compare_footer_with_input(
+        &[
+            "--slice",
+            "0",
+            "--filament-retract-lift-enforce=Top Only",
+            "--filament-retract-lift-above=0.3",
+            "--retraction-minimum-travel=0",
+        ],
+        FooterCase {
+            key: "filament_retract_lift_enforce",
+            value: Some("Top Only"),
+            dirty: FILAMENT_LIFT_DIRTY,
+            expected: &["; filament_retract_lift_above = 0.3"],
+            input: Some(CUBE10),
+        },
     );
 }
 

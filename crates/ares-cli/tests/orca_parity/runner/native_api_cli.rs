@@ -8,6 +8,8 @@ pub(crate) struct NativeCase {
     pub(crate) root: PathBuf,
     pub(crate) native: String,
     project: Vec<u8>,
+    compare_options: Vec<String>,
+    overrides: ares_core::ConfigOverrides,
 }
 
 pub(crate) fn sha(bytes: &[u8]) -> String {
@@ -46,9 +48,26 @@ fn tool_ordering_map_lines(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
+struct SliceMode<'a> {
+    live_selector: Option<&'a str>,
+    options: &'a [&'a str],
+    compare_options: &'a [&'a str],
+    overrides: ares_core::ConfigOverrides,
+}
+
 impl NativeCase {
     pub(crate) fn slice(runner: &OrcaRunner, project: &[u8], prefix: &str) -> Self {
-        Self::slice_mode(runner, project, prefix, None, &[])
+        Self::slice_mode(
+            runner,
+            project,
+            prefix,
+            SliceMode {
+                live_selector: None,
+                options: &[],
+                compare_options: &[],
+                overrides: ares_core::ConfigOverrides::default(),
+            },
+        )
     }
 
     pub(crate) fn slice_live(runner: &OrcaRunner, project: &[u8], prefix: &str) -> Self {
@@ -61,7 +80,37 @@ impl NativeCase {
         prefix: &str,
         options: &[&str],
     ) -> Self {
-        Self::slice_mode(runner, project, prefix, Some("0"), options)
+        Self::slice_mode(
+            runner,
+            project,
+            prefix,
+            SliceMode {
+                live_selector: Some("0"),
+                options,
+                compare_options: &[],
+                overrides: ares_core::ConfigOverrides::default(),
+            },
+        )
+    }
+
+    pub(crate) fn slice_live_with_override(
+        runner: &OrcaRunner,
+        project: &[u8],
+        prefix: &str,
+        options: &[&str],
+        overrides: ares_core::ConfigOverrides,
+    ) -> Self {
+        Self::slice_mode(
+            runner,
+            project,
+            prefix,
+            SliceMode {
+                live_selector: Some("0"),
+                options,
+                compare_options: options,
+                overrides,
+            },
+        )
     }
 
     pub(crate) fn slice_live_with_selector(
@@ -70,16 +119,26 @@ impl NativeCase {
         prefix: &str,
         selector: &str,
     ) -> Self {
-        Self::slice_mode(runner, project, prefix, Some(selector), &[])
+        Self::slice_mode(
+            runner,
+            project,
+            prefix,
+            SliceMode {
+                live_selector: Some(selector),
+                options: &[],
+                compare_options: &[],
+                overrides: ares_core::ConfigOverrides::default(),
+            },
+        )
     }
 
-    fn slice_mode(
-        runner: &OrcaRunner,
-        project: &[u8],
-        prefix: &str,
-        live_selector: Option<&str>,
-        options: &[&str],
-    ) -> Self {
+    fn slice_mode(runner: &OrcaRunner, project: &[u8], prefix: &str, mode: SliceMode<'_>) -> Self {
+        let SliceMode {
+            live_selector,
+            options,
+            compare_options,
+            overrides,
+        } = mode;
         let root = tempfile::Builder::new()
             .prefix(prefix)
             .tempdir_in(crate::artifacts::root_from_env().unwrap())
@@ -107,6 +166,11 @@ impl NativeCase {
             root,
             native: String::from_utf8(bytes).unwrap(),
             project: project.to_vec(),
+            compare_options: compare_options
+                .iter()
+                .map(|arg| (*arg).to_owned())
+                .collect(),
+            overrides,
         }
     }
 
@@ -171,19 +235,35 @@ impl NativeCase {
                 &self.project,
                 metadata,
                 None,
-                &ares_core::ConfigOverrides::default(),
+                &self.overrides,
                 ares_core::SlicerContext::new(0),
             ));
         if let Ok(bytes) = &api {
             fs::write(self.root.join("ares.api.gcode"), bytes).unwrap();
         }
         let cli_path = self.root.join("ares.cli.gcode");
-        let cli = crate::runner::application::cli_command()
-            .args(["slice", "-o"])
-            .arg(&cli_path)
-            .arg(self.root.join("input.3mf"))
-            .output()
-            .unwrap();
+        let cli = if self.compare_options.is_empty() {
+            crate::runner::application::cli_command()
+                .args(["slice", "-o"])
+                .arg(&cli_path)
+                .arg(self.root.join("input.3mf"))
+                .output()
+                .unwrap()
+        } else {
+            let output_dir = self.root.join("ares.cli.out");
+            fs::create_dir_all(&output_dir).unwrap();
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+                .args(["--slice", "0", "--outputdir"])
+                .arg(&output_dir)
+                .args(&self.compare_options)
+                .arg(self.root.join("input.3mf"))
+                .output()
+                .unwrap();
+            if output.status.success() {
+                fs::copy(output_dir.join("plate_1.gcode"), &cli_path).unwrap();
+            }
+            output
+        };
         fs::write(self.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
         fs::write(self.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
         let cli_bytes = fs::read(cli_path);

@@ -147,6 +147,14 @@ pub(super) fn compare(actions: &[&str], key: &str, value: &str, dirty: &str, exp
     compare_footer(actions, key, Some(value), dirty, expected);
 }
 
+pub(super) struct FooterCase<'a, 'b> {
+    pub(super) key: &'a str,
+    pub(super) value: Option<&'a str>,
+    pub(super) dirty: &'a str,
+    pub(super) expected: &'a [&'b str],
+    pub(super) input: Option<&'a [u8]>,
+}
+
 pub(super) fn compare_footer(
     actions: &[&str],
     key: &str,
@@ -154,11 +162,38 @@ pub(super) fn compare_footer(
     dirty: &str,
     expected: &[&str],
 ) {
+    compare_footer_case(
+        actions,
+        FooterCase {
+            key,
+            value,
+            dirty,
+            expected,
+            input: None,
+        },
+    );
+}
+
+pub(super) fn compare_footer_with_input(actions: &[&str], case: FooterCase<'_, '_>) {
+    compare_footer_case(actions, case);
+}
+
+fn compare_footer_case(actions: &[&str], case: FooterCase<'_, '_>) {
+    let FooterCase {
+        key,
+        value,
+        dirty,
+        expected,
+        input: input_bytes,
+    } = case;
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = runner.work_dir();
     let (settings, filament, input) = fixture_inputs(root);
+    if let Some(bytes) = input_bytes {
+        fs::write(&input, bytes).unwrap();
+    }
     let files = write_distinct_filaments(root, &filament);
     let filaments = format!("{};{}", files[0].display(), files[1].display());
     let argv = [
