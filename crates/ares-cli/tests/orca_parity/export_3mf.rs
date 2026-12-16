@@ -136,6 +136,9 @@ mod saved_plate_map_mode;
 #[path = "export_3mf/saved_precise_seam.rs"]
 mod saved_precise_seam;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_preview_aux.rs"]
+mod saved_preview_aux;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_seam_painted.rs"]
 mod saved_seam_painted;
 #[cfg(target_os = "linux")]
@@ -172,7 +175,6 @@ fn export_x1c_stl_matches_native_unsliced_project_members() {
         || fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap(),
     );
 }
-
 #[test]
 fn export_stinger_3mf_matches_native_unsliced_project_members() {
     export_matches_native(
@@ -182,14 +184,12 @@ fn export_stinger_3mf_matches_native_unsliced_project_members() {
         synthetic_3mf,
     );
 }
-
 #[test]
 fn export_preserves_fractional_placement_of_a_rotated_mesh_like_native() {
     export_matches_native("LH", "LH Stinger 0.4 nozzle", "rotated.3mf", || {
         tetrahedron_3mf(true)
     });
 }
-
 #[test]
 #[cfg(unix)]
 fn export_with_missing_stl_fails_like_native_without_an_archive() {
