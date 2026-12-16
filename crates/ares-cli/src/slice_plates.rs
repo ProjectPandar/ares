@@ -50,6 +50,7 @@ pub(super) fn run(
     if args.repair {
         admitted.repair_volumes().map_err(map_err)?;
     }
+    crate::failure::reject_technology_mismatch(&admitted, overrides, args.input, &result_path)?;
     let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());
     let catalog = args

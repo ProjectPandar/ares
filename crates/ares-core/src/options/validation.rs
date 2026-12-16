@@ -44,6 +44,15 @@ pub(super) fn collect_cli_enum_errors(
     Ok(())
 }
 
+pub(super) fn collect_cli_mixed_errors(
+    raw: &BTreeMap<String, RawConfigValue>,
+    errors: &mut BTreeMap<String, String>,
+) {
+    for (key, message) in loaded::cli_validation_errors(raw) {
+        errors.entry(key).or_insert(message);
+    }
+}
+
 const SPIRAL_VASE_KEYS: &[&str] = &[
     "spiral_mode",
     "wall_loops",

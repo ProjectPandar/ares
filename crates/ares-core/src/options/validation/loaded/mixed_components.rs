@@ -148,7 +148,7 @@ fn component_slots(raw: &ProjectSettingsRaw) -> Option<(Vec<bool>, &[RawConfigVa
     Some((slot_flags(flags)?, components))
 }
 
-fn slot_flags(flags: &[RawConfigValue]) -> Option<Vec<bool>> {
+pub(super) fn slot_flags(flags: &[RawConfigValue]) -> Option<Vec<bool>> {
     flags
         .iter()
         .map(|flag| match flag.token()?.as_str() {
@@ -160,7 +160,7 @@ fn slot_flags(flags: &[RawConfigValue]) -> Option<Vec<bool>> {
 }
 
 // FilamentMixer.cpp:694–727: stop at the first definite token error, then count.
-fn ratio_error(raw: &str, components: usize) -> Option<String> {
+pub(super) fn ratio_error(raw: &str, components: usize) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
@@ -297,7 +297,7 @@ fn decimal_prefix<'a>(token: &'a str, unsigned: &str) -> Option<&'a str> {
 
 // FilamentMixer.cpp:652–691 checks count and duplicates after parsing all indices.
 // None defers non-ASCII, embedded NUL, and indices that narrow to zero.
-fn parse_component_ids(components: &str) -> Option<Result<Vec<usize>, String>> {
+pub(super) fn parse_component_ids(components: &str) -> Option<Result<Vec<usize>, String>> {
     if !components.is_ascii() || components.contains('\0') {
         return None;
     }
