@@ -105,6 +105,14 @@
       "modifier_object": 3,
       "baseline": "selected-plate-absent",
       "sha256": "39347402edb5993d8260ed27c9dbf5ab6bf4ac098243413bd1887a9d1161d746"
+    },
+    "transform-group-ranges": {
+      "ranges": {
+        "1": 0.1,
+        "2": 0.15
+      },
+      "multi_group_source_id": 4,
+      "sha256": "0076341ffc78c8b16d6d229eb95520e63c25056139786639cc8e65e961faff42"
     }
   }
 }

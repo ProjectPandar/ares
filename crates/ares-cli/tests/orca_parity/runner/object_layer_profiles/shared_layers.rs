@@ -16,6 +16,9 @@ const MODIFIER: &[u8] =
     include_bytes!("../../../../../../tests/parity/object-layer-profiles/modifier.3mf");
 const SEAM: &[u8] =
     include_bytes!("../../../../../../tests/parity/object-layer-profiles/seam-painted.3mf");
+const TRANSFORM_GROUP_RANGES: &[u8] = include_bytes!(
+    "../../../../../../tests/parity/object-layer-profiles/transform-group-ranges.3mf"
+);
 
 #[test]
 fn plain_slice_shared_object_reuses_representative_layer_ranges() {
@@ -55,6 +58,14 @@ fn plain_slice_seam_painted_pair_control() {
         return;
     };
     assert_eq!(layer_zs(&gcode).join(","), "0.3,0.5,0.7");
+}
+
+#[test]
+fn plain_slice_shared_object_per_group_representative_layer_ranges() {
+    let Some(gcode) = compare_plain_slice("transform-groups", TRANSFORM_GROUP_RANGES) else {
+        return;
+    };
+    assert_eq!(layer_zs(&gcode).join(","), "0.3,0.4,0.45,0.5,0.6");
 }
 
 fn compare_plain_slice(label: &str, fixture: &[u8]) -> Option<Vec<u8>> {
