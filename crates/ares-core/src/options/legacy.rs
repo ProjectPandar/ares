@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, de::Error};
 use serde_json::Value;
 
-use super::SliceOptions;
+use super::{SliceOptions, registry::OptionValueKind};
 
 mod sla;
 mod thumbnails;
@@ -15,6 +15,36 @@ pub(crate) use self::token::{
     erases_percentage_for_absolute_keys, handle_legacy, handle_legacy_derived,
     handle_legacy_dest_bool, handle_legacy_scalar,
 };
+
+/// Scalar kinds that reach `read_cli`'s else branch (`Config.cpp:1910-1918`).
+pub const fn cli_scalar_uses_legacy(kind: OptionValueKind) -> bool {
+    matches!(
+        kind,
+        OptionValueKind::Float
+            | OptionValueKind::FloatOrPercent
+            | OptionValueKind::Percent
+            | OptionValueKind::Int
+            | OptionValueKind::Enum
+            | OptionValueKind::Point
+    )
+}
+
+/// `Config.cpp:600-616,1910-1918`: normalize a raw CLI scalar operand with
+/// the existing `handle_legacy` table before typed parsing. `None` reports
+/// that the key was cleared.
+pub fn normalize_cli_scalar_operand(
+    kind: OptionValueKind,
+    key: &str,
+    value: &str,
+) -> Option<(String, String)> {
+    if !cli_scalar_uses_legacy(kind) {
+        return Some((key.to_owned(), value.to_owned()));
+    }
+    let mut key = key.to_owned();
+    let mut value = value.to_owned();
+    handle_legacy(&mut key, &mut value);
+    (!key.is_empty()).then_some((key, value))
+}
 
 impl<'de> Deserialize<'de> for SliceOptions {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>

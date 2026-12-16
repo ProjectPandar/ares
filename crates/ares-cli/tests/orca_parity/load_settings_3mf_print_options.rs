@@ -11,6 +11,9 @@ use super::load_settings_3mf_fixture;
 use crate::load_settings_cli::{banner_normalized, stages_run};
 use crate::runner::stages::{self, Stage};
 
+#[path = "load_settings_3mf_print_options/legacy_scalar.rs"]
+mod legacy_scalar;
+
 const INPUT_SHA256: &str = "7950914db476139a458ea87704ee4558a06438689768e47794b78bd4b0838798";
 
 #[test]
