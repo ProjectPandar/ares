@@ -75,6 +75,18 @@ const TOWER: Refusal = Refusal {
     qhull_stderr: false,
 };
 
+const TOWER_FOOTPRINT_LOG: &[u8] = b"wipe tower footprint [10.1519,215.067]-[51.5049,256.42] leaves printable [0,0]-[256,256]\nfound slicing or export error for partplate 1\n";
+
+const TOWER_FOOTPRINT: Refusal = Refusal {
+    source: "type1-generated-footprint/fillet-off.3mf",
+    args: &["--slice", "1", "--outputdir", "out"],
+    exit: 156,
+    log: Some("00000.log"),
+    expected: TOWER_FOOTPRINT_LOG,
+    native_prefix: b"",
+    qhull_stderr: false,
+};
+
 const NOZZLE_MISSING_MAPS: Refusal = Refusal {
     source: "bbl-type1-tower/h2c-0.8-same-head.3mf",
     args: &["--slice", "1", "--outputdir", "out"],
@@ -132,6 +144,27 @@ fn selected_plate_logs_two_empty_first_layers() {
 #[test]
 fn selected_plate_logs_tower_clearance() {
     verify(TOWER);
+}
+
+#[test]
+fn selected_plate_logs_tower_footprint() {
+    verify(TOWER_FOOTPRINT);
+}
+
+#[test]
+fn all_plates_logs_tower_footprint() {
+    verify(Refusal {
+        args: &["--slice", "0", "--outputdir", "out"],
+        ..TOWER_FOOTPRINT
+    });
+}
+
+#[test]
+fn sliced_export_logs_tower_footprint() {
+    verify(Refusal {
+        args: &["--slice", "1", "--export-3mf", "out.3mf"],
+        ..TOWER_FOOTPRINT
+    });
 }
 
 #[test]
