@@ -265,17 +265,10 @@ pub(crate) fn slice_error_to_failure(
             sparse_infill_density,
             #[cfg(target_os = "linux")]
             "Object conflicts were detected. Please verify the slicing of all plates in Orca Slicer before uploading.",
-            // Upstream prints `err.string` followed by one newline
-            // (`OrcaSlicer.cpp:7016`); the layered messages already carry
-            // their trailing newline (`Print.cpp:1638`), so the framing
-            // adds exactly one more. Messages without one (the compacted /
-            // prime-tower diagnostics, `Print.cpp:1352-1357,1737` as ported
-            // without the trailing newline) take two.
-            if message.ends_with('\n') {
-                format!("{message}\n")
-            } else {
-                format!("{message}\n\n")
-            },
+            // `OrcaSlicer.cpp:7016` writes `err.string` followed by one
+            // terminating line feed; the layered messages preserve their
+            // `Print.cpp:1352-1357,1620,1737` bytes.
+            format!("{message}\n"),
         ),
         SliceError::FilamentNotSupportedByMappedExtruder {
             #[cfg(target_os = "linux")]
