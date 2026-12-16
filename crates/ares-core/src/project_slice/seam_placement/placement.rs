@@ -11,7 +11,7 @@ use crate::{
         island_print_order::{IslandPrintEntity, OrderedExtrusionLayer},
         perimeters::classic::{
             chained_loops::ExtrusionLoop,
-            entity_collections::{ExtrusionEntity, ExtrusionEntityCollection},
+            entity_collections::{ExtrusionEntity, ExtrusionEntityCollection, loop_polyline},
             materialize::ExtrusionRole,
         },
         seam_candidates::SeamCandidate,
@@ -52,6 +52,10 @@ fn place_collection(
             // emitters; only extrude_loop invokes place_seam (:5773).
             continue;
         };
+        if ordered.pre_seam_polyline.is_none() {
+            let original = loop_polyline(&ordered.extrusion_loop);
+            ordered.pre_seam_polyline = Some(original);
+        }
         let perimeter = &plan.candidates.perimeters[perimeter_index];
         let choice = &plan.choices[perimeter_index];
         let selected = choice.seam_index;

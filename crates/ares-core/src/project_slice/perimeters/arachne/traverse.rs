@@ -186,6 +186,7 @@ pub(in crate::project_slice) fn traverse_extrusions(
                     extrusion_loop,
                     // v2.5.0-beta PerimeterGenerator.cpp:565-566.
                     inset_idx: extrusion.inset_index as i32,
+                    pre_seam_polyline: None,
                 }));
             // Orca: Reverse the order of paths for thin wall holes. We define
             // thin wall hole as a hole with only one perimeter
