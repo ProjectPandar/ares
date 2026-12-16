@@ -8,7 +8,7 @@ use ares_core::{
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
 
-pub(super) fn can_publish(args: &DirectSliceArgs, basename: bool) -> bool {
+pub(super) fn can_replace(args: &DirectSliceArgs, basename: bool) -> bool {
     let [input] = args.inputs.as_slice() else {
         return false;
     };
@@ -17,16 +17,18 @@ pub(super) fn can_publish(args: &DirectSliceArgs, basename: bool) -> bool {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         && args.selection == Some(1)
-        && args
-            .outputdir
-            .as_ref()
-            .is_some_and(|dir| !dir.as_os_str().is_empty())
-        && args.load_settings.is_none()
-        && args.load_filaments.is_none()
         && args.orient.is_none()
         && !args.arrange.requested()
         && !args.min_save
         && !args.uptodate
+}
+
+pub(super) fn can_publish(args: &DirectSliceArgs, basename: bool) -> bool {
+    can_replace(args, basename)
+        && args
+            .outputdir
+            .as_ref()
+            .is_some_and(|dir| !dir.as_os_str().is_empty())
 }
 
 pub(super) fn export(
@@ -44,13 +46,22 @@ pub(super) fn export(
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
     };
-    if args.outputdir.is_some() && !project.has_single_saved_plate() {
-        return Err(super::unsupported_option(version_report, "--outputdir"));
+    if !project.has_single_saved_plate() {
+        if args.outputdir.is_some() {
+            return Err(super::unsupported_option(version_report, "--outputdir"));
+        }
+        if args.load_filaments.is_some() {
+            return Err(super::unsupported_option(
+                version_report,
+                "--load-filaments",
+            ));
+        }
     }
     let selected = args.selection == Some(1)
         && !args.min_save
         && !args.uptodate
-        && presets.settings.is_empty();
+        && presets.settings.is_empty()
+        && presets.filaments.is_empty();
     if selected {
         project.check_selected_import(1).map_err(|error| {
             CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
@@ -64,12 +75,16 @@ pub(super) fn export(
         Ok(source) => source,
         Err(error) => return Ok(Err(error)),
     };
-    let replacements = !presets.settings.is_empty();
+    let replacements = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let loaded_sources = replacements
         .then(|| {
             crate::preset_sources::sources_for_slice(
                 args.datadir.as_deref(),
-                presets.settings.iter().copied(),
+                presets
+                    .settings
+                    .iter()
+                    .chain(presets.filaments.iter())
+                    .copied(),
                 version_report,
                 #[cfg(target_os = "linux")]
                 1,
@@ -220,9 +235,15 @@ pub(super) fn export(
         };
         return Err(failure);
     }
+    let loose = args.outputdir.as_ref().map(|dir| dir.join("plate_1.gcode"));
+    let output_name = std::cell::OnceCell::new();
+    let context = if loose.as_ref().is_some_and(|path| path.is_dir()) {
+        context.with_gcode_filename(filename, &output_name)
+    } else {
+        context
+    };
     Ok(project.export_with_report(
-        filename,
-        args.min_save,
+        (filename, args.min_save),
         (
             catalog,
             refresh.as_ref().or(catalog_refresh.as_ref()),
@@ -236,5 +257,15 @@ pub(super) fn export(
             upward,
         ),
         (args.selection.unwrap(), context, completed, overrides),
+        |bytes, plate| match &loose {
+            Some(path) => crate::gcode_file_sink::write_loose_gcode(
+                output_name.get(),
+                path,
+                bytes,
+                plate,
+                &mut diagnostics.borrow_mut(),
+            ),
+            None => Ok(()),
+        },
     ))
 }

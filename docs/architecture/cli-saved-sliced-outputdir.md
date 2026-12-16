@@ -1,6 +1,7 @@
 # Publish a saved plate with its sliced 3MF
 
-A saved 3MF with one plate can use its embedded presets to produce a sliced
+A saved 3MF with one plate can use its embedded presets or explicit
+`--load-settings` / `--load-filaments` replacements to produce a sliced
 archive and a loose G-code file in one invocation.
 
 ```
@@ -11,7 +12,11 @@ The archive name is a basename. The output directory receives `exported.3mf`,
 `plate_1.gcode` and, on Linux, `result.json`. The report identifies selector 1
 and the completed plate. It retains the saved printer's upward-compatible
 machines. Without `--outputdir` the archive and report stay in the working
-directory and the loose G-code stays temporary.
+directory and the loose G-code stays temporary. Explicit settings and filament
+replacements are composed through the saved sliced replacement path before
+slicing; supplied files replace their slots and omitted presets retain their
+embedded values. Loose G-code is published for both embedded-only and
+replacement exports, and equals the archive's G-code member byte for byte.
 
 ## One print supplies both files
 
@@ -31,8 +36,9 @@ same file for the digest and the archive member. The loose bytes must equal
 ## Coverage and limits
 
 Compare both orientations of a triangular prism saved and resaved by Native.
-Check the directory inventory, report, archive members and loose G-code.
-Keep the working-directory export, plain 3MF and STL routes covered. Other
-selectors, multiple plates or inputs, replacement or refreshed presets,
-minimum saves and archive names containing directories retain their existing
-behavior.
+Check the directory inventory, report, archive members and loose G-code for
+embedded presets, settings-only, filaments-only and combined replacements,
+with and without `--outputdir`, and retain the working-directory export,
+plain 3MF and STL route controls. Other selectors, multiple plates or inputs,
+refreshed presets, minimum saves, forced arrangement and archive names
+containing directories retain their existing behavior.
