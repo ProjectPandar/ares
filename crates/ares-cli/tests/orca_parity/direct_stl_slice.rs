@@ -24,6 +24,8 @@ mod project_progress_pipe;
 mod repeated_load_settings;
 #[path = "direct_stl_slice/repetitions.rs"]
 mod repetitions;
+#[path = "direct_stl_slice/rotation_advice.rs"]
+mod rotation_advice;
 #[path = "direct_stl_slice/stock.rs"]
 mod stock;
 
