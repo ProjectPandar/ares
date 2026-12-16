@@ -108,7 +108,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
                 .validate_loaded_config(&project.documents().project_settings_raw, true)?;
             let model = placed_stl_model(&project, source_offset, placement != Placement::Center)?;
             let raw = unsliced_stl_settings(&project, uptodate, source.overrides)?;
-            let settings = write_project_settings_raw(&raw, false)?;
+            let settings = write_project_settings_raw(&raw)?;
             let saved_plates: Vec<SavedPlate> = if placement == Placement::None {
                 Vec::new()
             } else {
