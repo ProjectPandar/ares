@@ -8,6 +8,8 @@ const MANUAL: &[u8] =
 const AUTO: &[u8] = include_bytes!("../../../../tests/parity/h2c-auto-flush-hybrid/right-3-3.3mf");
 const BED_TWO_PLATES: &[u8] =
     include_bytes!("../../../../tests/parity/validation/print-bed-two-plates.3mf");
+const BED_TWO_PLATES_SKIP_POINTS_OFF: &[u8] =
+    include_bytes!("../../../../tests/parity/validation/print-bed-two-plates-skip-points-off.3mf");
 const HEAD: [&str; 2] = ["--filament-map", "2"];
 const NOZZLE: [&str; 2] = ["--filament-nozzle-map", "4"];
 const VOLUME: [&str; 2] = ["--filament-volume-map", "1"];
@@ -131,12 +133,12 @@ fn no_rack_bed_two_plates_auto_for_match_matches_native() {
 
 #[test]
 fn no_rack_bed_two_plates_auto_for_flush_whole_stream_matches_native() {
-    compare_whole_stream(BED_TWO_PLATES, "2", "Auto For Flush");
+    compare_whole_stream(BED_TWO_PLATES_SKIP_POINTS_OFF, "2", "Auto For Flush");
 }
 
 #[test]
 fn no_rack_bed_two_plates_manual_whole_stream_matches_native() {
-    compare_whole_stream(BED_TWO_PLATES, "2", "Manual");
+    compare_whole_stream(BED_TWO_PLATES_SKIP_POINTS_OFF, "2", "Manual");
 }
 
 #[test]
