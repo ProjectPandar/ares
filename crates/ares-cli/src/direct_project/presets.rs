@@ -1,10 +1,14 @@
 use std::io;
-#[cfg(target_os = "linux")]
 use std::path::Path;
 
-use ares_core::{CliPresetProject, UpwardMachineSource};
+use ares_core::{CliPresetProject, UpwardMachineInput, UpwardMachineSource};
 
-use crate::{args::DirectSliceArgs, failure::CliFailure, native_refresh};
+use crate::{
+    args::DirectSliceArgs,
+    diagnostics::DiagnosticLog,
+    failure::{CliFailure, slice_error_to_failure},
+    native_refresh,
+};
 
 pub(super) enum ProjectPresets<'a> {
     Replace(&'a [String], Option<&'a [String]>),
@@ -14,6 +18,55 @@ pub(super) enum ProjectPresets<'a> {
         catalog: Option<Box<ares_core::PresetCatalogHandle>>,
         refresh: Option<Box<ares_core::NativeRefreshPresets>>,
     },
+}
+
+impl ProjectPresets<'_> {
+    pub(super) fn invalid_plate(
+        &self,
+        diagnostics: &mut DiagnosticLog,
+        (selection, total): (i32, usize),
+        output: &Path,
+    ) -> Result<Vec<String>, CliFailure> {
+        let mut upward_report = Vec::new();
+        if let Self::Saved {
+            source,
+            machine,
+            catalog,
+            refresh,
+        } = self
+        {
+            diagnostics.project_vendors(
+                source.as_ref(),
+                (&[], &[]),
+                (refresh.as_deref(), catalog.as_deref()),
+                None,
+            );
+            if let Some(source) = source.as_ref() {
+                let input = match refresh.as_deref() {
+                    Some(refresh) => UpwardMachineInput::RetainedRefresh(refresh),
+                    None => UpwardMachineInput::FetchOriginal(machine.as_deref()),
+                };
+                upward_report = select_upward_report(source, input, output)?;
+            }
+        }
+        diagnostics.invalid_plate_selection(selection, total);
+        Ok(upward_report)
+    }
+}
+
+fn select_upward_report(
+    source: &UpwardMachineSource,
+    input: UpwardMachineInput<'_>,
+    output: &Path,
+) -> Result<Vec<String>, CliFailure> {
+    source.select(input).map_err(|error| {
+        slice_error_to_failure(
+            error,
+            output,
+            #[cfg(target_os = "linux")]
+            0,
+        )
+    })
 }
 
 pub(super) fn load<'a>(
