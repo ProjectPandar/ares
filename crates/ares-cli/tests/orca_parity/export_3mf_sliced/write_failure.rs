@@ -28,7 +28,7 @@ macro_rules! case {
     ($name:ident, $input:expr, $destination:ident, $plate:literal $(, $flag:literal)*) => {
         #[test]
         fn $name() {
-            verify(stringify!($name), $input, Destination::$destination, $plate, &[$($flag),*]);
+            verify(stringify!($name), $input, Destination::$destination, Some($plate), &[$($flag),*]);
         }
     };
 }
@@ -74,7 +74,77 @@ case!(
     "out"
 );
 
-fn verify(name: &str, input: Input, destination: Destination, plate: &str, flags: &[&str]) {
+mod unsliced {
+    use super::*;
+
+    #[test]
+    fn blocked_temporary() {
+        verify(
+            "unsliced_tmp",
+            Input::Saved(K1),
+            Destination::BlockedTemporary,
+            None,
+            &[],
+        );
+    }
+
+    #[test]
+    fn directory() {
+        verify(
+            "unsliced_dir",
+            Input::Saved(K1),
+            Destination::Directory,
+            None,
+            &[],
+        );
+    }
+
+    #[test]
+    fn missing_parent() {
+        verify(
+            "unsliced_missing",
+            Input::Saved(K1),
+            Destination::MissingParent,
+            None,
+            &[],
+        );
+    }
+
+    #[test]
+    fn nested_directory() {
+        verify(
+            "unsliced_nested",
+            Input::Saved(K1),
+            Destination::NestedDirectory,
+            None,
+            &[],
+        );
+    }
+
+    #[test]
+    fn strict() {
+        verify(
+            "unsliced_strict",
+            Input::Saved(K1),
+            Destination::BlockedTemporary,
+            None,
+            &["--strict"],
+        );
+    }
+
+    #[test]
+    fn output_directory() {
+        verify(
+            "unsliced_out",
+            Input::Saved(K1),
+            Destination::BlockedTemporary,
+            None,
+            &["--outputdir", "out"],
+        );
+    }
+}
+
+fn verify(name: &str, input: Input, destination: Destination, plate: Option<&str>, flags: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -117,10 +187,14 @@ fn verify(name: &str, input: Input, destination: Destination, plate: &str, flags
         Destination::Directory => ("out.3mf", Some("out.3mf")),
         Destination::MissingParent => ("missing/out.3mf", None),
         Destination::NestedDirectory => ("folder/out.3mf", Some("folder/out.3mf")),
+        Destination::BlockedTemporary if outputdir => ("out.3mf", Some("out/out.3mf.tmp")),
         Destination::BlockedTemporary => ("out.3mf", Some("out.3mf.tmp")),
     };
     args.extend(flags.iter().map(OsString::from));
-    args.extend(["--slice", plate, "--export-3mf", archive].map(OsString::from));
+    if let Some(plate) = plate {
+        args.extend(["--slice", plate].map(OsString::from));
+    }
+    args.extend(["--export-3mf", archive].map(OsString::from));
     args.push(source.into());
 
     let invoke = |bin: &Path, engine: &str| {
@@ -147,7 +221,7 @@ fn verify(name: &str, input: Input, destination: Destination, plate: &str, flags
     let ares = root.join("ares/cwd");
     assert_eq!(inventory(&ares), inventory(&native), "{root:?}");
     super::saved_routes::compare_report(&native, &ares, outputdir);
-    if outputdir {
+    if outputdir && plate.is_some() {
         assert_eq!(gcode(&ares), gcode(&native), "{root:?}");
     }
     // Match the writer's diagnostics after any earlier device or graphics messages.
