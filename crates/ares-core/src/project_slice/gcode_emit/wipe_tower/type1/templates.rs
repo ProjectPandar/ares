@@ -15,7 +15,11 @@ pub(super) fn config(
     let mut config = placeholders::base_config(
         context.traversal,
         context.metadata,
-        (context.first_layer_bounds, state.first_layer_center),
+        (
+            context.first_layer_bounds,
+            state.first_layer_center,
+            &state.first_layer_hull,
+        ),
         Some(&state.template_rng),
         (
             state.total_layer_count,

@@ -1,19 +1,24 @@
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+use crate::{
+    SliceError,
+    geometry::{CoordinateScale, Point, Polygon, intersection_pl, union_polygons_paths},
+    project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+};
 
 use super::super::{
-    footprint::FirstLayerBounds,
+    footprint::{FirstLayerBounds, instance_model_bounds},
+    motion,
     value::{self, Value},
 };
 
-/// `in_head_wrap_detect_zone` (`GCode.cpp:2958-2968`): true when the
-/// first-layer projection of any object intersects the printer's head wrap
+/// `in_head_wrap_detect_zone` (`GCode.cpp:3936-3959`): union every selected
+/// instance bounding-box projection with the print-level first-layer hull,
+/// then test whether any outline of that union lies inside the head wrap
 /// detect zone polygon.
 pub(super) fn insert_head_wrap_detect_zone(
     config: &mut value::Config,
     traversal: &PreparedPostClassicTraversal,
-) {
-    use crate::geometry::{Polygon, intersection_polygons_paths};
-
+    first_layer_hull: &[Point],
+) -> Result<(), SliceError> {
     let zone_mm = &traversal
         .resolved
         .views
@@ -22,56 +27,73 @@ pub(super) fn insert_head_wrap_detect_zone(
         .remaining
         .head_wrap_detect_zone;
     let scale = traversal.scale;
-    let zone: Vec<crate::geometry::Point> = zone_mm
+    let (offset_x, offset_y) = motion::writer_xy_offset(traversal)?;
+    let offset_x = scale.checked_scale(offset_x);
+    let offset_y = scale.checked_scale(offset_y);
+    let zone: Vec<Point> = zone_mm
         .0
         .iter()
         .filter_map(|point| {
-            let x = scale.checked_scale(point.x)?;
-            let y = scale.checked_scale(point.y)?;
-            Some(crate::geometry::Point::new(x, y))
+            let x = scale.checked_scale(point.x)? + offset_x?;
+            let y = scale.checked_scale(point.y)? + offset_y?;
+            Some(Point::new(x, y))
         })
         .collect();
-    let in_zone = if zone.len() < 3 {
-        false
-    } else {
-        let zone_polygon = Polygon::new(zone.clone());
-        let mut hit = false;
-        for object in &traversal.objects {
-            let layers = &object
-                .predecessor
-                .predecessor
-                .predecessor
-                .predecessor
-                .object
-                .object
-                .as_parts()
-                .1;
-            let Some(first) = layers.first() else {
+    let in_zone = zone.len() >= 3 && head_wrap_union_hits_zone(traversal, first_layer_hull, &zone);
+    config.insert("in_head_wrap_detect_zone", Value::option_bool(in_zone));
+    Ok(())
+}
+
+fn head_wrap_union_hits_zone(
+    traversal: &PreparedPostClassicTraversal,
+    first_layer_hull: &[Point],
+    zone: &[Point],
+) -> bool {
+    let scale = traversal.scale;
+    let mut projections = Vec::new();
+    for index in 0..traversal.objects.len() {
+        let (resolved, group) = traversal.print_object_config(index);
+        let source = &traversal.project.objects()[resolved.source_object_index];
+        for &member in &group.instance_indices {
+            let Some(projection) = instance_projection(source, &source.instances()[member], scale)
+            else {
                 continue;
             };
-            let points: Vec<crate::geometry::Point> = first
-                .iter()
-                .flat_map(|expolygon| expolygon.contour().points().iter().copied())
-                .collect();
-            if points.len() < 3 {
-                continue;
-            }
-            let hull = crate::geometry::convex_hull(&points);
-            if hull.len() < 3 {
-                continue;
-            }
-            let clipped = intersection_polygons_paths(
-                &[Polygon::new(hull)],
-                std::slice::from_ref(&zone_polygon),
-            );
-            if matches!(clipped, Ok(intersection) if !intersection.is_empty()) {
-                hit = true;
-                break;
-            }
+            projections.push(projection);
         }
-        hit
+    }
+    if first_layer_hull.len() >= 3 {
+        projections.push(Polygon::new(first_layer_hull.to_vec()));
+    }
+    if projections.is_empty() {
+        return false;
+    }
+    let Ok(project_polys) = union_polygons_paths(&projections) else {
+        return false;
     };
-    config.insert("in_head_wrap_detect_zone", Value::option_bool(in_zone));
+    let zone_polygon = Polygon::new(zone.to_vec());
+    matches!(
+        intersection_pl(&project_polys, std::slice::from_ref(&zone_polygon)),
+        Ok(polylines) if !polylines.is_empty()
+    )
+}
+
+fn instance_projection(
+    source: &crate::ProjectObject,
+    instance: &crate::ProjectInstance,
+    scale: CoordinateScale,
+) -> Option<Polygon> {
+    let (min, max) = instance_model_bounds(source, instance)?;
+    let min_x = scale.checked_scale(min.x)?;
+    let min_y = scale.checked_scale(min.y)?;
+    let max_x = scale.checked_scale(max.x)?;
+    let max_y = scale.checked_scale(max.y)?;
+    Some(Polygon::new(vec![
+        Point::new(min_x, min_y),
+        Point::new(max_x, min_y),
+        Point::new(max_x, max_y),
+        Point::new(min_x, max_y),
+    ]))
 }
 
 /// GCode.cpp:3925-3933 translates the print hull bounds to print space and
