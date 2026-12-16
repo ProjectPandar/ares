@@ -8,7 +8,7 @@ use ares_core::{
 use crate::{
     failure::CliFailure,
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_files, sources_for_slice},
+    preset_sources::{as_load_settings_files, read_setting_files, sources_for_slice},
 };
 
 pub(super) struct Options<'a> {
@@ -28,8 +28,8 @@ pub(super) fn slice(
     sliced_plate: &mut SlicedPlate,
     record_moves: bool,
 ) -> Result<Result<Option<ProcessedGCode>, SliceError>, CliFailure> {
-    let settings_files = read_preset_files(options.settings)?;
-    let filament_files = read_preset_files(options.filaments.unwrap_or_default())?;
+    let settings_files = read_setting_files(options.settings, output)?;
+    let filament_files = read_setting_files(options.filaments.unwrap_or_default(), output)?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources = sources_for_slice(
