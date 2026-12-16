@@ -45,6 +45,11 @@ pub(crate) struct ProjectDocuments {
     /// (the `OrcaSlicer.cpp:1800-1809` gate predicate, captured at load so
     /// later merged-raw validation reads the imported config only).
     pub embedded_post_process_nonempty: bool,
+    /// Whether the embedded `print_compatible_printers` list accepted the
+    /// embedded printer system name before CLI overrides merged into the raw
+    /// settings (`OrcaSlicer.cpp:1820-1895,2955-2967`; `:4168` applies
+    /// `m_extra_config` later).
+    pub embedded_process_compatible: bool,
     pub config_substitutions: Vec<crate::ConfigSubstitution>,
     pub slice_info: SliceInfo,
     pub filament_sequences: FilamentSequences,
@@ -77,6 +82,7 @@ impl ProjectDocuments {
             model_settings: self.model_settings.clone(),
             project_settings_raw: self.project_settings_raw.clone(),
             embedded_post_process_nonempty: self.embedded_post_process_nonempty,
+            embedded_process_compatible: self.embedded_process_compatible,
             config_substitutions: self.config_substitutions.clone(),
             slice_info: self.slice_info.clone(),
             filament_sequences: self.filament_sequences.clone(),
