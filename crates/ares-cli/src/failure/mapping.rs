@@ -302,6 +302,17 @@ pub(crate) fn slice_error_to_failure(
             sparse_infill_density,
             ..
         }
+        | SliceError::WipeTowerOutsidePrintableArea {
+            #[cfg(target_os = "linux")]
+            plate_index,
+            #[cfg(target_os = "linux")]
+            layer_height,
+            #[cfg(target_os = "linux")]
+            wall_loops,
+            #[cfg(target_os = "linux")]
+            sparse_infill_density,
+            ..
+        }
         | SliceError::CustomGCode {
             #[cfg(target_os = "linux")]
             plate_index,

@@ -178,6 +178,15 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+    /// `Print.cpp:5637`: Type1 rib footprint bounds logged before the outside-printable refusal.
+    WipeTowerOutsidePrintableArea {
+        message: String,
+        footprint_record: String,
+        plate_index: u32,
+        layer_height: f64,
+        wall_loops: i32,
+        sparse_infill_density: f64,
+    },
     Plugin {
         capability: String,
         step: crate::plugin::SlicingPipelineStep,
@@ -301,7 +310,8 @@ impl fmt::Display for SliceError {
             | Self::LayeredPrintCollision { message, .. }
             | Self::CustomGCode { message, .. }
             // OrcaSlicer.cpp:6286-6291 forwards ex.what() without decoration.
-            | Self::Slicing { message, .. } => f.write_str(message),
+            | Self::Slicing { message, .. }
+            | Self::WipeTowerOutsidePrintableArea { message, .. } => f.write_str(message),
             Self::Plugin { capability, step, error } => {
                 write!(f, "slicing plugin '{capability}' at {step:?}: {error}")
             }
