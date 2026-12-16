@@ -55,5 +55,5 @@ pub(in crate::project::export) fn write_embedded(
             &typed.printer.remaining.upward_compatible_machine.0,
         );
     }
-    write_raw(&materialized, false)
+    write_raw(&materialized)
 }

@@ -158,9 +158,9 @@ pub(super) fn facts(
         )
     });
     let (project_settings, stl_model) = match source {
-        // Native refresh already determines which sparse options are present.
-        ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed) => (raw.clone(), None),
-        ArchiveSource::Saved(_) => (saved_settings(raw), None),
+        // bbs_3mf.cpp:8198-8204 writes the loaded config; options outside
+        // FullPrintConfig stay absent unless a preset load supplied them.
+        ArchiveSource::Saved(_) => (raw.clone(), None),
         ArchiveSource::PlainThreeMf | ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
@@ -362,32 +362,7 @@ pub(super) fn sliced_archive(
         layer_filaments: facts.layer_filaments,
         slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
         mixed_filaments_info: facts.mixed_filaments_info,
-        project_settings: write_project_settings_raw(
-            &facts.project_settings,
-            matches!(
-                facts.source,
-                ArchiveSource::Saved(SavedArchiveConfig::Cli | SavedArchiveConfig::Secure)
-            ),
-        )?,
+        project_settings: write_project_settings_raw(&facts.project_settings)?,
         stl_model: facts.stl_model,
     })
-}
-
-fn saved_settings(
-    settings: &crate::project::raw_settings::ProjectSettingsRaw,
-) -> crate::project::raw_settings::ProjectSettingsRaw {
-    let mut settings = settings.clone();
-    // OrcaSlicer.cpp:3723–3728 fills the per-filament compatibility vector
-    // from the loaded filament preset; its unset condition is an empty string.
-    if !settings.contains_key("compatible_process_expression_group") {
-        settings.insert_strings("compatible_process_expression_group", &[String::new()]);
-    }
-    // PrintConfig.cpp:3275–3281, OrcaSlicer.cpp:4250–4256: the default
-    // material-flow vector is present even for an ordinary filament printer.
-    if !settings.contains_key("pellet_flow_coefficient") {
-        let key = "pellet_flow_coefficient";
-        let default = crate::option_definition(key).unwrap();
-        settings.insert_strings(key, &[default.default_wire_value.to_owned()]);
-    }
-    settings
 }

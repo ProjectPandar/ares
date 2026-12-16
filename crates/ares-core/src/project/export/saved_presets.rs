@@ -227,7 +227,7 @@ fn export_saved(
         return Err(deferred("additional saved archive members"));
     }
     let raw = project_settings::saved_settings(project, preparation, overrides)?;
-    let settings = project_settings::write_raw(&raw, false)?;
+    let settings = project_settings::write_raw(&raw)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
     // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
     // assigns in build order (ObjectIdCounter::model_read starts at 4, each

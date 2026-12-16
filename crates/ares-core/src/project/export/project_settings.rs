@@ -22,7 +22,7 @@ pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceE
     complete_preset_groups(&mut raw, 1);
     // `CLI::run` overlays the dynamic config on `FullPrintConfig` and
     // applies it back (`OrcaSlicer.cpp:4252–4256`) before persisting JSON.
-    write_raw(&raw, false)
+    write_raw(&raw)
 }
 
 #[path = "project_settings/embedded.rs"]
@@ -44,7 +44,7 @@ pub(super) fn write_secure(
     {
         raw.remove("plugins");
     }
-    write_raw(&raw, false)
+    write_raw(&raw)
 }
 
 pub(crate) fn erase_private_print_host_fields(raw: &mut ProjectSettingsRaw) {
@@ -197,15 +197,11 @@ fn require_single_nozzle(raw: &ProjectSettingsRaw) -> Result<(), SliceError> {
 
 pub(super) fn write_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
-    sliced: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let mut output = BTreeMap::new();
     for def in option_definitions() {
         let value = match raw.get(def.key) {
             Some(value) => applied(def.key, def.kind, value.clone())?,
-            None if sliced && saved_unset_retraction(def.key) => {
-                Value::Array(vec![Value::String("nil".into())])
-            }
             None if def.full_config_default && full_print_config_default(def.key) => {
                 from_token(def.kind, def.default_wire_value)?
             }
@@ -238,20 +234,6 @@ fn full_print_config_default(key: &str) -> bool {
 
 fn device_connection_field(key: &str) -> bool {
     key.starts_with("printhost_") || matches!(key, "print_host" | "print_host_webui")
-}
-
-fn saved_unset_retraction(key: &str) -> bool {
-    // PrintConfig.cpp:100–120 and Preset.cpp:1542–1555: per-filament
-    // retraction overrides serialized as a nullable slot when not supplied.
-    matches!(
-        key,
-        "filament_retract_after_wipe"
-            | "filament_retract_length_toolchange"
-            | "filament_retract_lift_above"
-            | "filament_retract_lift_below"
-            | "filament_retract_lift_enforce"
-            | "filament_retract_restart_extra_toolchange"
-    )
 }
 
 fn applied(key: &str, kind: OptionValueKind, value: RawConfigValue) -> Result<Value, SliceError> {
