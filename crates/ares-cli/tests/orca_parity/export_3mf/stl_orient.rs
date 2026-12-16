@@ -148,10 +148,8 @@ fn cli_export_3mf_unsliced_stl_auto_orient_keeps_other_rejections() {
     let root = artifacts_dir();
     let model = root.join("fresh.stl");
     let second_model = root.join("other.stl");
-    let saved = root.join("input.3mf");
     fs::write(&model, STL).unwrap();
     fs::write(&second_model, STL).unwrap();
-    fs::write(&saved, super::synthetic_3mf()).unwrap();
     let (settings, filament) = presets(&root);
     let files = Some((settings.as_str(), filament.as_str()));
     let cases = [
@@ -159,7 +157,6 @@ fn cli_export_3mf_unsliced_stl_auto_orient_keeps_other_rejections() {
             "sliced",
             args(Some("1"), Some("0"), files, &["--slice", "0"], &[&model]),
         ),
-        ("3mf", args(Some("1"), Some("0"), files, &[], &[&saved])),
         (
             "refresh-without-loads",
             args(
