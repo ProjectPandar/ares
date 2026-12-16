@@ -3,34 +3,13 @@ use std::fmt::Write;
 use super::super::super::model_settings::Metadata;
 use super::super::saved_assets::{PREVIEW_KEYS, plate_gcode_name, preview_paths};
 use super::super::{EffectivePlate, ObjectEntry, PlateMaps, SavedPlates, SlicedMembers};
-use crate::{ProjectFilamentMapMode, SlicedArchiveObject};
+use crate::{ProjectFilamentMapMode, gcode_processor::PlateInstance};
 
-// Copies are written in source instance order (bbs_3mf.cpp:8828-8845), not
-// schedule order: entries sharing one model object sort by their source
-// instance index here.
-pub(super) fn object_entries(objects: &[&SlicedArchiveObject]) -> String {
-    let mut entries: Vec<(usize, usize, u32, String)> = Vec::new();
-    for object in objects {
-        for (ordinal, identify_id) in object.identify_ids.iter().enumerate() {
-            let name = quick_xml::escape::escape(
-                object
-                    .gcode_names
-                    .get(ordinal)
-                    .and_then(Option::as_deref)
-                    .unwrap_or(&object.name),
-            )
-            .into_owned();
-            let source = object
-                .instance_indices
-                .get(ordinal)
-                .copied()
-                .unwrap_or(ordinal);
-            entries.push((object.model_index, source, *identify_id, name));
-        }
-    }
-    entries.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
+pub(super) fn object_entries(instances: &[PlateInstance]) -> String {
     let mut object_entries = String::new();
-    for (_, _, identify_id, name) in entries {
+    for instance in instances {
+        let identify_id = instance.identify_id;
+        let name = quick_xml::escape::escape(&instance.name);
         writeln!(
             object_entries,
             "    <object identify_id=\"{identify_id}\" name=\"{name}\" skipped=\"false\" />"

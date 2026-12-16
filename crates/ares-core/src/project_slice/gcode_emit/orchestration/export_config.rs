@@ -20,7 +20,7 @@ pub(super) fn build(
             None
         } else if !matches!(
             (archive, archive_facts),
-            (Some(ArchiveSource::Saved(_)), Some(_))
+            (Some(ArchiveSource::Saved { .. }), Some(_))
         ) && let Some(base) = traversal.config_block.as_deref()
             && let Some(patched) = crate::options::config_block_with_compat_temperatures(
                 base,
@@ -35,7 +35,7 @@ pub(super) fn build(
                 &traversal.resolved.views,
                 (
                     match (archive, archive_facts) {
-                        (Some(ArchiveSource::Saved(_)), Some(facts)) => &facts.project_settings,
+                        (Some(ArchiveSource::Saved { .. }), Some(facts)) => &facts.project_settings,
                         _ => &traversal.project.documents().project_settings_raw,
                     },
                     traversal.project.documents().config_composer,

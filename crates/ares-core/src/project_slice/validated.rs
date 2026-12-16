@@ -276,12 +276,9 @@ pub async fn slice_project_plate_with_archive(
     overrides: &ConfigOverrides,
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
+    let source = ArchiveSource::saved(SavedArchiveConfig::Secure);
     slice_project_plate_with_archive_loaded(
-        (
-            super::ProjectInput::Bytes(input.as_ref()),
-            None,
-            SavedArchiveConfig::Secure,
-        ),
+        (super::ProjectInput::Bytes(input.as_ref()), None, source),
         metadata,
         DirectProjectSliceRequest {
             plate,
@@ -294,10 +291,11 @@ pub async fn slice_project_plate_with_archive(
 }
 
 pub(crate) fn slice_loaded_project_plate_with_archive(
-    (input, loaded, archive_config): (
+    (input, loaded, archive_config, plate_members): (
         &[u8],
         Box<crate::project::LoadedProfileProject>,
         SavedArchiveConfig,
+        bool,
     ),
     metadata: GenerationMetadata,
     mut request: DirectProjectSliceRequest<'_>,
@@ -319,7 +317,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
             context,
         );
     }
-    let archive_config = match (archive_config, refresh) {
+    let config = match (archive_config, refresh) {
         (SavedArchiveConfig::Cli, Some(_)) => SavedArchiveConfig::CliRefreshed,
         (config, _) => config,
     };
@@ -340,8 +338,12 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
     } else {
         super::ProjectInput::Bytes(input)
     };
+    let source = ArchiveSource::Saved {
+        config,
+        plate_members,
+    };
     slice_project_plate_with_archive_loaded(
-        (input, Some(loaded), archive_config),
+        (input, Some(loaded), source),
         metadata,
         request,
         (upward, refresh),
@@ -350,10 +352,10 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
 }
 
 fn slice_project_plate_with_archive_loaded(
-    (input, loaded, archive_config): (
+    (input, loaded, source): (
         super::ProjectInput<'_>,
         Option<Box<crate::project::LoadedProfileProject>>,
-        SavedArchiveConfig,
+        ArchiveSource,
     ),
     metadata: GenerationMetadata,
     request: DirectProjectSliceRequest<'_>,
@@ -391,6 +393,6 @@ fn slice_project_plate_with_archive_loaded(
         metadata,
         false,
         context,
-        Some(ArchiveSource::Saved(archive_config)),
+        Some(source),
     )
 }
