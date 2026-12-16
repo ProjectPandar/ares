@@ -7,9 +7,12 @@ use crate::{
 };
 
 mod archive;
+mod options;
 mod plain;
 mod saved;
 mod stl;
+
+use options::unsupported_option;
 
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
@@ -32,6 +35,7 @@ pub(super) async fn run_direct(
     let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
     let publish_stl_gcode = single_stl && matches!(args.selection, Some(0 | 1)) && explicit_presets;
     let plain_input = plain::candidate(args, basename);
+    let saved_zero = !stl && !plain_input && saved::admits_zero(args, basename);
     let supports_min_save =
         sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some() && basename));
     let placement = if args.arrange.disabled() {
@@ -57,7 +61,10 @@ pub(super) async fn run_direct(
                 if stl {
                     !single_stl && plate != 0 && plate != 1
                 } else {
-                    plate != 1 && (args.min_save || args.load_settings.is_some()) && !plain_input
+                    plate != 1
+                        && !saved_zero
+                        && (args.min_save || args.load_settings.is_some())
+                        && !plain_input
                 }
             }),
             "--slice",
@@ -95,7 +102,7 @@ pub(super) async fn run_direct(
         (args.enable_timelapse, "--enable-timelapse"),
         (args.export_statistics, "--export-statistics"),
     ];
-    reject_unsupported(&output, &unsupported)?;
+    options::reject_unsupported(&output, &unsupported)?;
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !arranged_stl {
         return Err(failed(
@@ -265,37 +272,39 @@ pub(super) async fn run_direct(
     }
     .map_err(|err| {
         use ares_core::SliceError;
-        let slice_failure = |error| {
+        let slice_failure = |error, plate_index: u32| {
+            #[cfg(not(target_os = "linux"))]
+            let _ = plate_index;
             crate::failure::slice_error_to_failure(
                 error,
                 &output,
                 #[cfg(target_os = "linux")]
-                0,
+                plate_index,
             )
         };
         match err {
             SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
             | SliceError::EmptyVolumeBeforeApply
             | SliceError::NoSuitableObjects(_)
-                if sliced && stl && !stl_selected =>
+                if sliced && ((stl && !stl_selected) || saved_zero) =>
             {
-                slice_failure(err)
+                slice_failure(err, u32::from(!stl))
             }
             SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
-                slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
+                slice_failure(err, 0).with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::Slicing { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
                 if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
             {
-                slice_failure(err)
+                slice_failure(err, 0)
             }
-            SliceError::InvalidValuesInProject(_) if unsliced => slice_failure(err),
+            SliceError::InvalidValuesInProject(_) if unsliced => slice_failure(err, 0),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
-                slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
+                slice_failure(err, 0).with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();
-                slice_failure(err)
+                slice_failure(err, 0)
             }
             SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
                 crate::failure::slice_error_to_failure(
@@ -362,21 +371,6 @@ pub(super) async fn run_direct(
         );
     }
     Ok(())
-}
-
-fn reject_unsupported(output: &Path, unsupported: &[(bool, &str)]) -> Result<(), CliFailure> {
-    if let Some((_, option)) = unsupported.iter().find(|(present, _)| *present) {
-        return Err(unsupported_option(output, option));
-    }
-    Ok(())
-}
-
-fn unsupported_option(output: &Path, option: &str) -> CliFailure {
-    CliFailure::project_export(
-        output,
-        true,
-        format!("unsupported 3MF export option {option}"),
-    )
 }
 
 fn read_model<'a>(path: &'a Path, output: &Path) -> Result<(Vec<u8>, &'a str), CliFailure> {
