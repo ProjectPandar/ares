@@ -53,7 +53,9 @@ pub(crate) fn object_usage_input<'a>(
 ) -> ObjectUsageInput<'a> {
     ObjectUsageInput {
         object: &resolved.object,
-        regions: &resolved.all_regions,
+        // Print::extruders reads the model object's own regions; only the
+        // schedule data is shared with an earlier representative.
+        regions: &resolved.own_regions,
         object_extruder: object.region_overrides().extruder.map(|value| value.0),
         model_part_extruders: object
             .volumes()

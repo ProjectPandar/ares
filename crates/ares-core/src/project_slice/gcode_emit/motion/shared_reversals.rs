@@ -106,16 +106,11 @@ impl SharedEntityReversals {
 }
 
 impl EmitState {
-    /// Print.cpp:2193-2194,2240-2251: the first print object of an
-    /// identical group slices; later ones share its layers — their
-    /// chained-emission entity orientations observe the representative's
-    /// reversals. Identity is per PRINT OBJECT: equal volume stacks
-    /// (`shares_print_toolpaths`) AND an exactly equal PrintObject trafo
-    /// (the post-shrinkage instance transform with the XY translation
-    /// reset — `PrintApply.cpp:138-172`, upstream compares the full
-    /// matrix with no tolerance), so instances of one source object with
-    /// distinct rotations never share. Returns the representative
-    /// `(source object, transform index)`, computed once per print object.
+    /// Print.cpp:2193-2194,2240-2251: sharing is decided once in print-object
+    /// order by `shares_print_toolpaths` and exact transform equality; later
+    /// print objects consume the representative recorded on their resolved
+    /// transform group. Returns the representative
+    /// `(source object, transform index)`.
     pub(in crate::project_slice::gcode_emit) fn shared_toolpath_object(
         &mut self,
         traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -131,36 +126,13 @@ impl EmitState {
         if let Some(&representative) = self.print_sharing.get(&identity) {
             return representative;
         }
-        let resolved = |source: usize| {
-            traversal
-                .resolved
-                .objects
-                .iter()
-                .find(|object| object.source_object_index == source)
-                .expect("every sliced object has resolved config")
-        };
-        let objects = traversal.project.objects();
-        let object = &objects[identity.0];
-        let trafo = resolved(identity.0).print_objects[identity.1].transform;
-        let representative = (0..=object_index)
-            .map(|index| {
-                let candidate = traversal.objects[index]
-                    .predecessor
-                    .predecessor
-                    .predecessor
-                    .predecessor
-                    .object
-                    .identity();
-                (
-                    candidate,
-                    resolved(candidate.0).print_objects[candidate.1].transform,
-                )
-            })
-            .find(|((source, _), candidate_trafo)| {
-                objects[*source].shares_print_toolpaths(object) && *candidate_trafo == trafo
-            })
-            .expect("a print object shares toolpaths with itself")
-            .0;
+        let resolved = traversal
+            .resolved
+            .objects
+            .iter()
+            .find(|object| object.source_object_index == identity.0)
+            .expect("every sliced object has resolved config");
+        let representative = resolved.print_objects[identity.1].representative;
         self.print_sharing.insert(identity, representative);
         representative
     }

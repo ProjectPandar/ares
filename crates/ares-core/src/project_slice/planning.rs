@@ -29,6 +29,7 @@ pub(super) fn plan_project(
             continue;
         }
         let source = &project.objects()[resolved_object.source_object_index];
+        let schedule_source = resolved_object.schedule_source(project.objects());
         let prepare = |height, shrinkage_z| -> Result<_, SliceError> {
             let parameters = parameters::slicing_parameters(
                 &resolved.views.full,
@@ -39,13 +40,13 @@ pub(super) fn plan_project(
             )?;
             let profile = profile::update_layer_height_profile(
                 &parameters,
-                source.layer_height_profile(),
-                source.layer_config_ranges(),
+                schedule_source.layer_height_profile(),
+                schedule_source.layer_config_ranges(),
             )?;
             Ok((parameters, profile))
         };
         let flat = planar_shrinkage_z
-            .map(|factor| prepare(bounds::object_height(source)?, factor))
+            .map(|factor| prepare(bounds::object_height(schedule_source)?, factor))
             .transpose()?;
         for (transform_index, group) in resolved_object.print_objects.iter().enumerate() {
             let belt_slice = rotation
