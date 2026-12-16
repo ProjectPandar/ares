@@ -30,6 +30,7 @@ pub(super) async fn run_direct(
         && args.load_settings.is_some()
         && args.load_filaments.is_some();
     let plain_input = plain::candidate(args, basename);
+    let saved_zero = !stl && !plain_input && saved::admits_zero(args, basename);
     let supports_min_save =
         sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some() && basename));
     let placement = if args.arrange.disabled() {
@@ -57,6 +58,7 @@ pub(super) async fn run_direct(
                 } else {
                     plate < 0
                         || (plate != 1
+                            && !saved_zero
                             && (args.min_save || args.load_settings.is_some())
                             && !plain_input)
                 }
@@ -260,32 +262,32 @@ pub(super) async fn run_direct(
     }
     .map_err(|err| {
         use ares_core::SliceError;
-        let slice_failure = |error| {
+        let slice_failure = |error, _plate_index: u32| {
             crate::failure::slice_error_to_failure(
                 error,
                 &output,
                 #[cfg(target_os = "linux")]
-                0,
+                _plate_index,
             )
         };
         match err {
             SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
             | SliceError::EmptyVolumeBeforeApply
             | SliceError::NoSuitableObjects(_)
-                if sliced && stl =>
+                if sliced && (stl || saved_zero) =>
             {
-                slice_failure(err)
+                slice_failure(err, u32::from(!stl))
             }
             SliceError::Slicing { .. }
                 if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
             {
-                slice_failure(err)
+                slice_failure(err, 0)
             }
-            SliceError::InvalidValuesInProject(_) if !sliced => slice_failure(err),
+            SliceError::InvalidValuesInProject(_) if !sliced => slice_failure(err, 0),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
-                slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
+                slice_failure(err, 0).with_upward_report(std::mem::take(&mut upward_report))
             }
-            SliceError::ProcessNotCompatible => slice_failure(err),
+            SliceError::ProcessNotCompatible => slice_failure(err, 0),
             SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
                 crate::failure::slice_error_to_failure(
                     err,

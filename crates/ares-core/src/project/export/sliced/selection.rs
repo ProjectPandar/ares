@@ -53,6 +53,7 @@ impl CliSavedSlicedProject<'_> {
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
         ),
+        publish: PlateWriter<'_>,
     ) -> Result<Vec<u8>, SliceError> {
         let selected =
             u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
@@ -177,6 +178,7 @@ impl CliSavedSlicedProject<'_> {
                         .ok_or_else(missing)?;
                 }
                 let count = archive.objects.len() as u32;
+                publish(&processed.gcode, &report)?;
                 let (config, member) = sliced_member(
                     processed,
                     archive,

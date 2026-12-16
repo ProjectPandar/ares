@@ -265,6 +265,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 selection,
                 (system_catalog, refresh, upward),
                 (context, completed, overrides),
+                &publish,
             );
         }
         let mut plate = SlicedPlate::default();
