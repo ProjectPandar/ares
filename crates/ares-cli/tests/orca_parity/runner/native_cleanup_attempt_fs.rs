@@ -2,23 +2,29 @@ use std::{
     collections::{BTreeMap, HashSet},
     ffi::OsString,
     fs,
+    io::Read,
     path::{Component, Path, PathBuf},
 };
 
 pub(super) type MirrorMap = BTreeMap<OsString, MirrorEntry>;
 
 pub(super) enum MirrorEntry {
-    Replace,
+    Copy,
     Link,
-    Mixed(MirrorMap),
+    Dir(MirrorMap),
+}
+
+pub(super) struct MirrorContext<'a> {
+    pub(super) mutable: &'a [PathBuf],
+    pub(super) read_only_inputs: &'a HashSet<PathBuf>,
+    pub(super) excluded: Option<&'a Path>,
 }
 
 pub(super) fn mirror_dir(
     canonical: &Path,
     sandbox: &Path,
-    mutable: &[PathBuf],
     prefix: &Path,
-    excluded: Option<&Path>,
+    context: &MirrorContext<'_>,
 ) -> Result<MirrorMap, String> {
     fs::create_dir_all(sandbox)
         .map_err(|error| format!("create sandbox directory {sandbox:?}: {error}"))?;
@@ -36,19 +42,28 @@ pub(super) fn mirror_dir(
         let name = entry.file_name();
         let relative = prefix.join(&name);
         let source = entry.path();
-        if excluded.is_some_and(|path| source.starts_with(path)) {
+        if context
+            .excluded
+            .is_some_and(|path| source.starts_with(path))
+        {
             continue;
         }
         let target = sandbox.join(&name);
-        let mutable_here = mutable.iter().any(|path| path == &relative);
-        let mutable_below = mutable
+        let kind = entry
+            .file_type()
+            .map_err(|error| format!("inspect baseline entry {source:?}: {error}"))?;
+        let is_mutable = context
+            .mutable
             .iter()
-            .any(|path| path != &relative && path.starts_with(&relative));
-        let entry_mirror = if mutable_here {
-            copy_baseline(&source, &target, excluded)?;
-            MirrorEntry::Replace
-        } else if mutable_below && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            MirrorEntry::Mixed(mirror_dir(&source, &target, mutable, &relative, excluded)?)
+            .any(|path| path == &relative || relative.starts_with(path));
+        let entry_mirror = if kind.is_dir() {
+            MirrorEntry::Dir(mirror_dir(&source, &target, &relative, context)?)
+        } else if kind.is_file() && !is_mutable && context.read_only_inputs.contains(&relative) {
+            link_read_only(&source, &target)?;
+            MirrorEntry::Link
+        } else if kind.is_file() {
+            copy_baseline(&source, &target, context.excluded)?;
+            MirrorEntry::Copy
         } else {
             link_read_only(&source, &target)?;
             MirrorEntry::Link
@@ -73,11 +88,22 @@ fn promote_dir(canonical_dir: &Path, sandbox_dir: &Path, mirror: &MirrorMap) -> 
         let canonical = canonical_dir.join(name);
         let sandbox = sandbox_dir.join(name);
         match entry {
-            MirrorEntry::Replace => {
-                if fs::symlink_metadata(&sandbox).is_ok() {
+            MirrorEntry::Copy => {
+                let metadata = match fs::symlink_metadata(&sandbox) {
+                    Ok(metadata) => metadata,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        remove_path(&canonical)?;
+                        continue;
+                    }
+                    Err(error) => {
+                        return Err(format!("inspect sandbox entry {sandbox:?}: {error}"));
+                    }
+                };
+                let unchanged = metadata.file_type().is_file()
+                    && fs::symlink_metadata(&canonical).is_ok_and(|meta| meta.is_file())
+                    && files_equal(&sandbox, &canonical)?;
+                if !unchanged {
                     replace_with_sandbox(&sandbox, &canonical)?;
-                } else {
-                    remove_path(&canonical)?;
                 }
             }
             MirrorEntry::Link => {
@@ -99,7 +125,7 @@ fn promote_dir(canonical_dir: &Path, sandbox_dir: &Path, mirror: &MirrorMap) -> 
                     replace_with_sandbox(&sandbox, &canonical)?;
                 }
             }
-            MirrorEntry::Mixed(children) => {
+            MirrorEntry::Dir(children) => {
                 let metadata = match fs::symlink_metadata(&sandbox) {
                     Ok(metadata) => metadata,
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -134,7 +160,7 @@ fn promote_dir(canonical_dir: &Path, sandbox_dir: &Path, mirror: &MirrorMap) -> 
     Ok(())
 }
 
-fn replace_with_sandbox(sandbox: &Path, canonical: &Path) -> Result<(), String> {
+pub(super) fn replace_with_sandbox(sandbox: &Path, canonical: &Path) -> Result<(), String> {
     remove_path(canonical)?;
     if let Some(parent) = canonical.parent() {
         fs::create_dir_all(parent)
@@ -143,47 +169,37 @@ fn replace_with_sandbox(sandbox: &Path, canonical: &Path) -> Result<(), String> 
     move_path(sandbox, canonical)
 }
 
-pub(super) fn mirror_escaping_inputs(
-    args: &[OsString],
-    consumed: &HashSet<usize>,
-    source_cwd: &Path,
-    sandbox_cwd: &Path,
-    root: &Path,
-) -> Result<(), String> {
-    for (index, arg) in args.iter().enumerate() {
-        if consumed.contains(&index) {
-            continue;
+pub(super) fn files_equal(left: &Path, right: &Path) -> Result<bool, String> {
+    let left_meta =
+        fs::metadata(left).map_err(|error| format!("inspect baseline file {left:?}: {error}"))?;
+    let right_meta = fs::metadata(right)
+        .map_err(|error| format!("inspect canonical baseline file {right:?}: {error}"))?;
+    if !left_meta.is_file() || !right_meta.is_file() || left_meta.len() != right_meta.len() {
+        return Ok(false);
+    }
+    let mut left_file =
+        fs::File::open(left).map_err(|error| format!("open baseline file {left:?}: {error}"))?;
+    let mut right_file =
+        fs::File::open(right).map_err(|error| format!("open canonical file {right:?}: {error}"))?;
+    let mut left_buffer = [0_u8; 16 * 1024];
+    let mut right_buffer = [0_u8; 16 * 1024];
+    loop {
+        let left_read = left_file
+            .read(&mut left_buffer)
+            .map_err(|error| format!("read baseline file {left:?}: {error}"))?;
+        let right_read = right_file
+            .read(&mut right_buffer)
+            .map_err(|error| format!("read canonical file {right:?}: {error}"))?;
+        if left_read != right_read {
+            return Ok(false);
         }
-        let text = arg.to_string_lossy();
-        if text.starts_with('-') || text.is_empty() {
-            continue;
+        if left_read == 0 {
+            return Ok(true);
         }
-        for piece in text.split(';') {
-            if piece.is_empty() || Path::new(piece).is_absolute() {
-                continue;
-            }
-            let canonical = normalize_lexical(&source_cwd.join(piece));
-            if canonical.starts_with(source_cwd) {
-                continue;
-            }
-            if fs::symlink_metadata(&canonical).is_err() {
-                continue;
-            }
-            let link = normalize_lexical(&sandbox_cwd.join(piece));
-            if !link.starts_with(root) {
-                return Err(format!("relative input {piece:?} escapes attempt sandbox"));
-            }
-            if fs::symlink_metadata(&link).is_ok() {
-                continue;
-            }
-            if let Some(parent) = link.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|error| format!("create input mirror parent {parent:?}: {error}"))?;
-            }
-            link_read_only(&canonical, &link)?;
+        if left_buffer[..left_read] != right_buffer[..right_read] {
+            return Ok(false);
         }
     }
-    Ok(())
 }
 
 pub(super) fn normalize_lexical(path: &Path) -> PathBuf {
