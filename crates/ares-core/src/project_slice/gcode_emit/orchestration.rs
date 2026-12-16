@@ -237,6 +237,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         }
     }
     let filtered_layers_start = output.len();
+    let used_filaments = schedule.tool_ordering.all_extruders().to_vec();
     let layers::LayerOutput {
         max_layer_z,
         mut fan_mover_handle,
@@ -380,7 +381,13 @@ pub(in crate::project_slice) fn emit_to_sink(
     result.result.path_conflict = path_conflict;
     result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
     result.archive = archive_facts
-        .map(|facts| {
+        .map(|mut facts| {
+            archive::fill_limits(
+                &mut facts,
+                traversal,
+                &used_filaments,
+                &result.result.limit_filament_maps,
+            );
             archive::sliced_archive(
                 facts,
                 &result.result.print_statistics,

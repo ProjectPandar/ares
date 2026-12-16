@@ -177,7 +177,7 @@ pub(super) fn facts(
             .objects
             .iter()
             .any(|resolved| resolved.object.enable_support.0);
-    let slice_info_vectors = slice_info::vectors(traversal, schedule, resolved_filament_map.len());
+    let slice_info_vectors = slice_info::vectors(traversal);
     let filament_nozzles = slice_info::filament_nozzles(
         traversal,
         schedule,
@@ -227,6 +227,22 @@ pub(super) fn facts(
         project_settings,
         stl_model,
     })
+}
+
+pub(super) fn fill_limits(
+    facts: &mut ArchivePlate,
+    traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+    used_filaments: &[usize],
+    geometric: &[u64],
+) {
+    let map_len = facts.resolved_filament_map.len();
+    slice_info::fill_limits(
+        &mut facts.slice_info_vectors,
+        &traversal.resolved.views.full,
+        used_filaments,
+        map_len,
+        geometric,
+    );
 }
 
 pub(super) fn sliced_archive(
