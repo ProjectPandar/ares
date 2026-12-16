@@ -10,6 +10,8 @@ use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 mod empty_print;
 #[path = "direct_stl_slice/machine_preheating.rs"]
 mod machine_preheating;
+#[path = "direct_stl_slice/merged_plates.rs"]
+mod merged_plates;
 #[path = "direct_stl_slice/obj.rs"]
 mod obj;
 #[path = "direct_stl_slice/obj_placement.rs"]

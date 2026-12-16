@@ -198,7 +198,9 @@ pub(super) fn load_models(
             )?;
         }
         if read_archive {
-            let archive = ares_core::CliModel::plain_3mf(&bytes, name, index == 0);
+            let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
+            let archive =
+                ares_core::CliModel::plain_3mf_selected(&bytes, name, index == 0, selection);
             models.push(archive.map_err(|error| match error {
                 ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
                     path,
