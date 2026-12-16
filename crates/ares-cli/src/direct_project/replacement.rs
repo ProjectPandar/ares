@@ -27,7 +27,7 @@ pub(super) fn slice(
     context: SlicerContext<'_>,
     sliced_plate: &mut SlicedPlate,
     record_moves: bool,
-) -> Result<Result<ProcessedGCode, SliceError>, CliFailure> {
+) -> Result<Result<Option<ProcessedGCode>, SliceError>, CliFailure> {
     let settings_files = read_preset_files(options.settings)?;
     let filament_files = read_preset_files(options.filaments.unwrap_or_default())?;
     let settings = as_load_settings_files(&settings_files);
@@ -62,7 +62,8 @@ pub(super) fn slice(
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?
         .to_string_lossy();
-    Ok(admitted.slice_with_load_settings_processed(
+    let is_bbl = admitted.is_bbl_family_3mf();
+    let result = admitted.slice_with_load_settings_processed(
         LoadSettingsSliceRequest {
             filename: &filename,
             catalog_json: None,
@@ -79,5 +80,9 @@ pub(super) fn slice(
         refresh.as_ref(),
         (GenerationMetadata::default(), record_moves),
         context,
-    ))
+    );
+    Ok(match result {
+        Err(SliceError::MissingProjectPlate(id)) if !is_bbl && plate > 0 && id == plate => Ok(None),
+        result => result.map(Some),
+    })
 }

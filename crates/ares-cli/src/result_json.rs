@@ -205,7 +205,15 @@ pub(super) struct Success<'a> {
 }
 
 impl Success<'_> {
-    pub(super) fn write(self, mut warnings: Vec<CliWarning>) {
+    pub(super) fn write(self, warnings: Vec<CliWarning>) {
+        self.write_with_plate(true, warnings);
+    }
+
+    pub(super) fn write_report_only(self, warnings: Vec<CliWarning>) {
+        self.write_with_plate(false, warnings);
+    }
+
+    fn write_with_plate(self, include_plate: bool, mut warnings: Vec<CliWarning>) {
         let warning_message = self
             .sliced_plate
             .warnings
@@ -213,6 +221,16 @@ impl Success<'_> {
             .map(|warning| warning.message.clone())
             .unwrap_or_default();
         warnings.extend(slicing_warnings(self.plate, self.sliced_plate.warnings));
+        let sliced_plates = if include_plate {
+            vec![SlicedPlateEntry {
+                id: self.plate,
+                sliced_time: 0,
+                triangle_count: self.sliced_plate.triangle_count,
+                warning_message,
+            }]
+        } else {
+            Vec::new()
+        };
         let _ = ResultJson {
             return_code: 0,
             error_string: "Success.",
@@ -223,12 +241,7 @@ impl Success<'_> {
             strict_mode: self.strict_mode,
             upward_machines: self.upward_machines,
             downward_machines: self.downward_machines,
-            sliced_plates: &[SlicedPlateEntry {
-                id: self.plate,
-                sliced_time: 0,
-                triangle_count: self.sliced_plate.triangle_count,
-                warning_message,
-            }],
+            sliced_plates: &sliced_plates,
             warnings: &warnings,
         }
         .write(self.output);
