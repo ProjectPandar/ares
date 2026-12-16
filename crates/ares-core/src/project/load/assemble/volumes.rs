@@ -61,6 +61,7 @@ pub(super) fn collect_volumes(
                 .unwrap_or(object.id as i32);
             volume.set_mesh_preparation(prepared.init_shift, accumulated, key);
             volume.set_precise_seam(selected.precise_seam);
+            volume.source_provenance = selected.source_provenance;
             output.push(volume);
         } else if let Some(components) = &object.components {
             // _generate_current_object_list (bbs_3mf.cpp:5171–5209) counts children before enqueueing.
