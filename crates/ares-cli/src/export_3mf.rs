@@ -144,7 +144,13 @@ pub(super) async fn run_direct(
     } else {
         None
     };
-    let files = ExportPresets::read(args, &version_report)?;
+    let files = ExportPresets::load(
+        args.datadir.as_deref(),
+        args.load_settings.as_deref().unwrap_or_default(),
+        args.load_filaments.as_deref().unwrap_or_default(),
+        &version_report,
+        Some(&mut args.diagnostics),
+    )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
     let presets = files.request(&settings, &filaments);
