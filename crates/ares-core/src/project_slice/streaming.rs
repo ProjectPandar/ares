@@ -150,7 +150,7 @@ pub(super) fn slice_cli_project_to_sink(
     let input = match refresh {
         None => ProjectInput::SavedCliBytes {
             bytes: input,
-            check_clearance: context.cli_load_placement,
+            placement: context.cli_placement(),
             arrange: context.cli_arrange,
             allow_rotations: context.cli_arrange_rotations,
             allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
@@ -167,7 +167,7 @@ pub(super) fn slice_cli_project_to_sink(
         {
             ProjectInput::SavedCliBytes {
                 bytes: input,
-                check_clearance: false,
+                placement: None,
                 arrange: crate::CliArrangeMode::Force,
                 allow_rotations: context.cli_arrange_rotations,
                 allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,

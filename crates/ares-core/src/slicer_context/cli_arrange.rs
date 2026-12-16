@@ -26,6 +26,12 @@ impl From<bool> for CliArrangeMode {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct CliLoadPlacement<'a> {
+    pub enable_timelapse: bool,
+    pub bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
+}
+
 impl<'a> SlicerContext<'a> {
     /// Allows CLI arrangement to rotate instances in a loaded-settings STL or saved-project slice.
     #[must_use]
@@ -61,6 +67,20 @@ impl<'a> SlicerContext<'a> {
     pub fn with_cli_load_placement(mut self, enabled: bool) -> Self {
         self.cli_load_placement = enabled;
         self
+    }
+
+    /// Reports a reduced printable size during saved project loading, before export.
+    #[must_use]
+    pub fn with_cli_bed_reduction(mut self, report: &'a dyn Fn([i32; 3], [i32; 3])) -> Self {
+        self.cli_bed_reduction = Some(report);
+        self
+    }
+
+    pub(crate) fn cli_placement(&self) -> Option<CliLoadPlacement<'a>> {
+        self.cli_load_placement.then_some(CliLoadPlacement {
+            enable_timelapse: self.enable_timelapse,
+            bed_reduction: self.cli_bed_reduction,
+        })
     }
 
     /// Transforms imported volumes in argv order before packing and final plate selection.

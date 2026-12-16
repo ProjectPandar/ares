@@ -1,18 +1,17 @@
 use super::super::{ProjectInput, ProjectSource};
 use crate::{CliArrangeMode, Project, SliceError, options::ProcessPrintSequence, plater};
 
-pub(super) fn selected_project<'a>(source: &'a ProjectSource<'_>) -> Option<&'a Project> {
+pub(super) fn saved_project<'a>(
+    source: &'a ProjectSource<'_>,
+) -> Option<&'a crate::project::LoadedProfileProject> {
     let ProjectInput::SavedCliBytes {
-        check_clearance: true,
-        arrange,
-        ..
+        placement: Some(_), ..
     } = source.input
     else {
         return None;
     };
     let loaded = source.loaded.as_deref()?;
-    (!arrange.forced() && source.plate.is_some_and(|id| id > 0) && loaded.is_bbl_family_3mf())
-        .then(|| loaded.project())
+    loaded.is_bbl_family_3mf().then_some(loaded)
 }
 
 fn clearance_values(project: &Project) -> [(&'static str, f64); 3] {

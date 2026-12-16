@@ -1,7 +1,12 @@
 use std::path::Path;
 
-use super::output_directory;
 use crate::{SliceArgs, args::ProjectActionArgs, diagnostics::DiagnosticLog};
+
+pub(crate) fn output_directory(args: &SliceArgs) -> Option<&Path> {
+    args.outputdir
+        .as_deref()
+        .filter(|path| !path.as_os_str().is_empty())
+}
 
 pub(crate) struct PlateOptions<'a> {
     pub input: &'a Path,

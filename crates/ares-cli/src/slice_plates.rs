@@ -9,13 +9,12 @@ mod options;
 mod time_limit;
 
 use crate::{
-    SliceArgs,
     failure::{CliFailure, slice_error_to_failure},
     native_refresh,
     preset_sources::{as_load_settings_files, read_preset_files, sources_for_slice},
 };
 
-pub(super) use options::PlateOptions;
+pub(super) use options::{PlateOptions, output_directory};
 
 pub(super) fn run(
     mut args: PlateOptions<'_>,
@@ -189,6 +188,11 @@ pub(super) fn run(
             log.warning(format_args!("got warnings: {warning}"));
         }
     };
+    let log_bed = |old, new| {
+        if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
+            log.bed_reduction(old, new);
+        }
+    };
     let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
         if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
             log.gcode_diagnostic(directory, event);
@@ -208,6 +212,7 @@ pub(super) fn run(
     };
     let context = context
         .with_downward_check(&targets, &mut downward_report)
+        .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
@@ -389,10 +394,4 @@ pub(super) fn run(
         &completed,
     );
     Ok(())
-}
-
-pub(super) fn output_directory(args: &SliceArgs) -> Option<&Path> {
-    args.outputdir
-        .as_deref()
-        .filter(|path| !path.as_os_str().is_empty())
 }
