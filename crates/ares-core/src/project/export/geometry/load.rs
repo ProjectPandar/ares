@@ -20,6 +20,7 @@ pub(crate) struct PlainLoadOptions {
 pub(crate) struct PlainLoadedInstance {
     pub(crate) transform: Transform3d,
     pub(crate) printable: bool,
+    pub(crate) auto_drop: bool,
     pub(crate) instance_id: u32,
 }
 
@@ -51,6 +52,7 @@ pub(crate) fn plain_loaded_object(
             .map(|instance| PlainLoadedInstance {
                 transform: instance.transform(),
                 printable: instance.printable(),
+                auto_drop: instance.auto_drop(),
                 instance_id: instance.instance_id(),
             })
             .collect(),
@@ -115,7 +117,15 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     ))
 }
 
-fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<PlainLoad, SliceError> {
+pub(crate) struct PreparedPlain {
+    pub(crate) project: crate::Project,
+    pub(crate) bbl_family: bool,
+    pub(crate) copy_count: usize,
+    pub(crate) embedded: Option<PlainEmbedded>,
+    pub(crate) settings_parse_error: Option<String>,
+}
+
+pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlain, SliceError> {
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
     // Members with no live importer branch fall into the final-else
@@ -216,17 +226,14 @@ fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<Plai
     // (`Model.cpp:2793-2808`) and folds the volume offset into the
     // instance (`bbs_3mf.cpp:2337-2358`).
     let mut project = crate::load_project(input)?;
-    // The CLI arrange outcome (`OrcaSlicer.cpp:5619`): `need_arrange`
-    // starts true (`:1545`), is cleared for bbl-family first files
-    // (`:1768`, the `ground` flag here) and by `--arrange 0`
-    // (`:5052-5064`); with no count condition upstream, every
-    // arrange-enabled ground input takes it, single instances too.
-    // Split multi-instance objects first (`bbs_3mf.cpp:2140-2185`),
-    // then run the loaded project through the existing plain-project
-    // arrange and read transforms and arrange order from its result.
-    let arrange_enabled = ground && !options.arrange_disabled;
-    let mut copy_count = 0;
-    if ground
+    let settings_parse_error = project
+        .documents()
+        .project_settings_raw
+        .embedded_parse_error()
+        .map(str::to_owned);
+    // Split multi-instance objects (`bbs_3mf.cpp:2140-2185`) before
+    // conversion and arrangement.
+    let copy_count = if ground
         && project
             .objects()
             .iter()
@@ -241,9 +248,34 @@ fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<Plai
             .iter()
             .map(|object| (object.id, object.name.clone()))
             .collect();
-        copy_count =
-            project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels);
-    }
+        project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels)
+    } else {
+        0
+    };
+    Ok(PreparedPlain {
+        project,
+        bbl_family,
+        copy_count,
+        embedded,
+        settings_parse_error,
+    })
+}
+
+fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<PlainLoad, SliceError> {
+    let PreparedPlain {
+        mut project,
+        bbl_family,
+        copy_count,
+        embedded,
+        ..
+    } = prepare_plain(input, filename)?;
+    let ground = !bbl_family;
+    // The CLI arrange outcome (`OrcaSlicer.cpp:5619`): `need_arrange`
+    // starts true (`:1545`), is cleared for bbl-family first files
+    // (`:1768`, the `ground` flag here) and by `--arrange 0`
+    // (`:5052-5064`); with no count condition upstream, every
+    // arrange-enabled ground input takes it, single instances too.
+    let arrange_enabled = ground && !options.arrange_disabled;
     if options.orient {
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
