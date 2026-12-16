@@ -9,6 +9,13 @@ pub(crate) struct PlainEmbedded {
     pub metadata: std::collections::BTreeMap<String, String>,
 }
 
+pub(crate) struct PlainLoadOptions {
+    pub(crate) allow_rotations: bool,
+    pub(crate) arrange_disabled: bool,
+    pub(crate) align_to_y_axis: Option<bool>,
+    pub(crate) orient: bool,
+}
+
 /// One retained build-item instance of a loaded plain object.
 pub(crate) struct PlainLoadedInstance {
     pub(crate) transform: Transform3d,
@@ -53,9 +60,7 @@ pub(crate) fn plain_loaded_object(
 pub(crate) fn load(
     input: &[u8],
     filename: &str,
-    allow_rotations: bool,
-    arrange_disabled: bool,
-    align_to_y_axis: Option<bool>,
+    options: PlainLoadOptions,
 ) -> Result<PlainLoad, SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
         return stl(input, filename).map(|object| PlainLoad {
@@ -68,13 +73,7 @@ pub(crate) fn load(
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
         return Err(deferred("expected an STL or a plain 3MF"));
     }
-    plain(
-        input,
-        filename,
-        allow_rotations,
-        arrange_disabled,
-        align_to_y_axis,
-    )
+    plain(input, filename, options)
 }
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
@@ -116,13 +115,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     ))
 }
 
-fn plain(
-    input: &[u8],
-    filename: &str,
-    allow_rotations: bool,
-    arrange_disabled: bool,
-    align_to_y_axis: Option<bool>,
-) -> Result<PlainLoad, SliceError> {
+fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<PlainLoad, SliceError> {
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
     // Members with no live importer branch fall into the final-else
@@ -231,7 +224,7 @@ fn plain(
     // Split multi-instance objects first (`bbs_3mf.cpp:2140-2185`),
     // then run the loaded project through the existing plain-project
     // arrange and read transforms and arrange order from its result.
-    let arrange_enabled = ground && !arrange_disabled;
+    let arrange_enabled = ground && !options.arrange_disabled;
     let mut copy_count = 0;
     if ground
         && project
@@ -251,12 +244,15 @@ fn plain(
         copy_count =
             project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels);
     }
+    if options.orient {
+        crate::plater::apply_cli_orientation(&mut project, None)?;
+    }
     let fresh = fresh_volumes(project.objects(), copy_count);
     let (project, orders) = if arrange_enabled {
         crate::plater::arrange_cli_plain_project_with_order(
             project,
-            allow_rotations,
-            align_to_y_axis,
+            options.allow_rotations,
+            options.align_to_y_axis,
         )?
     } else {
         (project, std::collections::BTreeMap::new())
