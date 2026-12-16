@@ -62,7 +62,11 @@ fn saved_slice_z_hop_types_trailing_comma_matches_native() {
 
 #[test]
 fn saved_slice_retract_lift_enforce_matches_native() {
-    let pair = run_saved_slice(&["--retract-lift-enforce=Top Only"]);
+    let pair = run_saved_slice(&[
+        "--retract-lift-enforce=Top Only",
+        "--retract-lift-above=0.3",
+        "--retraction-minimum-travel=0",
+    ]);
     assert_saved_slice(&pair, "; retract_lift_enforce = Top Only");
 }
 

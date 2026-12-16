@@ -34,12 +34,18 @@ fn bbl_eager_enforce_bottom_only_complete_output() {
 
 #[test]
 fn bbl_eager_enforce_top_only_complete_output() {
-    native_stream_case::check(
+    native_stream_case::check_with_override(
         SOURCE,
         "top-only",
         include_bytes!("../../../../../tests/parity/bbl-eager-enforce/top-only.3mf"),
         "bd42ee78a736e7916ae8b4c549c8c52f45c6522b89214d1029d2701b9039bc77",
-        (false, |_, _| {}),
+        native_stream_case::OverrideCase {
+            options: &["--retract-lift-above=0.3", "--retraction-minimum-travel=0"],
+            overrides: ares_core::ConfigOverrides::from_cli_json(
+                br#"{"retract_lift_above":["0.3"],"retraction_minimum_travel":["0"]}"#,
+            )
+            .unwrap(),
+        },
     );
 }
 
