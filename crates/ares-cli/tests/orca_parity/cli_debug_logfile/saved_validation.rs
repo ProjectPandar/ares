@@ -14,31 +14,36 @@ struct Refusal {
     options: &'static [&'static str],
     code: i32,
     vendor_lines: usize,
+    native_log_prefix: &'static [u8],
 }
 
 const WIDTH: Refusal = Refusal {
-    project: "adaptive-cubic-bodies/mk4-stock.3mf",
+    project: "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf",
     options: &["--bridge-line-width", "50%"],
     code: -51,
     vendor_lines: 0,
+    native_log_prefix: b"",
 };
 const BED: Refusal = Refusal {
-    project: "adaptive-cubic-bodies/x1c-stock.3mf",
+    project: "tests/parity/adaptive-cubic-bodies/x1c-stock.3mf",
     options: &["--curr-bed-type", "Engineering Plate"],
     code: -61,
     vendor_lines: 0,
+    native_log_prefix: b"",
 };
 const MIXED: Refusal = Refusal {
-    project: "validation/allow-mix-temp/mixed.3mf",
+    project: "tests/parity/validation/allow-mix-temp/mixed.3mf",
     options: &[],
     code: -62,
     vendor_lines: 2,
+    native_log_prefix: b"",
 };
 const SEQUENTIAL: Refusal = Refusal {
-    project: "validation/sequential-clearance/close.3mf",
+    project: "tests/parity/validation/sequential-clearance/close.3mf",
     options: &[],
     code: -63,
     vendor_lines: 1,
+    native_log_prefix: b"",
 };
 const LAYERED: Refusal = Refusal {
     project: BED.project,
@@ -50,6 +55,21 @@ const LAYERED: Refusal = Refusal {
     ],
     code: -64,
     vendor_lines: 0,
+    native_log_prefix: b"",
+};
+const TOWER: Refusal = Refusal {
+    project: "tests/parity/semm-ramming/R1.3mf",
+    options: &["--wipe-tower-no-sparse-layers=1"],
+    code: -64,
+    vendor_lines: 2,
+    native_log_prefix: b"",
+};
+const ESTIMATED: Refusal = Refusal {
+    project: ".generated-fixtures/tests/parity/validation/tiq2-type2-enabled.3mf",
+    options: &[],
+    code: -64,
+    vendor_lines: 0,
+    native_log_prefix: b"get_extruder_variant_string, unsupported ExtruderType=21840\n",
 };
 
 enum Output {
@@ -120,9 +140,29 @@ fn all_plates_log_layered_exclusion_collision() {
 }
 
 #[test]
+fn selected_plate_preserves_compacted_tower_error_line_feeds() {
+    compare(TOWER, "1", Output::Default);
+}
+
+#[test]
+fn all_plates_preserve_compacted_tower_error_line_feeds() {
+    compare(TOWER, "0", Output::Default);
+}
+
+#[test]
+fn selected_plate_preserves_estimated_tower_validation_record_line_feeds() {
+    compare(ESTIMATED, "1", Output::Default);
+}
+
+#[test]
+fn all_plates_preserve_estimated_tower_validation_record_line_feeds() {
+    compare(ESTIMATED, "0", Output::Default);
+}
+
+#[test]
 fn sliced_archive_redirects_vendor_and_validation_errors_together() {
     let archive = Refusal {
-        project: "semm-ramming/R1.3mf",
+        project: "tests/parity/semm-ramming/R1.3mf",
         options: &["--bridge-line-width", "50%", "--export-3mf", "stopped.3mf"],
         vendor_lines: 2,
         ..WIDTH
@@ -152,7 +192,7 @@ fn compare(case: Refusal, selection: &str, output: Output) {
     let root = artifact_dir("saved-validation-");
     let source = root.join("source/cwd");
     fs::create_dir_all(&source).unwrap();
-    let project = repo_root().join("tests/parity").join(case.project);
+    let project = repo_root().join(case.project);
     let save = ["--export-3mf", "saved.3mf", project.to_str().unwrap()];
     assert_eq!(
         invoke_cli(runner.bin(), &source, &save),
@@ -221,11 +261,21 @@ fn compare(case: Refusal, selection: &str, output: Output) {
         expected.push(path);
         let bytes = fs::read(native.join(path)).unwrap();
         let vendor = b"find_preset_vendor Could not find vendor for preset Creality Generic PLA\n";
-        let mut record = vendor.repeat(case.vendor_lines);
-        record.extend_from_slice(b"got error when validate: ");
-        record.extend(fs::read(root.join("native/stderr.log")).unwrap());
-        assert_eq!(bytes, record, "Native log: {root:?}");
-        assert_eq!(fs::read(ares.join(path)).ok(), Some(bytes), "log: {root:?}");
+        let vendor_lines = vendor.repeat(case.vendor_lines);
+        let native_stderr = fs::read(root.join("native/stderr.log")).unwrap();
+        let mut validation = vendor_lines.clone();
+        validation.extend_from_slice(b"got error when validate: ");
+        validation.extend_from_slice(&native_stderr);
+        let mut native_record = vendor_lines;
+        native_record.extend_from_slice(case.native_log_prefix);
+        native_record.extend_from_slice(b"got error when validate: ");
+        native_record.extend_from_slice(&native_stderr);
+        assert_eq!(bytes, native_record, "Native log: {root:?}");
+        assert_eq!(
+            fs::read(ares.join(path)).ok(),
+            Some(validation),
+            "log: {root:?}"
+        );
     }
     expected.sort_unstable();
     assert_eq!(inventory(&native), expected, "Native inventory: {root:?}");
