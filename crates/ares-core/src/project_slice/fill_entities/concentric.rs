@@ -112,11 +112,15 @@ pub(super) fn append_configured(
                 let polylines = crate::fill::concentric_sparse::fill_concentric_sparse(
                     &domain,
                     params.spacing,
-                    &crate::fill::FillParams {
-                        density: density_fraction,
-                        multiline: params.multiline,
-                        dont_adjust: false,
-                    },
+                    (
+                        &crate::fill::FillParams {
+                            density: density_fraction,
+                            multiline: params.multiline,
+                            dont_adjust: false,
+                        },
+                        params.smooth_factor,
+                        params.resolution,
+                    ),
                     params.loop_clipping,
                     scale,
                 )

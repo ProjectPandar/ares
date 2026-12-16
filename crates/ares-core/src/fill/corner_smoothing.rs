@@ -1,4 +1,4 @@
-//! `CornerSmoother` streaming state and `smooth_polyline_corners` adapter.
+//! `CornerSmoother` streaming state and scaled polyline and polygon adapters.
 
 mod curve;
 mod shapes;
@@ -6,7 +6,7 @@ mod vector;
 
 use std::convert::Infallible;
 
-use crate::geometry::{Point, Polyline};
+use crate::geometry::{Point, Polygon, Polyline};
 use vector::V;
 
 const EPSILON: f64 = 1.0e-4;
@@ -26,21 +26,23 @@ pub(super) fn sanitize_factor(factor: f64) -> f64 {
 }
 
 /// `FillCornerSmoothing.hpp::CornerSmoother`. A zero cap leaves reach unlimited.
-pub(super) struct CornerSmoother {
+pub(super) struct CornerSmoother<'a> {
     ratio: f64,
     tolerance: f64,
     max_distance: f64,
+    filter: Option<&'a dyn Fn([f64; 2], [f64; 2]) -> bool>,
     window: [V; 3],
     held: usize,
     corner_points: Vec<V>,
 }
 
-impl CornerSmoother {
+impl CornerSmoother<'_> {
     pub(super) fn new(smoothing: CornerSmoothing) -> Self {
         Self {
             ratio: 0.5 * sanitize_factor(smoothing.factor),
             tolerance: smoothing.tolerance,
             max_distance: 0.0,
+            filter: None,
             window: [V(0.0, 0.0); 3],
             held: 0,
             corner_points: Vec::new(),
@@ -92,18 +94,53 @@ impl CornerSmoother {
         Ok(())
     }
 
+    fn round_corner(&mut self) {
+        self.corner_points.clear();
+        let [previous, corner, next] = self.window;
+        let output = &mut self.corner_points;
+        let incoming = corner - previous;
+        let outgoing = next - corner;
+        let incoming_length = incoming.norm();
+        let outgoing_length = outgoing.norm();
+        if incoming_length < EPSILON || outgoing_length < EPSILON {
+            output.push(corner);
+            return;
+        }
+        let incoming = incoming / incoming_length;
+        let outgoing = outgoing / outgoing_length;
+        let cross = incoming.cross(outgoing);
+        let cosine = (incoming.dot(outgoing) * 1e12).round() * 1e-12;
+        if cross.abs() < EPSILON || cosine < -0.9 {
+            output.push(corner);
+            return;
+        }
+        let mut reach = self.ratio * incoming_length.min(outgoing_length);
+        if self.max_distance > 0.0 {
+            reach = reach.min(self.max_distance);
+        }
+        let rounded = shapes::vertices(reach, cosine, self.tolerance, |vertices| {
+            if self.filter.is_some_and(|filter| {
+                let V(x0, y0) = corner - incoming * reach;
+                let V(x1, y1) = corner + outgoing * reach;
+                !filter([x0, y0], [x1, y1])
+            }) {
+                return false;
+            }
+            for vertex in vertices {
+                output.push(corner + (incoming * vertex.0 + outgoing * vertex.1) * reach);
+            }
+            true
+        });
+        if !rounded {
+            output.push(corner);
+        }
+    }
+
     fn emit_corner<E>(
         &mut self,
         emit: &mut impl FnMut([f64; 2]) -> Result<(), E>,
     ) -> Result<(), E> {
-        self.corner_points.clear();
-        round_corner(
-            self.window,
-            self.ratio,
-            self.tolerance,
-            self.max_distance,
-            &mut self.corner_points,
-        );
+        self.round_corner();
         for &V(x, y) in &self.corner_points {
             emit([x, y])?;
         }
@@ -128,25 +165,62 @@ pub(crate) fn smooth_polylines(
     smoother.max_distance = max_distance;
     for line in lines {
         if line.points().len() >= 3 {
-            *line = Polyline::new(smooth_corners(line.points(), &mut smoother));
+            *line = Polyline::new(smooth_corners(line.points(), false, &mut smoother));
         }
     }
 }
 
-fn smooth_corners(points: &[Point], smoother: &mut CornerSmoother) -> Vec<Point> {
+pub(super) fn smooth_polygons(
+    polygons: &mut [Polygon],
+    smoothing: CornerSmoothing,
+    max_distance: f64,
+    filter: &impl Fn([f64; 2], [f64; 2]) -> bool,
+) {
+    let mut smoother = CornerSmoother::new(smoothing);
+    if smoother.ratio <= 0.0 {
+        return;
+    }
+    smoother.max_distance = max_distance;
+    smoother.filter = Some(filter);
+    for polygon in polygons {
+        if polygon.points().len() >= 3 {
+            *polygon = Polygon::new(smooth_corners(polygon.points(), true, &mut smoother));
+        }
+    }
+}
+
+fn smooth_corners(
+    points: &[Point],
+    polygon: bool,
+    smoother: &mut CornerSmoother<'_>,
+) -> Vec<Point> {
+    let mut skip = polygon;
     let mut output = Vec::with_capacity(2 * points.len());
     let mut emit = |[x, y]: [f64; 2]| -> Result<(), Infallible> {
+        if skip {
+            skip = false;
+            return Ok(());
+        }
         output.push(Point::new(
             (x + 0.5).floor() as i64,
             (y + 0.5).floor() as i64,
         ));
         Ok(())
     };
-    for point in points {
+    // FillCornerSmoothing.cpp:253–281 wraps both ends to round the first and last corners.
+    let before = polygon.then(|| &points[points.len() - 1]);
+    let after = polygon.then(|| &points[0]);
+    for point in before.into_iter().chain(points).chain(after) {
         let Ok(()) = smoother.push([point.x() as f64, point.y() as f64], &mut emit);
     }
     let Ok(()) = smoother.flush(&mut emit);
+    if polygon {
+        output.pop();
+    }
     output.dedup();
+    if polygon && output.len() > 1 && output.first() == output.last() {
+        output.pop();
+    }
     output
 }
 
@@ -161,39 +235,4 @@ fn straight(previous: V, vertex: V, next: V) -> bool {
     let incoming = incoming / incoming_length;
     let outgoing = outgoing / outgoing_length;
     incoming.dot(outgoing) > 0.0 && incoming.cross(outgoing).abs() < EPSILON
-}
-
-fn round_corner(
-    window: [V; 3],
-    ratio: f64,
-    tolerance: f64,
-    max_distance: f64,
-    output: &mut Vec<V>,
-) {
-    let [previous, corner, next] = window;
-    let incoming = corner - previous;
-    let outgoing = next - corner;
-    let incoming_length = incoming.norm();
-    let outgoing_length = outgoing.norm();
-    if incoming_length < EPSILON || outgoing_length < EPSILON {
-        output.push(corner);
-        return;
-    }
-    let incoming = incoming / incoming_length;
-    let outgoing = outgoing / outgoing_length;
-    let cross = incoming.cross(outgoing);
-    let cosine = (incoming.dot(outgoing) * 1e12).round() * 1e-12;
-    if cross.abs() < EPSILON || cosine < -0.9 {
-        output.push(corner);
-        return;
-    }
-    let mut reach = ratio * incoming_length.min(outgoing_length);
-    if max_distance > 0.0 {
-        reach = reach.min(max_distance);
-    }
-    if !shapes::vertices(reach, cosine, tolerance, |vertex| {
-        output.push(corner + (incoming * vertex.0 + outgoing * vertex.1) * reach);
-    }) {
-        output.push(corner);
-    }
 }
