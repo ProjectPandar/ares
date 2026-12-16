@@ -3,18 +3,10 @@ use std::collections::HashMap;
 mod mesh;
 mod saved;
 
-use quick_xml::{Reader, events::Event};
-
-use super::super::{
-    ArchiveLimits, PackagePath, ProjectArchive, StlUnit,
-    relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
-};
+use super::super::StlUnit;
 use super::{
-    Face, SliceError, Vertex, coordinate_key, cross, dot, invalid, leaf_name, minus, normalized,
-    unsupported,
+    Face, SliceError, Vertex, coordinate_key, cross, dot, leaf_name, minus, normalized, unsupported,
 };
-
-const MODEL: &str = "3D/3dmodel.model";
 
 pub(crate) use mesh::Mesh;
 
@@ -171,38 +163,22 @@ pub(super) fn mesh_from_model(
 }
 
 fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
-    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    if archive
-        .paths()
-        .any(|path| !matches!(path.as_str(), MODEL | "_rels/.rels" | "[Content_Types].xml"))
-    {
-        return Err(unsupported(
-            "STL export does not accept project or auxiliary archive members",
-        ));
-    }
-    let relationships = archive.read(&PackagePath::entry(b"_rels/.rels")?)?;
-    let relationships: Relationships = quick_xml::de::from_reader(relationships.as_slice())
-        .map_err(|err| invalid(err.to_string()))?;
-    if relationships.relationships.len() != 1
-        || relationships
-            .resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?
-            .as_str()
-            != MODEL
-    {
-        return Err(unsupported(
-            "STL export requires one root 3MF model relationship",
-        ));
-    }
-    check_plain_xml(&archive.read(&PackagePath::entry(MODEL.as_bytes())?)?)?;
     // The project loader names, winds and centres each object
     // (bbs_3mf.cpp:2298-2304,5343; Model.cpp:2793-2808), applies the build
     // item (`_apply_transform`, :4464-4472) and folds the volume offset
     // into the instance (:2337-2358).
     let project = crate::load_project(input)?;
+    let bbl_family = project.documents().bbl_family_3mf;
+    let settings_parse_error = project
+        .documents()
+        .project_settings_raw
+        .embedded_parse_error()
+        .map(str::to_owned);
     project
         .objects()
         .iter()
-        .map(|object| {
+        .enumerate()
+        .map(|(index, object)| {
             let ([volume], [instance]) = (object.volumes(), object.instances()) else {
                 return Err(unsupported(
                     "STL export requires one build item per model object",
@@ -233,7 +209,11 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
                 vertices,
                 faces,
                 instance.transform().then(volume.transform()),
+                !bbl_family,
             )?;
+            if index == 0 {
+                mesh.settings_parse_error = settings_parse_error.clone();
+            }
             if let Some(unit) = unit
                 && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
             {
@@ -265,70 +245,4 @@ fn its_volume(vertices: &[Vertex], faces: &[Face]) -> f32 {
         let area = 0.5 * dot(v, v).sqrt();
         sum + area * dot(normalized(v), minus(a, origin)) / 3.0
     })
-}
-
-// Do not silently drop attributes or resources unknown to the shared 3MF reader.
-fn check_plain_xml(bytes: &[u8]) -> Result<(), SliceError> {
-    let mut reader = Reader::from_reader(bytes);
-    let (mut objects, mut items) = (0usize, 0usize);
-    loop {
-        let event = reader
-            .read_event()
-            .map_err(|err| invalid(err.to_string()))?;
-        let node = match event {
-            Event::Start(node) | Event::Empty(node) => node,
-            Event::Eof if items == 0 => {
-                return Err(unsupported(
-                    "STL export requires a nonempty millimetre 3MF build",
-                ));
-            }
-            Event::Eof if objects != items => {
-                return Err(unsupported(
-                    "STL export requires one build item per model object",
-                ));
-            }
-            Event::Eof => return Ok(()),
-            Event::DocType(_) => {
-                return Err(unsupported(
-                    "STL export does not accept a 3MF document type",
-                ));
-            }
-            _ => continue,
-        };
-        let tag = node.name();
-        let keys: &[&[u8]] = match tag.as_ref() {
-            b"model" => &[b"xmlns", b"unit", b"xml:lang"],
-            b"object" => &[b"id", b"name", b"type"],
-            b"item" => &[b"objectid", b"transform", b"printable", b"auto_drop"],
-            b"vertex" => &[b"x", b"y", b"z"],
-            b"triangle" => &[b"v1", b"v2", b"v3"],
-            b"build" | b"resources" | b"mesh" | b"vertices" | b"triangles" => &[],
-            _ => {
-                return Err(unsupported(
-                    "STL export does not support advanced 3MF elements",
-                ));
-            }
-        };
-        match tag.as_ref() {
-            b"object" => objects += 1,
-            b"item" => items += 1,
-            _ => {}
-        }
-        for attribute in node.attributes() {
-            let attr = attribute.map_err(|err| invalid(err.to_string()))?;
-            if !keys.contains(&attr.key.as_ref()) {
-                return Err(unsupported(
-                    "STL export does not support advanced 3MF attributes",
-                ));
-            }
-            let required: &[u8] = match (tag.as_ref(), attr.key.as_ref()) {
-                (b"model", b"unit") => b"millimeter",
-                (b"object", b"type") => b"model",
-                _ => continue,
-            };
-            if attr.value.as_ref() != required {
-                return Err(unsupported("STL export requires millimetre model objects"));
-            }
-        }
-    }
 }

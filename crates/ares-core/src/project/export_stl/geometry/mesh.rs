@@ -13,6 +13,8 @@ pub(crate) struct Mesh {
     /// is the identity (`bbs_3mf.cpp:2337-2358`).
     pub(crate) plain_instance: Option<Transform3d>,
     pub(crate) from_saved_project: bool,
+    pub(crate) bbl_family: bool,
+    pub(crate) settings_parse_error: Option<String>,
 }
 
 impl Mesh {
@@ -50,6 +52,8 @@ impl Mesh {
             unit_converted: false,
             plain_instance: None,
             from_saved_project: false,
+            bbl_family: false,
+            settings_parse_error: None,
         })
     }
 
@@ -61,6 +65,7 @@ impl Mesh {
         vertices: Vec<Vertex>,
         faces: Vec<Face>,
         instance: Transform3d,
+        ground: bool,
     ) -> Result<Self, SliceError> {
         if vertices.is_empty() || faces.is_empty() {
             return Err(invalid("empty STL export mesh"));
@@ -71,7 +76,7 @@ impl Mesh {
             .map(|p| m[2] * f64::from(p[0]) + m[6] * f64::from(p[1]) + m[10] * f64::from(p[2]))
             .fold(f64::MAX, f64::min)
             + m[14];
-        let z_offset = -min_z;
+        let z_offset = if ground { -min_z } else { 0.0 };
         let instance = if z_offset != 0.0 {
             // translate_instances(z_offset * Vec3d::UnitZ())
             instance.pretranslated(Point3d::new(z_offset * 0.0, z_offset * 0.0, z_offset))
@@ -87,6 +92,8 @@ impl Mesh {
             unit_converted: false,
             plain_instance: Some(instance),
             from_saved_project: false,
+            bbl_family: !ground,
+            settings_parse_error: None,
         })
     }
 
