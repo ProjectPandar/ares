@@ -147,6 +147,26 @@ fn unsliced_saved_support_volume_export_arrange_matches_native() {
     check_resaved("tests/parity/saved-nonordinary-volumes/mixed.3mf");
 }
 
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_matches_native_two_plates() {
+    check_resaved("tests/parity/custom-gcode-overview/two-plates.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_matches_native_distributed() {
+    check_resaved("tests/parity/planar-cut/distribute-three-objects-two-plates.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_matches_native_rotated_two_cubes() {
+    check_resaved("tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_plate_export_arrange_recycles_trailing_plate_matches_native() {
+    check_resaved("tests/parity/partial-volume/second-plate.3mf");
+}
+
 fn check(path: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
