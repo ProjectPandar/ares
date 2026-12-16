@@ -105,9 +105,7 @@ pub(in crate::project::export) fn slice_info(
             .join(" ");
         format!("    <metadata key=\"limit_filament_maps\" value=\"{limits}\"/>\n")
     };
-    let mut objects = archive.objects.iter().collect::<Vec<_>>();
-    objects.sort_by_key(|object| object.model_index);
-    let object_entries = super::plates::object_entries(&objects);
+    let object_entries = super::plates::object_entries(&archive.plate_instances);
     // GCodeProcessor.cpp:8256-8270,8325-8338: warnings in emission
     // order; a not-generate-timelapse warning also drives
     // timelapse_type to -1 (bbs_3mf.cpp:8742-8746).

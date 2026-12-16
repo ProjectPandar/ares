@@ -72,6 +72,27 @@ pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> 
     Some(plates)
 }
 
+// PartPlate.cpp:8450-8454 stores the geometrically assigned pairs. The
+// single-plate sliced writer supports only fully contained instances.
+pub(crate) fn sliced_plate_instances(
+    project: &crate::Project,
+) -> Result<Vec<(usize, u32, u32)>, crate::SliceError> {
+    let mut plate = SavedPlate::plain(Vec::new());
+    assign_geometric(project, std::slice::from_mut(&mut plate));
+    let mut instances = project
+        .objects()
+        .iter()
+        .flat_map(|object| object.instances());
+    if instances.clone().count() != plate.instances.len()
+        || instances.any(|instance| !instance.is_inside_print_volume())
+    {
+        return Err(super::super::deferred(
+            "sliced export requires all saved instances fully inside the plate",
+        ));
+    }
+    Ok(plate.instances)
+}
+
 /// Assign every instance to a plate as the CLI load places them:
 /// `load_from_3mf_structure` creates the plates and rebuilds membership
 /// geometrically (`PartPlate.cpp:8537-8690` at `:8690`,

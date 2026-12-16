@@ -68,14 +68,7 @@ fn write_sliced_3mf_package(
         .take()
         .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
     let mismatch = || invalid("captured plate does not match model objects");
-    let expected: Option<Vec<usize>> = full_saved_cli_slice.then(|| {
-        model
-            .objects
-            .iter()
-            .map(|object| object.instances.len())
-            .collect()
-    });
-    records::check_identify_ids(&archive.objects, model.objects.len(), expected.as_deref())?;
+    records::check_instances(&archive, &model, full_saved_cli_slice)?;
     if arranged {
         // The saved model was built from the pre-arrangement project; the
         // sliced archive carries the arranged instance transforms. One
@@ -108,7 +101,7 @@ fn write_sliced_3mf_package(
             catalog,
             EffectivePlate::find(&plate_settings, 1),
         ),
-    )?;
+    );
     write_package(
         &model.objects,
         settings,
@@ -313,10 +306,14 @@ impl<'a> CliSavedSlicedProject<'a> {
             loaded,
             archive_config,
         } = self;
-        let first_id = saved_print_object_id(loaded.project())
+        let full_saved_cli_slice = upward.is_some() && !min_save;
+        let plate_members = full_saved_cli_slice
+            && replacement.is_none()
+            && !context.cli_arrange.forced()
+            && context.cli_saved_transforms().is_empty();
+        let first_id = saved_print_object_id(loaded.project(), plate_members)
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?
             + u32::from(context.cli_arrange.forced()) * 2;
-        let full_saved_cli_slice = upward.is_some() && !min_save;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
         // model-settings writer (`bbs_3mf.cpp:8512-8515`).
@@ -359,7 +356,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         );
         let refresh = refresh.map(|presets| ProjectPresetRefresh::native(presets, false));
         let mut processed = crate::project_slice::slice_loaded_project_plate_with_archive(
-            (input, Box::new(loaded), archive_config),
+            (input, Box::new(loaded), archive_config, plate_members),
             GenerationMetadata::default(),
             DirectProjectSliceRequest {
                 plate: Some(1),

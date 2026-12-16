@@ -1,10 +1,12 @@
+mod filaments;
+mod instances;
 mod slice_info;
 
 use super::{brim, footprint, layers};
-use crate::gcode_processor::FilamentInfo;
 use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
 use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
 use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
+use filaments::slice_filaments_info;
 
 pub(super) fn facts(
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -46,7 +48,7 @@ pub(super) fn facts(
             Ok(crate::SlicedArchiveObject {
                 model_index,
                 instance_transforms: match source {
-                    ArchiveSource::Saved(_) => projected
+                    ArchiveSource::Saved { .. } => projected
                         .instances()
                         .iter()
                         .map(|instance| instance.transform())
@@ -54,23 +56,20 @@ pub(super) fn facts(
                     ArchiveSource::DirectStl | ArchiveSource::PlainThreeMf => Vec::new(),
                 },
                 name: projected.name().to_owned(),
-                gcode_names: copies
-                    .iter()
-                    .enumerate()
-                    .map(|(ordinal, _)| {
-                        use_gcode_name.then(|| {
-                            footprint::instance_name(projected.name(), index as u32, ordinal as u32)
-                        })
-                    })
-                    .collect(),
                 identify_ids: copies.iter().map(|copy| copy.label_id).collect(),
-                instance_indices: copies.iter().map(|copy| copy.source_instance).collect(),
                 bounds: footprint.bounds,
                 area: footprint.area,
                 layer_height: footprint.layer_height,
             })
         })
-        .collect::<Result<_, SliceError>>()?;
+        .collect::<Result<Vec<_>, SliceError>>()?;
+    let plate_instances = instances::capture(
+        &traversal.project,
+        &objects,
+        schedule,
+        source,
+        use_gcode_name,
+    )?;
     let raw = &traversal.project.documents().project_settings_raw;
     let setting = |key: &str| {
         raw.get(key)
@@ -79,7 +78,7 @@ pub(super) fn facts(
             .unwrap_or_default()
     };
     let nozzle_diameter = settings.project.print.nozzle_diameter.0[0].0 as f32;
-    let saved_single_nozzle = matches!(source, ArchiveSource::Saved(_))
+    let saved_single_nozzle = matches!(source, ArchiveSource::Saved { .. })
         && traversal.project.documents().bbl_family_3mf
         && settings.project.print.nozzle_diameter.0.len() == 1;
     // Print.cpp:4913–4918 leaves the restriction masks unset for one nozzle.
@@ -94,7 +93,7 @@ pub(super) fn facts(
             .collect()
     });
     // bbs_3mf.cpp:8802–8806 uses the export config when the final plate map is empty.
-    let saved_filament_maps = matches!(source, ArchiveSource::Saved(_))
+    let saved_filament_maps = matches!(source, ArchiveSource::Saved { .. })
         .then(|| {
             let value = raw.get("filament_map")?;
             (0..value.len())
@@ -159,8 +158,11 @@ pub(super) fn facts(
     });
     let (project_settings, stl_model) = match source {
         // Native refresh already determines which sparse options are present.
-        ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed) => (raw.clone(), None),
-        ArchiveSource::Saved(_) => (saved_settings(raw), None),
+        ArchiveSource::Saved {
+            config: SavedArchiveConfig::CliRefreshed,
+            ..
+        } => (raw.clone(), None),
+        ArchiveSource::Saved { .. } => (saved_settings(raw), None),
         ArchiveSource::PlainThreeMf | ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.
@@ -197,6 +199,7 @@ pub(super) fn facts(
     Ok(ArchivePlate {
         source,
         objects,
+        plate_instances,
         layer_count: schedule.layer_count(),
         filament_color: setting("filament_colour"),
         filament_type: settings.filament.gcode.filament_type.0[0].clone(),
@@ -236,96 +239,6 @@ pub(super) fn facts(
     })
 }
 
-fn slice_filaments_info(
-    statistics: &PrintEstimatedStatistics,
-    settings: &ProjectSettings,
-    mut nozzles: Vec<crate::gcode_processor::FilamentNozzles>,
-) -> Vec<FilamentInfo> {
-    // bbs_3mf.cpp:729-785: one record per processor filament with a
-    // nonzero accumulated volume; OrcaSlicer.cpp:7417-7426 stamps
-    // each colour as filament_colour.get_at(id) (Config.hpp:676-680:
-    // front element for an out-of-range id; the list is non-empty
-    // because an empty palette is rejected at load).
-    let filament = &settings.filament.gcode;
-    let colours = &filament.filament_colour.0;
-    let get_at = |values: &[crate::OrcaFloat], id: usize| {
-        f64::from(values.get(id).unwrap_or(&values[0]).0 as f32)
-    };
-    statistics
-        .total_volumes_per_extruder
-        .iter()
-        .enumerate()
-        .filter(|(_, volume)| **volume != 0.0)
-        .map(|(id, &volume)| {
-            // bbs_3mf.cpp:736-741: per-filament diameter/density
-            // from the processor vectors, which are these config
-            // vectors read with the same get_at fallback
-            // (GCodeProcessor.cpp:3207-3209; gcode_processor.rs
-            // apply_filament_config). Section below EPSILON
-            // (libslic3r.h:57) yields zero metres.
-            let diameter = get_at(&filament.filament_diameter.0, id);
-            let density = get_at(&filament.filament_density.0, id);
-            let section = std::f64::consts::PI * (0.5 * diameter).powi(2);
-            FilamentInfo {
-                id: id as u32,
-                nozzle: nozzles.get_mut(id).map(std::mem::take).unwrap_or_default(),
-                filament_type: record_filament_type(
-                    &filament.filament_type.0,
-                    &filament.filament_is_support.0,
-                    id,
-                ),
-                color: colours.get(id).unwrap_or(&colours[0]).clone(),
-                filament_id: settings
-                    .project
-                    .gcode
-                    .filament_ids
-                    .0
-                    .get(id)
-                    .or_else(|| settings.project.gcode.filament_ids.0.first())
-                    .cloned()
-                    .unwrap_or_default(),
-                used_m: if section < 1e-4 {
-                    0.0
-                } else {
-                    0.001 * volume / section
-                },
-                used_g: volume * density * 0.001,
-                used_for_object: statistics
-                    .model_volumes_per_extruder
-                    .get(id)
-                    .is_some_and(|volume| *volume > 1e-4),
-                used_for_support: statistics
-                    .support_volumes_per_extruder
-                    .get(id)
-                    .is_some_and(|volume| *volume > 1e-4),
-            }
-        })
-        .collect()
-}
-
-fn record_filament_type(types: &[String], supports: &[crate::OrcaBool], id: usize) -> String {
-    // PrintConfig.cpp:10696-10768 get_filament_type, reachable
-    // arms from the typed settings: raw type at get_at(id)
-    // (empty list yields ""), with the support-material remap
-    // PLA -> PLA-S and PA -> PA-S when filament_is_support says
-    // support (an empty support list counts as not support).
-    // The GFS00/GFS01 arm reads a singular "filament_id" option
-    // that is never registered (only "filament_ids" is, at
-    // PrintConfig.cpp:3640), so no loaded config reaches it.
-    let Some(raw) = types.get(id).or_else(|| types.first()) else {
-        return String::new();
-    };
-    let is_support = supports
-        .get(id)
-        .or_else(|| supports.first())
-        .is_some_and(|support| support.0);
-    match (is_support, raw.as_str()) {
-        (true, "PLA") => "PLA-S".to_owned(),
-        (true, "PA") => "PA-S".to_owned(),
-        _ => raw.clone(),
-    }
-}
-
 pub(super) fn sliced_archive(
     mut facts: ArchivePlate,
     statistics: &PrintEstimatedStatistics,
@@ -333,12 +246,16 @@ pub(super) fn sliced_archive(
 ) -> Result<crate::SlicedArchive, SliceError> {
     if matches!(
         facts.source,
-        ArchiveSource::Saved(SavedArchiveConfig::Secure)
+        ArchiveSource::Saved {
+            config: SavedArchiveConfig::Secure,
+            ..
+        }
     ) {
         erase_private_print_host_fields(&mut facts.project_settings);
     }
     Ok(crate::SlicedArchive {
         objects: facts.objects,
+        plate_instances: facts.plate_instances,
         layer_count: facts.layer_count,
         filament_color: facts.filament_color,
         filament_type: facts.filament_type,
@@ -366,7 +283,10 @@ pub(super) fn sliced_archive(
             &facts.project_settings,
             matches!(
                 facts.source,
-                ArchiveSource::Saved(SavedArchiveConfig::Cli | SavedArchiveConfig::Secure)
+                ArchiveSource::Saved {
+                    config: SavedArchiveConfig::Cli | SavedArchiveConfig::Secure,
+                    ..
+                }
             ),
         )?,
         stl_model: facts.stl_model,
