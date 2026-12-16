@@ -82,16 +82,24 @@ impl DiagnosticLog {
                     "found slicing or export error for partplate {plate}"
                 ));
             }
-            SliceError::Slicing { message, .. }
-                if matches!(
-                    message.as_str(),
-                    "vector::reserve" | "cannot create std::vector larger than max_size()"
-                ) =>
-            {
+            SliceError::Slicing { .. } | SliceError::FilamentHeadGrouping { .. } => {
                 // OrcaSlicer.cpp:7280–7285: caught slicing exceptions log the per-plate
                 // failure before ex.what() reaches stderr.
                 self.error(format_args!(
                     "found slicing or export error for partplate {plate}"
+                ));
+            }
+            SliceError::EmptyFirstLayers { .. } => {
+                // OrcaSlicer.cpp:7274–7279: SlicingErrors logs the aggregated per-object
+                // message after the plate prefix.
+                self.error(format_args!(
+                    "found slicing or export error for partplate {plate}: {error}"
+                ));
+            }
+            SliceError::NozzleManualAdmission => {
+                // OrcaSlicer.cpp:6829–6835 logs the source line when a Nozzle Manual map is missing.
+                self.error(format_args!(
+                    "6833, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
                 ));
             }
             SliceError::TriangleCountExceedsLimit { count, limit } => {
