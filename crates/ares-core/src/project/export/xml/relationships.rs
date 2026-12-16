@@ -16,7 +16,7 @@ pub(in crate::project::export) fn root_relationships(
 ) -> String {
     let model = std::iter::once((1, MODEL, MODEL_RELATIONSHIP_TYPE));
     let Some((plate, has_small)) = cover else {
-        if !auxiliary_cover {
+        if !auxiliary_cover || sliced_output {
             return relationship(model);
         }
         return relationship(model.chain(std::iter::once((
@@ -28,7 +28,9 @@ pub(in crate::project::export) fn root_relationships(
     let [primary, ..] = preview_paths(plate);
     let primary = primary.as_str();
     let small = small_preview(plate);
-    let thumbnail = if auxiliary_cover {
+    // bbs_3mf.cpp:7081-7118: the unsliced branch prefers the auxiliary cover,
+    // while the selected-plate branch always writes this plate's cover targets.
+    let thumbnail = if auxiliary_cover && !sliced_output {
         AUXILIARY_COVER
     } else {
         primary
