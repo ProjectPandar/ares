@@ -1,9 +1,8 @@
 use crate::project::ProjectVolumeType;
 
-use super::{
-    ArchiveLimits, Face, Mesh, ProjectArchive, SliceError, StlUnit, Vertex, invalid, leaf_name,
-    unsupported,
-};
+use super::super::invalid;
+use super::{Face, Mesh, SliceError, StlUnit, Vertex, leaf_name, unsupported};
+use crate::project::{ArchiveLimits, ProjectArchive};
 
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 
@@ -88,6 +87,8 @@ pub(super) fn saved_project(
             unit_converted: false,
             plain_instance: None,
             from_saved_project: true,
+            bbl_family: false,
+            settings_parse_error: None,
         });
     }
     Ok(meshes)
@@ -130,6 +131,8 @@ fn append_volume(
         unit_converted: false,
         plain_instance: None,
         from_saved_project: true,
+        bbl_family: false,
+        settings_parse_error: None,
     };
     let base = vertices.len();
     vertices.extend(part.oriented_vertices(

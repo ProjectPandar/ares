@@ -31,9 +31,19 @@ pub(crate) struct ProjectSettingsRaw(
     bool,
     // Last bound option if the embedded JSON reader stopped mid-document.
     Option<&'static str>,
+    // bbs_3mf.cpp:2806-2810: parse failure recorded for the CLI log.
+    Option<String>,
 );
 
 impl ProjectSettingsRaw {
+    pub(crate) fn embedded_parse_error(&self) -> Option<&str> {
+        self.3.as_deref()
+    }
+
+    pub(crate) fn set_embedded_parse_error(&mut self, reason: String) {
+        self.3 = Some(reason);
+    }
+
     pub(crate) fn extend(&mut self, values: impl IntoIterator<Item = (String, RawConfigValue)>) {
         self.0.extend(values);
     }
