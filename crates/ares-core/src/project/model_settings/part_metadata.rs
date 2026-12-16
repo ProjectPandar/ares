@@ -108,6 +108,19 @@ pub(in crate::project) struct SourceProvenance {
     pub(in crate::project) converted_from_meters: bool,
 }
 
+impl Default for SourceProvenance {
+    fn default() -> Self {
+        Self {
+            input_file: String::new(),
+            object_index: -1,
+            volume_index: -1,
+            offset: [None; 3],
+            converted_from_inches: false,
+            converted_from_meters: false,
+        }
+    }
+}
+
 impl SourceProvenance {
     fn read(metadata: &[Metadata]) -> Self {
         let mut source = Self {
