@@ -26,11 +26,12 @@ fn cli_direct_stl_streams_slice_progress_to_fifo() {
         let cwd = root.join(name);
         let out = cwd.join("out");
         fs::create_dir_all(&out).unwrap();
+        let appdir = crate::orca_job_appdir::job_appdir(cwd.join("app"));
         let mut command = Command::new(bin);
         command
             .current_dir(&cwd)
-            .env("ORCA_JOB_APPDIR", cwd.join("app"))
-            .env("ORCA_250_JOB_APPDIR", cwd.join("app"))
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
             .args(["--slice", "1", "--outputdir", "out", "--load-settings"])
             .arg(&settings)
             .arg("--load-filaments")

@@ -24,13 +24,14 @@ pub(crate) fn run(
 ) -> Vec<Value> {
     fs::create_dir(cwd).unwrap();
     fs::create_dir(cwd.join("out")).unwrap();
+    let appdir = crate::orca_job_appdir::job_appdir(cwd.join("app"));
     let mut command = Command::new("timeout");
     command
         .arg("90s")
         .arg(bin)
         .current_dir(cwd)
-        .env("ORCA_JOB_APPDIR", cwd.join("app"))
-        .env("ORCA_250_JOB_APPDIR", cwd.join("app"))
+        .env("ORCA_JOB_APPDIR", &appdir)
+        .env("ORCA_250_JOB_APPDIR", &appdir)
         .args(args);
     let progress = cwd.join("progress.ndjson");
     let reader = pipe.then(|| {
