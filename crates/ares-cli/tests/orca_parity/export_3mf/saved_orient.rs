@@ -184,6 +184,16 @@ fn run_compare(runner: &OrcaRunner, root: &Path, path: &str, orient: &[&str]) {
 }
 
 fn run_compare_source(runner: &OrcaRunner, root: &Path, source: &Path, orient: &[&str]) {
+    run_compare_source_filtered(runner, root, source, orient, false);
+}
+
+fn run_compare_source_filtered(
+    runner: &OrcaRunner,
+    root: &Path,
+    source: &Path,
+    orient: &[&str],
+    ignore_project_settings: bool,
+) {
     let path = source.display();
     let export = |bin: &Path, label: &str| {
         let cwd = root.join(label);
@@ -206,7 +216,135 @@ fn run_compare_source(runner: &OrcaRunner, root: &Path, source: &Path, orient: &
         );
         archive_members(&cwd.join("export.3mf"))
     };
-    let native = export(runner.bin(), "native");
-    let ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    let mut native = export(runner.bin(), "native");
+    let mut ares = export(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    if ignore_project_settings {
+        native.retain(|(name, _)| name != "Metadata/project_settings.config");
+        ares.retain(|(name, _)| name != "Metadata/project_settings.config");
+    }
     compare_archive_members(&native, &ares, &root.join("ares/export.3mf"));
+}
+
+fn check_modelpart_resaved(path: &str, ignore_project_settings: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let tag = path.replace(['/', '.'], "-");
+    let root = runner.work_dir().join(format!("orient-modelpart-{tag}"));
+    let resaved = resave_native(&runner, &root, path);
+    run_compare_source_filtered(
+        &runner,
+        &root,
+        &resaved,
+        &["--orient", "1"],
+        ignore_project_settings,
+    );
+}
+
+const MODELPART_EXACT: &[&str] = &[
+    "tests/parity/aligned-template-identity/aligned-global45-local45.3mf",
+    "tests/parity/aligned-template-identity/aligned-local45.3mf",
+    "tests/parity/aligned-template-identity/aligned-local90.3mf",
+    "tests/parity/arachne-fuzzy-f2/external-none.3mf",
+    "tests/parity/arachne-fuzzy-f2/inner-eligibility.3mf",
+    "tests/parity/arachne-fuzzy-f2/none-external.3mf",
+    "tests/parity/arachne-fuzzy-f2/open-width-crossing.3mf",
+    "tests/parity/arachne-fuzzy-f2/overlap-priority.3mf",
+    "tests/parity/arachne-fuzzy-f2/same-effect-types.3mf",
+    "tests/parity/arachne-fuzzy-f2/two-active.3mf",
+    "tests/parity/combine-infill-region-view/combined-density25.3mf",
+    "tests/parity/combine-infill-region-view/combined-identical.3mf",
+    "tests/parity/combine-infill-region-view/combined-sparse.3mf",
+    "tests/parity/combine-infill-region-view/density25-without-combination.3mf",
+    "tests/parity/combine-infill-region-view/one-layer-distinct.3mf",
+    "tests/parity/fill-group-flow-ratio-key/equal-density.3mf",
+    "tests/parity/fill-group-flow-ratio-key/global-ratio11.3mf",
+    "tests/parity/fill-group-flow-ratio-key/local-speed45.3mf",
+    "tests/parity/fill-group-flow-ratio-key/ratio-equal.3mf",
+    "tests/parity/fill-group-flow-ratio-key/ratio11.3mf",
+    "tests/parity/modifier-sparse-loss/A-C1.3mf",
+    "tests/parity/modifier-sparse-loss/A-C2.3mf",
+    "tests/parity/painted-fuzzy/stock-fuzzy-painted-modifier-fuzzy-settings.3mf",
+    "tests/parity/painted-fuzzy/stock-fuzzy-painted-negative-volume.3mf",
+    "tests/parity/painted-fuzzy/stock-fuzzy-painted-support-volume-blocker.3mf",
+    "tests/parity/painted-fuzzy/stock-fuzzy-painted-support-volume-enforcer.3mf",
+    "tests/parity/painted-fuzzy/stock-fuzzy-painted-two-model-parts.3mf",
+    "tests/parity/saved-nonordinary-volumes/mixed.3mf",
+    "tests/parity/saved-sliced-painted/color-multipart.3mf",
+    "tests/parity/saved-sliced-painted/seam-multipart.3mf",
+    "tests/parity/seam-gap-fill-group-key/absolute-equal.3mf",
+    "tests/parity/seam-gap-fill-group-key/global-seam20.3mf",
+    "tests/parity/seam-gap-fill-group-key/seam-equal.3mf",
+    "tests/parity/seam-gap-fill-group-key/seam20.3mf",
+    "tests/parity/shared-mesh-centering/local-id-bfs.3mf",
+    "tests/parity/shared-mesh-centering/same-path-repeat.3mf",
+    "tests/parity/zaa-modifier-ironing-admission/mixed-disabled.3mf",
+    "tests/parity/zaa-modifier-ironing-admission/mixed.3mf",
+    "tests/parity/zaa-modifier-ironing-admission/no-replacement.3mf",
+];
+
+const MODELPART_MEMBERSHIP: &[&str] = &[
+    "tests/parity/bbl-eager-enforce/all-surfaces.3mf",
+    "tests/parity/bbl-eager-enforce/bottom-only.3mf",
+    "tests/parity/bbl-eager-enforce/top-and-bottom.3mf",
+    "tests/parity/bbl-eager-enforce/top-only.3mf",
+    "tests/parity/fan-layer-tag/control.3mf",
+    "tests/parity/fan-layer-tag/target.3mf",
+    "tests/parity/fan-reader-xyz/control.3mf",
+    "tests/parity/fan-reader-xyz/target.3mf",
+    "tests/parity/fan-speedup-sign/target.3mf",
+    "tests/parity/ironing-equivalent-span/distinct-angle-control.3mf",
+    "tests/parity/ironing-equivalent-span/equal-angle-target.3mf",
+    "tests/parity/modifier-bottom-shell/arachne-equal.3mf",
+    "tests/parity/modifier-bottom-shell/arachne-four.3mf",
+    "tests/parity/modifier-bottom-shell/arachne-none.3mf",
+    "tests/parity/modifier-bottom-shell/arachne-one.3mf",
+    "tests/parity/modifier-bottom-shell/arachne-outside.3mf",
+    "tests/parity/modifier-bottom-shell/arachne-overlap.3mf",
+    "tests/parity/modifier-bottom-shell/arachne-zero.3mf",
+    "tests/parity/modifier-bottom-shell/classic-equal.3mf",
+    "tests/parity/modifier-bottom-shell/classic-four.3mf",
+    "tests/parity/modifier-bottom-shell/classic-horizontal-four.3mf",
+    "tests/parity/modifier-bottom-shell/classic-horizontal-none.3mf",
+    "tests/parity/modifier-bottom-shell/classic-horizontal-one.3mf",
+    "tests/parity/modifier-bottom-shell/classic-none.3mf",
+    "tests/parity/modifier-bottom-shell/classic-one.3mf",
+    "tests/parity/modifier-bottom-shell/classic-outside.3mf",
+    "tests/parity/modifier-bottom-shell/classic-overlap.3mf",
+    "tests/parity/modifier-bottom-shell/classic-zero.3mf",
+    "tests/parity/modifier-top-shell/arachne-equal.3mf",
+    "tests/parity/modifier-top-shell/arachne-four.3mf",
+    "tests/parity/modifier-top-shell/arachne-none.3mf",
+    "tests/parity/modifier-top-shell/arachne-one.3mf",
+    "tests/parity/modifier-top-shell/arachne-outside.3mf",
+    "tests/parity/modifier-top-shell/arachne-overlap.3mf",
+    "tests/parity/modifier-top-shell/arachne-zero.3mf",
+    "tests/parity/modifier-top-shell/classic-equal.3mf",
+    "tests/parity/modifier-top-shell/classic-four.3mf",
+    "tests/parity/modifier-top-shell/classic-horizontal-four.3mf",
+    "tests/parity/modifier-top-shell/classic-horizontal-none.3mf",
+    "tests/parity/modifier-top-shell/classic-horizontal-one.3mf",
+    "tests/parity/modifier-top-shell/classic-none.3mf",
+    "tests/parity/modifier-top-shell/classic-one.3mf",
+    "tests/parity/modifier-top-shell/classic-outside.3mf",
+    "tests/parity/modifier-top-shell/classic-overlap.3mf",
+    "tests/parity/modifier-top-shell/classic-zero.3mf",
+    "tests/parity/negative-volume-seam-occlusion/negative-target.3mf",
+    "tests/parity/negative-volume-seam-occlusion/normal-control.3mf",
+    "tests/parity/object-layer-ranges/modifier-baseline.3mf",
+    "tests/parity/object-layer-ranges/modifier-range.3mf",
+];
+
+#[test]
+fn unsliced_saved_multi_part_orient_matches_native_exact() {
+    for &path in MODELPART_EXACT {
+        check_modelpart_resaved(path, false);
+    }
+}
+
+#[test]
+fn unsliced_saved_multi_part_orient_matches_native_membership() {
+    for &path in MODELPART_MEMBERSHIP {
+        check_modelpart_resaved(path, true);
+    }
 }
