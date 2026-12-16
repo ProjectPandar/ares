@@ -43,6 +43,9 @@ mod cli_retained_preset_thumbnails;
 #[path = "cli_short_filament_vectors.rs"]
 mod cli_short_filament_vectors;
 #[cfg(target_os = "linux")]
+#[path = "cli_single_extruder_nozzle_grouping.rs"]
+mod cli_single_extruder_nozzle_grouping;
+#[cfg(target_os = "linux")]
 #[path = "cli_skip_modified_gcodes.rs"]
 mod cli_skip_modified_gcodes;
 #[path = "cli_slice_large_project_mesh.rs"]
