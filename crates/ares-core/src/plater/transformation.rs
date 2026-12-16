@@ -224,7 +224,7 @@ pub(super) fn get_offset(transform: Transform3d) -> [f64; 3] {
 
 /// `Transformation::get_scaling_factor` (`Geometry.cpp:513-517`): the extracted scale's diagonal,
 /// without signs.
-pub(super) fn scaling_factor(transform: Transform3d) -> [f64; 3] {
+pub(crate) fn scaling_factor(transform: Transform3d) -> [f64; 3] {
     let scale = rotation_scale(transform).1;
     [0, 1, 2].map(|axis| scale[axis][axis].abs())
 }

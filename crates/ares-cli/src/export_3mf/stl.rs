@@ -95,7 +95,7 @@ pub(super) async fn export_stl(
     )
     .await?;
     if let Some(path) = loose_gcode {
-        super::write_loose_gcode(path, &processed.gcode, sliced_plate, log)?;
+        crate::gcode_file_sink::write_loose_gcode(None, path, &processed.gcode, sliced_plate, log)?;
     }
     ares_core::export_sliced_3mf(
         &[],
