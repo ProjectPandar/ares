@@ -3,7 +3,7 @@ use crate::project::raw_settings::RawConfigValue;
 use crate::{OptionValueKind, SliceError};
 
 use super::super::deferred;
-use super::{complete_preset_groups, write_raw};
+use super::{complete_preset_groups, complete_print_compatible_printers, write_raw};
 
 pub(in crate::project::export) fn write_embedded(
     mut raw: crate::project::raw_settings::ProjectSettingsRaw,
@@ -43,12 +43,7 @@ pub(in crate::project::export) fn write_embedded(
         );
     }
     complete_preset_groups(&mut materialized, filament_count);
-    if !materialized.contains_key("print_compatible_printers") {
-        materialized.insert_strings(
-            "print_compatible_printers",
-            &typed.project.preset.print_compatible_printers.0,
-        );
-    }
+    complete_print_compatible_printers(&mut materialized, &typed);
     if bbl_family && !materialized.contains_key("upward_compatible_machine") {
         materialized.insert_strings(
             "upward_compatible_machine",
