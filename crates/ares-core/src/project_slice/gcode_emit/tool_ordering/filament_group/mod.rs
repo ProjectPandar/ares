@@ -69,7 +69,7 @@ pub(super) fn apply(
     )?;
     let mut result = if context.manual_multi_nozzle {
         enumeration::solve_manual(&context)?
-    } else if context.auto_multi_nozzle {
+    } else if context.auto_multi_nozzle || context.physical_nozzle_groups {
         enumeration::solve_multi_nozzle(&context)
     } else {
         enumeration::solve(&context)
@@ -91,14 +91,24 @@ pub(super) fn apply(
     let mut heads = sized_seed(&current.project.gcode.filament_map, context.total, 1);
     let mut volumes = sized_seed(&current.project.gcode.filament_volume_map, context.total, 0);
     for &id in &context.used {
-        let nozzle = &result_groups[result[id]];
-        heads.0[id] = OrcaInt(nozzle.extruder as i32 + 1);
-        volumes.0[id] = OrcaInt(nozzle.volume);
+        if let Some(nozzle) = result_groups.get(result[id]) {
+            heads.0[id] = OrcaInt(nozzle.extruder as i32 + 1);
+            volumes.0[id] = OrcaInt(nozzle.volume);
+        } else {
+            heads.0[id] = OrcaInt(0);
+            volumes.0[id] = OrcaInt(-1);
+        }
     }
     let nozzles = OrcaInts(
         result
-            .into_iter()
-            .map(|nozzle| OrcaInt(nozzle as i32))
+            .iter()
+            .map(|&nozzle| {
+                OrcaInt(
+                    result_groups
+                        .get(nozzle)
+                        .map_or(-1, |group| group.group_id as i32),
+                )
+            })
             .collect(),
     );
     if current.project.gcode.filament_map != heads

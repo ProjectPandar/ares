@@ -8,7 +8,7 @@ mod nozzles;
 pub(super) const FLUSH_VOLUME_TO_SCORE: f64 = 1.26 * 180.0 * 2.0 / 1000.0;
 
 pub(super) fn score(context: &Context, map: &[usize]) -> f64 {
-    let results = std::array::from_fn::<_, 2, _>(|head| score_nozzle(context, map, head));
+    let results = std::array::from_fn::<_, 2, _>(|head| score_nozzle(context, map, head, false));
     let flush = results.iter().map(|(cost, _)| *cost).sum::<i32>();
     let sequences = results.map(|(_, sequences)| sequences);
     let extruders = (0..2)
@@ -94,15 +94,20 @@ pub(super) fn score_multi_nozzle(context: &Context, map: &[usize]) -> f64 {
     f64::from(flush) * FLUSH_VOLUME_TO_SCORE + time
 }
 
-fn score_nozzle(context: &Context, map: &[usize], head: usize) -> (i32, Vec<Vec<usize>>) {
+fn score_nozzle(
+    context: &Context,
+    map: &[usize],
+    head: usize,
+    nozzle_groups: bool,
+) -> (i32, Vec<Vec<usize>>) {
     let mut output = Vec::with_capacity(context.layers.len());
-    // Ordinary maps use physical heads; multi-nozzle maps use nozzle-group IDs.
-    let multiple_nozzles = context.manual_multi_nozzle || context.auto_multi_nozzle;
-    let matrix = if multiple_nozzles {
+    // Ordinary maps use physical heads; nozzle-centric maps use group IDs.
+    let matrix = if nozzle_groups {
         &context.matrices[context.nozzle_groups[head].extruder]
     } else {
         &context.matrices[head]
     };
+    let custom_enabled = !context.manual_multi_nozzle && !context.auto_multi_nozzle;
     let mut previous: Option<usize> = None;
     let mut cache = BTreeMap::<u128, (f32, Vec<usize>)>::new();
     let mut cost = 0_i32;
@@ -112,29 +117,28 @@ fn score_nozzle(context: &Context, map: &[usize], head: usize) -> (i32, Vec<Vec<
             .copied()
             .filter(|id| map[*id] == head)
             .collect::<Vec<_>>();
-        let sequence =
-            if let Some(custom) = context.custom.get(&index).filter(|_| !multiple_nozzles) {
-                let sequence = custom
-                    .iter()
-                    .copied()
-                    .filter(|id| map[*id] == head)
-                    .collect::<Vec<_>>();
-                cost = custom_cost(matrix, &sequence, previous, cost);
-                sequence
-            } else {
-                // Source uint128_t key; inter-layer forecast is disabled.
-                let mut key = current.iter().fold(0_u128, |bits, id| {
-                    bits | 1_u128.checked_shl(*id as u32).unwrap_or(0)
-                });
-                if let Some(id) = previous {
-                    key |= 1_u128.checked_shl((64 + id) as u32).unwrap_or(0);
-                }
-                let (volume, sequence) = cache
-                    .entry(key)
-                    .or_insert_with(|| order(matrix, &current, previous));
-                cost = (cost as f32 + *volume) as i32;
-                sequence.clone()
-            };
+        let sequence = if let Some(custom) = context.custom.get(&index).filter(|_| custom_enabled) {
+            let sequence = custom
+                .iter()
+                .copied()
+                .filter(|id| map[*id] == head)
+                .collect::<Vec<_>>();
+            cost = custom_cost(matrix, &sequence, previous, cost);
+            sequence
+        } else {
+            // Source uint128_t key; inter-layer forecast is disabled.
+            let mut key = current.iter().fold(0_u128, |bits, id| {
+                bits | 1_u128.checked_shl(*id as u32).unwrap_or(0)
+            });
+            if let Some(id) = previous {
+                key |= 1_u128.checked_shl((64 + id) as u32).unwrap_or(0);
+            }
+            let (volume, sequence) = cache
+                .entry(key)
+                .or_insert_with(|| order(matrix, &current, previous));
+            cost = (cost as f32 + *volume) as i32;
+            sequence.clone()
+        };
         if let Some(&last) = sequence.last() {
             previous = Some(last);
         }
