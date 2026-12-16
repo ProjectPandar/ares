@@ -246,6 +246,7 @@ pub struct PrintStatistics {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct SlicedArchiveObject {
     pub model_index: usize,
     pub name: String,
@@ -253,7 +254,6 @@ pub struct SlicedArchiveObject {
     pub bounds: [f64; 4],
     pub area: f32,
     pub layer_height: f32,
-    pub(crate) instance_transforms: Vec<Transform3d>,
 }
 
 /// One used filament on a plate, mirroring upstream
@@ -315,6 +315,7 @@ pub(crate) type LayerFilaments = Vec<(Vec<u32>, Vec<(u32, u32)>)>;
 pub(crate) struct PlateInstance {
     pub(crate) model_index: usize,
     pub(crate) instance_index: u32,
+    pub(crate) transform: Transform3d,
     pub(crate) identify_id: u32,
     pub(crate) name: String,
 }
@@ -330,6 +331,7 @@ pub struct SlicedArchive {
     pub nozzle_diameter: f32,
     pub project_settings: Vec<u8>,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
+    pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
     pub(crate) label_object_enabled: bool,
     pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,

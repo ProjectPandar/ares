@@ -1,7 +1,8 @@
 //! Direct CLI placement after the saved presets and overrides have been merged.
 
 use super::{Project, exclusion_span_or_zero, recenter_shrunk_bed, translate_to_larger_bed};
-use crate::{Point2d, SliceError, project::plate_dimensions, slicer_context::CliLoadPlacement};
+use crate::project::{CliPlatePlacement, plate_dimensions};
+use crate::{Point2d, SliceError, slicer_context::CliLoadPlacement};
 
 pub(crate) struct SavedBed {
     size: [i32; 3],
@@ -90,6 +91,7 @@ impl BedChange {
         let bed = [width, depth];
         if matches!(self.kind, Change::Larger) {
             translate_to_larger_bed(&mut project, [self.old[0], self.old[1]], bed);
+            project.cli_plate_placement = CliPlatePlacement::Translated;
             return Ok(project);
         }
         if matches!(self.kind, Change::Reduced)
@@ -97,11 +99,12 @@ impl BedChange {
         {
             report(self.old, self.new);
         }
-        let printer = &project.settings().printer.remaining;
+        let printer = &project.settings.printer.remaining;
         // The shared center of multiple extruder areas has a separate fit rule.
         if !printer.extruder_printable_area.0.is_empty() {
             return Ok(project);
         }
+        project.cli_plate_placement = CliPlatePlacement::Translated;
         let exclude = exclusion_span_or_zero(&printer.bed_exclude_area.0);
         // bbs_3mf.cpp:2202–2221 limits loaded objects while retaining empty grid slots.
         if project.plates().len() > 1 {
