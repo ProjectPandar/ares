@@ -43,6 +43,8 @@ mod invalid_plate;
 mod invoke;
 #[path = "export_3mf_sliced/plate_maps.rs"]
 mod plate_maps;
+#[path = "export_3mf_sliced/project_settings_filament_maps.rs"]
+mod project_settings_filament_maps;
 #[path = "export_3mf_sliced/project_settings_volume_map.rs"]
 mod project_settings_volume_map;
 #[path = "export_3mf_sliced/resaved.rs"]
