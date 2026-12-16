@@ -39,6 +39,7 @@ pub(crate) fn slice_error_to_failure(
             "Unsupported 3MF version. Please make sure the 3MF file was created with the official version of Bambu Studio, not a beta version.",
             String::new(),
         ),
+        SliceError::FileListInvalidOrder => CliFailure::invalid_file_list_order(output),
         SliceError::TriangleCountExceedsLimit { .. } => CliFailure::triangle_count_exceeds_limit(
             output,
             #[cfg(target_os = "linux")]
