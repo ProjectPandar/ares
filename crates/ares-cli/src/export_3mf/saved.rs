@@ -243,8 +243,7 @@ pub(super) fn export(
         context
     };
     Ok(project.export_with_report(
-        filename,
-        args.min_save,
+        (filename, args.min_save),
         (
             catalog,
             refresh.as_ref().or(catalog_refresh.as_ref()),
