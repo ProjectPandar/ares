@@ -31,7 +31,7 @@ pub(crate) fn slice_saved_archive_plates(
             (GenerationMetadata::default(), false),
             &mut context,
             (Some(&mut report), None),
-            Some(ArchiveSource::Saved(archive)),
+            Some(ArchiveSource::saved(archive)),
             |_, context| {
                 perimeters::prepare_post_layer_region_perimeters(
                     PlateInput::Applied(Box::new(state)),

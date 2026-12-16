@@ -249,9 +249,7 @@ pub struct PrintStatistics {
 pub struct SlicedArchiveObject {
     pub model_index: usize,
     pub name: String,
-    pub(crate) gcode_names: Vec<Option<String>>,
     pub identify_ids: Vec<u32>,
-    pub(crate) instance_indices: Vec<usize>,
     pub bounds: [f64; 4],
     pub area: f32,
     pub layer_height: f32,
@@ -314,8 +312,17 @@ pub(crate) struct SliceInfoVectors {
 pub(crate) type LayerFilaments = Vec<(Vec<u32>, Vec<(u32, u32)>)>;
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PlateInstance {
+    pub(crate) model_index: usize,
+    pub(crate) instance_index: u32,
+    pub(crate) identify_id: u32,
+    pub(crate) name: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct SlicedArchive {
     pub objects: Vec<SlicedArchiveObject>,
+    pub(crate) plate_instances: Vec<PlateInstance>,
     pub layer_count: usize,
     pub filament_color: String,
     pub filament_type: String,
