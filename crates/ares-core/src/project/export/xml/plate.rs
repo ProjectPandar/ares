@@ -65,8 +65,16 @@ pub(in crate::project::export) fn plate_json(
         })
         .expect("sliced plate has objects");
     let mut bytes = Vec::new();
-    // OrcaSlicer.cpp:7982–8005 obtains the tool independently of print sequence.
-    let is_seq_print = plate_setting.is_some_and(|plate| plate.is_seq_print);
+    // OrcaSlicer.cpp:7982-7992 resolves a plate's own sequence first, then
+    // the refreshed global preset carried by the sliced archive.
+    let is_seq_print = match plate_setting {
+        Some(plate) => match plate.print_sequence.as_deref() {
+            Some("by object") => true,
+            Some(_) => false,
+            None => archive.print_sequence_by_object,
+        },
+        None => false,
+    };
     Plate {
         bbox_all,
         bbox_objects,

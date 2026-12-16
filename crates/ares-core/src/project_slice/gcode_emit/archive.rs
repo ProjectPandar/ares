@@ -246,6 +246,11 @@ pub(super) fn sliced_archive(
     ) {
         erase_private_print_host_fields(&mut facts.project_settings);
     }
+    let print_sequence_by_object = facts
+        .project_settings
+        .get("print_sequence")
+        .and_then(|value| value.token())
+        .is_some_and(|token| token == "by object");
     Ok(crate::SlicedArchive {
         objects: facts.objects,
         plate_instances: facts.plate_instances,
@@ -273,6 +278,7 @@ pub(super) fn sliced_archive(
         layer_filaments: facts.layer_filaments,
         slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
         mixed_filaments_info: facts.mixed_filaments_info,
+        print_sequence_by_object,
         project_settings: write_project_settings_raw(
             &facts.project_settings,
             matches!(

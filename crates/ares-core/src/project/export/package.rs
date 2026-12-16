@@ -77,9 +77,6 @@ pub(super) struct EffectivePlate {
     /// `plate_N.json` bed type: the plate value resolved against the
     /// project `curr_bed_type` (`OrcaSlicer.cpp:7994-8005`).
     pub(super) json_bed_type: &'static str,
-    /// Plate sequence by-object, or no plate sequence and a by-object
-    /// global (`OrcaSlicer.cpp:7982-7992`).
-    pub(super) is_seq_print: bool,
 }
 
 impl EffectivePlate {
@@ -94,7 +91,6 @@ impl EffectivePlate {
             && supports_multi_nozzle(&project.documents().project_settings_raw);
         let settings = project.settings();
         let global_bed = settings.project.print.curr_bed_type;
-        let global_seq = settings.process.print.print_sequence;
         let records = &project.documents().model_settings.plates;
         project
             .plates()
@@ -123,9 +119,6 @@ impl EffectivePlate {
                         .to_owned()
                     }),
                     json_bed_type: json_bed_type(own_bed.unwrap_or(global_bed).resolve(global_bed)),
-                    is_seq_print: own_seq == Some(crate::ProcessPrintSequence::ByObject)
-                        || (own_seq.is_none()
-                            && global_seq == crate::ProcessPrintSequence::ByObject),
                 }
             })
             .collect()
