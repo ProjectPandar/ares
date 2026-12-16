@@ -1,6 +1,6 @@
 use std::{ffi::OsString, fs, path::Path, process::Output};
 
-use super::{OrcaRunner, inventory};
+use super::{OrcaRunner, inventory, normalized_gcode, normalized_report};
 use crate::{
     case_support::cli_no_check::run, native_wall_clock::result_comparison_bytes, runner::repo_root,
 };
@@ -140,4 +140,49 @@ pub(super) fn compare_log(runner: &OrcaRunner, expected: Option<&str>) -> Vec<u8
     let native = read("native");
     assert_eq!(read("ares"), native, "{root:?}");
     native
+}
+
+#[test]
+fn neptune_four_two_island_exclude_polygon_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let argv = slice_args(
+        NEPTUNE_4,
+        &["counterbore-partiallybridge/two-islands.stl"],
+        &[],
+    );
+    let native = run(runner.bin(), root, "native", &argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
+    assert_eq!(native.status.code(), Some(0), "Native exit at {root:?}");
+    assert_eq!(
+        ares.status.code(),
+        native.status.code(),
+        "Ares exit at {root:?}"
+    );
+    assert_eq!(ares.stdout, native.stdout, "stdout differs at {root:?}");
+    assert_eq!(ares.stderr, native.stderr, "stderr differs at {root:?}");
+    let out = |engine: &str| root.join(engine).join("cwd").join("out");
+    let report = |dir: &Path| {
+        assert_eq!(inventory(dir), ["plate_1.gcode", "result.json"], "{dir:?}");
+        normalized_report(dir)
+    };
+    assert_eq!(
+        report(&out("ares")),
+        report(&out("native")),
+        "result JSON differs at {root:?}"
+    );
+    let native_gcode = normalized_gcode(&out("native").join("plate_1.gcode"));
+    let ares_gcode = normalized_gcode(&out("ares").join("plate_1.gcode"));
+    assert!(!native_gcode.is_empty(), "empty G-code at {root:?}");
+    assert_eq!(
+        ares_gcode.split_inclusive(|byte| *byte == b'\n').count(),
+        native_gcode.split_inclusive(|byte| *byte == b'\n').count(),
+        "G-code line count differs at {root:?}"
+    );
+    assert_eq!(
+        ares_gcode, native_gcode,
+        "complete ordered G-code differs at {root:?}"
+    );
 }
