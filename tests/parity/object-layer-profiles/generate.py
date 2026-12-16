@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import zipfile
 
 BASE = Path('.generated-fixtures/tests/parity/validation/object-range-layer-height.3mf')
@@ -124,5 +125,48 @@ sequences = json.loads(members['Metadata/filament_sequence.json']); sequences['p
 members['Metadata/filament_sequence.json'] = json.dumps(sequences).encode()
 write_variant('selected-plate-absent', members, {'selected_plate': 1, 'source_ordinal': 2})
 write_variant('selected-plate', dict(members, **{'Metadata/layer_heights_profile.txt': two_profiles.encode()}), {'profile': two_profiles, 'selected_plate': 1, 'baseline': 'selected-plate-absent'})
+with zipfile.ZipFile(BASE) as source:
+    ranges = source.read('Metadata/layer_config_ranges.xml')
+write_variant('layer-ranges', dict(members, **{'Metadata/layer_config_ranges.xml': ranges}), {'selected_plate': 1, 'kept_member': 'Metadata/layer_config_ranges.xml', 'baseline': 'selected-plate-absent'})
+
+seam = dict(members)
+seam_text, painted = re.subn(r'<triangle ', '<triangle paint_seam="4" ', seam['3D/Objects/boundary.stl_2.model'].decode('utf-8'))
+assert painted == 60, painted
+seam['3D/Objects/boundary.stl_2.model'] = seam_text.encode('utf-8')
+write_variant('seam-painted', seam, {'painted_volume': 2, 'baseline': 'selected-plate-absent'})
+
+modifier = {}
+for name, payload in members.items():
+    if name == '3D/_rels/3dmodel.model.rels':
+        text = payload.decode('utf-8')
+        add = (' <Relationship Target="/3D/Objects/boundary-modifier.model" Id="rel-3" '
+               'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" />\n')
+        payload = text.replace('</Relationships>', add + '</Relationships>', 1).encode('utf-8')
+    elif name == '3D/3dmodel.model':
+        text = payload.decode('utf-8')
+        needle = ('<component p:path="/3D/Objects/boundary.stl_2.model" objectid="1" '
+                  'p:UUID="c2e70468-9e22-5e84-bfe4-9617a455ec6f" '
+                  'transform="1 0 0 0 1 0 0 0 1 0 0 0.300000012" />')
+        assert needle in text
+        extra = (needle + '\n    <component p:path="/3D/Objects/boundary-modifier.model" '
+                 'objectid="3" p:UUID="00030000-b206-40ff-9872-83e8017abed1" '
+                 'transform="1 0 0 0 1 0 0 0 1 0 0 0.300000012" />')
+        payload = text.replace(needle, extra, 1).encode('utf-8')
+    elif name == 'Metadata/model_settings.config':
+        text = payload.decode('utf-8')
+        pos = text.index('<object id="3">')
+        end = text.index('</object>', pos)
+        add = ('\n    <part id="3" subtype="modifier_part">'
+               '<metadata key="name" value="boundary-modifier"/>'
+               '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0.30000001192092896 0 0 0 1"/>'
+               '<metadata key="wall_loops" value="4"/></part>\n  ')
+        payload = (text[:end] + add + text[end:]).encode('utf-8')
+    modifier[name] = payload
+    if name == '3D/Objects/boundary.stl_2.model':
+        model = payload.decode('utf-8')
+        assert '<object id="1"' in model
+        modifier['3D/Objects/boundary-modifier.model'] = model.replace(
+            '<object id="1"', '<object id="3"', 1).encode('utf-8')
+write_variant('modifier', modifier, {'modifier_object': 3, 'baseline': 'selected-plate-absent'})
 
 (DEST / 'provenance.json').write_text(json.dumps(manifest, indent=2) + '\n')
