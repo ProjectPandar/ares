@@ -75,6 +75,12 @@ impl DiagnosticLog {
                     "found slicing or export error for partplate {plate}"
                 ));
             }
+            SliceError::TriangleCountExceedsLimit { count, limit } => {
+                // OrcaSlicer.cpp:6639 writes to the file sink, not to stderr.
+                self.error(format_args!(
+                    "plate {plate}: triangle count {count} exceeds the limit:{limit}"
+                ));
+            }
             _ => self.volume_error(plate, error),
         }
     }
