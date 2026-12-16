@@ -11,9 +11,10 @@ use super::{
     write_package,
 };
 use crate::{
-    CliUpwardMachine, ConfigOverrides, ConfigSubstitution, DirectProjectSliceRequest,
-    GenerationMetadata, LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle,
-    ProcessedGCode, SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
+    CliPlateFailure, CliPlateFailureKind, CliUpwardMachine, ConfigOverrides, ConfigSubstitution,
+    DirectProjectSliceRequest, GenerationMetadata, LoadSettingsRequest, NativeRefreshPresets,
+    PresetCatalogHandle, ProcessedGCode, SliceError, SlicedPlate, SlicerContext,
+    UpwardMachineSource,
     profiles::{ProjectPresetRefresh, RetainedConnectionFields},
     project_slice::SavedArchiveConfig,
 };
@@ -255,7 +256,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
         ),
-    ) -> Result<Vec<u8>, SliceError> {
+    ) -> Result<Vec<u8>, CliPlateFailure> {
         if !min_save
             && replacement.is_none()
             && (selection != 1 || self.loaded.project().plates().len() > 1)
@@ -268,12 +269,21 @@ impl<'a> CliSavedSlicedProject<'a> {
             );
         }
         let mut plate = SlicedPlate::default();
-        let result = self.export_inner(
+        let result = match self.export_inner(
             filename,
             min_save,
             (system_catalog, refresh, replacement, Some(upward)),
             (context, Some(&mut plate), None, overrides, None),
-        )?;
+        ) {
+            Ok(result) => result,
+            Err(error) => {
+                return Err(CliPlateFailure {
+                    kind: CliPlateFailureKind::Slice(Box::new(error)),
+                    plate: 1,
+                    report: Box::new(plate),
+                });
+            }
+        };
         completed.push((1, plate));
         Ok(result)
     }
