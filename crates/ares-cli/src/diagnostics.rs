@@ -65,15 +65,24 @@ impl DiagnosticLog {
         plate: u32,
         error: &ares_core::SliceError,
     ) {
-        if matches!(error, ares_core::SliceError::CustomGCode { .. }) {
-            // Native has opened the temporary file before checking placeholders
-            // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
-            let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
-            self.error(format_args!(
-                "found slicing or export error for partplate {plate}"
-            ));
-        } else {
-            self.volume_error(plate, error);
+        use ares_core::SliceError;
+        match error {
+            // OrcaSlicer.cpp:7009–7016 logs err.string verbatim, including any trailing LF.
+            SliceError::Validate { message, .. }
+            | SliceError::FilamentsDifferentTemperature { message, .. }
+            | SliceError::SequentialPrintCollision { message, .. }
+            | SliceError::LayeredPrintCollision { message, .. } => {
+                self.error(format_args!("got error when validate: {message}"));
+            }
+            SliceError::CustomGCode { .. } => {
+                // Native has opened the temporary file before checking placeholders
+                // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
+                let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
+                self.error(format_args!(
+                    "found slicing or export error for partplate {plate}"
+                ));
+            }
+            _ => self.volume_error(plate, error),
         }
     }
 
