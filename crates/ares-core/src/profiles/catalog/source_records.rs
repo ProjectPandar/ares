@@ -326,10 +326,16 @@ impl LoadedPresetSources {
                 authored.handle_legacy();
                 raw.extend_raw(&authored);
             }
-            if record.kind == ProfileKind::Machine {
-                // PresetBundle.cpp:7839–7865 extends defaults, then normalizes the instantiated preset.
-                super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-                super::super::preset_normalization::normalize_machine(&mut raw)?;
+            match record.kind {
+                ProfileKind::Machine => {
+                    // PresetBundle.cpp:7839–7865 extends defaults, then normalizes the instantiated preset.
+                    super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+                    super::super::preset_normalization::normalize_machine(&mut raw)?;
+                }
+                ProfileKind::Process => {
+                    super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+                }
+                ProfileKind::Filament => {}
             }
             document.fields = raw.into_entries();
             target.source_records.push(SourceRecord {
