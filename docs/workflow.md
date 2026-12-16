@@ -13,18 +13,22 @@ Machine-specific locations are written as placeholders:
 | `$WORKTREES` | Directory that holds every worktree except the main checkout |
 | `$EVIDENCE` | Worker logs and artifacts (never committed) |
 | `$PI_SESSIONS` | pi session files, one directory per working directory |
+| `<coord-machine>` | The hc machine name of the machine that runs COORD, as seen from a remote machine |
+| `<machine>` | The hc machine name of a remote worker machine |
 
 ## Roles
 
 | Role | Agent | Terminal name | Notes |
 |---|---|---|---|
-| COORD | Claude Code | (session root) | Assigns, reviews, decides, opens/enqueues PRs into Merge Queue. Sole reviewer. |
-| W1-W6 | pi, `magpie/zero-ai-coding-gpt/gpt-6.1-sol`, 256k | `worker1` … `worker6` | Fixed workers. W5 handles batch/release PR assembly. |
-| WEB | Claude Code, `claude-opus-5-5`, effort high | `web` | Fixed web/UI worker with its own long-lived worktree. |
-| W7+ | pi, same model | `worker7` … | Dynamic workers. Launched when work queues up, killed when their task is merged. |
+| COORD | Claude Code | (session root) | Assigns, reviews, decides, opens/enqueues PRs into Merge Queue. Sole reviewer. Places workers across machines. |
+| Wn | pi, `magpie/auto/deepseek-flash`, `--thinking max` | `worker<n>` | One task per session. Runs on the COORD machine or on a remote machine (see Machines). |
+| Batch assembler | one Wn, named in its brief | `worker<n>` | Cherry-picks accepted ranges onto the batch branch and builds the release landing. |
+| WEB | Claude Code, `claude-opus-5-5`, effort high | `web` | Web/UI worker with its own long-lived worktree. Runs on the COORD machine only. |
 
-Fixed workers (W0-W6, WEB) are never killed by the patrol. Only COORD signs `[COORD]`; workers
-write `Wn -> COORD: …`.
+Every pi worker starts a fresh session at each task boundary: COORD launches it from the task's brief
+(see Assigning work). Resuming an old session (`pi --session`) is only for restarting after a crash.
+COORD launches more workers when work queues up and kills a worker once its task is accepted and no
+follow-up is queued. Only COORD signs `[COORD]`; workers write `[workerN] Wn -> COORD | …`.
 
 ## Locations
 
@@ -32,6 +36,8 @@ write `Wn -> COORD: …`.
   wiped on reboot, or at the top level of the home directory.
 - `$COORD_DIR` holds the coordinator state:
   - `inbox.log`, which workers append to with `bin/notify.sh <name> "<line>"`, and `mark`, the last line read.
+  - `inbox/`, the report files (premises, RRs) that inbox lines point to.
+  - `watch-pids.txt`, the PIDs of long runs COORD waits for (`<pid> <name> <note>` per line).
   - The decision ledger, `b42-candidates.txt`. It records every RR, verdict, PR/Merge Queue landing, and user decision.
   - `TODO.md`, the work the user queued for after the current tasks. The patrol dispatches it when a worker frees up.
   - `briefs/`, the task briefs. `briefs/dynamic-worker-rules.md` is the onboarding brief for new workers.
@@ -39,6 +45,8 @@ write `Wn -> COORD: …`.
     - `notify.sh`;
     - `pin-runner.sh`, which pins each test to one CPU (`ARES_PIN_CPUS` / `ARES_PIN_OFFSET`);
     - `parity-control-set.sh`;
+    - `rr-audit.sh`, the per-commit hygiene audit of an RR range;
+    - the Monitor scripts `watch-turn-end-nudge.sh`, `watch-pids.sh` and `disk-guard.sh` (see Patrol);
     - the Orca launchers.
   - `parity-250.env` and `parity-seeded-250.env`, the official and seeded Native comparison environments.
   - `moonraker-250.env`, including `ARES_MOONRAKER_LEGACY_METADATA_PY` for Moonraker v0.9.3 metadata extraction.
@@ -58,6 +66,49 @@ Workers run in herdr-core terminals managed by `hc`.
 - `hc send <t> "<text>"` pastes the text and presses Enter.
 - `hc keys <t> <key>` answers a dialog: send the option key, then Enter.
 - `hc kill <t>` ends a worker.
+- After COORD sends a message to a pi worker that is waiting in `goal_wait`, send `/goal resume` as a
+  second message so the worker picks the first one up.
+
+## Machines (herdr-core multi-machine)
+
+Workers can run on remote machines. The herdr-core server on each machine runs that machine's
+terminals; the COORD machine's `hc` reaches them over SSH and shows their status in herdr as if they
+were local.
+
+- **Registering a machine.** `hc machine add <machine> <user>@<host>` once; `hc machine ls` shows its
+  state (`connected`), hc version, and `keeps_running_after_logout`. That flag must be true, which
+  needs systemd linger for the user on the remote machine. Remote terminals then survive SSH drops
+  and COORD restarts; the connection reattaches on the next `hc` call.
+- **Addressing.** A remote terminal's address is `<machine>/<t>` (for example `<machine>/t2k`). `hc read`,
+  `hc send`, `hc keys` and `hc kill` take that address unchanged. The remote server parses the
+  OSC 7501 status sequences itself, so worker status (working / done / blocked) shows in herdr.
+- **Commands and files.** `hc exec --on <machine> '<sh>'` runs a short command there; `hc file read
+  --on <machine> <path>` reads a report file. Keep long or bulk transfers (rsync, `nix copy`) on one
+  SSH ControlMaster connection with a bandwidth limit: a saturated uplink makes sshd penalize the
+  COORD machine for login-grace timeouts.
+- **Layout.** A remote machine uses the same absolute paths as the COORD machine for the main
+  checkout, `$WORKTREES`, `$EVIDENCE` and `$COORD_DIR`, so briefs and env files work unchanged.
+  - `$COORD_DIR` there holds the env files, `bin/`, `gcroots/` (every env-file store path, re-rooted
+    with `nix-store --add-root`), the pinned upstream source checkout without `deps/` and `build/`,
+    the official v2.5.0 AppImage (SHA-checked), an `inbox/` directory for report files, and
+    read-only snapshots of `TODO.md`, the ledger and `briefs/`.
+  - Store paths are copied with `nix copy -s --no-check-sigs --to ssh-ng://<user>@<host>`, which lets the remote
+    machine substitute from the binary cache first. The user must be a nix `trusted-user` there.
+  - The web/Playwright oracles are not mirrored: web and browser tasks stay on the COORD machine.
+- **Toolchain.** Remote worktrees get Rust, nextest, wasm-bindgen, the Bun canary and `hk` from the
+  repository Nix dev shell (`flake.nix`, loaded by direnv through `.envrc`). Every `cargo`, `bun`,
+  `git commit` and `git push` runs through `direnv exec .` so that hooks find the same tools.
+- **Reporting back.** A remote machine has no `inbox.log`. A remote worker writes its report under
+  `$COORD_DIR/inbox/` on its machine and sends one line with
+  `hc send <coord-machine>/<COORD terminal> "[workerN] Wn -> COORD | <summary> | report <path>"`; COORD reads the file with
+  `hc file read --on <machine> <path>` and logs the verdict in the ledger as usual.
+- **Before every remote launch**, COORD syncs `TODO.md`, the ledger, `briefs/` and any lead evidence
+  the brief names to the remote `$COORD_DIR`, so the worker's dedupe sees the current state.
+- **Placement.** COORD balances workers across machines by free CPUs. Each machine's usable CPUs are
+  split into disjoint groups of 4, and each worker gets one group. On every machine, CPUs 0-3 are
+  kept free for the system and for COORD hooks, and so are any CPUs the machine's notes reserve.
+  Partial overlap with a group that is used only for short static runs is acceptable; full overlap
+  is not.
 
 ## Recovery after a crash or reboot
 
@@ -72,19 +123,21 @@ Workers run in herdr-core terminals managed by `hc`.
    - Arm the inbox Monitor (see Patrol).
    - Read the new inbox lines: `tail -n +$(( $(cat $COORD_DIR/mark) + 1 )) $COORD_DIR/inbox.log`.
    - Read the last ~50 lines of the ledger and check open PRs / Merge Queue (`gh pr list`, `gh run list --event merge_group`).
-3. **Fixed workers.** Relaunch each one with its previous session so it keeps its context. Use the
-   newest session file for that worker under `$PI_SESSIONS/<cwd-key>/`.
+3. **Workers with an open task.** Relaunch each one with its previous session so it keeps its
+   context; this crash restart is the only use of `--session`. Use the newest session file for that
+   worker under `$PI_SESSIONS/<cwd-key>/`. Add `--on <machine>` for a remote worker; workers on a
+   machine that did not restart are still running and need nothing.
    ```sh
    hc run --bg --outlive-parent --name workerN --cwd <worktree> \
-     pi --session <session.jsonl> --model magpie/zero-ai-coding-gpt/gpt-6.1-sol --thinking <medium|high> \
+     pi --session <session.jsonl> --model magpie/auto/deepseek-flash --thinking max \
      "Machine restarted. Re-check your worktree, branch and last step, then continue; report status to COORD."
    hc run --bg --outlive-parent --name web --cwd <web worktree> \
      claude --resume <id> --model claude-opus-5-5 --dangerously-skip-permissions --effort high \
      "Machine restarted. Re-check your branch and last step, then continue; report status to COORD."
    ```
    If the session's cwd no longer exists, pi shows a Continue dialog: run `hc keys <t> enter`.
-4. **Dynamic workers.** Relaunch only those whose task is still open in the ledger, starting from
-   their brief.
+4. **Workers without a live session.** Relaunch a fresh session from the brief, and only when the task is still open in the ledger.
+   Check `hc machine ls`: every remote machine must be `connected`.
 5. **Lost state checks.**
    - `/tmp` is gone, so any local run that wrote there must be redone.
    - Local Native oracles: every store path in the env files must exist and be rooted under
@@ -99,20 +152,31 @@ Workers run in herdr-core terminals managed by `hc`.
 
 ## Patrol
 
-There are two mechanisms. Both are session-only: they die with the coordinator session, so
-recreate them after every restart or context reset.
+All of these are session-only: they die with the coordinator session, so recreate them after every
+restart or context reset.
 
 - **Inbox Monitor.** Re-arm it whenever it expires.
   ```sh
   f=$COORD_DIR/inbox.log; n=$(wc -l < $f); while true; do m=$(wc -l < $f); if [ "$m" -gt "$n" ]; then tail -n +$((n+1)) $f | head -n $((m-n)) | awk '{print substr($0,1,600); fflush()}'; n=$m; elif [ "$m" -lt "$n" ]; then echo "INBOX SHRANK $n -> $m"; n=$m; fi; sleep 2; done
   ```
+  Remote workers report with `hc send` to the COORD terminal, so their lines arrive as session
+  messages, not inbox lines.
+- **Turn-end nudge Monitor** (`bin/watch-turn-end-nudge.sh`). When a pi worker's turn ends without an
+  inbox line in the last 5 minutes, it nudges the worker to continue. It reports to COORD only when
+  the worker had just notified, or after 3 nudges in a row.
+- **Watched-PID Monitor** (`bin/watch-pids.sh`). Emits one line when a PID in `watch-pids.txt` ends,
+  for example the batch assembler's static checks.
+- **Disk guard Monitor** (`bin/disk-guard.sh`). Emits a line when btrfs unallocated space or free space runs
+  low. Then clean `target/` directories that have been idle for more than 12 hours, and nothing else
+  without the user's approval.
 - **Patrol cron.** Runs every 15 minutes at off-minutes (e.g. `4,19,34,49 * * * *`). Each run:
-  1. Handle every new inbox line (RRs, questions), then update `mark`. Re-arm the Monitor if it expired.
-  2. Run `hc ls` and read each worker's pane.
+  1. Handle every new inbox line (RRs, questions), then update `mark`. Re-arm any expired Monitor.
+  2. Run `hc ls` and read each worker's pane, local and remote.
      - Answer open dialogs.
      - Look for stalls, errors, and rule violations.
-     - Give an idle fixed worker its next task (check `TODO.md`), or tell the user.
-  3. Kill dynamic workers that are idle with no open task, and record each one in the ledger.
+     - A "Concurrency limit exceeded" or "No active subscription" error is a rate limit: send `/goal resume` again.
+     - Give an idle worker its next task from `TODO.md` (a fresh session, see Assigning work), or tell the user.
+  3. Kill workers that are idle with no open task, and record each one in the ledger.
   4. Check open PRs and GitHub Merge Queue runs (`gh pr list`, `gh run list --event merge_group`); fast-forward local `main` once a PR merges.
 
 ## Assigning work
@@ -122,20 +186,36 @@ recreate them after every restart or context reset.
 - Before dispatching:
   - Verify the premise against `main`.
   - Dedupe: grep open PRs, origin branches, and the ledger for the same upstream lines.
-- Write larger tasks as a brief in `$COORD_DIR/briefs/`. A brief covers:
-  - the goal;
-  - the upstream files, functions, and lines;
-  - the included and deferred behaviour;
-  - how it is verified.
+- Every task gets a brief in `$COORD_DIR/briefs/`, written in three parts:
+  1. A header naming the worker, the TODO item, and the worker's CPU group.
+  2. The common block, which is the same for all briefs:
+     - read this file and `AGENTS.md`;
+     - the standing rules in short form;
+     - the upstream source checkout and the base;
+     - how to report.
+     - For a remote machine, a machine block comes first. It covers the dev shell, worktree setup,
+       the lane recipe, and reporting with `hc send`.
+  3. The task, which runs in two steps:
+     1. **Premise, with no commits.** Reproduce the issue in both lanes, cite the upstream lines and the
+        Ares boundary, measure sibling inputs, dedupe, and propose RRs. Then send a REVIEW-REQUEST and wait.
+     2. **After COORD's GO,** the RRs as accepted.
 
-  Then `hc send` the worker a short message that points at the brief.
-- Give each worker a disjoint CPU range and, for browser tests, its own preview port. Exploration-only
-  workers (investigation, no test suites or full builds) get no dedicated CPUs and run unpinned.
-- To launch a dynamic worker, write its task brief, then run:
+     The lead names the upstream files, functions and lines, the measured witness, and the evidence
+     path. Write the included and deferred behaviour explicitly.
+- Record the assignment on the `TODO.md` line: worker, time, and brief.
+- Give each worker a disjoint CPU group (see Machines) and, for browser tests, its own preview port.
+  Exploration-only workers (investigation, no test suites or full builds) get no dedicated CPUs and
+  run unpinned.
+- Launch a worker for a task with a fresh session. Add `--on <machine>` for a remote machine, after
+  syncing the coordinator files there.
   ```sh
-  hc run --bg --outlive-parent --name workerN --cwd <main checkout> pi --model magpie/zero-ai-coding-gpt/gpt-6.1-sol \
-    --thinking medium "Read $COORD_DIR/briefs/dynamic-worker-rules.md and then $COORD_DIR/briefs/<task>.md, and do the task. You are workerN."
+  hc run --bg --outlive-parent [--on <machine>] --name workerN --cwd $WORKTREES/pi-cwd/<name> \
+    pi --model magpie/auto/deepseek-flash --thinking max \
+    "/goal Read $COORD_DIR/briefs/<task>.md and do the task. You are workerN. Use goal_wait while waiting for COORD; call goal_complete only after the RR is accepted."
   ```
+  Within about 10 seconds, read the pane to confirm the session is active.
+- **Premise verdicts.** Accept a premise with a GO that names the RRs, the base, and any scope changes.
+  File newly found gaps as new `TODO.md` items rather than widening the RR.
 
 ## Slice workflow (worker side)
 
@@ -146,6 +226,9 @@ recreate them after every restart or context reset.
      `cargo build`, `cargo clippy --all-targets`, or `cargo nextest`.
    - Give each worktree its own `CARGO_TARGET_DIR`, so concurrent builds do not lock or overwrite each other.
    - Ensure local `hk` git hooks (`hk.pkl`) are active (`hk install` in the repository); web hooks and CI use the pinned Bun canary from `.github/actions/setup-bun`, and a Bun without native lint fails the lint steps.
+   - Link `target/resources` to the upstream `resources` directory for parity targets; without it,
+     shared parity cases fail on their group header lines.
+   - On a machine without the tools on `PATH`, use the repository dev shell (see Machines).
 2. Commit in TDD order:
    1. the spec in `docs/architecture/`;
    2. a failing test (RED);
@@ -164,8 +247,12 @@ recreate them after every restart or context reset.
    - web static checks (`bun run --cwd web fmt:check`, `bun --cwd web lint --no-script --max-warnings=0 packages app e2e pages`, `typecheck`, `test:unit`) and
      focused Playwright specs when web or WASM code is touched.
 4. Push the branch to `origin` (local `hk` `pre-push` hook runs in `< 9s`). Send one RR line
-   through `notify.sh` with branch, tip, base, commits, verification results, and RR file path,
-   then wait for COORD review.
+   through `notify.sh` (or `hc send` from a remote machine) with branch, tip, base, commits,
+   verification results, and RR file path, then wait for COORD review.
+   - Re-check the RR against the current batch branch with
+     `git merge-tree --write-tree --name-only --merge-base=<your base> <batch tip> <your tip>`
+     and report the result.
+   - Workers run only focused checks and statics. The whole suite runs in CI (see Merging).
 
    Before sending it, check every item:
 
@@ -205,8 +292,15 @@ For each RR, check:
 - **Clippy & static.** Verify `--all-targets` Clippy, wasm32 check, and web static checks.
 - **Test-file discipline.** A commit that is neither a test commit nor a docs commit must not
   touch test files (`/tests/`, `/e2e/`, `*.spec.ts`); the audit fails any such commit.
+- **Per-commit audit.** Run `bin/rr-audit.sh` over the range. It greps every commit message and
+  every added line, checks the LOC of each changed file at every commit, and checks base ancestry.
+- **Applies cleanly.** Run `git merge-tree --write-tree --name-only --merge-base=<range base> <batch tip> <range tip>`
+  against the current batch branch. Always pass the range base explicitly, so ranges whose base is an
+  earlier pre-rebase tip are measured correctly.
 
-Record the verdict in the ledger, then advance the accepted chain to a PR for GitHub Merge Queue.
+Record the verdict in the ledger and the `TODO.md` line. Then append the accepted range
+(`<base>..<tip>`, source branch, merge-tree result) to the batch assembler's brief and message the
+assembler (see Batch / release PRs).
 
 ## Merging via GitHub Merge Queue
 
@@ -272,25 +366,42 @@ oracle image details live in [docs/ci-merge-queue.md](ci-merge-queue.md).
 When multiple accepted chains should land together as a versioned batch/release (or share
 dependencies):
 
-1. W5 stacks the accepted chains linearly onto `origin/main` (one clean commit per accepted chain,
-   verifying every commit endpoint compiles with `cargo check --workspace --all-targets`) and
-   appends the release commit `chore: release 0.1.<N>` updating:
-   - `[workspace.package].version` in root `Cargo.toml`;
-   - `version` in `web/app/package.json` (and `web/bun.lock` if updated);
-   - `Cargo.lock` via `cargo update -w --offline`.
-2. W5 runs static checks (`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-   `wasm32` check, web `fmt:check`/`lint`/`typecheck`/`test:unit`) on the stacked tip and pushes
-   the release PR branch.
-3. COORD audits the complete PR commit range (authors, zero `Co-Authored-By:` trailers, hygiene,
-   LOC `<= 400`), opens the release PR targeting `main`, and waits for the
-   tree-addressed web-build producer check on the PR head to be green before
-   enqueueing it via `gh pr merge <pr> --auto --rebase`. An in-progress producer
-   is not sufficient; this ordering rule does not change repository rulesets or
-   required checks.
-4. GitHub Merge Queue runs the full 29-job suite and lands the release atomically onto `main`.
+1. **Assembly, range by range.** The batch assembler keeps one batch branch. For each accepted range COORD appends to its brief, it does the following:
+   - Cherry-pick the range exactly, in order. Keep authorship and messages; no squash, and no hand
+     conflict resolution without COORD.
+   - Check `git range-diff` (every commit `=`).
+   - Run the statics on the new tip in the background:
+     - `cargo fmt --check`;
+     - workspace and wasm32 Clippy with `--all-targets -D warnings`;
+     - the wasm32 check;
+     - the MSVC leg;
+     - web `fmt:check`, `lint`, `typecheck` and `test:unit`.
+   - Report the new tip and the statics PID. COORD adds the PID to `watch-pids.txt`.
+   - When the run ends, COORD verifies both status files (every step `rc=0`, `EXIT=0`) and sends a GO.
+     The assembler pushes the batch branch only after that GO.
+   - A file that a range pushes over 400 lines gets a pure-move split commit from the assembler
+     before the next range.
+2. **Closing the batch.** COORD closes the batch when it is large enough. The assembler then builds
+   the landing branch on `origin/main`:
+   - one squash commit per accepted chain, in batch order, with a clean message and `5aaee9` as author and committer;
+   - the release commit `chore: release 0.1.<N>` last. It updates:
+     - `[workspace.package].version` in root `Cargo.toml`;
+     - `version` in `web/app/package.json` (and `web/bun.lock` if updated);
+     - `Cargo.lock` via `cargo update -w --offline`.
+
+   The tree of the last squash commit must equal the batch tip's tree. The assembler pushes the
+   landing branch and sends a REVIEW-REQUEST. New accepted ranges meanwhile go to the next batch,
+   stacked on the closed batch tip.
+3. **Review and PR.** COORD checks the tree equality and audits the complete PR commit range:
+   authors, zero `Co-Authored-By:` trailers, hygiene, LOC `<= 400`. COORD then opens the release PR
+   targeting `main`, and waits for the tree-addressed web-build producer check on the PR head to be
+   green before enqueueing it via `gh pr merge <pr> --auto --rebase`. An in-progress producer is not
+   sufficient; this ordering rule does not change repository rulesets or required checks.
+4. **Merge Queue.** GitHub Merge Queue runs the full 29-job suite and lands the release atomically onto `main`.
    This suite is the only qualification gate: workers run review-level checks (fmt, clippy,
    focused tests) and do not run local FULL, pre-full or web-full qualification. Local machine runs
    (`$COORD_DIR/bin/batch/` against local Nix oracles) are only for profiling or bisecting a failure.
+   After the merge, the next batch is rebased onto `origin/main` without any tree change.
 
 ### Oracle and toolchain image updates
 
@@ -304,7 +415,7 @@ dependencies):
 
 - **Git.**
   - Never push directly to `main` and never force-push `main`. `--force-with-lease` only on a
-    worker's own branch.
+    worker's own branch or the batch landing branch.
   - Never `--no-verify` and never bypass `hk` hooks or Merge Queue required checks.
   - Never use `git stash`: all worktrees share one stash, so a stash can be popped or dropped by
     another checkout. Commit work in progress on your own branch or copy the files aside instead.
@@ -318,7 +429,10 @@ dependencies):
   - Public-API E2E with meaningful behaviour names.
   - No committed Native outputs.
   - Output must not depend on core count.
-  - Upstream undefined behaviour is not ported.
+  - Upstream undefined behaviour is not ported. When a UB mechanism yields a stable result that is
+    measured identical in both Native lanes (for example a deterministic library exception), port that
+    result, never the mechanism, and record it in an ARD. Results that depend on garbage values or the
+    platform stay unported. Flag every new UB case to the user.
   - Load canonical reference flags for every local parity run; skipped required Native comparisons
     never count as PASS.
   - Zero test retries, zero relaxed budgets/timeouts, zero change-detector tests (see `AGENTS.md`).
