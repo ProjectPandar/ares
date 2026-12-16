@@ -144,7 +144,7 @@ impl ProjectInput<'_> {
                 crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
             }
             Self::Assembly(assembly) => assembly.archive().is_some(),
-            Self::ImportedThreeMf(..) => true,
+            Self::ImportedThreeMf(..) | Self::SavedModel(..) => true,
             Self::Model(_)
             | Self::ImportedStl(_)
             | Self::ImportedObj(_)
@@ -170,6 +170,7 @@ impl ProjectInput<'_> {
         crate::SliceError,
     > {
         let (project, preparation) = match self {
+            Self::SavedModel(..) => unreachable!("saved positional models load with profiles"),
             Self::Bytes(bytes)
             | Self::ReplacementCliBytes { bytes, .. }
             | Self::SavedCliBytes { bytes, .. } => {

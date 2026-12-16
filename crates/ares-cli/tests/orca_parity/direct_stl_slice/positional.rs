@@ -91,7 +91,7 @@ pub(super) fn compare(
         let out = cwd.join("out");
         fs::create_dir_all(&out).unwrap();
         let appdir = crate::orca_job_appdir::job_appdir(cwd.join("app"));
-        let (exit, stderr) = if engine == "native" {
+        let (exit, stdout, stderr) = if engine == "native" {
             let argv: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
             let test = native_cleanup_abort::test_name();
             let lane = native_cleanup_abort::lane();
@@ -131,7 +131,7 @@ pub(super) fn compare(
                     fs::write(cwd.join("stderr.log"), &success.stderr).unwrap();
                     let exit = success.exit_code.expect("CLI terminated by signal");
                     fs::write(cwd.join("exit"), exit.to_string()).unwrap();
-                    (exit, success.stderr)
+                    (exit, success.stdout, success.stderr)
                 }
                 Err(native_cleanup_abort::RunError::Exhausted { last, marker }) => {
                     fs::write(cwd.join("stdout.log"), &last.stdout).unwrap();
@@ -158,7 +158,7 @@ pub(super) fn compare(
             fs::write(cwd.join("stderr.log"), &result.stderr).unwrap();
             let exit = result.status.code().expect("CLI terminated by signal");
             fs::write(cwd.join("exit"), exit.to_string()).unwrap();
-            (exit, result.stderr)
+            (exit, result.stdout, result.stderr)
         };
         let (code, files): (_, &[_]) = match expected {
             Expected::Slice(_) => (0, &["plate_1.gcode", "result.json"]),
@@ -180,12 +180,13 @@ pub(super) fn compare(
             Expected::Failure(-6 | -3) => assert_eq!(report["plate_index"], 0, "{out:?}"),
             Expected::Failure(_) => {}
         }
-        (report, stderr)
+        (report, stdout, stderr)
     };
     let native = run("native", runner.bin());
     let ares = run("ares", Path::new(env!("CARGO_BIN_EXE_ares")));
     assert_eq!(ares.0, native.0, "report at {root:?}");
-    assert_eq!(ares.1, native.1, "stderr at {root:?}");
+    assert_eq!(ares.1, native.1, "stdout at {root:?}");
+    assert_eq!(ares.2, native.2, "stderr at {root:?}");
     if matches!(expected, Expected::Slice(_)) {
         let stream = normalized_gcode(&root.join("native/out/plate_1.gcode"));
         assert!(!stream.is_empty(), "{root:?}");
