@@ -202,7 +202,7 @@ mod source_offsets;
 mod build_transform;
 use build_transform::PlainBuildTransform;
 
-mod load;
+pub(crate) mod load;
 mod plain_labels;
 
-pub(crate) use load::{PlainLoadedInstance, PlainLoadedObject, load, plain_loaded_object};
+pub(crate) use load::load;
