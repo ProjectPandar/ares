@@ -8,7 +8,7 @@ use super::{
     SlicerContext, custom_gcodes, geometry, invalid, orca_tag, sliced_member, write_package,
 };
 use crate::{
-    CliUpwardMachine,
+    CliPlateFailure, CliUpwardMachine,
     project_slice::{ProjectInput, ProjectSource, slice_saved_archive_plates},
 };
 
@@ -59,7 +59,7 @@ impl CliSavedSlicedProject<'_> {
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
         ),
-    ) -> Result<Vec<u8>, SliceError> {
+    ) -> Result<Vec<u8>, CliPlateFailure> {
         let selected =
             u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
         let selected = (selected != 0).then_some(selected);
@@ -70,7 +70,7 @@ impl CliSavedSlicedProject<'_> {
         if let Some(id) = selected
             && !full.plates().iter().any(|plate| plate.id() == id)
         {
-            return Err(SliceError::MissingProjectPlate(id));
+            return Err(SliceError::MissingProjectPlate(id).into());
         }
         let mut scoped = full.copy_for_slice();
         scoped.prepare_import_scope(selected);
@@ -239,5 +239,6 @@ impl CliSavedSlicedProject<'_> {
             ),
             None,
         )
+        .map_err(Into::into)
     }
 }
