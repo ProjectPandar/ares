@@ -16,6 +16,8 @@ mod obj;
 mod obj_placement;
 #[path = "direct_stl_slice/obj_selection.rs"]
 mod obj_selection;
+#[path = "direct_stl_slice/ordered_meshes.rs"]
+mod ordered_meshes;
 #[path = "direct_stl_slice/positional.rs"]
 mod positional;
 #[path = "direct_stl_slice/preset_overlay.rs"]
