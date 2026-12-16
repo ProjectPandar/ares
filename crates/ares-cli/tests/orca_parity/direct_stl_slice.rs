@@ -36,6 +36,8 @@ mod repeated_load_settings;
 mod repetitions;
 #[path = "direct_stl_slice/rotation_advice.rs"]
 mod rotation_advice;
+#[path = "direct_stl_slice/slicing_log.rs"]
+mod slicing_log;
 #[path = "direct_stl_slice/stock.rs"]
 mod stock;
 #[path = "direct_stl_slice/validation_log.rs"]
