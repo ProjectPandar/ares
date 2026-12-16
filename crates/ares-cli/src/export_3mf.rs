@@ -281,10 +281,8 @@ pub(super) async fn run_direct(
             other => import_error(other, &args.inputs),
         }
     })?;
-    if !sliced {
-        fs::write(&output, archive).map_err(|err| failed(err.to_string()))?;
-    } else if !archive::publish(&output, &archive, &mut args.diagnostics) {
-        if plain_input || (stl && !arranged_stl) {
+    if !archive::publish(&output, &archive, &mut args.diagnostics) {
+        if sliced && (plain_input || (stl && !arranged_stl)) {
             completed.push((1, sliced_plate));
         }
         return Err(
