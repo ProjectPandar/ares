@@ -98,6 +98,8 @@ mod saved_affine_single_volume;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_arrange.rs"]
 mod saved_arrange;
+#[path = "export_3mf/saved_bbl_absent_project_settings.rs"]
+mod saved_bbl_absent_project_settings;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_flush.rs"]
 mod saved_flush;
