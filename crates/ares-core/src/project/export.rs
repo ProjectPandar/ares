@@ -36,7 +36,10 @@ use md5::{Digest, Md5};
 use zip::ZipWriter;
 
 use crate::{LoadSettingsRequest, SliceError};
-pub(crate) use geometry::{SavedModel, placed_plain_model, placed_stl_model};
+pub(crate) use geometry::{
+    PlainLoadedInstance, PlainLoadedObject, SavedModel, placed_plain_model, placed_stl_model,
+    plain_loaded_object,
+};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
 pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
 use saved_assets::{PlatePreviews, plate_gcode_checksum_name, plate_gcode_name, plate_json_name};
