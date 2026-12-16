@@ -1,6 +1,12 @@
 use std::path::Path;
 
-use crate::{SliceArgs, args::ProjectActionArgs, diagnostics::DiagnosticLog};
+use crate::{
+    SliceArgs,
+    args::ProjectActionArgs,
+    diagnostics::DiagnosticLog,
+    failure::CliFailure,
+    preset_sources::{ReadPresetFile, read_setting_files},
+};
 
 pub(crate) fn output_directory(args: &SliceArgs) -> Option<&Path> {
     args.outputdir
@@ -32,6 +38,20 @@ pub(crate) struct PlateOptions<'a> {
     pub report_plate: u32,
     #[cfg(target_os = "linux")]
     pub pipe: crate::progress_pipe::ProgressPipe,
+}
+
+impl PlateOptions<'_> {
+    /// Reads `--load-settings` then `--load-filaments` (`OrcaSlicer.cpp:2280-2287,2420-2428`).
+    pub(super) fn read_setting_files(
+        &mut self,
+        report: &Path,
+    ) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
+        let settings = self.load_settings.as_deref().unwrap_or_default();
+        let settings = read_setting_files(settings, report, self.diagnostics.as_deref_mut())?;
+        let filaments = self.load_filaments.as_deref().unwrap_or_default();
+        let filaments = read_setting_files(filaments, report, self.diagnostics.as_deref_mut())?;
+        Ok((settings, filaments))
+    }
 }
 
 impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {

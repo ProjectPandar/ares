@@ -127,6 +127,16 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn malformed_setting_file(&mut self, file: &str, reason: &str) {
+        // Config.cpp:1162 logs the parse error, then OrcaSlicer.cpp:2218 the failed load.
+        self.error(format_args!(
+            "load_from_json: parse {file} got a nlohmann::detail::parse_error, reason = {reason}"
+        ));
+        self.error(format_args!(
+            "operator():Can not load config from file {file}"
+        ));
+    }
+
     pub(crate) fn process_not_compatible(&mut self) {
         // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(

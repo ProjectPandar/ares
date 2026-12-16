@@ -269,12 +269,13 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             "unsupported STL export option --arrange".to_owned(),
         ));
     }
-    let read_presets = || {
+    let mut read_presets = || {
         let presets = ExportPresets::load(
             args.datadir,
             &args.load_settings,
             &args.load_filaments,
             &report_path,
+            Some(&mut *args.diagnostics),
         )?;
         presets.validate(&report_path)?;
         Ok::<_, CliFailure>(presets)
@@ -287,7 +288,9 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
     // Only a replacement printer can change the saved bed placement.
     let saved_presets = saved_any && !args.convert_unit && !args.load_settings.is_empty();
-    let loaded = (arranged || saved_presets).then(read_presets).transpose()?;
+    let loaded = (arranged || saved_presets)
+        .then(&mut read_presets)
+        .transpose()?;
     let inputs = files
         .iter()
         .map(|(bytes, filename)| (bytes.as_slice(), *filename));
