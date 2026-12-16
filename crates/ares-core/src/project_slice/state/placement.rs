@@ -103,7 +103,10 @@ pub(super) fn arrange(
     };
     let project = match plate.filter(|&plate| plate > 0) {
         Some(plate) => {
-            plater::arrange_cli_project_plate(project, plate, rotations, multicolor, align)?
+            let mut project =
+                plater::arrange_cli_project_plate(project, plate, rotations, multicolor, align)?;
+            project.cli_plate_arranged = true;
+            project
         }
         // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack saved plates on the refreshed grid.
         None if refreshed || matches!(input, ProjectInput::SavedCliBytes { .. }) => {

@@ -76,6 +76,7 @@ fn write_sliced_3mf_package(
             .collect()
     });
     records::check_identify_ids(&archive.objects, model.objects.len(), expected.as_deref())?;
+    let arranged = arranged || (full_saved_cli_slice && archive.cli_plate_arranged);
     if arranged {
         // The saved model was built from the pre-arrangement project; the
         // sliced archive carries the arranged instance transforms. One
@@ -101,7 +102,7 @@ fn write_sliced_3mf_package(
     let (settings, sliced) = sliced_member(
         processed,
         archive,
-        (1, first_print_object_id),
+        (1, first_print_object_id + u32::from(arranged) * 2),
         (
             full_saved_cli_slice,
             preserve_saved_plate_metadata,
@@ -314,8 +315,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             archive_config,
         } = self;
         let first_id = saved_print_object_id(loaded.project())
-            .map_err(|detail| SliceError::InvalidInput(detail.into()))?
-            + u32::from(context.cli_arrange.forced()) * 2;
+            .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
         let full_saved_cli_slice = upward.is_some() && !min_save;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
@@ -371,7 +371,10 @@ impl<'a> CliSavedSlicedProject<'a> {
                 refresh,
                 replacement.map(|replacement| (filename, replacement)),
             ),
-            (context, plate.as_deref_mut()),
+            (
+                context.with_cli_load_placement(full_saved_cli_slice),
+                plate.as_deref_mut(),
+            ),
         )?;
         if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
             return Err(invalid(

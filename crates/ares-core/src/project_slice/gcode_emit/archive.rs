@@ -196,6 +196,7 @@ pub(super) fn facts(
         slice_info::used_nozzles(traversal, schedule, &filament_nozzles, &slice_info_vectors);
     Ok(ArchivePlate {
         source,
+        cli_plate_arranged: traversal.project.cli_plate_arranged,
         objects,
         layer_count: schedule.layer_count(),
         filament_color: setting("filament_colour"),
@@ -339,6 +340,7 @@ pub(super) fn sliced_archive(
     }
     Ok(crate::SlicedArchive {
         objects: facts.objects,
+        cli_plate_arranged: facts.cli_plate_arranged,
         layer_count: facts.layer_count,
         filament_color: facts.filament_color,
         filament_type: facts.filament_type,

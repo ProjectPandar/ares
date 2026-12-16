@@ -323,6 +323,7 @@ pub struct SlicedArchive {
     pub nozzle_diameter: f32,
     pub project_settings: Vec<u8>,
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
+    pub(crate) cli_plate_arranged: bool,
     pub(crate) label_object_enabled: bool,
     pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,

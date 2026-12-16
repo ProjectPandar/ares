@@ -23,6 +23,7 @@ pub(crate) enum SavedArchiveConfig {
 
 pub(crate) struct ArchivePlate {
     pub(crate) source: ArchiveSource,
+    pub(crate) cli_plate_arranged: bool,
     pub(crate) objects: Vec<crate::SlicedArchiveObject>,
     pub(crate) layer_count: usize,
     pub(crate) filament_color: String,

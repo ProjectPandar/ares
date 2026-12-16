@@ -62,6 +62,12 @@ impl Project {
         Ok(true)
     }
 
+    /// The selected plate's grid origin (`PartPlateList::compute_origin`,
+    /// `PartPlate.cpp:3914-3921`). Zero for unselected projects.
+    pub(crate) fn plate_origin(&self) -> (f64, f64) {
+        self.plate_origin
+    }
+
     /// Model::curr_plate_index, consumed by GCode.cpp:7276 wipe-tower options.
     pub(crate) fn current_plate_index(&self) -> usize {
         self.curr_plate_index as usize
@@ -173,6 +179,7 @@ impl Project {
                 scope => scope,
             },
             plate_view: true,
+            cli_plate_arranged: self.cli_plate_arranged,
             unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: if self.plate_view {
                 self.plate_origin
