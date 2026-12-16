@@ -255,6 +255,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
         ),
+        publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
     ) -> Result<Vec<u8>, SliceError> {
         if !min_save
             && replacement.is_none()
@@ -272,7 +273,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             filename,
             min_save,
             (system_catalog, refresh, replacement, Some(upward)),
-            (context, Some(&mut plate), None, overrides, None),
+            (context, Some(&mut plate), None, overrides, Some(&publish)),
         )?;
         completed.push((1, plate));
         Ok(result)
