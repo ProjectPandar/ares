@@ -12,6 +12,8 @@ use crate::{
     runner::{OrcaRunner, application::cli_command, stages},
 };
 
+#[path = "cli_slice_plates/bed_overrides.rs"]
+mod bed_overrides;
 #[path = "cli_slice_plates/direct.rs"]
 mod direct;
 #[path = "cli_slice_plates/empty_first_layer.rs"]
