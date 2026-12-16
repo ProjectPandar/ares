@@ -9,6 +9,9 @@ use crate::{
     runner::{native_api_cli::NativeCase, native_stream_case},
 };
 
+#[path = "wipe_inward/original_targets.rs"]
+mod original_targets;
+
 #[derive(Clone)]
 struct Wipe {
     role: String,

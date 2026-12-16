@@ -28,7 +28,7 @@ impl WipeInwardSupport {
                 unreachable!("perimeter phase contains only perimeter entities");
             };
             for entity in collection.entities.iter().filter(|entity| is_inner(entity)) {
-                self.inner_lines.extend(lines(&entity.as_polyline()));
+                self.inner_lines.extend(lines(&entity.wipe_polyline()));
             }
         }
         self.inner_lines_complete = true;
@@ -38,11 +38,11 @@ impl WipeInwardSupport {
         &mut self,
         entity: &ExtrusionEntity,
     ) {
-        let lines = lines(&entity.as_polyline());
+        let printed = lines(&entity.as_polyline());
         if !self.inner_lines_complete && is_inner(entity) {
-            self.inner_lines.extend_from_slice(&lines);
+            self.inner_lines.extend(lines(&entity.wipe_polyline()));
         }
-        self.printed_lines.extend(lines);
+        self.printed_lines.extend(printed);
     }
 }
 
