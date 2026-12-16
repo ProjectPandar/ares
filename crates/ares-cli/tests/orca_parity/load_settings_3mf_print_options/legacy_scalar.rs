@@ -228,6 +228,33 @@ fn tree_support_wall_count_positive_control_matches_native() {
 }
 
 #[test]
+fn initial_layer_print_height_percentage_drop_matches_native() {
+    run_case(
+        &["--initial-layer-print-height=50%"],
+        "; initial_layer_print_height = 0.2",
+    );
+}
+
+#[test]
+fn support_object_xy_distance_percentage_drop_matches_native() {
+    run_case(
+        &["--support-object-xy-distance=50%"],
+        "; support_object_xy_distance = 0.35",
+    );
+}
+
+#[test]
+fn later_cleared_percentage_override_keeps_earlier_scalar_matches_native() {
+    run_case(
+        &[
+            "--initial-layer-print-height=0.25",
+            "--initial-layer-print-height=50%",
+        ],
+        "; initial_layer_print_height = 0.25",
+    );
+}
+
+#[test]
 fn mk4_support_type_legacy_spelling_matches_native() {
     run_mk4_case(&["--support-type=tree"], "; support_type = tree(manual)");
 }
