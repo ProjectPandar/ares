@@ -57,6 +57,7 @@ pub(super) fn machine_switch(
     embedded_raw: &ProjectSettingsRaw,
     settings: &ProjectSettings,
     bbl_family_3mf: bool,
+    cli_bbl_3mf: bool,
 ) -> Option<MachineSwitch> {
     let loaded_machine = settings.project.preset.printer_settings_id.0.as_str();
     if !bbl_family_3mf
@@ -91,7 +92,7 @@ pub(super) fn machine_switch(
     }
     Some(MachineSwitch {
         system_name: loaded_machine.to_owned(),
-        rename_process: bbl_family_3mf,
+        rename_process: cli_bbl_3mf,
     })
 }
 

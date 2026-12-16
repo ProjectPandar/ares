@@ -59,6 +59,19 @@ impl CliFailure {
         )
     }
 
+    /// `CLI_FILELIST_INVALID_ORDER` (`Utils.hpp:45`, `OrcaSlicer.cpp:1759-1766`).
+    pub(super) fn invalid_file_list_order(_output: &Path) -> Self {
+        Self::admission_error(
+            #[cfg(target_os = "linux")]
+            _output,
+            String::new(),
+            -4,
+            #[cfg(target_os = "linux")]
+            0,
+            "File list order to the slicer is invalid. Please make sure the 3mf in the first place.",
+        )
+    }
+
     fn preset_admission(_output: &Path, reason: ares_core::PresetAdmissionError) -> Self {
         Self::config_file_error(
             #[cfg(target_os = "linux")]
