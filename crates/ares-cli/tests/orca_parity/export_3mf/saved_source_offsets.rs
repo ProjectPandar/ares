@@ -44,6 +44,51 @@ fn unsliced_saved_multi_part_export_matches_native_same_path_repeat() {
     check("tests/parity/shared-mesh-centering/same-path-repeat.3mf");
 }
 
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_filament_override_range() {
+    check("tests/parity/filament-override-range/base.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_max_travel_detour_3parts() {
+    check("tests/parity/max-travel-detour/detour-3parts.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_fuzzy_painted_multipart() {
+    check("tests/parity/saved-fuzzy-painted/fuzzmultipart.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_painted_shared_multipart() {
+    check("tests/parity/saved-painted/mshared.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_part_option_multipart() {
+    check("tests/parity/saved-part-options/multipart.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_seam_painted_multipart() {
+    check("tests/parity/saved-seam-painted/seammultipart.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_color_multipart() {
+    check("tests/parity/saved-sliced-painted/color-multipart.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_seam_multipart() {
+    check("tests/parity/saved-sliced-painted/seam-multipart.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_part_export_matches_native_nested_bfs() {
+    check("tests/parity/shared-mesh-centering/nested-bfs.3mf");
+}
+
 fn check(path: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
