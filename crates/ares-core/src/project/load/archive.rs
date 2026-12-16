@@ -164,16 +164,19 @@ fn read_archive(
     // raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
     let embedded_post_process_nonempty = crate::project_slice::embedded_post_process_nonempty(&raw);
     request.overrides.apply(&mut raw)?;
-    raw.handle_legacy();
+    raw.handle_legacy_after_overrides(request.overrides);
     raw.normalize_wire_vector_shapes()
         .map_err(SliceError::InvalidInput)?;
-    let settings = crate::options::json_deserialize::deserialize_preset_config::<
-        crate::options::ProjectSettingsBuilder,
-    >(raw.clone().into_object())
-    .map_err(|error| {
-        SliceError::InvalidInput(format!("imported project settings are invalid: {error}"))
-    })?
-    .resolve();
+    let settings =
+        crate::options::json_deserialize::with_overrides::
+            deserialize_preset_project_builder_with_overrides(
+            raw.clone().into_object(),
+            request.overrides,
+        )
+        .map_err(|error| {
+            SliceError::InvalidInput(format!("imported project settings are invalid: {error}"))
+        })?
+        .resolve();
     let documents = ProjectDocuments {
         model_settings,
         project_settings_raw: raw,

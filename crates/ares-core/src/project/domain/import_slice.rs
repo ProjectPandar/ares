@@ -59,18 +59,23 @@ impl Project {
         if !overrides.is_empty() {
             let raw = &mut project.documents.project_settings_raw;
             overrides.apply(raw)?;
-            raw.handle_legacy();
+            raw.handle_legacy_after_overrides(overrides);
             raw.normalize_wire_vector_shapes()
                 .map_err(SliceError::InvalidInput)?;
             raw.normalize_scalar_arrays()
                 .map_err(SliceError::InvalidInput)?;
-            project.settings = crate::options::json_deserialize::deserialize_preset_config::<
-                crate::options::ProjectSettingsBuilder,
-            >(raw.clone().into_object())
-            .map_err(|error| {
-                SliceError::InvalidInput(format!("imported project settings are invalid: {error}"))
-            })?
-            .resolve();
+            project.settings =
+                crate::options::json_deserialize::with_overrides::
+                    deserialize_preset_project_builder_with_overrides(
+                    raw.clone().into_object(),
+                    overrides,
+                )
+                .map_err(|error| {
+                    SliceError::InvalidInput(format!(
+                        "imported project settings are invalid: {error}"
+                    ))
+                })?
+                .resolve();
         }
         Ok((project, preparation))
     }

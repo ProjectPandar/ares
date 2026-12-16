@@ -65,7 +65,13 @@ impl Project {
                     .map(|(key, value)| (key.clone(), value)),
             );
         }
-        self.apply_project_config(raw, &ConfigOverrides::default(), true)?;
+        let no_overrides = ConfigOverrides::default();
+        self.apply_project_config_with_legacy_overrides(
+            raw,
+            &no_overrides,
+            overrides.unwrap_or(&no_overrides),
+            true,
+        )?;
         Ok(true)
     }
 
