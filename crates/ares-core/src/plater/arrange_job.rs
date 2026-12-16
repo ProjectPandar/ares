@@ -123,6 +123,22 @@ fn exclusion_items(
     PlateList::exclude_areas(wrapping.as_deref(), &excluded, full, num_plates, inflation)
 }
 
+/// The typed project settings plus the raw mixed-filament columns that size the CLI tower.
+pub(in crate::plater) fn full_config(
+    project: &crate::Project,
+) -> Result<DynamicPrintConfig, SliceError> {
+    let mut config = DynamicPrintConfig::new(project.settings())?;
+    let raw = &project.documents().project_settings_raw;
+    for key in ["filament_is_mixed", "filament_mixed_components"] {
+        if let Some(value) = raw.get(key)
+            && let Some(token) = value.option_token(key).map_err(SliceError::InvalidInput)?
+        {
+            config.set_deserialize_strict(key, &token)?;
+        }
+    }
+    Ok(config)
+}
+
 impl PlaterSession {
     /// Arranges the `scope` instances (`ArrangeJob::prepare`, `process` and `finalize`,
     /// `ArrangeJob.cpp:632-965`).
@@ -131,7 +147,7 @@ impl PlaterSession {
         scope: ArrangeScope,
         settings: ArrangeSettings,
     ) -> Result<(), SliceError> {
-        self.arrange_job(scope, settings, ArrangeOrigin::Gui)
+        self.arrange_job(scope, settings, ArrangeOrigin::Gui, false)
     }
 
     fn arrange_job(
@@ -139,6 +155,7 @@ impl PlaterSession {
         scope: ArrangeScope,
         settings: ArrangeSettings,
         origin: ArrangeOrigin,
+        saved_project: bool,
     ) -> Result<(), SliceError> {
         let current = match scope {
             ArrangeScope::All => None,
@@ -161,6 +178,7 @@ impl PlaterSession {
             }
         };
         let cli_global = matches!((scope, &origin), (ArrangeScope::All, ArrangeOrigin::Cli));
+        let cli_project = cli_global && saved_project;
         let project_settings = self.project.settings();
         let plate_sequence =
             current.map(|plate| prepare::real_print_sequence(&self.project, &self.plates, plate));
@@ -171,7 +189,7 @@ impl PlaterSession {
         let mut params =
             params::arrange_params(project_settings, settings, skirt_offset, plate_sequence);
         let config = params::arrange_config(project_settings)?;
-        let full = DynamicPrintConfig::new(project_settings)?;
+        let full = full_config(&self.project)?;
         let zones = self.plates.imex_zones(&self.project, &full);
         let (mut prepared, uncompatible) = match current {
             None => {
@@ -188,15 +206,20 @@ impl PlaterSession {
             .partition(|(_, ap)| !ap.poly.contour().points().is_empty());
         let aps: Vec<ArrangePolygon> = selected.iter().map(|(_, ap)| ap.clone()).collect();
         let mut positions = self.tower_positions();
-        let shown = self.shown_towers((&full, &zones), &mut positions)?;
-        let mut unselected = match current {
-            None => {
-                self.prepare_wipe_tower((&full, &zones), (&positions, &shown), &params, &aps)?
-            }
-            Some(plate) => shown[plate]
-                .iter()
-                .map(|tower| tower.arrange_polygon())
-                .collect(),
+        let (mut unselected, mut cli_tower_updated) = if cli_project {
+            (Vec::new(), false)
+        } else {
+            let shown = self.shown_towers((&full, &zones), &mut positions)?;
+            let unselected = match current {
+                None => {
+                    self.prepare_wipe_tower((&full, &zones), (&positions, &shown), &params, &aps)?
+                }
+                Some(plate) => shown[plate]
+                    .iter()
+                    .map(|tower| tower.arrange_polygon())
+                    .collect(),
+            };
+            (unselected, false)
         };
         let exclusion_plates = if cli_global {
             CLI_EXCLUSION_PLATES.min(MAX_NUM_PLATES)
@@ -205,6 +228,12 @@ impl PlaterSession {
         };
         let beds = current.map_or(exclusion_plates, |plate| plate as i32 + 1);
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
+        if cli_project {
+            let (towers, updated) =
+                self.cli_project_wipe_towers((&full, &zones), &mut positions)?;
+            cli_tower_updated = updated;
+            unselected.extend(towers);
+        }
         let kept = match origin {
             // check_unprintable (`ArrangeJob.cpp:697-720`)
             ArrangeOrigin::Gui => {
@@ -287,8 +316,12 @@ impl PlaterSession {
             &uncompatible,
             cli_global.then_some(&full),
         )?;
-        self.place_new_towers(&full, &mut positions, plates_before)?;
-        self.wipe_tower = Some(positions);
+        if !cli_project {
+            self.place_new_towers(&full, &mut positions, plates_before)?;
+        }
+        if !cli_project || cli_tower_updated {
+            self.wipe_tower = Some(positions);
+        }
         Ok(())
     }
 }
