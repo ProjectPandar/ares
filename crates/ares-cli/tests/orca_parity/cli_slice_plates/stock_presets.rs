@@ -124,6 +124,48 @@ fn selected_second_plate_slices_two_plate_project_with_stock_presets() {
 }
 
 #[test]
+fn selected_second_plain_plate_reports_without_gcode_for_creality_stock_presets() {
+    verify(Case {
+        input: PLAIN,
+        filename: "plain.3mf",
+        selection: "2",
+        stock: Some(E3),
+        exit: 0,
+        return_code: 0,
+        plate_index: 2,
+        gcode: &[],
+    });
+}
+
+#[test]
+fn selected_second_plain_plate_reports_without_gcode_for_bbl_stock_presets() {
+    verify(Case {
+        input: PLAIN,
+        filename: "plain.3mf",
+        selection: "2",
+        stock: Some(X1C),
+        exit: 0,
+        return_code: 0,
+        plate_index: 2,
+        gcode: &[],
+    });
+}
+
+#[test]
+fn selected_third_plate_of_two_plate_project_with_stock_presets_rejects_selection() {
+    verify(Case {
+        input: TWO_PLATES,
+        filename: "two-plates.3mf",
+        selection: "3",
+        stock: Some(E3),
+        exit: 254,
+        return_code: -2,
+        plate_index: 0,
+        gcode: &[],
+    });
+}
+
+#[test]
 fn all_plates_slice_with_creality_stock_presets() {
     verify(Case {
         input: PLAIN,
