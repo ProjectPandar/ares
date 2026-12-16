@@ -13,11 +13,11 @@ fn one_filament(project: &crate::Project) -> bool {
     filaments == Some(1)
 }
 
-/// Orient admits every object of the upstream loop
-/// (`OrcaSlicer.cpp:5270-5283`): one plate, each object with at least one
+/// Orient admits every object of every loaded plate at the upstream loop
+/// (`OrcaSlicer.cpp:5270-5283`): nonempty objects, each with at least one
 /// instance and exactly one normal part, and one filament.
 pub(super) fn orient_supported(project: &crate::Project) -> bool {
-    if project.plates().len() != 1 || project.objects().is_empty() {
+    if project.objects().is_empty() {
         return false;
     }
     let single_parts = project.objects().iter().all(|object| {
