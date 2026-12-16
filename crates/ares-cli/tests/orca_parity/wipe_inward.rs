@@ -241,6 +241,47 @@ fn closed_seam_wipe_uses_the_nearest_inner_wall() {
 }
 
 #[test]
+fn outer_first_wipe_uses_an_inner_wall_printed_later() {
+    compare_mk4(
+        "inward-outer-first-",
+        &["--wipe-inward=1", "--wall-sequence=outer wall/inner wall"],
+    );
+}
+
+#[test]
+fn sandwich_wipe_limits_a_literal_offset_to_half_the_outer_width() {
+    compare_mk4(
+        "inward-sandwich-literal-",
+        &[
+            "--wipe-inward=1",
+            "--wall-sequence=inner-outer-inner wall",
+            "--wipe-inward-distance=1",
+        ],
+    );
+}
+
+#[test]
+fn classic_sandwich_wipe_limits_a_percentage_to_half_the_outer_width() {
+    compare_mk4(
+        "inward-classic-sandwich-",
+        &[
+            "--wipe-inward=1",
+            "--wall-generator=classic",
+            "--wall-sequence=inner-outer-inner wall",
+            "--wipe-inward-distance=80%",
+        ],
+    );
+}
+
+#[test]
+fn inner_first_wipe_can_exceed_half_the_outer_width() {
+    compare_mk4(
+        "inward-inner-first-",
+        &["--wipe-inward=1", "--wipe-inward-distance=80%"],
+    );
+}
+
+#[test]
 fn enabled_inner_outer_offset_matches_native_complete_output() {
     check(
         (
