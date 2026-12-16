@@ -48,6 +48,21 @@ pub(in crate::project) fn read_cli_geometry(
     Ok(model)
 }
 
+pub(in crate::project) fn is_bbl_family_archive(input: &[u8]) -> Result<bool, SliceError> {
+    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    let paths = archive.paths().cloned().collect::<BTreeSet<_>>();
+    let relationships: Relationships = read_xml(
+        &mut archive,
+        ROOT_RELATIONSHIPS_PATH,
+        XmlRole::Relationships,
+    )?;
+    let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
+    let graph = graph::load(&mut archive, &paths, root, None).map_err(|_| model_failure())?;
+    Ok(super::is_bbl_family_metadata(
+        &graph.root().document.metadata,
+    ))
+}
+
 fn read_archive(
     input: &[u8],
     strategy: LoadStrategy,
@@ -64,9 +79,11 @@ fn read_archive(
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph = graph::load(&mut archive, &paths, root, None).map_err(|_| model_failure())?;
     if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "saved 3MF among positional inputs".into(),
-        ));
+        return Err(if strategy.contains(LoadStrategy::LOAD_CONFIG) {
+            SliceError::UnsupportedProjectFeature("saved 3MF among positional inputs".into())
+        } else {
+            SliceError::FileListInvalidOrder
+        });
     }
     let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);

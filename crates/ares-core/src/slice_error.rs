@@ -56,6 +56,9 @@ pub enum SliceError {
     /// `CLI_FILE_VERSION_NOT_SUPPORTED` (`Utils.hpp:67`): a BBL project
     /// whose effective major/minor version is newer than the CLI.
     FileVersionNotSupported,
+    /// `CLI_FILELIST_INVALID_ORDER` (`OrcaSlicer.cpp:1759-1766`): a saved
+    /// Bambu/Orca-family 3MF appears after the first positional input.
+    FileListInvalidOrder,
     /// Support/palette admission (`OrcaSlicer.cpp:3929-3933`).
     FilamentSupportPaletteMismatch {
         support_count: usize,
@@ -252,6 +255,9 @@ impl fmt::Display for SliceError {
             Self::PresetScalarOverflow(key) => write!(f, "invalid Orca option {key}: numeric prefix overflows"),
             Self::FileVersionNotSupported => f.write_str(
                 "Unsupported 3MF version. Please make sure the 3MF file was created with the official version of Bambu Studio, not a beta version.",
+            ),
+            Self::FileListInvalidOrder => f.write_str(
+                "File list order to the slicer is invalid. Please make sure the 3mf in the first place.",
             ),
             Self::FilamentSupportPaletteMismatch {
                 support_count,

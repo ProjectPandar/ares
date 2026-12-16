@@ -30,12 +30,13 @@ impl Project {
             }
             None => (crate::project::load_project_for_profiles(input)?, None),
         };
+        let cli_bbl_3mf = project.0.documents.bbl_family_3mf;
         Self::with_3mf_profiles(
             project,
             profile,
             overrides,
             (plate, edits),
-            (upward_report, original),
+            (upward_report, original, cli_bbl_3mf),
         )
     }
 
@@ -44,7 +45,11 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
         (plate, edits): (Option<u32>, &crate::plater::PlaterEdits),
-        (upward_report, original): (Option<&mut Vec<String>>, Option<Vec<String>>),
+        (upward_report, original, cli_bbl_3mf): (
+            Option<&mut Vec<String>>,
+            Option<Vec<String>>,
+            bool,
+        ),
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
         let SelectedProfile {
             settings,
@@ -135,7 +140,12 @@ impl Project {
                 last + 1
             )));
         }
-        let switch = machine_switch(&embedded_raw, settings, project.documents.bbl_family_3mf);
+        let switch = machine_switch(
+            &embedded_raw,
+            settings,
+            project.documents.bbl_family_3mf,
+            cli_bbl_3mf,
+        );
         let mut merge_base = match retained_refresh {
             Some(refresh) => refresh.retained(&embedded_raw, settings)?,
             None => embedded_raw.clone(),
@@ -188,7 +198,7 @@ impl Project {
         // It needs a BBL-family 3MF (`is_bbl_3mf`, :2531).
         if full_fff_config.is_some() {
             crate::profiles::FullFffGroups::store(&mut merged);
-        } else if project.documents.bbl_family_3mf && (load_names.is_none() || selected > 0) {
+        } else if cli_bbl_3mf && (load_names.is_none() || selected > 0) {
             // CLI::run:2531 requires at least one loaded filament, not one embedded filament.
             mapped_prime_tower::disable_after_mapping(
                 &mut merged,
@@ -226,7 +236,7 @@ impl Project {
         // instances and wipe tower (`OrcaSlicer.cpp:4414–4443,4602–4690`).
         // The plater changes bed size without moving instances
         // (`PartPlate.cpp:6423–6440,7083–7102,4180–4235`).
-        let offset = (full_fff_config.is_none() && project.documents.bbl_family_3mf)
+        let offset = (full_fff_config.is_none() && cli_bbl_3mf)
             .then(|| {
                 shrink_to_new_bed_offset(&embedded_raw, &resolved, project.instances_world_bbox())
             })

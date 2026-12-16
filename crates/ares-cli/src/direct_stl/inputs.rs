@@ -188,6 +188,9 @@ pub(super) fn load_models(
                     #[cfg(target_os = "linux")]
                     output,
                 ),
+                ares_core::SliceError::FileListInvalidOrder => {
+                    CliFailure::invalid_file_list_order(output)
+                }
                 error => io::Error::other(error).into(),
             })?);
         } else if read_obj {

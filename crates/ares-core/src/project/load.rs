@@ -1,6 +1,6 @@
 mod archive;
 mod assemble;
-pub(super) use archive::{import_archive, read_cli_geometry};
+pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
 mod colors;
 mod graph;
 mod mesh_prepare;
