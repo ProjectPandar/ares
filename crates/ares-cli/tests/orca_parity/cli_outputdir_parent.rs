@@ -214,8 +214,15 @@ fn selected_project_rejects_missing_output_grandparent() {
         !ares.status.success(),
         "Ares unexpectedly succeeded: {ares:?}"
     );
-    assert_ne!(native.status.code(), ares.status.code());
+    assert_eq!(native.status.code(), ares.status.code());
+    assert_eq!(native.stdout, ares.stdout);
+    assert_eq!(native.stderr, ares.stderr);
+    assert_eq!(
+        fs::read(native_root.path().join("00000.log")).expect("Native export diagnostic"),
+        fs::read(ares_root.path().join("00000.log")).expect("Ares export diagnostic")
+    );
     for root in [native_root.path(), ares_root.path()] {
+        assert!(!root.join("result.json").exists());
         assert!(!root.join("missing").exists());
         assert!(!root.join("missing/inner/plate_1.gcode").exists());
     }

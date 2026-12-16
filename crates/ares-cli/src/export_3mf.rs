@@ -265,6 +265,11 @@ pub(super) async fn run_direct(
             )
         };
         match err {
+            SliceError::Slicing { .. }
+                if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
+            {
+                slice_failure(err)
+            }
             SliceError::InvalidValuesInProject(_) if !sliced => slice_failure(err),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
@@ -350,23 +355,6 @@ fn unsupported_option(output: &Path, option: &str) -> CliFailure {
         true,
         format!("unsupported 3MF export option {option}"),
     )
-}
-
-fn write_loose_gcode(
-    path: &Path,
-    bytes: &[u8],
-    plate: &ares_core::SlicedPlate,
-    log: &mut crate::diagnostics::DiagnosticLog,
-) -> Result<(), ares_core::SliceError> {
-    crate::gcode_file_sink::prepare_parent(path.parent(), Some(log))
-        .and_then(|()| fs::write(path, bytes))
-        .map_err(|error| ares_core::SliceError::Slicing {
-            message: format!("{}: {error}", path.display()),
-            plate_index: 1,
-            layer_height: plate.layer_height,
-            wall_loops: plate.wall_loops,
-            sparse_infill_density: plate.sparse_infill_density,
-        })
 }
 
 fn read_model<'a>(path: &'a Path, output: &Path) -> Result<(Vec<u8>, &'a str), CliFailure> {
