@@ -181,11 +181,41 @@ pub(crate) fn selected_failure(
         return failure;
     }
     #[cfg(target_os = "linux")]
-    let detail = match &error {
-        SliceError::Validate { message, .. } if _no_check => Some(message.clone()),
-        _ => None,
-    };
+    let detail = raw_validation_detail(&error, _no_check);
     let failure = CliFailure::selected_project_error(error, output, (plate, saved));
+    #[cfg(target_os = "linux")]
+    let failure = failure.with_validation_detail(detail);
+    failure
+}
+
+#[cfg(target_os = "linux")]
+fn raw_validation_detail(error: &SliceError, no_check: bool) -> Option<String> {
+    if !no_check {
+        return None;
+    }
+    match error {
+        SliceError::Validate { message, .. }
+        | SliceError::FilamentsDifferentTemperature { message, .. }
+        | SliceError::SequentialPrintCollision { message, .. }
+        | SliceError::LayeredPrintCollision { message, .. } => Some(message.clone()),
+        _ => None,
+    }
+}
+
+pub(crate) fn all_plates_failure(
+    error: SliceError,
+    output: &std::path::Path,
+    #[cfg(target_os = "linux")] plate: u32,
+    _no_check: bool,
+) -> CliFailure {
+    #[cfg(target_os = "linux")]
+    let detail = raw_validation_detail(&error, _no_check);
+    let failure = super::slice_error_to_failure(
+        error,
+        output,
+        #[cfg(target_os = "linux")]
+        plate,
+    );
     #[cfg(target_os = "linux")]
     let failure = failure.with_validation_detail(detail);
     failure

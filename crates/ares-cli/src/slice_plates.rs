@@ -356,11 +356,12 @@ pub(super) fn run(
                     if let Some(diagnostics) = diagnostics {
                         diagnostics.project_slice_error(directory, plate, &reason);
                     }
-                    slice_error_to_failure(
+                    crate::failure::slicing::all_plates_failure(
                         *reason,
                         &result_path,
                         #[cfg(target_os = "linux")]
                         plate,
+                        args.no_check,
                     )
                 }
             })
