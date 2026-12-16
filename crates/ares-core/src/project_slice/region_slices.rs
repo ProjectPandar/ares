@@ -27,6 +27,7 @@ pub(super) struct VolumeSlices {
 
 impl VolumeSlices {}
 
+#[derive(Clone)]
 pub(super) struct PostRegionPrintObject {
     pub(super) plan: PlannedPrintObject,
     pub(super) volume_slices: Vec<VolumeSlices>,
@@ -39,6 +40,7 @@ impl PostRegionPrintObject {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct PostRegion {
     pub(super) id: usize,
     pub(super) options: RegionOptions,
@@ -46,6 +48,7 @@ pub(super) struct PostRegion {
     pub(super) layers: Vec<RegionLayer>,
 }
 
+#[derive(Clone)]
 pub(super) struct RegionLayer {
     pub(super) surfaces: Vec<RegionSurface>,
 }

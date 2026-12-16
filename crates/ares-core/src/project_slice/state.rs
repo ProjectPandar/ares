@@ -348,6 +348,12 @@ impl AppliedPlate {
             &resolved.views.full.printer.remaining.printable_area,
         );
         let planned_objects = plan_project(&project, &resolved, scale, |_, _, _, _| {})?;
+        let layout = super::shared::SharedLayout::new(&resolved.objects);
+        let planned_objects = planned_objects
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, plan)| layout.keeps_full(index).then_some(plan))
+            .collect();
         let projected_objects =
             prepare_projected_objects(project.objects(), &resolved.objects, planned_objects)?;
         let mut looped_objects = slice_projected_objects(
