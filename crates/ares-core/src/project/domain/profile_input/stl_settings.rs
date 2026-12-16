@@ -131,12 +131,13 @@ pub(in crate::project::domain) fn compose(
         overrides.apply(&mut raw)?;
         // `handle_legacy` on user edits (Config.cpp:577–579) precedes
         // the typed settings rebuild.
-        raw.handle_legacy();
-        crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
-            .map_err(|error| {
-                SliceError::InvalidInput(format!("merged project settings are invalid: {error}"))
-            })?
-            .resolve()
+        raw.handle_legacy_after_overrides(overrides);
+        crate::options::json_deserialize::with_overrides::
+            deserialize_config_values_ref_with_overrides(raw.as_map(), overrides)
+        .map_err(|error| {
+            SliceError::InvalidInput(format!("merged project settings are invalid: {error}"))
+        })?
+        .resolve()
     };
     if profile.full_fff_config.is_some() {
         crate::profiles::FullFffGroups::store(&mut raw);

@@ -11,7 +11,7 @@
 mod cli;
 pub(crate) mod dirty_columns;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -36,6 +36,8 @@ pub struct ConfigOverrides {
     values: BTreeMap<String, OverrideValue>,
     pub(crate) cli_filament_maps: Option<(bool, CliFilamentMaps)>,
     pub(crate) cli_print_options: bool,
+    /// Entries supplied through the generic CLI print-option adapter.
+    cli_print_option_keys: BTreeSet<String>,
 }
 
 /// Explicit filament map arguments for the Orca-compatible CLI.
@@ -69,6 +71,7 @@ impl ConfigOverrides {
             values: BTreeMap::new(),
             cli_filament_maps: None,
             cli_print_options: false,
+            cli_print_option_keys: BTreeSet::new(),
         }
     }
 
@@ -102,6 +105,7 @@ impl ConfigOverrides {
     pub fn from_cli_json(json: &[u8]) -> Result<Self, SliceError> {
         let mut overrides = Self::from_entries(cli::parse_entries(json)?, true)?;
         overrides.cli_print_options = true;
+        overrides.cli_print_option_keys = overrides.values.keys().cloned().collect();
         Ok(overrides)
     }
 
@@ -111,7 +115,7 @@ impl ConfigOverrides {
             .values
             .iter()
             .filter_map(|(key, value)| {
-                cli_threshold_error(key, &value.cli_numbers).map(|message| (key.clone(), message))
+                cli::threshold_error(key, &value.cli_numbers).map(|message| (key.clone(), message))
             })
             .collect();
         let raw = self
@@ -165,6 +169,18 @@ impl ConfigOverrides {
         self.values.get(key).map(|value| value.tokens.as_slice())
     }
 
+    /// Upstream `DynamicConfig::read_cli` (`Config.cpp:1873-1918`) stores
+    /// vector, `coBool` and `coString` values without `handle_legacy`.
+    pub(crate) fn cli_print_option_skips_legacy(&self, key: &str) -> bool {
+        self.cli_print_option_keys.contains(key)
+            && option_definition(key).is_some_and(|definition| {
+                matches!(
+                    definition.kind,
+                    OptionValueKind::Bool | OptionValueKind::String
+                ) || super::json_deserialize::is_vector(definition.kind)
+            })
+    }
+
     pub(crate) fn raw_entries(&self) -> impl Iterator<Item = (&String, RawConfigValue)> {
         self.values.iter().map(|(key, override_value)| {
             let tokens = &override_value.tokens;
@@ -195,46 +211,6 @@ impl ConfigOverrides {
         }
         dirty_columns::record_changed(raw, &changed)
     }
-}
-
-fn cli_threshold_error(key: &str, numbers: &[f64]) -> Option<String> {
-    let threshold = match key {
-        "filament_diameter" => Some(1.0),
-        "filament_flow_ratio" => Some(0.0),
-        _ => None,
-    };
-    if let Some(threshold) = threshold {
-        if !numbers
-            .iter()
-            .any(|&value| value < threshold || (threshold == 0.0 && value == 0.0))
-        {
-            return None;
-        }
-        return Some(format!(
-            "invalid value {}",
-            numbers
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(",")
-        ));
-    }
-    if !matches!(
-        key,
-        "layer_height"
-            | "initial_layer_print_height"
-            | "bridge_flow"
-            | "internal_bridge_flow"
-            | "extruder_clearance_radius"
-            | "extruder_clearance_height_to_rod"
-            | "extruder_clearance_height_to_lid"
-            | "nozzle_height"
-    ) {
-        return None;
-    }
-    let value = numbers[0];
-    (value <= 0.0 || (key == "layer_height" && (value % 0.000001).abs() > 1e-4))
-        .then(|| format!("invalid value {value:.6}"))
 }
 
 /// Validates one `{key: tokens}` entry and returns the per-element tokens

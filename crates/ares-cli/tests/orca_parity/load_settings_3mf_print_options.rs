@@ -1,6 +1,7 @@
 //! Direct print options on the `--load-settings` saved-slice route
-//! (spec: docs/architecture/cli-direct-print-config-overrides.md,
-//! "Print-option admission on the preset-replacement saved slice route").
+//! (specs: docs/architecture/cli-direct-print-config-overrides.md,
+//! "Print-option admission on the preset-replacement saved slice route",
+//! docs/architecture/cli-read-cli-legacy-split.md).
 
 use std::fs;
 
@@ -61,6 +62,43 @@ fn load_settings_saved_slice_nullable_percent_print_option_matches_native() {
 #[test]
 fn load_settings_saved_slice_bool_print_option_matches_native() {
     run_case(&["--gcode-comments=1"], "; gcode_comments = 1");
+}
+
+#[test]
+fn load_settings_saved_slice_obsolete_bool_print_option_matches_native() {
+    run_case(
+        &["--tree-support-with-infill=1"],
+        "; tree_support_with_infill = 1",
+    );
+}
+
+#[test]
+fn load_settings_saved_slice_obsolete_bool_false_print_option_matches_native() {
+    run_case(
+        &["--tree-support-with-infill=0"],
+        "; tree_support_with_infill = 0",
+    );
+}
+
+#[test]
+fn load_settings_saved_slice_obsolete_bool_bare_print_option_matches_native() {
+    run_case(
+        &["--tree-support-with-infill"],
+        "; tree_support_with_infill = 1",
+    );
+}
+
+#[test]
+fn load_settings_saved_slice_obsolete_bool_with_scalar_print_option_matches_native() {
+    run_case(
+        &["--layer-height=0.25", "--tree-support-with-infill=1"],
+        "; tree_support_with_infill = 1",
+    );
+}
+
+#[test]
+fn load_settings_saved_slice_legacy_string_vector_spelling_matches_native() {
+    run_case(&["--filament-type=ASA-Aero"], "; filament_type = ASA-Aero");
 }
 
 fn run_case(extra: &[&str], expected_footer: &str) {
