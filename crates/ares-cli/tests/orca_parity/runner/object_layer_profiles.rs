@@ -15,6 +15,9 @@ mod boundaries;
 #[cfg(target_os = "linux")]
 #[path = "object_layer_profiles/organic_tree.rs"]
 mod organic_tree;
+#[cfg(target_os = "linux")]
+#[path = "object_layer_profiles/shared_layers.rs"]
+mod shared_layers;
 
 const ABSENT: &[u8] =
     include_bytes!("../../../../../tests/parity/object-layer-profiles/absent.3mf");

@@ -135,7 +135,7 @@ fn compare(name: &str, actions: &[&str], invalid: bool, detailed: bool) {
     }
 }
 
-pub(super) fn run(
+pub(crate) fn run(
     bin: &Path,
     root: &Path,
     engine: &str,
