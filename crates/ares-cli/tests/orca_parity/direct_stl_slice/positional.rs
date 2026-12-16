@@ -90,7 +90,7 @@ pub(super) fn compare(
         let cwd = root.join(engine);
         let out = cwd.join("out");
         fs::create_dir_all(&out).unwrap();
-        let appdir = cwd.join("app");
+        let appdir = crate::orca_job_appdir::job_appdir(cwd.join("app"));
         let (exit, stderr) = if engine == "native" {
             let argv: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
             let test = native_cleanup_abort::test_name();
