@@ -49,7 +49,12 @@ impl Shapes {
     }
 }
 
-pub(super) fn vertices(reach: f64, cosine: f64, tolerance: f64, mut emit: impl FnMut(V)) -> bool {
+pub(super) fn vertices(
+    reach: f64,
+    cosine: f64,
+    tolerance: f64,
+    emit: impl FnOnce(&[V]) -> bool,
+) -> bool {
     let tolerance = if tolerance > 0.0 && tolerance.is_finite() {
         tolerance
     } else {
@@ -74,9 +79,6 @@ pub(super) fn vertices(reach: f64, cosine: f64, tolerance: f64, mut emit: impl F
                 (count + 1).max((count as f64 * (deviation / tolerance).sqrt()).ceil() as usize),
             );
         }
-        for &vertex in &shapes.corner(cosine, count).vertices {
-            emit(vertex);
-        }
-        true
+        emit(&shapes.corner(cosine, count).vertices)
     })
 }

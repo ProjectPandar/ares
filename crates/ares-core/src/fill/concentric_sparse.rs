@@ -1,6 +1,6 @@
 //! The sub-100%-density branch of `FillConcentric::_fill_surface_single`
-//! (`src/libslic3r/Fill/FillConcentric.cpp:9-64`): plain `offset2_ex` shrinking
-//! rings ordered outside-in, each split at the point nearest the previous
+//! (`src/libslic3r/Fill/FillConcentric.cpp:27–111`): `offset2_ex` shrinking
+//! rings rounded and ordered outside-in, each split nearest the previous
 //! ring's end, then `multiline_fill`, `clip_end(loop_clipping)`, and a
 //! shortest-traverse reorder.
 //!
@@ -10,10 +10,13 @@
 //! projection through `Fill::new_from_type` + `fill_surface`).
 
 use crate::{
-    fill::line::adjust_solid_spacing,
+    fill::{
+        corner_smoothing::{CornerSmoothing, smooth_polygons},
+        line::adjust_solid_spacing,
+    },
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, JoinType, Point, Polygon, Polyline,
-        offset_expolygons, offset2_ex, union_contours,
+        offset_expolygons, offset2_ex, point_in_polygon, union_contours,
     },
 };
 
@@ -48,7 +51,7 @@ pub(crate) fn nearest_point_index(last_pos: Point, points: &[Point]) -> usize {
 pub(crate) fn fill_concentric_sparse(
     expolygon: &ExPolygon,
     spacing: f64,
-    params: &super::FillParams,
+    (params, smooth_factor, resolution): (&super::FillParams, f64, f64),
     loop_clipping: i64,
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
@@ -84,33 +87,52 @@ pub(crate) fn fill_concentric_sparse(
     // where the clipper still re-normalises the rings (`DoOffset` NEAR_ZERO
     // plus `Execute`'s delta <= 0 branch), so do not short-circuit.
     let contract = 0.5 * f64::from(multiline - 1) * effective_spacing / scale.factor();
-    let mut last = offset_expolygons(
+    let contracted = offset_expolygons(
         std::slice::from_ref(expolygon),
         -contract as f32,
         JoinType::Miter,
         3.0,
     )?;
-    let mut loops: Vec<Polygon> = last
-        .iter()
-        .flat_map(|e| {
-            let (c, h) = (e.contour().clone(), e.holes().to_vec());
-            std::iter::once(c).chain(h)
-        })
-        .collect();
+    let mut loops: Vec<Polygon> = Vec::new();
+    let mut last = contracted.as_slice();
+    let mut inset;
     while !last.is_empty() {
-        last = offset2_ex(
-            &last,
-            // FillConcentric.cpp:37: integer half-spacing and sum before float conversion.
+        for region in last {
+            loops.push(region.contour().clone());
+            loops.extend_from_slice(region.holes());
+        }
+        inset = offset2_ex(
+            last,
+            // FillConcentric.cpp:55: integer half-spacing and sum before float conversion.
             -(distance + min_spacing / 2) as f32,
             (min_spacing / 2) as f32,
             JoinType::Miter,
             3.0,
         )?;
-        loops.extend(last.iter().flat_map(|e| {
-            let (c, h) = (e.contour().clone(), e.holes().to_vec());
-            std::iter::once(c).chain(h)
-        }));
+        last = &inset;
     }
+    // FillConcentric.cpp:59–76 tests the chord against the original contraction.
+    smooth_polygons(
+        &mut loops,
+        CornerSmoothing {
+            factor: smooth_factor,
+            tolerance: resolution / scale.factor(),
+        },
+        0.5 * distance as f64,
+        &|[x0, y0], [x1, y1]| {
+            [0.25, 0.5, 0.75].into_iter().all(|t| {
+                let point = Point::new((x0 + t * (x1 - x0)) as i64, (y0 + t * (y1 - y0)) as i64);
+                // ExPolygon.cpp:115–125 includes both contour and hole boundaries.
+                contracted.iter().any(|region| {
+                    region.contour().contains(&point)
+                        && region
+                            .holes()
+                            .iter()
+                            .all(|hole| point_in_polygon(point, hole.points()) != 1)
+                })
+            })
+        },
+    );
     // outside-in ordering via the union contour walk
     // (`union_pt_chained_outside_in`).
     let contours = union_contours(&loops, scale)?;
