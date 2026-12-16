@@ -67,3 +67,33 @@ fn rounded_rod_height_triggers_arrangement() {
 fn exact_rod_height_keeps_saved_positions() {
     compare_rod_height("47.5");
 }
+
+#[test]
+fn printer_override_after_resave_uses_refreshed_print_sequence() {
+    compare_with_save_options(
+        BY_OBJECT,
+        &["--extruder-clearance-height-to-rod", "47.5"],
+        SLICE,
+        compare_members,
+    );
+}
+
+#[test]
+fn uptodate_reload_uses_refreshed_print_sequence() {
+    compare_with_save_options(
+        BY_OBJECT,
+        &[],
+        &["--slice", "1", "--uptodate"],
+        compare_members,
+    );
+}
+
+#[test]
+fn by_layer_printer_override_keeps_saved_print_sequence() {
+    compare_with_save_options(
+        BY_LAYER,
+        &["--extruder-clearance-height-to-rod", "47.5"],
+        SLICE,
+        compare_members,
+    );
+}
