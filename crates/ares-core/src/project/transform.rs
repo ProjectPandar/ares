@@ -192,14 +192,32 @@ impl Transform3d {
         })
     }
 
+    fn row_sum(row: usize, first: f64, second: f64, third: f64) -> f64 {
+        if row < 2 {
+            (first + second) + third
+        } else {
+            first + (second + third)
+        }
+    }
+
     pub fn then(self, rhs: Self) -> Self {
-        let mut product = [[0.0; 4]; 4];
-        for (row, output_row) in product.iter_mut().enumerate() {
-            for (column, output) in output_row.iter_mut().enumerate() {
-                *output = (0..4)
-                    .map(|index| self.0[row][index] * rhs.0[index][column])
-                    .sum();
+        let mut product = Self::IDENTITY.0;
+        for (row, product_row) in product.iter_mut().enumerate().take(3) {
+            for (column, value) in product_row.iter_mut().enumerate().take(3) {
+                *value = Self::row_sum(
+                    row,
+                    self.0[row][0] * rhs.0[0][column],
+                    self.0[row][1] * rhs.0[1][column],
+                    self.0[row][2] * rhs.0[2][column],
+                );
             }
+            let translation = Self::row_sum(
+                row,
+                self.0[row][0] * rhs.0[0][3],
+                self.0[row][1] * rhs.0[1][3],
+                self.0[row][2] * rhs.0[2][3],
+            );
+            product_row[3] = translation + self.0[row][3];
         }
         Self(product)
     }

@@ -6,18 +6,9 @@ pub(super) fn refusal(option: &str) -> SliceError {
     SliceError::InvalidInput(format!("unsupported 3MF export option {option}"))
 }
 
-fn one_filament(project: &crate::Project) -> bool {
-    let filaments = project
-        .documents()
-        .project_settings_raw
-        .get("filament_settings_id")
-        .map(|value| value.len());
-    filaments == Some(1)
-}
-
 /// Orient admits every object at the upstream loop
-/// (`OrcaSlicer.cpp:5270-5283`) without inspecting volume count or type:
-/// nonempty objects, each with at least one instance, and one filament.
+/// (`OrcaSlicer.cpp:5270-5283`) without inspecting filament, volume count or
+/// type: nonempty objects, each with at least one instance.
 /// The saved writer refuses empty volumes after orientation.
 pub(super) fn orient_supported(project: &crate::Project) -> bool {
     !project.objects().is_empty()
@@ -25,7 +16,6 @@ pub(super) fn orient_supported(project: &crate::Project) -> bool {
             .objects()
             .iter()
             .all(|object| !object.instances().is_empty())
-        && one_filament(project)
 }
 
 /// Arrange admits nonempty objects with at least one instance and volume.
