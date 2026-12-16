@@ -2,10 +2,10 @@
 
 use crate::{OrcaInt, ProjectSettings, SliceError};
 
-pub(super) fn rows<'a>(
-    settings: &'a ProjectSettings,
+pub(super) fn rows(
+    settings: &ProjectSettings,
     plate_index: u32,
-) -> Result<Vec<&'a [OrcaInt]>, SliceError> {
+) -> Result<Vec<&[OrcaInt]>, SliceError> {
     let print = &settings.project.print;
     let configured = &print.other_layers_print_sequence.0;
     let count = print.other_layers_print_sequence_nums.0;
