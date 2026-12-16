@@ -5,9 +5,10 @@ use super::{rounding, scaled};
 use crate::{
     ProcessWipeTowerWallType, ProjectSettings, SliceError,
     geometry::{
-        ClipperError, CoordinateScale, JoinType, Point, Polygon, difference_polygons_paths,
-        intersection_polygons_paths, offset_paths,
+        BoundingBox, ClipperError, CoordinateScale, JoinType, Point, Polygon,
+        difference_polygons_paths, intersection_polygons_paths, offset_paths,
     },
+    options::format_number,
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
@@ -45,6 +46,7 @@ impl Data {
         for point in bottom.points_mut() {
             *point = Point::new(point.x() + x, point.y() + y);
         }
+        let footprint_bounds = BoundingBox::from_polygon(&bottom);
         let bottom = std::slice::from_ref(&bottom);
         let slicing_error = |message: &str| SliceError::Slicing {
             message: message.to_owned(),
@@ -61,9 +63,32 @@ impl Data {
                 .map_err(geometry_error)?
                 .is_empty()
         {
-            return Err(slicing_error(
-                "Prime tower is partially outside the printable area, and it cannot be printed.\n",
-            ));
+            let footprint_bounds =
+                footprint_bounds.expect("placed wipe tower footprint is non-empty");
+            let printable_bounds = BoundingBox::from_polygons(&printable)
+                .expect("shared printable polygons are non-empty");
+            let footprint_record = format!(
+                "wipe tower footprint [{},{}]-[{},{}] leaves printable [{},{}]-[{},{}]",
+                format_number(scale.unscale(footprint_bounds.min().x())),
+                format_number(scale.unscale(footprint_bounds.min().y())),
+                format_number(scale.unscale(footprint_bounds.max().x())),
+                format_number(scale.unscale(footprint_bounds.max().y())),
+                format_number(scale.unscale(printable_bounds.min().x())),
+                format_number(scale.unscale(printable_bounds.min().y())),
+                format_number(scale.unscale(printable_bounds.max().x())),
+                format_number(scale.unscale(printable_bounds.max().y())),
+            );
+            return Err(SliceError::WipeTowerOutsidePrintableArea {
+                message: "Prime tower is partially outside the printable area, and it cannot be printed.\n"
+                    .to_owned(),
+                footprint_record,
+                plate_index: traversal.project.first_plate_id(),
+                layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+                wall_loops: settings.process.region.wall_loops.0,
+                sparse_infill_density: f64::from(
+                    settings.process.region.sparse_infill_density.0 as f32,
+                ),
+            });
         }
         let excluded = &settings.printer.remaining.bed_exclude_area.0;
         if excluded.len() < 3 {
