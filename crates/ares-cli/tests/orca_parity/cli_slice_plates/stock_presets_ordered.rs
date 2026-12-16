@@ -13,6 +13,8 @@ const TWO_OBJECT: &[u8] =
     include_bytes!("../../../../../tests/parity/bbl-layer-object-labels/two-object.3mf");
 const CUBE_CONTROL: &[u8] =
     include_bytes!("../../../../../tests/parity/mesh-edge-pairing/cube-control.3mf");
+const TWO_PLATES: &[u8] =
+    include_bytes!("../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
 
 #[derive(Clone, Copy)]
 struct Stock {
@@ -31,12 +33,23 @@ const Q1: Stock = Stock {
     process: "Qidi/process/0.20mm Standard @Qidi Q1 Pro.json",
     filament: "Qidi/filament/Generic PLA @Qidi Q1 Pro 0.4 nozzle.json",
 };
+const K3: Stock = Stock {
+    machine: "Anycubic/machine/Anycubic Kobra 3 0.4 nozzle.json",
+    process: "Anycubic/process/0.16mm Optimal @Anycubic Kobra 3 0.4 nozzle.json",
+    filament: "Anycubic/filament/Anycubic PLA @Anycubic Kobra 3 0.4 nozzle.json",
+};
+const X1C: Stock = Stock {
+    machine: "BBL/machine/Bambu Lab X1 Carbon 0.4 nozzle.json",
+    process: "BBL/process/0.20mm Standard @BBL X1C.json",
+    filament: "BBL/filament/Bambu PLA Basic @BBL X1C.json",
+};
 
 struct Case<'a> {
     input: &'a [u8],
     filename: &'a str,
     selection: &'a str,
     stock: Stock,
+    gcode: &'a [&'a str],
     plate_index: u64,
 }
 
@@ -47,6 +60,7 @@ fn loaded_e3_stock_recenters_two_object_selector_zero() {
         filename: "two-object.3mf",
         selection: "0",
         stock: E3,
+        gcode: &["plate_1.gcode"],
         plate_index: 0,
     });
 }
@@ -58,6 +72,7 @@ fn loaded_e3_stock_recenters_two_object_selector_one() {
         filename: "two-object.3mf",
         selection: "1",
         stock: E3,
+        gcode: &["plate_1.gcode"],
         plate_index: 1,
     });
 }
@@ -69,6 +84,7 @@ fn loaded_q1_stock_recenters_cube_control_selector_zero() {
         filename: "cube-control.3mf",
         selection: "0",
         stock: Q1,
+        gcode: &["plate_1.gcode"],
         plate_index: 0,
     });
 }
@@ -80,7 +96,80 @@ fn loaded_q1_stock_recenters_cube_control_selector_one() {
         filename: "cube-control.3mf",
         selection: "1",
         stock: Q1,
+        gcode: &["plate_1.gcode"],
         plate_index: 1,
+    });
+}
+
+#[test]
+fn loaded_k3_stock_recenters_two_plates_selector_zero() {
+    verify(Case {
+        input: TWO_PLATES,
+        filename: "two-plates.3mf",
+        selection: "0",
+        stock: K3,
+        gcode: &["plate_1.gcode", "plate_2.gcode"],
+        plate_index: 0,
+    });
+}
+
+#[test]
+fn loaded_k3_stock_recenters_two_plates_selector_one() {
+    verify(Case {
+        input: TWO_PLATES,
+        filename: "two-plates.3mf",
+        selection: "1",
+        stock: K3,
+        gcode: &["plate_1.gcode"],
+        plate_index: 1,
+    });
+}
+
+#[test]
+fn loaded_k3_stock_recenters_two_plates_selector_two() {
+    verify(Case {
+        input: TWO_PLATES,
+        filename: "two-plates.3mf",
+        selection: "2",
+        stock: K3,
+        gcode: &["plate_2.gcode"],
+        plate_index: 2,
+    });
+}
+
+#[test]
+fn loaded_x1c_stock_recenters_two_plates_selector_zero() {
+    verify(Case {
+        input: TWO_PLATES,
+        filename: "two-plates.3mf",
+        selection: "0",
+        stock: X1C,
+        gcode: &["plate_1.gcode", "plate_2.gcode"],
+        plate_index: 0,
+    });
+}
+
+#[test]
+fn loaded_x1c_stock_recenters_two_plates_selector_one() {
+    verify(Case {
+        input: TWO_PLATES,
+        filename: "two-plates.3mf",
+        selection: "1",
+        stock: X1C,
+        gcode: &["plate_1.gcode"],
+        plate_index: 1,
+    });
+}
+
+#[test]
+fn loaded_x1c_stock_recenters_two_plates_selector_two() {
+    verify(Case {
+        input: TWO_PLATES,
+        filename: "two-plates.3mf",
+        selection: "2",
+        stock: X1C,
+        gcode: &["plate_2.gcode"],
+        plate_index: 2,
     });
 }
 
@@ -127,10 +216,10 @@ fn verify(case: Case<'_>) {
     assert_eq!(report["plate_index"], case.plate_index, "{root:?}");
     assert_eq!(
         inventory(&native_out),
-        expected_inventory(&["plate_1.gcode"]),
+        expected_inventory(case.gcode),
         "{root:?}"
     );
-    let expected = outputs(&native_cwd, true, &["plate_1.gcode"]);
+    let expected = outputs(&native_cwd, true, case.gcode);
 
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
     assert_eq!(
@@ -145,10 +234,10 @@ fn verify(case: Case<'_>) {
     let actual_out = actual_cwd.join("out");
     assert_eq!(
         inventory(&actual_out),
-        expected_inventory(&["plate_1.gcode"]),
+        expected_inventory(case.gcode),
         "{root:?}"
     );
-    let actual = outputs(&actual_cwd, true, &["plate_1.gcode"]);
+    let actual = outputs(&actual_cwd, true, case.gcode);
     compare(&expected, &actual, false, &root);
 }
 
