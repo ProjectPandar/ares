@@ -247,16 +247,26 @@ pub(super) fn export(
                 | SliceError::FilamentHeadGrouping { .. }
                 | SliceError::CustomGCode { .. }
                 | SliceError::TriangleCountExceedsLimit { .. }
+                | SliceError::ToolpathOutsidePrintableArea { .. }
         ) {
             return Ok(Err(error));
         }
         #[cfg(target_os = "linux")]
         let custom = matches!(error, SliceError::CustomGCode { .. });
+        let (failure_output, failure_directory) =
+            if matches!(error, SliceError::ToolpathOutsidePrintableArea { .. }) {
+                (
+                    loose.as_deref().unwrap_or(version_report),
+                    args.outputdir.as_deref(),
+                )
+            } else {
+                (version_report, None)
+            };
         let failure = crate::failure::slicing::selected_failure(
             error,
-            version_report,
+            failure_output,
             (1, &plate),
-            (diagnostics, None, args.no_check),
+            (diagnostics, failure_directory, args.no_check),
             true,
         )
         .with_upward_report(std::mem::take(upward_report));
