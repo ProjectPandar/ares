@@ -22,6 +22,8 @@ mod ordered_archives;
 mod ordered_meshes;
 #[path = "direct_stl_slice/positional.rs"]
 mod positional;
+#[path = "direct_stl_slice/positional_saved.rs"]
+mod positional_saved;
 #[path = "direct_stl_slice/preset_overlay.rs"]
 mod preset_overlay;
 #[path = "direct_stl_slice/progress_pipe.rs"]
