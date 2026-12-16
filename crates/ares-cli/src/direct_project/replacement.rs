@@ -32,18 +32,13 @@ pub(super) fn slice(
     let filament_files = read_preset_files(options.filaments.unwrap_or_default())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
-    let loaded_sources = options
-        .datadir
-        .map(|datadir| {
-            sources_for_slice(
-                Some(datadir),
-                settings.iter().chain(&filaments).copied(),
-                output,
-                #[cfg(target_os = "linux")]
-                plate,
-            )
-        })
-        .transpose()?;
+    let loaded_sources = sources_for_slice(
+        options.datadir,
+        settings.iter().chain(&filaments).copied(),
+        output,
+        #[cfg(target_os = "linux")]
+        plate,
+    )?;
     let (refresh, uptodate) = native_refresh::load_for_replacement(
         native_refresh::RefreshInputs {
             datadir: options.datadir,
@@ -71,7 +66,7 @@ pub(super) fn slice(
         LoadSettingsSliceRequest {
             filename: &filename,
             catalog_json: None,
-            loaded_sources: loaded_sources.as_ref(),
+            loaded_sources: Some(&loaded_sources),
             uptodate,
             settings: &settings,
             filaments: &filaments,
