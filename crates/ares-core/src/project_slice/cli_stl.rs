@@ -3,7 +3,7 @@
 use crate::{
     CliModel, GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
     ProjectInstance, ProjectObject, ProjectVolumeType, SliceError, SlicedPlate, SlicerContext,
-    profiles::Placement, profiles::entry::load_settings::with_load_settings_source,
+    profiles::{Placement, ProjectPresetRefresh, entry::load_settings::with_load_settings_source},
 };
 
 use super::{
@@ -33,12 +33,19 @@ impl StlPlateFailure {
         error: SliceError,
         plate: u32,
         print_settings: Option<(f64, i32, f64)>,
+        upward_machines: Vec<String>,
     ) -> Self {
+        let report = (!upward_machines.is_empty()).then(|| {
+            Box::new(SlicedPlate {
+                upward_machines,
+                ..SlicedPlate::default()
+            })
+        });
         Self {
             error: Box::new(error),
             plate,
             print_settings,
-            report: None,
+            report,
         }
     }
 }
@@ -48,7 +55,7 @@ impl StlPlateFailure {
 pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     models: Vec<M>,
     request: LoadSettingsSliceRequest<'_>,
-    selection: u32,
+    (system_catalog, selection): (Option<&crate::PresetCatalogHandle>, u32),
     mut context: SlicerContext<'a>,
     record_moves: bool,
 ) -> Result<
@@ -61,6 +68,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             SliceError::EmptyInput,
             0,
             None,
+            Vec::new(),
         ));
     }
     let single_input = models.len() == 1;
@@ -70,11 +78,11 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         .iter()
         .any(|model| matches!(model, CliModel::Stl(stl) if stl.cli_skip_fresh_stl));
     let all_stl = models.iter().all(|model| matches!(model, CliModel::Stl(_)));
+    let cli_bbl_3mf = matches!(models.as_slice(), [CliModel::Saved(_)]);
     let project;
     let input = if let [CliModel::Obj(volume)] = models.as_slice() {
         ProjectInput::ImportedObj(volume)
     } else {
-        let cli_bbl_3mf = matches!(models.as_slice(), [CliModel::Saved(_)]);
         project = Project::from_cli_models(models);
         if project.documents().bbl_family_3mf {
             ProjectInput::SavedModel(&project, cli_bbl_3mf)
@@ -84,22 +92,64 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     };
     let mut print_settings = None;
     let mut plate = 0;
-    let pending = with_load_settings_source((input, &[], None), request, None, all_stl, |source| {
-        precheck(
-            source,
-            (selection, single_input, ensure_on_bed, skip_fresh_stl),
-            &mut context,
-            (&mut plate, &mut print_settings),
-        )
-    })
-    .map_err(|error| StlPlateFailure::before_process(error, plate, print_settings))?;
-    Ok(pending
+    let LoadSettingsSliceRequest {
+        filename,
+        catalog_json,
+        loaded_sources,
+        uptodate,
+        settings,
+        filaments,
+        plate: request_plate,
+        overrides,
+        placement,
+        orient,
+        sliced_plate: report_target,
+    } = request;
+    let request = LoadSettingsSliceRequest {
+        filename,
+        catalog_json,
+        loaded_sources,
+        uptodate,
+        settings,
+        filaments,
+        plate: request_plate,
+        overrides,
+        placement,
+        orient,
+        sliced_plate: &mut *report_target,
+    };
+    let retained = system_catalog.map(|catalog| {
+        if cli_bbl_3mf {
+            ProjectPresetRefresh::catalog_retained_handle(catalog)
+        } else {
+            ProjectPresetRefresh::catalog_retained_merged_handle(catalog)
+        }
+    });
+    let (prechecked, upward) =
+        with_load_settings_source((input, &[], None), request, retained, all_stl, |source| {
+            precheck(
+                source,
+                (selection, single_input, ensure_on_bed, skip_fresh_stl),
+                &mut context,
+                (&mut plate, &mut print_settings),
+            )
+        })
+        .map_err(|error| {
+            StlPlateFailure::before_process(
+                error,
+                plate,
+                print_settings,
+                report_target.upward_machines.clone(),
+            )
+        })?;
+    Ok(prechecked
         .into_iter()
         .scan(false, move |failed, (plate, state)| {
             if *failed {
                 return None;
             }
             let mut report = SlicedPlate::default();
+            report.upward_machines.clone_from(&upward);
             state.report(&mut report);
             let result = slice_plate(
                 (GenerationMetadata::default(), record_moves),
@@ -130,13 +180,16 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         }))
 }
 
+type PrecheckResult = (Vec<(u32, state::AppliedPlate)>, Vec<String>);
+
 fn precheck(
     mut source: ProjectSource<'_>,
     (selection, single_input, ensure_on_bed, skip_fresh_stl): (u32, bool, bool, bool),
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
-) -> Result<Vec<(u32, state::AppliedPlate)>, SliceError> {
+) -> Result<PrecheckResult, SliceError> {
     let profile = source.profile.expect("loaded settings supply a profile");
+    let mut upward = Vec::new();
     let state::LoadedSlice {
         mut project,
         preparation,
@@ -145,13 +198,16 @@ fn precheck(
     } = profile_entry::load_profile_slice(
         &mut source,
         profile,
-        None,
+        Some(&mut upward),
         (
             context.cli_arrange_rotations,
             context.cli_align_to_y_axis.filter(|_| !single_input),
             ensure_on_bed,
         ),
     )?;
+    if let Some(report) = source.sliced_plate.as_deref_mut() {
+        report.upward_machines.clone_from(&upward);
+    }
     let selected_printer = single_input.then_some(profile.printer_name());
     let plates = project
         .plates()
@@ -160,7 +216,7 @@ fn precheck(
         .filter(|&id| selection == 0 || selection == id)
         .collect::<Vec<_>>();
     if plates.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), upward));
     }
     // OrcaSlicer.cpp:2042–2074: STL events are keyed to index 0.
     if let Some(custom_gcodes) = context.custom_gcodes.take() {
@@ -170,7 +226,7 @@ fn precheck(
         *current = id;
         project = crate::plater::fit_slice_wipe_tower(project, Some(id))?;
     }
-    plates
+    let states = plates
         .into_iter()
         .map(|id| {
             *current = id;
@@ -200,7 +256,8 @@ fn precheck(
             )?;
             Ok((id, state))
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok((states, upward))
 }
 
 /// One arranged direct-STL placement: object name, instance matrix, and

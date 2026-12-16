@@ -11,12 +11,25 @@ use crate::{
 
 use super::time_limit::SliceTimer;
 
+pub(super) fn saved_catalog(
+    args: &crate::args::DirectSliceArgs,
+    models: &[CliModel],
+    has_loaded_presets: bool,
+) -> Result<Option<ares_core::PresetCatalogHandle>, CliFailure> {
+    if has_loaded_presets || !matches!(models.first(), Some(CliModel::Saved(_))) {
+        return Ok(None);
+    }
+    let resources = crate::installed_resources::resolve(None)?;
+    crate::project_presets::load_system_catalog(&resources, args.datadir.as_deref(), None).map(Some)
+}
+
 pub(super) fn slice_arranged(
     (input, output): (&Path, &Path),
     (diagnostics, no_check, strict, statistics): (&mut DiagnosticLog, bool, bool, bool),
-    (models, request, selection, context): (
+    (models, request, system_catalog, selection, context): (
         Vec<CliModel>,
         LoadSettingsSliceRequest<'_>,
+        Option<&ares_core::PresetCatalogHandle>,
         u32,
         SlicerContext<'_>,
     ),
@@ -39,7 +52,11 @@ pub(super) fn slice_arranged(
     };
     let mut timer = SliceTimer::start(time_limit);
     let plates = ares_core::slice_stl_models_with_load_settings(
-        models, request, selection, context, statistics,
+        models,
+        request,
+        (system_catalog, selection),
+        context,
+        statistics,
     )
     .map_err(|error| failure(error, diagnostics, completed))?;
     for plate in plates {
@@ -64,6 +81,9 @@ pub(super) fn slice_failure(
     error: SliceError,
     (plate, report): (u32, Option<&SlicedPlate>),
 ) -> CliFailure {
+    let upward = report
+        .map(|report| report.upward_machines.clone())
+        .unwrap_or_default();
     if let Some(_report) = report
         && let Some(failure) = slicing::path_conflict(
             &error,
@@ -83,9 +103,12 @@ pub(super) fn slice_failure(
         .is_none_or(|parent| parent.as_os_str().is_empty())
         && let Some(failure) = slicing::retained_without_gcode(&error, output)
     {
-        return failure;
+        if upward.is_empty() {
+            return failure;
+        }
+        return failure.with_upward_report(upward);
     }
-    match error {
+    let failure = match error {
         SliceError::ModelRead(_) => CliFailure::invalid_model_input(
             input,
             #[cfg(target_os = "linux")]
@@ -97,6 +120,11 @@ pub(super) fn slice_failure(
             #[cfg(target_os = "linux")]
             plate,
         ),
+    };
+    if upward.is_empty() {
+        failure
+    } else {
+        failure.with_upward_report(upward)
     }
 }
 
@@ -116,7 +144,7 @@ pub(super) fn publish(
         #[cfg(target_os = "linux")]
         output,
         (id, &report),
-        &[],
+        &report.upward_machines,
     )?;
     let gcode = output.with_file_name(format!("plate_{id}.gcode"));
     if gcode
@@ -136,7 +164,24 @@ pub(super) fn publish(
 pub(super) fn write_result(
     output: &Path,
     selection: (u32, bool),
+    sliced_plate: &SlicedPlate,
     completed: &[(u32, SlicedPlate)],
 ) {
-    crate::result_json::write_plate_batch(output, selection, Vec::new(), (&[], &[]), completed);
+    let upward_machines = if !sliced_plate.upward_machines.is_empty() {
+        sliced_plate.upward_machines.as_slice()
+    } else {
+        completed
+            .iter()
+            .find_map(|(_, report)| {
+                (!report.upward_machines.is_empty()).then_some(report.upward_machines.as_slice())
+            })
+            .unwrap_or(&[])
+    };
+    crate::result_json::write_plate_batch(
+        output,
+        selection,
+        Vec::new(),
+        (upward_machines, &[]),
+        completed,
+    );
 }

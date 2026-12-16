@@ -68,7 +68,7 @@ pub(super) async fn export_stl(
                 &mut SlicedPlate::default(),
                 &ConfigOverrides::default(),
             ),
-            0,
+            (None, 0),
             SlicerContext::new(0),
             false,
         )

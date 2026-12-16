@@ -26,6 +26,15 @@ impl CliModel {
     }
 
     pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
+        Self::plain_3mf_selected(input, name, first, None)
+    }
+
+    pub fn plain_3mf_selected(
+        input: &[u8],
+        name: &str,
+        first: bool,
+        selection: Option<u32>,
+    ) -> Result<Self, SliceError> {
         // Native reports an archive-open failure as a model read failure:
         // `bbs_3mf.cpp:1842-1844` returns false, `Model.cpp:557-558` throws,
         // and `OrcaSlicer.cpp:1999-2002` catches it as CLI_DATA_FILE_ERROR.
@@ -35,8 +44,11 @@ impl CliModel {
             if !first {
                 return Err(SliceError::FileListInvalidOrder);
             }
-            let (project, _) =
+            let (mut project, _) =
                 crate::project::load_project_for_profiles(input).map_err(SliceError::model_read)?;
+            if let Some(plate) = selection.filter(|&plate| plate > 0) {
+                project.prepare_import_scope(Some(plate));
+            }
             return Ok(Self::Saved(Box::new(project)));
         }
         let mut model = crate::project::load::read_cli_geometry(input, name, first)?;
@@ -165,6 +177,12 @@ impl Project {
         if models.is_empty() {
             return project;
         }
+        project.merged_saved_first = true;
+        let (width, depth) = crate::project::plate_dimensions(project.settings());
+        let height = project.settings().printer.remaining.printable_height.0 as i32;
+        project.merged_saved_plate_size = Some([width, depth, height]);
+        // `Model::add_object` clones saved objects without carrying per-plate custom G-code.
+        project.plates_custom_gcodes.clear();
         let count = models.len() as u32 + 1;
         let saved_object_ids: Vec<u32> = project.objects.iter().map(|object| object.id).collect();
         let saved_plates: Vec<Vec<[u32; 3]>> = project
@@ -184,6 +202,7 @@ impl Project {
         // its loaded objects keep their archive roles while appended fresh models
         // receive merged model identifiers.
         let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
+        labels.add_import_skips(project.import_skipped_ids);
         let saved_count = saved_object_ids.len();
         let mut new_identities = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
