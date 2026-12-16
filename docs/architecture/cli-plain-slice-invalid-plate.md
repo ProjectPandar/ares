@@ -50,20 +50,21 @@ records. The vendor warning format and threshold are documented in
 `crates/ares-cli/src/direct_project.rs` validates a saved project's signed
 selector at `:164-173`, before `presets::load` and the `ProjectPresets::Saved`
 branch that calls `DiagnosticLog::project_vendors` (`:257-262`). On an
-`InvalidPlateSelection` error, load the saved presets and emit their project
-vendor diagnostics before recording the invalid-plate error. The helper
-`DiagnosticLog::invalid_plate_selection` (`crates/ares-cli/src/diagnostics.rs:95-98`)
-already uses the configured error threshold and log destination. Valid
-selectors retain their existing route, and failure mapping keeps exit 254,
-stdout, empty stderr, and `result.json`.
+`InvalidPlateSelection` error, load the saved presets, emit their project
+vendor diagnostics before recording the invalid-plate error, and preserve the
+saved project's `upward_compatible_machine` report in the failure result. The
+helper `DiagnosticLog::invalid_plate_selection`
+(`crates/ares-cli/src/diagnostics.rs:95-98`) already uses the configured error
+threshold and log destination. Valid selectors retain their existing route,
+and failure mapping keeps exit 254, stdout, empty stderr, and `result.json`.
 
 `crates/ares-cli/src/direct_stl.rs` calls
 `inputs::slice_selection` (`:94`) before loading model files. In
 `crates/ares-cli/src/direct_stl/inputs.rs`, a negative selector for all-STL
-inputs returns `CliFailure::invalid_slice_selection` without a diagnostic
-record. Emit `invalid plate id <selection>, total 1` through the requested
-diagnostics before returning that failure, using the single initial plate
-count. `direct_stl.rs` passes the diagnostics sink to `slice_selection`.
+inputs returns `CliFailure::invalid_slice_selection` along with the signed
+selector. `direct_stl.rs` releases the filament-id borrow, emits
+`invalid plate id <selection>, total 1` through `args.diagnostics` using the
+single initial plate count, and returns that failure.
 
 Included: saved 3MF positional `--slice N --outputdir OUT saved.3mf` with
 embedded presets and a signed selector outside `0..=plate count`, on
