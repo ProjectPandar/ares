@@ -39,7 +39,10 @@ use crate::{LoadSettingsRequest, SliceError};
 pub(crate) use geometry::{SavedModel, placed_plain_model, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
 pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
-use saved_assets::{PlatePreviews, plate_gcode_checksum_name, plate_gcode_name, plate_json_name};
+use saved_assets::{
+    AUXILIARY_COVER, PlatePreviews, PreviewPolicy, plate_gcode_checksum_name, plate_gcode_name,
+    plate_json_name,
+};
 
 const MODEL: &str = "3D/3dmodel.model";
 const SETTINGS: &str = "Metadata/project_settings.config";
@@ -62,7 +65,6 @@ struct Sliced {
     cover_targets: [Option<String>; 2],
     model_metadata: Vec<(String, String)>,
     skip_model: bool,
-    auxiliary: Vec<(String, Vec<u8>)>,
     mesh_resources: Option<MeshResources>,
     plate_settings: Vec<EffectivePlate>,
 }
@@ -108,7 +110,7 @@ fn map_values(values: &[i32]) -> String {
 
 type SavedPlates<'a> = (
     &'a [SavedPlate],
-    Option<u32>,
+    Option<(u32, PreviewPolicy)>,
     Option<usize>,
     Option<&'a str>,
     &'a [EffectivePlate],
@@ -118,6 +120,7 @@ type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
     Vec<SavedPlate>,
     Option<PlatePreviews>,
+    Vec<(String, Vec<u8>)>,
     Vec<(String, Vec<u8>)>,
     Option<MeshResources>,
     Option<String>,
@@ -132,6 +135,7 @@ fn write_package(
         loaded_metadata,
         saved_plates,
         previews,
+        auxiliary,
         stored_members,
         saved_sharing,
         plate_bed_type,
@@ -160,16 +164,14 @@ fn write_package(
     let plate_settings = sliced
         .as_ref()
         .map_or_else(Vec::new, |sliced| sliced.plate_settings.clone());
-    let (sliced, auxiliary) = sliced.map_or((None, Vec::new()), |sliced| {
-        (Some(sliced.members), sliced.auxiliary)
-    });
+    let sliced = sliced.map(|sliced| sliced.members);
     let sliced_output = sliced.is_some();
     let model_settings = xml::model_settings(
         &objects,
         sliced.as_deref(),
         (
             saved_plates.as_slice(),
-            previews.as_ref().map(|p| p.plate),
+            previews.as_ref().map(|p| (p.plate, p.mode)),
             plate_count,
             plate_bed_type.as_deref(),
             plate_settings.as_slice(),
@@ -188,7 +190,7 @@ fn write_package(
         // Headless export then copies the available files (OrcaSlicer.cpp:7504–7578).
         let participating = sliced.as_ref().map_or(saved_plates.len(), Vec::len);
         let regenerate = participating == 1;
-        if images.plate == 1 || (sliced_output && regenerate) {
+        if images.mode.keeps_primary() && (images.plate == 1 || (sliced_output && regenerate)) {
             cover = Some((images.plate, regenerate));
         }
         images.write(&mut entries, regenerate)?;
@@ -286,10 +288,11 @@ fn write_package(
             filament_sequence,
         ),
     ]);
+    let auxiliary_cover = auxiliary.iter().any(|(name, _)| name == AUXILIARY_COVER);
     entries.extend(auxiliary);
     entries.push((
         "_rels/.rels".to_owned(),
-        xml::root_relationships(cover, sliced_output).into_bytes(),
+        xml::root_relationships(cover, auxiliary_cover, sliced_output).into_bytes(),
     ));
     if sliced_output {
         let stream = members::write_members(ZipWriter::new_stream(Vec::new()), entries)?;
