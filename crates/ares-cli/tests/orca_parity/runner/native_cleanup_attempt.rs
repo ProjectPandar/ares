@@ -37,6 +37,7 @@ pub(crate) struct AttemptPlan {
     pub(crate) tmp: PathBuf,
     pub(crate) args: Vec<OsString>,
     source_cwd: PathBuf,
+    excluded_artifact: Option<PathBuf>,
     mirror: MirrorMap,
     redirected: Vec<Redirected>,
 }
@@ -53,6 +54,13 @@ impl AttemptPlan {
         let root = std::path::absolute(root)
             .map_err(|error| format!("resolve attempt root {root:?}: {error}"))?;
         let root = normalize_lexical(&root);
+        let excluded = root
+            .parent()
+            .and_then(Path::parent)
+            .filter(|artifact| {
+                artifact.starts_with(&source_cwd) && *artifact != source_cwd.as_path()
+            })
+            .map(Path::to_path_buf);
         if root.exists() {
             fs::remove_dir_all(&root)
                 .map_err(|error| format!("clear attempt root {root:?}: {error}"))?;
@@ -109,14 +117,20 @@ impl AttemptPlan {
         if export_stl {
             mutable.push(PathBuf::from("stl"));
         }
-        let mirror = mirror_dir(&source_cwd, &cwd, &mutable, Path::new(""))?;
+        let mirror = mirror_dir(
+            &source_cwd,
+            &cwd,
+            &mutable,
+            Path::new(""),
+            excluded.as_deref(),
+        )?;
         mirror_escaping_inputs(args, &consumed, &source_cwd, &cwd, &root)?;
         if !redirected.is_empty() {
             fs::create_dir_all(root.join("redirected"))
                 .map_err(|error| format!("create redirected output root: {error}"))?;
         }
         for mapping in &redirected {
-            prepare_redirected(&mapping.sandbox, &mapping.canonical)?;
+            prepare_redirected(&mapping.sandbox, &mapping.canonical, excluded.as_deref())?;
         }
         Ok(Self {
             root,
@@ -124,6 +138,7 @@ impl AttemptPlan {
             tmp,
             args: rewritten,
             source_cwd,
+            excluded_artifact: excluded,
             mirror,
             redirected,
         })
@@ -131,6 +146,7 @@ impl AttemptPlan {
 
     pub(crate) fn materialize(self) -> Result<(), String> {
         promote_cwd(&self.source_cwd, &self.cwd, &self.mirror)?;
+        let excluded_artifact = self.excluded_artifact;
         let mut redirected = self.redirected;
         redirected.sort_by_key(|mapping| mapping.canonical.components().count());
         for mapping in redirected {
@@ -141,11 +157,59 @@ impl AttemptPlan {
                 fs::create_dir_all(parent)
                     .map_err(|error| format!("create canonical parent {parent:?}: {error}"))?;
             }
-            remove_path(&mapping.canonical)?;
-            move_path(&mapping.sandbox, &mapping.canonical)?;
+            let preserve_artifact = excluded_artifact.as_deref().filter(|artifact| {
+                artifact.starts_with(&mapping.canonical) && *artifact != mapping.canonical.as_path()
+            });
+            if let Some(artifact) = preserve_artifact {
+                replace_with_preserved_artifact(&mapping.sandbox, &mapping.canonical, artifact)?;
+            } else {
+                remove_path(&mapping.canonical)?;
+                move_path(&mapping.sandbox, &mapping.canonical)?;
+            }
         }
         Ok(())
     }
+}
+
+fn replace_with_preserved_artifact(
+    sandbox: &Path,
+    canonical: &Path,
+    artifact: &Path,
+) -> Result<(), String> {
+    let parent = canonical
+        .parent()
+        .ok_or_else(|| format!("canonical output {canonical:?} has no parent"))?;
+    let relative_artifact = artifact
+        .strip_prefix(canonical)
+        .map_err(|error| format!("artifact {artifact:?} outside {canonical:?}: {error}"))?;
+    let relative_sandbox = sandbox
+        .strip_prefix(artifact)
+        .map_err(|error| format!("sandbox {sandbox:?} outside artifact {artifact:?}: {error}"))?;
+    let holding = tempfile::Builder::new()
+        .prefix(".materialize-artifact-")
+        .tempdir_in(parent)
+        .map_err(|error| format!("create artifact holding directory in {parent:?}: {error}"))?
+        .keep();
+    let preserved_artifact = holding.join("artifact");
+    fs::rename(artifact, &preserved_artifact)
+        .map_err(|error| format!("preserve artifact {artifact:?}: {error}"))?;
+    let preserved_sandbox = preserved_artifact.join(relative_sandbox);
+    let result = (|| -> Result<(), String> {
+        remove_path(canonical)?;
+        move_path(&preserved_sandbox, canonical)?;
+        let restored = canonical.join(relative_artifact);
+        if let Some(parent) = restored.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("restore artifact parent {parent:?}: {error}"))?;
+        }
+        fs::rename(&preserved_artifact, &restored)
+            .map_err(|error| format!("restore artifact {restored:?}: {error}"))?;
+        Ok(())
+    })();
+    if result.is_ok() {
+        let _ = fs::remove_dir(&holding);
+    }
+    result
 }
 
 fn map_output(
@@ -207,14 +271,18 @@ fn rewrite_output(output: &ParsedOutput, sandbox: &Path, rewritten: &mut [OsStri
     rewritten[output.value_index] = OsString::from(value);
 }
 
-fn prepare_redirected(sandbox: &Path, canonical: &Path) -> Result<(), String> {
+fn prepare_redirected(
+    sandbox: &Path,
+    canonical: &Path,
+    excluded: Option<&Path>,
+) -> Result<(), String> {
     let parent_exists = canonical.parent().is_some_and(Path::is_dir);
     let exists = fs::symlink_metadata(canonical).is_ok();
     if parent_exists || exists {
         ensure_parent(sandbox)?;
     }
     if exists {
-        copy_baseline(canonical, sandbox)?;
+        copy_baseline(canonical, sandbox, excluded)?;
     }
     Ok(())
 }
