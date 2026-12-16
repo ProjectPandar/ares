@@ -25,12 +25,16 @@ fn write_file(root: &Path, relative: &str, bytes: &[u8]) {
 }
 
 #[test]
-fn relative_outputs_keep_argv_and_move_final_files() {
+fn relative_outputs_keep_spelling_and_inputs_resolve_canonically() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("cwd");
     fs::create_dir_all(source.join("out")).unwrap();
+    fs::create_dir_all(source.join("blocked/out.3mf.tmp")).unwrap();
     fs::write(source.join("input.3mf"), b"input").unwrap();
     fs::write(source.join("out/keep"), b"keep").unwrap();
+    fs::write(source.join("blocked/out.3mf.tmp/marker"), b"marker").unwrap();
+    let marker_alias = temp.path().join("marker-alias");
+    fs::hard_link(source.join("blocked/out.3mf.tmp/marker"), &marker_alias).unwrap();
     let argv = args(&[
         "--slice",
         "1",
@@ -56,7 +60,22 @@ fn relative_outputs_keep_argv_and_move_final_files() {
     ]);
     let plan_root = temp.path().join("artifact/attempts/attempt-1");
     let plan = AttemptPlan::create(&argv, &source, &plan_root).unwrap();
-    assert_eq!(plan.args, argv);
+    assert_eq!(&plan.args[..argv.len() - 1], &argv[..argv.len() - 1]);
+    assert_eq!(
+        plan.args.last().unwrap().as_os_str(),
+        source.join("input.3mf").as_os_str()
+    );
+    assert!(
+        fs::symlink_metadata(plan.cwd.join("input.3mf"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    let blocked = plan.cwd.join("blocked/out.3mf.tmp");
+    let blocked_meta = fs::symlink_metadata(&blocked).unwrap();
+    assert!(blocked_meta.is_dir() && !blocked_meta.file_type().is_symlink());
+    let marker_meta = fs::symlink_metadata(blocked.join("marker")).unwrap();
+    assert!(marker_meta.is_file() && !marker_meta.file_type().is_symlink());
     assert!(plan.cwd.starts_with(&plan.root));
     assert!(plan.tmp.starts_with(&plan.root));
     assert!(plan.cwd.is_dir() && plan.tmp.is_dir());
@@ -89,6 +108,11 @@ fn relative_outputs_keep_argv_and_move_final_files() {
     }
     assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"input");
     assert_eq!(fs::read(source.join("out/keep")).unwrap(), b"keep");
+    fs::write(&marker_alias, b"touched").unwrap();
+    assert_eq!(
+        fs::read(source.join("blocked/out.3mf.tmp/marker")).unwrap(),
+        b"touched"
+    );
     assert!(!sandbox_cwd.join("out/plate_1.gcode").exists());
 }
 
@@ -103,6 +127,8 @@ fn absolute_and_escaping_outputs_are_rewritten_and_materialized() {
     fs::create_dir_all(&abs_out).unwrap();
     fs::create_dir_all(abs_log.parent().unwrap()).unwrap();
     fs::write(abs_out.join("keep"), b"keep").unwrap();
+    let abs_keep_alias = temp.path().join("abs-keep-alias");
+    fs::hard_link(abs_out.join("keep"), &abs_keep_alias).unwrap();
     let argv = vec![
         OsString::from("--outputdir"),
         abs_out.clone().into_os_string(),
@@ -115,6 +141,10 @@ fn absolute_and_escaping_outputs_are_rewritten_and_materialized() {
     let plan_root = temp.path().join("artifact/attempts/attempt-1");
     let plan = AttemptPlan::create(&argv, &source, &plan_root).unwrap();
     assert_ne!(plan.args, argv);
+    assert_eq!(
+        plan.args.last().unwrap().as_os_str(),
+        source.join("input.3mf").as_os_str()
+    );
     let new_out = PathBuf::from(value_after(&plan.args, "--outputdir"));
     let new_log = PathBuf::from(value_after(&plan.args, "--logfile"));
     assert_ne!(new_out, abs_out);
@@ -129,6 +159,8 @@ fn absolute_and_escaping_outputs_are_rewritten_and_materialized() {
         b"clean abs"
     );
     assert_eq!(fs::read(abs_out.join("keep")).unwrap(), b"keep");
+    fs::write(&abs_keep_alias, b"touched").unwrap();
+    assert_eq!(fs::read(abs_out.join("keep")).unwrap(), b"touched");
     assert_eq!(fs::read(&abs_log).unwrap(), b"abs log");
     assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"input");
 
@@ -143,6 +175,10 @@ fn absolute_and_escaping_outputs_are_rewritten_and_materialized() {
     )
     .unwrap();
     let new_log2 = PathBuf::from(value_after(&plan2.args, "--logfile"));
+    assert_eq!(
+        plan2.args.last().unwrap().as_os_str(),
+        source2.join("input.3mf").as_os_str()
+    );
     assert_ne!(new_log2, PathBuf::from("../escaped.log"));
     assert!(new_log2.is_absolute() && new_log2.starts_with(&plan2.root));
     write_file(
@@ -164,7 +200,11 @@ fn absolute_and_escaping_outputs_are_rewritten_and_materialized() {
         &temp.path().join("artifact/attempts-stdout/attempt-1"),
     )
     .unwrap();
-    assert_eq!(plan3.args, argv3);
+    assert_eq!(&plan3.args[..2], &argv3[..2]);
+    assert_eq!(
+        plan3.args.last().unwrap().as_os_str(),
+        source2.join("input.3mf").as_os_str()
+    );
     plan3.materialize().unwrap();
     assert!(!source2.join("-").exists());
 }
@@ -227,7 +267,7 @@ fn unsupported_output_flags_fail_loudly() {
 }
 
 #[test]
-fn escaping_relative_input_is_visible_in_sandbox() {
+fn escaping_relative_input_resolves_to_canonical_path() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("scene/cwd");
     fs::create_dir_all(&source).unwrap();
@@ -239,17 +279,33 @@ fn escaping_relative_input_is_visible_in_sandbox() {
         &temp.path().join("artifact/attempts/attempt-1"),
     )
     .unwrap();
-    assert_eq!(plan.args, argv);
-    assert_eq!(
-        fs::read(plan.cwd.join("../input.3mf")).unwrap(),
-        b"escaped input"
-    );
+    assert_eq!(&plan.args[..argv.len() - 1], &argv[..argv.len() - 1]);
+    let resolved = temp.path().join("scene/input.3mf");
+    assert_eq!(plan.args.last().unwrap().as_os_str(), resolved.as_os_str());
+    assert_eq!(fs::read(&resolved).unwrap(), b"escaped input");
+    assert!(fs::symlink_metadata(plan.cwd.join("../input.3mf")).is_err());
     write_file(&plan.cwd, "out/plate_1.gcode", b"ok");
     plan.materialize().unwrap();
     assert_eq!(fs::read(source.join("out/plate_1.gcode")).unwrap(), b"ok");
     assert_eq!(
         fs::read(temp.path().join("scene/input.3mf")).unwrap(),
         b"escaped input"
+    );
+}
+
+#[test]
+fn assemble_bool_does_not_swallow_arrange_value() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    let argv = args(&["--assemble", "--arrange", "0", "input.3mf"]);
+    let root = temp.path().join("artifact/attempts/attempt-1");
+    let plan = AttemptPlan::create(&argv, &source, &root).unwrap();
+    assert_eq!(&plan.args[..3], &argv[..3]);
+    assert_eq!(
+        plan.args[3].as_os_str(),
+        source.join("input.3mf").as_os_str()
     );
 }
 
@@ -266,7 +322,12 @@ fn output_colliding_with_input_is_copied_not_symlinked() {
         &temp.path().join("artifact/attempts/attempt-1"),
     )
     .unwrap();
-    assert_eq!(plan.args, argv);
+    assert_eq!(value_after(&plan.args, "--export-3mf"), "input.3mf");
+    assert_eq!(
+        plan.args.last().unwrap().as_os_str(),
+        source.join("input.3mf").as_os_str()
+    );
+    assert_ne!(plan.args, argv);
     let sandbox_input = plan.cwd.join("input.3mf");
     assert!(
         !fs::symlink_metadata(&sandbox_input)
