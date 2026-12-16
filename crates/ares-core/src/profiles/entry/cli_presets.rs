@@ -117,6 +117,20 @@ impl<'a> CliPresetProject<'a> {
         }
     }
 
+    /// `OrcaSlicer.cpp:1982-1990`: source-file technology mismatch for a CLI override.
+    pub fn printer_technology_mismatch(&self, overrides: &ConfigOverrides) -> Option<u8> {
+        let source = self
+            .loaded
+            .as_deref()?
+            .embedded_raw()?
+            .get("printer_technology")
+            .and_then(|value| value.token())?;
+        let source = printer_technology_byte(&source)?;
+        let cli = overrides.tokens("printer_technology")?.last()?;
+        let cli = printer_technology_byte(cli)?;
+        (cli != source).then_some(cli)
+    }
+
     /// Select the original printer's list before replacement. The slice
     /// publishes it only after the compatibility check succeeds.
     pub fn prepare_replacement_upward(
@@ -331,5 +345,13 @@ impl<'a> CliPresetProject<'a> {
             generation,
             context,
         )
+    }
+}
+
+fn printer_technology_byte(token: &str) -> Option<u8> {
+    match token {
+        "FFF" => Some(0),
+        "SLA" => Some(1),
+        _ => None,
     }
 }
