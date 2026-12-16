@@ -105,7 +105,7 @@ pub(super) fn run(
 
 fn export_explicit(
     project: CliPresetProject<'_>,
-    args: &DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     overrides: &ConfigOverrides,
     report: &Path,
 ) -> Result<Vec<u8>, CliFailure> {
@@ -120,6 +120,9 @@ fn export_explicit(
         )
         .map_err(|error| match error {
             SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
+                if matches!(error, SliceError::ProcessNotCompatible) {
+                    args.diagnostics.process_not_compatible();
+                }
                 slice_error_to_failure(
                     error,
                     report,
