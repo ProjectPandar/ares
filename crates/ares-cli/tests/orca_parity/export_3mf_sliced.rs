@@ -89,6 +89,8 @@ mod saved_plate_bbox;
 mod saved_plate_options;
 #[path = "export_3mf_sliced/saved_plate_previews.rs"]
 mod saved_plate_previews;
+#[path = "export_3mf_sliced/saved_sequential_clearance.rs"]
+mod saved_sequential_clearance;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/saved_small_preview.rs"]
