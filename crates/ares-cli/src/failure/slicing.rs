@@ -180,12 +180,63 @@ pub(crate) fn selected_failure(
     ) {
         return failure;
     }
+    if directory.is_none_or(|directory| directory.as_os_str().is_empty())
+        && let Some(failure) = retained_without_gcode(&error, output)
+    {
+        return failure;
+    }
     #[cfg(target_os = "linux")]
     let detail = raw_validation_detail(&error, _no_check);
     let failure = CliFailure::selected_project_error(error, output, (plate, saved));
     #[cfg(target_os = "linux")]
     let failure = failure.with_validation_detail(detail);
     failure
+}
+
+pub(crate) fn retained_without_gcode(
+    error: &SliceError,
+    output: &std::path::Path,
+) -> Option<CliFailure> {
+    let SliceError::ToolpathOutsidePrintableArea {
+        #[cfg(target_os = "linux")]
+        plate_index,
+        #[cfg(target_os = "linux")]
+        layer_height,
+        #[cfg(target_os = "linux")]
+        wall_loops,
+        #[cfg(target_os = "linux")]
+        sparse_infill_density,
+        ..
+    } = error
+    else {
+        return None;
+    };
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    Some(CliFailure::Family(Box::new(FamilyFailure {
+        return_code: -102,
+        #[cfg(target_os = "linux")]
+        plate_index: *plate_index,
+        #[cfg(target_os = "linux")]
+        layer_height: *layer_height,
+        #[cfg(target_os = "linux")]
+        wall_loops: *wall_loops,
+        #[cfg(target_os = "linux")]
+        sparse_infill_density: *sparse_infill_density,
+        #[cfg(target_os = "linux")]
+        error_string: "Found G-code in unprintable area of multi-extruder printers after slicing. Please make sure the 3mf file can be successfully sliced in the latest Orca Slicer.".to_owned(),
+        upward_machines: Vec::new(),
+        downward_machines: Vec::new(),
+        #[cfg(target_os = "linux")]
+        warnings: Vec::new(),
+        #[cfg(target_os = "linux")]
+        plate_warning: None,
+        #[cfg(target_os = "linux")]
+        completed: Vec::new(),
+        stderr: String::new(),
+        #[cfg(target_os = "linux")]
+        output: output.to_owned(),
+    })))
 }
 
 #[cfg(target_os = "linux")]
