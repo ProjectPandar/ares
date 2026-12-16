@@ -137,6 +137,9 @@ mod saved_stops;
 mod saved_support_blocker;
 #[path = "export_3mf_sliced/saved_support_enforcer.rs"]
 mod saved_support_enforcer;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/saved_uptodate_print_options.rs"]
+mod saved_uptodate_print_options;
 #[path = "export_3mf_sliced/slice_info_mixed_filaments.rs"]
 mod slice_info_mixed_filaments;
 #[path = "export_3mf_sliced/slice_info_physical_assignments.rs"]

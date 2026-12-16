@@ -165,9 +165,7 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
         [input] if crate::input_extension(input).as_deref() == Some("3mf")
     );
     saved_project
-        && ((args.selection.is_some_and(|plate| plate >= 0)
-            && args.outputdir.is_some()
-            && !args.uptodate)
+        && ((args.selection.is_some_and(|plate| plate >= 0) && args.outputdir.is_some())
             || args.export_3mf.is_some()
             || args.export_settings.is_some())
 }
