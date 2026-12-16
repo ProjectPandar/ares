@@ -4,7 +4,7 @@ use crate::failure::{CliFailure, slice_error_to_failure};
 
 pub(super) fn info_text(
     output: &Path,
-    models: &[ares_core::ImportedStl],
+    models: &[ares_core::CliModel],
     imported: &Option<ares_core::ImportedStl>,
     single_input: &[u8],
     filename: &str,
@@ -13,7 +13,10 @@ pub(super) fn info_text(
         return models
             .iter()
             .rev()
-            .map(|model| model.print_info_text())
+            .map(|model| match model {
+                ares_core::CliModel::Stl(stl) => stl.print_info_text(),
+                ares_core::CliModel::Obj(_) => unreachable!("OBJ slicing excludes --info"),
+            })
             .collect::<Result<String, _>>()
             .map_err(|error| {
                 crate::cli_info::info_failure(
