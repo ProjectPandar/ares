@@ -78,6 +78,30 @@ fn loaded_e3_stock_recenters_two_object_selector_one() {
 }
 
 #[test]
+fn loaded_x1c_stock_overlays_two_object_selector_zero() {
+    verify(Case {
+        input: TWO_OBJECT,
+        filename: "two-object.3mf",
+        selection: "0",
+        stock: X1C,
+        gcode: &["plate_1.gcode"],
+        plate_index: 0,
+    });
+}
+
+#[test]
+fn loaded_x1c_stock_overlays_two_object_selector_one() {
+    verify(Case {
+        input: TWO_OBJECT,
+        filename: "two-object.3mf",
+        selection: "1",
+        stock: X1C,
+        gcode: &["plate_1.gcode"],
+        plate_index: 1,
+    });
+}
+
+#[test]
 fn loaded_q1_stock_recenters_cube_control_selector_zero() {
     verify(Case {
         input: CUBE_CONTROL,
