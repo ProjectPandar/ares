@@ -21,7 +21,7 @@ This implements the PrintInstance tolerance and polygon-wrapper behavior. Mesh v
 
 ## Behavior outside this slice
 
-Replacing the raw-mesh hull scaffold with ModelVolume's cached 3D hull is a separate port. The scaffold remains a temporary compatibility shell around that upstream concept; equality of effective projected inputs for one fixture does not establish full 3D hull parity. Changes to hull construction, polygon simplification algorithms and other geometry consumers are also outside this slice.
+The raw-mesh hull scaffold described above is now replaced by each model-part volume's cached 3D hull vertices, as specified in [exclude-object-cached-3d-hull.md](exclude-object-cached-3d-hull.md). Changes to polygon simplification algorithms and other geometry consumers remain outside this tolerance slice.
 
 The implementation stays in the platform-neutral core and adds no filesystem, terminal, viewer or native-runtime dependency.
 
