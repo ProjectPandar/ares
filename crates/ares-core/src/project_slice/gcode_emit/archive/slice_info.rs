@@ -39,26 +39,9 @@ impl SliceInfoVectors {
     }
 }
 
-pub(super) fn vectors(
-    traversal: &PreparedPostClassicTraversal,
-    schedule: &Schedule,
-    map_len: usize,
-) -> SliceInfoVectors {
+pub(super) fn vectors(traversal: &PreparedPostClassicTraversal) -> SliceInfoVectors {
     let settings = &traversal.resolved.views.full;
     let diameters = &settings.project.print.nozzle_diameter.0;
-    let mut limits = vec![0u64; map_len];
-    // Print.cpp:4913–4946, GCodeProcessor.cpp:2944,3115–3121. Each used slot
-    // excludes its first disallowed head. The mask describes at most 32 heads.
-    if diameters.len() > 1 {
-        let masks = &settings.filament.gcode.filament_printable.0;
-        for &id in schedule.tool_ordering.all_extruders() {
-            let mask = masks.get(id).unwrap_or(&masks[0]).0 as u32;
-            let head = mask.trailing_ones() as usize;
-            if head < diameters.len().min(32) {
-                limits[id] |= 1 << head;
-            }
-        }
-    }
     // bbs_3mf.cpp:8750–8780 serializes each option at its own width.
     SliceInfoVectors {
         extruder_types: settings
@@ -81,8 +64,37 @@ pub(super) fn vectors(
         has_multi_nozzle_extruder: super::super::tool_ordering::nozzle_count(traversal)
             .iter()
             .any(|&n| n > 1),
-        limit_filament_maps: limits,
+        limit_filament_maps: Vec::new(),
     }
+}
+
+// Print.cpp:4913–4946, GCodeProcessor.cpp:2944,3115–3121. Each used slot
+// excludes its first disallowed head. The mask describes at most 32 heads.
+pub(super) fn fill_limits(
+    vectors: &mut SliceInfoVectors,
+    settings: &ProjectSettings,
+    used_filaments: &[usize],
+    map_len: usize,
+    geometric: &[u64],
+) {
+    let diameters = &settings.project.print.nozzle_diameter.0;
+    let mut limits = vec![0u64; map_len];
+    if diameters.len() > 1 {
+        let masks = &settings.filament.gcode.filament_printable.0;
+        for &id in used_filaments {
+            let mask = masks.get(id).unwrap_or(&masks[0]).0 as u32;
+            let head = mask.trailing_ones() as usize;
+            if head < diameters.len().min(32)
+                && let Some(limit) = limits.get_mut(id)
+            {
+                *limit |= 1u64 << head;
+            }
+        }
+    }
+    for (limit, mask) in limits.iter_mut().zip(geometric) {
+        *limit |= *mask;
+    }
+    vectors.limit_filament_maps = limits;
 }
 
 // MultiNozzleUtils.cpp:390–415. Static assignments use the default map,
