@@ -144,18 +144,18 @@ mod unsliced {
     }
 }
 
-fn verify(name: &str, input: Input, destination: Destination, plate: Option<&str>, flags: &[&str]) {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let root = runner.work_dir().join(format!("archive-write-{name}"));
+fn arguments(
+    runner: &OrcaRunner,
+    root: &Path,
+    input: Input,
+) -> (Vec<OsString>, std::path::PathBuf) {
     let fixtures = repo_root().join("tests/parity");
     let mut args = Vec::<OsString>::new();
     let source = match input {
         Input::Saved(path) => {
             let save = run(
                 runner.bin(),
-                &root,
+                root,
                 "resave",
                 &[
                     "--export-3mf".into(),
@@ -181,6 +181,182 @@ fn verify(name: &str, input: Input, destination: Destination, plate: Option<&str
             fixtures.join(path)
         }
     };
+    (args, source)
+}
+
+fn compare_invocations(
+    runner: &OrcaRunner,
+    root: &Path,
+    args: &[OsString],
+    blocked: Option<&str>,
+    status: i32,
+) {
+    let invoke = |bin: &Path, engine: &str| {
+        if let Some(path) = blocked {
+            let dir = root.join("cwd").join(path);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("marker"), b"unchanged").unwrap();
+        }
+        let output = run(bin, root, engine, args);
+        if let Some(path) = blocked {
+            let marker = root.join(engine).join("cwd").join(path).join("marker");
+            assert_eq!(fs::read(marker).unwrap(), b"unchanged");
+        }
+        output
+    };
+    let native = invoke(runner.bin(), "native");
+    let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    assert_eq!(native.status.code(), Some(status), "{root:?} {native:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+
+    let native = root.join("native/cwd");
+    let ares = root.join("ares/cwd");
+    assert_eq!(inventory(&ares), inventory(&native), "{root:?}");
+}
+
+mod loose {
+    use super::*;
+
+    macro_rules! failure {
+        ($name:ident, $input:expr, $destination:ident, $archive:literal) => {
+            #[test]
+            fn $name() {
+                compare($input, Destination::$destination, $archive);
+            }
+        };
+    }
+
+    failure!(selected_directory, Input::Saved(K1), Directory, false);
+    failure!(
+        selected_temporary,
+        Input::Saved(K1),
+        BlockedTemporary,
+        false
+    );
+    failure!(selected_missing, Input::Saved(K1), MissingParent, false);
+    failure!(combined_directory, Input::Saved(K1), Directory, true);
+    failure!(combined_temporary, Input::Saved(K1), BlockedTemporary, true);
+    failure!(combined_missing, Input::Saved(K1), MissingParent, true);
+    failure!(
+        stl_temporary,
+        Input::WithPresets(STL),
+        BlockedTemporary,
+        true
+    );
+    failure!(
+        plain_temporary,
+        Input::WithPresets(PLAIN),
+        BlockedTemporary,
+        true
+    );
+
+    #[test]
+    fn custom_filename_in_directory() {
+        compare_filename(
+            K1,
+            "part_{layer_height}_{plate_name}_{plate_number}_{model_name}_{num_filaments}_{num_extruders}_{filament_name}.gcode",
+        );
+    }
+
+    #[test]
+    fn printable_objects_and_default_extension() {
+        compare_filename(
+            "print-object-centering/nonprintable-first.3mf",
+            r#"part_{num_objects}_{num_instances}_{scale[0]}_{if first_object_name=="cube10.stl" && version=="2.5.0"}named{else}other{endif}"#,
+        );
+    }
+
+    fn compare_filename(input: &str, format: &str) {
+        use crate::case_support::direct_stl_slice::normalized_gcode;
+        let Some(runner) = OrcaRunner::from_env().unwrap() else {
+            return;
+        };
+        let root = runner.work_dir();
+        let save = run(
+            runner.bin(),
+            root,
+            "resave",
+            &[
+                "--filename-format".into(),
+                format.into(),
+                "--export-3mf".into(),
+                "saved.3mf".into(),
+                repo_root().join("tests/parity").join(input).into(),
+            ],
+        );
+        assert!(save.status.success(), "{root:?} {save:?}");
+        let mut args = ["--slice", "1", "--outputdir", "out"]
+            .map(OsString::from)
+            .to_vec();
+        args.push(root.join("resave/cwd/saved.3mf").into());
+        compare_invocations(&runner, root, &args, Some("out/plate_1.gcode"), 0);
+        let native = root.join("native/cwd");
+        let ares = root.join("ares/cwd");
+        super::super::saved_routes::compare_report(&native, &ares, true);
+        let files = inventory(&native);
+        let gcode = files
+            .iter()
+            .find(|p| p.starts_with("out/plate_1.gcode/part_") && p.ends_with(".gcode"))
+            .unwrap();
+        assert!(
+            normalized_gcode(&native.join(gcode)) == normalized_gcode(&ares.join(gcode)),
+            "G-code at {root:?}"
+        );
+    }
+
+    fn compare(input: Input, destination: Destination, archive: bool) {
+        let Some(runner) = OrcaRunner::from_env().unwrap() else {
+            return;
+        };
+        let root = runner.work_dir();
+        let selector = if matches!(input, Input::Saved(_)) {
+            "1"
+        } else {
+            "0"
+        };
+        let plain = matches!(input, Input::WithPresets(PLAIN));
+        let (mut args, source) = arguments(&runner, root, input);
+        if plain {
+            args.extend(["--orient", "0"].map(OsString::from));
+        }
+        let (out, blocked) = match destination {
+            Destination::Directory => ("out", Some("out/plate_1.gcode")),
+            Destination::BlockedTemporary => ("out", Some("out/plate_1.gcode.tmp")),
+            Destination::MissingParent => ("missing/out", None),
+            Destination::NestedDirectory => unreachable!(),
+        };
+        args.extend(["--slice", selector, "--outputdir", out].map(OsString::from));
+        if archive {
+            args.extend(["--export-3mf", "out.3mf"].map(OsString::from));
+        }
+        args.push(source.into());
+        compare_invocations(&runner, root, &args, blocked, 156);
+        let native = root.join("native/cwd");
+        let ares = root.join("ares/cwd");
+        assert_eq!(
+            fs::read(native.join("00000.log")).unwrap(),
+            fs::read(ares.join("00000.log")).unwrap(),
+            "{root:?}"
+        );
+        assert!(!native.join("out/out.3mf").exists());
+        assert!(!native.join("out/plate_1.gcode").is_file());
+        if blocked.is_some() {
+            super::super::saved_routes::compare_report(&native, &ares, true);
+        } else {
+            assert!(!native.join("missing").exists());
+            assert!(!native.join("result.json").exists());
+        }
+    }
+}
+
+fn verify(name: &str, input: Input, destination: Destination, plate: Option<&str>, flags: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join(format!("archive-write-{name}"));
+    let (mut args, source) = arguments(&runner, &root, input);
     let outputdir = flags.contains(&"--outputdir");
     let (archive, blocked) = match destination {
         Destination::Directory if outputdir => ("out.3mf", Some("out/out.3mf")),
@@ -197,29 +373,9 @@ fn verify(name: &str, input: Input, destination: Destination, plate: Option<&str
     args.extend(["--export-3mf", archive].map(OsString::from));
     args.push(source.into());
 
-    let invoke = |bin: &Path, engine: &str| {
-        if let Some(path) = blocked {
-            let dir = root.join("cwd").join(path);
-            fs::create_dir_all(&dir).unwrap();
-            fs::write(dir.join("marker"), b"unchanged").unwrap();
-        }
-        let output = run(bin, &root, engine, &args);
-        if let Some(path) = blocked {
-            let marker = root.join(engine).join("cwd").join(path).join("marker");
-            assert_eq!(fs::read(marker).unwrap(), b"unchanged");
-        }
-        output
-    };
-    let native = invoke(runner.bin(), "native");
-    let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
-    assert_eq!(native.status.code(), Some(243), "{root:?} {native:?}");
-    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
-    assert_eq!(ares.stdout, native.stdout, "{root:?}");
-    assert_eq!(ares.stderr, native.stderr, "{root:?}");
-
+    compare_invocations(&runner, &root, &args, blocked, 243);
     let native = root.join("native/cwd");
     let ares = root.join("ares/cwd");
-    assert_eq!(inventory(&ares), inventory(&native), "{root:?}");
     super::saved_routes::compare_report(&native, &ares, outputdir);
     if outputdir && plate.is_some() {
         assert_eq!(gcode(&ares), gcode(&native), "{root:?}");
