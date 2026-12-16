@@ -12,24 +12,25 @@ pub(in crate::project_slice) struct PreparedPostClassicOnion {
     pub(in crate::project_slice) objects: Vec<PostClassicOnionPrintObject>,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PostClassicOnionPrintObject {
     pub(in crate::project_slice) predecessor: PostClassicTopSplitPrintObject,
     pub(in crate::project_slice) records: Vec<Option<ClassicOnionRecord>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::project_slice) struct ClassicOnionRecord {
     pub(in crate::project_slice) surfaces: Vec<PreparedOnionSurface>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::project_slice) struct RawShellDepth {
     pub(in crate::project_slice) depth: i32,
     pub(in crate::project_slice) normal: Vec<ExPolygon>,
     pub(in crate::project_slice) smaller_width: Vec<ExPolygon>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::project_slice) struct PreparedOnionSurface {
     pub(in crate::project_slice) source_index: usize,
     pub(in crate::project_slice) effective_loop_number: i32,

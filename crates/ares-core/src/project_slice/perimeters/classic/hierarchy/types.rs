@@ -14,11 +14,13 @@ pub(in crate::project_slice) struct PreparedPostClassicHierarchy {
     pub(in crate::project_slice) objects: Vec<PostClassicHierarchyPrintObject>,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PostClassicHierarchyPrintObject {
     pub(in crate::project_slice) predecessor: PostClassicOnionPrintObject,
     pub(in crate::project_slice) records: Vec<Option<ClassicHierarchyRecord>>,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct ClassicHierarchyRecord {
     pub(in crate::project_slice) surfaces: Vec<PreparedHierarchySurface>,
 }
@@ -34,7 +36,7 @@ pub(in crate::project_slice) struct PerimeterGeneratorLoop {
     pub(in crate::project_slice) children: Vec<PerimeterGeneratorLoop>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::project_slice) struct PreparedHierarchySurface {
     pub(in crate::project_slice) source_index: usize,
     pub(in crate::project_slice) roots: Vec<PerimeterGeneratorLoop>,
@@ -43,7 +45,7 @@ pub(in crate::project_slice) struct PreparedHierarchySurface {
     pub(in crate::project_slice::perimeters::classic) top_bands: Option<TopBands>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::project_slice::perimeters::classic) struct TopBands {
     pub(in crate::project_slice::perimeters::classic) kept: Vec<Polygon>,
     pub(in crate::project_slice::perimeters::classic) reclaimed: Vec<ExPolygon>,
