@@ -198,11 +198,16 @@ fn precheck(
         .collect()
 }
 
-/// One arranged direct-STL placement: object name, instance matrix, and
-/// model-part volume matrix (which carries CLI orientation, since
-/// orientation rotates volumes rather than instances).
+/// One arranged direct-STL object: its name and ordered instance frames,
+/// each pairing the instance matrix with the model-part volume matrix
+/// (which carries CLI orientation, since orientation rotates volumes
+/// rather than instances).
 pub struct ArrangedInstancePlacement {
     pub name: String,
+    pub instances: Vec<ArrangedInstanceTransform>,
+}
+
+pub struct ArrangedInstanceTransform {
     pub instance: [f64; 16],
     pub volume: [f64; 16],
 }
@@ -234,8 +239,15 @@ pub fn arranged_instance_placements(
             // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
             let mut placements = Vec::new();
             for object in loaded.project.objects() {
+                let mut instances = Vec::new();
                 for instance in object.instances() {
-                    placements.push(placed_instance(object, instance)?);
+                    instances.push(placed_instance(object, instance)?);
+                }
+                if !instances.is_empty() {
+                    placements.push(ArrangedInstancePlacement {
+                        name: object.name().to_owned(),
+                        instances,
+                    });
                 }
             }
             Ok(placements)
@@ -246,7 +258,7 @@ pub fn arranged_instance_placements(
 fn placed_instance(
     object: &ProjectObject,
     instance: &ProjectInstance,
-) -> Result<ArrangedInstancePlacement, SliceError> {
+) -> Result<ArrangedInstanceTransform, SliceError> {
     let volume = object
         .volumes()
         .iter()
@@ -254,8 +266,7 @@ fn placed_instance(
         .ok_or_else(|| {
             SliceError::UnsupportedProjectFeature("arranged STL export placement".to_owned())
         })?;
-    Ok(ArrangedInstancePlacement {
-        name: object.name().to_owned(),
+    Ok(ArrangedInstanceTransform {
         instance: instance.transform().to_column_major(),
         volume: volume.transform().to_column_major(),
     })

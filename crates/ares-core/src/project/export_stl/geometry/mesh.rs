@@ -9,9 +9,10 @@ pub(crate) struct Mesh {
     pub(crate) center: [f64; 3],
     pub(crate) offset: [f64; 3],
     pub(crate) unit_converted: bool,
-    /// The grounded instance matrix of a plain 3MF object, whose volume
+    /// The grounded instance matrices of a plain 3MF object, whose volume
     /// is the identity (`bbs_3mf.cpp:2337-2358`).
-    pub(crate) plain_instance: Option<Transform3d>,
+    pub(crate) plain_instances: Vec<Transform3d>,
+    pub(crate) input_file: String,
     pub(crate) from_saved_project: bool,
     pub(crate) bbl_family: bool,
     pub(crate) settings_parse_error: Option<String>,
@@ -50,7 +51,8 @@ impl Mesh {
             center,
             offset,
             unit_converted: false,
-            plain_instance: None,
+            plain_instances: Vec::new(),
+            input_file: String::new(),
             from_saved_project: false,
             bbl_family: false,
             settings_parse_error: None,
@@ -64,24 +66,30 @@ impl Mesh {
         name: String,
         vertices: Vec<Vertex>,
         faces: Vec<Face>,
-        instance: Transform3d,
+        instances: Vec<Transform3d>,
         ground: bool,
     ) -> Result<Self, SliceError> {
         if vertices.is_empty() || faces.is_empty() {
             return Err(invalid("empty STL export mesh"));
         }
-        let m = instance.to_column_major();
-        let min_z = vertices
-            .iter()
-            .map(|p| m[2] * f64::from(p[0]) + m[6] * f64::from(p[1]) + m[10] * f64::from(p[2]))
-            .fold(f64::MAX, f64::min)
-            + m[14];
-        let z_offset = if ground { -min_z } else { 0.0 };
-        let instance = if z_offset != 0.0 {
-            // translate_instances(z_offset * Vec3d::UnitZ())
-            instance.pretranslated(Point3d::new(z_offset * 0.0, z_offset * 0.0, z_offset))
+        let z_offset = if ground {
+            -instances
+                .iter()
+                .map(|instance| min_transformed_z(&vertices, instance))
+                .fold(f64::MAX, f64::min)
         } else {
-            instance
+            0.0
+        };
+        let instances = if z_offset != 0.0 {
+            // translate_instances(z_offset * Vec3d::UnitZ())
+            instances
+                .into_iter()
+                .map(|instance| {
+                    instance.pretranslated(Point3d::new(z_offset * 0.0, z_offset * 0.0, z_offset))
+                })
+                .collect()
+        } else {
+            instances
         };
         Ok(Self {
             name,
@@ -90,7 +98,8 @@ impl Mesh {
             center: [0.0; 3],
             offset: [0.0; 3],
             unit_converted: false,
-            plain_instance: Some(instance),
+            plain_instances: instances,
+            input_file: String::new(),
             from_saved_project: false,
             bbl_family: !ground,
             settings_parse_error: None,
@@ -98,18 +107,42 @@ impl Mesh {
     }
 
     /// `ModelInstance::transform_mesh` (`Model.cpp:3184`) applies a plain
-    /// object's instance with one binary32 cast.
-    pub(crate) fn placed_vertices(&self) -> Vec<Vertex> {
-        match self.plain_instance {
-            Some(instance) => {
+    /// object's instances with one binary32 cast; repeated plain build items
+    /// merge into one object mesh as `ModelObject::mesh()` does.
+    pub(crate) fn placed_mesh(&self) -> (Vec<Vertex>, Vec<Face>) {
+        if !self.plain_instances.is_empty() {
+            let mut vertices = Vec::new();
+            let mut faces = Vec::with_capacity(self.faces.len() * self.plain_instances.len());
+            for instance in &self.plain_instances {
+                let base = vertices.len();
                 let m = instance.to_column_major();
-                self.vertices
-                    .iter()
-                    .map(|p| apply_column_major(&p.map(f64::from), &m))
-                    .collect()
+                vertices.extend(
+                    self.vertices
+                        .iter()
+                        .map(|p| apply_column_major(&p.map(f64::from), &m)),
+                );
+                faces.extend(self.faces.iter().map(|face| face.map(|index| index + base)));
             }
-            None => self.vertices.iter().map(|p| self.place_vertex(p)).collect(),
+            (vertices, faces)
+        } else {
+            (
+                self.vertices.iter().map(|p| self.place_vertex(p)).collect(),
+                self.faces.clone(),
+            )
         }
+    }
+
+    pub(crate) fn output_filename(&self, index: usize) -> String {
+        let name = if self.name.is_empty() {
+            &self.input_file
+        } else {
+            &self.name
+        };
+        let mut filename = format!("obj_{}_{}", index + 1, name);
+        if !filename.ends_with(".stl") {
+            filename.push_str(".stl");
+        }
+        filename
     }
 
     /// Vertices under an arranged instance matrix. Mirrors upstream
@@ -153,6 +186,15 @@ impl Mesh {
             (f64::from(raw) + self.offset[i]) as f32
         })
     }
+}
+
+fn min_transformed_z(vertices: &[Vertex], instance: &Transform3d) -> f64 {
+    let m = instance.to_column_major();
+    vertices
+        .iter()
+        .map(|p| m[2] * f64::from(p[0]) + m[6] * f64::from(p[1]) + m[10] * f64::from(p[2]))
+        .fold(f64::MAX, f64::min)
+        + m[14]
 }
 
 fn apply_column_major(point: &[f64; 3], matrix: &[f64; 16]) -> Vertex {

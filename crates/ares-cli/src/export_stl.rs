@@ -291,6 +291,15 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let inputs = files
         .iter()
         .map(|(bytes, filename)| (bytes.as_slice(), *filename));
+    let source_paths = args
+        .inputs
+        .iter()
+        .map(|path| {
+            crate::positional_warnings::resolve_input(path)
+                .display()
+                .to_string()
+        })
+        .collect::<Vec<_>>();
     let artifacts = if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
@@ -306,8 +315,10 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                 args.arrange_options,
             )
         } else {
-            ares_core::export_stls_arranged(
-                inputs,
+            ares_core::export_stls_arranged_with_source_paths(
+                inputs
+                    .zip(&source_paths)
+                    .map(|((input, filename), path)| (input, filename, path.as_str())),
                 presets,
                 args.arrange,
                 args.orient,
