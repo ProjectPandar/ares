@@ -43,13 +43,16 @@ detect zone. It does not test polygon areas.
 
 ## Rust destination
 
-- `crates/ares-core/src/project_slice/gcode_emit/placeholders/bounds.rs::insert_head_wrap_detect_zone`
-  receives the print-level first-layer hull computed by
-  `footprint::first_layer_convex_hull` and carried on `EmitState`. That hull
-  is passed through `placeholders::base_config` so template rendering uses the
-  same observed or recomputed print hull as the rest of the emitter.
-- The function builds one four-corner polygon per selected instance from
-  `footprint::instance_model_bounds`, converting all four coordinates with
+- `crates/ares-core/src/project_slice/gcode_emit/orchestration/state.rs`
+  computes the print-level first-layer hull with
+  `footprint::first_layer_convex_hull`, then evaluates the zone once per
+  emission with `placeholders/bounds.rs::head_wrap_detect_zone`. The cached
+  `in_head_wrap_detect_zone` boolean is stored on `EmitState` next to
+  `first_layer_hull` and listed by `placeholders::base_config`, so every
+  template render uses the same observed or recomputed print hull as the rest
+  of the emitter.
+- `head_wrap_detect_zone` builds one four-corner polygon per selected instance
+  from `footprint::instance_model_bounds`, converting all four coordinates with
   `CoordinateScale::checked_scale` (the truncating scaled-lattice conversion
   matching `coord_t(scale_(...))`). It appends the print hull polygon when it
   has at least three points, unions all projection polygons with

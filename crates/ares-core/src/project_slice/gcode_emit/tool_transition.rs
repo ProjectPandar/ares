@@ -286,7 +286,7 @@ fn append_filament(
         (
             context.first_layer_bounds,
             state.first_layer_center,
-            &state.first_layer_hull,
+            state.in_head_wrap_detect_zone,
         ),
         Some(&state.template_rng),
         (layer_count, writer_temperatures, non_support),
