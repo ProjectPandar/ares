@@ -120,3 +120,24 @@ pub(super) fn compare_refusal(runner: &OrcaRunner, argv: &[OsString], code: i32)
     assert_eq!(report("ares"), report("native"), "{root:?}");
     native
 }
+
+pub(super) fn compare_log(runner: &OrcaRunner, expected: Option<&str>) -> Vec<u8> {
+    let root = runner.work_dir();
+    let read = |engine: &str| {
+        let cwd = root.join(engine).join("cwd");
+        let mut files = vec!["out/", "out/result.json"];
+        files.extend(expected);
+        files.sort_unstable();
+        assert_eq!(
+            crate::case_support::cli_no_check::inventory(&cwd),
+            files,
+            "{cwd:?}"
+        );
+        expected
+            .map(|name| fs::read(cwd.join(name)).unwrap())
+            .unwrap_or_default()
+    };
+    let native = read("native");
+    assert_eq!(read("ares"), native, "{root:?}");
+    native
+}
