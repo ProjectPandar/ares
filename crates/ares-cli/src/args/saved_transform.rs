@@ -56,6 +56,13 @@ impl DirectSliceArgs {
         if self.outputdir.is_some() || self.export_3mf.is_some() {
             return false;
         }
+        if self.supports_single_loaded_stl_slice()
+            && self.arrange.disabled()
+            && !self.convert_unit
+            && self.mtcpp.is_none()
+        {
+            return false;
+        }
         let selected_project = plate > 0
             && matches!(self.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"));
         !selected_project
@@ -189,7 +196,6 @@ impl DirectSliceArgs {
     pub(crate) fn supports_single_loaded_stl_slice(&self) -> bool {
         self.selection == Some(0)
             && matches!(self.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))
-            && self.outputdir.is_some()
             && self.load_settings.is_some()
             && self.load_filaments.is_some()
             && self.export_3mf.is_none()

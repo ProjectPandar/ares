@@ -78,6 +78,13 @@ pub(super) fn slice_failure(
         return failure;
     }
     diagnostics.project_slice_error(output.parent(), plate, &error);
+    if output
+        .parent()
+        .is_none_or(|parent| parent.as_os_str().is_empty())
+        && let Some(failure) = slicing::retained_without_gcode(&error, output)
+    {
+        return failure;
+    }
     match error {
         SliceError::ModelRead(_) => CliFailure::invalid_model_input(
             input,
@@ -111,12 +118,13 @@ pub(super) fn publish(
         (id, &report),
         &[],
     )?;
-    crate::statistics::write(
-        &output.with_file_name(format!("plate_{id}.gcode")),
-        processed,
-        statistics,
-        id,
-    )?;
+    let gcode = output.with_file_name(format!("plate_{id}.gcode"));
+    if gcode
+        .parent()
+        .is_some_and(|parent| !parent.as_os_str().is_empty())
+    {
+        crate::statistics::write(&gcode, processed, statistics, id)?;
+    }
     completed.push((id, report));
     if let Some(timer) = timer {
         timer.check(output, diagnostics, completed)?;
