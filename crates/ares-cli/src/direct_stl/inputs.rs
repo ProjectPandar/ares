@@ -124,11 +124,11 @@ pub(super) struct LoadedModels {
 }
 
 pub(super) fn load_models(
-    args: &DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     output: &Path,
     ground_face: Option<GroundFace>,
     plate_batch: bool,
-    filament_ids: &super::filament_ids::FilamentIds<'_>,
+    filament_ids: &super::filament_ids::FilamentIds,
 ) -> Result<LoadedModels, CliFailure> {
     let multiple = args.inputs.len() > 1;
     let ensure_on_bed = args.ensure_on_bed == Some(true);
@@ -209,6 +209,7 @@ pub(super) fn load_models(
             })?);
         } else if read_obj {
             let model = ares_core::CliModel::obj(&bytes, name).map_err(|error| {
+                args.diagnostics.obj_load_error(path, &error);
                 CliFailure::invalid_model_input(
                     path,
                     #[cfg(target_os = "linux")]
