@@ -19,6 +19,9 @@ fn prepare_layer(generator: &mut Generator<'_>, layer_index: usize) {
     for change in &layer.changes {
         let old = generator.plan.categories[change.old];
         let new = generator.plan.categories[change.new];
+        // WipeTower.cpp:3423–3425: wipe_depth uses the original nozzle depth even
+        // when the invalid last layer later zeroes nozzle_change_depth.
+        let wipe_depth = change.depth - change.nozzle_depth;
         let mut nozzle_depth = change.nozzle_depth;
         if !generator
             .plan
@@ -37,7 +40,6 @@ fn prepare_layer(generator: &mut Generator<'_>, layer_index: usize) {
         let block_start = block.start;
         let solid_toolchange = block.layer_types[layer_index] == super::blocks::LayerType::Contact;
         let mut process_depth = *depths.entry(new).or_insert(block_start);
-        let wipe_depth = change.depth - nozzle_depth;
         if generator.plan.needs_ramming(change.old, change.new) {
             if old == new {
                 process_depth += nozzle_depth;
