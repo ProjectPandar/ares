@@ -113,8 +113,16 @@ impl DiagnosticLog {
                     "plate {plate}: triangle count {count} exceeds the limit:{limit}"
                 ));
             }
+            SliceError::ProcessNotCompatible => self.process_not_compatible(),
             _ => self.volume_error(plate, error),
         }
+    }
+
+    pub(crate) fn process_not_compatible(&mut self) {
+        // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
+        self.error(format_args!(
+            "run 3001: process not compatible with printer."
+        ));
     }
 
     pub(crate) fn obj_load_error(&mut self, path: &Path, error: &ares_core::SliceError) {
