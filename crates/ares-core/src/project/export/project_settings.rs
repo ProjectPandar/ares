@@ -125,6 +125,15 @@ pub(super) fn unsliced_stl_settings(
             .map(format_number)
             .collect::<Vec<_>>();
         raw.insert_strings("flush_volumes_matrix", &matrix);
+        let multiplier = settings
+            .project
+            .print
+            .flush_multiplier
+            .0
+            .into_iter()
+            .map(|value| format_number(value.0))
+            .collect::<Vec<_>>();
+        raw.insert_strings("flush_multiplier", &multiplier);
     }
     Ok(raw)
 }
