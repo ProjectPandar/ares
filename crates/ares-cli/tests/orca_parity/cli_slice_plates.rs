@@ -38,6 +38,8 @@ mod saved_time_limit;
 mod saved_transforms;
 #[path = "cli_slice_plates/sequential_arrange.rs"]
 mod sequential_arrange;
+#[path = "cli_slice_plates/stock_presets.rs"]
+mod stock_presets;
 #[path = "cli_slice_plates/triangle_limit.rs"]
 mod triangle_limit;
 #[cfg(target_os = "linux")]
