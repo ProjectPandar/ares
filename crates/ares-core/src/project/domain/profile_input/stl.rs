@@ -94,6 +94,8 @@ impl Project {
         settings: crate::ProjectSettings,
         raw: crate::project::raw_settings::ProjectSettingsRaw,
     ) -> Self {
+        let embedded_process_compatible =
+            crate::project_slice::compatibility::reject_incompatible_process(&raw).is_ok();
         let filename = volume.source_model_path().to_owned();
         // Model.cpp:501–508,631–645 creates a fresh mesh volume before its default instance.
         let mut object_ids = ObjectIdCounter::model_read();
@@ -129,6 +131,7 @@ impl Project {
                 },
                 project_settings_raw: raw,
                 embedded_post_process_nonempty: false,
+                embedded_process_compatible,
                 config_substitutions: Vec::new(),
                 slice_info: SliceInfo {
                     header: SliceInfoHeader { items: Vec::new() },

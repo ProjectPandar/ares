@@ -180,6 +180,10 @@ fn read_archive(
     // Capture the embedded gate verdict before overrides merge into the
     // raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
     let embedded_post_process_nonempty = crate::project_slice::embedded_post_process_nonempty(&raw);
+    // Capture the embedded printer compatibility verdict on the unmerged raw
+    // settings (`OrcaSlicer.cpp:1820-1895,2955-2967` vs `:4168`).
+    let embedded_process_compatible =
+        crate::project_slice::compatibility::reject_incompatible_process(&raw).is_ok();
     request.overrides.apply(&mut raw)?;
     raw.handle_legacy_after_overrides(request.overrides);
     raw.normalize_wire_vector_shapes()
@@ -198,6 +202,7 @@ fn read_archive(
         model_settings,
         project_settings_raw: raw,
         embedded_post_process_nonempty,
+        embedded_process_compatible,
         config_substitutions,
         slice_info: if paths.contains(&PackagePath::entry(super::SLICE_INFO_PATH.as_bytes())?) {
             read_xml(&mut archive, super::SLICE_INFO_PATH, XmlRole::SliceInfo)?

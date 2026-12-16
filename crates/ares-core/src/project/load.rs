@@ -233,6 +233,11 @@ fn load_project_from_archive(
     // into the raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
     let embedded_post_process_nonempty =
         crate::project_slice::embedded_post_process_nonempty(&project_settings_raw);
+    // Capture the embedded printer compatibility verdict on the unmerged raw
+    // settings (`OrcaSlicer.cpp:1820-1895,2955-2967` vs `:4168`).
+    let embedded_process_compatible =
+        crate::project_slice::compatibility::reject_incompatible_process(&project_settings_raw)
+            .is_ok();
     // CLI:1704 captures the old configuration before user edits.
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &project_settings_raw,
@@ -289,6 +294,7 @@ fn load_project_from_archive(
         ProjectDocuments {
             project_settings_raw,
             embedded_post_process_nonempty,
+            embedded_process_compatible,
             config_substitutions: substitutions,
             model_settings,
             slice_info,
