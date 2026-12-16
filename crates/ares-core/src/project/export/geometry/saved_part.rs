@@ -1,10 +1,9 @@
-use super::super::super::model_settings::{Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings};
+use super::super::super::model_settings::{Metadata, PRECISE_SEAM_CONFIG_PREFIX};
 use super::{Mesh, Part, deferred};
 use crate::SliceError;
 
 pub(in crate::project::export) fn saved_part(
     volume: &crate::ProjectVolume,
-    part: &PartSettings,
     full_cli_slice: bool,
     seed_source_offsets: bool,
 ) -> Result<Part, SliceError> {
@@ -49,7 +48,7 @@ pub(in crate::project::export) fn saved_part(
     saved.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
     if non_ordinary_admitted {
         // bbs_3mf.cpp:8374-8387 writes explicit sources for every volume type.
-        saved.apply_loaded_source(&part.source_provenance);
+        saved.apply_loaded_source(&volume.source_provenance);
         saved.strip_source_directory();
         saved.metadata.extend(config_metadata);
         if full_cli_slice {
@@ -57,7 +56,7 @@ pub(in crate::project::export) fn saved_part(
         }
         return Ok(saved);
     }
-    let source = &part.source_provenance;
+    let source = &volume.source_provenance;
     if seed_source_offsets {
         saved.mesh.source_offset = volume.local_mesh_center_shift();
     }
