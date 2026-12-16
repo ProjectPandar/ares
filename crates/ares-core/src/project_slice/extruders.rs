@@ -19,7 +19,9 @@ pub(super) fn collect_project_object_extruders(
         .iter()
         .map(|resolved| {
             let mut extruders = Vec::new();
-            for region in &resolved.all_regions {
+            // Print.cpp:696-727 collects object extruders from each model object's
+            // own regions, including shared print objects' own raw ranges.
+            for region in &resolved.own_regions {
                 append_region_extruders(&mut extruders, region, has_brim, logical_filament_count);
             }
 

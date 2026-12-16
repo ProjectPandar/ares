@@ -9,6 +9,7 @@ impl super::ProjectObject {
     pub(crate) fn shares_print_toolpaths(&self, other: &Self) -> bool {
         self.layer_height_profile == other.layer_height_profile
             && self.object_overrides == other.object_overrides
+            && self.region_overrides == other.region_overrides
             && self.volumes.len() == other.volumes.len()
             && self
                 .volumes
@@ -16,9 +17,11 @@ impl super::ProjectObject {
                 .zip(&other.volumes)
                 .all(|(left, right)| {
                     left.volume_type == right.volume_type
+                        && left.precise_seam() == right.precise_seam()
                         && left.mesh.geometry_identity() == right.mesh.geometry_identity()
                         && left.transform == right.transform
                         && left.mesh.supported_facets == right.mesh.supported_facets
+                        && left.mesh.seam_facets == right.mesh.seam_facets
                         && left.mesh.mmu_segmentation_facets == right.mesh.mmu_segmentation_facets
                         && left.mesh.fuzzy_skin_facets == right.mesh.fuzzy_skin_facets
                         && left.region_overrides == right.region_overrides

@@ -89,6 +89,22 @@
       "selected_plate": 1,
       "baseline": "selected-plate-absent",
       "sha256": "980247925953bb570a7f9821b49743f0609176b42ddb810ad56478bf27d293d7"
+    },
+    "layer-ranges": {
+      "selected_plate": 1,
+      "kept_member": "Metadata/layer_config_ranges.xml",
+      "baseline": "selected-plate-absent",
+      "sha256": "bfa4388ed2c4ffc2bd87d4f45ce9a825a301c891fa374737bbfa1e27bebd4500"
+    },
+    "seam-painted": {
+      "painted_volume": 2,
+      "baseline": "selected-plate-absent",
+      "sha256": "3e592cfd5777b7ff1d6329b3496683c4c2800b9465e57e0007ea74766383c080"
+    },
+    "modifier": {
+      "modifier_object": 3,
+      "baseline": "selected-plate-absent",
+      "sha256": "39347402edb5993d8260ed27c9dbf5ab6bf4ac098243413bd1887a9d1161d746"
     }
   }
 }

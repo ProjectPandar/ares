@@ -7,10 +7,13 @@ use crate::{
 
 use super::{
     ValidatedMaterializedProject,
-    grouping::GroupedPrintObjects,
+    grouping::{GroupedPrintObjects, ProjectObjectTransformGroups},
     layers::{layer_candidate_ranges, layer_range_source_index},
     occupancy::model_part_occupies_range,
-    types::{ResolvedLayerCandidate, ResolvedModelPartCandidate, ResolvedProjectObject},
+    types::{
+        ResolvedLayerCandidate, ResolvedModelPartCandidate, ResolvedPrintObjectConfig,
+        ResolvedProjectObject,
+    },
 };
 
 pub(crate) fn resolve_project_objects(
@@ -32,16 +35,69 @@ pub(crate) fn resolve_project_objects(
                 validated.logical_filament_count,
                 process_variant_indices,
             );
+            let print_objects = resolve_print_objects(objects, grouped, groups);
+            let schedule_source_object_index =
+                schedule_source_object_index(groups.source_object_index, &print_objects);
             Ok(ResolvedProjectObject {
                 source_object_index: groups.source_object_index,
+                schedule_source_object_index,
                 object: object_options,
-                print_objects: groups.groups.clone(),
+                print_objects,
                 layer_candidates: Vec::new(),
                 gradient_volume_slots: Vec::new(),
                 all_regions: Vec::new(),
+                own_regions: Vec::new(),
             })
         })
         .collect()
+}
+
+fn resolve_print_objects(
+    objects: &[ProjectObject],
+    grouped: &GroupedPrintObjects,
+    groups: &ProjectObjectTransformGroups,
+) -> Vec<ResolvedPrintObjectConfig> {
+    let mut print_objects = groups.groups.clone();
+    if grouped.belt {
+        return print_objects;
+    }
+    let source_index = groups.source_object_index;
+    let source = &objects[source_index];
+    for (transform_index, group) in print_objects.iter_mut().enumerate() {
+        group.representative = (source_index, transform_index);
+        for (candidate_source_index, candidate_groups) in
+            grouped.by_object.iter().take(source_index).enumerate()
+        {
+            if !objects[candidate_source_index].shares_print_toolpaths(source) {
+                continue;
+            }
+            if let Some((candidate_transform_index, _)) = candidate_groups
+                .groups
+                .iter()
+                .enumerate()
+                .find(|(_, candidate)| candidate.transform == group.transform)
+            {
+                group.representative = (candidate_source_index, candidate_transform_index);
+                break;
+            }
+        }
+    }
+    print_objects
+}
+
+fn schedule_source_object_index(
+    source_index: usize,
+    print_objects: &[ResolvedPrintObjectConfig],
+) -> usize {
+    let mut representatives = print_objects.iter().map(|group| group.representative.0);
+    let Some(first) = representatives.next() else {
+        return source_index;
+    };
+    if representatives.all(|source| source == first) {
+        first
+    } else {
+        source_index
+    }
 }
 
 pub(crate) fn resolve_project_candidates(
@@ -64,94 +120,134 @@ pub(crate) fn resolve_project_candidates(
         grouped,
         process_variant_indices,
     )?;
+    let range_data = RangeDataContext {
+        settings,
+        validated: &validated,
+        process_variant_indices,
+        gradient_slots: &gradient_slots,
+    };
 
-    for (groups, resolved_object) in grouped
+    for (index, groups) in grouped
         .by_object
         .iter()
         .filter(|groups| !groups.groups.is_empty())
-        .zip(&mut resolved)
+        .enumerate()
     {
-        let representative = resolved_object.print_objects[0].transform;
         let object = &objects[groups.source_object_index];
-        let resolve_region = |volume: &ProjectVolume, layer_range| {
-            RegionOptions::resolve(
-                &settings.filament.region,
-                RegionOverrideSources {
-                    base: RegionBase::ModelPart {
-                        process: &settings.process.region,
-                        object: Some(object.region_overrides()),
-                        layer_range,
-                    },
-                    volume: volume.region_overrides(),
-                    material: None,
-                },
-                validated.logical_filament_count,
-                process_variant_indices,
-            )
-        };
-
-        let normalized_ranges = layer_candidate_ranges(object.layer_config_ranges());
-        let layer_candidates = normalized_ranges
-            .iter()
-            .copied()
-            .map(|range| {
-                let source_range_index =
-                    layer_range_source_index(&normalized_ranges, (range.min_z, range.max_z))
-                        .expect("normalized candidate range must remain addressable");
-                let layer_range = source_range_index
-                    .map(|index| object.layer_config_ranges()[index].region_overrides());
-                let model_parts = object
-                    .volumes()
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, volume)| volume.volume_type() == ProjectVolumeType::ModelPart)
-                    .filter(|(_, volume)| {
-                        model_part_occupies_range(
-                            representative,
-                            volume,
-                            normalized_ranges.len(),
-                            range,
-                        )
-                    })
-                    .map(|(volume_index, volume)| ResolvedModelPartCandidate {
-                        volume_index,
-                        region: resolve_region(volume, layer_range),
-                    })
-                    .collect();
-                ResolvedLayerCandidate {
-                    min_z: range.min_z,
-                    max_z: range.max_z,
-                    source_range_index,
-                    model_parts,
-                }
-            })
-            .collect::<Vec<_>>();
-
-        let first_range = layer_candidates[0]
-            .source_range_index
-            .map(|index| object.layer_config_ranges()[index].region_overrides());
-        resolved_object.gradient_volume_slots = gradient::qualified_slots(
-            &gradient_slots,
-            object
-                .volumes()
+        fill_range_data(&mut resolved[index], object, &range_data);
+        resolved[index].own_regions = resolved[index].all_regions.clone();
+        let schedule_source_object_index = resolved[index].schedule_source_object_index;
+        if schedule_source_object_index != resolved[index].source_object_index {
+            let schedule_index = resolved[..index]
                 .iter()
-                .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-                .map(|volume| resolve_region(volume, first_range)),
-        );
-        resolved_object.layer_candidates = layer_candidates;
-        // PrintObject.cpp:3592-3705 resolves modifier feature IDs from parent regions.
-        resolved_object.all_regions = object_region_graph(
-            object,
-            resolved_object,
-            &settings.filament.region,
-            validated.logical_filament_count,
-            process_variant_indices,
-        )
-        .all_regions
-        .into_iter()
-        .map(|region| region.options)
-        .collect();
+                .position(|object| object.source_object_index == schedule_source_object_index)
+                .expect("shared schedule source must resolve before its clone");
+            let layer_candidates = resolved[schedule_index].layer_candidates.clone();
+            let gradient_volume_slots = resolved[schedule_index].gradient_volume_slots.clone();
+            let all_regions = resolved[schedule_index].all_regions.clone();
+            resolved[index].layer_candidates = layer_candidates;
+            resolved[index].gradient_volume_slots = gradient_volume_slots;
+            resolved[index].all_regions = all_regions;
+        }
     }
 
     Ok(resolved)
+}
+
+struct RangeDataContext<'a> {
+    settings: &'a ProjectSettings,
+    validated: &'a ValidatedMaterializedProject,
+    process_variant_indices: &'a [usize],
+    gradient_slots: &'a [i32],
+}
+
+fn fill_range_data(
+    resolved_object: &mut ResolvedProjectObject,
+    object: &ProjectObject,
+    context: &RangeDataContext<'_>,
+) {
+    let settings = context.settings;
+    let validated = context.validated;
+    let process_variant_indices = context.process_variant_indices;
+    let gradient_slots = context.gradient_slots;
+    let representative = resolved_object.print_objects[0].transform;
+    let resolve_region = |volume: &ProjectVolume, layer_range| {
+        RegionOptions::resolve(
+            &settings.filament.region,
+            RegionOverrideSources {
+                base: RegionBase::ModelPart {
+                    process: &settings.process.region,
+                    object: Some(object.region_overrides()),
+                    layer_range,
+                },
+                volume: volume.region_overrides(),
+                material: None,
+            },
+            validated.logical_filament_count,
+            process_variant_indices,
+        )
+    };
+
+    let normalized_ranges = layer_candidate_ranges(object.layer_config_ranges());
+    let layer_candidates = normalized_ranges
+        .iter()
+        .copied()
+        .map(|range| {
+            let source_range_index =
+                layer_range_source_index(&normalized_ranges, (range.min_z, range.max_z))
+                    .expect("normalized candidate range must remain addressable");
+            let layer_range = source_range_index
+                .map(|index| object.layer_config_ranges()[index].region_overrides());
+            let model_parts = object
+                .volumes()
+                .iter()
+                .enumerate()
+                .filter(|(_, volume)| volume.volume_type() == ProjectVolumeType::ModelPart)
+                .filter(|(_, volume)| {
+                    model_part_occupies_range(
+                        representative,
+                        volume,
+                        normalized_ranges.len(),
+                        range,
+                    )
+                })
+                .map(|(volume_index, volume)| ResolvedModelPartCandidate {
+                    volume_index,
+                    region: resolve_region(volume, layer_range),
+                })
+                .collect();
+            ResolvedLayerCandidate {
+                min_z: range.min_z,
+                max_z: range.max_z,
+                source_range_index,
+                model_parts,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    let first_range = layer_candidates[0]
+        .source_range_index
+        .map(|index| object.layer_config_ranges()[index].region_overrides());
+    resolved_object.gradient_volume_slots = gradient::qualified_slots(
+        gradient_slots,
+        object
+            .volumes()
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+            .map(|volume| resolve_region(volume, first_range)),
+    );
+    resolved_object.layer_candidates = layer_candidates;
+    // PrintObject.cpp:3592-3705 resolves modifier feature IDs from parent regions.
+    let all_regions = object_region_graph(
+        object,
+        resolved_object,
+        &settings.filament.region,
+        validated.logical_filament_count,
+        process_variant_indices,
+    )
+    .all_regions
+    .into_iter()
+    .map(|region| region.options)
+    .collect();
+    resolved_object.all_regions = all_regions;
 }
