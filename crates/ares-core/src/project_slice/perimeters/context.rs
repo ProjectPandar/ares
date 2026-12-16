@@ -17,6 +17,7 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
     spiral_mode: bool,
     filament_map: &[crate::OrcaInt],
 ) -> Result<Vec<PostPerimeterInputPrintObject>, crate::SliceError> {
+    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects);
     let contexts = resolved_objects
         .iter()
         .flat_map(|resolved| {
@@ -25,6 +26,9 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
                 .iter()
                 .enumerate()
                 .map(move |(transform_index, _)| (resolved, transform_index))
+        })
+        .filter(|(resolved, transform_index)| {
+            layout.keeps(resolved.source_object_index, *transform_index)
         })
         .collect::<Vec<_>>();
     assert_eq!(objects.len(), flows.len());

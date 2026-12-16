@@ -12,17 +12,18 @@ pub(in crate::project_slice) struct PreparedPostClassicTopSplit {
     pub(in crate::project_slice) objects: Vec<PostClassicTopSplitPrintObject>,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PostClassicTopSplitPrintObject {
     pub(in crate::project_slice) predecessor: PostClassicPreludePrintObject,
     pub(in crate::project_slice) records: Vec<Option<ClassicTopSplitRecord>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::project_slice) struct ClassicTopSplitRecord {
     pub(in crate::project_slice) surfaces: Vec<PreparedTopSplitSurface>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::project_slice) struct PreparedTopSplitSurface {
     pub(in crate::project_slice) source_index: usize,
     pub(in crate::project_slice) initial_loop_number: i32,
