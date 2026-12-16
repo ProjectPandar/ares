@@ -201,6 +201,9 @@ pub struct GCodeProcessorResult {
     pub filament_densities: Vec<f32>,
     pub filament_costs: Vec<f32>,
     pub object_masses: Vec<ObjectMass>,
+    /// `GCodeProcessorResult::limit_filament_maps`: physical and geometric
+    /// restrictions per filament slot (`GCodeProcessor.cpp:2938-3121`).
+    pub limit_filament_maps: Vec<u64>,
 }
 
 impl GCodeProcessorResult {

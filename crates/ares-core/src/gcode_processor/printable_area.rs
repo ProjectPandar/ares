@@ -1,7 +1,10 @@
 //! `GCodeProcessor.cpp:2934-3120`: non-custom extrusion-group bounds.
+mod limits;
+
 use std::collections::BTreeMap;
 
-use crate::geometry::{BoundingBox, CoordinateScale, Point, Polygon, difference_polygons_paths};
+use self::limits::UnprintableAreas;
+use crate::geometry::{BoundingBox, CoordinateScale, Point, Polygon};
 use crate::options::Nullable;
 use crate::{Point2d, Point3d, ProjectSettings, SliceError, project_slice::MachineFrameTransform};
 
@@ -115,7 +118,10 @@ impl PrintableAreaTracker {
     }
 
     /// Called by the core `GCode::export` completion boundary, not standalone move decoding.
-    pub(crate) fn check(&self, settings: &ProjectSettings) -> Result<u8, SliceError> {
+    pub(crate) fn check(
+        &self,
+        settings: &ProjectSettings,
+    ) -> Result<PrintableAreaCheck, SliceError> {
         let printer = &settings.printer.remaining;
         let plate = polygon(&printer.printable_area.0);
         let offset = Point::new(scale(self.xy_offset[0]), scale(self.xy_offset[1]));
@@ -124,13 +130,25 @@ impl PrintableAreaTracker {
             .flatten()
             .map(|b| translated(b, offset).inflated(scale(2.0)));
         let multiple = settings.project.print.nozzle_diameter.0.len() > 1;
-        let exclusions = if multiple {
-            exclusion_bboxes(&plate, &printer.extruder_printable_area.0, offset)?
+        let unprintable = if multiple {
+            Some(UnprintableAreas::new(
+                &plate,
+                &printer.extruder_printable_area.0,
+            )?)
         } else {
-            Vec::new()
+            None
         };
+        let filament_map = &settings.project.gcode.filament_map.0;
+        let mut limit_filament_maps = vec![0u64; filament_map.len()];
         let mut error_code = 0;
         for ((_, filament), group) in &self.groups {
+            let Some(extruder) = filament_map
+                .get(*filament)
+                .and_then(|id| id.0.checked_sub(1))
+                .and_then(|id| usize::try_from(id).ok())
+            else {
+                continue;
+            };
             if plate_bbox.is_some_and(|plate| !contains(plate, group.bounds)) {
                 error_code |= 1 << 2;
             }
@@ -138,13 +156,13 @@ impl PrintableAreaTracker {
             {
                 error_code |= 1 << 3;
             }
-            if !multiple {
+            let Some(unprintable) = &unprintable else {
                 continue;
-            }
-            let extruder = settings.project.gcode.filament_map.0[*filament].0 as usize - 1;
-            if exclusions
-                .get(extruder)
-                .is_some_and(|areas| areas.iter().any(|area| overlaps(*area, group.bounds)))
+            };
+            let unprintable_mask = unprintable.mask(group.bounds, offset)?;
+            if extruder < unprintable.len()
+                && extruder < 64
+                && unprintable_mask & (1u64 << extruder) != 0
             {
                 error_code |= 1;
             }
@@ -154,34 +172,30 @@ impl PrintableAreaTracker {
                 && f64::from(group.max_print_z) > height.0
             {
                 error_code |= 1 << 1;
+                set_limit(&mut limit_filament_maps, *filament, extruder);
+            }
+            if let Some(limit) = limit_filament_maps.get_mut(*filament) {
+                *limit |= unprintable_mask;
             }
         }
-        Ok(error_code)
+        Ok(PrintableAreaCheck {
+            error_code,
+            limit_filament_maps,
+        })
     }
 }
 
-// Print.cpp:3267-3278: difference contours, then bboxes (not point-in-polygon tests).
-fn exclusion_bboxes(
-    plate: &Polygon,
-    areas: &[Vec<Point2d>],
-    offset: Point,
-) -> Result<Vec<Vec<BoundingBox>>, SliceError> {
-    areas
-        .iter()
-        .map(|points| {
-            let paths = difference_polygons_paths(std::slice::from_ref(plate), &[polygon(points)])
-                .map_err(|error| {
-                    SliceError::InvalidInput(format!(
-                        "extruder printable-area difference failed: {error:?}"
-                    ))
-                })?;
-            Ok(paths
-                .iter()
-                .filter_map(BoundingBox::from_polygon)
-                .map(|b| translated(b, offset))
-                .collect())
-        })
-        .collect()
+fn set_limit(limits: &mut [u64], filament: usize, extruder: usize) {
+    if extruder < 64
+        && let Some(limit) = limits.get_mut(filament)
+    {
+        *limit |= 1u64 << extruder;
+    }
+}
+
+pub(crate) struct PrintableAreaCheck {
+    pub(crate) error_code: u8,
+    pub(crate) limit_filament_maps: Vec<u64>,
 }
 
 fn scale(v: f64) -> i64 {
@@ -209,11 +223,4 @@ fn contains(outer: BoundingBox, inner: BoundingBox) -> bool {
         && outer.min().y() <= inner.min().y()
         && outer.max().x() >= inner.max().x()
         && outer.max().y() >= inner.max().y()
-}
-
-fn overlaps(a: BoundingBox, b: BoundingBox) -> bool {
-    a.max().x() >= b.min().x()
-        && a.min().x() <= b.max().x()
-        && a.max().y() >= b.min().y()
-        && a.min().y() <= b.max().y()
 }
