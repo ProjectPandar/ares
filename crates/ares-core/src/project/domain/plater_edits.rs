@@ -153,6 +153,16 @@ impl Project {
             let print = &mut self.settings.project.print;
             print.wipe_tower_x = floats(x);
             print.wipe_tower_y = floats(y);
+            for (key, values) in [("wipe_tower_x", x), ("wipe_tower_y", y)] {
+                let values = values
+                    .iter()
+                    .copied()
+                    .map(crate::options::format_number)
+                    .collect::<Vec<_>>();
+                self.documents
+                    .project_settings_raw
+                    .insert_strings(key, &values);
+            }
         }
         let Some(plates) = &edits.plates else {
             return;
