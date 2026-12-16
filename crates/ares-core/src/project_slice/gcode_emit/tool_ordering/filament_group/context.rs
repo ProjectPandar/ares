@@ -33,6 +33,7 @@ pub(super) struct Context {
     pub requested_volumes: Vec<i32>,
     pub manual_multi_nozzle: bool,
     pub auto_multi_nozzle: bool,
+    pub physical_nozzle_groups: bool,
     pub use_kmedoids: bool,
 }
 
@@ -107,7 +108,13 @@ impl Context {
                 ));
             }
         }
-        if !manual_multi_nozzle && mode != ProjectFilamentMapMode::AutoForFlush {
+        // ToolOrdering.cpp:1828–1841,1846–1855: a no-rack Match request
+        // enters before the multi-nozzle empty-AMS branch and keeps the
+        // automatic fallback without the outer master preference.
+        let supported = manual_multi_nozzle
+            || mode == ProjectFilamentMapMode::AutoForFlush
+            || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles);
+        if !supported {
             return Err(unsupported());
         }
         let nominal_volumes = std::array::from_fn(|head| {
@@ -121,7 +128,7 @@ impl Context {
                 .unwrap_or_default()
         });
         let has_hybrid_head = nominal_volumes.contains(&crate::NozzleVolumeType::Hybrid);
-        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, multiple_nozzles)?;
+        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima);
         let volumes = nominal_volumes.map(|volume| volume as i32);
         let mut used = layers
             .iter()
@@ -150,9 +157,17 @@ impl Context {
             .map(|volume| volume.0)
             .collect();
         let nozzle_groups = inventory.expand(&print.nozzle_diameter);
-        if !multiple_nozzles && nozzle_groups.is_empty() {
+        if nozzle_groups.is_empty() {
             return Err(unsupported());
         }
+        let default_groups =
+            crate::project_slice::gcode_emit::tool_ordering::nozzle_group::static_groups(settings);
+        let physical_nozzle_groups = !multiple_nozzles
+            && matches!(
+                mode,
+                ProjectFilamentMapMode::AutoForFlush | ProjectFilamentMapMode::AutoForMatch
+            )
+            && !same_nozzle_groups(&nozzle_groups, &default_groups);
         let use_kmedoids = super::enumeration::use_kmedoids(&nozzle_groups, used.len());
         let matrices = prepare_flush_matrices(settings, total);
         let mut physical: [BTreeSet<usize>; 2] = Default::default();
@@ -185,11 +200,11 @@ impl Context {
         });
         let volume_limits = declaration_limits(settings, checkpoint, &used, total);
         if !auto_multi_nozzle {
-            for head in 0..2 {
-                limits[head].extend(
+            for nozzle in &nozzle_groups {
+                limits[nozzle.extruder].extend(
                     used.iter()
                         .copied()
-                        .filter(|id| volume_limits[*id].contains(&volumes[head])),
+                        .filter(|id| volume_limits[*id].contains(&nozzle.volume)),
                 );
             }
         }
@@ -252,9 +267,20 @@ impl Context {
             requested_volumes,
             manual_multi_nozzle,
             auto_multi_nozzle,
+            physical_nozzle_groups,
             use_kmedoids,
         })
     }
+}
+
+fn same_nozzle_groups(left: &[NozzleGroup], right: &[NozzleGroup]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|(left, right)| {
+            left.extruder == right.extruder
+                && left.group_id == right.group_id
+                && left.diameter == right.diameter
+                && left.volume == right.volume
+        })
 }
 
 fn prepare_flush_matrices(settings: &ProjectSettings, total: usize) -> [Vec<Vec<f32>>; 2] {
