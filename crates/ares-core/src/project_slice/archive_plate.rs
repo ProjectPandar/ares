@@ -35,6 +35,7 @@ pub(crate) enum SavedArchiveConfig {
 
 pub(crate) struct ArchivePlate {
     pub(crate) source: ArchiveSource,
+    pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
     pub(crate) objects: Vec<crate::SlicedArchiveObject>,
     pub(crate) plate_instances: Vec<crate::gcode_processor::PlateInstance>,
     pub(crate) layer_count: usize,

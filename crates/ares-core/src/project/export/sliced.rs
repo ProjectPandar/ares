@@ -2,7 +2,7 @@
 
 use member::sliced_member;
 
-use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
+use super::super::{ArchiveLimits, CliPlatePlacement, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 
 mod records;
@@ -67,34 +67,30 @@ fn write_sliced_3mf_package(
         .archive
         .take()
         .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
-    let mismatch = || invalid("captured plate does not match model objects");
     records::check_instances(&archive, &model, full_saved_cli_slice)?;
-    if arranged {
-        // The saved model was built from the pre-arrangement project; the
-        // sliced archive carries the arranged instance transforms. One
-        // archive entry per transformation group repeats the object's full
-        // instance list (gcode_emit/archive.rs), so copy it back per entry.
-        for object in &archive.objects {
-            if object.instance_transforms.is_empty() {
-                continue;
-            }
-            if model.objects[object.model_index].instances.len() != object.instance_transforms.len()
-            {
-                return Err(mismatch());
-            }
-            for (instance, transform) in model.objects[object.model_index]
+    let placement = if arranged {
+        CliPlatePlacement::Arranged
+    } else if full_saved_cli_slice {
+        archive.cli_plate_placement
+    } else {
+        CliPlatePlacement::Unchanged
+    };
+    if placement != CliPlatePlacement::Unchanged {
+        // OrcaSlicer.cpp:4681–4697,8081 exports the placed model, including
+        // plate members without a printable copy (PrintApply.cpp:193–225).
+        for member in &archive.plate_instances {
+            let instance = model.objects[member.model_index]
                 .instances
-                .iter_mut()
-                .zip(&object.instance_transforms)
-            {
-                instance.transform = *transform;
-            }
+                .get_mut(member.instance_index as usize)
+                .ok_or_else(|| invalid("captured plate does not match model objects"))?;
+            instance.transform = member.transform;
         }
     }
+    let arranged = placement == CliPlatePlacement::Arranged;
     let (settings, sliced) = sliced_member(
         processed,
         archive,
-        (1, first_print_object_id),
+        (1, first_print_object_id + u32::from(arranged) * 2),
         (
             full_saved_cli_slice,
             preserve_saved_plate_metadata,
@@ -312,8 +308,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             && !context.cli_arrange.forced()
             && context.cli_saved_transforms().is_empty();
         let first_id = saved_print_object_id(loaded.project(), plate_members)
-            .map_err(|detail| SliceError::InvalidInput(detail.into()))?
-            + u32::from(context.cli_arrange.forced()) * 2;
+            .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
         // model-settings writer (`bbs_3mf.cpp:8512-8515`).
@@ -368,7 +363,10 @@ impl<'a> CliSavedSlicedProject<'a> {
                 refresh,
                 replacement.map(|replacement| (filename, replacement)),
             ),
-            (context, plate.as_deref_mut()),
+            (
+                context.with_cli_load_placement(full_saved_cli_slice),
+                plate.as_deref_mut(),
+            ),
         )?;
         if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
             return Err(invalid(
