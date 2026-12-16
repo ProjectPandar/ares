@@ -36,7 +36,7 @@ impl ObjectIdCounter {
         (read, first_instance)
     }
 
-    pub(super) fn cli_stl_merge(count: u32, extra_objects: u32) -> Self {
+    pub(super) fn cli_merge(count: u32, clones: u32) -> Self {
         let (read, _) = Self::cli_stl_read();
         let mut clone = Self(0);
         clone.clone_stl_instance();
@@ -49,13 +49,19 @@ impl ObjectIdCounter {
             capacity *= 2;
         }
         // The merged Model owns an ID and wipe tower (OrcaSlicer.cpp:4040–4055).
-        Self((read.0 + 1) * count + clone.0 * extra_objects + copied + 2)
+        Self((read.0 + 1) * count + clone.0 * clones + copied + 2)
     }
 
-    pub(crate) fn clone_stl_instance(&mut self) -> u32 {
-        // ModelObject::assign_new_unique_ids_recursive (Model.cpp:1346–1354).
+    pub(super) fn add_object_volumes(&mut self, count: usize) {
         self.add_object();
-        self.add_volume();
+        for _ in 0..count {
+            self.add_volume();
+        }
+    }
+
+    fn clone_stl_instance(&mut self) -> u32 {
+        // ModelObject::assign_new_unique_ids_recursive (Model.cpp:1346–1354).
+        self.add_object_volumes(1);
         let instance = self.add_instance();
         self.add_layer_height_profile();
         instance

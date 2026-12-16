@@ -1,65 +1,120 @@
-use super::{Project, ProjectInstance, stl_object};
-use crate::project::domain::{ImportedStl, object_id::ObjectIdCounter};
+use super::{Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
+use crate::{
+    SliceError,
+    project::domain::{ImportedStl, object_id::ObjectIdCounter},
+};
+
+/// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
+pub enum CliModel {
+    Stl(Box<ImportedStl>),
+    Obj(Box<ProjectVolume>),
+}
+
+impl From<ImportedStl> for CliModel {
+    fn from(model: ImportedStl) -> Self {
+        Self::Stl(Box::new(model))
+    }
+}
+
+impl CliModel {
+    pub fn obj(input: &[u8], name: &str) -> Result<Self, SliceError> {
+        let volume = crate::project::obj::read(input, name).map_err(SliceError::model_read)?;
+        Ok(Self::Obj(Box::new(volume)))
+    }
+
+    fn append(self, objects: &mut Vec<ProjectObject>) {
+        match self {
+            Self::Stl(model) => append_stl(*model, objects),
+            Self::Obj(volume) => {
+                let transform = volume.on_bed_transform();
+                objects.push(mesh_object(*volume, transform));
+            }
+        }
+    }
+}
+
+fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
+    let transform = model.ground_transform();
+    let count = usize::from(model.cli_clone_count);
+    for (copy, volume) in std::iter::repeat_n(model.volume, count).enumerate() {
+        let mut object = mesh_object(volume, transform);
+        object.region_overrides.extruder = model.cli_filament_slot;
+        if count > 1 {
+            object.name = format!("{}_{}", object.name, copy + 1);
+        }
+        objects.push(object);
+    }
+}
+
+fn mesh_object(volume: ProjectVolume, transform: crate::Transform3d) -> ProjectObject {
+    let name = volume.name.clone();
+    let mut object = stl_object(&name, 0, volume);
+    object
+        .instances
+        .push(ProjectInstance::new([1, 0, 0], true, true, transform));
+    object
+}
 
 impl Project {
-    pub(crate) fn from_cli_stl_models(mut models: Vec<ImportedStl>) -> Self {
-        if models.len() == 1 && models[0].cli_clone_count == 1 {
-            return Self::from_imported_stl(
-                models.pop().unwrap(),
-                Default::default(),
-                Default::default(),
-            );
+    pub(crate) fn from_cli_stl_models(models: Vec<ImportedStl>) -> Self {
+        Self::from_cli_models(models.into_iter().map(Into::into).collect())
+    }
+
+    pub(crate) fn from_cli_models(mut models: Vec<CliModel>) -> Self {
+        if models.len() == 1 {
+            match models.pop().unwrap() {
+                CliModel::Stl(model) if model.cli_clone_count == 1 => {
+                    return Self::from_imported_stl(*model, Default::default(), Default::default());
+                }
+                model => models.push(model),
+            }
         }
-        let filename = models[0].volume().name.clone();
-        let model_count = models.len();
-        let object_count: usize = models.iter().map(|m| usize::from(m.cli_clone_count)).sum();
-        // OrcaSlicer.cpp:1940–1967 clones within each input model before the
-        // merge at :4040–4055. A single input model keeps its loaded instance IDs.
-        let (mut labels, mut original_label) = if model_count == 1 {
+        let count = models.len() as u32;
+        let mut objects = Vec::with_capacity(models.len());
+        for model in models {
+            model.append(&mut objects);
+        }
+        // OrcaSlicer.cpp:1940–1967,4039–4056 clones within each input first.
+        // Only a single input keeps its original instance ID.
+        let (mut labels, mut original_label) = if count == 1 {
             let (labels, first) = ObjectIdCounter::cli_stl_read();
             (labels, Some(first))
         } else {
             (
-                ObjectIdCounter::cli_stl_merge(
-                    model_count as u32,
-                    (object_count - model_count) as u32,
-                ),
+                ObjectIdCounter::cli_merge(count, objects.len() as u32 - count),
                 None,
             )
         };
-        let mut objects = Vec::with_capacity(object_count);
-        let mut instances = Vec::with_capacity(object_count);
-        let expanded = models.into_iter().flat_map(|imported| {
-            let transform = imported.ground_transform();
-            let count = usize::from(imported.cli_clone_count);
-            let slot = imported.cli_filament_slot;
-            std::iter::repeat_n(imported.volume, count)
-                .enumerate()
-                .map(move |(copy, volume)| {
-                    (volume, (count > 1).then_some(copy + 1), transform, slot)
-                })
-        });
-        for (index, (mut volume, suffix, transform, slot)) in expanded.enumerate() {
-            let index = index as u32;
-            let name = volume.name.clone();
-            volume.id = index;
-            volume.mesh_preparation.key = index as i32;
-            let mut object = stl_object(&name, index, volume);
-            object.region_overrides.extruder = slot;
-            if let Some(suffix) = suffix {
-                object.name = format!("{name}_{suffix}");
+        let mut instances = Vec::with_capacity(objects.len());
+        let mut volume_id = 0;
+        for (index, object) in objects.iter_mut().enumerate() {
+            object.id = index as u32 + 1;
+            if original_label.is_none() {
+                labels.add_object_volumes(object.volumes.len());
             }
-            let label = original_label
-                .take()
-                .unwrap_or_else(|| labels.clone_stl_instance());
-            let identity = [object.id, 0, label];
-            object
-                .instances
-                .push(ProjectInstance::new(identity, true, true, transform));
-            objects.push(object);
-            instances.push(identity);
+            for volume in &mut object.volumes {
+                volume.id = volume_id;
+                volume.mesh_preparation.key = volume_id as i32;
+                volume_id += 1;
+            }
+            for (i, instance) in object.instances.iter_mut().enumerate() {
+                let label = original_label.unwrap_or_else(|| labels.add_instance());
+                let identity = [object.id, i as u32, label];
+                *instance = ProjectInstance::new(
+                    identity,
+                    instance.printable,
+                    instance.auto_drop,
+                    instance.transform,
+                );
+                instances.push(identity);
+            }
+            if original_label.take().is_none() {
+                labels.add_layer_height_profile();
+            }
+            object.import_instances.clone_from(&object.instances);
         }
-        let mut project = Self::from_stl_objects(&filename, objects);
+        let name = objects[0].source_model_path.clone();
+        let mut project = Self::from_stl_objects(&name, objects);
         project.initialize_plate(instances);
         project
     }

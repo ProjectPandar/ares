@@ -2,6 +2,35 @@ use std::{fs, path::Path, process::Command};
 
 use super::{OrcaRunner, inventory, normalized_gcode, normalized_report};
 
+pub(super) const CUBE: &str = "cube10.stl";
+pub(super) const WEDGE: &str = "non-symmetric-wedge.stl";
+pub(super) const TOWER: &str = "layer-fan-priority/step-tower.obj";
+pub(super) const SHORT_FACE: &str = "model-load/short-face.obj";
+pub(super) const BROKEN: &str = "broken.stl";
+pub(super) const EMPTY: &str = "empty.stl";
+pub(super) const MISSING: &str = "missing.stl";
+
+macro_rules! plate_cases {
+    ($($case:ident: $profiles:expr, $arrange:expr, $inputs:expr => $expected:expr;)+) => {
+        $(
+            mod $case {
+                use super::*;
+
+                #[test]
+                fn all_plates() {
+                    compare($profiles, 0, $arrange, &$inputs, $expected);
+                }
+
+                #[test]
+                fn first_plate() {
+                    compare($profiles, 1, $arrange, &$inputs, $expected);
+                }
+            }
+        )+
+    };
+}
+pub(super) use plate_cases;
+
 pub(super) enum Expected {
     Slice(u32),
     Failure(i32),
@@ -39,11 +68,18 @@ pub(super) fn compare(
         args.extend(["--arrange".to_owned(), mode.to_string()]);
     }
     args.extend(["--outputdir".to_owned(), "out".to_owned()]);
-    args.extend(
-        inputs
-            .iter()
-            .map(|file| repo.join("tests/parity").join(file).display().to_string()),
-    );
+    args.extend(inputs.iter().map(|&file| {
+        let path = match file {
+            BROKEN | EMPTY | MISSING => root.join(file),
+            _ => repo.join("tests/parity").join(file),
+        };
+        match file {
+            BROKEN => fs::write(&path, b"not a mesh\n").unwrap(),
+            EMPTY => fs::write(&path, b"").unwrap(),
+            _ => {}
+        }
+        path.display().to_string()
+    }));
     fs::write(root.join("argv.txt"), args.join("\n")).unwrap();
     let run = |engine: &str, bin: &Path| {
         let cwd = root.join(engine);
@@ -77,7 +113,7 @@ pub(super) fn compare(
                 );
             }
             Expected::Unmatched => assert_eq!(report["plate_index"], selection, "{out:?}"),
-            Expected::Failure(-6) => assert_eq!(report["plate_index"], 0, "{out:?}"),
+            Expected::Failure(-6 | -3) => assert_eq!(report["plate_index"], 0, "{out:?}"),
             Expected::Failure(_) => {}
         }
         (report, result.stderr)
