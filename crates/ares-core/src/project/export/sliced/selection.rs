@@ -222,7 +222,6 @@ impl CliSavedSlicedProject<'_> {
                 cover_targets,
                 model_metadata,
                 skip_model: false,
-                auxiliary: extras.auxiliary,
                 mesh_resources,
                 plate_settings,
             }),
@@ -232,6 +231,7 @@ impl CliSavedSlicedProject<'_> {
                 extras
                     .previews
                     .filter(|p| selected.is_none_or(|id| id == p.plate)),
+                extras.auxiliary,
                 stored_members,
                 None,
                 None,

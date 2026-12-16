@@ -169,6 +169,7 @@ pub(crate) fn write(
             Vec::new(),
             None,
             Vec::new(),
+            Vec::new(),
             None,
             None,
             None,
