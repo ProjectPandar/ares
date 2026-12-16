@@ -4,6 +4,7 @@ pub use cancel::CancelToken;
 mod rng;
 mod status;
 pub use cli_arrange::CliArrangeMode;
+pub(crate) use cli_arrange::CliLoadPlacement;
 pub(crate) use rng::Mt19937;
 pub use status::SlicingStatus;
 
@@ -60,6 +61,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_align_to_y_axis: Option<bool>,
     pub(crate) cli_arrange: CliArrangeMode,
     pub(crate) cli_load_placement: bool,
+    cli_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) enable_timelapse: bool,
@@ -96,6 +98,7 @@ impl<'a> SlicerContext<'a> {
             cli_align_to_y_axis: None,
             cli_arrange: CliArrangeMode::Auto,
             cli_load_placement: false,
+            cli_bed_reduction: None,
             cli_saved_transforms: &[],
             cli_ensure_on_bed: false,
             enable_timelapse: false,

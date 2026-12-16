@@ -204,7 +204,9 @@ pub(super) async fn run(
     let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
         diagnostics.borrow_mut().gcode_diagnostic(directory, event)
     };
+    let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
     let context = context
+        .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]

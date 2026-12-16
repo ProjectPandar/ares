@@ -327,7 +327,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
     let input = if request.system_catalog.is_some() {
         super::ProjectInput::SavedCliBytes {
             bytes: input,
-            check_clearance: false,
+            placement: None,
             arrange: context.cli_arrange,
             allow_rotations: context.cli_arrange_rotations,
             allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,

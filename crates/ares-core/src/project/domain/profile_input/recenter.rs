@@ -1,5 +1,7 @@
 //! Retained CLI bed placement (`OrcaSlicer.cpp:4426–4436,4539–4713`).
 
+mod direct;
+
 use std::collections::BTreeMap;
 
 use super::super::plate_selection::{compute_colum_count, plate_origin_at};
@@ -47,22 +49,6 @@ impl Project {
 }
 
 impl SavedCliBed {
-    /// OrcaSlicer.cpp:4414–4443 only compares exclusions when the new list is nonempty.
-    pub(crate) fn needs_adaptation(&self, project: &Project) -> bool {
-        let settings = project.settings();
-        let printer = &settings.printer.remaining;
-        let (width, depth) = crate::project::plate_dimensions(settings);
-        let exclusion = &printer.bed_exclude_area.0;
-        self.size[0] != width
-            || self.size[1] != depth
-            || self.size[2] > printer.printable_height.0 as i32
-            || (!exclusion.is_empty()
-                && !exclusion
-                    .iter()
-                    .map(|p| (p.x, p.y))
-                    .eq(self.exclusion.iter().copied()))
-    }
-
     pub(crate) fn recenter(
         self,
         mut project: Project,
@@ -94,22 +80,21 @@ impl SavedCliBed {
             if !comparable || height != old_height {
                 return Ok(project);
             }
-            if width < old_width || depth < old_depth {
-                let exclude = match exclusion.as_slice() {
-                    [first, _, diagonal, _, ..] => [diagonal.x - first.x, diagonal.y - first.y],
-                    _ => [0.0; 2],
-                };
-                let project = recenter_shrunk_bed(
-                    project,
-                    self.size,
-                    [width, depth],
-                    exclude,
-                    enable_timelapse,
-                )?;
+            if width >= old_width && depth >= old_depth {
+                translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
                 return Ok(project);
             }
-            translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
-            return Ok(project);
+            if !has_cli_recenter_inputs(&project) {
+                return Ok(project);
+            }
+            let exclude = exclusion_span_or_zero(exclusion);
+            return recenter_shrunk_bed(
+                project,
+                self.size,
+                [width, depth],
+                exclude,
+                enable_timelapse,
+            );
         }
         if same_exclusion {
             return Ok(project);
@@ -147,7 +132,7 @@ fn exclusion_center(
 ) -> [f64; 2] {
     std::array::from_fn(|axis| {
         let extent = f64::from(bed[axis]);
-        if max[axis] - min[axis] > extent - exclusion[axis] {
+        if exclusion[axis] > 0.0 && max[axis] - min[axis] > extent - exclusion[axis] {
             extent / 2.0
         } else {
             (extent + exclusion[axis]) / 2.0
@@ -162,9 +147,6 @@ fn recenter_shrunk_bed(
     exclusion: [f64; 2],
     enable_timelapse: bool,
 ) -> Result<Project, SliceError> {
-    if !has_cli_recenter_inputs(&project) {
-        return Ok(project);
-    }
     let object_bounds: Vec<_> = project
         .plates
         .iter()

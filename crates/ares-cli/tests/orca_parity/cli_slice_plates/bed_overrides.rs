@@ -1,0 +1,214 @@
+use std::{ffi::OsString, fs, path::Path};
+
+use serde_json::{Value, json};
+
+use super::super::{
+    cli_no_check::{inventory, run},
+    export_3mf_sliced_rejection::rewrite_project,
+};
+use super::{compare, outputs};
+use crate::runner::{OrcaRunner, repo_root};
+
+const MK4: &str = "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf";
+const X1C: &str = "tests/parity/adaptive-cubic-bodies/x1c-stock.3mf";
+const AREA: &str = "--printable-area";
+const HEIGHT: &str = "--printable-height";
+const EXCLUDE: &str = "--bed-exclude-area";
+const LARGER: &str = "0x0,375x0,375x315,0x315";
+const SMALLER: &str = "0x0,220x0,220x190,0x190";
+const CORNER: &str = "0x0,27x0,27x42,0x42";
+
+#[test]
+fn changed_exclusion_moves_the_saved_model_and_inactive_tower() {
+    single(X1C, "1", &[EXCLUDE, CORNER]);
+}
+
+#[test]
+fn larger_area_preserves_the_offset_from_the_plate_center() {
+    single(MK4, "1", &[AREA, LARGER]);
+}
+
+#[test]
+fn same_exclusion_keeps_the_original_pose() {
+    single(X1C, "0", &[EXCLUDE, "0x0,18x0,18x28,0x28"]);
+}
+
+#[test]
+fn moving_only_the_printable_origin_keeps_the_original_pose() {
+    single(MK4, "1", &[AREA, "10x15,260x15,260x225,10x225"]);
+}
+
+#[test]
+fn smaller_area_uses_the_retained_exclusion() {
+    single(X1C, "0", &[AREA, SMALLER]);
+}
+
+#[test]
+fn shrinking_and_changing_the_exclusion_centers_the_bounds() {
+    single(MK4, "1", &[AREA, SMALLER, EXCLUDE, CORNER]);
+}
+
+#[test]
+fn growth_precedes_an_exclusion_change() {
+    single(MK4, "0", &[AREA, LARGER, EXCLUDE, CORNER]);
+}
+
+#[test]
+fn decreasing_height_precedes_xy_growth() {
+    single(MK4, "1", &[AREA, LARGER, EXCLUDE, CORNER, HEIGHT, "200"]);
+}
+
+#[test]
+fn increasing_height_alone_preserves_placement() {
+    single(X1C, "1", &[HEIGHT, "260"]);
+}
+
+#[test]
+fn decreasing_height_logs_even_when_the_model_is_centered() {
+    single(MK4, "1", &[HEIGHT, "200"]);
+}
+
+#[test]
+fn truncated_extents_and_offset_origin_use_the_current_bounding_box() {
+    single(X1C, "1", &[AREA, "267.9x15,267.9x271.8,10x271.8,10x15"]);
+}
+
+#[test]
+fn a_wide_exclusion_falls_back_on_one_axis() {
+    single(MK4, "0", &[EXCLUDE, "0x0,210x0,210x20,0x20"]);
+}
+
+#[test]
+fn disabled_arrangement_still_translates() {
+    single(X1C, "1", &[EXCLUDE, CORNER, "--arrange", "0"]);
+}
+
+#[test]
+fn forced_arrangement_follows_translation() {
+    single(X1C, "1", &[EXCLUDE, CORNER, "--arrange", "1"]);
+}
+
+#[test]
+fn reduced_dimensions_respect_the_log_destination() {
+    single(MK4, "1", &[AREA, SMALLER, "--logfile", "bed.log"]);
+}
+
+#[test]
+fn fatal_only_suppresses_the_reduced_size_log() {
+    single(MK4, "1", &[AREA, SMALLER, "--debug", "0"]);
+}
+
+#[test]
+fn saved_extent_uses_all_corners_in_either_order() {
+    edited(
+        "printable_area",
+        json!(["250x0", "250x210", "0x210", "0x0"]),
+        &[AREA, LARGER],
+    );
+}
+
+#[test]
+fn a_zero_saved_width_uses_only_the_new_width() {
+    edited(
+        "printable_area",
+        json!(["0x0", "0x0", "0x210", "0x210"]),
+        &[AREA, LARGER],
+    );
+}
+
+#[test]
+fn a_short_saved_area_uses_both_new_extents() {
+    edited(
+        "printable_area",
+        json!(["0x0", "250x0", "250x210"]),
+        &[AREA, LARGER],
+    );
+}
+
+#[test]
+fn an_absent_area_is_created_with_the_native_default() {
+    edited("printable_area", Value::Null, &[AREA, LARGER]);
+}
+
+#[test]
+fn an_absent_height_uses_the_current_height_in_the_reduction_log() {
+    edited("printable_height", Value::Null, &[AREA, SMALLER]);
+}
+
+fn single(source: &str, selector: &str, options: &[&str]) {
+    verify(source, selector, options, &["plate_1.gcode"], None);
+}
+
+fn edited(key: &str, value: Value, options: &[&str]) {
+    verify(MK4, "1", options, &["plate_1.gcode"], Some((key, value)));
+}
+
+fn verify(
+    source: &str,
+    selector: &str,
+    options: &[&str],
+    plates: &[&str],
+    edit: Option<(&str, Value)>,
+) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("bed-overrides");
+    let saved = root.join("saved.3mf");
+    let export = [
+        OsString::from("--export-3mf"),
+        saved.clone().into_os_string(),
+        repo_root().join(source).into_os_string(),
+    ];
+    let result = run(runner.bin(), &root, "resave", &export);
+    assert!(result.status.success(), "{root:?}: {result:?}");
+    let input = if let Some((key, value)) = edit {
+        let bytes = rewrite_project(&fs::read(saved).unwrap(), |name, text| {
+            if name != "Metadata/project_settings.config" {
+                return text.to_owned();
+            }
+            let mut config: Value = serde_json::from_str(text).unwrap();
+            if value.is_null() {
+                config.as_object_mut().unwrap().remove(key).unwrap();
+            } else {
+                config[key] = value.clone();
+            }
+            config.to_string()
+        });
+        let path = root.join("edited.3mf");
+        fs::write(&path, bytes).unwrap();
+        path
+    } else {
+        saved
+    };
+    let mut argv: Vec<_> = ["--slice", selector, "--outputdir", "out"]
+        .into_iter()
+        .chain(options.iter().copied())
+        .map(OsString::from)
+        .collect();
+    argv.push(input.into_os_string());
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+    let native = run(runner.bin(), &root, "native", &argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert!(native.status.success(), "{root:?}: {native:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    let expected = root.join("native/cwd");
+    let actual = root.join("ares/cwd");
+    let files = inventory(&expected);
+    assert_eq!(inventory(&actual), files, "{root:?}");
+    for path in files.iter().filter(|name| name.ends_with(".log")) {
+        assert_eq!(
+            fs::read_to_string(actual.join(path)).unwrap(),
+            fs::read_to_string(expected.join(path)).unwrap(),
+            "{path} in {root:?}"
+        );
+    }
+    compare(
+        &outputs(&expected, true, plates),
+        &outputs(&actual, true, plates),
+        false,
+        &root,
+    );
+}
