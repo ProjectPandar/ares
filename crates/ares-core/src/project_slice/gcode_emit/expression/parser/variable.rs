@@ -32,10 +32,7 @@ impl<'a> Parser<'a> {
                 Value::Integer(index) => usize::try_from(index.max(0)).unwrap_or(usize::MAX),
                 _ if self.suppressed > 0 => 0,
                 _ => {
-                    return Err(self.fail((
-                        operand.start,
-                        "Non-integer index is not allowed to address a vector variable.",
-                    )));
+                    return Err(self.non_integer_index(operand.start));
                 }
             };
             if !self.take(Token::RightBracket) {
@@ -137,13 +134,22 @@ impl<'a> Parser<'a> {
         })
     }
 
+    // PlaceholderParser.cpp:1851–1856 points at the index expression itself.
+    fn non_integer_index(&mut self, start: usize) -> String {
+        self.fail((
+            start,
+            "Non-integer index is not allowed to address a vector variable.",
+        ))
+    }
+
     fn indexed(&mut self, name: &str, value: Value) -> Result<Value, String> {
-        let index = match self.parse_or()?.value.as_number() {
+        let operand = self.parse_or()?;
+        let index = match operand.value.as_number() {
             Some(number) => Some(number as usize),
             // Suppressed (inactive) branch: `evaluate_index`
             // no-ops while skipping (`:1699-1703`).
             None if self.suppressed > 0 => None,
-            None => return Err("index must be numeric".to_owned()),
+            None => return Err(self.non_integer_index(operand.start)),
         };
         if !self.take(Token::RightBracket) {
             return Err("expected closing index bracket".to_owned());

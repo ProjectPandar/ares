@@ -213,6 +213,10 @@ pub(super) async fn run(
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     let prepare_parent =
         || crate::gcode_file_sink::prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
+    let filename = std::cell::OnceCell::new();
+    let open = |path: &mut std::path::PathBuf| {
+        crate::gcode_file_sink::open_plate(path, filename.get(), &mut diagnostics.borrow_mut())
+    };
     enum DirectOutcome<'a> {
         Buffered(ProcessedGCode),
         Streamed(ares_core::StreamedGCode, PlateSink<'a>),
@@ -255,12 +259,13 @@ pub(super) async fn run(
                 None,
             );
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
-                PlateSink::File(AtomicFileSink::new_with_parent(
-                    output.clone(),
-                    None,
-                    &prepare_parent,
-                ))
+                PlateSink::File(AtomicFileSink::for_plate(output.clone(), &open))
             });
+            let context = if directory.is_some() && output.is_dir() {
+                context.with_gcode_filename(input.to_str().unwrap_or_default(), &filename)
+            } else {
+                context
+            };
             let streamed = project.slice_project_to_sink(
                 CliProjectSliceRequest {
                     plate: Some(plate),
@@ -286,12 +291,16 @@ pub(super) async fn run(
                     .with_cli_load_placement(true),
                 &mut sink,
             );
-            if streamed.is_err()
-                && let Some(io_error) = sink.take_error()
-            {
-                return Err(io_error.into());
+            if let Some(error) = sink.take_error() {
+                Err(crate::gcode_file_sink::export_error(
+                    error,
+                    plate,
+                    &sliced_plate,
+                    &mut diagnostics.borrow_mut(),
+                ))
+            } else {
+                streamed.map(|streamed| DirectOutcome::Streamed(streamed, sink))
             }
-            streamed.map(|streamed| DirectOutcome::Streamed(streamed, sink))
         }
     };
     if matches!(&outcome, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {

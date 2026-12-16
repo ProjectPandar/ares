@@ -142,13 +142,21 @@ pub(super) fn export(
             .with_cli_path_conflict_check()
             .with_cli_warning_admission(args.strict);
         let mut plate = SlicedPlate::default();
+        let loose = args.outputdir.as_ref().map(|dir| dir.join("plate_1.gcode"));
+        let output_name = std::cell::OnceCell::new();
+        let context = if loose.as_ref().is_some_and(|path| path.is_dir()) {
+            context.with_gcode_filename(filename, &output_name)
+        } else {
+            context
+        };
         let result = project.export_single_plate_with_gcode(
             filename,
             (catalog, upward),
             (context, &mut plate, overrides),
-            |bytes, plate| match &args.outputdir {
-                Some(dir) => super::write_loose_gcode(
-                    &dir.join("plate_1.gcode"),
+            |bytes, plate| match &loose {
+                Some(path) => crate::gcode_file_sink::write_loose_gcode(
+                    output_name.get(),
+                    path,
                     bytes,
                     plate,
                     &mut diagnostics.borrow_mut(),
