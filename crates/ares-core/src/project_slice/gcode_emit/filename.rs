@@ -75,8 +75,8 @@ pub(super) fn render(
         }
         let Some(instance) = printable else { continue };
         first_name.get_or_insert(object.name());
-        let [x, y, z] =
-            crate::plater::transformation::scaling_factor(instance.transform()).map(|n| n * 100.0);
+        let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
+            .map(|n| super::motion::format::ostream_with_precision(n * 100.0, 17));
         scales.push(Value::String(format!("x:{x}% y:{y}% z:{z}%")));
     }
     config.insert("num_objects", Value::Integer(scales.len() as i64));

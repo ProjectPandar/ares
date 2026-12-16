@@ -167,7 +167,10 @@ pub(in crate::project_slice::gcode_emit) fn ostream(value: f64) -> String {
     ostream_with_precision(value, 6)
 }
 
-pub(super) fn ostream_with_precision(value: f64, precision: usize) -> String {
+pub(in crate::project_slice::gcode_emit) fn ostream_with_precision(
+    value: f64,
+    precision: usize,
+) -> String {
     if value == 0.0 {
         return if value.is_sign_negative() { "-0" } else { "0" }.to_owned();
     }
