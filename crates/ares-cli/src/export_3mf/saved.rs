@@ -62,7 +62,7 @@ pub(super) fn export(
         && !args.uptodate
         && presets.settings.is_empty()
         && presets.filaments.is_empty();
-    if selected {
+    if args.selection == Some(1) {
         project.check_selected_import(1).map_err(|error| {
             CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
         })?;
