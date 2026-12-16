@@ -8,6 +8,7 @@ mod initialize;
 use initialize::{initialize_layers, initialize_layers_scoped, layer_index};
 pub(super) mod mixed;
 mod partitions;
+mod print_sequence;
 mod recommend;
 pub(super) use recommend::build_recommended;
 mod reorder;
@@ -367,12 +368,12 @@ fn finish_layers(
 ) -> Result<ToolOrdering, crate::SliceError> {
     let mut layers = collected.layers;
     let object_bottom_z = collected.object_bottom_z;
-    reorder::apply(&mut layers, traversal, scoped, seeded);
+    reorder::apply(&mut layers, traversal, scoped, seeded)?;
     let settings = &traversal.resolved.views.full;
     let max_height = max_layer_height(settings, collected.max_object_layer_height);
     partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     if partitions::insert_extruder(&mut layers, settings) {
-        reorder::apply(&mut layers, traversal, scoped, seeded);
+        reorder::apply(&mut layers, traversal, scoped, seeded)?;
         partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     }
     let requested =
