@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    SavedPlate, invalid, placed_stl_model, project_settings::unsliced_stl_settings, write_package,
-    write_project_settings_raw,
+    SavedPlate, invalid, placed_stl_model, project_settings::unsliced_stl_settings,
+    saved_presets::assign_geometric, write_package, write_project_settings_raw,
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
 use crate::project_slice::{ProjectInput, load_and_place_with_arrange_options};
@@ -109,21 +109,20 @@ pub fn export_imported_stl_3mf_with_arrange_options(
             let model = placed_stl_model(&project, source_offset, placement != Placement::Center)?;
             let raw = unsliced_stl_settings(&project, uptodate, source.overrides)?;
             let settings = write_project_settings_raw(&raw, false)?;
-            let identify_id = (placement != Placement::None)
-                .then(|| project.objects()[0].instances()[0].labeled_id());
-            let saved_instance_ids: Vec<(usize, u32, u32)> = identify_id
-                .map_or_else(Vec::new, |id| {
-                    vec![(0, project.objects()[0].instances()[0].instance_id(), id)]
-                });
-            let saved_plates =
-                (!saved_instance_ids.is_empty()).then(|| SavedPlate::plain(saved_instance_ids));
+            let saved_plates: Vec<SavedPlate> = if placement == Placement::None {
+                Vec::new()
+            } else {
+                let mut plate = SavedPlate::plain(Vec::new());
+                assign_geometric(&project, std::slice::from_mut(&mut plate));
+                vec![plate]
+            };
             write_package(
                 &model.objects,
                 settings,
                 None,
                 (
                     &BTreeMap::new(),
-                    saved_plates.into_iter().collect(),
+                    saved_plates,
                     None,
                     Vec::new(),
                     None,
