@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -340,7 +341,17 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
     for artifact in artifacts {
         let path = dir.join(artifact.filename);
-        fs::write(&path, artifact.bytes).map_err(|err| write_failed(&path, err))?;
+        // Format/STL.cpp:43–56 ignores the binary writer's failed open.
+        let Ok(mut file) = fs::File::create(&path) else {
+            let filename = path.strip_prefix(".").unwrap_or(&path);
+            args.diagnostics.error(format_args!(
+                "its_write_stl_binary: Couldn't open {} for writing",
+                filename.display()
+            ));
+            continue;
+        };
+        file.write_all(&artifact.bytes)
+            .map_err(|err| write_failed(&path, err))?;
     }
     #[cfg(target_os = "linux")]
     let _ = crate::result_json::ResultJson {
