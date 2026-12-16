@@ -229,6 +229,7 @@ pub(super) fn export(
                 | SliceError::LayeredPrintCollision { .. }
                 | SliceError::EmptyFirstLayers { .. }
                 | SliceError::Slicing { .. }
+                | SliceError::WipeTowerOutsidePrintableArea { .. }
                 | SliceError::FilamentHeadGrouping { .. }
                 | SliceError::CustomGCode { .. }
                 | SliceError::TriangleCountExceedsLimit { .. }
