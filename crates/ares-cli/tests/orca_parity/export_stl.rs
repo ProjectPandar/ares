@@ -33,6 +33,8 @@ mod plain_arranged_orient_convert_unit;
 mod plain_arranged_orient_submm;
 #[path = "export_stl/plain_build_fallback.rs"]
 mod plain_build_fallback;
+#[path = "export_stl/plain_components.rs"]
+mod plain_components;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
 #[path = "export_stl/plain_loader_routes.rs"]
