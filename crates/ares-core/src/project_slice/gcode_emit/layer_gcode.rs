@@ -95,7 +95,7 @@ pub(super) fn append_before_layer_change_gcode(
         (
             context.first_layer_bounds,
             state.first_layer_center,
-            &state.first_layer_hull,
+            state.in_head_wrap_detect_zone,
         ),
         Some(&state.template_rng),
         (
@@ -171,7 +171,7 @@ pub(super) fn append_layer_change(
             (
                 context.first_layer_bounds,
                 state.first_layer_center,
-                &state.first_layer_hull,
+                state.in_head_wrap_detect_zone,
             ),
             Some(&state.template_rng),
             (
