@@ -220,6 +220,10 @@ fn compare_saved_settings(project: &[u8]) {
 mod bbl_settings_export;
 
 #[cfg(unix)]
+#[path = "cli_compatible_expression_group/printer_settings_id_override.rs"]
+mod printer_settings_id_override;
+
+#[cfg(unix)]
 fn run_installed_pair(
     prepare: impl FnOnce(&Path, &OrcaRunner),
     argv: &[&str],
