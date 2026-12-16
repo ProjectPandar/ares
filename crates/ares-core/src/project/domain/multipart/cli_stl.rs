@@ -3,12 +3,14 @@ use crate::{
     SliceError,
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
 };
+use std::collections::BTreeMap;
 
 /// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
 pub enum CliModel {
     Stl(Box<ImportedStl>),
     Obj(Box<ProjectVolume>),
     Plain(Vec<ProjectObject>),
+    Saved(Box<Project>),
 }
 
 impl From<ImportedStl> for CliModel {
@@ -24,6 +26,19 @@ impl CliModel {
     }
 
     pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
+        // Native reports an archive-open failure as a model read failure:
+        // `bbs_3mf.cpp:1842-1844` returns false, `Model.cpp:557-558` throws,
+        // and `OrcaSlicer.cpp:1999-2002` catches it as CLI_DATA_FILE_ERROR.
+        let saved =
+            crate::project::load::is_bbl_family_archive(input).map_err(SliceError::model_read)?;
+        if saved {
+            if !first {
+                return Err(SliceError::FileListInvalidOrder);
+            }
+            let (project, _) =
+                crate::project::load_project_for_profiles(input).map_err(SliceError::model_read)?;
+            return Ok(Self::Saved(Box::new(project)));
+        }
         let mut model = crate::project::load::read_cli_geometry(input, name, first)?;
         for object in &mut model.objects {
             object.source_model_path = name.to_owned();
@@ -35,6 +50,7 @@ impl CliModel {
         match self {
             Self::Stl(model) => append_stl(*model, objects),
             Self::Plain(model) => objects.extend(model),
+            Self::Saved(_) => unreachable!("saved project must be first"),
             Self::Obj(volume) => {
                 let transform = volume.on_bed_transform();
                 objects.push(mesh_object(*volume, transform));
@@ -71,6 +87,12 @@ impl Project {
     }
 
     pub(crate) fn from_cli_models(mut models: Vec<CliModel>) -> Self {
+        if matches!(models.first(), Some(CliModel::Saved(_))) {
+            let CliModel::Saved(project) = models.remove(0) else {
+                unreachable!();
+            };
+            return Self::merge_saved_project(*project, models);
+        }
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model) if model.cli_clone_count == 1 => {
@@ -90,6 +112,7 @@ impl Project {
                     first_archive.get_or_insert(index as u32);
                 }
                 CliModel::Obj(_) => {}
+                CliModel::Saved(_) => unreachable!("saved project must be first"),
             }
             model.append(&mut objects);
         }
@@ -135,6 +158,92 @@ impl Project {
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
         project.initialize_plate(instances);
+        project
+    }
+
+    fn merge_saved_project(mut project: Self, models: Vec<CliModel>) -> Self {
+        if models.is_empty() {
+            return project;
+        }
+        let count = models.len() as u32 + 1;
+        let saved_object_ids: Vec<u32> = project.objects.iter().map(|object| object.id).collect();
+        let saved_plates: Vec<Vec<[u32; 3]>> = project
+            .plates
+            .iter()
+            .map(|plate| plate.instances().to_vec())
+            .collect();
+        let mut objects = std::mem::take(&mut project.objects);
+        let mut clones = 0;
+        for model in models {
+            if let CliModel::Stl(stl) = &model {
+                clones += u32::from(stl.cli_clone_count - 1);
+            }
+            model.append(&mut objects);
+        }
+        // The saved project is the first positional archive (`OrcaSlicer.cpp:1724-1768`);
+        // its loaded objects keep their archive roles while appended fresh models
+        // receive merged model identifiers.
+        let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
+        let saved_count = saved_object_ids.len();
+        let mut new_identities = Vec::with_capacity(objects.len());
+        let mut volume_id = 0;
+        for (index, object) in objects.iter_mut().enumerate() {
+            let saved = index < saved_count;
+            object.id = index as u32 + 1;
+            labels.add_object_volumes(object.volumes.len());
+            for volume in &mut object.volumes {
+                volume.id = volume_id;
+                volume.mesh_preparation.key = volume_id as i32;
+                volume_id += 1;
+            }
+            let mut identities = Vec::with_capacity(object.instances.len());
+            for (i, instance) in object.instances.iter_mut().enumerate() {
+                let preserved = saved.then(|| instance.saved_identify_id()).flatten();
+                let allocated = labels.add_instance();
+                let label = preserved.unwrap_or(allocated);
+                let identity = [object.id, i as u32, label];
+                *instance = ProjectInstance::new(
+                    identity,
+                    instance.printable,
+                    instance.auto_drop,
+                    instance.transform,
+                );
+                identities.push(identity);
+            }
+            labels.add_layer_height_profile();
+            object.import_instances.clone_from(&object.instances);
+            new_identities.push(identities);
+        }
+        let saved_count = saved_object_ids.len();
+        project.objects = objects;
+        let old_to_new: BTreeMap<u32, usize> = saved_object_ids
+            .iter()
+            .enumerate()
+            .map(|(index, &id)| (id, index))
+            .collect();
+        let mut plates: Vec<Vec<[u32; 3]>> = saved_plates
+            .iter()
+            .map(|instances| {
+                instances
+                    .iter()
+                    .filter_map(|instance| {
+                        let index = *old_to_new.get(&instance[0])?;
+                        new_identities
+                            .get(index)?
+                            .get(instance[1] as usize)
+                            .copied()
+                    })
+                    .collect()
+            })
+            .collect();
+        if plates.is_empty() {
+            project.initialize_plate(new_identities.iter().flatten().copied().collect());
+        } else {
+            plates[0].extend(new_identities[saved_count..].iter().flatten().copied());
+            for (index, instances) in plates.into_iter().enumerate() {
+                project.replace_plate_instances(index, instances);
+            }
+        }
         project
     }
 }
