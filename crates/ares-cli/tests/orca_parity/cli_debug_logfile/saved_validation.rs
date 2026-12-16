@@ -57,6 +57,19 @@ const LAYERED: Refusal = Refusal {
     vendor_lines: 0,
     native_log_prefix: b"",
 };
+const WRAPPING: Refusal = Refusal {
+    project: BED.project,
+    options: &[
+        "--enable-wrapping-detection",
+        "--wrapping-exclude-area",
+        "90x90,136x90,136x136,90x136",
+        "--arrange",
+        "0",
+    ],
+    code: -64,
+    vendor_lines: 0,
+    native_log_prefix: b"",
+};
 const TOWER: Refusal = Refusal {
     project: "tests/parity/semm-ramming/R1.3mf",
     options: &["--wipe-tower-no-sparse-layers=1"],
@@ -137,6 +150,16 @@ fn selected_plate_logs_layered_exclusion_collision() {
 #[test]
 fn all_plates_log_layered_exclusion_collision() {
     compare(LAYERED, "0", Output::Default);
+}
+
+#[test]
+fn selected_plate_preserves_layered_wrapping_message() {
+    compare(WRAPPING, "1", Output::Default);
+}
+
+#[test]
+fn all_plates_preserve_layered_wrapping_message() {
+    compare(WRAPPING, "0", Output::Default);
 }
 
 #[test]

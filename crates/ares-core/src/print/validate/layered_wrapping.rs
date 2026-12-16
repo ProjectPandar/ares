@@ -38,7 +38,7 @@ pub(super) fn validate(
             if intersects(object, instance, &area, scale)? {
                 return Err(SliceError::LayeredPrintCollision {
                     message: format!(
-                        "{} is too close to clumping detection area, there may be collisions when printing.\n",
+                        "{} is too close to the clumping detection area. There may be collisions when printing.\n",
                         object.name()
                     ),
                     plate_index,
