@@ -91,43 +91,75 @@ pub(super) fn compare(
         let out = cwd.join("out");
         fs::create_dir_all(&out).unwrap();
         let appdir = crate::orca_job_appdir::job_appdir(cwd.join("app"));
-        let child = Command::new(bin)
-            .current_dir(&cwd)
-            .env("ORCA_JOB_APPDIR", &appdir)
-            .env("ORCA_250_JOB_APPDIR", &appdir)
-            .args(&args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let pid = child.id();
-        let result = child.wait_with_output().unwrap();
-        fs::write(cwd.join("stdout.log"), &result.stdout).unwrap();
-        fs::write(cwd.join("stderr.log"), &result.stderr).unwrap();
-        let temp_dir = std::env::temp_dir();
-        let (exit, stderr) =
-            match native_cleanup_abort::record_process(native_cleanup_abort::ProcessRecord {
+        let (exit, stderr) = if engine == "native" {
+            let argv: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
+            let test = native_cleanup_abort::test_name();
+            let lane = native_cleanup_abort::lane();
+            let config = native_cleanup_abort::RunConfig {
                 artifact_dir: &cwd,
-                tmp_root: &temp_dir,
-                pid,
-                status: &result.status,
-                stdout: &result.stdout,
-                stderr: &result.stderr,
-            }) {
-                Some(incident) => {
-                    eprintln!("{}", incident.line);
-                    let Some(code) = incident.detection.reconstructed_code else {
-                        panic!("native cleanup abort without flush_and_exit line: {cwd:?}");
-                    };
-                    (code, incident.detection.stderr)
-                }
-                None => (
-                    result.status.code().expect("CLI terminated by signal"),
-                    result.stderr,
-                ),
+                source_cwd: &cwd,
+                args: &argv,
+                test: &test,
+                lane: &lane,
             };
-        fs::write(cwd.join("exit"), exit.to_string()).unwrap();
+            let executed = native_cleanup_abort::run_capped(&config, |plan, _| {
+                let child = Command::new(bin)
+                    .current_dir(&plan.cwd)
+                    .env("ORCA_JOB_APPDIR", &appdir)
+                    .env("ORCA_250_JOB_APPDIR", &appdir)
+                    .env("TMPDIR", &plan.tmp)
+                    .args(&plan.args)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                let pid = child.id();
+                let result = child.wait_with_output().unwrap();
+                native_cleanup_abort::AttemptResult {
+                    value: (),
+                    pid,
+                    signal: native_cleanup_abort::terminating_signal(&result.status),
+                    exit_code: result.status.code(),
+                    stdout: result.stdout,
+                    stderr: result.stderr,
+                }
+            });
+            match executed {
+                Ok(success) => {
+                    fs::write(cwd.join("stdout.log"), &success.stdout).unwrap();
+                    fs::write(cwd.join("stderr.log"), &success.stderr).unwrap();
+                    let exit = success.exit_code.expect("CLI terminated by signal");
+                    fs::write(cwd.join("exit"), exit.to_string()).unwrap();
+                    (exit, success.stderr)
+                }
+                Err(native_cleanup_abort::RunError::Exhausted { last, marker }) => {
+                    fs::write(cwd.join("stdout.log"), &last.stdout).unwrap();
+                    fs::write(cwd.join("stderr.log"), &last.stderr).unwrap();
+                    native_cleanup_abort::exhausted_panic(&test, &lane, &last, &marker);
+                }
+                Err(native_cleanup_abort::RunError::Setup { attempt, detail }) => {
+                    panic!("native cleanup abort rerun setup failed at attempt {attempt}: {detail}")
+                }
+            }
+        } else {
+            let child = Command::new(bin)
+                .current_dir(&cwd)
+                .env("ORCA_JOB_APPDIR", &appdir)
+                .env("ORCA_250_JOB_APPDIR", &appdir)
+                .args(&args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let result = child.wait_with_output().unwrap();
+            fs::write(cwd.join("stdout.log"), &result.stdout).unwrap();
+            fs::write(cwd.join("stderr.log"), &result.stderr).unwrap();
+            let exit = result.status.code().expect("CLI terminated by signal");
+            fs::write(cwd.join("exit"), exit.to_string()).unwrap();
+            (exit, result.stderr)
+        };
         let (code, files): (_, &[_]) = match expected {
             Expected::Slice(_) => (0, &["plate_1.gcode", "result.json"]),
             Expected::Failure(code) => (code, &["result.json"]),
