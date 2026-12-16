@@ -23,6 +23,8 @@ enum SinkState {
     Failed,
 }
 
+type PlateOpener<'a> = dyn Fn(&mut PathBuf) -> io::Result<(File, PathBuf)> + 'a;
+
 /// Streams finalized G-code chunks into a 64 KiB `BufWriter<File>`.
 ///
 /// The destination file is opened lazily on the first non-empty chunk, so
@@ -33,6 +35,7 @@ enum SinkState {
 pub(crate) struct AtomicFileSink<'a> {
     target: PathBuf,
     prepare_parent: Option<&'a dyn Fn() -> io::Result<()>>,
+    open_plate: Option<&'a PlateOpener<'a>>,
     state: SinkState,
     error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
     last_error: Option<io::Error>,
@@ -63,6 +66,7 @@ impl<'a> AtomicFileSink<'a> {
         Self {
             target,
             prepare_parent: None,
+            open_plate: None,
             state: SinkState::Unopened,
             error_slot: None,
             last_error: None,
@@ -74,13 +78,16 @@ impl<'a> AtomicFileSink<'a> {
         error_slot: Option<Rc<RefCell<Option<io::Error>>>>,
         prepare_parent: &'a dyn Fn() -> io::Result<()>,
     ) -> Self {
-        Self {
-            target,
-            prepare_parent: Some(prepare_parent),
-            state: SinkState::Unopened,
-            error_slot,
-            last_error: None,
-        }
+        let mut sink = Self::new(target);
+        sink.prepare_parent = Some(prepare_parent);
+        sink.error_slot = error_slot;
+        sink
+    }
+
+    pub(crate) fn for_plate(target: PathBuf, open: &'a PlateOpener<'a>) -> Self {
+        let mut sink = Self::new(target);
+        sink.open_plate = Some(open);
+        sink
     }
 
     pub(crate) fn take_error(&mut self) -> Option<io::Error> {
@@ -88,6 +95,9 @@ impl<'a> AtomicFileSink<'a> {
     }
 
     pub(crate) fn commit(mut self) -> io::Result<()> {
+        if self.open_plate.is_some() {
+            self.open_if_needed()?;
+        }
         match std::mem::replace(&mut self.state, SinkState::Failed) {
             SinkState::Unopened => {
                 self.prepare_parent()?;
@@ -124,6 +134,14 @@ impl<'a> AtomicFileSink<'a> {
 
     fn open_if_needed(&mut self) -> io::Result<()> {
         if !matches!(self.state, SinkState::Unopened) {
+            return Ok(());
+        }
+        if let Some(open) = self.open_plate {
+            let (file, tmp_path) = open(&mut self.target)?;
+            self.state = SinkState::Staged {
+                writer: BufWriter::with_capacity(GCODE_OUTPUT_BLOCK_SIZE, file),
+                tmp_path,
+            };
             return Ok(());
         }
         self.prepare_parent()?;
@@ -199,6 +217,95 @@ impl GCodeSink for AtomicFileSink<'_> {
             return Err(self.record_error(error));
         }
         Ok(())
+    }
+}
+
+// GCode.cpp:2901–2937 stages plate output at the literal path plus .tmp.
+pub(crate) fn open_plate(
+    target: &mut PathBuf,
+    filename: Option<&Result<String, String>>,
+    log: &mut crate::diagnostics::DiagnosticLog,
+) -> io::Result<(File, PathBuf)> {
+    if let Some(result) = filename {
+        let name = result
+            .as_ref()
+            .map_err(|message| io::Error::other(message.clone()))?;
+        if Path::new(name).file_name() != Some(std::ffi::OsStr::new(name)) {
+            return Err(io::Error::other("Expected a single G-code filename"));
+        }
+        target.push(name);
+        // PrintBase.cpp:94–100 appends the default extension after rendering.
+        if target.extension().is_none() {
+            target.set_extension("gcode");
+        }
+    }
+    let path = target.as_path();
+    let parent = path.parent().unwrap();
+    prepare_parent(Some(parent), Some(log)).map_err(|error| {
+        let Some(code) = error.raw_os_error() else {
+            return error;
+        };
+        let detail = error.to_string();
+        let reason = detail
+            .split_once(" (os error ")
+            .map_or(detail.as_str(), |(s, _)| s);
+        io::Error::other(format!(
+            "boost::filesystem::create_directory: {reason} [system:{code}]: \"{}\"",
+            parent.display()
+        ))
+    })?;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp_path = PathBuf::from(tmp);
+    let _ = fs::remove_file(path);
+    let _ = fs::remove_file(&tmp_path);
+    let file = File::create_new(&tmp_path).map_err(|_| {
+        let detail = format!(
+            "G-code export to {} failed.\nCannot open the file for writing.\n",
+            path.display()
+        );
+        log.error(format_args!("{detail}"));
+        io::Error::other(detail)
+    })?;
+    Ok((file, tmp_path))
+}
+
+pub(crate) fn write_loose_gcode(
+    filename: Option<&Result<String, String>>,
+    path: &Path,
+    bytes: &[u8],
+    plate: &ares_core::SlicedPlate,
+    log: &mut crate::diagnostics::DiagnosticLog,
+) -> Result<(), SliceError> {
+    let log = RefCell::new(log);
+    let open = |path: &mut PathBuf| open_plate(path, filename, &mut log.borrow_mut());
+    let mut sink = AtomicFileSink::for_plate(path.to_owned(), &open);
+    let result = sink.write_chunk(bytes);
+    let write = match sink.take_error() {
+        Some(error) => Err(error),
+        None => {
+            result?;
+            sink.commit()
+        }
+    };
+    write.map_err(|error| export_error(error, 1, plate, &mut log.borrow_mut()))
+}
+
+pub(crate) fn export_error(
+    error: io::Error,
+    plate_index: u32,
+    plate: &ares_core::SlicedPlate,
+    log: &mut crate::diagnostics::DiagnosticLog,
+) -> SliceError {
+    log.error(format_args!(
+        "found slicing or export error for partplate {plate_index}"
+    ));
+    SliceError::Slicing {
+        message: error.to_string(),
+        plate_index,
+        layer_height: plate.layer_height,
+        wall_loops: plate.wall_loops,
+        sparse_infill_density: plate.sparse_infill_density,
     }
 }
 

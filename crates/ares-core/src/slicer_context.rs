@@ -38,6 +38,8 @@ pub enum GCodeDiagnostic<'a> {
     HybridNozzle,
 }
 
+type GCodeFilename<'a> = (&'a str, &'a std::cell::OnceCell<Result<String, String>>);
+
 /// Execution-local state for one project slice.
 pub struct SlicerContext<'a> {
     seed: u32,
@@ -49,6 +51,7 @@ pub struct SlicerContext<'a> {
     include_warning_statuses: bool,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
+    pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
@@ -86,6 +89,7 @@ impl<'a> SlicerContext<'a> {
             include_warning_statuses: false,
             validation_warning: None,
             gcode_diagnostic: None,
+            gcode_filename: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
             max_triangle_count: 0,
@@ -263,6 +267,17 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_validation_warning(mut self, callback: &'a mut dyn FnMut(&str)) -> Self {
         self.validation_warning = Some(callback);
+        self
+    }
+
+    /// Request the output name when the supplied G-code path is a directory.
+    #[must_use]
+    pub fn with_gcode_filename(
+        mut self,
+        input_file: &'a str,
+        name: &'a std::cell::OnceCell<Result<String, String>>,
+    ) -> Self {
+        self.gcode_filename = Some((input_file, name));
         self
     }
 

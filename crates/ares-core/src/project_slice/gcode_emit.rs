@@ -16,6 +16,7 @@ pub(crate) mod expression;
 mod fan_chunks;
 mod fan_mover;
 mod file_start;
+mod filename;
 mod finish;
 pub(super) mod footprint;
 mod header;

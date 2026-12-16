@@ -188,16 +188,16 @@ pub(in crate::project_slice) fn emit_to_sink(
     })?;
     state.auto_lift.observe(traversal, context)?;
     let mut output = Vec::new();
-    let mode_gcode = file_start::append(
-        &mut output,
-        file_start::FileStart {
-            traversal,
-            metadata,
-            first_layer_bounds,
-            layer_count: sliced_layer_count,
-        },
-        &mut state,
-    )?;
+    let start = file_start::FileStart {
+        traversal,
+        metadata,
+        first_layer_bounds,
+        layer_count: sliced_layer_count,
+    };
+    if let Some((input_file, name)) = context.gcode_filename {
+        name.get_or_init(|| filename::render(&start, &state, input_file));
+    }
+    let mode_gcode = file_start::append(&mut output, start, &mut state)?;
     let tags = preamble::append(
         &mut output,
         traversal,
