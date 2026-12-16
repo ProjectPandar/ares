@@ -24,11 +24,13 @@ pub(super) async fn run_direct(
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
     });
     let sliced = args.selection.is_some();
-    let publish_stl_gcode = stl
-        && args.inputs.len() == 1
-        && matches!(args.selection, Some(0 | 1))
-        && args.load_settings.is_some()
-        && args.load_filaments.is_some();
+    let single_stl = stl && args.inputs.len() == 1;
+    let stl_unsliced = single_stl && args.selection.is_some_and(|plate| plate > 1);
+    let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
+    let stl_selected = stl_unsliced || stl_invalid;
+    let unsliced = !sliced || stl_unsliced;
+    let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
+    let publish_stl_gcode = single_stl && matches!(args.selection, Some(0 | 1)) && explicit_presets;
     let plain_input = plain::candidate(args, basename);
     let supports_min_save =
         sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some() && basename));
@@ -43,7 +45,7 @@ pub(super) async fn run_direct(
             .as_deref()
             .unwrap_or_default()
             .is_empty();
-    let orient_stl = args.orient == Some(1) && stl && !sliced && !refresh_default_filament;
+    let orient_stl = args.orient == Some(1) && stl && unsliced && !refresh_default_filament;
     let orient_saved = args.orient == Some(1) && !stl && !sliced && args.inputs.len() == 1;
     let arrange_saved = args.arrange.forced() && !stl && !sliced && args.inputs.len() == 1;
     let arranged_stl =
@@ -53,7 +55,7 @@ pub(super) async fn run_direct(
         (
             args.selection.is_some_and(|plate| {
                 if stl {
-                    plate != 0 && plate != 1
+                    !single_stl && plate != 0 && plate != 1
                 } else {
                     plate != 1 && (args.min_save || args.load_settings.is_some()) && !plain_input
                 }
@@ -63,7 +65,7 @@ pub(super) async fn run_direct(
         (
             sliced
                 && args.outputdir.is_some()
-                && !publish_stl_gcode
+                && !(publish_stl_gcode || (stl_selected && explicit_presets))
                 && !plain_input
                 && !saved::can_publish(args, basename),
             "--outputdir",
@@ -100,7 +102,7 @@ pub(super) async fn run_direct(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
-    let overrides = if sliced && stl {
+    let overrides = if sliced && stl && !stl_selected {
         Default::default()
     } else {
         take_cli_config_overrides(args)?
@@ -159,7 +161,7 @@ pub(super) async fn run_direct(
             &output,
         )?
     } else if stl {
-        let catalog = if sliced {
+        let catalog = if sliced && !stl_selected {
             let resources = crate::installed_resources::resolve(None)?;
             crate::project_presets::sliced_export_catalog(&resources, None, None)?
         } else {
@@ -171,7 +173,7 @@ pub(super) async fn run_direct(
             .filter(|_| publish_stl_gcode)
             .map(|dir| dir.join("plate_1.gcode"));
         let ground =
-            if !sliced && (placement == ares_core::Placement::None || args.arrange.forced()) {
+            if unsliced && (placement == ares_core::Placement::None || args.arrange.forced()) {
                 args.ground.selection(&version_report)?
             } else {
                 None
@@ -269,7 +271,7 @@ pub(super) async fn run_direct(
             SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
             | SliceError::EmptyVolumeBeforeApply
             | SliceError::NoSuitableObjects(_)
-                if sliced && stl =>
+                if sliced && stl && !stl_selected =>
             {
                 slice_failure(err)
             }
@@ -281,7 +283,7 @@ pub(super) async fn run_direct(
             {
                 slice_failure(err)
             }
-            SliceError::InvalidValuesInProject(_) if !sliced => slice_failure(err),
+            SliceError::InvalidValuesInProject(_) if unsliced => slice_failure(err),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
             }
@@ -304,7 +306,7 @@ pub(super) async fn run_direct(
         }
     })?;
     if !archive::publish(&output, &archive, &mut args.diagnostics) {
-        if sliced && (plain_input || (stl && !arranged_stl)) {
+        if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
             completed.push((1, sliced_plate));
         }
         return Err(
@@ -323,7 +325,7 @@ pub(super) async fn run_direct(
                 upward_machines: &upward_report,
                 downward_machines: &[],
             }
-            .write(warnings.take());
+            .write_with_plate(!stl_unsliced, warnings.take());
         } else {
             crate::result_json::write_action_result(
                 &version_report,
