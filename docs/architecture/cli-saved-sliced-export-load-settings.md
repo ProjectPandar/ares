@@ -34,12 +34,15 @@ preset name, source or number of argv entries. The parity claim is for the
 measured flat same-name system machine on a saved single-plate BBL project,
 with or without active process refresh. It does not establish parity for
 machine-switch layout, inherited presets, or process replacement, but does
-not add CLI gates for them. Saved sliced `--load-filaments` stays rejected:
-explicit filament-slot replacement is a separate input path not wired by
-this change. Other plate selectors, forced arrangement and conversion remain
-on their existing routes or rejections; they require other plate or geometry
-handling and do not enter this composition path. Unsliced and STL routes
-remain unchanged.
+not add CLI gates for them. Saved sliced `--load-filaments` uses the same
+replacement composition for slice 1: explicit filament files replace their
+slots while omitted slots retain embedded presets, and combined settings and
+filament replacements follow the same precedence. When `--outputdir` is
+present, the admitted single saved plate publishes the loose G-code and
+archive through the saved sliced export path. Other plate selectors, forced
+arrangement and conversion remain on their existing routes or rejections;
+they require other plate or geometry handling and do not enter this
+composition path. Unsliced and STL routes remain unchanged.
 
 ## Verification
 
