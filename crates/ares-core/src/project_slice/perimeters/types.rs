@@ -143,6 +143,7 @@ pub(in crate::project_slice) struct PerimeterInputRecord {
     pub(in crate::project_slice) dispatch: PerimeterDispatch,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PostPerimeterInputPrintObject {
     pub(in crate::project_slice) object: PostCompensationPrintObject,
     pub(in crate::project_slice) records: Vec<Option<PerimeterInputRecord>>,
