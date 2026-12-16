@@ -246,6 +246,44 @@ spanning the admitted volume kinds — modifier
 (`tests/parity/saved-nonordinary-volumes/mixed.3mf`) — run with `--arrange 1`
 in both lanes against live Native with ordered archive-member compare.
 
+## Arrange for saved multiplate projects and trailing plate recycling (B3)
+
+Upstream's generic arrange covers every loaded plate and instance
+(`OrcaSlicer.cpp:5619-6094`). The CLI constructs its `PartPlateList` with a null
+plater (`OrcaSlicer.cpp:4348`), so the post-arrange outside check has no plater
+configuration: `check_outside` skips the resolved config-region branch and
+uses the legacy four-point `bed_exclude_area` boxes from
+`calc_bounding_boxes` (`PartPlate.cpp:608-643`, `:4516-4625`), while
+`ensure_imex_zones` returns without computing zones (`PartPlate.cpp:829-837`).
+After the items are applied, the CLI rebuilds plates unconditionally
+(`OrcaSlicer.cpp:6093`, default `recycle_plates = true`,
+`PartPlate.hpp:1117`), even when every selected item is unarranged. The
+rebuild sorts objects by arrange order, reloads instances by plate
+intersection (`PartPlate.cpp:7490-7546`), and deletes trailing plates that are
+empty or have no printable instances (`PartPlate.cpp:8387-8405`,
+`delete_plate` at `:6735-6785`). Saved output follows the surviving plates and
+their source records (`bbs_3mf.cpp:8662-8681`).
+
+Drop the one-plate condition from saved-project arrange admission, keeping
+nonempty objects with at least one instance and volume and one filament;
+`orient_supported` still requires one plate. In Ares, the CLI rebuild must run
+even when no prepared item was arranged (the GUI nothing-placed early return
+stays), its outside check must take the null-plater branch — legacy exclusion
+boxes, no resolved config regions, and no IMEX zones — and trailing plates
+emptied by outside admission must be recycled. Existing session edits and
+plater edit application then emit only the surviving plate records and
+filament sequences.
+
+Witnesses: Native-resaved clean multiplate projects
+(`tests/parity/custom-gcode-overview/two-plates.3mf`,
+`tests/parity/planar-cut/distribute-three-objects-two-plates.3mf`, and
+`tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf`) plus
+`tests/parity/partial-volume/second-plate.3mf`, whose instances fall in the
+legacy exclusion boxes so Native recycles plate 2 and keeps only `plate_1` in
+`Metadata/filament_sequence.json`, run with `--arrange 1` in both lanes against
+live Native with ordered archive-member compare. Multi-filament and wipe-tower
+behavior remain deferred.
+
 ## Source offsets for multi-part objects on the plain unsliced route
 
 Upstream, loading a saved volume centres its mesh and records the shift in
