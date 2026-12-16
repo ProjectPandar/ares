@@ -97,7 +97,7 @@ pub(super) fn import_stl(
 }
 
 pub(super) struct LoadedModels {
-    pub(super) models: Vec<ImportedStl>,
+    pub(super) models: Vec<ares_core::CliModel>,
     pub(super) imported: Option<ImportedStl>,
     pub(super) laid: bool,
     pub(super) ground_point_missed: bool,
@@ -117,8 +117,7 @@ pub(super) fn load_models(
     let ensure_on_bed = args.ensure_on_bed == Some(true);
     let transforms = args.saved_transform.ordered();
     let skip_fresh_stl = super::skip_objects::matches_fresh_stl(&args.skip_objects);
-    let needs_import = plate_batch
-        || args.convert_unit
+    let stl_actions = args.convert_unit
         || ensure_on_bed
         || !transforms.is_empty()
         || ground_face.is_some()
@@ -126,12 +125,12 @@ pub(super) fn load_models(
         || super::repetitions::active(args.repetitions)
         || filament_ids.requested()
         || skip_fresh_stl;
-    // Model.cpp:357–360 selects the OBJ reader by extension. The operations
-    // that need an imported STL have a separate preparation path below.
-    let obj = !needs_import
-        && matches!(args.selection, Some(0 | 1))
-        && args.load_settings.is_some()
-        && args.load_filaments.is_some()
+    let needs_import = plate_batch || stl_actions;
+    // Model.cpp:357–360 reads OBJ before the action selects plates.
+    let obj = !stl_actions
+        && !args.info
+        && args.selection.is_some()
+        && args.load_settings.is_some() == args.load_filaments.is_some()
         && matches!(args.inputs.as_slice(), [path] if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("obj")));
     let mut models = Vec::new();
     let mut imported = None;
@@ -180,7 +179,17 @@ pub(super) fn load_models(
                 output,
             )?;
         }
-        if !is_cad && needs_import {
+        if obj {
+            let model = ares_core::CliModel::obj(&bytes, name).map_err(|error| {
+                CliFailure::invalid_model_input(
+                    path,
+                    #[cfg(target_os = "linux")]
+                    output,
+                )
+                .with_stderr(format!("{}: {error}\n", path.display()))
+            })?;
+            models.push(model);
+        } else if !is_cad && needs_import {
             let mut model =
                 import_stl(&bytes, name, (path, output), args.convert_unit, transforms)?
                     .with_cli_ensure_on_bed(ensure_on_bed)
@@ -193,13 +202,15 @@ pub(super) fn load_models(
             }
             if plate_batch {
                 models.push(
-                    model.with_cli_clone_count(super::clone_objects::count(args, index, output)?),
+                    model
+                        .with_cli_clone_count(super::clone_objects::count(args, index, output)?)
+                        .into(),
                 );
             } else {
                 imported = Some(model);
             }
         }
-        if !multiple {
+        if !multiple && !obj {
             single_input = bytes;
         }
     }

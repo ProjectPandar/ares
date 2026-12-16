@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use ares_core::{
-    ImportedStl, LoadSettingsSliceRequest, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
+    CliModel, LoadSettingsSliceRequest, SliceError, SlicedPlate, SlicedStlPlate, SlicerContext,
 };
 
 use crate::{
@@ -15,7 +15,7 @@ pub(super) fn slice_arranged(
     (input, output): (&Path, &Path),
     (diagnostics, no_check, strict, statistics): (&mut DiagnosticLog, bool, bool, bool),
     (models, request, selection, context): (
-        Vec<ImportedStl>,
+        Vec<CliModel>,
         LoadSettingsSliceRequest<'_>,
         u32,
         SlicerContext<'_>,

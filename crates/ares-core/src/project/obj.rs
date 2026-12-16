@@ -32,7 +32,9 @@ pub(crate) fn read(input: &[u8], filename: &str) -> Result<ProjectVolume, SliceE
     // positive references are allowed. OBJ.cpp:225–235 rejects empty meshes
     // and flips negative-volume meshes without repairing their topology.
     if mesh.triangles.is_empty() {
-        return Err(invalid("OBJ contains no faces"));
+        return Err(invalid(
+            "This OBJ file couldn't be read because it's empty.",
+        ));
     }
     if mesh
         .triangles
@@ -74,11 +76,15 @@ impl ObjMesh {
                 // a quad is a two-triangle fan about its first corner.
                 let (Some(a), Some(b), Some(c)) = (fields.next(), fields.next(), fields.next())
                 else {
-                    return Err(invalid("OBJ face has fewer than three positions"));
+                    return Err(invalid(
+                        "The file contains polygons with less than 2 vertices.",
+                    ));
                 };
                 let fourth = fields.next();
                 if fields.next().is_some() {
-                    return Err(invalid("OBJ face has more than four positions"));
+                    return Err(invalid(
+                        "The file contains polygons with more than 4 vertices.",
+                    ));
                 }
                 let count = self.vertices.len();
                 let [a, b, c] = [
@@ -131,7 +137,7 @@ fn position_index(reference: &[u8], position_count: usize) -> Result<u32, SliceE
 }
 
 fn invalid_index() -> SliceError {
-    invalid("invalid OBJ face index")
+    invalid("The file contains invalid vertex index.")
 }
 
 fn invalid(message: &str) -> SliceError {
