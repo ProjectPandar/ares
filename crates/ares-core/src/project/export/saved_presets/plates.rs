@@ -103,7 +103,10 @@ pub(crate) fn sliced_plate_instances(
 /// visited in model order, so each plate's list is in the sorted
 /// (object, instance) order upstream's set iterates. An instance
 /// outside every plate stays unassigned, as on the unprintable plate.
-fn assign_geometric(project: &crate::Project, plates: &mut [SavedPlate]) {
+pub(in crate::project::export) fn assign_geometric(
+    project: &crate::Project,
+    plates: &mut [SavedPlate],
+) {
     let settings = project.settings();
     let shape = plate_bounds::shape(settings);
     let size = plate_bounds::dimensions(shape);
