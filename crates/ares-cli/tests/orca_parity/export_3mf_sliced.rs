@@ -33,6 +33,9 @@ mod filament_sequence;
 mod first_extruder;
 #[path = "export_3mf_sliced/host_fields.rs"]
 mod host_fields;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/invalid_plate.rs"]
+mod invalid_plate;
 #[path = "export_3mf_sliced/invoke.rs"]
 mod invoke;
 #[path = "export_3mf_sliced/plate_maps.rs"]
