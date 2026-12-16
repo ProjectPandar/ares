@@ -26,7 +26,7 @@ pub(super) async fn run_direct(
     let sliced = args.selection.is_some();
     let publish_stl_gcode = stl
         && args.inputs.len() == 1
-        && args.selection == Some(0)
+        && matches!(args.selection, Some(0 | 1))
         && args.load_settings.is_some()
         && args.load_filaments.is_some();
     let plain_input = plain::candidate(args, basename);
@@ -265,6 +265,13 @@ pub(super) async fn run_direct(
             )
         };
         match err {
+            SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
+            | SliceError::EmptyVolumeBeforeApply
+            | SliceError::NoSuitableObjects(_)
+                if sliced && stl =>
+            {
+                slice_failure(err)
+            }
             SliceError::Slicing { .. }
                 if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
             {
