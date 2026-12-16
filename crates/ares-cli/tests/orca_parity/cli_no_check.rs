@@ -217,3 +217,30 @@ pub(super) fn gcode(cwd: &Path) -> Vec<u8> {
         .copied()
         .collect()
 }
+
+#[test]
+fn ares_abort_capture_is_not_wrapped_by_native_rerun() {
+    use std::os::unix::{fs::PermissionsExt, process::ExitStatusExt};
+
+    let root = tempfile::tempdir().unwrap().keep();
+    let counter = root.join("counter");
+    let script = root.join("fake-ares");
+    let stderr = concat!(
+        "terminate called after throwing an instance of 'boost::filesystem::filesystem_error'\n",
+        "  what():  boost::filesystem::remove: Directory not empty [system:39]: \"3D\"\n"
+    );
+    let body = format!(
+        "#!/bin/sh\nprintf x >> '{}'\ncat >&2 <<'EOF'\n{}EOF\nkill -ABRT $$\n",
+        counter.display(),
+        stderr
+    );
+    fs::write(&script, body).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = run(&script, &root, "ares", &[]);
+    assert_eq!(fs::read_to_string(&counter).unwrap(), "x");
+    assert_eq!(output.status.signal(), Some(6));
+    assert_eq!(output.stdout, b"");
+    assert_eq!(output.stderr, stderr.as_bytes());
+    assert!(!root.join("ares/oracle-incident.json").exists());
+    assert!(!root.join("ares/attempts").exists());
+}
