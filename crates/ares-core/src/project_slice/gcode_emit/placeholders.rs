@@ -42,9 +42,10 @@ pub(in crate::project_slice) struct PlaceholderCache {
 pub(super) fn base_config(
     traversal: &PreparedPostClassicTraversal,
     metadata: GenerationMetadata,
-    (first_layer_bounds, first_layer_center): (
+    (first_layer_bounds, first_layer_center, first_layer_hull): (
         Option<super::footprint::FirstLayerBounds>,
         Option<[f64; 2]>,
+        &[crate::geometry::Point],
     ),
     rng: Option<&value::TemplateRng>,
     (layer_count, writer_temperatures, non_support): (
@@ -162,7 +163,7 @@ pub(super) fn base_config(
     );
     volumetric::insert_outer_wall_volumetric_speed(&mut config, traversal, non_support)?;
     bounds::insert_adaptive_bed_mesh(&mut config);
-    bounds::insert_head_wrap_detect_zone(&mut config, traversal);
+    bounds::insert_head_wrap_detect_zone(&mut config, traversal, first_layer_hull)?;
     let base = config.into_shared_map();
     *traversal.placeholder_cache.cached.lock().unwrap() = Some((key, Arc::clone(&base)));
     Ok(value::Config::from_shared_base(base, rng.cloned()))

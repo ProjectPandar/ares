@@ -17,6 +17,8 @@ mod brim_fallback_advisory;
 mod contoured_toolpaths;
 #[path = "belt_print/gcode_remap.rs"]
 mod gcode_remap;
+#[path = "belt_print/head_wrap.rs"]
+mod head_wrap;
 #[path = "belt_print/instances.rs"]
 mod instances;
 #[path = "belt_print/model_landing.rs"]

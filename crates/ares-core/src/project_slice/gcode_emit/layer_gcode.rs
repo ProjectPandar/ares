@@ -92,7 +92,11 @@ pub(super) fn append_before_layer_change_gcode(
     let mut config = super::placeholders::base_config(
         traversal,
         context.metadata,
-        (context.first_layer_bounds, state.first_layer_center),
+        (
+            context.first_layer_bounds,
+            state.first_layer_center,
+            &state.first_layer_hull,
+        ),
         Some(&state.template_rng),
         (
             state.total_layer_count,
@@ -164,7 +168,11 @@ pub(super) fn append_layer_change(
         let mut config = super::placeholders::base_config(
             traversal,
             context.metadata,
-            (context.first_layer_bounds, state.first_layer_center),
+            (
+                context.first_layer_bounds,
+                state.first_layer_center,
+                &state.first_layer_hull,
+            ),
             Some(&state.template_rng),
             (
                 state.total_layer_count,
