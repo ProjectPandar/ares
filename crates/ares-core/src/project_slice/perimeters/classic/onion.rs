@@ -84,7 +84,7 @@ fn prepare_record(
             } else {
                 vec![false; thin_wall_holes.len()]
             };
-            let result = iterate::apply(IterationInput {
+            let mut result = iterate::apply(IterationInput {
                 initial_loop_number: surface.initial_loop_number,
                 loop_number: surface.effective_loop_number,
                 normal_first_offset: &surface.normal_first_offset,
@@ -92,6 +92,12 @@ fn prepare_record(
                 remaining: &surface.remaining,
                 config,
             })?;
+            if let Some(top) = &surface.one_wall_top_region
+                && !result.gaps.is_empty()
+            {
+                result.gaps = crate::geometry::difference_ex(&result.gaps, top)
+                    .map_err(|_| iterate::geometry_error())?;
+            }
             Ok(PreparedOnionSurface {
                 source_index: surface.source_index,
                 effective_loop_number: result.effective_loop_number,

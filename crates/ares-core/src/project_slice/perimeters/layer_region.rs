@@ -134,12 +134,7 @@ fn append_surface_outputs(
     thin_fills: &mut Vec<super::classic::gap_extrusion::GapFillEntity>,
 ) {
     let PreparedGapExtrusionSurface {
-        appended,
-        gap_fill,
-        source_index: _,
-        inactive: _,
-        medial: _,
-        remaining: _,
+        appended, gap_fill, ..
     } = surface;
     perimeters.extend(appended.collections);
     thin_fills.extend(gap_fill.entities);

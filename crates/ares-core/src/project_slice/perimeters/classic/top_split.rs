@@ -8,7 +8,10 @@ pub(in crate::project_slice) use types::{
     PreparedTopSplitSurface,
 };
 
-use crate::{SliceError, geometry::ExPolygon};
+use crate::{
+    SliceError,
+    geometry::{ExPolygon, difference_ex},
+};
 
 use self::config::ValidatedTopSplitConfig;
 use super::types::{
@@ -127,6 +130,7 @@ fn prepare_surface(
             smaller_first_offset: Vec::new(),
             thin_walls: Vec::new(),
             remaining: surface.polygons.clone(),
+            one_wall_top_region: None,
             top_fills: Vec::new(),
             fill_clip: Vec::new(),
         });
@@ -142,12 +146,13 @@ fn prepare_surface(
             smaller_first_offset: first.smaller,
             thin_walls: first.thin_walls,
             remaining: Vec::new(),
+            one_wall_top_region: None,
             top_fills: Vec::new(),
             fill_clip: Vec::new(),
         });
     }
 
-    let remaining = first.normal.clone();
+    let mut remaining = first.normal.clone();
     if config.only_one_wall_top
         && !surface.kind.is_bridge()
         && has_upper_layer
@@ -163,6 +168,18 @@ fn prepare_surface(
                 scale,
             },
         )?;
+        // PerimeterGenerator.cpp:1724–1736. Keep the full onion even if the split found no top fill.
+        let one_wall_top_region = if !config.replace_inner_walls {
+            remaining = result.non_top_polygons;
+            None
+        } else if result.top_fills.is_empty() {
+            None
+        } else {
+            Some(
+                difference_ex(&remaining, &result.non_top_polygons)
+                    .map_err(|_| split::geometry_error())?,
+            )
+        };
         return Ok(PreparedTopSplitSurface {
             source_index: surface.source_index,
             initial_loop_number,
@@ -170,7 +187,8 @@ fn prepare_surface(
             normal_first_offset: first.normal,
             smaller_first_offset: first.smaller,
             thin_walls: first.thin_walls,
-            remaining: result.non_top_polygons,
+            remaining,
+            one_wall_top_region,
             top_fills: result.top_fills,
             fill_clip: result.fill_clip,
         });
@@ -184,6 +202,7 @@ fn prepare_surface(
         smaller_first_offset: first.smaller,
         thin_walls: first.thin_walls,
         remaining,
+        one_wall_top_region: None,
         top_fills: Vec::new(),
         fill_clip: Vec::new(),
     })

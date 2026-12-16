@@ -37,6 +37,7 @@ pub(in crate::project_slice) struct PreparedTopSplitSurface {
     /// `detect_thin_wall`.
     pub(in crate::project_slice) thin_walls: Vec<crate::geometry::ThickPolyline>,
     pub(in crate::project_slice) remaining: Vec<ExPolygon>,
+    pub(in crate::project_slice) one_wall_top_region: Option<Vec<ExPolygon>>,
     pub(in crate::project_slice) top_fills: Vec<ExPolygon>,
     pub(in crate::project_slice) fill_clip: Vec<ExPolygon>,
 }

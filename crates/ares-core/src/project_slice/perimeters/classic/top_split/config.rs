@@ -7,6 +7,7 @@ use crate::project_slice::perimeters::types::Flow;
 pub(super) struct ValidatedTopSplitConfig {
     pub(super) wall_loops: i32,
     pub(super) only_one_wall_top: bool,
+    pub(super) replace_inner_walls: bool,
     pub(super) interface_shells: bool,
     pub(super) min_width_top_surface: f64,
     pub(super) sparse_infill_width: f64,
@@ -98,6 +99,7 @@ pub(super) fn validate_project(
                             // v2.5.0-beta PerimeterGenerator.cpp:619-622,1540.
                             only_one_wall_top: region.only_one_wall_top.0
                                 && region.top_shell_layers.0 > 0,
+                            replace_inner_walls: crate::project_slice::perimeters::top_wall::top_fill_replaces_inner_walls(region),
                             interface_shells: resolved.object.interface_shells.0,
                             min_width_top_surface: scaled_option(
                                 prepared.scale,
