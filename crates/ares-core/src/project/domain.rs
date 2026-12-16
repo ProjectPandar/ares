@@ -273,6 +273,7 @@ pub struct ProjectVolume {
     source_transform: Transform3d,
     mesh_preparation: shared_mesh::MeshPreparation,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
+    pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
 }
 
 impl ProjectVolume {
@@ -308,6 +309,7 @@ impl ProjectVolume {
             cut_connector: None,
             region_overrides: metadata.2,
             source_transform: metadata.3,
+            source_provenance: super::model_settings::SourceProvenance::default(),
         }
     }
 
