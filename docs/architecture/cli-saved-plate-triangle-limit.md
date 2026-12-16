@@ -39,8 +39,10 @@ existing rewrite over the imported model-part meshes. Reuse the typed
 retain the already-recorded fields in the CLI's batch failure report. Do
 not publish G-code during admission or add the limit to print settings.
 
-Selected saved `--slice N`, combined export actions, other import formats,
-`--mstpp`, and diagnostic log emission are outside this slice. Direct STL
+Selected saved `--slice N` is specified in
+[Saved selected-plate triangle limit](cli-saved-selected-mtcpp.md).
+Combined export actions, other import formats, `--mstpp`, and diagnostic
+log emission are outside this slice. Direct STL
 and the Ares `slice` subcommand retain their existing behavior.
 
 ## Public verification
