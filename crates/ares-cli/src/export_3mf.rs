@@ -287,7 +287,10 @@ pub(super) async fn run_direct(
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
                 slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
             }
-            SliceError::ProcessNotCompatible => slice_failure(err),
+            SliceError::ProcessNotCompatible => {
+                args.diagnostics.process_not_compatible();
+                slice_failure(err)
+            }
             SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
                 crate::failure::slice_error_to_failure(
                     err,
