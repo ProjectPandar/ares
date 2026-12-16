@@ -1,7 +1,7 @@
 //! Per-instance object geometry for Klipper/Marlin object exclusion and
 //! first-layer/timelapse bounds helpers.
 
-use crate::geometry::{CoordinateScale, Point, Polygon, convex_hull};
+use crate::geometry::{CoordinateScale, Point, Polygon, convex_hull, convex_hull_3d};
 use crate::project_slice::gcode_emit::{format_processor_float, tags::Tags};
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::{Point3d, ProjectInstance, ProjectObject, ProjectVolumeType};
@@ -193,8 +193,9 @@ fn klipper_body(
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
     {
         let transform = instance.transform().then(volume.transform());
-        // Model.cpp:2818–2837: truncate projected coordinates and translation
-        // separately. Keep their integer sum through hull and simplification.
+        // Model.cpp:2818–2837: project the cached 3D hull vertices, truncate
+        // projected coordinates and translation separately, and retain their
+        // integer sum through hull and simplification.
         let matrix = transform.as_matrix();
         let offset_x = scale.checked_scale(matrix[0][3])?;
         let offset_y = scale.checked_scale(matrix[1][3])?;
@@ -209,9 +210,39 @@ fn klipper_body(
                 min[axis] = min[axis].min(coordinate);
                 max[axis] = max[axis].max(coordinate);
             }
-            let x = scale.checked_scale(rotated_x)?.checked_add(offset_x)?;
-            let y = scale.checked_scale(rotated_y)?.checked_add(offset_y)?;
-            points.push(Point::new(x, y));
+        }
+        let source: Vec<_> = volume
+            .mesh()
+            .vertices()
+            .iter()
+            .map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32])
+            .collect();
+        let Some(volume_hull) = convex_hull_3d(&source) else {
+            continue;
+        };
+        if volume_hull.vertices.is_empty() {
+            continue;
+        }
+        let projected = volume_hull
+            .vertices
+            .into_iter()
+            .map(|[x, y, z]| {
+                let x = f64::from(x);
+                let y = f64::from(y);
+                let z = f64::from(z);
+                let rotated_x = matrix[0][0] * x + matrix[0][1] * y + matrix[0][2] * z;
+                let rotated_y = matrix[1][0] * x + matrix[1][1] * y + matrix[1][2] * z;
+                Some(Point::new(
+                    scale.checked_scale(rotated_x)?,
+                    scale.checked_scale(rotated_y)?,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        for point in convex_hull(&projected) {
+            points.push(Point::new(
+                point.x().checked_add(offset_x)?,
+                point.y().checked_add(offset_y)?,
+            ));
         }
     }
     if points.is_empty() {
