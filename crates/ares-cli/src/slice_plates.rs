@@ -12,7 +12,7 @@ mod time_limit;
 use crate::{
     failure::CliFailure,
     native_refresh,
-    preset_sources::{as_load_settings_files, read_setting_files, sources_for_slice},
+    preset_sources::{as_load_settings_files, sources_for_slice},
 };
 
 pub(super) use options::{PlateOptions, output_directory};
@@ -33,17 +33,15 @@ pub(super) fn run(
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?;
     let loaded_files = args.load_settings.is_some() || args.load_filaments.is_some();
     let mut admitted = admission::admit(&args, input, &result_path, overrides, &context)?;
-    #[cfg(target_os = "linux")]
-    let pipe = args.pipe;
     let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());
     let catalog = args
         .project_preset_catalog
         .map(fs::read_to_string)
         .transpose()?;
-    let read = |labels: &[&str]| read_setting_files(labels, &result_path);
-    let settings_files = read(args.load_settings.as_deref().unwrap_or_default())?;
-    let filament_files = read(args.load_filaments.as_deref().unwrap_or_default())?;
+    let (settings_files, filament_files) = args.read_setting_files(&result_path)?;
+    #[cfg(target_os = "linux")]
+    let pipe = args.pipe;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources;

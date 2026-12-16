@@ -210,10 +210,10 @@ pub(super) async fn run(
             }]
         }
     } else {
-        let settings_files =
-            read_setting_files(args.load_settings.as_deref().unwrap_or_default(), &output)?;
-        let filament_files =
-            read_setting_files(args.load_filaments.as_deref().unwrap_or_default(), &output)?;
+        let labels = args.load_settings.as_deref().unwrap_or_default();
+        let settings_files = read_setting_files(labels, &output, Some(&mut args.diagnostics))?;
+        let labels = args.load_filaments.as_deref().unwrap_or_default();
+        let filament_files = read_setting_files(labels, &output, Some(&mut args.diagnostics))?;
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
         if args.load_defaultfila && !filaments.is_empty() {
