@@ -15,10 +15,12 @@ pub(in crate::project_slice) struct PreparedPostSurfaceTypeDetection {
     pub(in crate::project_slice) objects: Vec<PreparedSurfaceTypeObject>,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PreparedSurfaceTypeObject {
     pub(in crate::project_slice) records: Vec<Option<PreparedSurfaceTypeRecord>>,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PreparedSurfaceTypeRecord {
     pub(in crate::project_slice) perimeters: Vec<ExtrusionEntityCollection>,
     pub(in crate::project_slice) thin_fills: Vec<GapFillEntity>,

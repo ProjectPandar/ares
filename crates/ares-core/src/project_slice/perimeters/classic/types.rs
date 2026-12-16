@@ -15,12 +15,13 @@ pub(in crate::project_slice) struct PreparedPostClassicPrelude {
     pub(in crate::project_slice) objects: Vec<PostClassicPreludePrintObject>,
 }
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PostClassicPreludePrintObject {
     pub(in crate::project_slice) object: PostPerimeterInputPrintObject,
     pub(in crate::project_slice) records: Vec<Option<ClassicPreludeRecord>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::project_slice) struct ClassicPreludeRecord {
     pub(in crate::project_slice) perimeter_width: Coord,
     pub(in crate::project_slice) perimeter_spacing: Coord,
@@ -45,7 +46,7 @@ pub(in crate::project_slice) struct ClassicPreludeRecord {
     pub(in crate::project_slice) surfaces: Vec<PreparedClassicSurface>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::project_slice) struct PreparedClassicSurface {
     pub(in crate::project_slice) source_index: usize,
     pub(in crate::project_slice) kind: RegionSurfaceKind,

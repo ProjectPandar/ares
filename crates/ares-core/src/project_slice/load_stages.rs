@@ -110,15 +110,22 @@ pub(super) fn prepare_post_regions(
     } = prepare_post_simplification(project, cancel)?;
     cancel.check()?;
     let mut painting = Vec::new();
+    let layout = super::shared::SharedLayout::new(&resolved.objects);
     let objects = {
-        let mut contexts = resolved
-            .objects
-            .iter()
-            .flat_map(|resolved| resolved.print_objects.iter().map(move |_| resolved));
+        let contexts = resolved.objects.iter().flat_map(|resolved| {
+            resolved
+                .print_objects
+                .iter()
+                .enumerate()
+                .map(move |(transform_index, _)| (resolved, transform_index))
+        });
+        let mut contexts = contexts.filter(|(resolved, transform_index)| {
+            layout.keeps(resolved.source_object_index, *transform_index)
+        });
         let objects = objects
             .into_iter()
             .map(|post_i| {
-                let resolved_object = contexts
+                let (resolved_object, _) = contexts
                     .next()
                     .expect("post-I object must have a resolved print-instance context");
                 let source = &project.objects()[resolved_object.source_object_index];
@@ -228,11 +235,19 @@ pub(super) fn prepare_post_interlocking(
 ) -> Result<PreparedPostRegions, SliceError> {
     let mut prepared = prepare_post_painted(project, cancel)?;
     cancel.check()?;
-    let contexts = prepared
-        .resolved
-        .objects
-        .iter()
-        .flat_map(|resolved| resolved.print_objects.iter().map(move |_| resolved));
+    let layout = super::shared::SharedLayout::new(&prepared.resolved.objects);
+    let contexts = prepared.resolved.objects.iter().flat_map(|resolved| {
+        resolved
+            .print_objects
+            .iter()
+            .enumerate()
+            .map(move |(transform_index, _)| (resolved, transform_index))
+    });
+    let contexts = contexts.filter_map(|(resolved, transform_index)| {
+        layout
+            .keeps(resolved.source_object_index, transform_index)
+            .then_some(resolved)
+    });
     // PrintObjectSlice.cpp:1243 consumes the post-MMU region surfaces before compensation.
     for (object, resolved) in prepared.objects.iter_mut().zip(contexts) {
         cancel.check()?;

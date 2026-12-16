@@ -133,6 +133,7 @@ pub use region_slices::RegionSurfaceKind;
 )]
 mod seam_candidates;
 mod seam_placement;
+mod shared;
 mod simplification;
 mod slice_ordering;
 mod slicing_mode_intersections;
@@ -317,6 +318,7 @@ fn slice_plate_to_sink(
     let islands = extrusion_islands::prepare(filled);
     let mut ordered = island_print_order::prepare(islands, top_surfaces);
     ordered.support_layers = support_layers;
+    shared::expand_island_order(&mut ordered);
     context.check_canceled()?;
     ordered.curled_lines = curl_estimation::estimate(&ordered)?;
     curl_estimation::observe(&ordered, context)?;

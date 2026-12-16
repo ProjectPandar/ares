@@ -88,6 +88,7 @@ type ValidateTask22mConfigs =
     fn(&[&ObjectOptions]) -> Result<Vec<ValidatedTask22mConfig>, SliceError>;
 const _: ValidateTask22mConfigs = validate_task22m_configs;
 
+#[derive(Clone)]
 pub(in crate::project_slice) struct PostCompensationPrintObject {
     post_regions: PostRegionPrintObject,
     volume_slices: Vec<RawBrimVolume>,
@@ -103,6 +104,11 @@ pub(in crate::project_slice) struct RawBrimVolume {
 }
 
 impl PostCompensationPrintObject {
+    pub(in crate::project_slice) fn set_identity(&mut self, source: usize, transform: usize) {
+        self.post_regions.plan.source_object_index = source;
+        self.post_regions.plan.transform_index = transform;
+    }
+
     pub(in crate::project_slice) fn volume_slices(&self) -> &[RawBrimVolume] {
         &self.volume_slices
     }
