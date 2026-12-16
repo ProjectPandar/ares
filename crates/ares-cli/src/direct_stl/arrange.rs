@@ -36,7 +36,7 @@ pub(crate) struct DirectArrangeArgs {
     /// Arrangement: 0 disables, 1 forces, other integer values use the default behavior.
     #[arg(long, allow_hyphen_values = true, value_parser = parse_mode)]
     arrange: Option<ArrangeMode>,
-    /// Allow rotation when arranging a single STL with loaded presets.
+    /// Allow rotation when arranging STL inputs with loaded presets.
     #[arg(
         long,
         action = clap::ArgAction::Set,
