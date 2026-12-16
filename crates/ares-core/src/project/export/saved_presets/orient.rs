@@ -1,4 +1,4 @@
-use crate::{SliceError, Transform3d};
+use crate::SliceError;
 
 pub(super) fn refusal(option: &str) -> SliceError {
     SliceError::InvalidInput(format!("unsupported 3MF export option {option}"))
@@ -28,10 +28,11 @@ pub(super) fn orient_supported(project: &crate::Project) -> bool {
     single_parts && one_filament(project)
 }
 
-/// Arrange additionally needs the writer to emit the arranged (rotated)
-/// instance transforms, which its per-object admission requires identity
-/// volume transforms for (`saved/transform.rs`): exact identity for
-/// single-volume objects, identity linear parts otherwise.
+/// Arrange admits one plate, nonempty objects with at least one instance and
+/// one or more normal parts, and one filament. The saved writer emits
+/// component and source matrices verbatim and admits every finite invertible
+/// affine build transform, so volume transforms need no identity check
+/// (`saved/transform.rs`).
 pub(super) fn arrange_supported(project: &crate::Project) -> bool {
     if project.plates().len() != 1 || project.objects().is_empty() {
         return false;
@@ -43,22 +44,8 @@ pub(super) fn arrange_supported(project: &crate::Project) -> bool {
                 .volumes()
                 .iter()
                 .all(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
-            && volume_identity(object)
     });
     shapes && one_filament(project)
-}
-
-fn volume_identity(object: &crate::ProjectObject) -> bool {
-    if object.volumes().len() == 1 {
-        let volume = &object.volumes()[0];
-        volume.transform() == Transform3d::IDENTITY
-            && volume.source_transform() == Transform3d::IDENTITY
-    } else {
-        object.volumes().iter().all(|volume| {
-            volume.transform().without_translation() == Transform3d::IDENTITY
-                && volume.source_transform().without_translation() == Transform3d::IDENTITY
-        })
-    }
 }
 
 pub(super) fn apply(
