@@ -48,7 +48,7 @@ pub(super) fn slice(
                 metadata,
                 false,
                 context,
-                Some(ArchiveSource::Saved(SavedArchiveConfig::CliRefreshed)),
+                Some(ArchiveSource::saved(SavedArchiveConfig::CliRefreshed)),
             )
         },
     )

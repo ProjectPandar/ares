@@ -9,11 +9,7 @@ pub(super) fn saved_instance(
 ) -> Result<Instance, SliceError> {
     let transform = instance.transform();
     let translation_only = transform.without_translation() == Transform3d::IDENTITY;
-    // The sliced route keeps refusing non-printable instances (its own
-    // validation in sliced/object_ids.rs:26-38 does the same); the unsliced
-    // writer emits the flag verbatim (bbs_3mf.cpp:7874-7875).
-    if (sliced_route && !instance.printable())
-        || !safe_name(object.name())
+    if !safe_name(object.name())
         || (!translation_only
             && (!instance.auto_drop()
                 || !supports_build_transform(object, settings, transform, sliced_route)))

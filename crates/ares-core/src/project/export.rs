@@ -16,6 +16,7 @@ mod zip_records;
 
 pub use arranged::export_arranged_sliced_3mf;
 pub use saved_presets::CliUnsliced3mf;
+pub(crate) use saved_presets::sliced_plate_instances;
 pub use scene::export_project_3mf;
 pub(crate) use scene::write as write_plater_project;
 pub use sliced::{

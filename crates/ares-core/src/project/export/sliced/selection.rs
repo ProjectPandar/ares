@@ -90,7 +90,7 @@ impl CliSavedSlicedProject<'_> {
                 Ok((plate.id(), indices))
             })
             .collect::<Result<BTreeMap<_, _>, SliceError>>()?;
-        let (volumes, _) = validate_saved_objects(&scoped).map_err(invalid)?;
+        let (volumes, _) = validate_saved_objects(&scoped, false).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
         // volume assembly to the requested plate (bbs_3mf.cpp:2202–2220).
         let instances = full
@@ -169,10 +169,10 @@ impl CliSavedSlicedProject<'_> {
                     .archive
                     .take()
                     .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
-                for object in &mut archive.objects {
-                    object.model_index = membership
+                for instance in &mut archive.plate_instances {
+                    instance.model_index = membership
                         .get(&id)
-                        .and_then(|indices| indices.get(object.model_index))
+                        .and_then(|indices| indices.get(instance.model_index))
                         .copied()
                         .ok_or_else(missing)?;
                 }
@@ -189,7 +189,7 @@ impl CliSavedSlicedProject<'_> {
                         catalog,
                         EffectivePlate::find(&plate_settings, id),
                     ),
-                )?;
+                );
                 first_id += count;
                 settings = config;
                 members.push(member);
