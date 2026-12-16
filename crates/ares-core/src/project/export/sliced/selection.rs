@@ -23,6 +23,10 @@ impl CliSavedSlicedProject<'_> {
         self.loaded.embedded_raw().is_some() && self.loaded.project().plates().len() == 1
     }
 
+    pub fn validate_plate_selection(&self, selection: i32) -> Result<u32, SliceError> {
+        self.loaded.project().validate_plate_selection(selection)
+    }
+
     /// The caller keeps the in-progress plate for failures before packaging (OrcaSlicer.cpp:7134–7193).
     pub fn export_single_plate_with_gcode(
         self,

@@ -55,10 +55,7 @@ pub(super) async fn run_direct(
                 if stl {
                     plate != 0 && plate != 1
                 } else {
-                    plate < 0
-                        || (plate != 1
-                            && (args.min_save || args.load_settings.is_some())
-                            && !plain_input)
+                    plate != 1 && (args.min_save || args.load_settings.is_some()) && !plain_input
                 }
             }),
             "--slice",
@@ -271,6 +268,9 @@ pub(super) async fn run_direct(
                 if sliced && stl =>
             {
                 slice_failure(err)
+            }
+            SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
+                slice_failure(err).with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::Slicing { .. }
                 if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
