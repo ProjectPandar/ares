@@ -1,7 +1,9 @@
 use super::Project;
 use crate::{
     ConfigOverrides, SliceError,
-    options::json_deserialize::{deserialize_config_values, deserialize_refreshed_config},
+    options::json_deserialize::with_overrides::{
+        deserialize_config_values_with_overrides, deserialize_refreshed_config_with_overrides,
+    },
     project::raw_settings::ProjectSettingsRaw,
 };
 
@@ -42,8 +44,23 @@ impl Project {
 
     pub(crate) fn apply_project_config(
         &mut self,
+        raw: ProjectSettingsRaw,
+        overrides: &ConfigOverrides,
+        retained_thumbnails: bool,
+    ) -> Result<(), SliceError> {
+        self.apply_project_config_with_legacy_overrides(
+            raw,
+            overrides,
+            overrides,
+            retained_thumbnails,
+        )
+    }
+
+    pub(crate) fn apply_project_config_with_legacy_overrides(
+        &mut self,
         mut raw: ProjectSettingsRaw,
         overrides: &ConfigOverrides,
+        legacy_overrides: &ConfigOverrides,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
         // Upstream order (`OrcaSlicer.cpp:4168,4226`): the recording
@@ -52,13 +69,14 @@ impl Project {
         let materialized = raw.materialize_with_overrides(overrides, |raw| {
             // `set_deserialize` legacy rewriting (`Config.cpp:577-579`),
             // then the wire-shape normalization of `store_bound` today.
-            raw.handle_legacy();
+            raw.handle_legacy_after_overrides(legacy_overrides);
             raw.normalize_wire_vector_shapes()
                 .map_err(SliceError::InvalidInput)
         })?;
         self.store_bound_project_config(
             raw,
             materialized,
+            legacy_overrides,
             retained_thumbnails && !overrides.contains_key("thumbnails"),
         )
     }
@@ -67,6 +85,7 @@ impl Project {
         &mut self,
         raw: ProjectSettingsRaw,
         materialized_raw: ProjectSettingsRaw,
+        legacy_overrides: &ConfigOverrides,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
         let mut raw = raw;
@@ -81,16 +100,16 @@ impl Project {
         };
         raw.normalize_preset_filament_config(self_index_rule)?;
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
-        let deserialize = if retained_thumbnails {
-            deserialize_config_values
+        let input = materialized_raw.into_object();
+        self.settings = if retained_thumbnails {
+            deserialize_config_values_with_overrides(input, legacy_overrides)
         } else {
-            deserialize_refreshed_config
-        };
-        self.settings = deserialize(materialized_raw.into_object())
-            .map_err(|error| {
-                SliceError::InvalidInput(format!("refreshed project settings are invalid: {error}"))
-            })?
-            .resolve();
+            deserialize_refreshed_config_with_overrides(input, legacy_overrides)
+        }
+        .map_err(|error| {
+            SliceError::InvalidInput(format!("refreshed project settings are invalid: {error}"))
+        })?
+        .resolve();
         self.documents.project_settings_raw = raw;
         Ok(())
     }

@@ -3,7 +3,7 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, de::Visitor};
 
-use crate::project::raw_settings::RawConfigValue;
+use crate::{ConfigOverrides, project::raw_settings::RawConfigValue};
 
 use super::{
     ProjectSettings, project_settings::ProjectSettingsBuilder,
@@ -26,6 +26,7 @@ impl<'de> Deserialize<'de> for ProjectSettingsBuilder {
     {
         deserializer.deserialize_map(ProjectSettingsVisitor {
             apply_thumbnail: true,
+            overrides: None,
         })
     }
 }
@@ -42,18 +43,51 @@ pub(crate) fn deserialize_config_map<'de, D>(
 where
     D: Deserializer<'de>,
 {
+    deserialize_config_map_with_options(deserializer, false, None)
+}
+
+pub(crate) fn deserialize_config_map_with_overrides<'de, D>(
+    deserializer: D,
+    overrides: &ConfigOverrides,
+) -> Result<ProjectSettingsBuilder, String>
+where
+    D: Deserializer<'de>,
+{
+    deserialize_config_map_with_options(deserializer, false, Some(overrides))
+}
+
+pub(crate) fn deserialize_project_builder_with_overrides<'de, D>(
+    deserializer: D,
+    overrides: &ConfigOverrides,
+) -> Result<ProjectSettingsBuilder, String>
+where
+    D: Deserializer<'de>,
+{
+    deserialize_config_map_with_options(deserializer, true, Some(overrides))
+}
+
+fn deserialize_config_map_with_options<'de, D>(
+    deserializer: D,
+    apply_thumbnail: bool,
+    overrides: Option<&ConfigOverrides>,
+) -> Result<ProjectSettingsBuilder, String>
+where
+    D: Deserializer<'de>,
+{
     deserializer
         .deserialize_map(ProjectSettingsVisitor {
-            apply_thumbnail: false,
+            apply_thumbnail,
+            overrides,
         })
         .map_err(|error| error.to_string())
 }
 
-struct ProjectSettingsVisitor {
+struct ProjectSettingsVisitor<'a> {
     apply_thumbnail: bool,
+    overrides: Option<&'a ConfigOverrides>,
 }
 
-impl<'de> Visitor<'de> for ProjectSettingsVisitor {
+impl<'de> Visitor<'de> for ProjectSettingsVisitor<'_> {
     type Value = ProjectSettingsBuilder;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -67,7 +101,10 @@ impl<'de> Visitor<'de> for ProjectSettingsVisitor {
         let mut builder = ProjectSettingsBuilder::default();
 
         while let Some(key) = map.next_key::<Cow<'de, str>>()? {
-            if deserialize_project_field(&mut builder, &key, &mut map)? {
+            let skip_legacy = self
+                .overrides
+                .is_some_and(|overrides| overrides.cli_print_option_skips_legacy(&key));
+            if !skip_legacy && deserialize_project_field(&mut builder, &key, &mut map)? {
                 continue;
             }
             if builder.deserialize_known_field(&key, &mut map)? {

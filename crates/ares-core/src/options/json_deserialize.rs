@@ -2,6 +2,7 @@
 mod nullable_percent;
 mod scalar;
 mod substitutions;
+pub(crate) mod with_overrides;
 
 pub(crate) use substitutions::{
     load_embedded_values, normalize_unknown_wire_substitutions, substitute_bool_wire,
