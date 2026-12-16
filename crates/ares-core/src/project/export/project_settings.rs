@@ -167,7 +167,9 @@ pub(super) fn saved_settings(
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut raw = project.documents().project_settings_raw.clone();
-    if !is_fff(&raw) {
+    if project.settings().printer.remaining.printer_technology
+        != crate::options::PrinterTechnology::Fff
+    {
         return Err(deferred("expected an FFF machine"));
     }
     // OrcaSlicer.cpp:1824-1836 captures the original nozzle layout before
