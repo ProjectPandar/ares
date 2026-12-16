@@ -12,7 +12,7 @@ pub(crate) enum ProjectInput<'a> {
     },
     SavedCliBytes {
         bytes: &'a [u8],
-        check_clearance: bool,
+        placement: Option<crate::slicer_context::CliLoadPlacement<'a>>,
         arrange: crate::CliArrangeMode,
         allow_rotations: bool,
         allow_multicolor_oneplate: Option<bool>,
