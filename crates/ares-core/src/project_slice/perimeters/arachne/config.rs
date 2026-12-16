@@ -105,9 +105,9 @@ pub(in crate::project_slice) fn validate_record(
         // v2.5.0-beta PerimeterGenerator.cpp:619-622,2681,2713-2716,2735-2739.
         only_one_wall_top: region.only_one_wall_top.0 && region.top_shell_layers.0 > 0,
         // PerimeterGenerator.cpp:637–640.
-        top_fill_replaces_inner_walls: region.top_shell_layers.0 > 0
-            && region.top_surface_density.0 > 0.0
-            && region.top_surface_expansion.0 > 0.0,
+        top_fill_replaces_inner_walls: super::super::top_wall::top_fill_replaces_inner_walls(
+            region,
+        ),
         raft_layers: object.raft_layers.0,
         precise_outer_wall: region.precise_outer_wall.0
             && region.wall_sequence == crate::ProcessWallSequence::InnerOuter,
