@@ -3,7 +3,9 @@ use crate::{
     options::{RegionOptionOverrides, deserialize_region_model_field},
     project::{
         PreciseSeamType, ProjectVolumeType, Transform3d,
-        model_settings::{MeshStatistics, Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings},
+        model_settings::{
+            MeshStatistics, Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings, SourceProvenance,
+        },
     },
 };
 
@@ -19,6 +21,7 @@ pub(crate) struct SelectedVolumeMetadata {
     pub(crate) mesh_shared_id: Option<i32>,
 
     pub(crate) mesh_statistics: MeshStatistics,
+    pub(in crate::project) source_provenance: SourceProvenance,
 }
 
 pub(super) fn select(
@@ -42,6 +45,7 @@ pub(super) fn select(
                 mesh_shared_id: None,
 
                 mesh_statistics: MeshStatistics::default(),
+                source_provenance: SourceProvenance::default(),
             })
         },
         from_part,
@@ -104,6 +108,7 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
         mesh_shared_id,
 
         mesh_statistics: part.mesh_stat.clone().unwrap_or_default(),
+        source_provenance: part.source_provenance.clone(),
     })
 }
 
