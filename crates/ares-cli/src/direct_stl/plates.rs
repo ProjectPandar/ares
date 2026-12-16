@@ -77,7 +77,7 @@ pub(super) fn slice_failure(
     {
         return failure;
     }
-    diagnostics.project_slice_error(None, plate, &error);
+    diagnostics.project_slice_error(output.parent(), plate, &error);
     match error {
         SliceError::ModelRead(_) => CliFailure::invalid_model_input(
             input,
