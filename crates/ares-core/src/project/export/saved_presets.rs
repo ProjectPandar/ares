@@ -134,8 +134,10 @@ impl<'a> CliUnsliced3mf<'a> {
                 self.filename,
                 &project,
                 &preparation,
-                overrides,
-                preview_policy,
+                SavedExportContext {
+                    overrides,
+                    preview_policy,
+                },
             );
         }
         if orient {
@@ -212,13 +214,17 @@ impl<'a> CliUnsliced3mf<'a> {
     }
 }
 
+struct SavedExportContext<'a> {
+    overrides: &'a ConfigOverrides,
+    preview_policy: PreviewPolicy,
+}
+
 fn export_saved(
     archive: ProjectArchive<'_>,
     filename: &str,
     project: &crate::Project,
     preparation: &PreparationContext,
-    overrides: &ConfigOverrides,
-    preview_policy: PreviewPolicy,
+    context: SavedExportContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
     let raw = &project.documents().project_settings_raw;
     project.settings().validate_loaded_config(raw, true)?;
@@ -235,9 +241,11 @@ fn export_saved(
     }
     let (saved, extras) =
         geometry::from_saved_project_with_extras(archive, project, filename, false, true)?;
-    let previews = extras.previews.and_then(|p| p.retain(preview_policy));
+    let previews = extras
+        .previews
+        .and_then(|p| p.retain(context.preview_policy));
     let auxiliary = extras.auxiliary;
-    let raw = project_settings::saved_settings(project, preparation, overrides)?;
+    let raw = project_settings::saved_settings(project, preparation, context.overrides)?;
     let settings = project_settings::write_raw(&raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
     // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
