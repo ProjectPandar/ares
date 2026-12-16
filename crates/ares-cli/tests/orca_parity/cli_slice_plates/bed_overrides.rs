@@ -135,6 +135,97 @@ fn an_absent_height_uses_the_current_height_in_the_reduction_log() {
     edited("printable_height", Value::Null, &[AREA, SMALLER]);
 }
 
+const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
+const BOTH: &[&str] = &["plate_1.gcode", "plate_2.gcode"];
+const FIRST: &[&str] = &["plate_1.gcode"];
+const SECOND: &[&str] = &["plate_2.gcode"];
+const GROW_GRID: &str = "0x0,330x0,330x330,0x330";
+const SHRINK_GRID: &str = "0x0,180x0,180x190,0x190";
+
+#[test]
+fn unchanged_grid_preserves_the_short_tower_vectors() {
+    grid("0", &[], BOTH);
+}
+
+#[test]
+fn offset_origin_preserves_both_world_positions() {
+    grid("0", &[AREA, "10x15,230x15,230x235,10x235"], BOTH);
+}
+
+#[test]
+fn larger_grid_moves_the_second_plate_origin() {
+    grid("0", &[AREA, GROW_GRID], BOTH);
+}
+
+#[test]
+fn larger_grid_keeps_the_selected_second_plate() {
+    grid("2", &[AREA, GROW_GRID], SECOND);
+}
+
+#[test]
+fn larger_grid_uses_the_first_local_shift_for_both_anchors() {
+    grid("1", &[AREA, GROW_GRID], FIRST);
+}
+
+#[test]
+fn growth_precedes_exclusion_on_both_plates() {
+    grid("0", &[AREA, GROW_GRID, EXCLUDE, CORNER], BOTH);
+}
+
+#[test]
+fn smaller_grid_centers_both_plates() {
+    grid("0", &[AREA, SHRINK_GRID], BOTH);
+}
+
+#[test]
+fn smaller_grid_preserves_the_empty_first_slot() {
+    grid("2", &[AREA, SHRINK_GRID], SECOND);
+}
+
+#[test]
+fn smaller_grid_uses_the_new_exclusion_on_each_plate() {
+    grid("0", &[AREA, SHRINK_GRID, EXCLUDE, CORNER], BOTH);
+}
+
+#[test]
+fn exclusion_extends_short_anchors_from_the_shifted_first_slot() {
+    grid("0", &[EXCLUDE, CORNER], BOTH);
+}
+
+#[test]
+fn exclusion_measures_an_empty_second_slot() {
+    grid("1", &[EXCLUDE, CORNER], FIRST);
+}
+
+#[test]
+fn exclusion_measures_an_empty_first_slot() {
+    grid("2", &[EXCLUDE, CORNER], SECOND);
+}
+
+#[test]
+fn reduced_height_moves_the_unloaded_anchor() {
+    grid("1", &[HEIGHT, "200"], FIRST);
+}
+
+#[test]
+fn increased_height_preserves_the_unloaded_anchor() {
+    grid("1", &[HEIGHT, "300"], FIRST);
+}
+
+#[test]
+fn disabled_packing_keeps_the_selected_grid_shift() {
+    grid("1", &[EXCLUDE, CORNER, "--arrange", "0"], FIRST);
+}
+
+#[test]
+fn forced_packing_combines_the_translated_plates() {
+    grid("0", &[AREA, GROW_GRID, "--arrange", "1"], FIRST);
+}
+
+fn grid(selector: &str, options: &[&str], plates: &[&str]) {
+    verify(TWO_PLATES, selector, options, plates, None);
+}
+
 fn single(source: &str, selector: &str, options: &[&str]) {
     verify(source, selector, options, &["plate_1.gcode"], None);
 }
