@@ -202,6 +202,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         let admitted =
             ares_core::CliPresetProject::open(&input, args.allow_newer_file).map_err(map_err)?;
         admitted.check_post_process(&context).map_err(map_err)?;
+        failure::reject_technology_mismatch(&admitted, &overrides, args.input(), args.output())?;
         warnings.record(args.input(), args.output(), admitted.substitutions());
         if let Some(catalog) = &args.project_preset_catalog
             && args.load_settings.is_none()

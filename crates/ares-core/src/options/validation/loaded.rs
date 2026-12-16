@@ -17,6 +17,8 @@ use crate::options::format_number;
 use crate::options::registry::{self, OptionMetadata};
 
 mod mixed_components;
+mod mixed_components_cli;
+pub(super) use mixed_components_cli::cli_validation_errors;
 
 /// `Config.cpp:321-335::ConfigOptionDef::is_value_valid` with
 /// `max_precision = 4` (`eps = 1e-4`). `ConfigOptionDef::min/max` default
