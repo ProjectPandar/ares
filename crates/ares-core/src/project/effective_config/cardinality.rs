@@ -2,12 +2,21 @@ use crate::{ProjectSettings, SliceError};
 
 use super::{ValidatedMaterializedProject, invalid_option};
 
-// Preserve the input entry-range gate before CLI normalization resets single-
-// extruder slots (OrcaSlicer.cpp:6027-6034). Length remains grow-only.
+// Check source entry ranges before materialization rewrites the slots. Upstream
+// assigns 1 to every logical entry once the refreshed machine has a single
+// extruder (OrcaSlicer.cpp:6973-6980), so that case is normalized rather than
+// refused. Length remains grow-only.
 pub(super) fn validate_source_filament_map_entries(
     settings: &ProjectSettings,
 ) -> Result<(), SliceError> {
     let physical_extruder_count = settings.project.print.nozzle_diameter.0.len();
+    // OrcaSlicer.cpp:6977-6980 resets every slot for a single extruder, and
+    // `options/project_variants.rs:195-216` applies that reset in the
+    // materialization this check precedes, so an entry naming another extruder
+    // is rewritten there.
+    if physical_extruder_count == 1 {
+        return Ok(());
+    }
     let filament_map = &settings.project.gcode.filament_map.0;
     if filament_map
         .iter()
