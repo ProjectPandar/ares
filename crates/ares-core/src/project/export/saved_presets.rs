@@ -214,8 +214,7 @@ fn export_saved(
     let objects = project.objects();
     let refuse =
         || deferred("expected at least one saved plate and at least one ordinary part per object");
-    if project.plates().is_empty()
-        || objects.is_empty()
+    if objects.is_empty()
         || objects
             .iter()
             .any(|object| object.instances().is_empty() || object.volumes().is_empty())
