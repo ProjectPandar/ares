@@ -2,6 +2,13 @@ use super::{ImportScope, Project};
 use crate::project::plate_bounds;
 use crate::{ConfigOverrides, ProjectSettings, SliceError};
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CliPlatePlacement {
+    Unchanged,
+    Translated,
+    Arranged,
+}
+
 fn empty_import_error() -> SliceError {
     // Model::read_from_file (Model.cpp:500–501).
     SliceError::NoSuitableObjects(
@@ -60,6 +67,12 @@ impl Project {
         }
         self.apply_project_config(raw, &ConfigOverrides::default(), true)?;
         Ok(true)
+    }
+
+    /// The selected plate's grid origin (`PartPlateList::compute_origin`,
+    /// `PartPlate.cpp:3914-3921`). Zero for unselected projects.
+    pub(crate) fn plate_origin(&self) -> (f64, f64) {
+        self.plate_origin
     }
 
     /// Model::curr_plate_index, consumed by GCode.cpp:7276 wipe-tower options.
@@ -173,6 +186,7 @@ impl Project {
                 scope => scope,
             },
             plate_view: true,
+            cli_plate_placement: self.cli_plate_placement,
             unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: if self.plate_view {
                 self.plate_origin
