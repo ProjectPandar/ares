@@ -126,6 +126,7 @@ mod saved_sequential_clearance;
 mod saved_shared_split_meshes;
 #[path = "export_3mf_sliced/saved_single_extruder_map.rs"]
 mod saved_single_extruder_map;
+mod saved_slice_zero;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/saved_small_preview.rs"]
