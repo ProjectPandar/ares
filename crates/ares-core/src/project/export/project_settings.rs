@@ -150,6 +150,19 @@ pub(super) fn complete_preset_groups(
     }
 }
 
+pub(super) fn complete_print_compatible_printers(
+    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
+    settings: &crate::ProjectSettings,
+) {
+    // OrcaSlicer.cpp:3344 creates the list even when no process supplies it.
+    if !raw.contains_key("print_compatible_printers") {
+        raw.insert_strings(
+            "print_compatible_printers",
+            &settings.project.preset.print_compatible_printers.0,
+        );
+    }
+}
+
 pub(super) fn require_complete_selection(
     request: &LoadSettingsRequest<'_>,
 ) -> Result<(), SliceError> {
@@ -185,6 +198,7 @@ pub(super) fn saved_settings(
     )?;
     crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
     complete_preset_groups(&mut raw, count);
+    complete_print_compatible_printers(&mut raw, project.settings());
     Ok(raw)
 }
 
