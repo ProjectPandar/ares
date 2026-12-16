@@ -8,6 +8,7 @@ use crate::{
 pub enum CliModel {
     Stl(Box<ImportedStl>),
     Obj(Box<ProjectVolume>),
+    Plain(Vec<ProjectObject>),
 }
 
 impl From<ImportedStl> for CliModel {
@@ -22,9 +23,18 @@ impl CliModel {
         Ok(Self::Obj(Box::new(volume)))
     }
 
+    pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
+        let mut model = crate::project::load::read_cli_geometry(input, name, first)?;
+        for object in &mut model.objects {
+            object.source_model_path = name.to_owned();
+        }
+        Ok(Self::Plain(model.objects))
+    }
+
     fn append(self, objects: &mut Vec<ProjectObject>) {
         match self {
             Self::Stl(model) => append_stl(*model, objects),
+            Self::Plain(model) => objects.extend(model),
             Self::Obj(volume) => {
                 let transform = volume.on_bed_transform();
                 objects.push(mesh_object(*volume, transform));
@@ -71,7 +81,16 @@ impl Project {
         }
         let count = models.len() as u32;
         let mut objects = Vec::with_capacity(models.len());
-        for model in models {
+        let mut first_archive = None;
+        let mut clones = 0;
+        for (index, model) in models.into_iter().enumerate() {
+            match &model {
+                CliModel::Stl(stl) => clones += u32::from(stl.cli_clone_count - 1),
+                CliModel::Plain(_) => {
+                    first_archive.get_or_insert(index as u32);
+                }
+                CliModel::Obj(_) => {}
+            }
             model.append(&mut objects);
         }
         // OrcaSlicer.cpp:1940–1967,4039–4056 clones within each input first.
@@ -81,7 +100,7 @@ impl Project {
             (labels, Some(first))
         } else {
             (
-                ObjectIdCounter::cli_merge(count, objects.len() as u32 - count),
+                ObjectIdCounter::cli_merge(count, &objects, clones, first_archive),
                 None,
             )
         };
