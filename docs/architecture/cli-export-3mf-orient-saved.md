@@ -360,26 +360,24 @@ compare. (Two further candidates were excluded: they differ from Native in
 ## Per-part source provenance for duplicate part ids
 
 Upstream applies each volume's saved metadata positionally: the importer
-assigns `source_*` fields from that volume's own metadata block
-(`src/libslic3r/Format/bbs_3mf.cpp:5428-5455`), and the writer emits each
-volume's own source block in volume order (`bbs_3mf.cpp:8376-8387`), even
-when two parts of one object carry the same local part `id` (as in
+assigns `source_*` fields from the one metadata block selected for that
+volume (`src/libslic3r/Format/bbs_3mf.cpp:5428-5455`), and the writer emits
+each volume's own source block in volume order (`bbs_3mf.cpp:8374-8393`),
+even when two parts of one object carry the same local part `id` (as in
 `shared-mesh-centering/local-id-bfs`, whose two parts are both id `1` with
-different `source_file` values). Ares's saved-part writer instead looks the
-part settings up by volume id (`project/export/geometry/saved_part.rs`),
-so the second duplicate-id part inherits the first part's provenance
-(`source_file` written as `current-box` instead of `owner-box`).
+different `source_file` values).
 
-Match part settings by occurrence among equal ids (the n-th volume with a
-given id takes the n-th settings part with that id), preserving the
-positional pairing the importer used. Corpus scan: three inputs carry
-duplicate part ids with differing `source_file` (`local-id-bfs`,
-`nested-bfs`, `same-path-repeat`). The plain route exports all three:
-unreachable split members are dropped and each object's component model
-files are resolved transitively, so the additional-members check no longer
-refuses the latter two. `local-id-bfs` and `same-path-repeat` on the plain
-route are the witnesses. `nested-bfs` matches Native on the plain route
-without the occurrence lookup, so it is a control, not a witness.
+Select one part-settings entry per loaded volume using the upstream rule:
+the entry at the volume's index when its `id` equals the loaded local id,
+otherwise the first entry with that id, otherwise default metadata. Carry
+that selected source provenance on the loaded volume and read it from the
+volume in the saved writer instead of looking up or counting part-settings
+entries by volume id. This preserves the positional duplicate-id pairing
+(`local-id-bfs` and `same-path-repeat` are witnesses; `nested-bfs` and the
+`saved-sliced-painted` duplicate-id inputs are controls) and also exports
+the six unique-id multipart fixtures whose lookup previously failed. See
+`cli-saved-part-settings-selection.md` for the upstream lines, boundaries,
+and deferred behavior.
 
 ## Multi-plate saved projects with `--orient 1`
 
