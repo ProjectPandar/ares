@@ -13,8 +13,8 @@ use crate::{
 mod orient;
 #[path = "saved_presets/plates.rs"]
 mod plates;
-pub(super) use plates::plate_maps;
 pub(crate) use plates::sliced_plate_instances;
+pub(super) use plates::{assign_geometric, plate_maps};
 
 /// Unsliced export input, with the first positional 3MF loaded before preset selection.
 pub struct CliUnsliced3mf<'a> {
