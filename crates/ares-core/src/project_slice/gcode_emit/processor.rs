@@ -247,10 +247,13 @@ pub(super) fn process_to_sink(
             prepare_time,
             model_time,
         };
+        let mut limit_filament_maps = Vec::new();
         if let Some(traversal) = printable_area_check {
-            let area_error = estimate
+            let check = estimate
                 .printable_area
                 .check(&traversal.resolved.views.full)?;
+            limit_filament_maps = check.limit_filament_maps;
+            let area_error = check.error_code;
             let mass_error = estimated_stats::exceeds_printed_mass(
                 &print_statistics,
                 &estimate.print_statistics,
@@ -266,7 +269,8 @@ pub(super) fn process_to_sink(
                 ));
             }
         }
-        let (bytes_written, processor_result) = run_pass_two(&pass, config, recorder, sink)?;
+        let (bytes_written, mut processor_result) = run_pass_two(&pass, config, recorder, sink)?;
+        processor_result.limit_filament_maps = limit_filament_maps;
         (bytes_written, processor_result, estimate, print_statistics)
     };
     drop(output);
