@@ -146,7 +146,7 @@ fn recenter_changed_bed(
         }
         return recenter_shrunk_bed(project, old, [width, depth], exclusion, enable_timelapse);
     }
-    if old_width < width || old_depth < depth {
+    if (old_width < width || old_depth < depth) && frame_compatible {
         translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
     }
     Ok(project)
