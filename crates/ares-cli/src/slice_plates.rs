@@ -11,7 +11,7 @@ mod time_limit;
 use crate::{
     failure::CliFailure,
     native_refresh,
-    preset_sources::{as_load_settings_files, read_preset_files, sources_for_slice},
+    preset_sources::{as_load_settings_files, read_setting_files, sources_for_slice},
 };
 
 pub(super) use options::{PlateOptions, output_directory};
@@ -56,8 +56,9 @@ pub(super) fn run(
         .project_preset_catalog
         .map(fs::read_to_string)
         .transpose()?;
-    let settings_files = read_preset_files(args.load_settings.as_deref().unwrap_or_default())?;
-    let filament_files = read_preset_files(args.load_filaments.as_deref().unwrap_or_default())?;
+    let read = |labels: &[&str]| read_setting_files(labels, &result_path);
+    let settings_files = read(args.load_settings.as_deref().unwrap_or_default())?;
+    let filament_files = read(args.load_filaments.as_deref().unwrap_or_default())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources;
