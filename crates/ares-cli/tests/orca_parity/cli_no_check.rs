@@ -1,12 +1,19 @@
 #![cfg(target_os = "linux")]
 
-use std::{ffi::OsString, fs, path::Path, process::Command};
+use std::{
+    ffi::OsString,
+    fs,
+    path::Path,
+    process::{Command, ExitStatus, Stdio},
+};
 
 use serde_json::Value;
 
 use crate::{
-    artifacts, load_settings_cli::preset_files, native_wall_clock::result_comparison_bytes,
-    runner::OrcaRunner,
+    artifacts,
+    load_settings_cli::preset_files,
+    native_wall_clock::result_comparison_bytes,
+    runner::{OrcaRunner, native_cleanup_abort},
 };
 
 #[test]
@@ -140,19 +147,45 @@ pub(super) fn run(
     fs::create_dir_all(cwd.join("out")).unwrap();
     fs::create_dir_all(&tmp).unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(run.join("app"));
-    let output = Command::new(bin)
+    let child = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", tmp)
+        .env("TMPDIR", &tmp)
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .args(argv)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
+    let pid = child.id();
+    let output = child.wait_with_output().unwrap();
     fs::rename(cwd, run.join("cwd")).unwrap();
     fs::write(run.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
     fs::write(run.join("stderr"), &output.stderr).unwrap();
     fs::write(run.join("stdout"), &output.stdout).unwrap();
-    output
+    let Some(incident) =
+        native_cleanup_abort::record_process(native_cleanup_abort::ProcessRecord {
+            artifact_dir: &run,
+            tmp_root: &tmp,
+            pid,
+            status: &output.status,
+            stdout: &output.stdout,
+            stderr: &output.stderr,
+        })
+    else {
+        return output;
+    };
+    eprintln!("{}", incident.line);
+    let Some(code) = incident.detection.reconstructed_code else {
+        panic!("native cleanup abort without flush_and_exit line: {run:?}");
+    };
+    use std::os::unix::process::ExitStatusExt;
+    std::process::Output {
+        status: ExitStatus::from_raw((code & 0xff) << 8),
+        stdout: incident.detection.stdout,
+        stderr: incident.detection.stderr,
+    }
 }
 
 pub(crate) fn inventory(cwd: &Path) -> Vec<String> {

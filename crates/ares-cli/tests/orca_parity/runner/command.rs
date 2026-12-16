@@ -1,9 +1,12 @@
 //! Portable file-backed command capture: never wait for inherited-handle EOF.
-use super::stages::{Captured, FailureKind, Stage, StageError, capture_error, finish};
+use super::{
+    native_cleanup_abort,
+    stages::{Captured, FailureKind, Stage, StageError, capture_error, finish},
+};
 use std::{
     fs::File,
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
     time::{Duration, Instant},
 };
@@ -170,19 +173,49 @@ pub(super) fn run_recorded(
         capture_error(&mut failure, error);
     }
     timings["snapshots_completed_at_us"] = serde_json::json!(started.elapsed().as_micros());
-    timed_finish(
-        &directory,
-        stage,
-        failure,
-        Captured {
-            code: status.and_then(|status| status.code()),
-            status: status.map_or_else(|| "unavailable".into(), |status| status.to_string()),
-            stdout,
-            stderr,
-        },
-        (timings, started),
-    )
-    .map(|_| directory)
+    let temp_dir = envs
+        .iter()
+        .rev()
+        .find(|(key, _)| *key == "TMPDIR")
+        .map(|(_, value)| PathBuf::from(value))
+        .unwrap_or_else(std::env::temp_dir);
+    let mut captured = Captured {
+        code: status.and_then(|status| status.code()),
+        status: status.map_or_else(|| "unavailable".into(), |status| status.to_string()),
+        stdout,
+        stderr,
+    };
+    if let Some(exit_status) = status.as_ref()
+        && let Some(incident) =
+            native_cleanup_abort::record_process(native_cleanup_abort::ProcessRecord {
+                artifact_dir: &directory,
+                tmp_root: &temp_dir,
+                pid,
+                status: exit_status,
+                stdout: &captured.stdout,
+                stderr: &captured.stderr,
+            })
+    {
+        eprintln!("{}", incident.line);
+        if let Some(code) = incident.detection.reconstructed_code {
+            captured.code = Some(code);
+            captured.stdout = incident.detection.stdout;
+            captured.stderr = incident.detection.stderr;
+            if failure
+                .as_ref()
+                .is_none_or(|(kind, _)| *kind == FailureKind::Process)
+            {
+                failure =
+                    (code != 0).then(|| (FailureKind::Process, "unsuccessful Orca process".into()));
+            }
+        } else {
+            failure = Some((
+                FailureKind::OracleIncident,
+                "native cleanup abort without flush_and_exit line".into(),
+            ));
+        }
+    }
+    timed_finish(&directory, stage, failure, captured, (timings, started)).map(|_| directory)
 }
 
 fn timed_finish(

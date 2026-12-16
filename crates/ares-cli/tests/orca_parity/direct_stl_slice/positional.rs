@@ -1,6 +1,11 @@
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Stdio},
+};
 
 use super::{OrcaRunner, inventory, normalized_gcode, normalized_report};
+use crate::runner::native_cleanup_abort;
 
 pub(super) const CUBE: &str = "cube10.stl";
 pub(super) const WEDGE: &str = "non-symmetric-wedge.stl";
@@ -85,16 +90,42 @@ pub(super) fn compare(
         let cwd = root.join(engine);
         let out = cwd.join("out");
         fs::create_dir_all(&out).unwrap();
-        let result = Command::new(bin)
+        let child = Command::new(bin)
             .current_dir(&cwd)
             .env("ORCA_JOB_APPDIR", cwd.join("app"))
             .env("ORCA_250_JOB_APPDIR", cwd.join("app"))
             .args(&args)
-            .output()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
             .unwrap();
-        fs::write(cwd.join("stdout.log"), result.stdout).unwrap();
+        let pid = child.id();
+        let result = child.wait_with_output().unwrap();
+        fs::write(cwd.join("stdout.log"), &result.stdout).unwrap();
         fs::write(cwd.join("stderr.log"), &result.stderr).unwrap();
-        let exit = result.status.code().expect("CLI terminated by signal");
+        let temp_dir = std::env::temp_dir();
+        let (exit, stderr) =
+            match native_cleanup_abort::record_process(native_cleanup_abort::ProcessRecord {
+                artifact_dir: &cwd,
+                tmp_root: &temp_dir,
+                pid,
+                status: &result.status,
+                stdout: &result.stdout,
+                stderr: &result.stderr,
+            }) {
+                Some(incident) => {
+                    eprintln!("{}", incident.line);
+                    let Some(code) = incident.detection.reconstructed_code else {
+                        panic!("native cleanup abort without flush_and_exit line: {cwd:?}");
+                    };
+                    (code, incident.detection.stderr)
+                }
+                None => (
+                    result.status.code().expect("CLI terminated by signal"),
+                    result.stderr,
+                ),
+            };
         fs::write(cwd.join("exit"), exit.to_string()).unwrap();
         let (code, files): (_, &[_]) = match expected {
             Expected::Slice(_) => (0, &["plate_1.gcode", "result.json"]),
@@ -116,7 +147,7 @@ pub(super) fn compare(
             Expected::Failure(-6 | -3) => assert_eq!(report["plate_index"], 0, "{out:?}"),
             Expected::Failure(_) => {}
         }
-        (report, result.stderr)
+        (report, stderr)
     };
     let native = run("native", runner.bin());
     let ares = run("ares", Path::new(env!("CARGO_BIN_EXE_ares")));
