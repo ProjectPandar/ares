@@ -28,22 +28,27 @@ pub(super) fn check_scope(
     multiple_nozzles: bool,
 ) -> Result<bool, SliceError> {
     let nozzle_diameters = settings.project.print.nozzle_diameter.0.len();
+    let single_extruder = nozzle_diameters == 1;
     let mode = settings.project.gcode.filament_map_mode;
     let manual = mode == ProjectFilamentMapMode::Manual;
-    // ToolOrdering.cpp:1824–1841 sends TPU through the multi-nozzle flush solver.
+    // ToolOrdering.cpp:1824–1841 sends TPU through the multi-nozzle dispatch when
+    // multiple nozzles are configured; the TPU split requires no multiple nozzles.
     let tpu_outside_flush_solver = uses_tpu(settings, used)
-        && !(multiple_nozzles && mode == ProjectFilamentMapMode::AutoForFlush);
-    if multiple_nozzles && !manual && (nozzle_diameters != 2 || tpu_outside_flush_solver) {
+        && !(multiple_nozzles && (mode == ProjectFilamentMapMode::AutoForFlush || single_extruder));
+    if multiple_nozzles
+        && !manual
+        && (!matches!(nozzle_diameters, 1 | 2) || tpu_outside_flush_solver)
+    {
         return Err(context::unsupported());
     }
     let automatic = (is_bbl || multiple_nozzles)
-        && nozzle_diameters > 1
+        && (nozzle_diameters > 1 || multiple_nozzles)
         && (!manual || multiple_nozzles)
         && !tpu_outside_flush_solver;
     let sequential = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
     if automatic
         && ((sequential && objects > 1 && mode != ProjectFilamentMapMode::AutoForFlush)
-            || nozzle_diameters != 2)
+            || !matches!(nozzle_diameters, 1 | 2))
     {
         return Err(context::unsupported());
     }
