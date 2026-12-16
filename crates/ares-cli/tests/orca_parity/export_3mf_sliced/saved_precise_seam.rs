@@ -34,3 +34,76 @@ fn cli_saved_sliced_3mf_with_precise_seam_modifier_matches_native_archive() {
         },
     );
 }
+
+fn compare_creality(fixture: &str) {
+    let path = format!("saved-precise-seam-volumes/{fixture}.3mf");
+    resaved::compare_archives(&path, &["--slice", "1"], compare_members);
+}
+
+/// The 11 Creality Ender-3 precise-seam fixtures and the `invalid`/`onnormal`
+/// controls use profiles without a prime tower, so the complete exported
+/// archive compares member-by-member after banner and checksum normalization.
+#[test]
+fn cli_saved_sliced_creality_blocked_precise_seam_matches_native() {
+    compare_creality("blocked");
+}
+
+#[test]
+fn cli_saved_sliced_creality_blocked_nearest_precise_seam_matches_native() {
+    compare_creality("blocked-nearest");
+}
+
+#[test]
+fn cli_saved_sliced_creality_center_precise_seam_matches_native() {
+    compare_creality("center");
+}
+
+#[test]
+fn cli_saved_sliced_creality_dormant_precise_seam_matches_native() {
+    compare_creality("dormant");
+}
+
+#[test]
+fn cli_saved_sliced_creality_enforced_precise_seam_matches_native() {
+    compare_creality("enforced");
+}
+
+#[test]
+fn cli_saved_sliced_creality_enforced_nearest_precise_seam_matches_native() {
+    compare_creality("enforced-nearest");
+}
+
+#[test]
+fn cli_saved_sliced_creality_mixed_precise_seam_matches_native() {
+    compare_creality("mixed");
+}
+
+#[test]
+fn cli_saved_sliced_creality_mixed_nearest_precise_seam_matches_native() {
+    compare_creality("mixed-nearest");
+}
+
+#[test]
+fn cli_saved_sliced_creality_neutral_precise_seam_matches_native() {
+    compare_creality("neutral");
+}
+
+#[test]
+fn cli_saved_sliced_creality_neutral_nearest_precise_seam_matches_native() {
+    compare_creality("neutral-nearest");
+}
+
+#[test]
+fn cli_saved_sliced_creality_right_precise_seam_matches_native() {
+    compare_creality("right");
+}
+
+#[test]
+fn cli_saved_sliced_creality_invalid_seam_control_matches_native() {
+    compare_creality("invalid");
+}
+
+#[test]
+fn cli_saved_sliced_creality_onnormal_seam_control_matches_native() {
+    compare_creality("onnormal");
+}
