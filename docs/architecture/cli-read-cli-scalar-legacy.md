@@ -15,7 +15,10 @@ config type. Vector options (`Config.cpp:1873-1899`), `coBool`
 `handle_legacy`. Every other scalar reaches the final branch
 (`Config.cpp:1910-1918`), which calls `set_deserialize_nothrow`. That call
 runs `handle_legacy` on the raw key and value tokens before deserializing
-(`Config.cpp:600-616`).
+(`Config.cpp:600-616`). When `handle_legacy` clears `opt_key`,
+`Config.cpp:606-614` returns true without deserializing, so that occurrence is
+ignored. `PrintConfig.cpp:9809-9819` clears the key when a percentage value is
+supplied for the absolute height, speed, and distance keys.
 
 The scalar token rewrites therefore take effect before typed admission:
 
@@ -69,16 +72,19 @@ overrides are merged, which is too late for both gates.
   destination key.
 - Preserve canonical values, existing bounds, and existing invalid-value
   rejection for inputs that remain invalid after normalization.
-- The key-clearing outcome is not applied in this slice: when the table clears
-  a scalar key, the parser retains the original operand/key path so percentage
-  behavior is unchanged until the stacked clearing slice.
+- When `handle_legacy` clears a scalar key (`Config.cpp:606-614`), no typed
+  parse or validation runs for that occurrence and `resolve` omits the entry,
+  leaving the option unset. `PrintConfig.cpp:9809-9819` clears the key when the
+  value contains `%` for `initial_layer_print_height`, `initial_layer_speed`,
+  `internal_solid_infill_speed`, `top_surface_speed`,
+  `support_interface_speed`, `outer_wall_speed`, and
+  `support_object_xy_distance`.
+- Repeated scalar spellings are processed in argv order. A cleared occurrence
+  is ignored, so the last non-cleared occurrence remains applied, or the option
+  stays unset when every occurrence is cleared.
 
 ## Deferred
 
-- Dropping a scalar CLI entry when `handle_legacy` clears its key, including
-  absolute percentage spellings such as `initial_layer_print_height=50%` and
-  `support_object_xy_distance=50%` (`PrintConfig.cpp:9809-9819`). This is
-  specified separately as a stacked change.
 - Legacy admission for Bool, String, and vector CLI kinds. The already
   accepted read-cli type split defines their direct-kind behavior.
 - Parser diagnostics classes, saved-3MF loading, preset loading, and non-CLI
@@ -113,6 +119,11 @@ Native-resaved fixtures.
 - Cross-model MK4 witnesses for `support_type=tree`,
   `ironing_angle=-30`, `enable_arc_fitting=1`, and
   `tree_support_wall_count=-1`.
+- Percentage clear/drop witnesses: `initial_layer_print_height=50%` and
+  `support_object_xy_distance=50%` leave their baseline footer values
+  (`0.2` and `0.35`) and whole normalized output equal to the unmodified
+  control; a later cleared repeated occurrence leaves an earlier scalar value
+  applied.
 - Both-reject controls (invalid enum spellings, vector legacy spellings,
   out-of-bounds numbers) keep their existing rejection classes and need no
   new assertions.
