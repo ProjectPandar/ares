@@ -126,7 +126,7 @@ pub(super) fn load_models(
         || filament_ids.requested()
         || skip_fresh_stl;
     let needs_import = plate_batch || stl_actions;
-    // Model.cpp:357–360 reads OBJ before the action selects plates.
+    // Model.cpp:357–360,467–472 reads each input before the action selects plates.
     let fresh = !stl_actions
         && !args.info
         && args.selection.is_some()
@@ -141,7 +141,8 @@ pub(super) fn load_models(
         let ext = crate::input_extension(path);
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
         let read_obj = fresh && ext.as_deref() == Some("obj");
-        if !read_obj && !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
+        let read_archive = fresh && multiple && ext.as_deref() == Some("3mf");
+        if !read_obj && !read_archive && !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "expected .stl, .step, or .stp input",
@@ -179,7 +180,17 @@ pub(super) fn load_models(
                 output,
             )?;
         }
-        if read_obj {
+        if read_archive {
+            let archive = ares_core::CliModel::plain_3mf(&bytes, name, index == 0);
+            models.push(archive.map_err(|error| match error {
+                ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
+                    path,
+                    #[cfg(target_os = "linux")]
+                    output,
+                ),
+                error => io::Error::other(error).into(),
+            })?);
+        } else if read_obj {
             let model = ares_core::CliModel::obj(&bytes, name).map_err(|error| {
                 CliFailure::invalid_model_input(
                     path,

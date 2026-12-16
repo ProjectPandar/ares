@@ -21,7 +21,39 @@ pub(in crate::project) fn import_archive(
     strategy: LoadStrategy,
     request: ProfileSliceRequest<'_>,
 ) -> Result<ThreeMfImport, SliceError> {
-    let filename = request.filename;
+    read_archive(input, strategy, request.filename, Some(request))
+}
+
+pub(in crate::project) fn read_cli_geometry(
+    input: &[u8],
+    filename: &str,
+    first: bool,
+) -> Result<Project, SliceError> {
+    // OrcaSlicer.cpp:1742–1759 loads config only for a 3MF in the first position.
+    let mut strategy = LoadStrategy::LOAD_MODEL | LoadStrategy::ADD_DEFAULT_INSTANCES;
+    if first {
+        strategy = strategy | LoadStrategy::LOAD_CONFIG | LoadStrategy::LOAD_AUXILIARY;
+    }
+    let mut model = read_archive(input, strategy, filename, None)
+        .map_err(|error| match error {
+            SliceError::UnsupportedProjectFeature(_) => error,
+            _ => SliceError::model_read(error),
+        })?
+        .model;
+    if model.objects().is_empty() {
+        return Err(SliceError::model_read(SliceError::EmptyInput));
+    }
+    model.add_default_instances();
+    model.ensure_import_objects_on_bed();
+    Ok(model)
+}
+
+fn read_archive(
+    input: &[u8],
+    strategy: LoadStrategy,
+    filename: &str,
+    request: Option<ProfileSliceRequest<'_>>,
+) -> Result<ThreeMfImport, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     let paths = archive.paths().cloned().collect::<BTreeSet<_>>();
     let relationships: Relationships = read_xml(
@@ -31,6 +63,11 @@ pub(in crate::project) fn import_archive(
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph = graph::load(&mut archive, &paths, root, None).map_err(|_| model_failure())?;
+    if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
+        return Err(SliceError::UnsupportedProjectFeature(
+            "saved 3MF among positional inputs".into(),
+        ));
+    }
     let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
@@ -107,6 +144,10 @@ pub(in crate::project) fn import_archive(
     crate::project::layer_config_ranges::load(&mut archive, &paths, &mut objects)?;
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
+    let Some(request) = request else {
+        let model = Project::from_stl_objects(filename, objects);
+        return Ok(ThreeMfImport { model, info });
+    };
     let mut raw = match info.effective_strategy {
         // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
         ThreeMfImportDecision::Project => {
