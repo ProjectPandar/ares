@@ -105,6 +105,12 @@ mod saved_plate_previews;
 mod saved_sequential_clearance;
 #[path = "export_3mf_sliced/saved_shared_split_meshes.rs"]
 mod saved_shared_split_meshes;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/saved_slice_zero_exports.rs"]
+mod saved_slice_zero_exports;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/saved_slice_zero_failures.rs"]
+mod saved_slice_zero_failures;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/saved_small_preview.rs"]
