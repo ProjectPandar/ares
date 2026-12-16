@@ -47,14 +47,6 @@ pub(super) fn facts(
             let copies = &schedule.instances[index];
             Ok(crate::SlicedArchiveObject {
                 model_index,
-                instance_transforms: match source {
-                    ArchiveSource::Saved { .. } => projected
-                        .instances()
-                        .iter()
-                        .map(|instance| instance.transform())
-                        .collect(),
-                    ArchiveSource::DirectStl | ArchiveSource::PlainThreeMf => Vec::new(),
-                },
                 name: projected.name().to_owned(),
                 identify_ids: copies.iter().map(|copy| copy.label_id).collect(),
                 bounds: footprint.bounds,
@@ -198,6 +190,7 @@ pub(super) fn facts(
         slice_info::used_nozzles(traversal, schedule, &filament_nozzles, &slice_info_vectors);
     Ok(ArchivePlate {
         source,
+        cli_plate_placement: traversal.project.cli_plate_placement,
         objects,
         plate_instances,
         layer_count: schedule.layer_count(),
@@ -256,6 +249,7 @@ pub(super) fn sliced_archive(
     Ok(crate::SlicedArchive {
         objects: facts.objects,
         plate_instances: facts.plate_instances,
+        cli_plate_placement: facts.cli_plate_placement,
         layer_count: facts.layer_count,
         filament_color: facts.filament_color,
         filament_type: facts.filament_type,

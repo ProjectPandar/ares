@@ -129,7 +129,9 @@ pub(super) fn export(
     let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
         diagnostics.borrow_mut().gcode_diagnostic(None, event)
     };
+    let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
     let context = SlicerContext::new(0)
+        .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)

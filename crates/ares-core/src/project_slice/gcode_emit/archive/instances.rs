@@ -30,6 +30,8 @@ pub(super) fn capture(
             .map(|(model_index, instance_index, identify_id)| PlateInstance {
                 model_index,
                 instance_index,
+                transform: project.objects()[model_index].instances()[instance_index as usize]
+                    .transform(),
                 identify_id,
                 name: name(
                     project.objects()[model_index].name(),
@@ -46,6 +48,8 @@ pub(super) fn capture(
             instances.push(PlateInstance {
                 model_index: object.model_index,
                 instance_index: copy.source_instance as u32,
+                transform: project.objects()[object.model_index].instances()[copy.source_instance]
+                    .transform(),
                 identify_id: copy.label_id,
                 name: name(&object.name, index, ordinal as u32),
             });

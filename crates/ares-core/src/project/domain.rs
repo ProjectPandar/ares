@@ -40,7 +40,9 @@ pub(super) mod object_id;
 mod plate_selection;
 mod plater_edits;
 use import_scope::ImportScope;
-pub(crate) use plate_selection::{compute_colum_count, plate_dimensions, plate_origin_at};
+pub(crate) use plate_selection::{
+    CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
+};
 mod preset_refresh;
 mod print_info;
 mod profile_input;
@@ -84,6 +86,7 @@ pub struct Project {
     documents: ProjectDocuments,
     import_scope: ImportScope,
     plate_view: bool,
+    pub(crate) cli_plate_placement: CliPlatePlacement,
     pub(in crate::project) unsupported_cut_information: bool,
     /// The selected plate's grid origin in the project-global coordinate
     /// space (`PartPlate.cpp:3914-3962`; zero until a plate is selected).
@@ -119,6 +122,7 @@ impl Project {
             settings,
             documents,
             plate_view: false,
+            cli_plate_placement: CliPlatePlacement::Unchanged,
             unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
@@ -140,12 +144,6 @@ impl Project {
 
     pub(crate) fn initialize_plate(&mut self, instances: Vec<[u32; 3]>) {
         self.plates = vec![PlateMetadata::new(1, instances)];
-    }
-
-    /// The selected plate's grid origin (`PartPlateList::compute_origin`,
-    /// `PartPlate.cpp:3914-3921`). Zero for unselected projects.
-    pub(crate) fn plate_origin(&self) -> (f64, f64) {
-        self.plate_origin
     }
 
     pub(super) fn set_embedded_settings(
