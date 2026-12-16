@@ -138,7 +138,7 @@ fn offset(input: &[ExPolygon], delta: f32) -> Result<Vec<Polygon>, SliceError> {
         .map_err(|_| geometry_error())
 }
 
-fn geometry_error() -> SliceError {
+pub(super) fn geometry_error() -> SliceError {
     SliceError::InvalidInput(
         "Classic onion geometry is outside the supported Clipper range".to_owned(),
     )

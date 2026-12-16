@@ -18,6 +18,7 @@ pub(super) mod flow;
 mod groups;
 pub(super) mod preflight;
 mod printable_slices;
+mod top_wall;
 pub(super) mod types;
 pub(super) mod unsupported;
 

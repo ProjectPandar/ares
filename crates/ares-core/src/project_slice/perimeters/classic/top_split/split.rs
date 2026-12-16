@@ -146,7 +146,7 @@ fn scaled_f32(scale: crate::geometry::CoordinateScale, value: f64) -> Result<f32
     Ok((value / scale.factor()) as f32)
 }
 
-fn geometry_error() -> SliceError {
+pub(super) fn geometry_error() -> SliceError {
     SliceError::InvalidInput(
         "Classic top split geometry is outside the supported Clipper range".to_owned(),
     )

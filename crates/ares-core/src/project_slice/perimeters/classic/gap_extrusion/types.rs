@@ -30,4 +30,5 @@ pub(in crate::project_slice) struct PreparedGapExtrusionSurface {
     pub(in crate::project_slice) medial: Option<MedialGapDomain>,
     pub(in crate::project_slice) gap_fill: GapFillCollection,
     pub(in crate::project_slice) remaining: Vec<ExPolygon>,
+    pub(in crate::project_slice::perimeters::classic) top_bands: Option<super::TopBands>,
 }
