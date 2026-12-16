@@ -24,6 +24,8 @@ mod exclusion_collision;
 mod filament_slots;
 #[path = "cli_slice_plates/invalid_plate.rs"]
 mod invalid_plate;
+#[path = "cli_slice_plates/override_diagnostics.rs"]
+mod override_diagnostics;
 #[path = "cli_slice_plates/partial_presets.rs"]
 mod partial_presets;
 #[path = "cli_slice_plates/partial_volume.rs"]
