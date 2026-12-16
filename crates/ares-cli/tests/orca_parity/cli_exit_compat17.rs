@@ -12,6 +12,9 @@ use std::fs;
 
 use crate::runner::EarlyExit;
 
+#[path = "cli_exit_compat17/diagnostic_log.rs"]
+mod diagnostic_log;
+
 fn fixture(name: &str) -> std::path::PathBuf {
     crate::runner::repo_root()
         .join("tests/parity/validation/cli-exit/compat17")
