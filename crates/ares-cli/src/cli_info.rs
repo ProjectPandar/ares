@@ -69,7 +69,7 @@ pub(super) async fn dispatch_none(
     }
 }
 
-pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
+pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
     let output = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let report = output.join("result.json");
     let mut text = String::new();
@@ -129,7 +129,7 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
         }
     }
     if args.load_settings.is_some() || args.load_filaments.is_some() {
-        crate::preset_sources::ExportPresets::read(&args, &report)?.validate(&report)?;
+        crate::preset_sources::ExportPresets::read(&mut args, &report)?.validate(&report)?;
     }
     print_text(&text)?;
     #[cfg(target_os = "linux")]
