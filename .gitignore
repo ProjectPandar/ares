@@ -4,6 +4,7 @@ OrcaSlicer/
 .superpowers/
 .pi/
 target*/
+.direnv/
 .omx/artifacts
 00000.log
 result.json
