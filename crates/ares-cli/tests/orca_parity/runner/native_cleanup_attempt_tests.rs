@@ -1,0 +1,284 @@
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::{AttemptPlan, AttemptResult, RunConfig, RunError, run_capped};
+
+fn args(items: &[&str]) -> Vec<OsString> {
+    items.iter().map(OsString::from).collect()
+}
+
+fn value_after(argv: &[OsString], flag: &str) -> String {
+    let index = argv
+        .iter()
+        .position(|arg| arg == flag)
+        .unwrap_or_else(|| panic!("missing {flag}"));
+    argv[index + 1].to_string_lossy().into_owned()
+}
+
+fn write_file(root: &Path, relative: &str, bytes: &[u8]) {
+    let path = root.join(relative);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn relative_outputs_keep_argv_and_move_final_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(source.join("out")).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    fs::write(source.join("out/keep"), b"keep").unwrap();
+    let argv = args(&[
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "--export-3mf",
+        "archive.3mf",
+        "--export-settings",
+        "settings.json",
+        "--logfile",
+        "logs/run.log",
+        "--export-stls",
+        "meshes",
+        "--dump-moves",
+        "moves.csv",
+        "--dump-color-change",
+        "colors.json",
+        "--dump-move-dynamics",
+        "dynamics.json",
+        "--export-stl",
+        "--min-save",
+        "input.3mf",
+    ]);
+    let plan_root = temp.path().join("artifact/attempts/attempt-1");
+    let plan = AttemptPlan::create(&argv, &source, &plan_root).unwrap();
+    assert_eq!(plan.args, argv);
+    assert!(plan.cwd.starts_with(&plan.root));
+    assert!(plan.tmp.starts_with(&plan.root));
+    assert!(plan.cwd.is_dir() && plan.tmp.is_dir());
+    assert_eq!(fs::read(plan.cwd.join("input.3mf")).unwrap(), b"input");
+    assert_eq!(fs::read(plan.cwd.join("out/keep")).unwrap(), b"keep");
+    let produced = [
+        ("out/plate_1.gcode", b"clean gcode".as_slice()),
+        ("result.json", b"clean report".as_slice()),
+        ("00000.log", b"default log".as_slice()),
+        ("archive.3mf", b"archive".as_slice()),
+        ("settings.json", b"settings".as_slice()),
+        ("logs/run.log", b"run log".as_slice()),
+        ("meshes/obj.stl", b"mesh".as_slice()),
+        ("moves.csv", b"moves".as_slice()),
+        ("colors.json", b"colors".as_slice()),
+        ("dynamics.json", b"dynamics".as_slice()),
+        ("stl/obj.stl", b"stl".as_slice()),
+    ];
+    for (relative, bytes) in produced {
+        write_file(&plan.cwd, relative, bytes);
+    }
+    let sandbox_cwd = plan.cwd.clone();
+    plan.materialize().unwrap();
+    for (relative, bytes) in produced {
+        assert_eq!(
+            fs::read(source.join(relative)).unwrap(),
+            bytes,
+            "{relative}"
+        );
+    }
+    assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"input");
+    assert_eq!(fs::read(source.join("out/keep")).unwrap(), b"keep");
+    assert!(!sandbox_cwd.join("out/plate_1.gcode").exists());
+}
+
+#[test]
+fn absolute_and_escaping_outputs_are_rewritten_and_materialized() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("work/cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    let abs_out = temp.path().join("abs/out");
+    let abs_log = temp.path().join("abs/logs/run.log");
+    fs::create_dir_all(&abs_out).unwrap();
+    fs::create_dir_all(abs_log.parent().unwrap()).unwrap();
+    fs::write(abs_out.join("keep"), b"keep").unwrap();
+    let argv = vec![
+        OsString::from("--outputdir"),
+        abs_out.clone().into_os_string(),
+        OsString::from("--logfile"),
+        abs_log.clone().into_os_string(),
+        OsString::from("--slice"),
+        OsString::from("1"),
+        OsString::from("input.3mf"),
+    ];
+    let plan_root = temp.path().join("artifact/attempts/attempt-1");
+    let plan = AttemptPlan::create(&argv, &source, &plan_root).unwrap();
+    assert_ne!(plan.args, argv);
+    let new_out = PathBuf::from(value_after(&plan.args, "--outputdir"));
+    let new_log = PathBuf::from(value_after(&plan.args, "--logfile"));
+    assert_ne!(new_out, abs_out);
+    assert_ne!(new_log, abs_log);
+    assert!(new_out.starts_with(&plan.root), "{new_out:?}");
+    assert!(new_log.starts_with(&plan.root), "{new_log:?}");
+    write_file(&new_out, "plate_1.gcode", b"clean abs");
+    write_file(Path::new(&new_log).parent().unwrap(), "run.log", b"abs log");
+    plan.materialize().unwrap();
+    assert_eq!(
+        fs::read(abs_out.join("plate_1.gcode")).unwrap(),
+        b"clean abs"
+    );
+    assert_eq!(fs::read(abs_out.join("keep")).unwrap(), b"keep");
+    assert_eq!(fs::read(&abs_log).unwrap(), b"abs log");
+    assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"input");
+
+    let source2 = temp.path().join("work2/cwd");
+    fs::create_dir_all(&source2).unwrap();
+    fs::write(source2.join("input.3mf"), b"input").unwrap();
+    let argv2 = args(&["--logfile", "../escaped.log", "--slice", "1", "input.3mf"]);
+    let plan2 = AttemptPlan::create(
+        &argv2,
+        &source2,
+        &temp.path().join("artifact/attempts-neg/attempt-1"),
+    )
+    .unwrap();
+    let new_log2 = PathBuf::from(value_after(&plan2.args, "--logfile"));
+    assert_ne!(new_log2, PathBuf::from("../escaped.log"));
+    assert!(new_log2.is_absolute() && new_log2.starts_with(&plan2.root));
+    write_file(
+        new_log2.parent().unwrap(),
+        &new_log2.file_name().unwrap().to_string_lossy(),
+        b"escaped",
+    );
+    plan2.materialize().unwrap();
+    assert_eq!(
+        fs::read(source2.parent().unwrap().join("escaped.log")).unwrap(),
+        b"escaped"
+    );
+    assert_eq!(fs::read(source2.join("input.3mf")).unwrap(), b"input");
+
+    let argv3 = args(&["--export-settings", "-", "input.3mf"]);
+    let plan3 = AttemptPlan::create(
+        &argv3,
+        &source2,
+        &temp.path().join("artifact/attempts-stdout/attempt-1"),
+    )
+    .unwrap();
+    assert_eq!(plan3.args, argv3);
+    plan3.materialize().unwrap();
+    assert!(!source2.join("-").exists());
+}
+
+#[test]
+fn unsupported_output_flags_fail_loudly() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    let cases: [(&str, &[&str]); 7] = [
+        ("--output", &["--output", "g.gcode"]),
+        ("-o", &["-o", "g.gcode"]),
+        ("--pipe", &["--pipe", "p"]),
+        ("--export-statistics", &["--export-statistics"]),
+        ("--export-slicedata", &["--export-slicedata", "data"]),
+        ("--export-obj", &["--export-obj", "m.obj"]),
+        ("--dump-other", &["--dump-other", "x"]),
+    ];
+    for (index, (flag, extra)) in cases.iter().enumerate() {
+        let mut argv: Vec<OsString> = extra.iter().map(|item| OsString::from(*item)).collect();
+        argv.push(OsString::from("input.3mf"));
+        let root = temp.path().join(format!("artifact/plan-{index}/attempt-1"));
+        let error = match AttemptPlan::create(&argv, &source, &root) {
+            Ok(_) => panic!("{flag} must fail loudly"),
+            Err(error) => error,
+        };
+        assert!(error.contains(flag), "{error}");
+    }
+    let artifact = temp.path().join("artifact/run");
+    fs::create_dir_all(&artifact).unwrap();
+    let argv = args(&["--output", "g.gcode", "input.3mf"]);
+    let config = RunConfig {
+        artifact_dir: &artifact,
+        source_cwd: &source,
+        args: &argv,
+        test: "suite::plan_tests::unsupported",
+        lane: "official",
+    };
+    let mut called = false;
+    let result = run_capped(&config, |_, _| {
+        called = true;
+        AttemptResult {
+            value: (),
+            pid: 0,
+            signal: None,
+            exit_code: Some(0),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        }
+    });
+    match result {
+        Err(RunError::Setup { attempt, detail }) => {
+            assert_eq!(attempt, 1);
+            assert!(detail.contains("--output"), "{detail}");
+        }
+        other => panic!("expected setup error, got {other:?}"),
+    }
+    assert!(!called);
+}
+
+#[test]
+fn escaping_relative_input_is_visible_in_sandbox() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("scene/cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(temp.path().join("scene/input.3mf"), b"escaped input").unwrap();
+    let argv = args(&["--slice", "1", "--outputdir", "out", "../input.3mf"]);
+    let plan = AttemptPlan::create(
+        &argv,
+        &source,
+        &temp.path().join("artifact/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_eq!(plan.args, argv);
+    assert_eq!(
+        fs::read(plan.cwd.join("../input.3mf")).unwrap(),
+        b"escaped input"
+    );
+    write_file(&plan.cwd, "out/plate_1.gcode", b"ok");
+    plan.materialize().unwrap();
+    assert_eq!(fs::read(source.join("out/plate_1.gcode")).unwrap(), b"ok");
+    assert_eq!(
+        fs::read(temp.path().join("scene/input.3mf")).unwrap(),
+        b"escaped input"
+    );
+}
+
+#[test]
+fn output_colliding_with_input_is_copied_not_symlinked() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input baseline").unwrap();
+    let argv = args(&["--export-3mf", "input.3mf", "input.3mf"]);
+    let plan = AttemptPlan::create(
+        &argv,
+        &source,
+        &temp.path().join("artifact/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_eq!(plan.args, argv);
+    let sandbox_input = plan.cwd.join("input.3mf");
+    assert!(
+        !fs::symlink_metadata(&sandbox_input)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    fs::write(&sandbox_input, b"new archive").unwrap();
+    assert_eq!(
+        fs::read(source.join("input.3mf")).unwrap(),
+        b"input baseline"
+    );
+    plan.materialize().unwrap();
+    assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"new archive");
+}
