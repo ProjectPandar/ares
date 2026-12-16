@@ -18,6 +18,7 @@ pub(super) fn mirror_dir(
     sandbox: &Path,
     mutable: &[PathBuf],
     prefix: &Path,
+    excluded: Option<&Path>,
 ) -> Result<MirrorMap, String> {
     fs::create_dir_all(sandbox)
         .map_err(|error| format!("create sandbox directory {sandbox:?}: {error}"))?;
@@ -35,16 +36,19 @@ pub(super) fn mirror_dir(
         let name = entry.file_name();
         let relative = prefix.join(&name);
         let source = entry.path();
+        if excluded.is_some_and(|path| source.starts_with(path)) {
+            continue;
+        }
         let target = sandbox.join(&name);
         let mutable_here = mutable.iter().any(|path| path == &relative);
         let mutable_below = mutable
             .iter()
             .any(|path| path != &relative && path.starts_with(&relative));
         let entry_mirror = if mutable_here {
-            copy_baseline(&source, &target)?;
+            copy_baseline(&source, &target, excluded)?;
             MirrorEntry::Replace
         } else if mutable_below && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            MirrorEntry::Mixed(mirror_dir(&source, &target, mutable, &relative)?)
+            MirrorEntry::Mixed(mirror_dir(&source, &target, mutable, &relative, excluded)?)
         } else {
             link_read_only(&source, &target)?;
             MirrorEntry::Link
@@ -201,7 +205,14 @@ pub(super) fn normalize_lexical(path: &Path) -> PathBuf {
     result
 }
 
-pub(super) fn copy_baseline(source: &Path, target: &Path) -> Result<(), String> {
+pub(super) fn copy_baseline(
+    source: &Path,
+    target: &Path,
+    excluded: Option<&Path>,
+) -> Result<(), String> {
+    if excluded.is_some_and(|path| source.starts_with(path)) {
+        return Ok(());
+    }
     let metadata = match fs::metadata(source) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -215,7 +226,7 @@ pub(super) fn copy_baseline(source: &Path, target: &Path) -> Result<(), String> 
         {
             let entry =
                 entry.map_err(|error| format!("read baseline entry in {source:?}: {error}"))?;
-            copy_baseline(&entry.path(), &target.join(entry.file_name()))?;
+            copy_baseline(&entry.path(), &target.join(entry.file_name()), excluded)?;
         }
     } else {
         if let Some(parent) = target.parent() {
@@ -236,7 +247,7 @@ fn link_read_only(source: &Path, target: &Path) -> Result<(), String> {
 
 #[cfg(not(unix))]
 fn link_read_only(source: &Path, target: &Path) -> Result<(), String> {
-    copy_baseline(source, target)
+    copy_baseline(source, target, None)
 }
 
 pub(super) fn remove_path(path: &Path) -> Result<(), String> {
@@ -256,7 +267,7 @@ pub(super) fn move_path(source: &Path, target: &Path) -> Result<(), String> {
     match fs::rename(source, target) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
-            copy_baseline(source, target)?;
+            copy_baseline(source, target, None)?;
             remove_path(source)
         }
         Err(error) => Err(format!("move {source:?} to {target:?}: {error}")),
