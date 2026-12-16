@@ -76,6 +76,8 @@ mod saved_custom_gcodes;
 mod saved_layer_config_ranges;
 #[path = "export_3mf_sliced/saved_layer_height_profile.rs"]
 mod saved_layer_height_profile;
+#[path = "export_3mf_sliced/saved_loaded_config.rs"]
+mod saved_loaded_config;
 #[path = "export_3mf_sliced/saved_mesh_stat.rs"]
 mod saved_mesh_stat;
 #[path = "export_3mf_sliced/saved_modifier_volume.rs"]
@@ -182,6 +184,8 @@ mod saved_routes_strings_vector;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/selection.rs"]
 mod selection;
+#[path = "export_3mf_sliced/selection_stored_members.rs"]
+mod selection_stored_members;
 
 use comparator::{compare_members, read_members};
 
