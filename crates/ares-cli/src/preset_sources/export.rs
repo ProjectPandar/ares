@@ -31,8 +31,8 @@ impl ExportPresets {
         filaments: &[impl AsRef<str>],
         report: &Path,
     ) -> Result<Self, CliFailure> {
-        let settings = read(settings, report)?;
-        let filaments = read(filaments, report)?;
+        let settings = read_setting_files(settings, report)?;
+        let filaments = read_setting_files(filaments, report)?;
         let sources = sources_for_slice(
             datadir,
             settings
@@ -98,7 +98,12 @@ impl ReadPresetFile {
     }
 }
 
-fn read(labels: &[impl AsRef<str>], report: &Path) -> Result<Vec<ReadPresetFile>, CliFailure> {
+/// `load_config_file` (`OrcaSlicer.cpp:2204-2276`) for the Native-argv readers: a missing file
+/// is `CLI_FILE_NOTFOUND` (`:2206-2209`).
+pub(crate) fn read_setting_files(
+    labels: &[impl AsRef<str>],
+    report: &Path,
+) -> Result<Vec<ReadPresetFile>, CliFailure> {
     labels
         .iter()
         .map(|label| {
