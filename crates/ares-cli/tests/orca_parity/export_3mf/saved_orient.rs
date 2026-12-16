@@ -4,6 +4,8 @@ use std::path::Path;
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};
 
+mod saved_orient_filament;
+
 #[test]
 fn unsliced_saved_single_object_export_orient_matches_native_d15() {
     check("tests/adaptive/d15.3mf");
@@ -159,7 +161,7 @@ fn check_resaved(path: &str) {
     run_compare_source(&runner, &root, &resaved, &["--orient", "1"]);
 }
 
-fn resave_native(runner: &OrcaRunner, root: &Path, path: &str) -> std::path::PathBuf {
+pub(super) fn resave_native(runner: &OrcaRunner, root: &Path, path: &str) -> std::path::PathBuf {
     let dir = root.join("native-resave");
     fs::create_dir_all(&dir).unwrap();
     fs::copy(repo_root().join(path), dir.join("saved.3mf")).unwrap();
@@ -187,7 +189,7 @@ fn run_compare_source(runner: &OrcaRunner, root: &Path, source: &Path, orient: &
     run_compare_source_filtered(runner, root, source, orient, false);
 }
 
-fn run_compare_source_filtered(
+pub(super) fn run_compare_source_filtered(
     runner: &OrcaRunner,
     root: &Path,
     source: &Path,
