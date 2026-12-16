@@ -42,6 +42,8 @@ mod selected_triangle_limit;
 mod sequential_arrange;
 #[path = "cli_slice_plates/stock_presets.rs"]
 mod stock_presets;
+#[path = "cli_slice_plates/stock_presets_ordered.rs"]
+mod stock_presets_ordered;
 #[path = "cli_slice_plates/triangle_limit.rs"]
 mod triangle_limit;
 #[cfg(target_os = "linux")]
