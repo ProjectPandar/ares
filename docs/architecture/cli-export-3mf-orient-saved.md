@@ -199,7 +199,8 @@ input). Settings are unchanged: one filament means no wipe-tower polygon
 
 Support `--arrange 1` for saved projects with one plate, any number of
 objects (each with at least one instance and only normal model parts),
-and one filament, without a volume/source transform identity condition. The
+and one filament at this stage, without a volume/source transform identity
+condition. The
 unsliced writer emits each volume's component and source matrices verbatim
 (`project/export/geometry/saved_part.rs:105-107`) and its per-object
 admission requires a finite invertible affine build transform without
@@ -213,7 +214,8 @@ core (`plater::arrange_cli_saved_project`, the same core the STL route and
 the single-object arrange use) packs every instance on the one bed
 (`OrcaSlicer.cpp:5698-5760`, `:6011`) and rebuilds plate membership
 (`:6093`); orient, if also requested, still runs first. Multi-plate projects
-(C) and multi-filament projects keep the named `--arrange` refusal.
+(C) and multi-filament projects keep the named `--arrange` refusal at this
+stage (lifted by B2-B4 below).
 
 Witnesses: six inputs spanning object/instance counts — 1 object with
 2 instances (`belt-contoured-toolpaths/control`, `belt-placement/across`,
@@ -234,8 +236,9 @@ modifier, negative and support volume subtypes (`bbs_3mf.cpp:4529`,
 
 Drop the all-volumes-`ModelPart` condition from saved-project arrange
 admission, keeping one plate, nonempty objects with at least one instance and
-volume, and one filament. `orient_supported` keeps its single-`ModelPart`
-condition. The saved writer already emits stored volume subtypes and the
+volume, and one filament at this stage (lifted by B4 below). `orient_supported`
+keeps its single-`ModelPart` condition. The saved writer already emits stored
+volume subtypes and the
 arrange hull uses model-part volumes, so no volume polygon port is added.
 
 Witnesses: three Native-resaved single-plate/single-filament saved projects
@@ -264,8 +267,9 @@ empty or have no printable instances (`PartPlate.cpp:8387-8405`,
 their source records (`bbs_3mf.cpp:8662-8681`).
 
 Drop the one-plate condition from saved-project arrange admission, keeping
-nonempty objects with at least one instance and volume and one filament;
-`orient_supported` still requires one plate. In Ares, the CLI rebuild must run
+nonempty objects with at least one instance and volume and one filament at
+this stage (lifted by B4 below); `orient_supported` still requires one plate.
+In Ares, the CLI rebuild must run
 even when no prepared item was arranged (the GUI nothing-placed early return
 stays), its outside check must take the null-plater branch — legacy exclusion
 boxes, no resolved config regions, and no IMEX zones — and trailing plates
@@ -281,7 +285,46 @@ Witnesses: Native-resaved clean multiplate projects
 legacy exclusion boxes so Native recycles plate 2 and keeps only `plate_1` in
 `Metadata/filament_sequence.json`, run with `--arrange 1` in both lanes against
 live Native with ordered archive-member compare. Multi-filament and wipe-tower
-behavior remain deferred.
+behavior are covered in B4 below.
+
+## Arrange for saved multifilament projects and CLI prime-tower placement (B4)
+
+Upstream's CLI global arrange sizes the prime tower from the loaded project's
+filament use (`OrcaSlicer.cpp:5729-5812`). Each plate's physical extruders come
+from `PartPlate::get_extruders_under_cli(true, ...)`
+(`PartPlate.cpp:3247-3417`, mixed slots expanded). `project_tower_allowed` is
+`enable_prime_tower` and either smooth timelapse or not by-object, and a
+project plate needs a tower with more than one filament, or one filament with
+smooth timelapse. Beds `0..MAX_PLATE_COUNT` are visited: beds below
+`plate_count` estimate with their plate's stored `wipe_tower_x/y` and write
+back the returned clamped/re-placed position; every bed uses the explicit
+extruder count (the busiest plate's count for overflow beds) and counts global
+objects for the footprint estimate, then adds the tower polygon as a fixed item
+on that bed. Belt printers skip the tower.
+
+Drop the one-filament condition from `arrange_supported` only;
+`orient_supported` keeps its shape and filament conditions. For CLI global
+arrange on a saved project, size and place prime towers with the upstream CLI
+loop instead of the GUI `prepare_wipe_tower`/`shown_towers` path: per-plate
+`plate_extruders(..., true)` counts, `use_global_objects`, explicit extruder
+counts, every bed `0..MAX_PLATE_COUNT`, stored-position writeback for beds
+below the loaded plate count, and no belt tower. Return the updated stored
+positions through the CLI plater edits instead of discarding them, while new
+plates do not receive GUI default tower positions. The arrange result itself
+(transforms and object order) follows from the same CLI tower polygons as
+upstream.
+
+Witnesses: Native-resaved clean multifilament saved projects
+(`tests/parity/mixed-filament-runtime/fixed-split-tower.3mf`, mixed slots
+expanded and a type2 tower, and
+`tests/parity/mixed-filament-runtime/type2-fit-edge.3mf`, a type2 footprint at
+the bed edge relocating `wipe_tower_y` to `173.694`), run with `--arrange 1`
+in both lanes against live Native with ordered archive-member compare.
+`tests/parity/bbl-type1-tower/enabled.3mf` and
+`tests/parity/bbl-jerk-tail-precision/fractional-z-exact.3mf` exercise the
+same admission but carry inherited plain `project_settings.config` differences
+(Native resave leaves a longer `filament_extruder_variant` vector than its
+next export) and remain measurement controls, not byte-compare witnesses.
 
 ## Source offsets for multi-part objects on the plain unsliced route
 

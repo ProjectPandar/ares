@@ -167,6 +167,16 @@ fn unsliced_saved_multi_plate_export_arrange_recycles_trailing_plate_matches_nat
     check_resaved("tests/parity/partial-volume/second-plate.3mf");
 }
 
+#[test]
+fn unsliced_saved_multifilament_export_arrange_matches_native_fixed_split_tower() {
+    check_resaved("tests/parity/mixed-filament-runtime/fixed-split-tower.3mf");
+}
+
+#[test]
+fn unsliced_saved_multifilament_export_arrange_matches_native_type2_fit_edge() {
+    check_resaved("tests/parity/mixed-filament-runtime/type2-fit-edge.3mf");
+}
+
 fn check(path: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

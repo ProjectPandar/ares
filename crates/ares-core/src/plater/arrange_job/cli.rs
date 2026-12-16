@@ -123,23 +123,28 @@ pub(crate) fn arrange_cli_saved_project(
 fn arrange_cli_all(
     project: Project,
     options: AssemblyArrangeOptions,
-    recycle_empty: bool,
+    saved_project: bool,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all_impl(project, options, recycle_empty)
+    arrange_cli_all_impl(project, options, saved_project)
         .map(|(project, arranged, _)| (project, arranged))
 }
 
 fn arrange_cli_all_impl(
     project: Project,
     options: AssemblyArrangeOptions,
-    recycle_empty: bool,
+    saved_project: bool,
 ) -> Result<(Project, bool, ArrangeOrders), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.cli_arrange = true;
     let settings = cli_settings_with_options(&session, options);
-    session.arrange_job(ArrangeScope::All, settings, ArrangeOrigin::Cli)?;
+    session.arrange_job(
+        ArrangeScope::All,
+        settings,
+        ArrangeOrigin::Cli,
+        saved_project,
+    )?;
     // PartPlate.cpp:8384–8405 recycles trailing empty plates after reloading membership.
-    while recycle_empty
+    while saved_project
         && session.plates.plates.len() > 1
         && session.plates.plates.last().unwrap().instances.is_empty()
     {
@@ -150,9 +155,12 @@ fn arrange_cli_all_impl(
     }
     let mut edits = session.edits();
     // The CLI rebuilds plate membership without assigning GUI defaults to new
-    // tower positions. Its actual tower fit happens at slice time.
+    // tower positions. A saved project keeps the CLI loop's loaded-plate
+    // position writeback; a plain input's tower fit happens at slice time.
     // OrcaSlicer.cpp:6037–6048,6089–6093,6483–6507.
-    edits.wipe_tower = None;
+    if !saved_project {
+        edits.wipe_tower = None;
+    }
     session.project.apply_plater_edits(&edits);
     let orders = session.arrange_orders.clone();
     Ok((session.project, !settings.enable_rotation, orders))
@@ -220,7 +228,7 @@ impl PlaterSession {
         let mut params =
             super::params::arrange_params(settings, arrange_settings, 0.0, Some(sequence));
         let config = super::params::arrange_config(settings)?;
-        let full = DynamicPrintConfig::new(settings)?;
+        let full = super::full_config(&self.project)?;
         let mut prepared = self.prepare_partplate(plate, &full);
         let (keys, mut items): (Vec<_>, Vec<_>) = prepared.selected.into_iter().unzip();
         if items.is_empty() {
