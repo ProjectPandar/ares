@@ -30,29 +30,62 @@ fn print_applied_map_flat_shared_map_retains_height_error() {
 }
 
 #[test]
-fn print_applied_map_invalid_input_still_rejected_before_print() {
+fn print_applied_map_invalid_input_reaches_same_validation_as_native() {
     let input = include_bytes!(
         "../../../../../.generated-fixtures/tests/parity/validation/minimum-width-ender3s1plus-0.2.3mf"
     );
     let directory = super::evidence_directory("print-map-invalid-");
-    for (index, map) in [json!(["1", "0"]), json!(["1", "2"])]
+    let input_path = directory.join("input.3mf");
+    std::fs::write(&input_path, input).unwrap();
+    let runner = crate::runner::OrcaRunner::from_env().unwrap().unwrap();
+    for (index, (map_csv, map)) in [("1,0", json!(["1", "0"])), ("1,2", json!(["1", "2"]))]
         .into_iter()
         .enumerate()
     {
         let fields = json!({"filament_diameter":["1.75","1.75"],"filament_map":map});
         let overrides = ConfigOverrides::from_json(fields.to_string().as_bytes()).unwrap();
         let actual = ares_core::validate_project_plate(input, None, &overrides);
+        let output = directory.join(format!("native-{index}"));
+        std::fs::create_dir(&output).unwrap();
+        let native = crate::runner::stages::run(
+            runner.bin(),
+            [
+                "--filament-diameter".to_owned(),
+                "1.75,1.75".to_owned(),
+                "--filament-map".to_owned(),
+                map_csv.to_owned(),
+                "--slice".to_owned(),
+                "1".to_owned(),
+                "--export-3mf".to_owned(),
+                "out.3mf".to_owned(),
+                input_path.to_string_lossy().into_owned(),
+            ],
+            crate::runner::stages::Stage::Slice,
+            &output,
+        );
+        let error = native.unwrap_err();
+        let captured = error.captured.as_ref().unwrap();
+        assert_eq!(
+            captured.code,
+            Some(if cfg!(unix) { 205 } else { -51 }),
+            "{error}"
+        );
+        assert_eq!(captured.stderr, b"Line width too small\n", "{error}");
         std::fs::write(
-            directory.join(format!("{index}.json")),
-            serde_json::to_vec_pretty(
-                &json!({"overrides":fields,"actual":actual.as_ref().map_err(ToString::to_string)}),
-            )
+            output.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "input_sha256": super::sha256(input),
+                "overrides": fields,
+                "native_code": captured.code,
+                "native_stderr": String::from_utf8_lossy(&captured.stderr),
+                "actual": actual.as_ref().map_err(ToString::to_string),
+            }))
             .unwrap(),
         )
         .unwrap();
         assert!(
-            matches!(actual,Err(SliceError::InvalidInput(ref text)) if text=="invalid Orca option filament_map"),
-            "{actual:?}; {directory:?}"
+            matches!(actual, Err(SliceError::Validate { message: ref text, .. }) if text == "Line width too small"),
+            "{actual:?}; {output:?}"
         );
     }
 }

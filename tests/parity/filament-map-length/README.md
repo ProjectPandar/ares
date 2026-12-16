@@ -5,7 +5,7 @@ prime tower disabled. Its plate map is `1 1`; the project has one nozzle
 and one filament diameter. SHA256:
 `3de8de84dee7bbbdb45530a0c247e79896f43ed253f69bb6a5020cc46375ca13`.
 
-`OrcaSlicer.cpp:6027-6034` grows a short map with `1` but does not truncate
+`OrcaSlicer.cpp:6973-6980` grows a short map with `1` but does not truncate
 an overlong map. Single-extruder reset affects only `0..filament_count`,
 not the tail. The Rust normalization owner is
 `options/project_variants.rs::expanded_filament_map`.
