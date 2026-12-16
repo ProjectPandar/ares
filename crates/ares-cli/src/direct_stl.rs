@@ -124,7 +124,9 @@ pub(super) async fn run(
             )
         };
         for model in &mut models {
-            model.repair_volume().map_err(repair_error)?;
+            if let ares_core::CliModel::Stl(stl) = model {
+                stl.repair_volume().map_err(repair_error)?;
+            }
         }
         if let Some(imported) = imported.as_mut() {
             imported.repair_volume().map_err(repair_error)?;
@@ -158,7 +160,7 @@ pub(super) async fn run(
     let context = context.with_cli_path_conflict_check();
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let mut timer = None;
-    let plates = if !has_loaded_presets && !multiple {
+    let plates = if !has_loaded_presets && !multiple && !obj {
         if selection > 1 {
             Vec::new()
         } else {
@@ -297,16 +299,7 @@ pub(super) async fn run(
         };
         if models.is_empty() {
             timer = time_limit::SliceTimer::start(limit);
-            let processed = if obj {
-                ares_core::slice_obj_with_load_settings_processed(
-                    &single_input,
-                    request,
-                    GenerationMetadata::default(),
-                    context,
-                    args.export_statistics,
-                )
-                .await
-            } else if let Some(imported) = &imported {
+            let processed = if let Some(imported) = &imported {
                 ares_core::slice_imported_stl_with_load_settings_processed(
                     imported,
                     request,
