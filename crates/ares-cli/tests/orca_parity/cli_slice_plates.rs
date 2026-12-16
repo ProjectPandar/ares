@@ -22,6 +22,8 @@ mod empty_first_layer;
 mod exclusion_collision;
 #[path = "cli_slice_plates/filament_slots.rs"]
 mod filament_slots;
+#[path = "cli_slice_plates/invalid_plate.rs"]
+mod invalid_plate;
 #[path = "cli_slice_plates/partial_presets.rs"]
 mod partial_presets;
 #[path = "cli_slice_plates/partial_volume.rs"]

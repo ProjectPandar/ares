@@ -161,16 +161,31 @@ pub(super) async fn run(
     // selection is validated at OrcaSlicer.cpp:5291-5299.
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
-    let plate = project
-        .validate_plate_selection(selection)
-        .map_err(|error| {
-            slice_error_to_failure(
+    let plate = match project.validate_plate_selection(selection) {
+        Ok(plate) => plate,
+        Err(error) => {
+            let upward_report =
+                if let SliceError::InvalidPlateSelection { selection, total } = &error {
+                    let presets = presets::load(
+                        &mut project,
+                        &args,
+                        files,
+                        #[cfg(target_os = "linux")]
+                        &output,
+                    )?;
+                    presets.invalid_plate(&mut args.diagnostics, (*selection, *total), &output)?
+                } else {
+                    Vec::new()
+                };
+            return Err(slice_error_to_failure(
                 error,
                 &output,
                 #[cfg(target_os = "linux")]
                 0,
             )
-        })?;
+            .with_upward_report(upward_report));
+        }
+    };
     let presets = presets::load(
         &mut project,
         &args,
