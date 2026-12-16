@@ -130,6 +130,16 @@ fn no_rack_bed_two_plates_auto_for_match_matches_native() {
 }
 
 #[test]
+fn no_rack_bed_two_plates_auto_for_flush_whole_stream_matches_native() {
+    compare_whole_stream(BED_TWO_PLATES, "2", "Auto For Flush");
+}
+
+#[test]
+fn no_rack_bed_two_plates_manual_whole_stream_matches_native() {
+    compare_whole_stream(BED_TWO_PLATES, "2", "Manual");
+}
+
+#[test]
 fn no_rack_bed_two_plates_auto_for_flush_control_matches_native() {
     compare_map_lines_and_report(
         BED_TWO_PLATES,
@@ -159,6 +169,56 @@ fn no_rack_bed_two_plates_manual_control_matches_native() {
             "; filament_volume_map = 0,0",
         ],
     );
+}
+
+fn compare_whole_stream(project: &[u8], plate: &str, mode: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    fs::write(root.join("input.3mf"), project).unwrap();
+    let args = [
+        "--slice",
+        plate,
+        "--filament-map-mode",
+        mode,
+        "--outputdir",
+        "out",
+    ];
+    let run = |producer: &str, bin: &Path| {
+        let dir = root.join(producer);
+        let out = dir.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let output = Command::new(bin)
+            .current_dir(&dir)
+            .args(args)
+            .arg(root.join("input.3mf"))
+            .output()
+            .unwrap();
+        fs::write(dir.join("stdout"), &output.stdout).unwrap();
+        fs::write(dir.join("stderr"), &output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(0), "{dir:?}");
+        assert_eq!(
+            inventory(&out),
+            [format!("plate_{plate}.gcode"), "result.json".to_owned()],
+            "{dir:?}"
+        );
+        let gcode = fs::read(out.join(format!("plate_{plate}.gcode"))).unwrap();
+        assert!(gcode.windows(4).any(|window| window == b"\nG1 "), "{dir:?}");
+        let report = normalized_report(&out);
+        assert_eq!(report["return_code"], 0, "{dir:?}");
+        assert_eq!(
+            report["plate_index"],
+            plate.parse::<u32>().unwrap(),
+            "{dir:?}"
+        );
+        (gcode, report)
+    };
+    let (native_gcode, native_report) = run("native", runner.bin());
+    let (ares_gcode, ares_report) = run("ares", Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert_eq!(native_report, ares_report, "{root:?}");
+    golden::compare_ordered_bytes_generator_only(&native_gcode, &ares_gcode)
+        .unwrap_or_else(|error| panic!("{error} at {root:?}"));
 }
 
 fn compare_map_lines_and_report(project: &[u8], plate: &str, mode: &str, expected: &[&str]) {
