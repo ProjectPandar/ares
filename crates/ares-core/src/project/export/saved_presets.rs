@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use super::{MeshResources, deferred, geometry, invalid, project_settings, write_package};
+use super::{
+    MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
+};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
     PresetCatalogHandle, SliceError, UpwardMachineSource,
@@ -126,8 +128,14 @@ impl<'a> CliUnsliced3mf<'a> {
             if self.repair {
                 project.repair_volumes()?;
             }
-            let project = orient::apply(project, orient, arrange)?;
-            return export_saved(archive, self.filename, &project, &preparation, overrides);
+            let (project, saved_plates) = orient::apply(project, orient, arrange)?;
+            return export_saved(
+                archive,
+                self.filename,
+                (&project, saved_plates),
+                &preparation,
+                overrides,
+            );
         }
         if arrange.0 {
             return Err(orient::refusal("--arrange"));
@@ -211,7 +219,7 @@ impl<'a> CliUnsliced3mf<'a> {
 fn export_saved(
     archive: ProjectArchive<'_>,
     filename: &str,
-    project: &crate::Project,
+    (project, saved_plates): (&crate::Project, Option<Vec<SavedPlate>>),
     preparation: &PreparationContext,
     overrides: &ConfigOverrides,
 ) -> Result<Vec<u8>, SliceError> {
@@ -242,7 +250,10 @@ fn export_saved(
     // upstream (`obj_inst_map.emplace`, bbs_3mf.cpp:5002, applied at
     // :2498; the loader mirrors this), so later instances of one object
     // emit their allocated label here too, not the saved identify ID.
-    let saved_plates = plates::saved_plates(project).ok_or_else(refuse)?;
+    let saved_plates = match saved_plates {
+        Some(saved_plates) => saved_plates,
+        None => plates::saved_plates(project).ok_or_else(refuse)?,
+    };
     // Regenerated from the loaded entries, as on the scene route
     // (`bbs_3mf.cpp:9079-9126`): pause/template strings come from the
     // composed raw config.
