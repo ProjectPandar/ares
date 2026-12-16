@@ -64,9 +64,7 @@ fn run_matrix(replacement: Replacement) {
         let saved = native_saved_prism(&runner, root, orient);
         for outputdir in [false, true] {
             check(
-                &runner,
-                &ares,
-                root,
+                (&runner, &ares, root),
                 &saved,
                 replacement,
                 (orient, outputdir),
@@ -116,9 +114,7 @@ fn native_saved_prism(runner: &OrcaRunner, root: &Path, orient: &str) -> SavedPr
 }
 
 fn check(
-    runner: &OrcaRunner,
-    ares_bin: &Path,
-    root: &Path,
+    (runner, ares_bin, root): (&OrcaRunner, &Path, &Path),
     saved: &SavedPrism,
     replacement: Replacement,
     (orient, outputdir): (&str, bool),
