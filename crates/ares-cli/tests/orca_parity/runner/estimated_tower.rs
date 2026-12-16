@@ -119,8 +119,9 @@ fn tiq2_unchanged_estimated_tower_printable_rejection() {
         serde_json::to_vec_pretty(&comparison).unwrap(),
     )
     .unwrap();
+    let expected_message = format!("{diagnostic}\n");
     assert!(
-        matches!(&api, Err(ares_core::SliceError::LayeredPrintCollision { message, .. }) if message == diagnostic),
+        matches!(&api, Err(ares_core::SliceError::LayeredPrintCollision { message, .. }) if message == &expected_message),
         "unchanged input must fail estimated tower clearance; {}: {comparison}",
         directory.display()
     );
