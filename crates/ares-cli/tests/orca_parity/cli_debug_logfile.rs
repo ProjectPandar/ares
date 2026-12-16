@@ -10,6 +10,8 @@ mod all_plates_template;
 mod hybrid;
 #[path = "cli_debug_logfile/invalid_tool.rs"]
 mod invalid_tool;
+#[path = "cli_debug_logfile/no_check_validation.rs"]
+mod no_check_validation;
 #[path = "cli_debug_logfile/parent.rs"]
 mod parent;
 #[path = "cli_debug_logfile/saved_template.rs"]
