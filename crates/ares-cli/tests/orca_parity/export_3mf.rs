@@ -132,6 +132,9 @@ mod saved_plate_map_mode;
 #[path = "export_3mf/saved_precise_seam.rs"]
 mod saved_precise_seam;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_preview_aux.rs"]
+mod saved_preview_aux;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_seam_painted.rs"]
 mod saved_seam_painted;
 #[cfg(target_os = "linux")]
