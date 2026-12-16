@@ -17,6 +17,39 @@ mod preview;
 mod unsliced;
 pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
 
+pub(super) const AUXILIARY_COVER: &str = "Auxiliaries/.thumbnails/thumbnail_3mf.png";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PreviewPolicy {
+    All,
+    SecondaryOnly,
+    None,
+}
+
+impl PreviewPolicy {
+    pub(super) fn unsliced(orient: bool, arrange: bool) -> Self {
+        if arrange {
+            Self::None
+        } else if orient {
+            Self::SecondaryOnly
+        } else {
+            Self::All
+        }
+    }
+
+    pub(super) fn keeps_primary(self) -> bool {
+        self == Self::All
+    }
+
+    pub(super) fn writes_field(self, index: usize) -> bool {
+        match self {
+            Self::All => true,
+            Self::SecondaryOnly => index > 0,
+            Self::None => false,
+        }
+    }
+}
+
 pub(super) const PREVIEW_KEYS: [&str; 4] = [
     "thumbnail_file",
     "thumbnail_no_light_file",
@@ -81,25 +114,38 @@ pub(super) struct SavedArchiveExtras {
 
 pub(super) struct PlatePreviews {
     pub plate: u32,
+    pub mode: PreviewPolicy,
     primary: Vec<u8>,
     secondary: [Vec<u8>; 3],
 }
 
 impl PlatePreviews {
+    pub(super) fn retain(mut self, policy: PreviewPolicy) -> Option<Self> {
+        if policy == PreviewPolicy::None {
+            return None;
+        }
+        self.mode = policy;
+        Some(self)
+    }
+
     pub(super) fn write(
         self,
         entries: &mut Vec<(String, Vec<u8>)>,
         regenerate: bool,
     ) -> Result<(), SliceError> {
         let [primary, no_light, top, pick] = preview_paths(self.plate);
-        if regenerate {
-            let (image, small) = preview::regenerate(&self.primary)?;
-            entries.push((primary, image));
-            entries.push((small_preview(self.plate), small));
-        } else {
-            entries.push((primary, self.primary));
+        if self.mode == PreviewPolicy::All {
+            if regenerate {
+                let (image, small) = preview::regenerate(&self.primary)?;
+                entries.push((primary, image));
+                entries.push((small_preview(self.plate), small));
+            } else {
+                entries.push((primary, self.primary));
+            }
         }
-        entries.extend([no_light, top, pick].into_iter().zip(self.secondary));
+        if self.mode != PreviewPolicy::None {
+            entries.extend([no_light, top, pick].into_iter().zip(self.secondary));
+        }
         Ok(())
     }
 }
@@ -200,6 +246,7 @@ pub(super) fn load(
         };
         Some(PlatePreviews {
             plate: owner.ok_or_else(partial_previews)?,
+            mode: PreviewPolicy::All,
             primary,
             secondary: [no_light, top, pick],
         })

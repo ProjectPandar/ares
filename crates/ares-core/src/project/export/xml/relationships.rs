@@ -4,26 +4,41 @@ use super::DECL;
 use crate::project::{
     export::{
         MODEL,
-        saved_assets::{preview_paths, small_preview},
+        saved_assets::{AUXILIARY_COVER, preview_paths, small_preview},
     },
     relationships::MODEL_RELATIONSHIP_TYPE,
 };
 
 pub(in crate::project::export) fn root_relationships(
     cover: Option<(u32, bool)>,
+    auxiliary_cover: bool,
     sliced_output: bool,
 ) -> String {
     let model = std::iter::once((1, MODEL, MODEL_RELATIONSHIP_TYPE));
     let Some((plate, has_small)) = cover else {
-        return relationship(model);
+        if !auxiliary_cover || sliced_output {
+            return relationship(model);
+        }
+        return relationship(model.chain(std::iter::once((
+            2,
+            AUXILIARY_COVER,
+            "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail",
+        ))));
     };
     let [primary, ..] = preview_paths(plate);
     let primary = primary.as_str();
     let small = small_preview(plate);
+    // bbs_3mf.cpp:7081-7118: the unsliced branch prefers the auxiliary cover,
+    // while the selected-plate branch always writes this plate's cover targets.
+    let thumbnail = if auxiliary_cover && !sliced_output {
+        AUXILIARY_COVER
+    } else {
+        primary
+    };
     let previews = [
         (
             2,
-            primary,
+            thumbnail,
             "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail",
         ),
         (
