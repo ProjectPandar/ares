@@ -16,6 +16,7 @@ pub(super) struct ArrangedExportOptions {
 
 pub(super) fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    input_paths: &[String],
     presets: LoadSettingsRequest<'a>,
     options: ArrangedExportOptions,
 ) -> Result<Vec<StlExport>, SliceError> {
@@ -68,7 +69,14 @@ pub(super) fn export_stls_arranged_inner<'a>(
             }
             _ => None,
         };
-        let input_objects = geometry::load(input, filename, unit, false, None)?;
+        let mut input_objects = geometry::load(input, filename, unit, false, None)?;
+        let input_path = input_paths
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| (*filename).to_owned());
+        for mesh in &mut input_objects {
+            mesh.input_file.clone_from(&input_path);
+        }
         if input_objects.iter().any(|mesh| mesh.from_saved_project) {
             return Err(unsupported("saved STL export does not support arrangement"));
         }
@@ -128,19 +136,23 @@ pub(super) fn export_stls_arranged_inner<'a>(
             })
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
         let mut mesh = pool[mesh_index].take().expect("position checked above");
-        let vertices = if orient || mesh.unit_converted || mesh.plain_instance.is_some() {
-            // Orientation rotates volumes, not instances
-            // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
-            // loaded volume transform under the instance matrix.
-            mesh.oriented_vertices(placement.instance, placement.volume)
-        } else {
-            mesh.arranged_vertices(placement.instance)
-        };
-        let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
-        if !filename.ends_with(".stl") {
-            filename.push_str(".stl");
+        let mut vertices = Vec::new();
+        let mut faces = Vec::new();
+        for placed in &placement.instances {
+            let part = if orient || mesh.unit_converted || !mesh.plain_instances.is_empty() {
+                // Orientation rotates volumes, not instances
+                // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
+                // loaded volume transform under the instance matrix.
+                mesh.oriented_vertices(placed.instance, placed.volume)
+            } else {
+                mesh.arranged_vertices(placed.instance)
+            };
+            let base = vertices.len();
+            vertices.extend(part);
+            faces.extend(mesh.faces.iter().map(|face| face.map(|index| index + base)));
         }
-        let bytes = write_binary(&vertices, &mesh.faces)?;
+        let filename = mesh.output_filename(index);
+        let bytes = write_binary(&vertices, &faces)?;
         artifacts.push(StlExport {
             filename,
             bytes,

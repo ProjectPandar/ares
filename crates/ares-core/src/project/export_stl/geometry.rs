@@ -7,6 +7,7 @@ use super::super::StlUnit;
 use super::{
     Face, SliceError, Vertex, coordinate_key, cross, dot, leaf_name, minus, normalized, unsupported,
 };
+use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object, prepare_plain};
 
 pub(crate) use mesh::Mesh;
 
@@ -27,7 +28,7 @@ pub(super) fn load(
         if is_saved_project(input, filename) {
             return saved::saved_project(input, unit, repair_saved_volumes, presets);
         }
-        return plain(input, unit);
+        return plain(input, filename, unit);
     }
     Err(unsupported(if unit.is_some() {
         "STL unit conversion requires STL or plain 3MF input"
@@ -46,7 +47,7 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
                 "saved STL export does not support unit conversion",
             ));
         }
-        let meshes = plain(input, None)?;
+        let meshes = plain(input, filename, None)?;
         return Ok(meshes
             .iter()
             .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
@@ -102,10 +103,7 @@ pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
         its_volume(&mesh.vertices, &mesh.faces),
         &mesh.name,
     )
-    .with_plain_instance(
-        mesh.plain_instance
-            .expect("plain meshes carry their loaded instance"),
-    )
+    .with_plain_instances(mesh.plain_instances.clone())
 }
 
 fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
@@ -162,34 +160,35 @@ pub(super) fn mesh_from_model(
     Ok(mesh)
 }
 
-fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
-    // The project loader names, winds and centres each object
-    // (bbs_3mf.cpp:2298-2304,5343; Model.cpp:2793-2808), applies the build
-    // item (`_apply_transform`, :4464-4472) and folds the volume offset
-    // into the instance (:2337-2358).
-    let project = crate::load_project(input)?;
-    let bbl_family = project.documents().bbl_family_3mf;
-    let settings_parse_error = project
-        .documents()
-        .project_settings_raw
-        .embedded_parse_error()
-        .map(str::to_owned);
+fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
+    let PreparedPlain {
+        project,
+        bbl_family,
+        settings_parse_error,
+        ..
+    } = prepare_plain(input, filename)?;
+    let ground = !bbl_family;
     project
         .objects()
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            let ([volume], [instance]) = (object.volumes(), object.instances()) else {
+            let loaded = plain_loaded_object(object, ground)?;
+            let [volume] = loaded.volumes else {
                 return Err(unsupported(
                     "STL export requires one build item per model object",
                 ));
             };
-            if !instance.printable() || !instance.auto_drop() {
+            if loaded
+                .instances
+                .iter()
+                .any(|instance| !instance.printable || !instance.auto_drop)
+            {
                 return Err(unsupported(
                     "STL export requires a printable mesh with automatic bed placement",
                 ));
             }
-            if !leaf_name(object.name()) {
+            if !object.name().is_empty() && !leaf_name(object.name()) {
                 return Err(unsupported("STL export requires safe named 3MF objects"));
             }
             let vertices = volume
@@ -204,13 +203,19 @@ fn plain(input: &[u8], unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
                 .iter()
                 .map(|face| face.map(|index| index as usize))
                 .collect();
+            let transforms = loaded
+                .instances
+                .iter()
+                .map(|instance| instance.transform.then(volume.transform()))
+                .collect();
             let mut mesh = Mesh::plain(
                 object.name().to_owned(),
                 vertices,
                 faces,
-                instance.transform().then(volume.transform()),
-                !bbl_family,
+                transforms,
+                ground,
             )?;
+            mesh.input_file = filename.to_owned();
             if index == 0 {
                 mesh.settings_parse_error = settings_parse_error.clone();
             }

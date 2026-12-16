@@ -88,6 +88,36 @@ pub fn export_stls_arranged<'a>(
 ) -> Result<Vec<StlExport>, SliceError> {
     arranged::export_stls_arranged_inner(
         inputs,
+        &[],
+        presets,
+        arranged::ArrangedExportOptions {
+            convert_unit: false,
+            arrange,
+            orient,
+            arrange_options,
+        },
+    )
+}
+
+/// Export STL and plain 3MF inputs with the default arranged placement
+/// applied, in arranged model order, using each input's resolved source
+/// path for empty-name fallback filenames. Preset composition and bed
+/// inputs come from the loaded presets exactly as on the direct slice
+/// route. Anything else stays on the caller's raw route.
+pub fn export_stls_arranged_with_source_paths<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
+    presets: LoadSettingsRequest<'a>,
+    arrange: crate::CliArrangeMode,
+    orient: bool,
+    arrange_options: (bool, Option<bool>),
+) -> Result<Vec<StlExport>, SliceError> {
+    let (inputs, source_paths): (Vec<(&[u8], &str)>, Vec<String>) = inputs
+        .into_iter()
+        .map(|(input, filename, source_path)| ((input, filename), source_path.to_owned()))
+        .unzip();
+    arranged::export_stls_arranged_inner(
+        inputs,
+        &source_paths,
         presets,
         arranged::ArrangedExportOptions {
             convert_unit: false,
@@ -112,6 +142,7 @@ pub fn export_stls_arranged_with_unit_conversion<'a>(
 ) -> Result<Vec<StlExport>, SliceError> {
     arranged::export_stls_arranged_inner(
         inputs,
+        &[],
         presets,
         arranged::ArrangedExportOptions {
             convert_unit: true,
@@ -211,19 +242,18 @@ fn export_models<'a>(
             .objects()
             .iter()
             .map(|object| {
-                let instance = object
-                    .instances()
-                    .first()
-                    .expect("cli STL project builds one instance per object");
                 let volume = object
                     .volumes()
                     .iter()
                     .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-                    .expect("cli STL project builds one model-part volume per object");
-                (
-                    instance.transform().to_column_major(),
-                    volume.transform().to_column_major(),
-                )
+                    .expect("cli STL project builds one model-part volume per object")
+                    .transform()
+                    .to_column_major();
+                object
+                    .instances()
+                    .iter()
+                    .map(|instance| (instance.transform().to_column_major(), volume))
+                    .collect::<Vec<_>>()
             })
             .collect()
     } else {
@@ -236,17 +266,20 @@ fn export_models<'a>(
             if repair && !mesh.from_saved_project {
                 repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
             }
-            let mut filename = format!("obj_{}_{}", index + 1, mesh.name);
-            if !filename.ends_with(".stl") {
-                filename.push_str(".stl");
-            }
-            let vertices = if orient {
-                let (instance, volume) = orientations[index];
-                mesh.oriented_vertices(instance, volume)
+            let filename = mesh.output_filename(index);
+            let (vertices, faces) = if orient {
+                let mut vertices = Vec::new();
+                let mut faces = Vec::new();
+                for &(instance, volume) in &orientations[index] {
+                    let base = vertices.len();
+                    vertices.extend(mesh.oriented_vertices(instance, volume));
+                    faces.extend(mesh.faces.iter().map(|face| face.map(|i| i + base)));
+                }
+                (vertices, faces)
             } else {
-                mesh.placed_vertices()
+                mesh.placed_mesh()
             };
-            let bytes = write_binary(&vertices, &mesh.faces)?;
+            let bytes = write_binary(&vertices, &faces)?;
             Ok(StlExport {
                 filename,
                 bytes,
