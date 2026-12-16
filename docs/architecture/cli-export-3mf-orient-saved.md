@@ -213,9 +213,8 @@ and later parts (previous section). The existing saved-project arrange
 core (`plater::arrange_cli_saved_project`, the same core the STL route and
 the single-object arrange use) packs every instance on the one bed
 (`OrcaSlicer.cpp:5698-5760`, `:6011`) and rebuilds plate membership
-(`:6093`); orient, if also requested, still runs first. Non-normal parts
-(B2), multi-plate projects (C), and multi-filament projects keep the named
-`--arrange` refusal.
+(`:6093`); orient, if also requested, still runs first. Multi-plate projects
+(C) and multi-filament projects keep the named `--arrange` refusal.
 
 Witnesses: six inputs spanning object/instance counts — 1 object with
 2 instances (`belt-contoured-toolpaths/control`, `belt-placement/across`,
@@ -225,6 +224,27 @@ Witnesses: six inputs spanning object/instance counts — 1 object with
 compare, plus the plain control, the multi-part
 `auto-brim-exact-group-assignment/overlap-auto` input, and translated
 multi-object `tests/parity/arachne/default-prisms.3mf` under `--arrange 1`.
+
+## Arrange for saved non-ordinary volumes (B2)
+
+Upstream arranges every instance without filtering its volume types
+(`OrcaSlicer.cpp:5692-5719`, `:6009-6014`). The saved project round-trips
+modifier, negative and support volume subtypes (`bbs_3mf.cpp:4529`,
+`:8343-8344`), while instance hulls use only model-part volumes
+(`Model.cpp:1803-1813`).
+
+Drop the all-volumes-`ModelPart` condition from saved-project arrange
+admission, keeping one plate, nonempty objects with at least one instance and
+volume, and one filament. `orient_supported` keeps its single-`ModelPart`
+condition. The saved writer already emits stored volume subtypes and the
+arrange hull uses model-part volumes, so no volume polygon port is added.
+
+Witnesses: three Native-resaved single-plate/single-filament saved projects
+spanning the admitted volume kinds — modifier
+(`tests/parity/arachne-fuzzy-f2/external-none.3mf`), negative
+(`tests/parity/planar-cut/clone-multivolume.3mf`), and support
+(`tests/parity/saved-nonordinary-volumes/mixed.3mf`) — run with `--arrange 1`
+in both lanes against live Native with ordered archive-member compare.
 
 ## Source offsets for multi-part objects on the plain unsliced route
 
