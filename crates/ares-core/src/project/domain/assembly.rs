@@ -284,6 +284,7 @@ fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<Str
             },
             project_settings_raw: Default::default(),
             embedded_post_process_nonempty: false,
+            embedded_process_compatible: true,
             config_substitutions: Vec::new(),
             slice_info: SliceInfo {
                 header: SliceInfoHeader { items: Vec::new() },
