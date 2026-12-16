@@ -7,8 +7,9 @@ use crate::{
     options::{flush_matrix::PreparationContext, json_deserialize, registry::option_definition},
     profiles::ProjectPresetRefresh,
     project::{
-        ArchiveLimits, LoadedProfileProject, PackagePath, ProjectArchive, SelectedProfile,
+        LoadedProfileProject, SelectedProfile,
         raw_settings::{ProjectSettingsRaw, RawConfigValue},
+        read_embedded_project_settings,
     },
     project_slice::compatibility::LoadedPresetNames,
 };
@@ -34,7 +35,7 @@ pub(crate) fn project_for_3mf_export(
                 process_different: None,
                 embedded: Some(match &embedded_raw {
                     Some(raw) => raw.clone(),
-                    None => read_embedded_config(input)?,
+                    None => read_embedded_project_settings(input)?,
                 }),
                 direct_stl_machine: None,
                 filament_indices: Vec::new(),
@@ -105,7 +106,7 @@ pub(crate) fn project_for_3mf_export(
     if names.machine.is_some() && names.process.is_none() && project.documents().bbl_family_3mf {
         let embedded = match names.embedded.or(embedded_raw) {
             Some(config) => config,
-            None => read_embedded_config(input)?,
+            None => read_embedded_project_settings(input)?,
         };
         let original = embedded
             .get("print_settings_id")
@@ -135,18 +136,8 @@ pub(super) fn retained_config(
     }
     match embedded_raw {
         Some(raw) => Ok(Some(raw.clone())),
-        None => read_embedded_config(input).map(Some),
+        None => read_embedded_project_settings(input).map(Some),
     }
-}
-
-fn read_embedded_config(input: &[u8]) -> Result<ProjectSettingsRaw, SliceError> {
-    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    let path = PackagePath::root().resolve("Metadata/project_settings.config")?;
-    ProjectSettingsRaw::from_embedded_json(&archive.read(&path)?)
-        .map(|(raw, _)| raw)
-        .map_err(|error| {
-            SliceError::InvalidInput(format!("invalid embedded project settings: {error}"))
-        })
 }
 
 /// CLI preset strings pass through `set_deserialize` (Config.cpp:987,

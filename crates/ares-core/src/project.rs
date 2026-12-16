@@ -71,6 +71,7 @@ pub use layer_config_ranges::LayerConfigRange;
 pub use load::{ConfigSubstitution, load_project, load_project_with, project_config_substitutions};
 pub(crate) use load::{
     LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
+    read_embedded_project_settings,
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};
 pub use plate_custom_gcodes::{CustomGCodeInfo, CustomGCodeMode};
