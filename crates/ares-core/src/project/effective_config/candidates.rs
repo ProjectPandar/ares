@@ -36,11 +36,8 @@ pub(crate) fn resolve_project_objects(
                 process_variant_indices,
             );
             let print_objects = resolve_print_objects(objects, grouped, groups);
-            let schedule_source_object_index =
-                schedule_source_object_index(groups.source_object_index, &print_objects);
             Ok(ResolvedProjectObject {
                 source_object_index: groups.source_object_index,
-                schedule_source_object_index,
                 object: object_options,
                 print_objects,
                 layer_candidates: Vec::new(),
@@ -85,19 +82,12 @@ fn resolve_print_objects(
     print_objects
 }
 
-fn schedule_source_object_index(
-    source_index: usize,
-    print_objects: &[ResolvedPrintObjectConfig],
-) -> usize {
+fn homogeneous_representative_source(print_objects: &[ResolvedPrintObjectConfig]) -> Option<usize> {
     let mut representatives = print_objects.iter().map(|group| group.representative.0);
-    let Some(first) = representatives.next() else {
-        return source_index;
-    };
-    if representatives.all(|source| source == first) {
-        first
-    } else {
-        source_index
-    }
+    let first = representatives.next()?;
+    representatives
+        .all(|source| source == first)
+        .then_some(first)
 }
 
 pub(crate) fn resolve_project_candidates(
@@ -136,11 +126,13 @@ pub(crate) fn resolve_project_candidates(
         let object = &objects[groups.source_object_index];
         fill_range_data(&mut resolved[index], object, &range_data);
         resolved[index].own_regions = resolved[index].all_regions.clone();
-        let schedule_source_object_index = resolved[index].schedule_source_object_index;
-        if schedule_source_object_index != resolved[index].source_object_index {
+        if let Some(representative_source) =
+            homogeneous_representative_source(&resolved[index].print_objects)
+            && representative_source != resolved[index].source_object_index
+        {
             let schedule_index = resolved[..index]
                 .iter()
-                .position(|object| object.source_object_index == schedule_source_object_index)
+                .position(|object| object.source_object_index == representative_source)
                 .expect("shared schedule source must resolve before its clone");
             let layer_candidates = resolved[schedule_index].layer_candidates.clone();
             let gradient_volume_slots = resolved[schedule_index].gradient_volume_slots.clone();

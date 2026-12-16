@@ -16,6 +16,9 @@ physical layer schedule. Runtime Native uses OrcaRunner slice_case caching.
 two-plate layout; `modifier.3mf` adds a modifier volume to the clone and
 `seam-painted.3mf` paints seam facets on it. All are sliced after a live
 Native resave; the identical-pair layout is the absent control.
+`transform-group-ranges.3mf` has three source objects sharing one mesh resource,
+with 0.1 mm and 0.15 mm ranges on the first two source ordinals and two
+transformed instances of the third source object at 0 degrees and 90 degrees.
 
 ## Tree support validation
 
