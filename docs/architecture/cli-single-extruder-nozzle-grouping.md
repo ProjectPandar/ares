@@ -30,15 +30,16 @@ Source paths start at `src/libslic3r`; Rust paths start at
    extruders. `GCode/ToolOrdering.cpp:1660–1669` and
    `FilamentGroup.cpp:955–976,1314–1329` keep physical-head limits separate
    from nozzle groups. In `context.rs`, derive the head count from
-   `nozzle_diameter`, validate a one-head matrix as `total * total` and a
-   two-head matrix as `4 * total * total`, build one matrix per head, limit
-   physical printability masks to existing heads, and pad geometric
-   unprintable sets to the two-slot internal representation. In
-   `context/inventory.rs`, store per-head entries in a vector whose length is
-   the existing head count so empty-head detection and expansion ignore absent
-   heads. In `enumeration.rs` and `kmedoids.rs`, store the matrices as a
-   per-head vector; nozzle-centric scoring still indexes by each group's
-   owning extruder.
+   `nozzle_diameter`, require a one-head matrix to contain at least the
+   leading `total * total` entries and a two-head matrix to have
+   `2 * total * total` entries, build one matrix per head, limit physical
+   printability masks to existing heads, and pad geometric unprintable sets
+   to the two-slot internal representation. In `context/inventory.rs`, store
+   per-head entries in a vector whose length is the existing head count so
+   empty-head detection and expansion ignore absent heads. In
+   `enumeration.rs` and `kmedoids.rs`, store the matrices as a per-head
+   vector; nozzle-centric scoring still indexes by each group's owning
+   extruder.
 3. `FilamentGroup.cpp:245–414,472–495,1314–1329` enumerates assignments over
    the expanded nozzle groups. `GCode/ToolOrdering.cpp:1682–1745,1846–1855`
    applies master preference only in flush mode and returns unchanged when a
@@ -47,7 +48,10 @@ Source paths start at `src/libslic3r`; Rust paths start at
    and compute change time from loaded head state. Existing `solve_manual`,
    `solve_multi_nozzle`, `sequence`, and `apply` publication already operate
    on nozzle groups and global group IDs; they need only the head-sized
-   matrices and inventory. For Manual, a saved volume vector not sized to the
+   matrices and inventory. In `wipe_tower/type1/wall_gaps.rs`, derive the wipe
+   depth from the original nozzle-change depth before an invalid last layer
+   zeroes that change depth (`WipeTower.cpp:3423–3425`), so final-layer wall
+   skip points match Native. For Manual, a saved volume vector not sized to the
    filament count stays on the Hybrid wildcard path at
    `GCode/ToolOrdering.cpp:1625–1636`. `apply` publishes the grouped extruder,
    volume and nozzle maps into the checkpoint and refreshed views, covering
