@@ -28,24 +28,24 @@ pub(super) fn orient_supported(project: &crate::Project) -> bool {
     single_parts && one_filament(project)
 }
 
-/// Arrange admits nonempty objects with at least one instance and volume, and
-/// one filament. Upstream arranges every loaded plate and instance
+/// Arrange admits nonempty objects with at least one instance and volume.
+/// Upstream arranges every loaded plate and instance
 /// (`OrcaSlicer.cpp:5619-6094`), builds arrange polygons without a volume-type
 /// filter (`:5692-5719`, `:6009-6014`), while hulls merge model parts
 /// (`Model.cpp:1803-1813`) and the saved writer emits the stored volume subtype
 /// (`bbs_3mf.cpp:4529`, `:8343-8344`). The saved writer emits component and
 /// source matrices verbatim and admits every finite invertible affine build
 /// transform, so volume transforms need no identity check
-/// (`saved/transform.rs`).
+/// (`saved/transform.rs`). Multi-filament projects are sized by the CLI prime
+/// tower loop (`:5729-5812`).
 pub(super) fn arrange_supported(project: &crate::Project) -> bool {
     if project.objects().is_empty() {
         return false;
     }
-    let shapes = project
+    project
         .objects()
         .iter()
-        .all(|object| !object.instances().is_empty() && !object.volumes().is_empty());
-    shapes && one_filament(project)
+        .all(|object| !object.instances().is_empty() && !object.volumes().is_empty())
 }
 
 pub(super) fn apply(
