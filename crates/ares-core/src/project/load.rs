@@ -213,13 +213,9 @@ fn load_project_from_archive(
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
-    let upward_source = if !capture_cli_metadata || !root_is_bbl_family {
+    let upward_source = if !capture_cli_metadata || !root_is_bbl_family || !project_settings_present
+    {
         Ok(None)
-    } else if !project_settings_present {
-        Err(format!(
-            "invalid project archive: entry {:?} is missing",
-            PROJECT_SETTINGS_PATH
-        ))
     } else {
         super::UpwardMachineSource::from_raw_settings(&project_settings_raw)
             .map(Some)
@@ -340,6 +336,16 @@ fn read_project_settings(
         ProjectSettingsRaw::from_embedded_json(&bytes)
             .unwrap_or_else(|_| (ProjectSettingsRaw::default(), Vec::new()))
     }))
+}
+
+/// Read embedded project settings for paths that use the saved-export
+/// settings fallback rather than the full project loader. A missing member
+/// takes the same empty-config path as `load_project_from_archive`.
+pub(crate) fn read_embedded_project_settings(
+    input: &[u8],
+) -> Result<ProjectSettingsRaw, SliceError> {
+    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    Ok(read_project_settings(&mut archive)?.unwrap_or_default().0)
 }
 
 pub(super) fn read_optional(
