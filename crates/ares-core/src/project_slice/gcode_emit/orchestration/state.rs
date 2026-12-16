@@ -71,6 +71,28 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     let extruder_offset = offset::extruder(traversal, initial_filaments.initial());
     let offset = (origin.0 - extruder_offset.0, origin.1 - extruder_offset.1);
     let extrusion_role_markers = options.extrusion_role_markers;
+    let first_layer_hull = observed_hull.unwrap_or_else(|| {
+        footprint::first_layer_convex_hull(traversal, skirt, brim, tower_corners, &islands.plate)
+    });
+    let runtime = &traversal.resolved.views.runtime_gcode;
+    let needed = !runtime.change_extrusion_role_gcode.0.is_empty()
+        || !runtime.process_change_extrusion_role_gcode.0.is_empty()
+        || runtime
+            .filament_change_extrusion_role_gcode
+            .0
+            .iter()
+            .any(|template| !template.is_empty());
+    let role_change_config = needed
+        .then(|| {
+            placeholders::base_config(
+                traversal,
+                metadata,
+                (first_layer_bounds, first_layer_center, &first_layer_hull),
+                Some(&template_rng),
+                (sliced_layer_count, writer_temperatures, non_support),
+            )
+        })
+        .transpose()?;
     let mut state = motion::EmitState {
         belt: motion::BeltWriter::new(&traversal.resolved.views.full.printer.remaining),
         belt_fan_layers: motion::belt_fan_layers(traversal, initial_filaments.initial()),
@@ -97,15 +119,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         template_context: template::ExportContext::new(traversal),
         writer_temperatures,
         first_layer_center,
-        first_layer_hull: observed_hull.unwrap_or_else(|| {
-            footprint::first_layer_convex_hull(
-                traversal,
-                skirt,
-                brim,
-                tower_corners,
-                &islands.plate,
-            )
-        }),
+        first_layer_hull,
         hold_chamber_temp_for_flat_print: chamber::hold_temperature(
             traversal,
             &prepared.support_layers,
@@ -142,27 +156,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         tags: tags::Tags::of(traversal),
         spiral_vase: traversal.resolved.views.full.process.print.spiral_mode.0,
         extrusion_role_markers,
-        role_change_config: {
-            let runtime = &traversal.resolved.views.runtime_gcode;
-            let needed = !runtime.change_extrusion_role_gcode.0.is_empty()
-                || !runtime.process_change_extrusion_role_gcode.0.is_empty()
-                || runtime
-                    .filament_change_extrusion_role_gcode
-                    .0
-                    .iter()
-                    .any(|template| !template.is_empty());
-            needed
-                .then(|| {
-                    placeholders::base_config(
-                        traversal,
-                        metadata,
-                        (first_layer_bounds, first_layer_center),
-                        Some(&template_rng),
-                        (sliced_layer_count, writer_temperatures, non_support),
-                    )
-                })
-                .transpose()?
-        },
+        role_change_config,
         ..Default::default()
     };
     state.apply_printable_area(&traversal.resolved.views.full)?;
