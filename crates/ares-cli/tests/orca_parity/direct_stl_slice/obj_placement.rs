@@ -77,10 +77,11 @@ fn compare(
         let cwd = root.join(engine);
         let out = cwd.join("out");
         fs::create_dir_all(&out).unwrap();
+        let appdir = crate::orca_job_appdir::job_appdir(cwd.join("app"));
         let result = Command::new(bin)
             .current_dir(&cwd)
-            .env("ORCA_JOB_APPDIR", cwd.join("app"))
-            .env("ORCA_250_JOB_APPDIR", cwd.join("app"))
+            .env("ORCA_JOB_APPDIR", &appdir)
+            .env("ORCA_250_JOB_APPDIR", &appdir)
             .args(&args)
             .output()
             .unwrap();
