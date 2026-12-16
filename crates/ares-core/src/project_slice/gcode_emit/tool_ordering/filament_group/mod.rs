@@ -76,7 +76,8 @@ pub(super) fn apply(
     };
     if context.manual_multi_nozzle {
         check_manual_heads(&context, &result, current, input.plate_index)?;
-    } else {
+    } else if current.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush {
+        // ToolOrdering.cpp:1846–1855 applies master preference only in Flush mode.
         apply_master_extruder_preference(&context, &mut result);
     }
     // ToolOrdering.cpp:1859–1880,1901–1916: single-nozzle results index

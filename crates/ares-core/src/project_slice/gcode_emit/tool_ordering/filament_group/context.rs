@@ -107,7 +107,13 @@ impl Context {
                 ));
             }
         }
-        if !manual_multi_nozzle && mode != ProjectFilamentMapMode::AutoForFlush {
+        // ToolOrdering.cpp:1828–1841,1846–1855: a no-rack Match request
+        // enters before the multi-nozzle empty-AMS branch and keeps the
+        // automatic fallback without the outer master preference.
+        let supported = manual_multi_nozzle
+            || mode == ProjectFilamentMapMode::AutoForFlush
+            || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles);
+        if !supported {
             return Err(unsupported());
         }
         let nominal_volumes = std::array::from_fn(|head| {
