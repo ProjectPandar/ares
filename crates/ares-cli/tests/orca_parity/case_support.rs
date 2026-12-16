@@ -301,12 +301,16 @@ mod brim_auto_group_clamp;
 
 #[path = "cyclic_toolchange_ordering.rs"]
 mod cyclic_toolchange_ordering;
+#[path = "empty_int_vector_operands.rs"]
+mod empty_int_vector_operands;
 #[path = "fan_mover_custom_fan_state.rs"]
 mod fan_mover_custom_fan_state;
 #[path = "fan_mover_lead_time_endpoint.rs"]
 mod fan_mover_lead_time_endpoint;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
+#[path = "other_layers_print_sequence.rs"]
+mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
 mod outer_brim_width_quantization;
 #[path = "sequential_fan_mover.rs"]

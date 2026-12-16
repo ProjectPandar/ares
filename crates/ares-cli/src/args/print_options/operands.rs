@@ -76,6 +76,10 @@ pub(super) fn parse_float_or_percent_operand(operand: &str) -> Result<String, St
 }
 
 pub(super) fn parse_int_operand(operand: &str, nullable: bool) -> Result<String, String> {
+    // Config.hpp:1116-1137: an empty integer-vector operand contributes no elements.
+    if operand.is_empty() {
+        return Ok(String::new());
+    }
     // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
     let suffix = if nullable { " or nil" } else { "" };
     parse_nullable_vector_operand(operand, nullable, |token| {

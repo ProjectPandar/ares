@@ -1,6 +1,6 @@
 //! ToolOrdering.cpp:1477–1672,1750–1853: static physical-nozzle grouping context.
-use super::super::super::LayerTools;
-use super::{Input, slicing_failure};
+use super::super::super::{LayerTools, print_sequence};
+use super::Input;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{
     ProcessPrintSequence, ProjectFilamentMapMode, ProjectPrimeVolumeMode, ProjectSettings,
@@ -101,7 +101,7 @@ impl Context {
             // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
             let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
             if machine_filament_list.next().is_none() {
-                return Err(slicing_failure(
+                return Err(print_sequence::slicing_failure(
                     settings,
                     input.plate_index,
                     "Empty ams filament in For-Match mode.",
@@ -242,7 +242,7 @@ impl Context {
         for value in &mut capacity {
             *value = (*value).max(1);
         }
-        let custom = custom_sequences(settings, layers);
+        let custom = custom_sequences(settings, layers, input.plate_index)?;
         Ok(Self {
             total,
             used,
@@ -310,30 +310,29 @@ fn prepare_flush_matrices(settings: &ProjectSettings, total: usize) -> [Vec<Vec<
 fn custom_sequences(
     settings: &ProjectSettings,
     layers: &[LayerTools],
-) -> BTreeMap<usize, Vec<usize>> {
-    let print = &settings.project.print;
+    plate_index: u32,
+) -> Result<BTreeMap<usize, Vec<usize>>, SliceError> {
+    let rows = print_sequence::rows(settings, plate_index)?;
     let mut custom = BTreeMap::new();
-    let configured = &print.other_layers_print_sequence.0;
-    let ranges = print.other_layers_print_sequence_nums.0 as usize;
-    if let Some(width) = configured.len().checked_div(ranges) {
-        for (index, layer) in layers.iter().enumerate() {
-            let layer_number = index as i32 + 1;
-            if let Some(row) = configured
-                .chunks_exact(width)
-                .rev()
-                .find(|row| layer_number >= row[0].0 && layer_number <= row[1].0)
-            {
-                let sequence = row[2..]
-                    .iter()
-                    .map(|v| (v.0 as u32).wrapping_sub(1) as usize)
-                    .filter(|id| layer.extruders.contains(id))
-                    .collect::<Vec<_>>();
-                assert_eq!(sequence.len(), layer.extruders.len());
+    for (index, layer) in layers.iter().enumerate() {
+        let layer_number = index as i32 + 1;
+        if let Some(row) = rows
+            .iter()
+            .copied()
+            .rev()
+            .find(|row| layer_number >= row[0].0 && layer_number <= row[1].0)
+        {
+            let sequence = row[2..]
+                .iter()
+                .map(|v| (v.0 as u32).wrapping_sub(1) as usize)
+                .filter(|id| layer.extruders.contains(id))
+                .collect::<Vec<_>>();
+            if !sequence.is_empty() {
                 custom.insert(index, sequence);
             }
         }
     }
-    custom
+    Ok(custom)
 }
 
 fn rejects_mixed_slots(settings: &ProjectSettings, flags: &[bool], layers: &[LayerTools]) -> bool {
