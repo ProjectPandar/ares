@@ -1,27 +1,36 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     ffi::OsString,
     fs,
     path::{Component, Path, PathBuf},
 };
+
+pub(super) type MirrorMap = BTreeMap<OsString, MirrorEntry>;
+
+pub(super) enum MirrorEntry {
+    Replace,
+    Link,
+    Mixed(MirrorMap),
+}
 
 pub(super) fn mirror_dir(
     canonical: &Path,
     sandbox: &Path,
     mutable: &[PathBuf],
     prefix: &Path,
-) -> Result<(), String> {
+) -> Result<MirrorMap, String> {
     fs::create_dir_all(sandbox)
         .map_err(|error| format!("create sandbox directory {sandbox:?}: {error}"))?;
     let entries = match fs::read_dir(canonical) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(MirrorMap::new()),
         Err(error) => return Err(format!("read canonical directory {canonical:?}: {error}")),
     };
     let mut entries = entries
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("read canonical directory {canonical:?}: {error}"))?;
     entries.sort_by_key(|entry| entry.file_name());
+    let mut mirror = MirrorMap::new();
     for entry in entries {
         let name = entry.file_name();
         let relative = prefix.join(&name);
@@ -31,15 +40,103 @@ pub(super) fn mirror_dir(
         let mutable_below = mutable
             .iter()
             .any(|path| path != &relative && path.starts_with(&relative));
-        if mutable_here {
+        let entry_mirror = if mutable_here {
             copy_baseline(&source, &target)?;
+            MirrorEntry::Replace
         } else if mutable_below && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            mirror_dir(&source, &target, mutable, &relative)?;
+            MirrorEntry::Mixed(mirror_dir(&source, &target, mutable, &relative)?)
         } else {
             link_read_only(&source, &target)?;
+            MirrorEntry::Link
+        };
+        mirror.insert(name, entry_mirror);
+    }
+    Ok(mirror)
+}
+
+pub(super) fn promote_cwd(
+    canonical: &Path,
+    sandbox: &Path,
+    mirror: &MirrorMap,
+) -> Result<(), String> {
+    fs::create_dir_all(canonical)
+        .map_err(|error| format!("create canonical cwd {canonical:?}: {error}"))?;
+    promote_dir(canonical, sandbox, mirror)
+}
+
+fn promote_dir(canonical_dir: &Path, sandbox_dir: &Path, mirror: &MirrorMap) -> Result<(), String> {
+    for (name, entry) in mirror {
+        let canonical = canonical_dir.join(name);
+        let sandbox = sandbox_dir.join(name);
+        match entry {
+            MirrorEntry::Replace => {
+                if fs::symlink_metadata(&sandbox).is_ok() {
+                    replace_with_sandbox(&sandbox, &canonical)?;
+                } else {
+                    remove_path(&canonical)?;
+                }
+            }
+            MirrorEntry::Link => {
+                let metadata = match fs::symlink_metadata(&sandbox) {
+                    Ok(metadata) => metadata,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        remove_path(&canonical)?;
+                        continue;
+                    }
+                    Err(error) => {
+                        return Err(format!("inspect sandbox entry {sandbox:?}: {error}"));
+                    }
+                };
+                let linked = metadata.file_type().is_symlink()
+                    && fs::read_link(&sandbox)
+                        .map_err(|error| format!("read sandbox link {sandbox:?}: {error}"))?
+                        == canonical;
+                if !linked {
+                    replace_with_sandbox(&sandbox, &canonical)?;
+                }
+            }
+            MirrorEntry::Mixed(children) => {
+                let metadata = match fs::symlink_metadata(&sandbox) {
+                    Ok(metadata) => metadata,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        remove_path(&canonical)?;
+                        continue;
+                    }
+                    Err(error) => {
+                        return Err(format!("inspect sandbox entry {sandbox:?}: {error}"));
+                    }
+                };
+                if metadata.is_dir()
+                    && fs::symlink_metadata(&canonical).is_ok_and(|meta| meta.is_dir())
+                {
+                    promote_dir(&canonical, &sandbox, children)?;
+                } else {
+                    replace_with_sandbox(&sandbox, &canonical)?;
+                }
+            }
         }
     }
+    let entries = fs::read_dir(sandbox_dir)
+        .map_err(|error| format!("read sandbox cwd {sandbox_dir:?}: {error}"))?;
+    for entry in entries {
+        let entry =
+            entry.map_err(|error| format!("read sandbox cwd entry in {sandbox_dir:?}: {error}"))?;
+        let name = entry.file_name();
+        if mirror.contains_key(&name) {
+            continue;
+        }
+        replace_with_sandbox(&entry.path(), &canonical_dir.join(name))?;
+    }
     Ok(())
+}
+
+fn replace_with_sandbox(sandbox: &Path, canonical: &Path) -> Result<(), String> {
+    remove_path(canonical)?;
+    if let Some(parent) = canonical.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("create canonical parent {parent:?}: {error}"))?;
+    }
+    move_path(sandbox, canonical)
 }
 
 pub(super) fn mirror_escaping_inputs(

@@ -282,3 +282,50 @@ fn output_colliding_with_input_is_copied_not_symlinked() {
     plan.materialize().unwrap();
     assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"new archive");
 }
+
+#[test]
+fn whole_attempt_cwd_entries_are_promoted() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(source.join("out")).unwrap();
+    fs::create_dir_all(source.join("keep")).unwrap();
+    fs::write(source.join("out/stale"), b"stale").unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    fs::write(source.join("obsolete.txt"), b"old").unwrap();
+    fs::write(source.join("keep/unchanged.txt"), b"unchanged").unwrap();
+    let argv = args(&["--slice", "1", "--outputdir", "out", "--datadir", "data"]);
+    let plan = AttemptPlan::create(
+        &argv,
+        &source,
+        &temp.path().join("artifact/attempts/attempt-1"),
+    )
+    .unwrap();
+    fs::create_dir(plan.cwd.join("data")).unwrap();
+    fs::write(plan.cwd.join("extra.txt"), b"native created").unwrap();
+    write_file(&plan.cwd, "nested/deep/file.bin", b"deep");
+    fs::remove_file(plan.cwd.join("out/stale")).unwrap();
+    fs::remove_file(plan.cwd.join("obsolete.txt")).unwrap();
+    write_file(&plan.cwd, "out/plate_1.gcode", b"clean gcode");
+    plan.materialize().unwrap();
+    assert!(source.join("data").is_dir());
+    assert_eq!(fs::read_dir(source.join("data")).unwrap().count(), 0);
+    assert_eq!(
+        fs::read(source.join("extra.txt")).unwrap(),
+        b"native created"
+    );
+    assert_eq!(
+        fs::read(source.join("nested/deep/file.bin")).unwrap(),
+        b"deep"
+    );
+    assert_eq!(
+        fs::read(source.join("out/plate_1.gcode")).unwrap(),
+        b"clean gcode"
+    );
+    assert!(!source.join("out/stale").exists());
+    assert!(!source.join("obsolete.txt").exists());
+    assert_eq!(
+        fs::read(source.join("keep/unchanged.txt")).unwrap(),
+        b"unchanged"
+    );
+    assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"input");
+}

@@ -8,7 +8,8 @@ use std::{
 #[path = "native_cleanup_attempt_fs.rs"]
 mod fs_helpers;
 use fs_helpers::{
-    copy_baseline, mirror_dir, mirror_escaping_inputs, move_path, normalize_lexical, remove_path,
+    MirrorMap, copy_baseline, mirror_dir, mirror_escaping_inputs, move_path, normalize_lexical,
+    promote_cwd, remove_path,
 };
 
 struct ParsedOutput {
@@ -18,7 +19,7 @@ struct ParsedOutput {
     inline: bool,
 }
 
-struct Mapping {
+struct Redirected {
     sandbox: PathBuf,
     canonical: PathBuf,
 }
@@ -35,7 +36,9 @@ pub(crate) struct AttemptPlan {
     pub(crate) cwd: PathBuf,
     pub(crate) tmp: PathBuf,
     pub(crate) args: Vec<OsString>,
-    mappings: Vec<Mapping>,
+    source_cwd: PathBuf,
+    mirror: MirrorMap,
+    redirected: Vec<Redirected>,
 }
 
 impl AttemptPlan {
@@ -65,9 +68,8 @@ impl AttemptPlan {
         fs::create_dir_all(&tmp).map_err(|error| format!("create attempt tmp {tmp:?}: {error}"))?;
         let parsed = parse_outputs(args)?;
         let mut rewritten = args.to_vec();
-        let mut mappings = Vec::new();
-        let mut mutable = Vec::new();
         let mut redirected = Vec::new();
+        let mut mutable = Vec::new();
         let mut export_stl = false;
         let mut consumed = HashSet::new();
         for output in &parsed {
@@ -99,46 +101,39 @@ impl AttemptPlan {
             if let Some(relative) = mutable_relative {
                 mutable.push(relative);
             } else {
-                redirected.push((sandbox.clone(), canonical.clone()));
+                redirected.push(Redirected { sandbox, canonical });
             }
-            mappings.push(Mapping { sandbox, canonical });
         }
         mutable.push(PathBuf::from("result.json"));
         mutable.push(PathBuf::from("00000.log"));
         if export_stl {
             mutable.push(PathBuf::from("stl"));
         }
-        mirror_dir(&source_cwd, &cwd, &mutable, Path::new(""))?;
+        let mirror = mirror_dir(&source_cwd, &cwd, &mutable, Path::new(""))?;
         mirror_escaping_inputs(args, &consumed, &source_cwd, &cwd, &root)?;
         if !redirected.is_empty() {
             fs::create_dir_all(root.join("redirected"))
                 .map_err(|error| format!("create redirected output root: {error}"))?;
         }
-        for (sandbox, canonical) in &redirected {
-            prepare_redirected(sandbox, canonical)?;
-        }
-        for relative in [PathBuf::from("result.json"), PathBuf::from("00000.log")]
-            .into_iter()
-            .chain(export_stl.then(|| PathBuf::from("stl")))
-        {
-            mappings.push(Mapping {
-                sandbox: cwd.join(&relative),
-                canonical: source_cwd.join(&relative),
-            });
+        for mapping in &redirected {
+            prepare_redirected(&mapping.sandbox, &mapping.canonical)?;
         }
         Ok(Self {
             root,
             cwd,
             tmp,
             args: rewritten,
-            mappings,
+            source_cwd,
+            mirror,
+            redirected,
         })
     }
 
     pub(crate) fn materialize(self) -> Result<(), String> {
-        let mut mappings = self.mappings;
-        mappings.sort_by_key(|mapping| mapping.canonical.components().count());
-        for mapping in mappings {
+        promote_cwd(&self.source_cwd, &self.cwd, &self.mirror)?;
+        let mut redirected = self.redirected;
+        redirected.sort_by_key(|mapping| mapping.canonical.components().count());
+        for mapping in redirected {
             if fs::symlink_metadata(&mapping.sandbox).is_err() {
                 continue;
             }
@@ -146,9 +141,7 @@ impl AttemptPlan {
                 fs::create_dir_all(parent)
                     .map_err(|error| format!("create canonical parent {parent:?}: {error}"))?;
             }
-            if fs::symlink_metadata(&mapping.canonical).is_ok() {
-                remove_path(&mapping.canonical)?;
-            }
+            remove_path(&mapping.canonical)?;
             move_path(&mapping.sandbox, &mapping.canonical)?;
         }
         Ok(())
