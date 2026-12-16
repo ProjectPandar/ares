@@ -13,12 +13,11 @@ use super::super::{
 /// `in_head_wrap_detect_zone` (`GCode.cpp:3936-3959`): union every selected
 /// instance bounding-box projection with the print-level first-layer hull,
 /// then test whether any outline of that union lies inside the head wrap
-/// detect zone polygon.
-pub(super) fn insert_head_wrap_detect_zone(
-    config: &mut value::Config,
+/// detect zone polygon. Evaluated once per emission state.
+pub(in crate::project_slice::gcode_emit) fn head_wrap_detect_zone(
     traversal: &PreparedPostClassicTraversal,
     first_layer_hull: &[Point],
-) -> Result<(), SliceError> {
+) -> Result<bool, SliceError> {
     let zone_mm = &traversal
         .resolved
         .views
@@ -39,9 +38,17 @@ pub(super) fn insert_head_wrap_detect_zone(
             Some(Point::new(x, y))
         })
         .collect();
-    let in_zone = zone.len() >= 3 && head_wrap_union_hits_zone(traversal, first_layer_hull, &zone);
-    config.insert("in_head_wrap_detect_zone", Value::option_bool(in_zone));
-    Ok(())
+    Ok(zone.len() >= 3 && head_wrap_union_hits_zone(traversal, first_layer_hull, &zone))
+}
+
+pub(super) fn insert_head_wrap_detect_zone(
+    config: &mut value::Config,
+    in_head_wrap_detect_zone: bool,
+) {
+    config.insert(
+        "in_head_wrap_detect_zone",
+        Value::option_bool(in_head_wrap_detect_zone),
+    );
 }
 
 fn head_wrap_union_hits_zone(

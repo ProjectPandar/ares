@@ -187,7 +187,7 @@ pub(super) fn append(
         (
             context.first_layer_bounds,
             state.first_layer_center,
-            &state.first_layer_hull,
+            state.in_head_wrap_detect_zone,
         ),
         Some(&state.template_rng),
         (
