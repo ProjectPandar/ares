@@ -96,6 +96,13 @@ enum RetainedInput {
     DirectStlPrintedMass,
 }
 
+#[derive(Clone, Copy)]
+enum OutputDestination {
+    Absent,
+    Existing,
+    Omitted,
+}
+
 #[test]
 fn saved_printed_mass_retained_failure_absent_output() {
     retained_failure(RetainedInput::SavedPrintedMass, false);
@@ -126,7 +133,57 @@ fn direct_stl_printed_mass_retained_failure_existing_output() {
     retained_failure(RetainedInput::DirectStlPrintedMass, true);
 }
 
+#[test]
+fn saved_printed_mass_retained_failure_no_outputdir() {
+    retained_failure_without_outputdir(RetainedInput::SavedPrintedMass);
+}
+
+#[test]
+fn saved_printable_area_retained_failure_no_outputdir() {
+    retained_failure_without_outputdir(RetainedInput::SavedPrintableArea);
+}
+
+#[test]
+fn direct_stl_printed_mass_retained_failure_no_outputdir() {
+    retained_failure_without_outputdir(RetainedInput::DirectStlPrintedMass);
+}
+
+#[test]
+fn combined_printed_mass_retained_failure_absent_output() {
+    combined_retained_failure(OutputDestination::Absent);
+}
+
+#[test]
+fn combined_printed_mass_retained_failure_existing_output() {
+    combined_retained_failure(OutputDestination::Existing);
+}
+
+#[test]
+fn combined_printed_mass_retained_failure_no_outputdir() {
+    combined_retained_failure(OutputDestination::Omitted);
+}
+
 fn retained_failure(input: RetainedInput, existing: bool) {
+    run_retained_failure(
+        input,
+        if existing {
+            OutputDestination::Existing
+        } else {
+            OutputDestination::Absent
+        },
+        false,
+    );
+}
+
+fn retained_failure_without_outputdir(input: RetainedInput) {
+    run_retained_failure(input, OutputDestination::Omitted, false);
+}
+
+fn combined_retained_failure(destination: OutputDestination) {
+    run_retained_failure(RetainedInput::SavedPrintedMass, destination, true);
+}
+
+fn run_retained_failure(input: RetainedInput, destination: OutputDestination, archive: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -139,12 +196,18 @@ fn retained_failure(input: RetainedInput, existing: bool) {
     let ares_cwd = root.join("ares/cwd");
     fs::create_dir_all(&native_cwd).unwrap();
     fs::create_dir_all(&ares_cwd).unwrap();
+    let existing = matches!(destination, OutputDestination::Existing);
+    let omitted = matches!(destination, OutputDestination::Omitted);
     if existing {
         fs::create_dir(native_cwd.join("out")).unwrap();
         fs::create_dir(ares_cwd.join("out")).unwrap();
     }
-    let warning = if existing { "" } else { PARENT_WARNING };
-    let (argv, expected_log): (Vec<&str>, String) = match input {
+    let warning = if matches!(destination, OutputDestination::Absent) {
+        PARENT_WARNING
+    } else {
+        ""
+    };
+    let (mut argv, input_name, expected_log) = match input {
         RetainedInput::SavedPrintedMass => {
             let saved = resave_native(
                 runner.bin(),
@@ -155,15 +218,8 @@ fn retained_failure(input: RetainedInput, existing: bool) {
                 fs::write(cwd.join("input.3mf"), &saved).unwrap();
             }
             (
-                vec![
-                    "--slice",
-                    "1",
-                    "--outputdir",
-                    "out",
-                    "--machine-max-printed-mass",
-                    "0.5",
-                    "input.3mf",
-                ],
+                vec!["--slice", "1", "--machine-max-printed-mass", "0.5"],
+                "input.3mf",
                 format!("{warning}{PRINTED_MASS_LOG}"),
             )
         }
@@ -179,7 +235,8 @@ fn retained_failure(input: RetainedInput, existing: bool) {
                 fs::write(cwd.join("input.3mf"), &saved).unwrap();
             }
             (
-                vec!["--slice", "1", "--outputdir", "out", "input.3mf"],
+                vec!["--slice", "1"],
+                "input.3mf",
                 format!("{warning}{PRINTABLE_AREA_LOG}"),
             )
         }
@@ -201,20 +258,25 @@ fn retained_failure(input: RetainedInput, existing: bool) {
                     "0",
                     "--arrange",
                     "0",
-                    "--outputdir",
-                    "out",
                     "--load-settings",
                     "machine.json;process.json",
                     "--load-filaments",
                     "filament.json",
                     "--machine-max-printed-mass",
                     "0.5",
-                    "cube10.stl",
                 ],
+                "cube10.stl",
                 format!("{warning}{PRINTED_MASS_LOG}"),
             )
         }
     };
+    if !omitted {
+        argv.extend(["--outputdir", "out"]);
+    }
+    if archive {
+        argv.extend(["--export-3mf", "out.3mf"]);
+    }
+    argv.push(input_name);
     for (cwd, bin) in [
         (&native_cwd, runner.bin().as_path()),
         (&ares_cwd, Path::new(env!("CARGO_BIN_EXE_ares"))),
@@ -241,8 +303,13 @@ fn retained_failure(input: RetainedInput, existing: bool) {
             "{root:?}"
         );
     }
-    let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
-    let ares_report = fs::read(ares_cwd.join("out/result.json")).unwrap();
+    let report_path = if omitted {
+        "result.json"
+    } else {
+        "out/result.json"
+    };
+    let native_report = fs::read(native_cwd.join(report_path)).unwrap();
+    let ares_report = fs::read(ares_cwd.join(report_path)).unwrap();
     assert_eq!(
         result_comparison_bytes(&ares_report),
         result_comparison_bytes(&native_report),
@@ -251,13 +318,25 @@ fn retained_failure(input: RetainedInput, existing: bool) {
     let report: serde_json::Value = serde_json::from_slice(&native_report).unwrap();
     assert_eq!(report["return_code"], -102, "{root:?}");
     assert_eq!(report["error_string"], REPORT_MESSAGE, "{root:?}");
-    let native_gcode = fs::read(native_cwd.join("out/plate_1.gcode")).unwrap();
-    assert!(!native_gcode.is_empty(), "{root:?}");
-    golden::compare_ordered_bytes_generator_only(
-        &native_gcode,
-        &fs::read(ares_cwd.join("out/plate_1.gcode")).unwrap(),
-    )
-    .unwrap_or_else(|error| panic!("{root:?}: {error}"));
+    if omitted {
+        for cwd in [&native_cwd, &ares_cwd] {
+            assert!(!cwd.join("plate_1.gcode").exists(), "{root:?}");
+        }
+    } else {
+        let native_gcode = fs::read(native_cwd.join("out/plate_1.gcode")).unwrap();
+        assert!(!native_gcode.is_empty(), "{root:?}");
+        golden::compare_ordered_bytes_generator_only(
+            &native_gcode,
+            &fs::read(ares_cwd.join("out/plate_1.gcode")).unwrap(),
+        )
+        .unwrap_or_else(|error| panic!("{root:?}: {error}"));
+    }
+    if archive {
+        let archive = if omitted { "out.3mf" } else { "out/out.3mf" };
+        for cwd in [&native_cwd, &ares_cwd] {
+            assert!(!cwd.join(archive).exists(), "{root:?}");
+        }
+    }
 }
 
 fn resave_native(bin: &Path, root: &Path, source: &Path) -> Vec<u8> {
