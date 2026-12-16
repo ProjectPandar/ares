@@ -81,18 +81,17 @@ impl<'a> CliPresetProject<'a> {
     /// Validate a signed saved-project plate selector (`OrcaSlicer.cpp:5291-5299`):
     /// 0 selects all plates, 1..=plate count selects one plate.
     pub fn validate_plate_selection(&self, selection: i32) -> Result<u32, SliceError> {
-        let total = self.project().map_or(0, |project| {
-            let len = project.plates().len();
-            if len == 0 && !project.objects().is_empty() {
-                1
+        let Some(project) = self.project() else {
+            return if selection < 0 {
+                Err(SliceError::InvalidPlateSelection {
+                    selection,
+                    total: 0,
+                })
             } else {
-                len
-            }
-        });
-        if selection < 0 || (self.is_bbl_family_3mf() && selection as usize > total) {
-            return Err(SliceError::InvalidPlateSelection { selection, total });
-        }
-        Ok(selection as u32)
+                Ok(selection as u32)
+            };
+        };
+        project.validate_plate_selection(selection, self.is_bbl_family_3mf())
     }
 
     /// Embedded project-settings substitutions captured during the single 3MF load.
