@@ -92,6 +92,93 @@ fn replacing_the_second_filament_keeps_the_first_lookup() {
     );
 }
 
+#[cfg(target_os = "linux")]
+mod blocked_file {
+    use std::{ffi::OsString, fs, path::Path};
+
+    use crate::{
+        OrcaRunner,
+        case_support::cli_no_check::{inventory, run},
+        native_wall_clock::result_comparison_bytes,
+        runner::repo_root,
+    };
+
+    #[test]
+    fn singular() {
+        compare(&["--export-stl"], "stl", Some("00000.log"));
+    }
+
+    #[test]
+    fn plural() {
+        compare(&["--export-stls", "custom"], "custom", Some("00000.log"));
+    }
+
+    #[test]
+    fn redirected() {
+        compare(
+            &["--logfile", "mine.log", "--export-stl"],
+            "stl",
+            Some("mine.log"),
+        );
+    }
+
+    #[test]
+    fn fatal_only() {
+        compare(&["--debug", "0", "--export-stl"], "stl", None);
+    }
+
+    fn compare(flags: &[&str], folder: &str, logfile: Option<&str>) {
+        let Some(runner) = OrcaRunner::from_env().unwrap() else {
+            return;
+        };
+        let root = runner.work_dir();
+        let save = run(
+            runner.bin(),
+            root,
+            "resave",
+            &[
+                "--export-3mf".into(),
+                "saved.3mf".into(),
+                repo_root()
+                    .join("tests/parity/adaptive-cubic-bodies/k1-adaptive.3mf")
+                    .into(),
+            ],
+        );
+        assert!(save.status.success(), "{root:?} {save:?}");
+        let mut args = flags.iter().map(OsString::from).collect::<Vec<_>>();
+        args.push(root.join("resave/cwd/saved.3mf").into());
+        let blocked = Path::new(folder).join("obj_1_compound.stl");
+        let invoke = |bin: &Path, side: &str| {
+            let dir = root.join("cwd").join(&blocked);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("marker"), b"unchanged").unwrap();
+            let output = run(bin, root, side, &args);
+            let marker = root.join(side).join("cwd").join(&blocked).join("marker");
+            assert_eq!(fs::read(marker).unwrap(), b"unchanged");
+            output
+        };
+        let native = invoke(runner.bin(), "native");
+        let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+        assert!(native.status.success(), "{root:?} {native:?}");
+        assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+        assert_eq!(ares.stdout, native.stdout, "{root:?}");
+        assert_eq!(ares.stderr, native.stderr, "{root:?}");
+        let native = root.join("native/cwd");
+        let ares = root.join("ares/cwd");
+        assert_eq!(inventory(&ares), inventory(&native), "{root:?}");
+        let report =
+            |dir: &Path| result_comparison_bytes(&fs::read(dir.join("result.json")).unwrap());
+        assert_eq!(report(&ares), report(&native), "{root:?}");
+        if let Some(name) = logfile {
+            let expected = fs::read(native.join(name)).unwrap();
+            assert!(!expected.is_empty());
+            assert_eq!(fs::read(ares.join(name)).unwrap(), expected, "{root:?}");
+        } else {
+            assert!(!native.join("00000.log").exists());
+        }
+    }
+}
+
 fn compare(input: &str, save: &[&str], flags: &[&str], misses: &[&str], machines: usize) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
