@@ -36,6 +36,26 @@ fn unsliced_saved_single_object_export_arrange_matches_native_three_holes() {
 }
 
 #[test]
+fn unsliced_saved_single_object_export_arrange_matches_native_translated_volume() {
+    check("tests/parity/3mf-resource-build/positive.3mf");
+}
+
+#[test]
+fn unsliced_saved_single_object_export_arrange_matches_native_translated_offsets() {
+    check("tests/parity/adaptive-cubic-bodies/k1-adaptive.3mf");
+}
+
+#[test]
+fn unsliced_saved_single_object_export_arrange_matches_native_identity_control() {
+    check("tests/adaptive/d15.3mf");
+}
+
+#[test]
+fn unsliced_saved_multi_object_export_arrange_matches_native_translated_volumes() {
+    check("tests/parity/arachne/default-prisms.3mf");
+}
+
+#[test]
 fn unsliced_saved_multi_object_export_arrange_matches_native_contoured_control() {
     check("tests/parity/belt-contoured-toolpaths/control.3mf");
 }
