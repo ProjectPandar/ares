@@ -75,6 +75,9 @@ mod saved_brim_ear_points;
 mod saved_build_transforms;
 #[path = "export_3mf_sliced/saved_custom_gcodes.rs"]
 mod saved_custom_gcodes;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/saved_empty_import_replacements.rs"]
+mod saved_empty_import_replacements;
 #[path = "export_3mf_sliced/saved_layer_config_ranges.rs"]
 mod saved_layer_config_ranges;
 #[path = "export_3mf_sliced/saved_layer_height_profile.rs"]
