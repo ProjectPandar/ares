@@ -28,6 +28,13 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn bed_reduction(&mut self, [x, y, z]: [i32; 3], [w, d, h]: [i32; 3]) {
+        // OrcaSlicer.cpp:4420–4424 logs the reduction and continues loading.
+        self.error(format_args!(
+            "old printable size {{{x}, {y}, {z}}} is larger than new printable size {{{w}, {d}, {h}}}, the object size should be limited"
+        ));
+    }
+
     fn hybrid_nozzle(&mut self) {
         // PrintConfig.cpp:786–790, unsupported physical nozzle variant.
         self.error(format_args!(

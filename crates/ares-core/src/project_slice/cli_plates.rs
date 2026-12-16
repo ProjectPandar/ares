@@ -93,7 +93,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let allow_multicolor_oneplate = context.cli_allow_multicolor_oneplate;
     let arrange = context.cli_arrange;
     let align = context.cli_align_to_y_axis;
-    let load = context.cli_load_placement;
+    let placement = context.cli_placement();
     let custom_gcodes = context.custom_gcodes.take();
     let downward = context.downward.take();
     let hub_ams = context.hub_ams.take();
@@ -199,7 +199,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
-                    check_clearance: load,
+                    placement,
                     arrange: if selection != 0 && arrange.forced() {
                         crate::CliArrangeMode::Auto
                     } else {
@@ -220,7 +220,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
-                    check_clearance: false,
+                    placement: None,
                     arrange: (selection == 0 && arrange.forced()).into(),
                     allow_rotations,
                     allow_multicolor_oneplate,
@@ -268,7 +268,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     (
                         profile_entry::cli_loaded_input(
                             input,
-                            load.then_some((arrange, allow_rotations, align)),
+                            placement.map(|_| (arrange, allow_rotations, align)),
                         ),
                         input,
                         embedded_raw.as_ref(),

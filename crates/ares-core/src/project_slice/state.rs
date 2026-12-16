@@ -72,9 +72,11 @@ pub(super) struct LoadedSlice {
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
 ) -> Result<LoadedSlice, SliceError> {
-    let saved = placement::selected_project(&source);
-    let old_bed = saved.and_then(Project::capture_cli_refresh_bed);
-    let old_clearance = saved.map(placement::saved_clearance);
+    let saved = placement::saved_project(&source);
+    let old_bed = saved.map(crate::project::LoadedProfileProject::capture_cli_bed);
+    let old_clearance = saved
+        .filter(|_| source.plate.is_some_and(|id| id > 0))
+        .map(|loaded| placement::saved_clearance(loaded.project()));
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -145,6 +147,21 @@ pub(super) fn load_project_source(
     if source.skip_modified_gcodes {
         project.remove_custom_plate_gcodes();
     }
+    // CLI::run translates once before transforms and any forced arrangement.
+    let change = old_bed.and_then(|bed| bed.change(&project));
+    let old_clearance = old_clearance.filter(|_| change.is_none());
+    if let Some(change) = change
+        && project.plates().len() == 1
+        && ["printable_area", "printable_height", "bed_exclude_area"]
+            .iter()
+            .any(|key| source.overrides.contains_key(key))
+        && let ProjectInput::SavedCliBytes {
+            placement: Some(options),
+            ..
+        } = source.input
+    {
+        project = change.apply(project, options)?;
+    }
     crate::downward::check_project(&project, source.plate, source.downward.take());
     if let ProjectInput::SavedCliBytes { transforms, .. } = source.input
         && !transforms.is_empty()
@@ -154,8 +171,6 @@ pub(super) fn load_project_source(
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;
     }
-    let old_clearance =
-        old_clearance.filter(|_| old_bed.is_none_or(|bed| !bed.needs_adaptation(&project)));
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,
         source.input,
