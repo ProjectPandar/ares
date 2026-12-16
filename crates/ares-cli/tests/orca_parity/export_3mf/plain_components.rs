@@ -125,6 +125,10 @@ fn generated_input(base: &str) -> Vec<u8> {
 }
 
 fn check(base: &str, corpus: bool) {
+    check_with_flags(base, corpus, &[]);
+}
+
+fn check_with_flags(base: &str, corpus: bool, flags: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -140,7 +144,7 @@ fn check(base: &str, corpus: bool) {
     } else {
         fs::write(dir.join(base), generated_input(base)).unwrap();
     }
-    compare_export(&runner, base, &[]);
+    compare_export(&runner, base, flags);
 }
 
 fn compare_export(runner: &OrcaRunner, base: &str, flags: &[&str]) {
@@ -221,6 +225,36 @@ fn unsliced_plain_components_prusa_future_matches_native() {
 fn unsliced_plain_components_prusa_versioned_matches_native() {
     check("prusa-versioned-components.3mf", true);
 }
+
+macro_rules! bambu_components_case {
+    ($name:ident, $file:literal, $flags:expr) => {
+        #[test]
+        fn $name() {
+            check_with_flags($file, true, $flags);
+        }
+    };
+}
+
+bambu_components_case!(
+    unsliced_plain_bambu_future_matches_native,
+    "bambu-future-format.3mf",
+    &[]
+);
+bambu_components_case!(
+    unsliced_plain_bambu_future_repair_matches_native,
+    "bambu-future-format.3mf",
+    &["--repair"]
+);
+bambu_components_case!(
+    unsliced_plain_bambu_versioned_matches_native,
+    "bambu-versioned-components.3mf",
+    &[]
+);
+bambu_components_case!(
+    unsliced_plain_bambu_versioned_repair_matches_native,
+    "bambu-versioned-components.3mf",
+    &["--repair"]
+);
 
 #[test]
 fn unsliced_plain_repeated_items_matches_native() {
