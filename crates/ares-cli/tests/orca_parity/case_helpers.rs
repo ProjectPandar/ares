@@ -43,6 +43,14 @@ pub(crate) fn artifact_error(label: &str, error: String) -> ParityOutcome {
 }
 
 pub(crate) fn ares_error(label: &str, error: String) -> ParityOutcome {
+    if error.contains("/OracleIncident:") {
+        return ParityOutcome {
+            label: label.to_owned(),
+            status: "ORACLE_INCIDENT",
+            detail: error,
+            artifacts: None,
+        };
+    }
     // The upstream OrcaSlicer 2.4.2 binary itself failed (crash or nonzero
     // exit) while producing the reference stream; Ares was never invoked.
     if error.starts_with("Export/Process: unsuccessful Orca process")

@@ -22,6 +22,7 @@ pub(crate) enum FailureKind {
     Io,
     MissingArtifact,
     Process,
+    OracleIncident,
     ApplicationMismatch,
 }
 
