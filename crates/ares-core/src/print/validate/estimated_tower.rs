@@ -127,7 +127,7 @@ pub(super) fn validate(
         return Ok(());
     }
     Err(SliceError::LayeredPrintCollision {
-        message: "Prime tower is partially outside the printable area, and it cannot be printed."
+        message: "Prime tower is partially outside the printable area, and it cannot be printed.\n"
             .to_owned(),
         plate_index: plate_number,
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
