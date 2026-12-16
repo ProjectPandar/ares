@@ -72,3 +72,22 @@ fn unused_slot_keeps_a_zero_limit() {
 fn project_map_fallback_can_be_shorter_than_runtime_limits() {
     compare("validation/exclude-outline-identity.3mf");
 }
+
+#[test]
+fn geometric_mask_marks_left_object_paths() {
+    compare(
+        "filament-group-flush-geometry/x2d_pla_auto_map_first_head_area_excludes_left_object.3mf",
+    );
+}
+
+#[test]
+fn geometric_mask_marks_right_object_paths() {
+    compare(
+        "filament-group-flush-geometry/x2d_pla_auto_map_first_head_area_excludes_right_object.3mf",
+    );
+}
+
+#[test]
+fn geometric_mask_marks_paths_outside_models() {
+    compare("filament-group-flush-restriction-pairs/x2d_pla_second_head_area_outside_models.3mf");
+}
