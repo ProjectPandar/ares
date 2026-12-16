@@ -114,8 +114,14 @@ pub(super) fn stage_surface(
         MITER_LIMIT,
     )
     .map_err(geometry_error)?;
-    let top_infill = intersection_ex(&top.fill_clip, &top_offset).map_err(geometry_error)?;
-    let infill = if top.top_fills.is_empty() {
+    // PerimeterGenerator.cpp:2068–2099. Withhold grazing walls before growing the overlap.
+    let mut top_infill = intersection_ex(&top.fill_clip, &top_offset).map_err(geometry_error)?;
+    if let Some(bands) = &source.top_bands
+        && !bands.kept.is_empty()
+    {
+        top_infill = difference_ex_polygons(&top_infill, &bands.kept).map_err(geometry_error)?;
+    }
+    let mut infill = if top.top_fills.is_empty() {
         ordinary
     } else {
         let expanded_top = offset_expolygons(
@@ -127,7 +133,6 @@ pub(super) fn stage_surface(
         .map_err(geometry_error)?;
         union_expolygons(&ordinary, &expanded_top).map_err(geometry_error)?
     };
-    let fill_surfaces = infill.into_iter().map(RegionSurface::internal).collect();
 
     let ordinary_no_overlap = match validated.no_overlap {
         NoOverlapOffset::Two { first, second } => {
@@ -139,11 +144,19 @@ pub(super) fn stage_surface(
                 .map_err(geometry_error)?
         }
     };
-    let fill_no_overlap = if top.top_fills.is_empty() {
+    let mut fill_no_overlap = if top.top_fills.is_empty() {
         ordinary_no_overlap
     } else {
         union_expolygons(&ordinary_no_overlap, &top_infill).map_err(geometry_error)?
     };
+    if let Some(bands) = &source.top_bands
+        && !bands.reclaimed.is_empty()
+    {
+        infill = union_expolygons(&infill, &bands.reclaimed).map_err(geometry_error)?;
+        fill_no_overlap =
+            union_expolygons(&fill_no_overlap, &bands.reclaimed).map_err(geometry_error)?;
+    }
+    let fill_surfaces = infill.into_iter().map(RegionSurface::internal).collect();
     Ok(StagedSurfaceOutput {
         fill_surfaces,
         fill_no_overlap,

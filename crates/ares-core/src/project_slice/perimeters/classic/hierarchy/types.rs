@@ -1,6 +1,6 @@
 use crate::{
     Project,
-    geometry::{CoordinateScale, Polygon},
+    geometry::{CoordinateScale, ExPolygon, Polygon},
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
@@ -40,6 +40,13 @@ pub(in crate::project_slice) struct PreparedHierarchySurface {
     pub(in crate::project_slice) roots: Vec<PerimeterGeneratorLoop>,
     pub(in crate::project_slice) remaining_contours: Vec<Vec<PerimeterGeneratorLoop>>,
     pub(in crate::project_slice) remaining_holes: Vec<Vec<PerimeterGeneratorLoop>>,
+    pub(in crate::project_slice::perimeters::classic) top_bands: Option<TopBands>,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub(in crate::project_slice::perimeters::classic) struct TopBands {
+    pub(in crate::project_slice::perimeters::classic) kept: Vec<Polygon>,
+    pub(in crate::project_slice::perimeters::classic) reclaimed: Vec<ExPolygon>,
 }
 
 pub(super) struct LoopBuckets {

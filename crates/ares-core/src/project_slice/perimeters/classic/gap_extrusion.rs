@@ -20,6 +20,7 @@ use crate::{
 };
 
 use super::{
+    hierarchy::{PreparedHierarchySurface, TopBands},
     materialize::{ExtrusionPath, ExtrusionRole, Point3, Polyline3},
     medial_gap::{
         PreparedMedialGapObject, PreparedMedialGapRecord, PreparedMedialGapSurface,
@@ -78,7 +79,9 @@ fn stage(
                     ) {
                         (None, None, None) => Ok(None),
                         (Some(source), Some(onion), Some(validated)) => {
-                            stage_record(source, onion, *validated, scale).map(Some)
+                            let hierarchy = traversal.predecessor.records[index].as_ref().unwrap();
+                            stage_record(source, onion, &hierarchy.surfaces, *validated, scale)
+                                .map(Some)
                         }
                         _ => panic!("O14 predecessor record alignment is invariant"),
                     }
@@ -91,6 +94,7 @@ fn stage(
 fn stage_record(
     source: &PreparedMedialGapRecord,
     onion: &super::onion::ClassicOnionRecord,
+    hierarchy: &[PreparedHierarchySurface],
     validated: ValidatedRecord,
     scale: crate::geometry::CoordinateScale,
 ) -> Result<StagedRecord, SliceError> {
@@ -99,9 +103,16 @@ fn stage_record(
         .surfaces
         .iter()
         .zip(&onion.surfaces)
-        .map(|(source, onion)| {
+        .enumerate()
+        .map(|(i, (source, onion))| {
             assert_eq!(source.source_index, onion.source_index);
-            stage_surface(source, &onion.last, validated, scale)
+            stage_surface(
+                source,
+                &onion.last,
+                hierarchy[i].top_bands.as_ref(),
+                validated,
+                scale,
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(StagedRecord { surfaces })
@@ -110,6 +121,7 @@ fn stage_record(
 fn stage_surface(
     source: &PreparedMedialGapSurface,
     last: &[ExPolygon],
+    bands: Option<&TopBands>,
     validated: ValidatedRecord,
     scale: crate::geometry::CoordinateScale,
 ) -> Result<StagedSurface, SliceError> {
@@ -135,16 +147,25 @@ fn stage_surface(
         .map_err(|_| SliceError::InvalidInput(FLOW_ERROR.to_owned()))?;
     let covered = coverage::covered_polygons(&gap_fill, scale)
         .map_err(|_| SliceError::InvalidInput(GEOMETRY_ERROR.to_owned()))?;
-    let remaining = if retained.is_empty() {
-        last.to_vec()
-    } else {
-        difference_ex_polygons(last, &covered)
-            .map_err(|_| SliceError::InvalidInput(GEOMETRY_ERROR.to_owned()))?
+    // PerimeterGenerator.cpp:2021–2024. Printed gaps also consume reclaimed wall area.
+    let subtract_gaps = |area: &[ExPolygon]| {
+        if retained.is_empty() || area.is_empty() {
+            return Ok(area.to_vec());
+        }
+        difference_ex_polygons(area, &covered)
+            .map_err(|_| SliceError::InvalidInput(GEOMETRY_ERROR.to_owned()))
     };
     Ok(StagedSurface {
         keep,
         gap_fill,
-        remaining,
+        remaining: subtract_gaps(last)?,
+        top_bands: match bands {
+            Some(bands) => Some(TopBands {
+                kept: bands.kept.clone(),
+                reclaimed: subtract_gaps(&bands.reclaimed)?,
+            }),
+            None => None,
+        },
     })
 }
 
@@ -209,6 +230,7 @@ fn move_surface(
         medial,
         gap_fill: staged.gap_fill,
         remaining: staged.remaining,
+        top_bands: staged.top_bands,
     }
 }
 
@@ -222,6 +244,7 @@ struct StagedSurface {
     keep: Option<Vec<bool>>,
     gap_fill: GapFillCollection,
     remaining: Vec<ExPolygon>,
+    top_bands: Option<TopBands>,
 }
 
 type VariableWidthFn = fn(
