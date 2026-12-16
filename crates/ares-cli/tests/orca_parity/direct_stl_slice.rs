@@ -32,6 +32,8 @@ mod repetitions;
 mod rotation_advice;
 #[path = "direct_stl_slice/stock.rs"]
 mod stock;
+#[path = "direct_stl_slice/validation_log.rs"]
+mod validation_log;
 
 const INVALID_PARAMS_EXIT: i32 = 254;
 
