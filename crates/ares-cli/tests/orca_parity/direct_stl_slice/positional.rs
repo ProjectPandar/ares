@@ -147,12 +147,13 @@ pub(super) fn compare(
             Expected::Failure(-6 | -3) => assert_eq!(report["plate_index"], 0, "{out:?}"),
             Expected::Failure(_) => {}
         }
-        (report, stderr)
+        (report, result.stdout, stderr)
     };
     let native = run("native", runner.bin());
     let ares = run("ares", Path::new(env!("CARGO_BIN_EXE_ares")));
     assert_eq!(ares.0, native.0, "report at {root:?}");
-    assert_eq!(ares.1, native.1, "stderr at {root:?}");
+    assert_eq!(ares.1, native.1, "stdout at {root:?}");
+    assert_eq!(ares.2, native.2, "stderr at {root:?}");
     if matches!(expected, Expected::Slice(_)) {
         let stream = normalized_gcode(&root.join("native/out/plate_1.gcode"));
         assert!(!stream.is_empty(), "{root:?}");
