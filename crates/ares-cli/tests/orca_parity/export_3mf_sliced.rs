@@ -103,6 +103,8 @@ mod saved_plate_membership;
 mod saved_plate_options;
 #[path = "export_3mf_sliced/saved_plate_previews.rs"]
 mod saved_plate_previews;
+#[path = "export_3mf_sliced/saved_precise_seam.rs"]
+mod saved_precise_seam;
 #[path = "export_3mf_sliced/saved_sequential_clearance.rs"]
 mod saved_sequential_clearance;
 #[path = "export_3mf_sliced/saved_shared_split_meshes.rs"]

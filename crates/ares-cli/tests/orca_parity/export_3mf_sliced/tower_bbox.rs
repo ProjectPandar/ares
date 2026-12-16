@@ -4,20 +4,24 @@ use super::resaved;
 
 const PLATE: &str = "Metadata/plate_1.json";
 
+pub(super) fn compare_tower_member(native: &[u8], ares: &[u8], fixture: &str) {
+    let expected: Value = serde_json::from_slice(native).unwrap();
+    let actual: Value = serde_json::from_slice(ares).unwrap();
+    let objects = expected["bbox_objects"].as_array().unwrap();
+    let exported = actual["bbox_objects"].as_array().unwrap();
+    let tower = objects.last().unwrap();
+    assert_eq!(tower["name"], "wipe_tower");
+    assert_eq!(objects.len(), exported.len(), "tower entry in {fixture}");
+    let last = exported.last().unwrap();
+    for key in ["name", "id", "bbox"] {
+        assert_eq!(tower[key], last[key], "tower {key} in {fixture}");
+    }
+    assert_eq!(expected["bbox_all"], actual["bbox_all"], "{fixture}");
+}
+
 fn compare_tower(fixture: &str) {
     resaved::compare(fixture, "1", &[], PLATE, |native, ares| {
-        let expected: Value = serde_json::from_slice(native).unwrap();
-        let actual: Value = serde_json::from_slice(ares).unwrap();
-        let objects = expected["bbox_objects"].as_array().unwrap();
-        let exported = actual["bbox_objects"].as_array().unwrap();
-        let tower = objects.last().unwrap();
-        assert_eq!(tower["name"], "wipe_tower");
-        assert_eq!(objects.len(), exported.len(), "tower entry in {fixture}");
-        let last = exported.last().unwrap();
-        for key in ["name", "id", "bbox"] {
-            assert_eq!(tower[key], last[key], "tower {key} in {fixture}");
-        }
-        assert_eq!(expected["bbox_all"], actual["bbox_all"], "{fixture}");
+        compare_tower_member(native, ares, fixture);
     });
 }
 
