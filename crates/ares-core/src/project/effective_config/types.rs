@@ -62,7 +62,6 @@ pub(crate) struct ResolvedLayerCandidate {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ResolvedProjectObject {
     pub(crate) source_object_index: usize,
-    pub(crate) schedule_source_object_index: usize,
     pub(crate) object: ObjectOptions,
     pub(crate) print_objects: Vec<ResolvedPrintObjectConfig>,
     pub(crate) layer_candidates: Vec<ResolvedLayerCandidate>,
@@ -74,8 +73,9 @@ pub(crate) struct ResolvedProjectObject {
 impl ResolvedProjectObject {
     pub(crate) fn schedule_source<'a>(
         &self,
+        transform_index: usize,
         sources: &'a [crate::ProjectObject],
     ) -> &'a crate::ProjectObject {
-        &sources[self.schedule_source_object_index]
+        &sources[self.print_objects[transform_index].representative.0]
     }
 }
