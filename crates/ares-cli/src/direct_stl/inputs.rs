@@ -2,7 +2,8 @@ use std::{fs, io, path::Path};
 
 use ares_core::{CliSavedProjectTransform, GroundFace, GroundFaceOutcome, ImportedStl};
 
-use crate::{args::DirectSliceArgs, failure::CliFailure};
+use crate::args::DirectSliceArgs;
+use crate::failure::CliFailure;
 
 pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
     args.selection.is_some()
@@ -10,41 +11,57 @@ pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
             if crate::input_extension(input).as_deref() == Some("stl"))
 }
 
-pub(super) fn slice_selection(args: &DirectSliceArgs, output: &Path) -> Result<u32, CliFailure> {
+pub(super) fn slice_selection(
+    args: &DirectSliceArgs,
+    output: &Path,
+) -> Result<u32, (CliFailure, Option<i32>)> {
     if args.selection.is_some() && args.datadir.is_some() {
         if args.selection != Some(0)
             || !selects_single_stl(args)
             || args.load_settings.is_none()
             || args.load_filaments.is_none()
         {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "--datadir requires a saved 3MF project or a single STL with --slice 0 and explicit presets",
-            )
-            .into());
+            return Err((
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "--datadir requires a saved 3MF project or a single STL with --slice 0 and explicit presets",
+                )
+                .into(),
+                None,
+            ));
         }
         crate::data_dir::ensure(args.datadir.as_deref());
     }
     #[cfg(not(target_os = "linux"))]
     let _ = output;
-    u32::try_from(args.selection.unwrap_or_default()).map_err(|_| {
-        if args
-            .inputs
-            .iter()
-            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
-        {
-            CliFailure::invalid_slice_selection(
-                #[cfg(target_os = "linux")]
-                output,
-            )
-        } else {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected a nonnegative --slice",
-            )
-            .into()
+    let selection = args.selection.unwrap_or_default();
+    let all_stl = args
+        .inputs
+        .iter()
+        .all(|path| crate::input_extension(path).as_deref() == Some("stl"));
+    match u32::try_from(selection) {
+        Ok(selection) => Ok(selection),
+        Err(_) => {
+            if all_stl {
+                Err((
+                    CliFailure::invalid_slice_selection(
+                        #[cfg(target_os = "linux")]
+                        output,
+                    ),
+                    Some(selection),
+                ))
+            } else {
+                Err((
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "expected a nonnegative --slice",
+                    )
+                    .into(),
+                    None,
+                ))
+            }
         }
-    })
+    }
 }
 
 pub(super) fn read(path: &Path, output: &Path) -> Result<Vec<u8>, CliFailure> {

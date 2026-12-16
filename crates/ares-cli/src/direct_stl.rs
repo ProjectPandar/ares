@@ -86,7 +86,15 @@ pub(super) async fn run(
         }
         return crate::direct_project::run(args, warnings).await;
     }
-    let selection = inputs::slice_selection(&args, &output)?;
+    let selection = match inputs::slice_selection(&args, &output) {
+        Ok(selection) => selection,
+        Err((failure, selection)) => {
+            if let Some(selection) = selection {
+                args.diagnostics.invalid_plate_selection(selection, 1);
+            }
+            return Err(failure);
+        }
+    };
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
