@@ -73,7 +73,6 @@ impl SavedCliBed {
         let frame_compatible = self.rectangle_at_origin
             && (area[0].x, area[0].y) == (0.0, 0.0)
             && self.belt_printer == printer.belt_printer.0;
-        let comparable = frame_compatible && same_exclusion;
         if self.size != dimensions {
             let exclude = exclusion_span_or_zero(exclusion);
             return recenter_changed_bed(
@@ -83,7 +82,6 @@ impl SavedCliBed {
                     new: dimensions,
                     exclusion: exclude,
                     frame_compatible,
-                    comparable,
                 },
                 enable_timelapse,
             );
@@ -121,7 +119,6 @@ struct ChangedBed {
     new: [i32; 3],
     exclusion: [f64; 2],
     frame_compatible: bool,
-    comparable: bool,
 }
 
 fn recenter_changed_bed(
@@ -134,7 +131,6 @@ fn recenter_changed_bed(
         new,
         exclusion,
         frame_compatible,
-        comparable,
     } = change;
     let [old_width, old_depth, old_height] = old;
     let [width, depth, height] = new;
@@ -144,7 +140,7 @@ fn recenter_changed_bed(
         }
         return recenter_shrunk_bed(project, old, [width, depth], exclusion, enable_timelapse);
     }
-    if width >= old_width && depth >= old_depth && comparable && height == old_height {
+    if (width > old_width || depth > old_depth) && frame_compatible {
         translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
     }
     Ok(project)
