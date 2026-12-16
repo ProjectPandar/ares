@@ -10,21 +10,23 @@ impl Project {
         if !object.instances.iter().all(|instance| instance.auto_drop) {
             return;
         }
+        // Model.cpp:1644-1671 computes the object's Z bounds from the first instance only.
+        let Some(instance) = object.instances.first().map(|instance| instance.transform) else {
+            return;
+        };
         let mut min_z = f64::INFINITY;
-        for instance in &object.instances {
-            for volume in object
-                .volumes
+        for volume in object
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+        {
+            let transform = instance.then(volume.transform);
+            min_z = volume
+                .mesh
+                .vertices()
                 .iter()
-                .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
-            {
-                let transform = instance.transform.then(volume.transform);
-                min_z = volume
-                    .mesh
-                    .vertices()
-                    .iter()
-                    .map(|vertex| transform.transform_point(*vertex).z)
-                    .fold(min_z, f64::min);
-            }
+                .map(|vertex| transform.transform_point(*vertex).z)
+                .fold(min_z, f64::min);
         }
         for instance in object
             .instances
