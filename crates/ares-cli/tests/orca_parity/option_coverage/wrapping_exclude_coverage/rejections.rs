@@ -28,8 +28,11 @@ fn original_orca_and_ares_reject_wrapping_polygon_intersection() {
     assert_eq!(footprint(&enabled.project), bounds);
     let native = rejection(&runner, &enabled, -64);
     let diagnostic = native["stderr"].as_str().unwrap().trim_end();
+    // Print.cpp:1620 carries the active wording; Print.cpp:1617-1618 is commented out.
     assert!(
-        diagnostic.contains("too close to clumping detection area"),
+        diagnostic.ends_with(
+            " is too close to the clumping detection area. There may be collisions when printing."
+        ),
         "{native}"
     );
     let validation =
