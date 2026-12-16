@@ -28,18 +28,14 @@ plate export dropped them.
 
 ## Verification
 
-Witness: a live Native resave of the tracked two-plate
-`object-layer-profiles/selected-plate.3mf` (stored layer heights), then
+Witnesses: a live Native resave of the tracked two-plate
+`object-layer-profiles/selected-plate.3mf` (stored layer heights) and
+`object-layer-profiles/layer-ranges.3mf` (stored layer config ranges), then
 `--slice 1 --export-3mf` on both sides; all archive members must be equal.
+In the ranges witness the identical clone also reuses the ranged object's
+layers (`Print.cpp:3155-3174,3372`), so the plate G-code covers that sharing.
 
 ## Deferred
 
-- A selected-plate witness for `layer_config_ranges.xml`. On a two-plate
-  input whose objects are identical clones, Native also reuses the ranged
-  object's layers for the clone: `is_print_object_the_same`
-  (`Print.cpp:3314-3355`) does not compare `layer_config_ranges`, so the clone
-  takes the shared layers (`Print.cpp:3155-3174,3372`). Ares slices each
-  object with its own ranges. The member itself is written here; its witness
-  waits for that layer-sharing port.
 - No tracked multi-plate input carries brim ear points; the writer is the
   same one the single-plate export uses and is witnessed there.
