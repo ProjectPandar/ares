@@ -103,8 +103,17 @@ pub(super) async fn export_stl(
         SlicerContext::new(0),
     )
     .await?;
-    if let Some(path) = loose_gcode {
-        crate::gcode_file_sink::write_loose_gcode(None, path, &processed.gcode, sliced_plate, log)?;
+    if let Some(path) = loose_gcode
+        && let Err(error) = crate::gcode_file_sink::write_loose_gcode(
+            None,
+            path,
+            &processed.gcode,
+            sliced_plate,
+            log,
+        )
+    {
+        log.project_slice_error(None, 1, &error);
+        return Err(error);
     }
     ares_core::export_sliced_3mf(
         &[],

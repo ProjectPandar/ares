@@ -288,18 +288,14 @@ pub(crate) fn write_loose_gcode(
             sink.commit()
         }
     };
-    write.map_err(|error| export_error(error, 1, plate, &mut log.borrow_mut()))
+    write.map_err(|error| export_error(error, 1, plate))
 }
 
 pub(crate) fn export_error(
     error: io::Error,
     plate_index: u32,
     plate: &ares_core::SlicedPlate,
-    log: &mut crate::diagnostics::DiagnosticLog,
 ) -> SliceError {
-    log.error(format_args!(
-        "found slicing or export error for partplate {plate_index}"
-    ));
     SliceError::Slicing {
         message: error.to_string(),
         plate_index,

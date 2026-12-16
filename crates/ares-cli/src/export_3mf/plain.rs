@@ -70,13 +70,16 @@ pub(super) fn export(
     );
     Ok(processed.and_then(|processed| {
         let path = output.with_file_name("plate_1.gcode");
-        crate::gcode_file_sink::write_loose_gcode(
+        if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
             None,
             &path,
             &processed.gcode,
             plate,
             &mut args.diagnostics,
-        )?;
+        ) {
+            args.diagnostics.project_slice_error(None, 1, &error);
+            return Err(error);
+        }
         ares_core::export_sliced_3mf(
             &[],
             filename,
