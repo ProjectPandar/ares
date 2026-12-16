@@ -42,6 +42,7 @@ pub(super) enum RefreshSource<'a> {
     Direct {
         catalog: &'a Catalog,
         skip_modified_gcodes: bool,
+        filaments: bool,
     },
     Native {
         presets: &'a NativeRefreshPresets,
@@ -112,12 +113,26 @@ impl<'a> ProjectPresetRefresh<'a> {
             source: RefreshSource::Direct {
                 catalog,
                 skip_modified_gcodes: false,
+                filaments: true,
             },
             policy: ProjectPresetPolicy::Cli { uptodate: false },
             filename: "",
             placement: Placement::None,
             opened: None,
         }
+    }
+
+    pub(crate) fn catalog_retained_handle(catalog: &'a crate::PresetCatalogHandle) -> Self {
+        Self::catalog_retained(catalog.catalog())
+    }
+
+    /// A trailing fresh model clears Native's `is_bbl_3mf`, skipping filament refresh.
+    pub(crate) fn catalog_retained_merged_handle(catalog: &'a crate::PresetCatalogHandle) -> Self {
+        let mut refresh = Self::catalog_retained_handle(catalog);
+        if let RefreshSource::Direct { filaments, .. } = &mut refresh.source {
+            *filaments = false;
+        }
+        refresh
     }
 
     pub(crate) fn with_skip_modified_gcodes(mut self, enabled: bool) -> Self {
@@ -156,6 +171,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             RefreshSource::Direct {
                 catalog,
                 skip_modified_gcodes,
+                ..
             } => PresetLookup::Catalog {
                 catalog,
                 skip_modified_gcodes,
@@ -185,13 +201,13 @@ impl<'a> ProjectPresetRefresh<'a> {
             ProjectPresetPolicy::Cli { uptodate } => uptodate,
             ProjectPresetPolicy::Always => false,
         };
-        preset::refresh(
-            self.lookup(),
-            raw,
-            uptodate,
-            preset::RefreshScope::Project(Some(selected)),
-        )
-        .map(|(raw, _)| raw)
+        let scope = match self.source {
+            RefreshSource::Direct {
+                filaments: false, ..
+            } => preset::RefreshScope::ProjectMachineProcess(Some(selected)),
+            _ => preset::RefreshScope::Project(Some(selected)),
+        };
+        preset::refresh(self.lookup(), raw, uptodate, scope).map(|(raw, _)| raw)
     }
 
     pub(crate) fn load(

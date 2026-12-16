@@ -214,11 +214,19 @@ impl Project {
             },
             plate_view: true,
             cli_plate_placement: self.cli_plate_placement,
+            merged_saved_first: self.merged_saved_first,
+            merged_saved_plate_size: self.merged_saved_plate_size,
+            import_skipped_ids: self.import_skipped_ids,
             unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: if self.plate_view {
                 self.plate_origin
             } else {
-                plate_grid_origin(index, plate_count, &self.settings)
+                plate_origin_at(
+                    index,
+                    compute_colum_count(plate_count),
+                    self.merged_saved_plate_size
+                        .map_or_else(|| plate_dimensions(&self.settings), |[w, d, _]| (w, d)),
+                )
             },
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             // OrcaSlicer.cpp:5690 `model.curr_plate_index = index`.
@@ -298,13 +306,5 @@ pub(crate) fn plate_origin_at(index: usize, cols: usize, (width, depth): (i32, i
     (
         col as f64 * f64::from(width) * 1.2,
         -(row as f64) * f64::from(depth) * 1.2,
-    )
-}
-
-fn plate_grid_origin(index: usize, plate_count: usize, settings: &ProjectSettings) -> (f64, f64) {
-    plate_origin_at(
-        index,
-        compute_colum_count(plate_count),
-        plate_dimensions(settings),
     )
 }

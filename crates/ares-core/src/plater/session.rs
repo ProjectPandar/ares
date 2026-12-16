@@ -125,8 +125,15 @@ impl PlaterSession {
     }
 
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {
-        let size = crate::project::plate_dimensions(project.settings());
-        let height = project.settings().printer.remaining.printable_height.0 as i32;
+        let (size, height) = project.merged_saved_plate_size.map_or_else(
+            || {
+                (
+                    crate::project::plate_dimensions(project.settings()),
+                    project.settings().printer.remaining.printable_height.0 as i32,
+                )
+            },
+            |[width, depth, height]| ((width, depth), height),
+        );
         Self::from_source_with_grid(input, project, size, height)
     }
 

@@ -366,9 +366,11 @@ pub(super) fn load_profile_slice(
             }
             _ => (loaded, false),
         },
-        ProjectInput::Model(_) | ProjectInput::SavedModel(..)
-            if profile.placement == Placement::Arrange =>
-        {
+        ProjectInput::SavedModel(..) if profile.placement == Placement::Arrange => (
+            crate::plater::arrange_cli_saved_project(loaded, allow_rotations, None)?,
+            false,
+        ),
+        ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
             crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
         }
         super::ProjectInput::ReplacementCliBytes {

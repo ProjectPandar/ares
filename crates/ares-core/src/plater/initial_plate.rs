@@ -27,3 +27,40 @@ pub(crate) fn initialize_slice_plates(mut project: Project) -> Project {
     session.project.initialize_plate(instances);
     session.project
 }
+
+/// `PartPlateList::reload_all_objects` (`PartPlate.cpp:7490-7534`) for the
+/// existing plate grid, preserving each plate's record and id.
+pub(crate) fn reload_slice_plate_membership(project: Project) -> Project {
+    if project.plates().is_empty() {
+        return initialize_slice_plates(project);
+    }
+    let mut session = PlaterSession::with_project(Vec::new(), project);
+    session
+        .plates
+        .reload_all_objects(&Model(&mut session.project));
+    let plates = session
+        .plates
+        .plates
+        .iter()
+        .map(|plate| {
+            plate
+                .instances
+                .iter()
+                .map(|&(object, instance)| {
+                    let placed = &session.project.objects()[object].instances()[instance];
+                    [
+                        placed.object_id(),
+                        placed.instance_id(),
+                        placed
+                            .saved_identify_id()
+                            .unwrap_or_else(|| placed.labeled_id()),
+                    ]
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    for (index, instances) in plates.into_iter().enumerate() {
+        session.project.replace_plate_instances(index, instances);
+    }
+    session.project
+}
