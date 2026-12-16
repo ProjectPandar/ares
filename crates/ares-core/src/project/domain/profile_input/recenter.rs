@@ -11,7 +11,7 @@ use super::{
 use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
 use crate::{
     Point2d, Point3d, SliceError,
-    plater::{cli_recenter_bounds, cli_shrink_tower_bounds, has_cli_recenter_inputs},
+    plater::{cli_recenter_bounds, cli_shrink_tower_bounds},
 };
 
 pub(crate) struct SavedCliBed {
@@ -70,29 +70,21 @@ impl SavedCliBed {
         }
         let exclusion = &printer.bed_exclude_area.0;
         let same_exclusion = exclusion.iter().map(|p| (p.x, p.y)).eq(self.exclusion);
-        let comparable = self.rectangle_at_origin
+        let frame_compatible = self.rectangle_at_origin
             && (area[0].x, area[0].y) == (0.0, 0.0)
-            && self.belt_printer == printer.belt_printer.0
-            && same_exclusion;
+            && self.belt_printer == printer.belt_printer.0;
+        let comparable = frame_compatible && same_exclusion;
         if self.size != dimensions {
-            let [old_width, old_depth, old_height] = self.size;
-            let [width, depth, height] = dimensions;
-            if !comparable || height != old_height {
-                return Ok(project);
-            }
-            if width >= old_width && depth >= old_depth {
-                translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
-                return Ok(project);
-            }
-            if !has_cli_recenter_inputs(&project) {
-                return Ok(project);
-            }
             let exclude = exclusion_span_or_zero(exclusion);
-            return recenter_shrunk_bed(
+            return recenter_changed_bed(
                 project,
                 self.size,
-                [width, depth],
-                exclude,
+                ChangedBed {
+                    new: dimensions,
+                    exclusion: exclude,
+                    frame_compatible,
+                    comparable,
+                },
                 enable_timelapse,
             );
         }
@@ -123,6 +115,39 @@ impl SavedCliBed {
         }
         Ok(project)
     }
+}
+
+struct ChangedBed {
+    new: [i32; 3],
+    exclusion: [f64; 2],
+    frame_compatible: bool,
+    comparable: bool,
+}
+
+fn recenter_changed_bed(
+    mut project: Project,
+    old: [i32; 3],
+    change: ChangedBed,
+    enable_timelapse: bool,
+) -> Result<Project, SliceError> {
+    let ChangedBed {
+        new,
+        exclusion,
+        frame_compatible,
+        comparable,
+    } = change;
+    let [old_width, old_depth, old_height] = old;
+    let [width, depth, height] = new;
+    if old_width > width || old_depth > depth || old_height > height {
+        if !frame_compatible {
+            return Ok(project);
+        }
+        return recenter_shrunk_bed(project, old, [width, depth], exclusion, enable_timelapse);
+    }
+    if width >= old_width && depth >= old_depth && comparable && height == old_height {
+        translate_to_larger_bed(&mut project, [old_width, old_depth], [width, depth]);
+    }
+    Ok(project)
 }
 
 fn exclusion_center(

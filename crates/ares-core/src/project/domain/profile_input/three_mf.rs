@@ -1,6 +1,6 @@
 use super::{
     OverlayContext, Project, SelectedProfile, SliceError, machine_switch, mapped_prime_tower,
-    merged_profile_raw, shift_wipe_tower, shrink_to_new_bed_offset,
+    merged_profile_raw,
 };
 
 impl Project {
@@ -212,41 +212,25 @@ impl Project {
         // CLI bed classification reads `printable_area` and `printable_height`
         // from the parsed config (`OrcaSlicer.cpp:4350–4354,4371–4382`),
         // `PrintConfigDef` defaults included.
-        let mut resolved =
+        let resolved =
             crate::options::json_deserialize::with_overrides::
                 deserialize_config_values_ref_with_overrides(merged.as_map(), overrides)
             .map_err(|error| {
                 SliceError::InvalidInput(format!("merged project settings are invalid: {error}"))
             })?
             .resolve();
+        let saved_bed = if full_fff_config.is_none() {
+            project.capture_cli_refresh_bed()
+        } else {
+            None
+        };
         // OrcaSlicer.cpp:1640 chooses importer membership before placement.
         project.prepare_import_scope(plate);
-        // CLI `shrink_to_new_bed` classifies the bed change and translates the
-        // instances and wipe tower (`OrcaSlicer.cpp:4414–4443,4602–4690`).
-        // The plater changes bed size without moving instances
-        // (`PartPlate.cpp:6423–6440,7083–7102,4180–4235`).
-        let offset = (full_fff_config.is_none() && project.documents.bbl_family_3mf)
-            .then(|| {
-                shrink_to_new_bed_offset(&embedded_raw, &resolved, project.instances_world_bbox())
-            })
-            .flatten();
-        if let Some(offset) = offset {
-            project.translate_all_instances(offset);
-            shift_wipe_tower(&mut merged, offset);
-            // The shifted wipe tower reaches the typed view too.
-            resolved =
-                crate::options::json_deserialize::with_overrides::
-                    deserialize_config_values_ref_with_overrides(merged.as_map(), overrides)
-                .map_err(|error| {
-                    SliceError::InvalidInput(format!(
-                        "merged project settings are invalid: {error}"
-                    ))
-                })?
-                .resolve();
-        }
-
         project.settings = resolved;
         project.documents.project_settings_raw = merged;
+        if let Some(bed) = saved_bed {
+            project = bed.recenter(project, plate, profile.enable_timelapse)?;
+        }
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
         let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;
         project.initialize_cli_loaded_project_config(filament_count, upward);
