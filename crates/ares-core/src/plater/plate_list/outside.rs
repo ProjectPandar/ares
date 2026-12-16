@@ -4,7 +4,7 @@
 //! (`:4615-4621`). See `docs/architecture/web-plater-arrange-imex.md`, "A2b2" and "A2c2".
 
 use super::{BoundingBox, InstanceKey, OutsideInputs, PlateList};
-use crate::arrangement::imex_zones::imex_hull_violates_zones;
+use crate::arrangement::imex_zones::{ImexZoneLayout, imex_hull_violates_zones};
 use crate::bed_exclusion::intersection::{part_intersects, triangulated_prism_footprints, z_slab};
 use crate::bed_exclusion::{
     BedExcludeRegion, active_bed_exclude_volume_mode, get_bed_excluded_regions_by_extruder,
@@ -12,6 +12,7 @@ use crate::bed_exclusion::{
 use crate::geometry::{Point, Polygon, intersection_polygons_paths};
 use crate::plater::arrange_job::convex_hull_2d;
 use crate::plater::selection::instance_bounding_box;
+use crate::plater::session::Model;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{BedExcludeVolumeMode, Project, ProjectVolumeType, SliceError};
 
@@ -27,6 +28,73 @@ fn intersects(a: &Polygon, b: &Polygon) -> bool {
     !intersection_polygons_paths(std::slice::from_ref(a), std::slice::from_ref(b))
         .expect("exclusion intersection")
         .is_empty()
+}
+
+struct OutsideInstance<'a> {
+    origin: [f64; 2],
+    key: InstanceKey,
+    project: &'a Project,
+    config: &'a DynamicPrintConfig,
+    instance: BoundingBox,
+}
+
+impl OutsideInstance<'_> {
+    /// The resolved config region test after translating `region_src` onto the plate.
+    fn region_outside(
+        &self,
+        region_src: &BedExcludeRegion,
+        offset: Point,
+        instance_hull: &mut impl FnMut() -> Polygon,
+    ) -> bool {
+        let polygon = translated_region(region_src, offset);
+        if !intersects(&polygon, &instance_hull()) {
+            return false;
+        }
+        if self.instance.1[2] < region_src.z_min || self.instance.0[2] > region_src.z_max {
+            return false;
+        }
+        let translated = BedExcludeRegion {
+            polygon,
+            ..region_src.clone()
+        };
+        instance_intersects_region(self.project, self.key, &translated)
+    }
+}
+
+fn translated_region(region_src: &BedExcludeRegion, offset: Point) -> Polygon {
+    let mut region = Polygon::new(
+        region_src
+            .polygon
+            .points()
+            .iter()
+            .map(|p| Point::new(p.x() + offset.x(), p.y() + offset.y()))
+            .collect(),
+    );
+    if !region.is_counter_clockwise() {
+        region.reverse();
+    }
+    region
+}
+
+/// The active nozzle's resolved bed-exclusion regions: `Some(hit)` when any region was checked.
+fn resolved_regions_outside(
+    context: &OutsideInstance<'_>,
+    instance_hull: &mut impl FnMut() -> Polygon,
+) -> Option<bool> {
+    let regions_by_extruder = get_bed_excluded_regions_by_extruder(context.config);
+    let mode = active_bed_exclude_volume_mode(context.config);
+    let offset = scaled_point(context.origin[0], context.origin[1]);
+    let mut checked = false;
+    for region_src in regions_by_extruder.first().into_iter().flatten() {
+        if mode != BedExcludeVolumeMode::Shared && region_src.is_collision_volume() {
+            continue;
+        }
+        checked = true;
+        if context.region_outside(region_src, offset, instance_hull) {
+            return Some(true);
+        }
+    }
+    checked.then_some(false)
 }
 
 /// `ModelInstance::intersects_bed_exclude_region` (`Model.cpp:3753-3836`), yes/no: any model part
@@ -92,6 +160,12 @@ fn exclude_boxes(config: &DynamicPrintConfig, origin: [f64; 2]) -> Vec<Polygon> 
         .collect()
 }
 
+#[derive(Clone, Copy)]
+enum OutsidePass<'a> {
+    Plater(&'a ImexZoneLayout),
+    Cli,
+}
+
 impl PlateList {
     /// `PartPlate::contains(const BoundingBoxf3&)` (`PartPlate.cpp:5304-5315`): the plate shape's
     /// box in X and Y widened by `BedEpsilon`, any depth below the bed up to 1000 mm, and Y open
@@ -129,6 +203,36 @@ impl PlateList {
         key: InstanceKey,
         (project, config, zones): OutsideInputs<'_>,
     ) -> Result<bool, SliceError> {
+        self.outside_with(
+            index,
+            key,
+            (project, config),
+            OutsidePass::Plater(&zones[index]),
+        )
+    }
+
+    /// The CLI rebuild's `check_outside`: the CLI `PartPlateList` has no plater, so it skips
+    /// the resolved config regions (`PartPlate.cpp:4562-4601`), uses the legacy exclusion
+    /// boxes (`:4603-4612`), and has no IMEX zones (`:829-837`, `:4615-4621`).
+    pub(super) fn outside_cli(
+        &self,
+        index: usize,
+        key: InstanceKey,
+        project: &Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<bool, SliceError> {
+        self.outside_with(index, key, (project, config), OutsidePass::Cli)
+    }
+
+    fn outside_with(
+        &self,
+        index: usize,
+        key: InstanceKey,
+        inputs: (&Project, &DynamicPrintConfig),
+        pass: OutsidePass<'_>,
+    ) -> Result<bool, SliceError> {
+        let (project, config) = inputs;
+        let config_regions = matches!(pass, OutsidePass::Plater(_));
         let mut hull = None::<Polygon>;
         let mut instance_hull = || {
             hull.get_or_insert_with(|| {
@@ -138,11 +242,18 @@ impl PlateList {
             .clone()
         };
         let origin = self.plates[index].origin;
-        if self.outside_plate_or_exclusions(origin, key, (project, config), &mut instance_hull)? {
+        if self.outside_plate_or_exclusions(
+            origin,
+            key,
+            (project, config, config_regions),
+            &mut instance_hull,
+        )? {
             return Ok(true);
         }
         // `imex_hull_violates` (`:1174-1178`) on the plate's secondary zones and collision strips.
-        let zones = &zones[index];
+        let OutsidePass::Plater(zones) = pass else {
+            return Ok(false);
+        };
         if zones.secondary_zone_boxes.is_empty() && zones.collision_zones.is_empty() {
             return Ok(false);
         }
@@ -156,7 +267,7 @@ impl PlateList {
         &self,
         origin: [f64; 2],
         key: InstanceKey,
-        (project, config): (&Project, &DynamicPrintConfig),
+        (project, config, config_regions): (&Project, &DynamicPrintConfig, bool),
         instance_hull: &mut impl FnMut() -> Polygon,
     ) -> Result<bool, SliceError> {
         let instance = instance_bounding_box(project, key);
@@ -179,49 +290,106 @@ impl PlateList {
         if !(0..3).all(|axis| min[axis] <= instance.0[axis] && instance.1[axis] <= max[axis]) {
             return Ok(true);
         }
-        let regions_by_extruder = get_bed_excluded_regions_by_extruder(config);
-        let mode = active_bed_exclude_volume_mode(config);
-        let offset = scaled_point(origin[0], origin[1]);
-        let mut checked_config_regions = false;
-        for region_src in regions_by_extruder.first().into_iter().flatten() {
-            if mode != BedExcludeVolumeMode::Shared && region_src.is_collision_volume() {
-                continue;
-            }
-            checked_config_regions = true;
-            let mut region = Polygon::new(
-                region_src
-                    .polygon
-                    .points()
-                    .iter()
-                    .map(|p| Point::new(p.x() + offset.x(), p.y() + offset.y()))
-                    .collect(),
-            );
-            if !region.is_counter_clockwise() {
-                region.reverse();
-            }
-            if !intersects(&region, &instance_hull()) {
-                continue;
-            }
-            if instance.1[2] < region_src.z_min || instance.0[2] > region_src.z_max {
-                continue;
-            }
-            let translated = BedExcludeRegion {
-                polygon: region,
-                ..region_src.clone()
-            };
-            if instance_intersects_region(project, key, &translated) {
-                return Ok(true);
-            }
+        let context = OutsideInstance {
+            origin,
+            key,
+            project,
+            config,
+            instance,
+        };
+        let resolved = config_regions
+            .then(|| resolved_regions_outside(&context, instance_hull))
+            .flatten();
+        if let Some(hit) = resolved {
+            return Ok(hit);
         }
-        if !checked_config_regions {
-            let boxes = exclude_boxes(config, origin);
-            if boxes
-                .iter()
-                .any(|exclude_box| intersects(exclude_box, &instance_hull()))
-            {
-                return Ok(true);
-            }
+        if exclude_boxes(config, origin)
+            .iter()
+            .any(|exclude_box| intersects(exclude_box, &instance_hull()))
+        {
+            return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Trailing plate recycling after outside admission (`PartPlate.cpp:8387-8405`).
+    pub(in crate::plater) fn recycle_trailing_plates(
+        &mut self,
+        project: &mut Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<(), SliceError> {
+        let mut index = self.plates.len().saturating_sub(1);
+        while index > 0 {
+            let deletable = self.plates[index].instances.is_empty()
+                || !self.plate_has_printable_instances(index, project);
+            if deletable {
+                index = self.recycle_trailing_plate(index, project, config)?;
+                continue;
+            }
+            if self.plates[index].locked {
+                index -= 1;
+                continue;
+            }
+            break;
+        }
+        Ok(())
+    }
+
+    /// Deletes trailing plate `index`, checks the instances moved into the new last plate,
+    /// and returns the next candidate.
+    fn recycle_trailing_plate(
+        &mut self,
+        index: usize,
+        project: &mut Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<usize, SliceError> {
+        let known_index = if index == self.plates.len() - 1 {
+            index - 1
+        } else {
+            self.plates.len() - 1
+        };
+        let existing = self.plates[known_index].instances.clone();
+        self.delete_plate(index, &mut Model(project));
+        let new_last = self.plates.len() - 1;
+        let moved: Vec<_> = self.plates[new_last]
+            .instances
+            .difference(&existing)
+            .copied()
+            .collect();
+        self.update_outside_cli(new_last, moved, project, config)?;
+        Ok(index.min(self.plates.len().saturating_sub(1)))
+    }
+
+    /// Applies the CLI `check_outside` to `keys`, replacing their membership in the outside set.
+    pub(super) fn update_outside_cli(
+        &mut self,
+        index: usize,
+        keys: impl IntoIterator<Item = InstanceKey>,
+        project: &Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<(), SliceError> {
+        for key in keys {
+            let outside = self.outside_cli(index, key, project, config)?;
+            let outside_set = &mut self.plates[index].outside;
+            if outside {
+                outside_set.insert(key);
+            } else {
+                outside_set.remove(&key);
+            }
+        }
+        Ok(())
+    }
+
+    /// `PartPlate::has_printable_instances` (`PartPlate.cpp:4961-4982`).
+    fn plate_has_printable_instances(&self, index: usize, project: &Project) -> bool {
+        let plate = &self.plates[index];
+        plate.instances.iter().any(|&(object, instance)| {
+            project
+                .objects()
+                .get(object)
+                .and_then(|object| object.instances().get(instance))
+                .is_some_and(|placed| placed.printable())
+                && !plate.outside.contains(&(object, instance))
+        })
     }
 }

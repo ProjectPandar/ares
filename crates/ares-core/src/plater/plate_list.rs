@@ -73,6 +73,7 @@ impl PlateList {
             .map(|(index, instances)| Plate {
                 origin: origin(index, cols, size),
                 instances,
+                outside: BTreeSet::new(),
                 source: Some(index),
                 locked: false,
                 grouping: None,
@@ -183,6 +184,7 @@ impl PlateList {
     pub(super) fn notify_instance_removed(&mut self, key: InstanceKey) {
         for plate in self.plates.iter_mut().chain([&mut self.unprintable]) {
             plate.instances.remove(&key);
+            plate.outside.remove(&key);
         }
     }
 
@@ -191,6 +193,11 @@ impl PlateList {
     pub(super) fn notify_object_removed(&mut self, object: usize) {
         for plate in self.plates.iter_mut().chain([&mut self.unprintable]) {
             plate.instances = std::mem::take(&mut plate.instances)
+                .into_iter()
+                .filter(|&(item, _)| item != object)
+                .map(|(item, instance)| (if item > object { item - 1 } else { item }, instance))
+                .collect();
+            plate.outside = std::mem::take(&mut plate.outside)
                 .into_iter()
                 .filter(|&(item, _)| item != object)
                 .map(|(item, instance)| (if item > object { item - 1 } else { item }, instance))
@@ -204,6 +211,7 @@ impl PlateList {
     pub(super) fn clear(&mut self) {
         for plate in self.plates.iter_mut().chain([&mut self.unprintable]) {
             plate.instances.clear();
+            plate.outside.clear();
         }
     }
 
@@ -224,11 +232,13 @@ impl PlateList {
                 return;
             }
             self.plates[index].instances.remove(&key);
+            self.plates[index].outside.remove(&key);
         } else if self.unprintable.instances.contains(&key) {
             if self.intersects(&self.unprintable, false, &bbox) {
                 return;
             }
             self.unprintable.instances.remove(&key);
+            self.unprintable.outside.remove(&key);
         }
         if let Some(index) =
             (0..self.plates.len()).find(|index| self.intersects(&self.plates[*index], true, &bbox))

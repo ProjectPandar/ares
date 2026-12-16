@@ -2,8 +2,7 @@
 //! the exclusion areas as fixed items, the bed index of an arranged item, its move onto that
 //! plate, and the plate list rebuilt from the arranged instances.
 
-use super::{BoundingBox, InstanceKey, OutsideInputs, Plate, PlateList, PlateModel, origin};
-use crate::arrangement::imex_zones::ImexZoneLayout;
+use super::{BoundingBox, InstanceKey, Plate, PlateList, PlateModel, origin};
 use crate::arrangement::{
     ArrangePolygon, SCALING_FACTOR, UNARRANGED, bed_exclusion_arrange_polygon,
 };
@@ -198,8 +197,10 @@ impl PlateList {
     pub(in crate::plater) fn clear_instances(&mut self) {
         for plate in &mut self.plates {
             plate.instances.clear();
+            plate.outside.clear();
         }
         self.unprintable.instances.clear();
+        self.unprintable.outside.clear();
     }
 
     /// `postprocess_bed_index_for_selected` (`PartPlate.cpp:7833-7879`): the item's bed steps
@@ -297,52 +298,22 @@ impl PlateList {
     }
 
     /// The CLI arrange rebuild's `reload_all_objects` plus Native's outside admission check.
+    /// The CLI plate list has no plater (`PartPlate.cpp:4562-4621`), so the check uses the
+    /// legacy exclusion boxes and has no resolved config regions or IMEX zones.
     pub(in crate::plater) fn reload_all_objects_for_arrangement(
         &mut self,
         project: &mut Project,
-        outside_inputs: Option<(&DynamicPrintConfig, &[ImexZoneLayout])>,
+        cli_config: Option<&DynamicPrintConfig>,
     ) -> Result<(), SliceError> {
         self.reload_all_objects(&Model(project));
-        let Some((config, zones)) = outside_inputs else {
+        let Some(config) = cli_config else {
             return Ok(());
         };
-        let mut outside = Vec::new();
         for index in 0..self.plates.len() {
-            outside.extend(self.take_outside_instances(index, (project, config, zones))?);
+            let keys: Vec<_> = self.plates[index].instances.iter().copied().collect();
+            self.update_outside_cli(index, keys, project, config)?;
         }
-        self.unprintable.instances.extend(outside);
         Ok(())
-    }
-
-    fn take_outside_instances(
-        &mut self,
-        index: usize,
-        outside_inputs: OutsideInputs<'_>,
-    ) -> Result<Vec<InstanceKey>, SliceError> {
-        let keys: Vec<_> = self.plates[index].instances.iter().copied().collect();
-        let mut outside = Vec::new();
-        for key in keys {
-            if self.outside(index, key, outside_inputs)? {
-                self.plates[index].instances.remove(&key);
-                outside.push(key);
-            }
-        }
-        Ok(outside)
-    }
-
-    /// Trailing plate recycling after outside admission (`PartPlate.cpp:8387-8405`).
-    pub(in crate::plater) fn recycle_trailing_plates(&mut self, model: &mut impl PlateModel) {
-        let mut index = self.plates.len().saturating_sub(1);
-        while index > 0 {
-            if self.plates[index].instances.is_empty() {
-                self.delete_plate(index, model);
-                index = index.min(self.plates.len().saturating_sub(1));
-            } else if self.plates[index].locked {
-                index -= 1;
-            } else {
-                break;
-            }
-        }
     }
 }
 

@@ -8,6 +8,9 @@ use super::InstanceKey;
 pub(in crate::plater) struct Plate {
     pub(in crate::plater) origin: [f64; 2],
     pub(in crate::plater) instances: BTreeSet<InstanceKey>,
+    /// `PartPlate::instance_outside_set` (`PartPlate.hpp`): instances kept in the plate
+    /// membership but excluded from its printable instances.
+    pub(in crate::plater) outside: BTreeSet<InstanceKey>,
     /// The loaded plate this one came from (its documents and per-plate data).
     pub(in crate::plater) source: Option<usize>,
     /// `PartPlate::m_locked` (`PartPlate.hpp:133`).
@@ -24,6 +27,7 @@ impl Plate {
         Self {
             origin,
             instances: BTreeSet::new(),
+            outside: BTreeSet::new(),
             source: None,
             locked: false,
             grouping: None,
