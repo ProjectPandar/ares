@@ -15,7 +15,7 @@ use crate::{
 use cli_bookkeeping::{DifferentSettingsContext, expression_group_slot};
 use filament_slot::filament_slot;
 use identity_slots::{inherits_group, name_slot};
-use variant::{SparseVariants, filament_self_index, variant_values};
+use variant::SparseVariants;
 
 /// The selected profile's composed pieces shared by the STL and 3MF
 /// entries: resolved typed settings, the chain-expanded presence view, and
@@ -138,8 +138,7 @@ pub(super) fn merged_profile_raw(
         machine_switch,
     } = context;
     let selected = slots.selected;
-    let sparse_variants = (!slots.filament_indices.is_empty())
-        .then(|| SparseVariants::new(embedded_raw, filament_raws, embedded_count, slots));
+    let sparse_variants = SparseVariants::new(embedded_raw, filament_raws, embedded_count, slots);
     let filament_keys: std::collections::BTreeSet<&String> = filament_raws
         .iter()
         .flat_map(|raw| raw.entries().map(|(key, _)| key))
@@ -172,10 +171,7 @@ pub(super) fn merged_profile_raw(
         }
         let values =
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
-                match &sparse_variants {
-                    Some(variants) => variants.values(embedded_raw, key),
-                    None => variant_values(embedded_raw, filament_raws, key, selected),
-                }
+                sparse_variants.values(embedded_raw, key)
             } else {
                 let embedded_len = embedded_raw
                     .get(key.as_str())
@@ -303,10 +299,7 @@ pub(super) fn merged_profile_raw(
     // The selected CLI filament path rebuilds this index after variant replacement
     // (`OrcaSlicer.cpp:3510–3545`, final reconstruction at `3823–3845`).
     if selected > 0 {
-        let indices = match &sparse_variants {
-            Some(variants) => variants.self_index(),
-            None => filament_self_index(embedded_raw, filament_raws, embedded_count, selected),
-        };
+        let indices = sparse_variants.self_index();
         inserts.push((
             "filament_self_index".to_owned(),
             RawConfigValue::List(indices),
