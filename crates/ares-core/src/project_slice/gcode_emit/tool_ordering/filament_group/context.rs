@@ -19,7 +19,7 @@ pub(super) struct Context {
     pub total: usize,
     pub used: Vec<usize>,
     pub layers: Vec<Vec<usize>>,
-    pub matrices: [Vec<Vec<f32>>; 2],
+    pub matrices: Vec<Vec<Vec<f32>>>,
     pub limits: [BTreeSet<usize>; 2],
     pub volume_limits: Vec<BTreeSet<i32>>,
     pub volumes: [i32; 2],
@@ -48,8 +48,17 @@ impl Context {
         let settings = input.settings;
         let total = settings.filament.gcode.filament_colour.0.len();
         let print = &settings.project.print;
+        let heads = print.nozzle_diameter.0.len();
         // prepare_flush_matrices partitions by physical head, not selected columns.
-        if print.flush_volumes_matrix.0.len() != 2 * total * total {
+        // With one head, get_flush_volumes_matrix returns the whole vector and each
+        // row slice consumes only the leading total * total entries.
+        let matrix_len = print.flush_volumes_matrix.0.len();
+        let valid_matrix = if heads == 1 {
+            matrix_len >= total * total
+        } else {
+            matrix_len == 2 * total * total
+        };
+        if !valid_matrix {
             return Err(SliceError::InvalidInput(
                 "Flush volumes matrix do not match to the correct size!".to_owned(),
             ));
@@ -93,11 +102,14 @@ impl Context {
             || config.option("has_filament_switcher").bool()
             || rejects_mixed_slots(settings, mixed.bools(), layers)
             || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
-            || print.nozzle_diameter.0.len() != 2
+            || !(heads == 2 || (heads == 1 && multiple_nozzles))
         {
             return Err(unsupported());
         }
-        if input.is_bbl && multiple_nozzles && mode == ProjectFilamentMapMode::AutoForMatch {
+        if multiple_nozzles
+            && mode == ProjectFilamentMapMode::AutoForMatch
+            && (input.is_bbl || heads == 1)
+        {
             // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
             let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
             if machine_filament_list.next().is_none() {
@@ -127,8 +139,11 @@ impl Context {
                 .copied()
                 .unwrap_or_default()
         });
-        let has_hybrid_head = nominal_volumes.contains(&crate::NozzleVolumeType::Hybrid);
-        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima);
+        let has_hybrid_head = nominal_volumes
+            .iter()
+            .take(heads)
+            .any(|volume| *volume == crate::NozzleVolumeType::Hybrid);
+        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, heads);
         let volumes = nominal_volumes.map(|volume| volume as i32);
         let mut used = layers
             .iter()
@@ -169,7 +184,7 @@ impl Context {
             )
             && !same_nozzle_groups(&nozzle_groups, &default_groups);
         let use_kmedoids = super::enumeration::use_kmedoids(&nozzle_groups, used.len());
-        let matrices = prepare_flush_matrices(settings, total);
+        let matrices = prepare_flush_matrices(settings, total, heads);
         let mut physical: [BTreeSet<usize>; 2] = Default::default();
         for &id in &used {
             let mask = settings
@@ -180,20 +195,23 @@ impl Context {
                 .get(id)
                 .unwrap_or(&settings.filament.gcode.filament_printable.0[0])
                 .0;
-            if let Some(head) = (0..2).find(|head| mask >> head & 1 == 0) {
+            if let Some(head) = (0..heads).find(|head| mask >> head & 1 == 0) {
                 physical[head].insert(id);
             }
         }
-        let mut geometric: [BTreeSet<usize>; 2] = geometric.try_into().unwrap();
+        let mut geometric_heads: [BTreeSet<usize>; 2] = Default::default();
+        for (head, rows) in geometric.into_iter().enumerate() {
+            geometric_heads[head] = rows;
+        }
         if mixed.bools().contains(&true) {
-            expand_mixed_geometric_limits(&mut geometric, mixed.bools(), input.raw);
+            expand_mixed_geometric_limits(&mut geometric_heads, mixed.bools(), input.raw);
         }
         remove_intersection(&mut physical);
-        remove_intersection(&mut geometric);
+        remove_intersection(&mut geometric_heads);
         // collect_unprintable_limits keeps the first owner on cross-source conflicts.
         let mut limits: [BTreeSet<usize>; 2] = std::array::from_fn(|head| {
             physical[head]
-                .union(&geometric[head])
+                .union(&geometric_heads[head])
                 .copied()
                 .filter(|id| !physical[1 - head].contains(id))
                 .collect()
@@ -283,28 +301,34 @@ fn same_nozzle_groups(left: &[NozzleGroup], right: &[NozzleGroup]) -> bool {
         })
 }
 
-fn prepare_flush_matrices(settings: &ProjectSettings, total: usize) -> [Vec<Vec<f32>>; 2] {
+fn prepare_flush_matrices(
+    settings: &ProjectSettings,
+    total: usize,
+    heads: usize,
+) -> Vec<Vec<Vec<f32>>> {
     let print = &settings.project.print;
     let multipliers = if print.prime_volume_mode == ProjectPrimeVolumeMode::Fast {
         &print.flush_multiplier_fast.0
     } else {
         &print.flush_multiplier.0
     };
-    std::array::from_fn(|head| {
-        let multiplier = multipliers.get(head).map_or(1.0, |v| v.0);
-        (0..total)
-            .map(|row| {
-                (0..total)
-                    .map(|col| {
-                        let raw = print.flush_volumes_matrix.0
-                            [head * total * total + row * total + col]
-                            as f32;
-                        (f64::from(raw) * multiplier) as f32
-                    })
-                    .collect()
-            })
-            .collect()
-    })
+    (0..heads)
+        .map(|head| {
+            let multiplier = multipliers.get(head).map_or(1.0, |v| v.0);
+            (0..total)
+                .map(|row| {
+                    (0..total)
+                        .map(|col| {
+                            let raw = print.flush_volumes_matrix.0
+                                [head * total * total + row * total + col]
+                                as f32;
+                            (f64::from(raw) * multiplier) as f32
+                        })
+                        .collect()
+                })
+                .collect()
+        })
+        .collect()
 }
 
 fn custom_sequences(
