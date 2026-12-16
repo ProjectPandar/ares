@@ -317,7 +317,6 @@ pub(super) async fn run(
                     error,
                     plate,
                     &sliced_plate,
-                    &mut diagnostics.borrow_mut(),
                 ))
             } else {
                 streamed.map(|streamed| DirectOutcome::Streamed(streamed, sink))
