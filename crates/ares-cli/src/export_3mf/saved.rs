@@ -278,13 +278,18 @@ pub(super) fn export(
         ),
         (selection, context, completed, overrides),
         |bytes, plate| match &loose {
-            Some(path) => crate::gcode_file_sink::write_loose_gcode(
-                output_name.get(),
-                path,
-                bytes,
-                plate,
-                &mut diagnostics.borrow_mut(),
-            ),
+            Some(path) => {
+                let result = crate::gcode_file_sink::write_loose_gcode(
+                    output_name.get(),
+                    path,
+                    bytes,
+                    plate,
+                    &mut diagnostics.borrow_mut(),
+                );
+                result.inspect_err(|error| {
+                    diagnostics.borrow_mut().project_slice_error(None, 1, error);
+                })
+            }
             None => Ok(()),
         },
     );
