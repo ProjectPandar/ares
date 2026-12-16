@@ -146,23 +146,49 @@ incident-free capture and materialized outputs; incident attempts remain in
 the command evidence directory and marker.
 
 The Native working directory in the sandbox mirrors the canonical working
-directory. Existing entries are exposed read-only by symlink except mutable
-output paths and implicit working-directory outputs (`result.json`, default
-`00000.log`, and `stl` for `--export-stl`), whose baseline is copied into the
-attempt sandbox so each attempt starts fresh while seeing the same pre-existing
-directory state. Relative inputs that stay inside the working directory are
-available through that mirror; relative inputs that escape it are mirrored at
-the same lexical location inside the sandbox. Absolute inputs are unchanged.
+directory. Existing directories are materialized as real directories,
+recursively, rather than by symlink, so directory entries such as a pre-created
+blocker directory behave like a direct Native run for remove, rename, and
+unlink operations. Existing regular files that are read-only positional inputs
+are exposed by symlink to avoid copying large inputs. Other existing regular
+files (mutable output baselines, implicit working-directory outputs
+`result.json`, default `00000.log`, and `stl` for `--export-stl`, and any other
+pre-created file Native may rename or unlink) are copied into the attempt
+sandbox so each attempt starts fresh while seeing the same pre-existing
+directory state. A mutable output path wins over read-only input handling when
+the same entry is both.
+
+Relative positional input path arguments are rewritten for the Native child to
+the canonical absolute path that Native's `resolve_cli_input_path` produces for
+a direct run: `system_complete(input).lexically_normal()`, anchored at the
+canonical working directory (with preferred separators where the platform uses
+them). Native resolves relative terminal inputs against its current working
+directory, so this makes diagnostics and result reports name the same original
+working-directory path a direct Native run sees instead of the attempt sandbox
+path. Absolute input spellings, supported open-protocol URLs, and all output
+arguments are left unchanged; relative inputs that escape the working directory
+are canonical absolute inputs in the attempt and need no sandbox mirror.
 
 The capture artifact directory created by `command::run_recorded`
 (`command-<id>` inside the working directory) is harness state, not part of the
 Native working-directory baseline. When that artifact directory is a strict
 descendant of the canonical working directory, it is excluded explicitly from
-the read-only mirror and from baseline copies made for remapped outputs. If a
+the baseline mirror and from baseline copies made for remapped outputs. If a
 remapped canonical output path contains the artifact directory, materialization
 preserves the artifact directory and restores it after replacing the canonical
 path, so the capture directory and its attempt files remain available. No other
-entries are excluded and no symlink-metadata policy is added.
+entries are excluded.
+
+Materialization walks the mirror recursively. Unchanged baseline copies are
+left untouched on the canonical side: a read-only input symlink whose sandbox
+entry still links to the canonical path, or a copied entry whose sandbox file
+type and bytes still match the canonical baseline. Entries Native created
+(sandbox names not present in the baseline), modified (changed type, symlink
+target, or bytes), or deleted (baseline names missing from the sandbox) are
+promoted: created and modified entries replace their canonical paths, and
+deleted entries remove them. Directories recurse so unchanged children are not
+replaced by a whole-tree copy, and an unchanged sandbox baseline copy remains
+in the attempt evidence while its canonical entry is left untouched.
 
 Only output path flags used by current capture callers are remapped. The
 complete allowed list is:
