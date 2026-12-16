@@ -6,6 +6,8 @@ use crate::{OrcaRunner, golden};
 const MANUAL: &[u8] =
     include_bytes!("../../../../tests/parity/h2c-manual-hybrid/mixed-high-flow.3mf");
 const AUTO: &[u8] = include_bytes!("../../../../tests/parity/h2c-auto-flush-hybrid/right-3-3.3mf");
+const BED_TWO_PLATES: &[u8] =
+    include_bytes!("../../../../tests/parity/validation/print-bed-two-plates.3mf");
 const HEAD: [&str; 2] = ["--filament-map", "2"];
 const NOZZLE: [&str; 2] = ["--filament-nozzle-map", "4"];
 const VOLUME: [&str; 2] = ["--filament-volume-map", "1"];
@@ -109,6 +111,123 @@ fn explicit_manual_keeps_standard_flow_on_a_selected_manual_plate() {
 #[test]
 fn explicit_auto_for_flush_keeps_an_automatic_plate_grouped() {
     compare(AUTO, "1", "Auto For Flush", &[], Ok((2, 1, 0)));
+}
+
+#[test]
+fn no_rack_bed_two_plates_auto_for_match_matches_native() {
+    compare_map_lines_and_report(
+        BED_TWO_PLATES,
+        "2",
+        "Auto For Match",
+        &[
+            "; filament_map_mode = Auto For Match",
+            "; filament_map = 2,1",
+            "; filament_map_2 = 1,0",
+            "; filament_nozzle_map = 1,0",
+            "; filament_volume_map = 0,0",
+        ],
+    );
+}
+
+#[test]
+fn no_rack_bed_two_plates_auto_for_flush_control_matches_native() {
+    compare_map_lines_and_report(
+        BED_TWO_PLATES,
+        "2",
+        "Auto For Flush",
+        &[
+            "; filament_map_mode = Auto For Flush",
+            "; filament_map = 2,1",
+            "; filament_map_2 = 1,0",
+            "; filament_nozzle_map = 1,0",
+            "; filament_volume_map = 0,0",
+        ],
+    );
+}
+
+#[test]
+fn no_rack_bed_two_plates_manual_control_matches_native() {
+    compare_map_lines_and_report(
+        BED_TWO_PLATES,
+        "2",
+        "Manual",
+        &[
+            "; filament_map_mode = Manual",
+            "; filament_map = 1,1",
+            "; filament_map_2 = 0,0",
+            "; filament_nozzle_map = 0,0",
+            "; filament_volume_map = 0,0",
+        ],
+    );
+}
+
+fn compare_map_lines_and_report(project: &[u8], plate: &str, mode: &str, expected: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    fs::write(root.join("input.3mf"), project).unwrap();
+    let args = [
+        "--slice",
+        plate,
+        "--filament-map-mode",
+        mode,
+        "--outputdir",
+        "out",
+    ];
+    let run = |producer: &str, bin: &Path| {
+        let dir = root.join(producer);
+        let out = dir.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let output = Command::new(bin)
+            .current_dir(&dir)
+            .args(args)
+            .arg(root.join("input.3mf"))
+            .output()
+            .unwrap();
+        fs::write(dir.join("stdout"), &output.stdout).unwrap();
+        fs::write(dir.join("stderr"), &output.stderr).unwrap();
+        fs::write(dir.join("exit"), output.status.code().unwrap().to_string()).unwrap();
+        assert_eq!(output.status.code(), Some(0), "{dir:?}");
+        let report = normalized_report(&out);
+        assert_eq!(report["return_code"], 0, "{dir:?}");
+        assert_eq!(
+            report["plate_index"],
+            plate.parse::<u32>().unwrap(),
+            "{dir:?}"
+        );
+        let gcode = dir.join(format!("out/plate_{plate}.gcode"));
+        assert_eq!(
+            inventory(&out),
+            vec![format!("plate_{plate}.gcode"), "result.json".to_owned()],
+            "{dir:?}"
+        );
+        let text = fs::read_to_string(gcode).unwrap();
+        let lines = [
+            "; filament_map_mode = ",
+            "; filament_map = ",
+            "; filament_map_2 = ",
+            "; filament_nozzle_map = ",
+            "; filament_volume_map = ",
+        ]
+        .map(|prefix| {
+            text.lines()
+                .find(|line| line.starts_with(prefix))
+                .unwrap_or_else(|| panic!("missing {prefix:?} at {dir:?}"))
+                .to_owned()
+        });
+        for line in expected {
+            assert!(
+                lines.iter().any(|actual| actual == line),
+                "missing {line:?} at {dir:?}"
+            );
+        }
+        (report, lines.to_vec())
+    };
+    let native = run("native", runner.bin());
+    let ares = run("ares", Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert_eq!(native.1, ares.1, "{root:?}");
+    assert_eq!(native.0, ares.0, "{root:?}");
 }
 
 fn compare(
