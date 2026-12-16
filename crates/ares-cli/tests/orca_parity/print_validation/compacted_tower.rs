@@ -140,6 +140,12 @@ fn compare(label: &str, input: &[u8], code: i32, strict_gcode: bool) {
                 .any(|line| line == DETAIL),
             "Ares diagnostic: {root:?}"
         );
+        assert_eq!(
+            native.stderr,
+            format!("{DETAIL}\n").into_bytes(),
+            "Native stderr: {root:?}"
+        );
+        assert_eq!(ares.stderr, native.stderr, "whole stderr: {root:?}");
         assert!(!ares_gcode.exists(), "CLI G-code on rejection: {root:?}");
         let error =
             ares_core::validate_project_plate(input, None, &ares_core::ConfigOverrides::default())
