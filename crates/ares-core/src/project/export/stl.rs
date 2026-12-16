@@ -126,6 +126,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
                     saved_plates.into_iter().collect(),
                     None,
                     Vec::new(),
+                    Vec::new(),
                     None,
                     None,
                     None,

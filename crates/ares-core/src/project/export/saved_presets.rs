@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use super::saved_assets::PreviewPolicy;
 use super::{MeshResources, deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
@@ -126,8 +127,16 @@ impl<'a> CliUnsliced3mf<'a> {
             if self.repair {
                 project.repair_volumes()?;
             }
+            let preview_policy = PreviewPolicy::unsliced(orient, arrange.0);
             let project = orient::apply(project, orient, arrange)?;
-            return export_saved(archive, self.filename, &project, &preparation, overrides);
+            return export_saved(
+                archive,
+                self.filename,
+                &project,
+                &preparation,
+                overrides,
+                preview_policy,
+            );
         }
         if orient {
             return Err(orient::refusal("--orient"));
@@ -193,6 +202,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 saved_plates,
                 None,
                 Vec::new(),
+                Vec::new(),
                 loaded.mesh_resources,
                 None,
                 None,
@@ -208,6 +218,7 @@ fn export_saved(
     project: &crate::Project,
     preparation: &PreparationContext,
     overrides: &ConfigOverrides,
+    preview_policy: PreviewPolicy,
 ) -> Result<Vec<u8>, SliceError> {
     let raw = &project.documents().project_settings_raw;
     project.settings().validate_loaded_config(raw, true)?;
@@ -224,9 +235,8 @@ fn export_saved(
     }
     let (saved, extras) =
         geometry::from_saved_project_with_extras(archive, project, filename, false, true)?;
-    if !extras.auxiliary.is_empty() {
-        return Err(deferred("additional saved archive members"));
-    }
+    let previews = extras.previews.and_then(|p| p.retain(preview_policy));
+    let auxiliary = extras.auxiliary;
     let raw = project_settings::saved_settings(project, preparation, overrides)?;
     let settings = project_settings::write_raw(&raw, false)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
@@ -255,7 +265,8 @@ fn export_saved(
         (
             &project.documents().model_metadata,
             saved_plates,
-            extras.previews,
+            previews,
+            auxiliary,
             crate::project::layer_height_profiles::stored_members(project.objects())?,
             MeshResources::for_project(project, true),
             None,
