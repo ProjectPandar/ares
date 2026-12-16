@@ -105,6 +105,15 @@ impl CliSavedSlicedProject<'_> {
             plate_count as u32,
         );
         let mesh_resources = MeshResources::for_selection(&scoped);
+        // bbs_3mf.cpp:6689,6711,6716 write the stored members of the exported
+        // (import-scoped) objects, in the order of the single-plate export.
+        let mut stored_members = crate::project::layer_height_profiles::write(scoped.objects())
+            .into_iter()
+            .collect::<Vec<_>>();
+        stored_members.extend(crate::project::layer_config_ranges::write(
+            scoped.objects(),
+        )?);
+        stored_members.extend(crate::project::brim_ear_points::write(scoped.objects()));
         // Same sliced-member gate as the single-plate export, per plate id:
         // a plate whose sliced members are in the archive re-emits its
         // applied map (`bbs_3mf.cpp:8512-8515`).
@@ -217,7 +226,7 @@ impl CliSavedSlicedProject<'_> {
                 extras
                     .previews
                     .filter(|p| selected.is_none_or(|id| id == p.plate)),
-                Vec::new(),
+                stored_members,
                 None,
                 None,
                 None,
