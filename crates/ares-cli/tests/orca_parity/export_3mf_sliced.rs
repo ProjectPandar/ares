@@ -176,6 +176,8 @@ mod saved_routes_strings_vector;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf_sliced/selection.rs"]
 mod selection;
+#[path = "export_3mf_sliced/selection_stored_members.rs"]
+mod selection_stored_members;
 
 use comparator::{compare_members, read_members};
 
