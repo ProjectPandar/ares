@@ -203,7 +203,7 @@ fn verify(
     );
 }
 
-fn two_plates_with_extra_cube() -> Vec<u8> {
+pub(super) fn two_plates_with_extra_cube() -> Vec<u8> {
     const BUILD_ITEM: &str = r#"  <item objectid="3" p:UUID="00000004-b1ec-4553-aec9-835e5b724bb4" transform="1 0 0 0 1 0 0 0 1 374 110 5" printable="1" auto_drop="1"/>"#;
     const INSTANCE: &str = r#"    <model_instance>
       <metadata key="object_id" value="3"/>

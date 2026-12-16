@@ -84,6 +84,7 @@ pub(super) async fn run(
     let context = args
         .project_actions
         .context(SlicerContext::new(0))
+        .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate);
     #[cfg(target_os = "linux")]
@@ -120,7 +121,6 @@ pub(super) async fn run(
             &overrides,
             (
                 context
-                    .with_max_triangle_count(args.mtcpp.unwrap_or_default())
                     .with_cli_saved_transforms(args.saved_transform.ordered())
                     .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
                     .with_cli_arrange_mode(args.arrange.core_mode())
