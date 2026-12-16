@@ -166,6 +166,11 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
     );
     saved_project
         && ((args.selection.is_some_and(|plate| plate >= 0) && args.outputdir.is_some())
+            || (args.selection.is_some_and(|plate| plate > 0)
+                && !args.uptodate
+                && !args.arrange.requested()
+                && !args.convert_unit
+                && args.mtcpp.is_none())
             || args.export_3mf.is_some()
             || args.export_settings.is_some())
 }
