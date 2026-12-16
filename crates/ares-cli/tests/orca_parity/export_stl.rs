@@ -39,6 +39,8 @@ mod plain_convert_unit;
 mod plain_loader_routes;
 #[path = "export_stl/plain_multi_convert_unit.rs"]
 mod plain_multi_convert_unit;
+#[path = "export_stl/plain_preflight.rs"]
+mod plain_preflight;
 #[path = "export_stl/plain_raw.rs"]
 mod plain_raw;
 #[path = "export_stl/plain_raw_orient.rs"]
