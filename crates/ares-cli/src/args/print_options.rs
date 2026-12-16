@@ -189,9 +189,18 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
             let key = id.as_str().strip_prefix(ID_PREFIX)?;
             let definition = option_definition(key).unwrap();
             if cli_scalar_uses_legacy(definition.kind) {
-                let mut operands = matches.get_many::<ScalarOperand>(id.as_str())?;
-                let operand = operands.next_back()?;
-                return Some((operand.key.clone(), vec![operand.value.clone()]));
+                let operands = matches.get_many::<ScalarOperand>(id.as_str())?;
+                let mut cleared = false;
+                let resolved = operands.rev().find_map(|operand| match operand {
+                    ScalarOperand::Value { key, value } => Some((key.clone(), vec![value.clone()])),
+                    ScalarOperand::Cleared => {
+                        cleared = true;
+                        None
+                    }
+                });
+                return resolved.or_else(|| {
+                    cleared.then(|| (key.to_owned(), vec![definition.default_value.to_owned()]))
+                });
             }
             let mut operands = matches.get_many::<String>(id.as_str())?;
             let values = if matches!(
