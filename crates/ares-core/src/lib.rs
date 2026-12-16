@@ -131,10 +131,10 @@ pub use project_slice::option_stl::{
     slice_imported_stl_with_defaults_processed, slice_stl_named_validated, slice_stl_validated,
 };
 pub use project_slice::{
-    CliModel, HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp,
-    LayerHeightTexture, LayerHeightTextureLevel, SlicedStlPlate, StlPlateFailure,
-    adjust_layer_height_profile, generate_adaptive_layer_height_profile,
-    slice_stl_models_with_load_settings, smooth_layer_height_profile,
+    HeightProfileSmoothingParams, LayerHeightEditAction, LayerHeightEditStamp, LayerHeightTexture,
+    LayerHeightTextureLevel, SlicedStlPlate, StlPlateFailure, adjust_layer_height_profile,
+    generate_adaptive_layer_height_profile, slice_stl_models_with_load_settings,
+    smooth_layer_height_profile,
 };
 
 pub use plater::{GroundFace, GroundFaceOutcome};
@@ -168,9 +168,9 @@ pub use profiles::{
     slice_with_profiles_validated,
 };
 pub use project::{
-    CliSavedSlicedProject, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo, CustomGCodeMode,
-    ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project, ProjectInstance,
-    ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    CliModel, CliSavedSlicedProject, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
+    CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project,
+    ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
     SavedSlicedReplacement, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision,
     ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource,
     export_3mf, export_arranged_sliced_3mf, export_imported_stl_3mf,
