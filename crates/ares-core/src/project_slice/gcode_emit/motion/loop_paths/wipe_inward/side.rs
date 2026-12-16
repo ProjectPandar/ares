@@ -1,8 +1,8 @@
-//! `WipePathHelpers.cpp:494-675`: local support and material-side validation.
+//! `WipePathHelpers.cpp:495-690`: local support and material-side validation.
 
 use super::{
     Params,
-    math::{Distancer, EPSILON, MIN_ALIGNMENT, Vector, project, sample, tolerance},
+    math::{Distancer, EPSILON, MIN_ALIGNMENT, MITER_LIMIT, Vector, project, sample, tolerance},
 };
 use crate::geometry::{Line, Point};
 
@@ -28,7 +28,10 @@ pub(super) fn support_offset(
         let edge = Vector::delta(line.b, line.a);
         if edge.norm() > params.epsilon {
             let tangent = edge.normalized();
-            sampled = sampled - tangent * sampled.dot(tangent);
+            let normal = sampled - tangent * sampled.dot(tangent);
+            if normal.norm() > params.epsilon {
+                sampled = normal;
+            }
         }
     }
     if sampled.norm() <= params.epsilon {
@@ -37,14 +40,25 @@ pub(super) fn support_offset(
     if !disambiguate {
         return Some(sampled);
     }
-    Some(local_support(origin, sampled, target, params))
+    local_support(origin, sampled, line, target, params)
 }
 
-fn local_support(origin: Point, sampled: Vector, target: &Distancer<'_>, params: Params) -> Vector {
+fn local_support(
+    origin: Point,
+    sampled: Vector,
+    branch: Line,
+    target: &Distancer<'_>,
+    params: Params,
+) -> Option<Vector> {
     let direction = sampled.normalized();
-    let mut local = sampled;
+    let reach = MITER_LIMIT * params.support_distance + 4.0 * params.epsilon;
+    // A sampled branch can end before the seam, with its endpoint off the sampled normal.
+    let (_, endpoint) = project(branch, origin);
+    let offset = Vector::delta(endpoint.point(), origin);
+    let distance = offset.norm();
+    let mut local = (distance > params.epsilon && distance <= reach).then_some(offset);
     let mut best_score = f64::INFINITY;
-    for index in target.radius(origin, 2.0 * params.support_distance + 4.0 * params.epsilon) {
+    for index in target.radius(origin, reach) {
         let (squared_distance, closest) = project(target.lines[index], origin);
         let offset = Vector::delta(closest.point(), origin);
         let distance = squared_distance.sqrt();
@@ -58,7 +72,7 @@ fn local_support(origin: Point, sampled: Vector, target: &Distancer<'_>, params:
         let score = distance / alignment;
         if score < best_score {
             best_score = score;
-            local = offset;
+            local = Some(offset);
         }
     }
     local
