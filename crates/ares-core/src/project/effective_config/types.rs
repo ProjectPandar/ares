@@ -41,6 +41,8 @@ pub(crate) struct BoundedProjectUsage {
 pub(crate) struct ResolvedPrintObjectConfig {
     pub(crate) transform: Transform3d,
     pub(crate) instance_indices: Vec<usize>,
+    /// Earlier print-object representative `(source object, transform group)`.
+    pub(crate) representative: (usize, usize),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,9 +62,20 @@ pub(crate) struct ResolvedLayerCandidate {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ResolvedProjectObject {
     pub(crate) source_object_index: usize,
+    pub(crate) schedule_source_object_index: usize,
     pub(crate) object: ObjectOptions,
     pub(crate) print_objects: Vec<ResolvedPrintObjectConfig>,
     pub(crate) layer_candidates: Vec<ResolvedLayerCandidate>,
     pub(crate) gradient_volume_slots: Vec<i32>,
     pub(crate) all_regions: Vec<RegionOptions>,
+    pub(crate) own_regions: Vec<RegionOptions>,
+}
+
+impl ResolvedProjectObject {
+    pub(crate) fn schedule_source<'a>(
+        &self,
+        sources: &'a [crate::ProjectObject],
+    ) -> &'a crate::ProjectObject {
+        &sources[self.schedule_source_object_index]
+    }
 }

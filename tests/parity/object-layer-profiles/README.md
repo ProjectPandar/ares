@@ -12,6 +12,10 @@ The profile belongs to original ModelObject ordinal 1, not resource ID 2.
 The public validated slice must preserve the entire ordered Native stream.
 The absent variant is an inactive control; ramp and step must change its
 physical layer schedule. Runtime Native uses OrcaRunner slice_case caching.
+`layer-ranges.3mf` keeps the base's `layer_config_ranges.xml` on the
+two-plate layout; `modifier.3mf` adds a modifier volume to the clone and
+`seam-painted.3mf` paints seam facets on it. All are sliced after a live
+Native resave; the identical-pair layout is the absent control.
 
 ## Tree support validation
 

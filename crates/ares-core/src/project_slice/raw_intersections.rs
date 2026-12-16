@@ -280,13 +280,12 @@ fn validate_layer_ranges(
     resolved_objects: &[ResolvedProjectObject],
 ) -> Result<(), SliceError> {
     if resolved_objects.iter().any(|resolved| {
-        source_objects[resolved.source_object_index]
+        let source = resolved.schedule_source(source_objects);
+        source
             .layer_config_ranges()
             .iter()
             .any(|range| range.layer_height().is_none())
-            && source_objects[resolved.source_object_index]
-                .layer_height_profile()
-                .is_empty()
+            && source.layer_height_profile().is_empty()
     }) {
         return unsupported("layer_config_ranges");
     }

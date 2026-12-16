@@ -182,7 +182,8 @@ mod cli_mtcpp;
 mod cli_no_check;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
-    cli_no_check::inventory as cli_inventory, export_3mf_sliced::invoke as invoke_cli,
+    cli_no_check::{inventory as cli_inventory, run as cli_run},
+    export_3mf_sliced::invoke as invoke_cli,
 };
 #[path = "cli_no_check_support_warning.rs"]
 mod cli_no_check_support_warning;
