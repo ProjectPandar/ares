@@ -151,7 +151,7 @@ pub(super) fn load_project_source(
     let change = old_bed.and_then(|bed| bed.change(&project));
     let old_clearance = old_clearance.filter(|_| change.is_none());
     if let Some(change) = change
-        && project.plates().len() == 1
+        && !project.plates().is_empty()
         && ["printable_area", "printable_height", "bed_exclude_area"]
             .iter()
             .any(|key| source.overrides.contains_key(key))
@@ -160,7 +160,7 @@ pub(super) fn load_project_source(
             ..
         } = source.input
     {
-        project = change.apply(project, options)?;
+        project = change.apply(project, source.plate, options)?;
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
     if let ProjectInput::SavedCliBytes { transforms, .. } = source.input
