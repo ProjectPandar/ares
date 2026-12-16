@@ -17,9 +17,21 @@ impl ExtrusionEntity {
             ExtrusionEntity::MultiPath(multi) => multipath_polyline(&multi.paths),
         }
     }
+
+    /// Wipe target geometry captured before seam placement; paths and
+    /// multipaths have no seam split.
+    pub(in crate::project_slice) fn wipe_polyline(&self) -> Vec<Point> {
+        match self {
+            ExtrusionEntity::Loop(loop_) => loop_
+                .pre_seam_polyline
+                .clone()
+                .unwrap_or_else(|| loop_polyline(&loop_.extrusion_loop)),
+            ExtrusionEntity::Path(_) | ExtrusionEntity::MultiPath(_) => self.as_polyline(),
+        }
+    }
 }
 
-fn loop_polyline(loop_: &ExtrusionLoop) -> Vec<Point> {
+pub(in crate::project_slice) fn loop_polyline(loop_: &ExtrusionLoop) -> Vec<Point> {
     // `ExtrusionLoop::as_polyline/polygon`: omit each path's last point,
     // then close the polygon at its first point. Do not flatten join duplicates.
     if !loop_.paths.iter().any(|path| {

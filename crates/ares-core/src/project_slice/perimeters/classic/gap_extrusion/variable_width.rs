@@ -49,6 +49,7 @@ pub(in crate::project_slice) fn convert_entities(
                     },
                     // `ExtrusionEntity::inset_idx` base default is -1.
                     inset_idx: -1,
+                    pre_seam_polyline: None,
                 }));
             } else {
                 output.extend(paths.into_iter().map(ExtrusionEntity::Path));
