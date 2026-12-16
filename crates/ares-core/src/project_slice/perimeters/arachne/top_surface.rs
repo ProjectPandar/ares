@@ -1,5 +1,6 @@
 //! Single-wall top-surface regeneration (`PerimeterGenerator.cpp:2751–2877`).
 
+mod clip;
 mod inset_depth;
 
 use crate::{
@@ -82,7 +83,7 @@ pub(in crate::project_slice) fn regenerate(
         }
     }
 
-    let (top_expolygons, uncovered) = top_area(&infill_contour, ts, &r)?;
+    let (mut top_expolygons, uncovered) = top_area(&infill_contour, ts, &r)?;
     if !uncovered {
         let generated = match full {
             Some(generated) => generated,
@@ -96,13 +97,30 @@ pub(in crate::project_slice) fn regenerate(
         });
     }
 
-    let not_top = difference_ex(&infill_contour, &top_expolygons).map_err(geometry_error)?;
-    let not_top = offset(&not_top, r.wall_0_inset as f32)?;
+    // PerimeterGenerator.cpp:2837–2855. Cut the actual inner walls over expanded top fill.
+    let inner_region = if config.top_fill_replaces_inner_walls {
+        infill_contour
+    } else {
+        difference_ex(&infill_contour, &top_expolygons).map_err(geometry_error)?
+    };
+    let inner_region = offset(&inner_region, r.wall_0_inset as f32)?;
     let mut inner = r.generate(
-        &not_top,
+        &inner_region,
         config,
         (r.spacings.perimeter_spacing, r.inner_loop_number + 1, 0),
     )?;
+    if config.top_fill_replaces_inner_walls {
+        let kept = clip::inner_walls(
+            &mut inner.toolpaths,
+            &top_expolygons,
+            ts.perimeter_width,
+            r.scale,
+        )?;
+        if !kept.is_empty() {
+            top_expolygons =
+                difference_ex_polygons(&top_expolygons, &kept).map_err(geometry_error)?;
+        }
+    }
     if !toolpaths.is_empty() {
         for line in inner.toolpaths.iter_mut().flatten() {
             line.inset_index += 1;
