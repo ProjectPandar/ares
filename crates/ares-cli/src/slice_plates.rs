@@ -9,7 +9,7 @@ mod options;
 mod time_limit;
 
 use crate::{
-    failure::{CliFailure, slice_error_to_failure},
+    failure::CliFailure,
     native_refresh,
     preset_sources::{as_load_settings_files, read_preset_files, sources_for_slice},
 };
@@ -32,8 +32,9 @@ pub(super) fn run(
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?;
     let loaded_files = args.load_settings.is_some() || args.load_filaments.is_some();
     let map_err = |error| {
-        slice_error_to_failure(
+        CliFailure::positional_project_load_error(
             error,
+            args.input,
             &result_path,
             #[cfg(target_os = "linux")]
             args.report_plate,
