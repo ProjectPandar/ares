@@ -206,7 +206,10 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     if entries.is_empty() {
         return ConfigOverrides::default();
     }
-    if let Some((key, _)) = entries.iter().find(|(_, values)| values.is_empty()) {
+    if let Some((key, _)) = entries
+        .iter()
+        .find(|(key, values)| values.is_empty() && !is_int_vector(key))
+    {
         Error::raw(
             ErrorKind::ValueValidation,
             format!("{key}: float-or-percent vector override must contain at least one element"),
