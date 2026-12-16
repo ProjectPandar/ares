@@ -24,6 +24,7 @@ impl<'de> Deserialize<'de> for ProjectSettingsRaw {
             BTreeMap::<String, RawConfigValue>::deserialize(deserializer)?,
             false,
             None,
+            None,
         ))
     }
 }
