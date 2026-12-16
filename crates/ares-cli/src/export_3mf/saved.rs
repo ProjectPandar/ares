@@ -147,7 +147,12 @@ pub(super) fn export(
             (catalog, upward),
             (context, &mut plate, overrides),
             |bytes, plate| match &args.outputdir {
-                Some(dir) => super::write_loose_gcode(&dir.join("plate_1.gcode"), bytes, plate),
+                Some(dir) => super::write_loose_gcode(
+                    &dir.join("plate_1.gcode"),
+                    bytes,
+                    plate,
+                    &mut diagnostics.borrow_mut(),
+                ),
                 None => Ok(()),
             },
         );

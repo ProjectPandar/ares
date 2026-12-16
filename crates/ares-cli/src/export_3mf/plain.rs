@@ -28,7 +28,7 @@ pub(super) fn candidate(args: &DirectSliceArgs, basename: bool) -> bool {
 }
 
 pub(super) fn export(
-    args: &DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     (bytes, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
     (overrides, plate): (&ares_core::ConfigOverrides, &mut SlicedPlate),
@@ -70,7 +70,7 @@ pub(super) fn export(
     );
     Ok(processed.and_then(|processed| {
         let path = output.with_file_name("plate_1.gcode");
-        super::write_loose_gcode(&path, &processed.gcode, plate)?;
+        super::write_loose_gcode(&path, &processed.gcode, plate, &mut args.diagnostics)?;
         ares_core::export_sliced_3mf(
             &[],
             filename,
