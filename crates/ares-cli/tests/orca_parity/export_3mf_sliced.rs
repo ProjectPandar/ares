@@ -99,6 +99,8 @@ mod saved_plate_previews;
 mod saved_sequential_clearance;
 #[path = "export_3mf_sliced/saved_shared_split_meshes.rs"]
 mod saved_shared_split_meshes;
+#[path = "export_3mf_sliced/saved_single_extruder_map.rs"]
+mod saved_single_extruder_map;
 #[path = "export_3mf_sliced/saved_sliced_arrange.rs"]
 mod saved_sliced_arrange;
 #[path = "export_3mf_sliced/saved_small_preview.rs"]
