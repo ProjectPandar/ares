@@ -54,10 +54,11 @@ impl CliSavedSlicedProject<'_> {
             Option<&NativeRefreshPresets>,
             CliUpwardMachine<'_>,
         ),
-        (context, completed, overrides): (
+        (context, completed, overrides, publish): (
             SlicerContext<'_>,
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
+            PlateWriter<'_>,
         ),
     ) -> Result<Vec<u8>, CliPlateFailure> {
         let selected =
@@ -192,6 +193,7 @@ impl CliSavedSlicedProject<'_> {
                         .ok_or_else(missing)?;
                 }
                 let count = archive.objects.len() as u32;
+                publish(&processed.gcode, &report)?;
                 let (config, member) = sliced_member(
                     processed,
                     archive,

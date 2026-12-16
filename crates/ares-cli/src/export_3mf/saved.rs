@@ -8,7 +8,7 @@ use ares_core::{
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
 
-pub(super) fn can_replace(args: &DirectSliceArgs, basename: bool) -> bool {
+fn saved_input(args: &DirectSliceArgs, basename: bool) -> bool {
     let [input] = args.inputs.as_slice() else {
         return false;
     };
@@ -16,11 +16,22 @@ pub(super) fn can_replace(args: &DirectSliceArgs, basename: bool) -> bool {
         && input
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-        && args.selection == Some(1)
         && args.orient.is_none()
         && !args.arrange.requested()
-        && !args.min_save
         && !args.uptodate
+}
+
+pub(super) fn admits_zero(args: &DirectSliceArgs, basename: bool) -> bool {
+    args.selection == Some(0) && saved_input(args, basename)
+}
+
+pub(super) fn can_replace(args: &DirectSliceArgs, basename: bool) -> bool {
+    let selector = match args.selection {
+        Some(1) => !args.min_save,
+        Some(0) => true,
+        _ => false,
+    };
+    selector && saved_input(args, basename)
 }
 
 pub(super) fn can_publish(args: &DirectSliceArgs, basename: bool) -> bool {
@@ -47,6 +58,9 @@ pub(super) fn export(
         Err(error) => return Ok(Err(error)),
     };
     if !project.has_single_saved_plate() {
+        if args.selection == Some(0) && (args.min_save || args.load_settings.is_some()) {
+            return Err(super::unsupported_option(version_report, "--slice"));
+        }
         if args.outputdir.is_some() {
             return Err(super::unsupported_option(version_report, "--outputdir"));
         }
