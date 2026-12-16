@@ -78,6 +78,7 @@ impl<'a> GroupFrame<'a> {
                     unsupported_distance: None,
                     extrusion_loop,
                     inset_idx: 0, // overwritten by the chain order below
+                    pre_seam_polyline: None,
                 }))
             })
             .collect();
@@ -162,6 +163,7 @@ pub(super) fn traverse_loops(
                 unsupported_distance: None,
                 extrusion_loop: parent.extrusion_loop,
                 inset_idx: i32::from(parent.depth),
+                pre_seam_polyline: None,
             });
             if is_contour {
                 frame.output.entities.append(&mut children.entities);
