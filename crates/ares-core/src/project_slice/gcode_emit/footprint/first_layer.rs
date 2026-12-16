@@ -164,10 +164,11 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_convex_hull(
     super::convex_hull(&points)
 }
 
-/// GCode.cpp:3994–4000 merges the unscaled PrintObject boxes, not the print hull.
+/// `GCode.cpp:3994–4000` merges the unscaled PrintObject boxes, not the print
+/// hull; `Print.cpp:3197–3238` includes belt-brim layer and prologue areas.
 pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
     traversal: &PreparedPostClassicTraversal,
-    instances: &[Vec<super::super::layers::Instance>],
+    schedule: &Schedule,
     brim_areas: &[Option<BoundingBox>],
     support_spacing: &[Vec<Point>],
 ) -> Option<[f64; 2]> {
@@ -186,7 +187,12 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
         .belt_printer
         .0;
     let mut bounds = None;
-    for (index, (prepared, copies)) in traversal.objects.iter().zip(instances).enumerate() {
+    for (index, (prepared, copies)) in traversal
+        .objects
+        .iter()
+        .zip(&schedule.instances)
+        .enumerate()
+    {
         let object = &prepared
             .predecessor
             .predecessor
@@ -194,12 +200,25 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
             .predecessor
             .object
             .object;
-        let Some(mut local) = object
+        let mut local = object
             .as_parts()
             .1
             .first()
-            .and_then(|layer| BoundingBox::from_expolygons(layer))
-        else {
+            .and_then(|layer| BoundingBox::from_expolygons(layer));
+        if let Some(Some(belt)) = schedule.belt_brim.get(index) {
+            let points = belt
+                .by_layer
+                .iter()
+                .chain(&belt.prologue)
+                .flat_map(|band| &band.areas)
+                .flat_map(|area| area.contour().points().iter().copied());
+            if let Some(bbox) = BoundingBox::from_points(points) {
+                let merged = local.get_or_insert(bbox);
+                merged.merge_point(bbox.min());
+                merged.merge_point(bbox.max());
+            }
+        }
+        let Some(mut local) = local else {
             continue;
         };
         // Print.cpp:3197–3221, Brim.cpp:963–984: the default uses only the

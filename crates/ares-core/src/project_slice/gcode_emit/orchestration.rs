@@ -86,7 +86,7 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     let first_layer_center = footprint::first_layer_object_center(
         traversal,
-        &schedule.instances,
+        &schedule,
         &owner_area_bounds,
         &islands.support_spacing,
     );
