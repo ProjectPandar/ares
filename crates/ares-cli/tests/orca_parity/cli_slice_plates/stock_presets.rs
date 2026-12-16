@@ -13,6 +13,9 @@ const PLAIN: &[u8] = include_bytes!("../../../../../tests/parity/export-stl-plai
 const TWO_PLATES: &[u8] =
     include_bytes!("../../../../../tests/parity/custom-gcode-overview/two-plates.3mf");
 const CUBE_STL: &[u8] = include_bytes!("../../../../../tests/parity/cube10.stl");
+const TRUNCATED_3MF: &[u8] = include_bytes!("../../../../../tests/parity/model-load/truncated.3mf");
+const INCOMPLETE_3MF: &[u8] =
+    include_bytes!("../../../../../tests/parity/model-load/incomplete-model.3mf");
 
 #[derive(Clone, Copy)]
 struct Stock {
@@ -203,6 +206,48 @@ fn selected_plate_plain_project_without_presets_keeps_native_validation_failure(
         exit: 205,
         return_code: -51,
         plate_index: 1,
+        gcode: &[],
+    });
+}
+
+#[test]
+fn all_plates_truncated_3mf_with_stock_presets_reports_model_load_failure() {
+    verify(Case {
+        input: TRUNCATED_3MF,
+        filename: "truncated.3mf",
+        selection: "0",
+        stock: Some(E3),
+        exit: 250,
+        return_code: -6,
+        plate_index: 0,
+        gcode: &[],
+    });
+}
+
+#[test]
+fn all_plates_incomplete_3mf_with_stock_presets_reports_model_load_failure() {
+    verify(Case {
+        input: INCOMPLETE_3MF,
+        filename: "incomplete-model.3mf",
+        selection: "0",
+        stock: Some(E3),
+        exit: 250,
+        return_code: -6,
+        plate_index: 0,
+        gcode: &[],
+    });
+}
+
+#[test]
+fn selected_plate_truncated_3mf_with_stock_presets_reports_model_load_failure() {
+    verify(Case {
+        input: TRUNCATED_3MF,
+        filename: "truncated.3mf",
+        selection: "1",
+        stock: Some(E3),
+        exit: 250,
+        return_code: -6,
+        plate_index: 0,
         gcode: &[],
     });
 }
