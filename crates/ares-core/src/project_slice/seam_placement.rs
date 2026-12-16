@@ -13,6 +13,8 @@ mod spline;
 mod split;
 mod visibility;
 
+use std::{collections::BTreeMap, rc::Rc};
+
 use crate::{
     CancelToken, ProcessSeamPosition, SliceError,
     project_slice::{
@@ -69,6 +71,7 @@ pub(in crate::project_slice) fn apply(
     // `SeamPlacer.cpp::compute_global_occlusion` uses each PrintObject's
     // `trafo_sliced`, including its belt rotation and lift.
     let mut visibilities = Vec::with_capacity(placements.len());
+    let mut visibility_cache = BTreeMap::new();
     for (object_index, placement) in placements.iter().enumerate() {
         cancel.check()?;
         // SeamPlacer.cpp:2149–2167 leaves rear/random visibility at zero.
@@ -84,6 +87,17 @@ pub(in crate::project_slice) fn apply(
             continue;
         }
         let (source, group) = traversal.print_object_config(object_index);
+        let front_bias =
+            placement.is_some_and(|mode| mode == crate::ProcessSeamPosition::AlignedBack);
+        // Print.cpp:3136-3157 shares toolpaths across equal geometry and
+        // transforms, while SeamPlacer.cpp:2151 recomputes the global
+        // occlusion field per PrintObject; it depends only on that mesh and
+        // the front bias.
+        let key = (group.representative, front_bias);
+        if let Some(visibility) = visibility_cache.get(&key) {
+            visibilities.push(Some(Rc::clone(visibility)));
+            continue;
+        }
         let object = &traversal.project.objects()[source.source_object_index];
         let transform = traversal.objects[object_index]
             .belt_slice_transform()
@@ -92,14 +106,14 @@ pub(in crate::project_slice) fn apply(
         if mesh.triangles.is_empty() {
             visibilities.push(None);
         } else {
-            let front_bias =
-                placement.is_some_and(|mode| mode == crate::ProcessSeamPosition::AlignedBack);
-            visibilities.push(Some(visibility::GlobalVisibility::from_mesh(
+            let visibility = Rc::new(visibility::GlobalVisibility::from_mesh(
                 mesh,
                 VISIBILITY_SAMPLE_COUNT,
                 front_bias,
                 cancel,
-            )?));
+            )?);
+            visibilities.push(Some(Rc::clone(&visibility)));
+            visibility_cache.insert(key, visibility);
         }
     }
     let nozzle_diameter = traversal
@@ -132,7 +146,7 @@ pub(in crate::project_slice) fn apply(
 /// Inputs from `SeamPlacer.cpp::SeamPlacer::init object choices and visibility`.
 struct SeamObjectSettings<'a> {
     placements: &'a [Option<ProcessSeamPosition>],
-    visibilities: &'a [Option<visibility::GlobalVisibility>],
+    visibilities: &'a [Option<Rc<visibility::GlobalVisibility>>],
     nozzle_diameter: f32,
     cancel: &'a CancelToken,
 }
@@ -153,7 +167,7 @@ fn apply_objects(
         let Some(placement) = placements[object_index] else {
             continue;
         };
-        let visibility = visibilities[object_index].as_ref();
+        let visibility = visibilities[object_index].as_deref();
         if visibility.is_none()
             && !matches!(
                 placement,
