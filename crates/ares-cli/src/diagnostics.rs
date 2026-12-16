@@ -92,6 +92,11 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn invalid_plate_selection(&mut self, selection: i32, total: usize) {
+        // OrcaSlicer.cpp:5293
+        self.error(format_args!("invalid plate id {selection}, total {total}"));
+    }
+
     pub(crate) fn warning(&mut self, message: fmt::Arguments<'_>) {
         if self.debug >= 2 {
             self.record(message);

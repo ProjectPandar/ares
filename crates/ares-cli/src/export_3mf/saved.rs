@@ -116,13 +116,30 @@ pub(super) fn export(
         (refresh.as_ref(), catalog),
         Some(&resources),
     );
+    let upward_input = || {
+        refresh.as_ref().map_or(
+            UpwardMachineInput::FetchOriginal(original.as_deref()),
+            UpwardMachineInput::RetainedRefresh,
+        )
+    };
+    *upward_report = match source.as_ref() {
+        Some(source) => match source.select(upward_input()) {
+            Ok(report) => report,
+            Err(error) => return Ok(Err(error)),
+        },
+        None => Vec::new(),
+    };
+    let selection = args.selection.unwrap();
+    if let Err(error) = project.validate_plate_selection(selection) {
+        if let SliceError::InvalidPlateSelection { selection, total } = &error {
+            args.diagnostics.invalid_plate_selection(*selection, *total);
+        }
+        return Ok(Err(error));
+    }
     let metadata = args.model_metadata();
     let upward = CliUpwardMachine {
         source,
-        input: refresh.as_ref().map_or(
-            UpwardMachineInput::FetchOriginal(original.as_deref()),
-            UpwardMachineInput::RetainedRefresh,
-        ),
+        input: upward_input(),
         report: upward_report,
     };
     let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
@@ -235,6 +252,6 @@ pub(super) fn export(
             }),
             upward,
         ),
-        (args.selection.unwrap(), context, completed, overrides),
+        (selection, context, completed, overrides),
     ))
 }
