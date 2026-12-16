@@ -25,8 +25,7 @@ struct ExportRequest<'a> {
     repair: bool,
     convert_unit: bool,
     orient: bool,
-    arrange_default: bool,
-    arrange_forced: bool,
+    arrange: ares_core::CliArrangeMode,
     arrange_options: (bool, Option<bool>),
     allow_newer_file: bool,
     load_settings: Vec<&'a str>,
@@ -76,8 +75,7 @@ pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(
         repair: args.repair.unwrap_or_default(),
         convert_unit: false,
         orient: false,
-        arrange_default: false,
-        arrange_forced: false,
+        arrange: ares_core::CliArrangeMode::Disable,
         arrange_options: (false, None),
         allow_newer_file: args.allow_newer_file,
         load_settings: args
@@ -194,8 +192,7 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
         repair: args.repair == Some(true),
         convert_unit: args.convert_unit,
         orient: args.orient == Some(1),
-        arrange_default,
-        arrange_forced: args.arrange.forced(),
+        arrange: args.arrange.core_mode(),
         arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
         allow_newer_file: args.allow_newer_file,
         load_settings: args
@@ -266,7 +263,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let saved_any = files
         .iter()
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
-    if saved_any && args.arrange_forced {
+    if saved_any && args.arrange.forced() {
         return Err(failure(
             StlExportFailure::Unsupported,
             "unsupported STL export option --arrange".to_owned(),
@@ -282,7 +279,12 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         presets.validate(&report_path)?;
         Ok::<_, CliFailure>(presets)
     };
-    let arranged = args.arrange_default && !saved_any && !files.is_empty();
+    let all_stl_or_plain = files.iter().all(|(_, filename)| {
+        let extension = Path::new(filename).extension();
+        extension
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("3mf"))
+    });
+    let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
     // Only a replacement printer can change the saved bed placement.
     let saved_presets = saved_any && !args.convert_unit && !args.load_settings.is_empty();
     let loaded = (arranged || saved_presets).then(read_presets).transpose()?;
@@ -299,11 +301,18 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             ares_core::export_stls_arranged_with_unit_conversion(
                 inputs,
                 presets,
+                args.arrange,
                 args.orient,
                 args.arrange_options,
             )
         } else {
-            ares_core::export_stls_arranged(inputs, presets, args.orient, args.arrange_options)
+            ares_core::export_stls_arranged(
+                inputs,
+                presets,
+                args.arrange,
+                args.orient,
+                args.arrange_options,
+            )
         }
     } else if args.convert_unit {
         ares_core::export_stls_with_unit_conversion(inputs, args.orient)
@@ -339,6 +348,12 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         )
     };
     fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
+    if let Some(reason) = artifacts
+        .iter()
+        .find_map(|artifact| artifact.settings_parse_error.as_deref())
+    {
+        args.diagnostics.embedded_settings_parse_error(reason);
+    }
     for artifact in artifacts {
         let path = dir.join(artifact.filename);
         // Format/STL.cpp:43–56 ignores the binary writer's failed open.
