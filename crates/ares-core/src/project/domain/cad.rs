@@ -32,6 +32,8 @@ impl Project {
         settings: crate::ProjectSettings,
         raw: ProjectSettingsRaw,
     ) -> Self {
+        let embedded_process_compatible =
+            crate::project_slice::compatibility::reject_incompatible_process(&raw).is_ok();
         let mut object_ids = ObjectIdCounter::model_read();
         object_ids.add_object();
         for _ in &volumes {
@@ -65,6 +67,7 @@ impl Project {
                 },
                 project_settings_raw: raw,
                 embedded_post_process_nonempty: false,
+                embedded_process_compatible,
                 config_substitutions: Vec::new(),
                 slice_info: SliceInfo {
                     header: SliceInfoHeader { items: Vec::new() },

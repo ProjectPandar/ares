@@ -104,12 +104,14 @@ pub(super) fn load_project_source(
     // `OrcaSlicer.cpp:2653-2654`: the plain-3MF compatible-printers gate
     // fires after load and before parameter validation. It belongs to the
     // CLI main (`:2575-2620`); the plater's selection has no such check.
+    // Read the embedded compatibility verdict captured with the loaded
+    // settings (`OrcaSlicer.cpp:1820-1895,2955-2967`; `:4168` merges CLI
+    // overrides into the raw settings only afterwards).
     if !matches!(source.input, super::ProjectInput::OptionStl { .. })
         && !source.refresh.is_some_and(|refresh| refresh.is_plater())
+        && !project.documents().embedded_process_compatible
     {
-        super::compatibility::reject_incompatible_process(
-            &project.documents().project_settings_raw,
-        )?;
+        return Err(SliceError::ProcessNotCompatible);
     }
     // OrcaSlicer.cpp:3005 commits the report before validate(true):4272–4278.
     // Earlier load/post-process/compatibility failures do not reach this snapshot.
