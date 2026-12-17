@@ -95,6 +95,9 @@ impl ConfigOverrides {
                 self.cli_print_option_keys.remove(key);
             }
         }
+        self.printer_technology_state = print
+            .printer_technology_state
+            .or(self.printer_technology_state);
         self.values.extend(print.values);
         self.cli_print_options |= print.cli_print_options;
         self

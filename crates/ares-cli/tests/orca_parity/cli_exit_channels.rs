@@ -18,6 +18,8 @@ mod missing_project_plate;
 mod missing_setting_file;
 #[path = "cli_stl_preset_stages.rs"]
 mod stl_preset_stages;
+#[path = "cli_stl_preset_technology.rs"]
+mod stl_preset_technology;
 #[path = "cli_stl_printer_technology.rs"]
 mod stl_printer_technology;
 #[path = "cli_success_result.rs"]
