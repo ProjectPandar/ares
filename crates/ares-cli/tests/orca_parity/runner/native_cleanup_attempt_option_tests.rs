@@ -1,0 +1,124 @@
+use std::{
+    ffi::{OsStr, OsString},
+    fs,
+    path::Component,
+};
+
+use super::super::AttemptPlan;
+
+fn args(items: &[&str]) -> Vec<OsString> {
+    items.iter().map(OsString::from).collect()
+}
+
+#[test]
+fn escaping_option_values_are_mirrored_without_rewriting_argv() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("scene/cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    fs::write(temp.path().join("scene/machine.json"), b"machine").unwrap();
+    fs::write(temp.path().join("scene/process.json"), b"process").unwrap();
+    fs::write(temp.path().join("scene/filament.json"), b"filament").unwrap();
+    fs::write(temp.path().join("scene/assemblies.json"), b"assemblies").unwrap();
+    let input = source.join("input.3mf");
+    let argv = args(&[
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "--load-settings",
+        "../machine.json;../process.json",
+        "--load-filaments=../filament.json",
+        "--uptodate-settings=../machine.json;../process.json",
+        "--uptodate-filaments",
+        "../missing.json",
+        "--load-assemble-list",
+        ";../assemblies.json",
+        input.to_str().unwrap(),
+    ]);
+    let plan = AttemptPlan::create(
+        &argv,
+        &source,
+        &temp.path().join("artifact/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_eq!(plan.args, argv);
+    assert_eq!(
+        fs::read(plan.cwd.join("../machine.json")).unwrap(),
+        b"machine"
+    );
+    assert_eq!(
+        fs::read(plan.cwd.join("../process.json")).unwrap(),
+        b"process"
+    );
+    assert_eq!(
+        fs::read(plan.cwd.join("../filament.json")).unwrap(),
+        b"filament"
+    );
+    assert_eq!(
+        fs::read(plan.cwd.join("../assemblies.json")).unwrap(),
+        b"assemblies"
+    );
+    assert!(fs::symlink_metadata(plan.cwd.join("../missing.json")).is_err());
+}
+
+#[test]
+fn inline_option_parent_components_expand_attempt_padding() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("a/b/c/cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    fs::write(temp.path().join("outside.json"), b"outside").unwrap();
+    let input = source.join("input.3mf");
+    let argv = args(&[
+        "--slice",
+        "1",
+        "--load-settings=../../../../outside.json",
+        input.to_str().unwrap(),
+    ]);
+    let plan = AttemptPlan::create(
+        &argv,
+        &source,
+        &temp.path().join("artifact/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_eq!(plan.args, argv);
+    assert_eq!(
+        fs::read(plan.cwd.join("../../../../outside.json")).unwrap(),
+        b"outside"
+    );
+    let depth = plan
+        .cwd
+        .strip_prefix(&plan.root)
+        .unwrap()
+        .components()
+        .filter(|component| *component == Component::Normal(OsStr::new("d")))
+        .count();
+    assert_eq!(depth, 5);
+}
+
+#[test]
+fn escaping_output_value_is_not_mirrored_as_input() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("scene/cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    fs::write(temp.path().join("scene/escaped.log"), b"old log").unwrap();
+    let input = source.join("input.3mf");
+    let argv = args(&[
+        "--slice",
+        "1",
+        "--logfile",
+        "../escaped.log",
+        input.to_str().unwrap(),
+    ]);
+    let plan = AttemptPlan::create(
+        &argv,
+        &source,
+        &temp.path().join("artifact/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_ne!(plan.args, argv);
+    assert!(fs::symlink_metadata(plan.cwd.join("../escaped.log")).is_err());
+    assert!(fs::symlink_metadata(temp.path().join("scene/escaped.log")).is_ok());
+}
