@@ -16,11 +16,11 @@ use crate::{
 mod presets;
 mod replacement;
 mod time_limit;
-
 use presets::ProjectPresets;
 
 pub(super) async fn run(
     mut args: DirectSliceArgs,
+    export_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
     crate::data_dir::ensure(args.datadir.as_deref());
@@ -110,6 +110,9 @@ pub(super) async fn run(
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
                 strict: args.strict,
+                export_settings: args.export_settings.as_deref(),
+                export_before_slice,
+                enable_timelapse: args.enable_timelapse,
                 diagnostics: Some(&mut args.diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
@@ -209,6 +212,7 @@ pub(super) async fn run(
         &output,
         plate as i32 - 1,
     )?;
+    let pending = crate::settings_export::prepare(&args, &output, &overrides, export_before_slice)?;
     let diagnostics = RefCell::new(args.diagnostics);
     let mut log_validation_warning = |warning: &str| {
         #[cfg(target_os = "linux")]
@@ -280,6 +284,7 @@ pub(super) async fn run(
                 (refresh.as_deref(), catalog.as_deref()),
                 None,
             );
+            diagnostics.borrow_mut().variant_misses(refresh.as_deref());
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
                 PlateSink::File(AtomicFileSink::for_plate(output.clone(), &open))
             });
@@ -371,6 +376,7 @@ pub(super) async fn run(
         plate,
         &sliced_plate,
     )?;
+    crate::settings_export::finish(pending)?;
     #[cfg(target_os = "linux")]
     {
         let success = crate::result_json::Success {

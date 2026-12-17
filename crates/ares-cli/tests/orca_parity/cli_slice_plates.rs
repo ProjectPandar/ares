@@ -20,6 +20,8 @@ mod direct;
 mod empty_first_layer;
 #[path = "cli_slice_plates/exclusion_collision.rs"]
 mod exclusion_collision;
+#[path = "cli_slice_plates/export_settings.rs"]
+mod export_settings;
 #[path = "cli_slice_plates/filament_slots.rs"]
 mod filament_slots;
 #[path = "cli_slice_plates/invalid_plate.rs"]
