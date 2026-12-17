@@ -101,10 +101,31 @@ The print-option rows are `--info` with and without presets,
 presets, `--export-stl` with and without presets, `--export-stls` with
 presets, and unsliced `--export-3mf` with and without presets.
 
+Direct STL `--export-settings` also consumes the merged configuration before
+action dispatch. `OrcaSlicer.cpp:4158-4221` applies the command-line values
+and records changed or previously absent keys in
+`different_settings_to_system`: process keys in the first column, filament
+keys in the middle columns and machine keys in the last column. A key absent
+from the loaded configuration is recorded even when the typed value equals
+the built-in default; a typed value equal to a value supplied by a loaded
+preset is not recorded. `:4254-4256` fills omitted keys from `FullPrintConfig`
+afterwards, before `:6326-6334` writes the file or stdout document.
+
+The measured no-preset `--export-settings` shapes recover the same exit,
+stdout, stderr, output inventory, report and complete settings bytes after
+admission: file and stdout exports with layer height, wall loops and sparse
+infill density; two STL inputs; a machine-owned `--nozzle-diameter` override
+recorded in the last column; a typed layer height equal to the built-in
+default recorded because no preset carries the key; and a file export
+ordered before a failing slice. Whole-document byte comparisons use shapes
+that avoid the pre-existing loaded-preset scalar-vs-array serialization
+difference; no keys are filtered, masked or rewritten.
+
 Other shapes are outside this route family:
 
-* combining print options with `--export-settings` or sliced
-  `--export-3mf`;
+* combining print options with sliced `--export-3mf`;
+* loaded-preset `--export-settings` shapes that contain the pre-existing
+  scalar-vs-array serialization difference;
 * combinations of metadata and model-export actions;
 * the pre-existing missing `00000.log` inventory entry on some successful
   direct STL actions (`--export-statistics` included); comparisons do not
@@ -115,8 +136,9 @@ Other shapes are outside this route family:
 
 `args/print_options.rs::resolve` owns the argv scanner and `ConfigOverrides`.
 It admits skip routes only through `saved_project_route`, the STL slice
-predicate, or the metadata and model-export predicate, so routes outside
-those families still fail in clap before loading models.
+predicate, the metadata and model-export predicate, or the STL
+`--export-settings` predicate, so routes outside those families still fail
+in clap before loading models.
 
 For metadata and model-export routes, the only admission change is the route
 predicate. They do not need a new override consumer: `--info` and the inspect
@@ -128,6 +150,20 @@ explicit `--filament-map`, `--filament-nozzle-map` or `--filament-volume-map`
 is parsed through the same override path as on slice routes. The existing
 `saved_project_route`, slice admission, and technology-only admission stay
 unchanged.
+
+For STL `--export-settings`, the admission predicate accepts one or more STL
+inputs with any preset subset, with or without `--slice`/`--outputdir`, while
+excluding metadata actions and other export actions. `LoadSettingsRequest`
+carries `&ConfigOverrides`; `direct_stl.rs` fills it from
+`args.print_overrides`, and `export_stl_settings` forwards it to
+`LoadSettingsSliceRequest.overrides`. The existing STL composition path then
+applies the overrides after loaded presets and records CLI-changed keys
+through `options::overrides::dirty_columns::record_changed`; absent keys are
+recorded, equal loaded values are not, and process/filament/machine columns
+follow the same ownership split. Flush preparation receives the same
+overrides. Other `LoadSettingsRequest` consumers pass empty overrides where
+they do not consume print configuration, preserving existing geometry,
+saved-project and 3MF export behavior.
 
 After admission, the loaded-preset STL slice route already carries
 `args.print_overrides` through `LoadSettingsSliceRequest`, but the no-preset
@@ -167,6 +203,22 @@ default matrix.
   `--export-3mf`, combined actions and non-STL inputs keep today's behavior.
   The owned integer-vector collection applies to these admitted routes as
   well; no new configuration consumer is added.
+* `args/print_options.rs`: admit print options on direct STL
+  `--export-settings` routes with one or more STL inputs, with or without
+  `--slice`/`--outputdir`, and with no, partial or complete presets. The
+  predicate excludes metadata actions, `--export-3mf`, `--export-stl` and
+  `--export-stls`; sliced `--export-3mf` and non-STL inputs keep today's
+  admission behavior.
+* `profiles/load_settings.rs`, `profiles/entry/load_settings.rs`,
+  `direct_stl.rs`, `export_3mf.rs`, `export_stl.rs`,
+  `preset_sources/export.rs` and `settings_export.rs`: carry
+  `&ConfigOverrides` in `LoadSettingsRequest`; pass `args.print_overrides`
+  from the direct STL export-settings caller into `export_stl_settings` and
+  its `LoadSettingsSliceRequest`; keep empty overrides for callers that do
+  not consume print options. The existing composition, flush preparation and
+  `different_settings_to_system` recording paths apply the overrides, so
+  exported file and stdout documents contain the changed values and dirty
+  columns.
 * `direct_stl.rs`: pass `args.print_overrides` into the no-preset slice path
   so the report configuration is built from the overridden settings.
 * `project_slice/option_stl.rs` and `project_slice/source.rs`: thread the
@@ -201,6 +253,17 @@ cover:
   report;
 * `--info` combined with a slice selection, and an STL route with a saved
   3MF control to confirm the existing saved-project admission is unchanged;
+* `crates/ares-cli/tests/orca_parity/cli_export_settings_stl_routes_print_options.rs`,
+  registered under `case_support.rs`: direct STL `--export-settings` with
+  print options, comparing complete settings bytes on no-preset shapes: file
+  and stdout exports with layer height, wall loops and sparse infill density;
+  two STL inputs; a machine-owned `--nozzle-diameter` override recorded in
+  the machine column; a typed layer height equal to the built-in default
+  recorded because no preset carries the key; and a file export ordered
+  before a failing slice. Existing no-option export-settings controls remain
+  in `cli_export_settings_stl_routes.rs`. Whole-document byte comparisons use
+  shapes that avoid the pre-existing scalar-vs-array serialization
+  difference; keys are not filtered, masked or rewritten;
 * metadata routes without a slice: `--info`, `--inspect-mesh` and
   `--inspect-paint` with compatible presets and without presets, each with a
   no-option control;
@@ -213,9 +276,10 @@ cover:
 
 ## Deferred
 
-* Print options on STL `--export-settings` and sliced `--export-3mf` keep
-  their existing admission behavior.
-* `--export-settings` on STL does not carry CLI overrides into the exported
-  settings document yet.
+* Print options on sliced `--export-3mf` keep their existing admission
+  behavior.
+* Pre-existing loaded-preset scalar-vs-array serialization differences remain
+  separate; whole-document comparisons use shapes that avoid them and no keys
+  are filtered, masked or rewritten.
 * Non-slice preset-stage order differences that are already present without
   print options remain separate.

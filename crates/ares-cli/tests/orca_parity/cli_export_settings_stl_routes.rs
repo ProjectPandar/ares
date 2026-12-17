@@ -147,14 +147,14 @@ fn cli_export_settings_stl_file_settings_only_before_slice() {
 }
 
 #[derive(Clone, Copy)]
-enum PresetInputs {
+pub(super) enum PresetInputs {
     None,
     Settings,
     Filaments,
     Both,
 }
 
-fn compare_stl_route(
+pub(super) fn compare_stl_route(
     args: &[&str],
     inputs: &[&str],
     presets: PresetInputs,
