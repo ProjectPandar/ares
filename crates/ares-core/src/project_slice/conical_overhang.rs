@@ -102,6 +102,7 @@ pub(super) fn apply_project_conical_overhang(
     objects: &mut [PostRegionPrintObject],
     resolved_objects: &[ResolvedProjectObject],
     scale: CoordinateScale,
+    reuse_shared: bool,
 ) -> Result<(), SliceError> {
     let validated = validate_conical_overhang_options(
         &resolved_objects
@@ -109,7 +110,7 @@ pub(super) fn apply_project_conical_overhang(
             .map(|resolved| &resolved.object)
             .collect::<Vec<_>>(),
     )?;
-    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects);
+    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects, reuse_shared);
     let layout = &layout;
     let flattened = resolved_objects
         .iter()
@@ -182,5 +183,6 @@ type ApplyProjectConicalOverhang = fn(
     &mut [PostRegionPrintObject],
     &[ResolvedProjectObject],
     CoordinateScale,
+    bool,
 ) -> Result<(), SliceError>;
 const _: ApplyProjectConicalOverhang = apply_project_conical_overhang;
