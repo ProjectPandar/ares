@@ -3,7 +3,9 @@ use std::{fs, path::Path};
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
+    native_refresh::load_for_saved_export,
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
+    settings_export::saved_export,
 };
 
 mod archive;
@@ -229,13 +231,8 @@ pub(super) async fn run_direct(
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
-        let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
-            args,
-            source,
-            &presets,
-            #[cfg(target_os = "linux")]
-            &version_report,
-        )?;
+        let request = saved_export(args, &version_report, &overrides);
+        let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
             source,
