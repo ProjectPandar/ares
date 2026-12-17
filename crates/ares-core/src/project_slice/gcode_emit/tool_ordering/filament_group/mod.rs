@@ -28,6 +28,10 @@ pub(super) fn check_scope(
     multiple_nozzles: bool,
 ) -> Result<bool, SliceError> {
     let nozzle_diameters = settings.project.print.nozzle_diameter.0.len();
+    // ToolOrdering.cpp:1799–1805 returns the trivial map before grouping.
+    if !is_bbl && nozzle_diameters > 1 {
+        return Ok(false);
+    }
     let single_extruder = nozzle_diameters == 1;
     let mode = settings.project.gcode.filament_map_mode;
     let manual = mode == ProjectFilamentMapMode::Manual;
