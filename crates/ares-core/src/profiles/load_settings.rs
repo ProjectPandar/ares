@@ -50,6 +50,7 @@ pub struct LoadSettingsRequest<'a> {
     pub loaded_sources: Option<&'a super::catalog::LoadedPresetSources>,
     pub settings: &'a [LoadSettingsFile<'a>],
     pub filaments: &'a [LoadSettingsFile<'a>],
+    pub overrides: &'a crate::ConfigOverrides,
 }
 
 fn invalid(message: String) -> SliceError {
