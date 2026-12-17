@@ -347,7 +347,9 @@ mod report;
 pub(crate) mod slicing;
 mod technology;
 pub(super) use mapping::slice_error_to_failure;
-pub(crate) use technology::{filament_technology_failure, reject_technology_mismatch};
+pub(crate) use technology::{
+    filament_technology_failure, reject_technology_mismatch, technology_without_presets,
+};
 
 pub(crate) fn validate_cli_config(overrides: &ares_core::ConfigOverrides) {
     // OrcaSlicer.cpp:8244–8248 returns to CLI::run, which exits -2 at :1329–1332.
