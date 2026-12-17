@@ -204,13 +204,17 @@ fn stl_technology_route(args: &super::DirectSliceArgs, technology: &[String]) ->
     }
 }
 
-fn stl_slice_route(args: &super::DirectSliceArgs) -> bool {
-    let stl = !args.inputs.is_empty()
+fn all_stl_inputs(args: &super::DirectSliceArgs) -> bool {
+    !args.inputs.is_empty()
         && args
             .inputs
             .iter()
-            .all(|input| crate::input_extension(input).as_deref() == Some("stl"));
-    stl && args.selection.is_some()
+            .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
+}
+
+fn stl_slice_route(args: &super::DirectSliceArgs) -> bool {
+    all_stl_inputs(args)
+        && args.selection.is_some()
         && !args.inspect_mesh
         && args.inspect_paint.is_none()
         && args.export_3mf.is_none()
@@ -219,9 +223,36 @@ fn stl_slice_route(args: &super::DirectSliceArgs) -> bool {
         && args.export_stls.is_none()
 }
 
+fn stl_metadata_route(args: &super::DirectSliceArgs) -> bool {
+    let actions = usize::from(args.info)
+        + usize::from(args.inspect_mesh)
+        + usize::from(args.inspect_paint.is_some());
+    all_stl_inputs(args)
+        && args.selection.is_none()
+        && args.export_3mf.is_none()
+        && args.export_settings.is_none()
+        && !args.export_stl
+        && args.export_stls.is_none()
+        && actions == 1
+}
+
+fn stl_model_export_route(args: &super::DirectSliceArgs) -> bool {
+    let actions = usize::from(args.export_stl)
+        + usize::from(args.export_stls.is_some())
+        + usize::from(args.export_3mf.is_some());
+    all_stl_inputs(args)
+        && args.selection.is_none()
+        && args.export_settings.is_none()
+        && !args.info
+        && !args.inspect_mesh
+        && args.inspect_paint.is_none()
+        && actions == 1
+}
+
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
-    let direct_print = cli.command.is_none() && stl_slice_route(args);
+    let direct_print = cli.command.is_none()
+        && (stl_slice_route(args) || stl_metadata_route(args) || stl_model_export_route(args));
     let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.
