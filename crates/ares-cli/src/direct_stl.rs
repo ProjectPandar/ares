@@ -64,12 +64,7 @@ pub(super) async fn run(
     args.diagnostics.startup_version();
     clone_objects::admit(&args, &output)?;
     let filament_ids = filament_ids::admit(&args, &output)?;
-    if args.export_settings.is_some()
-        && (args.inputs.len() != 1
-            || args.inputs[0].extension().is_none_or(|ext| ext != "stl")
-            || args.load_settings.is_none()
-            || args.load_filaments.is_none())
-    {
+    if args.export_settings.is_some() && !export_settings::admit_export_input(&args) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "--export-settings requires a saved 3MF project or one STL with loaded presets",
@@ -84,7 +79,7 @@ pub(super) async fn run(
             )
             .into());
         }
-        return crate::direct_project::run(args, warnings).await;
+        return crate::direct_project::run(args, export_before_slice, warnings).await;
     }
     let selection = match inputs::slice_selection(&args, &output) {
         Ok(selection) => selection,

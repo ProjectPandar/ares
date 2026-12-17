@@ -10,7 +10,6 @@ use ares_core::{
 
 use crate::{
     SliceArgs,
-    args::DirectSliceArgs,
     failure::CliFailure,
     preset_sources::{as_load_settings_files, read_preset_files},
     split_native_list,
@@ -113,12 +112,11 @@ pub(super) fn load_for_replacement(
 }
 
 pub(super) fn load_for_saved_export(
-    args: &DirectSliceArgs,
+    args: &crate::settings_export::SavedExport<'_>,
     source: Option<&UpwardMachineSource>,
     presets: &LoadSettingsRequest<'_>,
-    #[cfg(target_os = "linux")] output: &Path,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
-    if !args.uptodate && !args.project_actions.skip_modified_gcodes {
+    if !args.uptodate && !args.actions.skip_modified_gcodes {
         // The plain saved route complement-fills machine/process from the
         // installed catalog for every family (`OrcaSlicer.cpp:3197-3200`);
         // the filament catalog application keeps its own gate in core.
@@ -126,7 +124,7 @@ pub(super) fn load_for_saved_export(
             let resources = crate::installed_resources::resolve(None)?;
             Some(crate::project_presets::load_system_catalog(
                 &resources,
-                args.datadir.as_deref(),
+                args.datadir,
                 source,
             )?)
         } else {
@@ -139,15 +137,14 @@ pub(super) fn load_for_saved_export(
     };
     let filaments = presets.filaments;
     let inputs = RefreshInputs {
-        datadir: args.datadir.as_deref(),
+        datadir: args.datadir,
         resources_dir: None,
-        settings: args.uptodate_settings.as_deref().filter(|_| args.uptodate),
+        settings: args.uptodate_settings.filter(|_| args.uptodate),
         filaments: args
             .uptodate_filaments
-            .as_deref()
             .filter(|_| args.uptodate && filaments.is_empty()),
         #[cfg(target_os = "linux")]
-        output,
+        output: args.report,
     };
     let refresh = load(&inputs, source, &replacement_mask(filaments))?;
     Ok((Some(refresh), None))

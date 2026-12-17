@@ -63,13 +63,9 @@ impl DirectSliceArgs {
         {
             return false;
         }
-        let selected_project = plate > 0
+        let selected_project = plate >= 0
             && matches!(self.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"));
-        !selected_project
-            || self.export_settings.is_some()
-            || self.convert_unit
-            || self.mtcpp.is_some()
-            || self.arrange.requested()
+        !selected_project || self.convert_unit || self.mtcpp.is_some() || self.arrange.requested()
     }
 }
 
