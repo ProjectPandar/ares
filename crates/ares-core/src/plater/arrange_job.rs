@@ -262,12 +262,15 @@ impl PlaterSession {
         update_unselected_items_inflation(&mut unselected, &config, &params);
         update_selected_items_axis_align(&mut items, &config, &params);
         // Keep the parts on IDEX/IQEX plates in their primary zones (`ArrangeJob.cpp:743-746`).
+        // Only the GUI arrange builds IMEX zones; the CLI global arrange has no IMEX arranger
+        // (`OrcaSlicer.cpp:5619-6093`).
         let shrink_bed = get_shrink_bedpts(&config, &params);
-        let imex = ImexArranger::new(
-            &imex::prepare_imex_zones(&self.plates, &zones, current, &full),
-            &params,
-            &shrink_bed,
-        );
+        let imex_input = if matches!(origin, ArrangeOrigin::Gui) {
+            imex::prepare_imex_zones(&self.plates, &zones, current, &full)
+        } else {
+            Default::default()
+        };
+        let imex = ImexArranger::new(&imex_input, &params, &shrink_bed);
         let bed = Bed::from_points(&imex.bed_shape());
         imex.add_keep_outs(&mut unselected);
         params.excluded_regions =
