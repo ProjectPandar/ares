@@ -85,15 +85,17 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         && current.project.print.nozzle_diameter.0.len() == 1
         && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual;
     // Print.cpp:3704–3739 publishes static automatic maps in by-object mode.
-    let non_bbl_multi_head_auto_for_flush = !is_bbl
-        && !multiple_nozzles
+    let non_bbl_multi_head_auto = !is_bbl
         && current.project.print.nozzle_diameter.0.len() > 1
-        && current.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush;
+        && matches!(
+            current.project.gcode.filament_map_mode,
+            ProjectFilamentMapMode::AutoForFlush | ProjectFilamentMapMode::AutoForMatch
+        );
     if !sequential
         || traversal.objects.len() == 1
         || automatic
         || single_head_auto
-        || non_bbl_multi_head_auto_for_flush
+        || non_bbl_multi_head_auto
     {
         let changed = manual_group.is_none()
             && !multiple_nozzles
