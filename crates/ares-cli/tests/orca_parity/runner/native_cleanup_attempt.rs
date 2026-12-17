@@ -220,7 +220,7 @@ fn map_output(
     } else {
         normalize_lexical(&source_cwd.join(&path))
     };
-    if output.flag == "--outputdir" && canonical == source_cwd {
+    if canonical == source_cwd {
         return Ok(MappedOutput {
             sandbox: cwd.to_path_buf(),
             canonical,
