@@ -107,6 +107,42 @@ and zeros, and nothing else is written.
   * `export_stl::run_direct` after the input files are read, before the core
     export.
 
+## Loaded preset stages
+
+With `--load-settings` or `--load-filaments` and an STL input, `CLI::run` runs
+the preset stages before the action:
+
+* the `--load-filaments` loop rejects a file whose config type is not
+  `filament` (`OrcaSlicer.cpp:2418-2434`), logging
+  `run: unknown config type <type> of file <file> in load-filaments` and
+  exiting -5 (exit 251);
+* the process compatibility check (`OrcaSlicer.cpp:2922-3003`) logs
+  `run 3001: process not compatible with printer.` and exits -17 (exit 239)
+  when the loaded process excludes the machine;
+* flush preparation (`OrcaSlicer.cpp:3925-3934`) rejects a sparse filament
+  palette whose `filament_is_support` count differs from `filament_colour`'s
+  size, logging `filament_is_support's count <n> not equal to
+  filament_colour's size <m>` and exiting -5 (exit 251).
+
+The `--info`, `--export-stl`, `--export-3mf` and `--export-settings` routes run
+these stages before their action:
+
+* `cli_info::run` reads and validates the preset files, composes the presets
+  for each STL input and runs the stages before printing any object text;
+* `export_stl::run_direct` runs the stages through the arranged export and also
+  on the raw `--arrange 0` path after the raw export result is computed, before
+  the output directory is created; stage errors are not mapped to the STL
+  input error;
+* `export_3mf::run_direct` runs the stages inside the unsliced STL preset
+  composition; the palette mismatch maps to -5 (exit 251) with its log line
+  rather than the 3MF export error;
+* `direct_stl::run`'s `--export-settings` branch runs the stages inside the STL
+  settings export; stage errors write `result.json` instead of Rust's generic
+  exit 1 error.
+
+The slice route writes the same palette log line before its -5 exit. Stage
+failures write no model artifact and no `--info` text.
+
 ## Verification
 
 `crates/ares-cli/tests/orca_parity/cli_stl_printer_technology.rs`, registered
@@ -123,6 +159,18 @@ bytes when a filament record is expected. The cases are:
   `--info`, `--export-3mf` and `--export-stl`;
 * `FFF` with an SLA-tagged filament (log `\0`);
 * `SLA` with an FFF-tagged filament (log `\x01`).
+
+`crates/ares-cli/tests/orca_parity/cli_stl_preset_stages.rs`, also registered
+under `cli_exit_channels.rs`, runs both engines with `clean.stl` and the
+compat17 presets and compares exit, stdout, stderr, inventory, `result.json`
+and the error log. The cases are:
+
+* an incompatible process on `--info`, `--export-stl`, `--export-3mf`,
+  `--export-settings` and `--export-stl --arrange 0` (exit 239);
+* two filaments on the same machine on `--info`, `--export-stl`,
+  `--export-3mf`, `--export-settings`, `--export-stl --arrange 0` and
+  `--slice 1` (exit 251);
+* a machine preset file passed to `--load-filaments` on `--info` (exit 251).
 
 ## Deferred
 
