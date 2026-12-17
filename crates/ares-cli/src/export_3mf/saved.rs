@@ -35,7 +35,9 @@ pub(super) fn can_replace(args: &DirectSliceArgs, basename: bool) -> bool {
 }
 
 pub(super) fn can_publish(args: &DirectSliceArgs, basename: bool) -> bool {
-    can_replace(args, basename)
+    (can_replace(args, basename)
+        || matches!(args.selection, Some(plate) if !(0..=1).contains(&plate)))
+        && saved_input(args, basename)
         && args
             .outputdir
             .as_ref()
@@ -46,7 +48,7 @@ pub(super) fn export(
     args: &mut DirectSliceArgs,
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
-    (warnings, version_report): (&mut PositionalWarnings, &Path),
+    (warnings, version_report, export_before_slice): (&mut PositionalWarnings, &Path, bool),
     (upward_report, completed, overrides): (
         &mut Vec<String>,
         &mut Vec<(u32, SlicedPlate)>,
@@ -165,6 +167,8 @@ pub(super) fn export(
         }
         return Ok(Err(error));
     }
+    let pending =
+        crate::settings_export::prepare(args, version_report, overrides, export_before_slice)?;
     let metadata = args.model_metadata();
     let upward = CliUpwardMachine {
         source,
@@ -226,6 +230,7 @@ pub(super) fn export(
         let error = match result {
             Ok(bytes) => {
                 completed.push((1, plate));
+                crate::settings_export::finish(pending)?;
                 return Ok(Ok(bytes));
             }
             Err(error) => error,
@@ -319,7 +324,10 @@ pub(super) fn export(
     );
     let diagnostics = diagnostics.into_inner();
     let exported = match result {
-        Ok(bytes) => return Ok(Ok(bytes)),
+        Ok(bytes) => {
+            crate::settings_export::finish(pending)?;
+            return Ok(Ok(bytes));
+        }
         Err(failure) => failure,
     };
     let CliPlateFailure {
