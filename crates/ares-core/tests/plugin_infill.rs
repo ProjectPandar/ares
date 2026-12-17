@@ -239,6 +239,56 @@ async fn inactive_or_unchanged_infill_hooks_preserve_export_bytes() {
     }
 }
 
+#[tokio::test]
+async fn shared_clone_observers_preserve_export_bytes_per_print_object() {
+    let available = [plugin_project::CAPABILITY];
+    let project = |selected: bool| {
+        let selection: &[_] = if selected { &available } else { &[] };
+        plugin_project::with_settings(
+            include_bytes!("../../../tests/parity/multi-instance-brim/control.3mf"),
+            |settings| select(settings, selection, &available),
+        )
+    };
+    let selected = project(true);
+    let empty = project(false);
+    let unattached = slice(&selected, SlicerContext::new(0)).await;
+    let empty_unattached = slice(&empty, SlicerContext::new(0)).await;
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let observed = Rc::clone(&seen);
+    let mut hooks = session(vec![INFILL, IRONING], move |input| {
+        let (step, object) = match input {
+            HookInput::Infill(input) => (INFILL, input.object),
+            HookInput::Ironing(input) => (IRONING, input.object),
+            _ => panic!("observer received an unexpected step"),
+        };
+        observed.borrow_mut().push((step, object));
+        HookEdit::Unchanged
+    });
+    let empty_attached = slice(
+        &empty,
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+    )
+    .await;
+    assert!(seen.borrow().is_empty(), "empty selection invoked a hook");
+    assert!(
+        empty_attached.gcode == empty_unattached.gcode,
+        "empty selection changed shared-clone export bytes"
+    );
+    let attached = slice(
+        &selected,
+        SlicerContext::new(0).with_plugin_session(&mut hooks),
+    )
+    .await;
+    assert_eq!(
+        *seen.borrow(),
+        [(INFILL, 0), (INFILL, 1), (IRONING, 0), (IRONING, 1)]
+    );
+    assert!(
+        attached.gcode == unattached.gcode,
+        "unchanged observer changed shared-clone export bytes"
+    );
+}
+
 async fn check_export_bytes(pattern: &str) {
     let selected = project_bytes(true, pattern);
     let empty = project_bytes(false, pattern);

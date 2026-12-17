@@ -9,6 +9,7 @@ use super::{
 pub(super) fn prepare_post_closing(
     input: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostClosing, SliceError> {
     cancel.check()?;
     let state::ProjectSliceState {
@@ -20,7 +21,7 @@ pub(super) fn prepare_post_closing(
         validation_warnings,
         ..
     } = match input {
-        PlateInput::Applied(plate) => plate.prepare(cancel)?,
+        PlateInput::Applied(plate) => plate.prepare(cancel, reuse_shared)?,
         PlateInput::Source {
             project: mut source,
             cli_manual_filament_check,
@@ -33,11 +34,16 @@ pub(super) fn prepare_post_closing(
                     report
                         .as_deref_mut()
                         .map(|report| &mut report.upward_machines),
-                    cli_manual_filament_check,
+                    (cli_manual_filament_check, reuse_shared),
                     cancel,
                 )?
             } else {
-                state::prepare_project_source(*source, cli_manual_filament_check, cancel)?
+                state::prepare_project_source(
+                    *source,
+                    cli_manual_filament_check,
+                    cancel,
+                    reuse_shared,
+                )?
             };
             if let Some(report) = report {
                 state.report(report);
@@ -74,8 +80,9 @@ pub(super) fn prepare_post_closing(
 pub(super) fn prepare_post_largest_contours(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostClosing, SliceError> {
-    let mut prepared = prepare_post_closing(project, cancel)?;
+    let mut prepared = prepare_post_closing(project, cancel, reuse_shared)?;
     cancel.check()?;
     largest_contours::apply_project_largest_contours(&mut prepared.objects);
     Ok(prepared)
@@ -84,8 +91,9 @@ pub(super) fn prepare_post_largest_contours(
 pub(super) fn prepare_post_simplification(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostClosing, SliceError> {
-    let mut prepared = prepare_post_largest_contours(project, cancel)?;
+    let mut prepared = prepare_post_largest_contours(project, cancel, reuse_shared)?;
     cancel.check()?;
     let resolution = prepared.resolved.views.full.process.print.resolution.0;
     simplification::apply_project_simplification(
@@ -99,6 +107,7 @@ pub(super) fn prepare_post_simplification(
 pub(super) fn prepare_post_regions(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostRegions, SliceError> {
     let PreparedPostClosing {
         project,
@@ -107,10 +116,10 @@ pub(super) fn prepare_post_regions(
         scale,
         objects,
         validation_warnings,
-    } = prepare_post_simplification(project, cancel)?;
+    } = prepare_post_simplification(project, cancel, reuse_shared)?;
     cancel.check()?;
     let mut painting = Vec::new();
-    let layout = super::shared::SharedLayout::new(&resolved.objects);
+    let layout = super::shared::SharedLayout::new(&resolved.objects, reuse_shared);
     let objects = {
         let contexts = resolved.objects.iter().flat_map(|resolved| {
             resolved
@@ -181,8 +190,9 @@ pub(super) fn prepare_post_regions(
 pub(super) fn prepare_post_top_empty_layers(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = prepare_post_regions(project, cancel)?;
+    let mut prepared = prepare_post_regions(project, cancel, reuse_shared)?;
     cancel.check()?;
     top_empty_layers::remove_project_top_empty_layers(&mut prepared.objects);
     // PrintObjectSlice.cpp:958–960 rejects an empty sliced object before perimeters.
@@ -207,13 +217,15 @@ pub(super) fn prepare_post_top_empty_layers(
 pub(super) fn prepare_post_conical_overhang(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = prepare_post_top_empty_layers(project, cancel)?;
+    let mut prepared = prepare_post_top_empty_layers(project, cancel, reuse_shared)?;
     cancel.check()?;
     conical_overhang::apply_project_conical_overhang(
         &mut prepared.objects,
         &prepared.resolved.objects,
         prepared.scale,
+        reuse_shared,
     )?;
     Ok(prepared)
 }
@@ -221,8 +233,9 @@ pub(super) fn prepare_post_conical_overhang(
 pub(super) fn prepare_post_painted(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = prepare_post_conical_overhang(project, cancel)?;
+    let mut prepared = prepare_post_conical_overhang(project, cancel, reuse_shared)?;
     cancel.check()?;
     region_slices::painted::apply_project(&mut prepared, cancel)?;
     region_slices::painted::apply_fuzzy_project(&mut prepared, cancel)?;
@@ -232,10 +245,11 @@ pub(super) fn prepare_post_painted(
 pub(super) fn prepare_post_interlocking(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = prepare_post_painted(project, cancel)?;
+    let mut prepared = prepare_post_painted(project, cancel, reuse_shared)?;
     cancel.check()?;
-    let layout = super::shared::SharedLayout::new(&prepared.resolved.objects);
+    let layout = super::shared::SharedLayout::new(&prepared.resolved.objects, reuse_shared);
     let contexts = prepared.resolved.objects.iter().flat_map(|resolved| {
         resolved
             .print_objects

@@ -21,7 +21,10 @@ pub(in crate::project_slice) fn apply_project_compensation(
         &mut crate::SlicerContext<'_>,
     ),
 ) -> Result<Vec<PostCompensationPrintObject>, SliceError> {
-    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects);
+    let layout = crate::project_slice::shared::SharedLayout::new(
+        resolved_objects,
+        context.reuses_shared_clone_geometry(),
+    );
     let contexts = resolved_objects
         .iter()
         .flat_map(|resolved| {

@@ -138,6 +138,7 @@ pub(super) struct PreparedPostCompensation {
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostCompensationPrintObject>,
     pub(super) validation_warnings: Vec<&'static str>,
+    pub(super) reuse_shared: bool,
 }
 
 pub(super) fn prepare_post_compensation<'a>(
@@ -153,7 +154,11 @@ pub(super) fn prepare_post_compensation<'a>(
         objects,
         painting,
         validation_warnings,
-    } = prepare_post_interlocking(project.into_plate_input(), cancel)?;
+    } = prepare_post_interlocking(
+        project.into_plate_input(),
+        cancel,
+        context.reuses_shared_clone_geometry(),
+    )?;
     cancel.check()?;
     if context.has_plugin_session() {
         context.select_plugins(
@@ -181,6 +186,7 @@ pub(super) fn prepare_post_compensation<'a>(
         scale,
         objects,
         validation_warnings,
+        reuse_shared: context.reuses_shared_clone_geometry(),
     })
 }
 

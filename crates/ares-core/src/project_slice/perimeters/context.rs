@@ -14,10 +14,10 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
     objects: Vec<PostCompensationPrintObject>,
     flows: Vec<PreparedObjectFlows>,
     resolved_objects: &[ResolvedProjectObject],
-    spiral_mode: bool,
+    (spiral_mode, reuse_shared): (bool, bool),
     filament_map: &[crate::OrcaInt],
 ) -> Result<Vec<PostPerimeterInputPrintObject>, crate::SliceError> {
-    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects);
+    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects, reuse_shared);
     let contexts = resolved_objects
         .iter()
         .flat_map(|resolved| {
