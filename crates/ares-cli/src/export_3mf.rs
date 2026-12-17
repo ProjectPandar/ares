@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use crate::{
     CliFailure,
@@ -9,11 +9,13 @@ use crate::{
 };
 
 mod archive;
+mod model;
 mod options;
 mod plain;
 mod saved;
 mod stl;
 
+use model::read_model;
 use options::unsupported_option;
 
 pub(super) async fn run_direct(
@@ -309,6 +311,18 @@ pub(super) async fn run_direct(
                 args.diagnostics.process_not_compatible();
                 slice_failure(err, 0)
             }
+            SliceError::FilamentSupportCount {
+                support_count,
+                palette_count,
+            }
+            | SliceError::FilamentSupportPaletteMismatch {
+                support_count,
+                palette_count,
+            } => {
+                args.diagnostics
+                    .filament_support_palette_mismatch(support_count, palette_count);
+                slice_failure(err, 0)
+            }
             SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
                 crate::failure::slice_error_to_failure(
                     err,
@@ -374,24 +388,4 @@ pub(super) async fn run_direct(
         );
     }
     Ok(())
-}
-
-fn read_model<'a>(path: &'a Path, output: &Path) -> Result<(Vec<u8>, &'a str), CliFailure> {
-    let failed = |detail| CliFailure::project_export(output, false, detail);
-    let input = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Err(CliFailure::missing_input(
-                path,
-                #[cfg(target_os = "linux")]
-                output,
-            ));
-        }
-        Err(err) => return Err(failed(err.to_string())),
-    };
-    let filename = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| failed("invalid source filename".to_owned()))?;
-    Ok((input, filename))
 }

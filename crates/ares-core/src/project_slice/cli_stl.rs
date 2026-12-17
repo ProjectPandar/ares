@@ -285,6 +285,7 @@ pub fn arranged_instance_placements(
     arrange_options: (bool, Option<bool>),
 ) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
     let model = Project::from_cli_stl_models(models);
+    let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
     with_load_settings_source(
         (ProjectInput::Model(&model), &[], None),
         request,
@@ -298,6 +299,14 @@ pub fn arranged_instance_placements(
                 None,
                 (arrange_options.0, arrange_options.1, false),
             )?;
+            if has_presets {
+                crate::project_slice::run_preset_stages(
+                    &loaded.project,
+                    profile,
+                    source.overrides,
+                    source.input.has_embedded_3mf(),
+                )?;
+            }
             // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
             let mut placements = Vec::new();
             for object in loaded.project.objects() {

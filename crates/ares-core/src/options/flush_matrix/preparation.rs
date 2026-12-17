@@ -136,7 +136,10 @@ pub(crate) fn rebuild_matrix(
     let support = &settings.filament.gcode.filament_is_support.0;
     // OrcaSlicer.cpp:3925–3934 checks before completing the FFF defaults.
     if context.sparse_filament_slots && support.len() != colors.len() {
-        return Err(SliceError::FilamentSupportCount);
+        return Err(SliceError::FilamentSupportCount {
+            support_count: support.len(),
+            palette_count: colors.len(),
+        });
     }
     let requires_dataset = support.first().is_some_and(|first| {
         (0..colors.len()).any(|from| {

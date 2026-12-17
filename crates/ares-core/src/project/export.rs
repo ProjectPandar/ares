@@ -26,7 +26,7 @@ pub use sliced::{
 pub use stl::{
     export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
-    export_imported_stl_3mf_with_refresh,
+    export_imported_stl_3mf_with_refresh, validate_stl_preset_stages,
 };
 
 use std::collections::BTreeMap;
