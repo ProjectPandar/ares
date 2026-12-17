@@ -31,26 +31,35 @@ fn path(relative: &str) -> String {
     repo_root().join(relative).to_str().unwrap().to_owned()
 }
 
-/// The compat17 generic PLA filament with `printer_technology` set to `technology`.
-fn tagged(root: &Path, technology: &str) {
-    let text = fs::read_to_string(compat("filament-generic-pla.json")).unwrap();
-    let body = text.trim_end().strip_suffix('}').unwrap().trim_end();
-    let tagged = format!("{body},\n    \"printer_technology\": \"{technology}\"\n}}\n");
-    let name = format!("filament-{}.json", technology.to_ascii_lowercase());
+/// The compat17 preset `source` with `printer_technology` set to `technology`, as `root/name`.
+fn tagged(root: &Path, source: &str, name: &str, technology: &str) {
+    let text = fs::read_to_string(compat(source)).unwrap();
+    let key = "\"printer_technology\": ";
+    let tagged = if text.contains(key) {
+        text.replace(&format!("{key}\"FFF\""), &format!("{key}\"{technology}\""))
+    } else {
+        let body = text.trim_end().strip_suffix('}').unwrap().trim_end();
+        format!("{body},\n    {key}\"{technology}\"\n}}\n")
+    };
     fs::write(root.join(name), tagged).unwrap();
 }
 
-/// `--load-settings` and `--load-filaments` for the compat17 machine, process and `filament`
-/// (`@ROOT` names the case directory).
-fn presets(filament: &str) -> Vec<String> {
-    let settings = format!(
-        "{};{}",
-        compat("machine-same-name.json"),
-        compat("process-compatible-including.json")
-    );
+/// `--load-settings` and `--load-filaments` for `machine`, `process` and `filament` (`@ROOT`
+/// names the case directory).
+fn loaded(machine: &str, process: &str, filament: &str) -> Vec<String> {
+    let settings = format!("{machine};{process}");
     ["--load-settings", &settings, "--load-filaments", filament]
         .map(str::to_owned)
         .to_vec()
+}
+
+/// [`loaded`] with the compat17 machine and compatible process.
+fn presets(filament: &str) -> Vec<String> {
+    loaded(
+        &compat("machine-same-name.json"),
+        &compat("process-compatible-including.json"),
+        filament,
+    )
 }
 
 fn generic() -> String {
@@ -70,8 +79,18 @@ fn compare(case: &str, args: &[String], code: i32, record: Option<(u8, &str)>) {
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    tagged(&root, "SLA");
-    tagged(&root, "FFF");
+    for (source, name, technology) in [
+        ("filament-generic-pla.json", "filament-sla.json", "SLA"),
+        ("filament-generic-pla.json", "filament-fff.json", "FFF"),
+        ("machine-same-name.json", "machine-sla.json", "SLA"),
+        (
+            "process-compatible-including.json",
+            "process-sla.json",
+            "SLA",
+        ),
+    ] {
+        tagged(&root, source, name, technology);
+    }
     let root_text = root.to_str().unwrap();
     let input = path("tests/parity/stl-exact-repeated-corners/clean.stl");
     let argv: Vec<OsString> = args
@@ -259,4 +278,86 @@ fn stl_project_export_with_sla_technology_reports_invalid_technology() {
 #[test]
 fn stl_object_export_with_sla_technology_reports_invalid_technology() {
     sla_without_presets("sla-export-stl", &["--export-stl"]);
+}
+
+/// No CLI value: `OrcaSlicer.cpp:2436-2438` adopts the filament's technology and
+/// `:4035-4036,4246` write the state, FFF when nothing names one, over the presets' value.
+fn state(case: &str, action: &[&str], presets: &[String], code: i32) {
+    let args: Vec<String> = action
+        .iter()
+        .map(|arg| (*arg).to_owned())
+        .chain(presets.iter().cloned())
+        .collect();
+    compare(case, &args, code, None);
+}
+
+#[test]
+fn stl_slice_with_sla_filament_file_reports_invalid_technology() {
+    let presets = presets("@ROOT/filament-sla.json");
+    state("sla-filament-slice-1", &["--slice", "1"], &presets, 249);
+}
+
+#[test]
+fn stl_all_plates_with_sla_filament_file_report_invalid_technology() {
+    let presets = presets("@ROOT/filament-sla.json");
+    state("sla-filament-slice-0", &["--slice", "0"], &presets, 249);
+}
+
+#[test]
+fn stl_unarranged_plates_with_sla_filament_file_report_invalid_technology() {
+    let presets = presets("@ROOT/filament-sla.json");
+    let action = ["--slice", "0", "--arrange", "0"];
+    state("sla-filament-arrange-0", &action, &presets, 249);
+}
+
+#[test]
+fn stl_slice_with_only_an_sla_filament_file_reports_invalid_technology() {
+    let presets = ["--load-filaments", "@ROOT/filament-sla.json"].map(str::to_owned);
+    state("sla-filament-only", &["--slice", "1"], &presets, 249);
+}
+
+#[test]
+fn stl_sla_filament_file_reports_an_incompatible_process_first() {
+    let presets = loaded(
+        &compat("machine-same-name.json"),
+        &compat("process-compatible-excluding.json"),
+        "@ROOT/filament-sla.json",
+    );
+    state(
+        "sla-filament-incompatible",
+        &["--slice", "1"],
+        &presets,
+        239,
+    );
+}
+
+#[test]
+fn stl_slice_with_sla_machine_preset_slices_as_fff() {
+    let presets = loaded(
+        "@ROOT/machine-sla.json",
+        &compat("process-compatible-including.json"),
+        &generic(),
+    );
+    state("sla-machine-slice-1", &["--slice", "1"], &presets, 0);
+}
+
+#[test]
+fn stl_unarranged_plates_with_sla_machine_preset_validate_as_fff() {
+    let presets = loaded(
+        "@ROOT/machine-sla.json",
+        &compat("process-compatible-including.json"),
+        &generic(),
+    );
+    let action = ["--slice", "0", "--arrange", "0"];
+    state("sla-machine-arrange-0", &action, &presets, 154);
+}
+
+#[test]
+fn stl_slice_with_sla_process_preset_slices_as_fff() {
+    let presets = loaded(
+        &compat("machine-same-name.json"),
+        "@ROOT/process-sla.json",
+        &generic(),
+    );
+    state("sla-process-slice-1", &["--slice", "1"], &presets, 0);
 }

@@ -45,13 +45,13 @@ impl PlateOptions<'_> {
     pub(super) fn read_setting_files(
         &mut self,
         report: &Path,
-        technology: Option<u8>,
+        mut technology: Option<u8>,
     ) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
         let settings = self.load_settings.as_deref().unwrap_or_default();
         let settings = read_setting_files(settings, report, self.diagnostics.as_deref_mut())?;
         let filaments = self.load_filaments.as_deref().unwrap_or_default();
         let log = self.diagnostics.as_deref_mut();
-        let filaments = read_filament_files(filaments, report, log, technology)?;
+        let filaments = read_filament_files(filaments, report, log, &mut technology)?;
         Ok((settings, filaments))
     }
 }
