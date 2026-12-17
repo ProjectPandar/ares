@@ -107,7 +107,52 @@ impl ReadPresetFile {
 pub(crate) fn read_setting_files(
     labels: &[impl AsRef<str>],
     report: &Path,
+    log: Option<&mut DiagnosticLog>,
+) -> Result<Vec<ReadPresetFile>, CliFailure> {
+    read_files(labels, report, log, |_, _, _| Ok(()))
+}
+
+/// The `--load-filaments` loop: each file is read like `read_setting_files`, then
+/// `OrcaSlicer.cpp:2436-2443` compares its known `printer_technology` with `technology`
+/// (adopting it while unknown) before the next file is read.
+pub(crate) fn read_filament_files(
+    labels: &[impl AsRef<str>],
+    report: &Path,
+    log: Option<&mut DiagnosticLog>,
+    mut technology: Option<u8>,
+) -> Result<Vec<ReadPresetFile>, CliFailure> {
+    read_files(labels, report, log, |label, json, log| {
+        let Some(other) = file_technology(json) else {
+            return Ok(());
+        };
+        match *technology.get_or_insert(other) {
+            current if current != other => {
+                if let Some(log) = log {
+                    log.filament_printer_technology(current, label);
+                }
+                Err(crate::failure::filament_technology_failure(report))
+            }
+            _ => Ok(()),
+        }
+    })
+}
+
+fn file_technology(json: &str) -> Option<u8> {
+    #[derive(serde::Deserialize)]
+    struct Technology {
+        printer_technology: Option<serde_json::Value>,
+    }
+    let value = serde_json::from_str::<Technology>(json)
+        .ok()?
+        .printer_technology?;
+    ares_core::printer_technology_byte(value.as_str()?)
+}
+
+fn read_files(
+    labels: &[impl AsRef<str>],
+    report: &Path,
     mut log: Option<&mut DiagnosticLog>,
+    mut check: impl FnMut(&str, &str, Option<&mut DiagnosticLog>) -> Result<(), CliFailure>,
 ) -> Result<Vec<ReadPresetFile>, CliFailure> {
     let mut files = Vec::with_capacity(labels.len());
     for label in labels {
@@ -130,6 +175,7 @@ pub(crate) fn read_setting_files(
             }
             return Err(CliFailure::invalid_preset_file(report));
         }
+        check(label, json, log.as_deref_mut())?;
         files.push(file);
     }
     Ok(files)
