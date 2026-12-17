@@ -13,20 +13,10 @@ use crate::{
 pub(crate) struct ExportPresets {
     pub settings: Vec<ReadPresetFile>,
     pub filaments: Vec<ReadPresetFile>,
-    sources: LoadedPresetSources,
+    pub(crate) sources: LoadedPresetSources,
 }
 
 impl ExportPresets {
-    pub(crate) fn read(args: &mut DirectSliceArgs, report: &Path) -> Result<Self, CliFailure> {
-        Self::load(
-            args.datadir.as_deref(),
-            args.load_settings.as_deref().unwrap_or_default(),
-            args.load_filaments.as_deref().unwrap_or_default(),
-            report,
-            Some(&mut args.diagnostics),
-        )
-    }
-
     pub(crate) fn load(
         datadir: Option<&Path>,
         settings: &[impl AsRef<str>],
@@ -35,7 +25,8 @@ impl ExportPresets {
         mut log: Option<&mut DiagnosticLog>,
     ) -> Result<Self, CliFailure> {
         let settings = read_setting_files(settings, report, log.as_deref_mut())?;
-        let filaments = read_setting_files(filaments, report, log)?;
+        let mut technology = None;
+        let filaments = read_filament_files(filaments, report, log, &mut technology)?;
         let sources = sources_for_slice(
             datadir,
             settings
@@ -112,6 +103,25 @@ pub(crate) fn read_setting_files(
     read_files(labels, report, log, |_, _, _| Ok(()))
 }
 
+/// Reads `--load-filaments` files and rejects any explicit non-filament type.
+fn check_filament_type(
+    label: &str,
+    json: &str,
+    report: &Path,
+    log: Option<&mut DiagnosticLog>,
+) -> Result<(), CliFailure> {
+    let Some(kind) = file_config_type(json) else {
+        return Ok(());
+    };
+    if kind == "filament" {
+        return Ok(());
+    }
+    if let Some(log) = log {
+        log.unknown_config_type_in_filaments(&kind, label);
+    }
+    Err(CliFailure::invalid_preset_file(report))
+}
+
 /// The `--load-filaments` loop: each file is read like `read_setting_files`, then
 /// `OrcaSlicer.cpp:2436-2443` compares its known `printer_technology` with `technology`
 /// (adopting it while unknown) before the next file is read.
@@ -121,7 +131,8 @@ pub(crate) fn read_filament_files(
     log: Option<&mut DiagnosticLog>,
     technology: &mut Option<u8>,
 ) -> Result<Vec<ReadPresetFile>, CliFailure> {
-    read_files(labels, report, log, |label, json, log| {
+    read_files(labels, report, log, |label, json, mut log| {
+        check_filament_type(label, json, report, log.as_deref_mut())?;
         let Some(other) = file_technology(json) else {
             return Ok(());
         };
@@ -161,6 +172,16 @@ pub(crate) fn read_stl_preset_files(
             std::mem::take(&mut args.print_overrides).with_printer_technology(state);
     }
     Ok((settings, filaments))
+}
+
+fn file_config_type(json: &str) -> Option<String> {
+    let value = serde_json::from_str::<serde_json::Value>(json).ok()?;
+    let object = value.as_object()?;
+    object
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("type"))
+        .and_then(|(_, value)| value.as_str())
+        .map(str::to_owned)
 }
 
 fn file_technology(json: &str) -> Option<u8> {
