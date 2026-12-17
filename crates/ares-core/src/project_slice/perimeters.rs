@@ -149,6 +149,7 @@ pub(super) fn finish_post_perimeter_inputs(
         &prepared.resolved.objects,
         initial_layer_width,
         nozzle_diameters,
+        prepared.reuse_shared,
     )?;
     let PreparedPostCompensation {
         project,
@@ -157,12 +158,13 @@ pub(super) fn finish_post_perimeter_inputs(
         scale,
         objects,
         validation_warnings,
+        reuse_shared,
     } = prepared;
     let objects = prepare_perimeter_contexts(
         objects,
         flows,
         &resolved.objects,
-        spiral_mode,
+        (spiral_mode, reuse_shared),
         &resolved.views.full.project.gcode.filament_map.0,
     )?;
     Ok(PreparedPostPerimeterInputs {

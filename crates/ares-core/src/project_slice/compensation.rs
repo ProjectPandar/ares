@@ -138,12 +138,16 @@ pub(super) struct PreparedPostCompensation {
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostCompensationPrintObject>,
     pub(super) validation_warnings: Vec<&'static str>,
+    pub(super) reuse_shared: bool,
 }
 
 pub(super) fn prepare_post_compensation<'a>(
     project: impl ProjectBytes<'a>,
     context: &mut SlicerContext<'_>,
 ) -> Result<PreparedPostCompensation, SliceError> {
+    let reuse_shared = context
+        .plugin_session()
+        .is_none_or(|(session, _)| session.reuses_shared_clone_geometry());
     let cancel = context.cancel_ref();
     let PreparedPostRegions {
         project,
@@ -153,7 +157,7 @@ pub(super) fn prepare_post_compensation<'a>(
         objects,
         painting,
         validation_warnings,
-    } = prepare_post_interlocking(project.into_plate_input(), cancel)?;
+    } = prepare_post_interlocking(project.into_plate_input(), cancel, reuse_shared)?;
     cancel.check()?;
     if context.has_plugin_session() {
         context.select_plugins(
@@ -181,6 +185,7 @@ pub(super) fn prepare_post_compensation<'a>(
         scale,
         objects,
         validation_warnings,
+        reuse_shared,
     })
 }
 

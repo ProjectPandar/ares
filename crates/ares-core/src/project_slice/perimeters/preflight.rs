@@ -13,8 +13,9 @@ pub(in crate::project_slice) fn preflight_perimeter_flows(
     resolved_objects: &[ResolvedProjectObject],
     initial_layer_width: FloatOrPercent,
     nozzle_diameters: &OrcaFloats,
+    reuse_shared: bool,
 ) -> Result<Vec<PreparedObjectFlows>, SliceError> {
-    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects);
+    let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects, reuse_shared);
     let contexts = resolved_objects
         .iter()
         .flat_map(|resolved| {

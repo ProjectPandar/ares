@@ -318,7 +318,10 @@ fn slice_plate_to_sink(
     let islands = extrusion_islands::prepare(filled);
     let mut ordered = island_print_order::prepare(islands, top_surfaces);
     ordered.support_layers = support_layers;
-    shared::expand_island_order(&mut ordered);
+    let reuse_shared = context
+        .plugin_session()
+        .is_none_or(|(session, _)| session.reuses_shared_clone_geometry());
+    shared::expand_island_order(&mut ordered, reuse_shared);
     context.check_canceled()?;
     ordered.curled_lines = curl_estimation::estimate(&ordered)?;
     curl_estimation::observe(&ordered, context)?;
