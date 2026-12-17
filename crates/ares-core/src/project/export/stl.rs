@@ -66,19 +66,23 @@ pub fn validate_stl_preset_stages(
     inputs: &[(&[u8], &str)],
     presets: LoadSettingsRequest<'_>,
 ) -> Result<(), SliceError> {
-    if inputs.is_empty() {
-        return Err(SliceError::EmptyInput);
-    }
     let overrides = presets.overrides;
     let (settings, raw, _) = crate::project_slice::option_stl::default_settings_with_overrides(
         &crate::SliceOptions::default(),
         overrides,
     )?;
-    let mut models = Vec::with_capacity(inputs.len());
-    for (input, filename) in inputs {
-        models.push(ImportedStl::read(input, filename)?);
+    // OrcaSlicer.cpp:1724 leaves m_models empty for no inputs; the preset stages
+    // at :2418-2434, :2922-3003, :3925-3934 and :4246-4262 still run.
+    let base = if inputs.is_empty() {
+        crate::Project::from_stl_objects("", Vec::new())
+    } else {
+        let mut models = Vec::with_capacity(inputs.len());
+        for (input, filename) in inputs {
+            models.push(ImportedStl::read(input, filename)?);
+        }
+        crate::Project::from_cli_stl_models(models)
     }
-    let base = crate::Project::from_cli_stl_models(models).with_settings_raw(settings, raw);
+    .with_settings_raw(settings, raw);
     let filenames = inputs
         .iter()
         .map(|(_, filename)| (*filename).to_owned())
