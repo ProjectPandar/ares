@@ -171,12 +171,23 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         context.set_status_callback(&mut print_status);
     }
     if let Some(selection) = args.selection {
+        let output_name = std::cell::OnceCell::new();
+        let output = slice_plates::output_directory(&args)
+            .unwrap_or_else(|| std::path::Path::new("."))
+            .join("plate_1.gcode");
+        let input_file = args
+            .input()
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let context =
+            crate::gcode_file_sink::with_output(context, (input_file, &output), &output_name);
         return slice_plates::run(
             (&args).into(),
             selection,
             &input,
             &overrides,
-            (context, warnings),
+            (context, warnings, &output_name),
         );
     }
     let load_settings = args
