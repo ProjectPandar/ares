@@ -180,7 +180,8 @@ pub(crate) fn normalize_empty_vector_strings(values: &mut BTreeMap<String, RawCo
     }
 }
 
-/// Normalize authored vector wire values before slot selection and raw re-reads.
+/// Normalize authored vector wire values for every vector kind before slot
+/// selection and raw re-reads; nullable percent bounds saturate before decode.
 pub(crate) fn normalize_authored_preset_vectors(
     values: &mut BTreeMap<String, RawConfigValue>,
 ) -> Result<(), String> {
@@ -188,22 +189,12 @@ pub(crate) fn normalize_authored_preset_vectors(
         let Some(definition) = option_definition(key) else {
             continue;
         };
-        if definition.kind == OptionValueKind::PercentsNullable {
-            nullable_percent::saturate_nullable_percent_raw(value);
-            continue;
-        }
         let kind = definition.kind;
+        if kind == OptionValueKind::PercentsNullable {
+            nullable_percent::saturate_nullable_percent_raw(value);
+        }
         let decoded = match value {
-            RawConfigValue::Text(text)
-                if matches!(
-                    kind,
-                    OptionValueKind::Strings
-                        | OptionValueKind::Ints
-                        | OptionValueKind::IntsNullable
-                ) =>
-            {
-                decode(kind, text)
-            }
+            RawConfigValue::Text(text) if is_vector(kind) => decode(kind, text),
             RawConfigValue::List(items)
                 if matches!(kind, OptionValueKind::Ints | OptionValueKind::IntsNullable)
                     && is_string_array(items) =>
