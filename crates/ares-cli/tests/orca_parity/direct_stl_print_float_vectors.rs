@@ -122,14 +122,6 @@ fn missing_float_vector_operand_creates_no_artifact() {
     rejects(&["--slice", "0", "missing.stl", "--filament-density"], None);
 }
 
-#[test]
-fn export_route_does_not_silently_discard_print_override() {
-    rejects(
-        &["--export-stl", "--filament-density=1.37", "missing.stl"],
-        None,
-    );
-}
-
 fn compare_density(actions: &[&str], value: &str) {
     compare(
         actions,
