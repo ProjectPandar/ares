@@ -158,3 +158,56 @@ pub(super) fn rewrite_input_paths(
     }
     read_only_inputs
 }
+
+pub(super) fn option_value_path_pieces(
+    args: &[OsString],
+    output_flags: &HashSet<&str>,
+    output_value_indices: &HashSet<usize>,
+) -> Vec<String> {
+    let mut pieces = Vec::new();
+    let mut options_active = true;
+    let mut index = 0;
+    while index < args.len() {
+        if output_value_indices.contains(&index) {
+            index += 1;
+            continue;
+        }
+        let text = args[index].to_string_lossy();
+        if options_active && text == "--" {
+            options_active = false;
+            index += 1;
+            continue;
+        }
+        if !options_active || !text.starts_with('-') {
+            index += 1;
+            continue;
+        }
+        let (flag, inline) = match text.split_once('=') {
+            Some((flag, value)) if flag.starts_with('-') => (flag, Some(value)),
+            _ => (text.as_ref(), None),
+        };
+        if output_flags.contains(flag) {
+            index += 1;
+            continue;
+        }
+        let value = if let Some(value) = inline {
+            Some(value.to_owned())
+        } else if option_takes_separate_value(&text) {
+            index += 1;
+            args.get(index)
+                .map(|arg| arg.to_string_lossy().into_owned())
+        } else {
+            None
+        };
+        if let Some(value) = value {
+            pieces.extend(
+                value
+                    .split(';')
+                    .filter(|piece| !piece.is_empty() && !Path::new(piece).is_absolute())
+                    .map(str::to_owned),
+            );
+        }
+        index += 1;
+    }
+    pieces
+}

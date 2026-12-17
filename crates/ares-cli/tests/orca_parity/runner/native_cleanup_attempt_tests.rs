@@ -390,3 +390,6 @@ fn whole_attempt_cwd_entries_are_promoted() {
     );
     assert_eq!(fs::read(source.join("input.3mf")).unwrap(), b"input");
 }
+
+#[path = "native_cleanup_attempt_option_tests.rs"]
+mod option_tests;

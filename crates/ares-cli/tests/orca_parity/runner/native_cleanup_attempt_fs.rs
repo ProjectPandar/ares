@@ -228,6 +228,39 @@ pub(super) fn files_equal(left: &Path, right: &Path) -> Result<bool, String> {
     }
 }
 
+pub(super) fn mirror_escaping_option_inputs(
+    pieces: &[String],
+    source_cwd: &Path,
+    cwd: &Path,
+    root: &Path,
+    excluded: Option<&Path>,
+) -> Result<(), String> {
+    for piece in pieces {
+        let canonical = normalize_lexical(&source_cwd.join(piece));
+        if excluded.is_some_and(|path| canonical.starts_with(path)) {
+            continue;
+        }
+        if fs::symlink_metadata(&canonical).is_err() {
+            continue;
+        }
+        let target = normalize_lexical(&cwd.join(piece));
+        if !target.starts_with(root) {
+            return Err(format!(
+                "relative option value {piece:?} escapes attempt sandbox"
+            ));
+        }
+        if fs::symlink_metadata(&target).is_ok() {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("create option mirror parent {parent:?}: {error}"))?;
+        }
+        link_read_only(&canonical, &target)?;
+    }
+    Ok(())
+}
+
 pub(super) fn normalize_lexical(path: &Path) -> PathBuf {
     let mut result = PathBuf::new();
     for component in path.components() {

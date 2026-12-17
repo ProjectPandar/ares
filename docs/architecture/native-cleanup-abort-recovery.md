@@ -174,6 +174,24 @@ spellings, supported open-protocol URLs, and all output arguments are left
 unchanged; relative inputs that escape the working directory are canonical
 absolute inputs in the attempt and need no sandbox mirror.
 
+Relative option values are left unchanged in Native's argv, including their
+original relative spelling, so diagnostics and behavior match a direct Native
+run. For every non-output option that takes a value, whether separate
+(`--key value`) or inline (`--key=value`), the planner examines each
+non-empty `;`-separated piece of the value. A relative piece that resolves to
+an existing path on the canonical side but not inside the mirrored working
+directory is mirrored as a read-only entry at the same lexical relative
+location under the attempt working directory's padded ancestor chain. This
+covers setting, filament, up-to-date refresh, and assembly-list inputs such as
+`--load-settings`, `--load-filaments`, `--uptodate-settings`,
+`--uptodate-filaments`, and `--load-assemble-list`, including leading empty
+pieces in `;` lists. Missing targets are not synthesized, so missing-file
+errors match a direct run. Output option values are excluded because they use
+the output remap described below. The working-directory padding counts `..`
+components in inline option values as well as separate tokens, keeping every
+mirror inside the attempt root; mirrored option-value entries are never
+promoted during materialization.
+
 Argument parsing follows Native's `ConfigBase::read_cli` (`Config.cpp:1813-1821`,
 `1849-1855`): an inline value is read only from `--key=value`, and an option
 takes the next token as its value only when its type is neither `coBool` nor
@@ -326,4 +344,8 @@ the source working directory, `--outputdir` equal to cwd (relative `.` and an
 absolute spelling), `-o` bypass for Ares/non-Native helpers versus loud Native
 rejection, preservation of positional mode tokens such as `mask:<n>`, nested
 attempt-tree exclusion at any depth, `cache-command-*` trace exclusion, and
-non-Native child directory identity.
+non-Native child directory identity. They must also cover escaping relative
+option values in separate, inline, and `;`-list forms, verify that missing
+option values remain absent, that Native argv spelling is unchanged, that
+escaping output values are not mirrored as inputs, and that inline `..` padding
+keeps mirrors inside the attempt root.
