@@ -116,6 +116,7 @@ pub(super) async fn run(
     let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
+    crate::failure::technology_without_presets(&args, &output)?;
     repetitions::admit(args.repetitions, &output)?;
     if args.repair == Some(true) {
         let repair_error = |error| {
