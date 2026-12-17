@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::direct_stl::arrange::DirectArrangeArgs;
+use crate::{args::DirectSliceArgs, direct_stl::arrange::DirectArrangeArgs};
 use ares_core::{
     CliSavedProjectTransform, ConfigOverrides, GenerationMetadata, ImportedStl,
     LoadSettingsRequest, LoadSettingsSliceRequest, SlicedPlate, SlicerContext,
@@ -116,6 +116,31 @@ pub(super) async fn export_stl(
         ares_core::print_object_id(1, 1, false),
         (min_save, catalog, model_metadata),
     )
+}
+
+pub(super) fn loose_gcode(args: &DirectSliceArgs, publish: bool) -> Option<std::path::PathBuf> {
+    args.outputdir
+        .as_deref()
+        .filter(|_| publish)
+        .map(|dir| dir.join("plate_1.gcode"))
+}
+
+pub(super) fn retained_gcode_failure(
+    error: ares_core::SliceError,
+    loose_gcode: Option<&Path>,
+    version_report: &Path,
+) -> crate::CliFailure {
+    if let Some(path) = loose_gcode {
+        crate::failure::slice_error_to_failure(
+            error,
+            path,
+            #[cfg(target_os = "linux")]
+            1,
+        )
+    } else {
+        crate::failure::slicing::retained_without_gcode(&error, version_report)
+            .expect("retained G-code failure maps to -102")
+    }
 }
 
 fn stl_slice_request<'a>(
