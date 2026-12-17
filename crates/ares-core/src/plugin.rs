@@ -289,6 +289,27 @@ impl PluginSliceSession {
             .any(|&(index, _)| self.capabilities[index].steps.contains(&step))
     }
 
+    pub(crate) fn declares(&self, step: SlicingPipelineStep) -> bool {
+        self.capabilities
+            .iter()
+            .any(|capability| capability.steps.contains(&step))
+    }
+
+    pub(crate) fn reuses_shared_clone_geometry(&self) -> bool {
+        const PRE_EXPANSION_OBJECT_HOOKS: [SlicingPipelineStep; 7] = [
+            SlicingPipelineStep::Slice,
+            SlicingPipelineStep::Perimeters,
+            SlicingPipelineStep::PrepareInfill,
+            SlicingPipelineStep::Infill,
+            SlicingPipelineStep::Ironing,
+            SlicingPipelineStep::Contouring,
+            SlicingPipelineStep::SupportMaterial,
+        ];
+        !PRE_EXPANSION_OBJECT_HOOKS
+            .iter()
+            .any(|&step| self.declares(step))
+    }
+
     pub(crate) fn run_step(
         &mut self,
         step: SlicingPipelineStep,

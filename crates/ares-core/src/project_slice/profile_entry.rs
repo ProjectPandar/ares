@@ -241,7 +241,7 @@ pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
-    cli_manual_filament_check: bool,
+    (cli_manual_filament_check, reuse_shared): (bool, bool),
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
@@ -270,7 +270,7 @@ pub(super) fn prepare_profile_slice(
             .full_fff_config
             .is_none()
             .then_some((&preparation, project.overrides)),
-        cancel,
+        (cancel, reuse_shared),
     )
 }
 

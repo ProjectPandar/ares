@@ -36,6 +36,7 @@ pub(super) fn prepare_project_source(
     source: super::ProjectSource<'_>,
     cli_manual_filament_check: bool,
     cancel: &crate::CancelToken,
+    reuse_shared: bool,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {
@@ -56,7 +57,7 @@ pub(super) fn prepare_project_source(
         (loaded.plate, None),
         validation,
         Some((&loaded.preparation, overrides)),
-        cancel,
+        (cancel, reuse_shared),
     )
 }
 
@@ -212,7 +213,7 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
-    cancel: &crate::CancelToken,
+    (cancel, reuse_shared): (&crate::CancelToken, bool),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let project = crate::plater::initialize_slice_plates(project);
@@ -224,7 +225,7 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
         preparation,
         |_| {},
     )?
-    .prepare(cancel)
+    .prepare(cancel, reuse_shared)
 }
 
 pub(super) struct AppliedPlate {
@@ -321,6 +322,7 @@ impl AppliedPlate {
     pub(super) fn prepare(
         self,
         cancel: &crate::CancelToken,
+        reuse_shared: bool,
     ) -> Result<ProjectSliceState, SliceError> {
         cancel.check()?;
         let Self {
@@ -350,7 +352,7 @@ impl AppliedPlate {
             &resolved.views.full.printer.remaining.printable_area,
         );
         let planned_objects = plan_project(&project, &resolved, scale, |_, _, _, _| {})?;
-        let layout = super::shared::SharedLayout::new(&resolved.objects);
+        let layout = super::shared::SharedLayout::new(&resolved.objects, reuse_shared);
         let planned_objects = planned_objects
             .into_iter()
             .enumerate()
