@@ -65,14 +65,15 @@ pub(super) async fn run(
     clone_objects::admit(&args, &output)?;
     let filament_ids = filament_ids::admit(&args, &output)?;
     if args.export_settings.is_some()
-        && (args.inputs.len() != 1
-            || args.inputs[0].extension().is_none_or(|ext| ext != "stl")
-            || args.load_settings.is_none()
-            || args.load_filaments.is_none())
+        && (args.inputs.is_empty()
+            || args
+                .inputs
+                .iter()
+                .any(|input| crate::input_extension(input).as_deref() != Some("stl")))
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "--export-settings requires a saved 3MF project or one STL with loaded presets",
+            "--export-settings requires a saved 3MF project or STL input",
         )
         .into());
     }
@@ -164,7 +165,7 @@ pub(super) async fn run(
     let context = context.with_cli_path_conflict_check();
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let mut timer = None;
-    let plates = if !has_loaded_presets && !multiple && !obj {
+    let plates = if !has_loaded_presets && !multiple && !obj && args.export_settings.is_none() {
         if selection > 1 {
             Vec::new()
         } else {
