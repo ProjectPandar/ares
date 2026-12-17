@@ -131,6 +131,7 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
     if args.load_settings.is_some() || args.load_filaments.is_some() {
         crate::preset_sources::ExportPresets::read(&mut args, &report)?.validate(&report)?;
     }
+    crate::failure::technology_without_presets(&args, &report)?;
     print_text(&text)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(&report, (0, "Success."), (0, args.strict), &[], &[]);
