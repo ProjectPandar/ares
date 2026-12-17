@@ -142,6 +142,27 @@ impl AttemptPlan {
         })
     }
 
+    pub(crate) fn direct(cwd: &Path, root: &Path, args: Vec<OsString>) -> Result<Self, String> {
+        let source_cwd = std::path::absolute(cwd)
+            .map_err(|error| format!("resolve direct cwd {cwd:?}: {error}"))?;
+        let source_cwd = normalize_lexical(&source_cwd);
+        let root = std::path::absolute(root)
+            .map_err(|error| format!("resolve direct root {root:?}: {error}"))?;
+        let root = normalize_lexical(&root);
+        let tmp = root.join("tmp");
+        fs::create_dir_all(&tmp).map_err(|error| format!("create direct tmp {tmp:?}: {error}"))?;
+        Ok(Self {
+            root,
+            cwd: source_cwd.clone(),
+            tmp,
+            args,
+            source_cwd,
+            excluded_artifact: None,
+            mirror: MirrorMap::new(),
+            redirected: Vec::new(),
+        })
+    }
+
     pub(crate) fn materialize(self) -> Result<(), String> {
         promote_cwd(&self.source_cwd, &self.cwd, &self.mirror)?;
         let excluded_artifact = self.excluded_artifact;
@@ -170,12 +191,26 @@ fn map_output(
     root: &Path,
 ) -> Result<MappedOutput, String> {
     let path = output_path(output).ok_or_else(|| format!("output {} has no path", output.flag))?;
+    if output.value.is_empty() {
+        return Err(format!(
+            "output flag {} resolves to the working directory",
+            output.flag
+        ));
+    }
     let absolute = Path::new(&output.value).is_absolute();
     let canonical = if absolute {
         normalize_lexical(&path)
     } else {
         normalize_lexical(&source_cwd.join(&path))
     };
+    if output.flag == "--outputdir" && canonical == source_cwd {
+        return Ok(MappedOutput {
+            sandbox: cwd.to_path_buf(),
+            canonical,
+            mutable: Some(PathBuf::new()),
+            rewrite: absolute,
+        });
+    }
     let inside = !absolute && canonical.starts_with(source_cwd);
     if !inside {
         let leaf = canonical

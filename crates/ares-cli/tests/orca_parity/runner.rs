@@ -182,6 +182,9 @@ mod imex_ordinary_heaters;
 pub(crate) mod native_api_cli;
 #[path = "runner/native_cleanup_abort.rs"]
 pub(crate) mod native_cleanup_abort;
+#[cfg(test)]
+#[path = "runner/native_cleanup_attempt_rerun_tests.rs"]
+mod native_cleanup_attempt_rerun_tests;
 #[path = "runner/stages.rs"]
 pub(crate) mod stages;
 #[path = "runner/user_overrides.rs"]
