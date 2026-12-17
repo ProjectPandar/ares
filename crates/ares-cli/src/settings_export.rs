@@ -123,6 +123,26 @@ pub(super) fn finish(pending: Pending) -> Result<(), CliFailure> {
     Ok(())
 }
 
+pub(super) fn reject_export_stdout_conflicts(
+    args: &DirectSliceArgs,
+    _output: &Path,
+) -> Result<(), CliFailure> {
+    if args.export_settings.as_deref() != Some(Path::new("-")) {
+        return Ok(());
+    }
+    // OrcaSlicer.cpp:1453–1467 checks actions in argv order before transforms.
+    let flag = if args.selection.is_some() && !args.export_3mf_before_slice {
+        "slice"
+    } else {
+        "export-3mf"
+    };
+    Err(CliFailure::invalid_parameters(
+        #[cfg(target_os = "linux")]
+        _output,
+        format!("--export-settings - cannot be combined with --{flag}\n"),
+    ))
+}
+
 pub(super) fn run(
     input: &Path,
     destination: &Path,
