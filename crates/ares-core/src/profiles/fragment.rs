@@ -150,8 +150,14 @@ impl ProfileFragment {
             filament = FilamentOptionsBuilder::default();
         }
         let payload = match parsed.preset.kind {
-            ProfileKind::Machine => ProfilePayload::Machine(Box::new(printer)),
-            ProfileKind::Process => ProfilePayload::Process(Box::new(process)),
+            ProfileKind::Machine => ProfilePayload::Machine {
+                options: Box::new(printer),
+                process: Box::new(process),
+            },
+            ProfileKind::Process => ProfilePayload::Process {
+                options: Box::new(process),
+                printer: Box::new(printer),
+            },
             ProfileKind::Filament => ProfilePayload::Filament(Box::new(filament)),
         };
         Ok((

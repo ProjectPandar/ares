@@ -7,8 +7,10 @@ use super::super::{
     MergedProfile, ProfileFragment, ProfileKind, ProfileSelection,
     composition::compose_resolved_profiles,
     fragment::{CliPresetOverlay, payload::ProfilePayload},
-    inheritance::{UnselectedKind, merge_direct_profile_fragment, unselected_profile},
-    merge_profile_fragments,
+    inheritance::{
+        MergedProfileParts, UnselectedKind, merge_direct_profile_fragment,
+        merge_profile_fragments_parts, unselected_profile,
+    },
 };
 use super::invalid;
 use super::{Catalog, ComposedSelection};
@@ -87,7 +89,7 @@ impl Catalog {
                 insert_default_options(&mut raw, &PRINTER_GCODE_KEYS);
                 merged
             }
-            None => unselected_profile(UnselectedKind::Machine),
+            None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Machine)),
         };
         let process = match selection.process() {
             Some(name) => self.merge(
@@ -96,7 +98,7 @@ impl Catalog {
                 (&mut raw, &mut runtime),
                 cli_overlay.as_mut(),
             )?,
-            None => unselected_profile(UnselectedKind::Process),
+            None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Process)),
         };
         // Each filament keeps its own merged raw for the 3MF per-slot overlay
         // (`OrcaSlicer.cpp:3301` set_at per loaded filament index).
@@ -117,7 +119,7 @@ impl Catalog {
                     (&mut filament_raw, &mut runtime),
                     None,
                 )?;
-                let MergedProfile::Filament { options, .. } = &mut merged else {
+                let MergedProfile::Filament { options, .. } = &mut merged.profile else {
                     unreachable!("filament merge changed profile kind")
                 };
                 // `load_default_gcodes_to_config(config, TYPE_FILAMENT)`
@@ -139,7 +141,7 @@ impl Catalog {
                     );
                 }
                 filament_raws.push(filament_raw);
-                Ok(merged)
+                Ok(merged.profile)
             })
             .collect::<Result<Vec<_>, SliceError>>()?;
         super::cli_metadata::filament_conditions(&mut raw, &filaments, sparse_slots);
@@ -216,7 +218,7 @@ impl Catalog {
         name: &str,
         (raw, runtime): (&mut ProjectSettingsRaw, &mut ProjectRuntimeOptionsBuilder),
         mut cli_overlay: Option<&mut CliPresetOverlay>,
-    ) -> Result<MergedProfile, SliceError> {
+    ) -> Result<MergedProfileParts, SliceError> {
         let position = *self
             .selectable
             .get(&(kind, name.to_owned()))
@@ -273,7 +275,9 @@ impl Catalog {
             // Config.cpp:1147-1149 converts authored JSON before preset completion.
             if layer.fields.contains_key("thumbnails")
                 && let Some(thumbnails) = match fragment.payload() {
-                    ProfilePayload::Machine(printer) => printer.present_thumbnails(),
+                    ProfilePayload::Machine {
+                        options: printer, ..
+                    } => printer.present_thumbnails(),
                     _ => cli_overlay
                         .as_deref()
                         .and_then(|overlay| overlay.printer.present_thumbnails()),
@@ -292,20 +296,19 @@ impl Catalog {
         let mut merged = if self.records[position].direct {
             merge_direct_profile_fragment(&fragments, kind, &self.document(position).name)?
         } else {
-            merge_profile_fragments(&fragments, kind, &self.document(position).name)?
+            merge_profile_fragments_parts(&fragments, kind, &self.document(position).name)?
         };
         if kind == ProfileKind::Process && !self.direct_imports && self.is_user_scope(position) {
             // Preset.cpp:1925–1944: user process completion precedes CLI variant selection.
             super::super::preset_normalization::complete_process_variants(raw)?;
-            let (_, process, _, _) = crate::options::json_deserialize::deserialize_config_values(
-                raw.clone().into_object(),
-            )
-            .map_err(SliceError::InvalidInput)?
-            .into_profile_parts();
-            let MergedProfile::Process { options, .. } = &mut merged else {
-                unreachable!("process selection has a process payload")
-            };
-            **options = process.resolve();
+            let (printer, process, _, _) =
+                crate::options::json_deserialize::deserialize_config_values(
+                    raw.clone().into_object(),
+                )
+                .map_err(SliceError::InvalidInput)?
+                .into_profile_parts();
+            merged.printer = printer;
+            merged.process = process;
         }
         if kind == ProfileKind::Machine && !self.direct_imports && self.is_user_scope(position) {
             super::super::preset_normalization::complete_machine_variants(
@@ -322,16 +325,14 @@ impl Catalog {
                 || completed_vendor
                 || self.is_user_scope(position))
         {
-            let (printer, _, _, project) =
+            let (printer, process, _, project) =
                 crate::options::json_deserialize::deserialize_config_values(
                     raw.clone().into_object(),
                 )
                 .map_err(SliceError::InvalidInput)?
                 .into_profile_parts();
-            let MergedProfile::Machine { options, .. } = &mut merged else {
-                unreachable!("machine selection has a machine payload")
-            };
-            **options = printer.resolve();
+            merged.printer = printer;
+            merged.process = process;
             runtime.overlay(project);
         }
         if !self.is_user_scope(position) {
@@ -341,7 +342,7 @@ impl Catalog {
                 .filter_map(ProfileFragment::filament_id)
                 .find(|value| !value.is_empty())
                 .map(str::to_owned);
-            merged.apply_system_metadata(filament_id);
+            merged.profile.apply_system_metadata(filament_id);
         }
         Ok(merged)
     }
