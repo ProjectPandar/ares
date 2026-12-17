@@ -30,5 +30,8 @@ pub(crate) fn run(
         context.sparse_filament_slots = true;
         flush_matrix::rebuild_matrix(&mut settings, raw, &context, overrides, grown)?;
     }
+    if project.settings().printer.remaining.printer_technology != crate::PrinterTechnology::Fff {
+        return Err(SliceError::InvalidPrinterTechnology);
+    }
     Ok(())
 }

@@ -92,7 +92,8 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let mut loaded = None;
     let mut text = String::new();
-    for input_path in args.inputs.iter().rev() {
+    let input_paths = args.inputs.clone();
+    for input_path in input_paths.iter().rev() {
         let input = fs::read(input_path).map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound {
                 CliFailure::missing_input(
@@ -125,15 +126,10 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
         };
         let extension = crate::input_extension(input_path);
         if extension.as_deref() == Some("stl") && has_presets && loaded.is_none() {
-            let presets = ExportPresets::load(
-                args.datadir.as_deref(),
-                args.load_settings.as_deref().unwrap_or_default(),
-                args.load_filaments.as_deref().unwrap_or_default(),
-                &report,
-                Some(&mut args.diagnostics),
-            )?;
+            let presets = ExportPresets::load_stl(&mut args, &report)?;
             presets.validate(&report)?;
-            loaded = Some(presets);
+            let overrides = args.print_overrides.clone();
+            loaded = Some((presets, overrides));
         }
         match extension.as_deref() {
             Some("3mf") => {
@@ -144,20 +140,22 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
                 }
             }
             Some("stl") => {
-                let (sources, settings, filaments) = match loaded.as_ref() {
-                    Some(presets) => (
-                        Some(&presets.sources),
-                        as_load_settings_files(&presets.settings),
-                        as_load_settings_files(&presets.filaments),
-                    ),
-                    None => (None, Vec::new(), Vec::new()),
-                };
-                let mut project = ares_core::load_cli_inspect_project(
-                    &[(&input, filename)],
-                    sources,
-                    &settings,
-                    &filaments,
-                )
+                let mut project = match loaded.as_ref() {
+                    Some((presets, overrides)) => {
+                        let settings = as_load_settings_files(&presets.settings);
+                        let filaments = as_load_settings_files(&presets.filaments);
+                        ares_core::load_cli_inspect_project_with_overrides(
+                            &[(&input, filename)],
+                            Some(&presets.sources),
+                            &settings,
+                            &filaments,
+                            overrides,
+                        )
+                    }
+                    None => {
+                        ares_core::load_cli_inspect_project(&[(&input, filename)], None, &[], &[])
+                    }
+                }
                 .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
                 text.push_str(&project.print_info_text().map_err(info_error)?);
