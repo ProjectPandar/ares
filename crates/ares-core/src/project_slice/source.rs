@@ -18,6 +18,9 @@ pub(crate) struct ProjectSource<'a> {
     /// Check the imported 3MF's `post_process` before preset overlay.
     pub(crate) validate_post_process: bool,
     pub(crate) allow_mix_temp: bool,
+    /// Whether this is a CLI main preparation that reapplies `m_extra_config` at plate apply
+    /// (`OrcaSlicer.cpp:6924-6926`); plater preparations do not.
+    pub(crate) cli: bool,
     /// `DynamicPrintConfig::validate` of the loaded config, which the CLI rejects on
     /// (`OrcaSlicer.cpp:4277-4282`); the GUI only warns at load (`Plater.cpp:9466-9481`).
     pub(crate) validate_config: bool,
@@ -357,6 +360,7 @@ impl<'a> From<&'a [u8]> for ProjectSource<'a> {
             validate_print: false,
             validate_post_process: false,
             allow_mix_temp: false,
+            cli: false,
             validate_config: true,
             validate_loaded_config: false,
             skip_modified_gcodes: false,

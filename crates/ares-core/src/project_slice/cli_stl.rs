@@ -235,6 +235,7 @@ fn precheck(
                 selected_printer,
                 state::PlateValidation {
                     print: source.validate_print,
+                    cli: true,
                     max_triangle_count: context.max_triangle_count,
                     allow_mix_temp: context.allow_mix_temp(),
                     arranged_without_rotations,
