@@ -81,6 +81,32 @@ experimental admission, both lanes):
 * `failure/slicing.rs::with_stl_reports` treats -7 like the global -5 and
   leaves the plate fields of its report alone.
 
+## No-preset routes
+
+Without `--load-settings` and `--load-filaments`, no `CLI::run` stage between
+model loading and `:4254-4262` can exit: no file is read, the filament loop is
+empty and `:3001` has no process to compare. The check therefore runs as soon
+as a route has loaded its models. Measured in both lanes: `SLA` with `--slice
+1`, `--slice 0`, `--slice 0 --arrange 0`, `--info`, `--export-3mf` or
+`--export-stl` exits 249. stderr is the bare line, `result.json` has plate 0
+and zeros, and nothing else is written.
+
+* `args/print_options.rs` also admits `SLA` with STL input and no preset files
+  when the route is a `--slice` selection, `--info`, `--export-3mf` or
+  `--export-stl`, and neither `--inspect-mesh`, `--inspect-paint` nor
+  `--export-settings` is given.
+* `failure/technology.rs::technology_without_presets` is the `:4254-4262` exit
+  for a run without preset files. It fails for any CLI value but FFF, with the
+  `SliceError::InvalidPrinterTechnology` report.
+* Each Ares entry point of those routes calls it after its models load:
+  * `direct_stl::run` (the slice routes and `--info` with `--slice`) after
+    `load_models`, before repair, grounding and the info text;
+  * `cli_info::run` after the input loop, before printing;
+  * `export_3mf::run_direct` after `stl::import_models`, before grounding and
+    the export;
+  * `export_stl::run_direct` after the input files are read, before the core
+    export.
+
 ## Verification
 
 `crates/ares-cli/tests/orca_parity/cli_stl_printer_technology.rs`, registered
@@ -93,14 +119,21 @@ bytes when a filament record is expected. The cases are:
 * `FFF`: `--slice 1`, `--slice 0`, `--info`, `--export-stl`, and `--slice 1`
   without presets (-51);
 * `SLA`: `--slice 1`, `--slice 0`, and a missing filament file (-3 first);
+* `SLA` without presets: `--slice 1`, `--slice 0`, `--slice 0 --arrange 0`,
+  `--info`, `--export-3mf` and `--export-stl`;
 * `FFF` with an SLA-tagged filament (log `\0`);
 * `SLA` with an FFF-tagged filament (log `\x01`).
 
 ## Deferred
 
-* `SLA` with STL input on the no-preset slice, `--info`, `--export-3mf`,
+* `SLA` with STL input and preset files on the `--info`, `--export-3mf`,
   `--export-settings` and `--export-stl` routes keeps exit 2. Native exits 249
-  there. Each route needs the `:4254-4262` check before its action.
+  there, but those Ares routes do not yet run the preset stages that come
+  first upstream (filament loop -5/-7, `:3001` -17).
+* `SLA` with `--export-settings` and no preset files keeps exit 2. Ares refuses
+  that route for every technology value.
+* On `--export-stl` the STL is parsed inside the core export, so with `SLA` a
+  file that fails to parse exits 249 where Native's load error comes first.
 * `--printer-technology` together with other print options outside the admitted
   routes, and with a 3MF input outside the saved-project routes.
 * STL input with no CLI value and an SLA filament (the value adopted from the
