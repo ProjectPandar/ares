@@ -29,9 +29,12 @@ it already captures `ProcessedGCode::archive` and emits the shared
 and rejects direct STL export before slicing.
 
 The direct STL archive facts use the existing
-`ProcessedGCode::archive` mechanism. Archive capture is enabled only at the
-single-STL, non-arranged load-settings call; the arranged multi-STL loop is
-outside this slice.
+`ProcessedGCode::archive` mechanism for both the single-STL route and the
+arranged multi-STL loop. The arranged loop also carries each completed plate's
+`SlicedPlate` report and processed G-code so the CLI can publish loose
+`plate_<N>.gcode` files and a plate-batch `result.json` for `--outputdir`
+(`OrcaSlicer.cpp:7186-7191,8126-8136`); the archive destination is prefixed by
+`--outputdir` (`:1372-1381,7365-7378`).
 
 The archive model preserves the placed model instance transform, including any
 rotation applied while placing or arranging the STL (`OrcaSlicer.cpp:7345`,
@@ -59,6 +62,12 @@ exits before archive export (`:7186-7207,8081-8086`).
 
 - Accept one STL input with loaded machine, process, and filament settings for
   `--slice 1 --export-3mf`.
+- Accept arranged multi-STL inputs with loaded machine, process, and filament
+  settings for `--slice 0 --arrange 1 --export-3mf`, with or without
+  `--outputdir`. With an output directory, write each completed plate's loose
+  `plate_<N>.gcode` before publishing the archive and write the success report
+  from the completed plate reports; without one, keep the archive and report
+  in the working directory.
 - Slice the already loaded and placed model, capture its plate archive facts,
   and package the same placed model geometry and sliced members through the
   existing shared writer.
@@ -68,8 +77,9 @@ exits before archive export (`:7186-7207,8081-8086`).
 
 ## Deferred behavior
 
-- Multi-STL arranged export remains deferred.
-- Multi-plate and multi-instance sliced export remains deferred.
+- Explicit plate selection on arranged multi-STL export remains deferred.
+- Sliced export shapes outside the direct STL and saved-project single-plate
+  paths remain deferred.
 - Additional saved-project model features, including painted meshes and
   unsupported archive members, remain deferred as they are for the existing
   exporter.

@@ -15,6 +15,20 @@ single-STL and saved-project paths remain compatibility shells around the
 same `store_bbs_3mf` boundary. Export neither re-arranges nor independently
 slices its inputs, and publishes no partial archive on a later plate failure.
 
+`--outputdir` is a path prefix, not an unsupported option
+(`OrcaSlicer.cpp:1372-1381,7365-7378`). For `--arrange 1 --slice 0 --export-3mf`
+with an output directory, the archive is published at
+`<outputdir>/<archive>`, each completed plate writes loose
+`<outputdir>/plate_<N>.gcode` (`:7186-7190`), and the Linux success report is
+written to `<outputdir>/result.json`. Without `--outputdir`, the archive and
+report remain in the working directory and no loose G-code is published.
+The report records the `--slice` selector as `plate_index`, the last completed
+plate's `layer_height`, `wall_loops`, and `sparse_infill_density`, and one
+`sliced_plates` entry per completed plate with its `triangle_count`
+(`:7168-7191,8126-8136`). The archived model retains each arranged instance
+transform in `3D/3dmodel.model` rather than rebuilding an identity pose
+(`libslic3r/Format/bbs_3mf.cpp:6420-6685`).
+
 A two-STL CLI witness checks plate identity, sliced members and payloads
 against Native, and asserts that Ares writes every plate checksum before any
 G-code. For ZIP member ordering and the comparison contract, see
