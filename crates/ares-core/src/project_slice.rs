@@ -59,6 +59,8 @@ pub use profile::{
     LayerHeightTextureLevel, adjust_layer_height_profile, generate_adaptive_layer_height_profile,
     smooth_layer_height_profile,
 };
+mod preset_stages;
+pub(crate) use preset_stages::run as run_preset_stages;
 mod profile_entry;
 pub(crate) mod resident;
 mod validated;
@@ -122,6 +124,23 @@ pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project
         ));
     };
     profile_entry::load_with_profile(source, profile)
+}
+
+/// Loads the project and runs the CLI's loaded-preset compatibility and
+/// flush-preparation stages when a selected profile is present.
+pub(crate) fn load_profile_project_with_stages(
+    source: &ProjectSource<'_>,
+) -> Result<Project, SliceError> {
+    let project = load_profile_project(source)?;
+    if let Some(profile) = source.profile {
+        run_preset_stages(
+            &project,
+            profile,
+            source.overrides,
+            source.input.has_embedded_3mf(),
+        )?;
+    }
+    Ok(project)
 }
 mod centering;
 mod raw_intersections;

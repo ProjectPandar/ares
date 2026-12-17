@@ -70,7 +70,7 @@ pub(crate) fn slice_error_to_failure(
             selected_plate_index,
             "Invalid parameters to the slicer.",
         ),
-        SliceError::FilamentSupportCount => CliFailure::invalid_preset_file(output),
+        SliceError::FilamentSupportCount { .. } => CliFailure::invalid_preset_file(output),
         SliceError::FilamentSupportPaletteMismatch { .. } => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]
             output,

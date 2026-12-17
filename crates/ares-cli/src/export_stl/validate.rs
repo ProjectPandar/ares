@@ -39,6 +39,55 @@ impl ExportPresets {
     }
 }
 
+pub(super) fn load_presets(
+    datadir: Option<&Path>,
+    settings: &[&str],
+    filaments: &[&str],
+    report: &Path,
+    diagnostics: &mut DiagnosticLog,
+) -> Result<ExportPresets, CliFailure> {
+    let presets = ExportPresets::load(datadir, settings, filaments, report, Some(diagnostics))?;
+    presets.validate(report)?;
+    Ok(presets)
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn write_success(report_path: &Path, upward_machines: &[String]) {
+    let _ = crate::result_json::ResultJson {
+        strict_mode: false,
+        return_code: 0,
+        error_string: "Success.",
+        plate_index: 0,
+        layer_height: 0.0,
+        wall_loops: 0,
+        sparse_infill_density: 0.0,
+        upward_machines,
+        downward_machines: &[],
+        sliced_plates: &[],
+        warnings: &[],
+    }
+    .write(report_path);
+}
+
+pub(super) fn validate_raw_stages(
+    inputs: &[(&[u8], &str)],
+    presets: &ExportPresets,
+    report: &Path,
+    diagnostics: &mut DiagnosticLog,
+) -> Result<(), CliFailure> {
+    let settings = as_load_settings_files(&presets.settings);
+    let filaments = as_load_settings_files(&presets.filaments);
+    ares_core::validate_stl_preset_stages(inputs, presets.request(&settings, &filaments)).map_err(
+        |error| {
+            if crate::failure::is_preset_stage_error(&error) {
+                crate::failure::preset_stage_failure(error, diagnostics, report)
+            } else {
+                stl_failure(report, StlExportFailure::Input, error.to_string())
+            }
+        },
+    )
+}
+
 pub(super) fn reject_unsupported(
     outputdir: &Path,
     options: &[(bool, &str)],

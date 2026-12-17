@@ -137,6 +137,14 @@ impl DiagnosticLog {
                 ));
             }
             SliceError::ProcessNotCompatible => self.process_not_compatible(),
+            SliceError::FilamentSupportCount {
+                support_count,
+                palette_count,
+            }
+            | SliceError::FilamentSupportPaletteMismatch {
+                support_count,
+                palette_count,
+            } => self.filament_support_palette_mismatch(*support_count, *palette_count),
             _ => self.volume_error(plate, error),
         }
     }
@@ -163,6 +171,24 @@ impl DiagnosticLog {
         // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(
             "run 3001: process not compatible with printer."
+        ));
+    }
+
+    pub(crate) fn filament_support_palette_mismatch(
+        &mut self,
+        support_count: usize,
+        palette_count: usize,
+    ) {
+        // OrcaSlicer.cpp:3931 logs before CLI_CONFIG_FILE_ERROR.
+        self.error(format_args!(
+            "filament_is_support's count {support_count} not equal to filament_colour's size {palette_count}"
+        ));
+    }
+
+    pub(crate) fn unknown_config_type_in_filaments(&mut self, kind: &str, file: &str) {
+        // OrcaSlicer.cpp:2431 logs before CLI_CONFIG_FILE_ERROR.
+        self.error(format_args!(
+            "run: unknown config type {kind} of file {file} in load-filaments"
         ));
     }
 
