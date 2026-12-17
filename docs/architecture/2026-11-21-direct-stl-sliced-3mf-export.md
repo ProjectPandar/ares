@@ -33,6 +33,28 @@ The direct STL archive facts use the existing
 single-STL, non-arranged load-settings call; the arranged multi-STL loop is
 outside this slice.
 
+The archive model preserves the placed model instance transform, including any
+rotation applied while placing or arranging the STL (`OrcaSlicer.cpp:7345`,
+`src/libslic3r/Format/bbs_3mf.cpp:6420-6685`). A sliced direct STL export must
+not reconstruct the model instance with an identity rotation.
+
+Loaded machine and process presets compose as one full print configuration:
+`OrcaSlicer.cpp:2205` loads each settings JSON without category filtering, and
+`update_full_config` (`:3099-3149`) copies every non-metadata key. The process
+merge calls (`:3256,3389,3393,3406`) follow the machine merge, so a
+printer-category key such as `use_relative_e_distances: "0"` from a process
+preset overrides the printer default `true`
+(`src/libslic3r/PrintConfig.cpp:8622-8629`). Typed composition therefore keeps
+both the printer-typed and process-typed payload of each profile fragment and
+overlays the machine contribution before the process contribution. The
+relative-extruder `G92 E0` validation (`src/libslic3r/Print.cpp:2726-2800`)
+then follows the composed value; validation failure maps to
+`CLI_VALIDATE_ERROR` (`-51`, process status `205`) with the report in the
+output directory and no archive (`OrcaSlicer.cpp:7009-7034`). A printable-area
+failure after slicing maps to `CLI_GCODE_PATH_IN_UNPRINTABLE_AREA` (`-102`,
+process status `154`), retains loose `plate_<N>.gcode` and the report, and
+exits before archive export (`:7186-7207,8081-8086`).
+
 ## Included behavior
 
 - Accept one STL input with loaded machine, process, and filament settings for
