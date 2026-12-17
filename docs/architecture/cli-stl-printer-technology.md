@@ -182,6 +182,33 @@ these stages before their action:
 The slice route writes the same palette log line before its -5 exit. Stage
 failures write no model artifact and no `--info` text.
 
+On the loaded-preset STL routes the late printer-technology check
+(`OrcaSlicer.cpp:4246,4254-4262`) follows the filament loop, compatibility
+stage and palette preparation. The technology state is the CLI value, else
+the first filament file that names one, else FFF (`:1355,2436-2438,
+4035-4036`), so an SLA-tagged filament or a CLI `SLA` exits -7 with the bare
+`invalid printer_technology ` stderr line and untouched route artifacts. An
+incompatible process still exits -17 first, and an SLA-tagged machine with no
+CLI value is written over by the FFF state as on the slice route.
+
+* `preset_sources/export.rs` exposes STL loaders that call
+  `read_stl_preset_files` and reuse the same technology adoption.
+* `cli_info.rs`, `export_3mf.rs` and `export_stl.rs` pass the adopted
+  overrides into project composition and validation; the STL
+  `--export-settings` request carries them.
+* `project_slice/preset_stages.rs` adds the late `-7` check after
+  compatibility and palette preparation. Stage failures map it through
+  `failure/preset_stages.rs` without a log line, so every route writes the
+  global report shape.
+* `export_3mf/stl.rs` forwards the CLI overrides into the sliced plate
+  request, closing the `--slice ... --export-3mf` route.
+* `project/export_stl.rs` and `project/export_stl/arranged.rs` forward
+  overrides through arranged and raw export validation.
+
+`args/print_options.rs` admits `--printer-technology SLA` on STL inputs with
+loaded presets for `--info`, `--export-3mf`, `--export-settings`,
+`--export-stl` and the sliced export combinations.
+
 ## Verification
 
 `crates/ares-cli/tests/orca_parity/cli_stl_printer_technology.rs`, registered
@@ -215,17 +242,17 @@ and the error log. The cases are:
   `--slice 1` (exit 251);
 * a machine preset file passed to `--load-filaments` on `--info` (exit 251).
 
+`crates/ares-cli/tests/orca_parity/cli_stl_preset_technology.rs`, also
+registered under `cli_exit_channels.rs`, runs the same comparison with
+`clean.stl` on the SLA rows. It covers CLI `SLA` on `--info`,
+`--export-3mf`, `--slice 1 --export-3mf`, `--export-settings` and
+`--export-stl`; the same exits with an SLA-tagged filament and no CLI value on
+those routes; an incompatible process with CLI `SLA` staying at -17; and the
+filament technology mismatch on `--info`.
+
 ## Deferred
 
-* `SLA` with STL input and preset files on the `--info`, `--export-3mf`,
-  `--export-settings` and `--export-stl` routes keeps exit 2. Native exits 249
-  there. Those routes run the compatibility and flush stages above, but not
-  the printer-technology state or the late `-7` check.
-* `SLA` with `--export-settings` and no preset files keeps exit 2. Ares refuses
-  that route for every technology value.
 * On `--export-stl` the STL is parsed inside the core export, so with `SLA` a
   file that fails to parse exits 249 where Native's load error comes first.
 * `--printer-technology` together with other print options outside the admitted
   routes, and with a 3MF input outside the saved-project routes.
-* The state on the STL `--info` and export routes with presets, where an SLA
-  filament or an SLA-tagged machine meets the same preset stages as above.

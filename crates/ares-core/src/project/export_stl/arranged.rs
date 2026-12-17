@@ -1,7 +1,6 @@
 use crate::project::StlUnit;
 use crate::{
-    ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
-    SliceError, SlicedPlate,
+    ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement, SliceError, SlicedPlate,
 };
 
 use super::helpers::{leaf_name, unsupported, write_binary};
@@ -97,7 +96,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
         crate::CliArrangeMode::Auto => objects.iter().any(|mesh| !mesh.bbl_family),
     };
     let mut sliced_plate = SlicedPlate::default();
-    let overrides = ConfigOverrides::default();
+    let overrides = presets.overrides;
     let request = LoadSettingsSliceRequest {
         filename: inputs.first().map_or("", |(_, name)| name),
         catalog_json: None,
@@ -106,7 +105,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
-        overrides: &overrides,
+        overrides,
         placement: if arrange_enabled {
             Placement::Arrange
         } else {

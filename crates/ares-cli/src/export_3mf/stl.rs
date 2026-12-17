@@ -66,7 +66,7 @@ pub(super) async fn export_stl(
                 presets,
                 placement,
                 &mut SlicedPlate::default(),
-                &ConfigOverrides::default(),
+                overrides,
             ),
             (None, 0),
             SlicerContext::new(0),
@@ -92,13 +92,7 @@ pub(super) async fn export_stl(
     }
     let processed = ares_core::slice_stl_with_load_settings_for_export(
         model,
-        stl_slice_request(
-            filename,
-            presets,
-            placement,
-            sliced_plate,
-            &ConfigOverrides::default(),
-        ),
+        stl_slice_request(filename, presets, placement, sliced_plate, overrides),
         GenerationMetadata::default(),
         SlicerContext::new(0),
     )

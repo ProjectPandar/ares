@@ -116,13 +116,8 @@ pub(super) async fn run_direct(
         ));
     }
     let technology = crate::failure::technology_without_presets(args, &output);
-    let overrides = if sliced && stl && !stl_selected {
-        Default::default()
-    } else {
-        take_cli_config_overrides(args)?
-    };
-    let models = args
-        .inputs
+    let input_paths = args.inputs.clone();
+    let models = input_paths
         .iter()
         .map(|path| read_model(path, &output))
         .collect::<Result<Vec<_>, _>>()?;
@@ -158,13 +153,18 @@ pub(super) async fn run_direct(
     } else {
         None
     };
-    let files = ExportPresets::load(
-        args.datadir.as_deref(),
-        args.load_settings.as_deref().unwrap_or_default(),
-        args.load_filaments.as_deref().unwrap_or_default(),
-        &version_report,
-        Some(&mut args.diagnostics),
-    )?;
+    let files = if stl {
+        ExportPresets::load_stl(args, &version_report)?
+    } else {
+        ExportPresets::load(
+            args.datadir.as_deref(),
+            args.load_settings.as_deref().unwrap_or_default(),
+            args.load_filaments.as_deref().unwrap_or_default(),
+            &version_report,
+            Some(&mut args.diagnostics),
+        )?
+    };
+    let overrides = take_cli_config_overrides(args)?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
     let presets = files.request(&settings, &filaments, &overrides);
@@ -307,6 +307,7 @@ pub(super) async fn run_direct(
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
                 slice_failure(err, 0).with_upward_report(std::mem::take(&mut upward_report))
             }
+            SliceError::InvalidPrinterTechnology => slice_failure(err, 0),
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();
                 slice_failure(err, 0)
