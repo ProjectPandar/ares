@@ -165,9 +165,14 @@ canonical working directory (with preferred separators where the platform uses
 them). Native resolves relative terminal inputs against its current working
 directory, so this makes diagnostics and result reports name the same original
 working-directory path a direct Native run sees instead of the attempt sandbox
-path. Absolute input spellings, supported open-protocol URLs, and all output
-arguments are left unchanged; relative inputs that escape the working directory
-are canonical absolute inputs in the attempt and need no sandbox mirror.
+path. Positional tokens are rewritten only when they name an existing input or
+carry a path-like file suffix; known mode and subcommand tokens (`slice`,
+`process`, `mask:<n>`, `project`, `geometry`) and values consumed by the live
+option parser are preserved verbatim, so `mask:30` keeps its mask selection.
+Other non-path positional tokens are also left unchanged. Absolute input
+spellings, supported open-protocol URLs, and all output arguments are left
+unchanged; relative inputs that escape the working directory are canonical
+absolute inputs in the attempt and need no sandbox mirror.
 
 Argument parsing follows Native's `ConfigBase::read_cli` (`Config.cpp:1813-1821`,
 `1849-1855`): an inline value is read only from `--key=value`, and an option
@@ -203,8 +208,16 @@ descendant of the canonical working directory, it is excluded explicitly from
 the baseline mirror and from baseline copies made for remapped outputs. If a
 remapped canonical output path contains the artifact directory, materialization
 preserves the artifact directory and restores it after replacing the canonical
-path, so the capture directory and its attempt files remain available. No other
-entries are excluded.
+path, so the capture directory and its attempt files remain available. In
+addition, the baseline mirror and baseline copies must never descend into an
+attempt root: any directory named `attempts` that contains `attempt-<n>`
+children is excluded at any depth, including when the capture artifact
+directory equals the source working directory or when an earlier capture left
+nested attempt trees in the baseline. This bounds mirror work to the real
+baseline. Harness-written command-cache trace directories (`cache-command-*`)
+are also never copied into a Native attempt sandbox, whether the cache writes
+them before or after the child capture; they remain in command evidence rather
+than becoming part of the child working-directory baseline.
 
 Materialization walks the mirror recursively. Unchanged baseline copies are
 left untouched on the canonical side: a read-only input symlink whose sandbox
@@ -241,11 +254,28 @@ canonical targets from the final incident-free attempt. Existing baseline
 state at a remapped output path is copied into the attempt sandbox; the final
 attempt replaces the canonical output path.
 
-Any other output-producing flag fails loudly in the planner; it is never
-silently ignored. This includes `--output`/`-o`, `--pipe`,
-`--export-statistics`, `--export-slicedata`, any other `--export-*` flag, and
-any other `--dump-*` flag. A planner failure reports the unsupported flag and
-fails the capture as an infrastructure error.
+`--outputdir` may equal the canonical working directory. A relative value that
+normalizes to the working directory, including literal `.`, keeps its original
+spelling and maps to the fresh sandbox working directory; an absolute spelling
+of the working directory is rewritten to the sandbox working directory. Native
+reads `outputdir` as a raw string (`OrcaSlicer.cpp:1372`) and concatenates
+`outputdir + "/result.json"` (`OrcaSlicer.cpp:535-541`) and
+`outputdir + "/plate_N.gcode"` (`OrcaSlicer.cpp:7184-7190`), so `.` writes
+inside Native's cwd in a direct run and inside the attempt cwd here. Those
+outputs are materialized back to canonical cwd. Empty output path values still
+fail loudly.
+
+`-o` is not a live Native output flag: the `output|o` definition is inside the
+block comment at `PrintConfig.cpp:13125-13134`, `OrcaSlicer.cpp:8206` parses the
+command line through `DynamicConfig::read_cli`, and `Config.cpp:1823-1828`
+rejects an unknown option with `Invalid option --o`. The live directory option
+is `outputdir` (`PrintConfig.cpp:13147-13151`). The Ares CLI slice command owns
+`-o` (`crates/ares-cli/src/args/slice_args.rs:113-127`) and runs without Native
+attempt planning. Any other output-producing flag passed to a Native capture
+fails loudly in the planner; it is never silently ignored. This includes
+`--output`/`-o`, `--pipe`, `--export-statistics`, `--export-slicedata`, any
+other `--export-*` flag, and any other `--dump-*` flag. A planner failure
+reports the unsupported flag and fails the capture as an infrastructure error.
 
 ## Capture points
 
@@ -257,13 +287,21 @@ Native captures at these boundaries:
 - `crates/ares-cli/tests/orca_parity/direct_stl_slice/positional.rs::compare`,
   only for the Native engine; the Ares call runs directly and is never wrapped
   or retried;
-- `crates/ares-cli/tests/orca_parity/runner/command.rs::run_recorded`, which
-  captures Native stage executions.
+- `crates/ares-cli/tests/orca_parity/runner/command.rs::run_recorded`, only
+  when the executable being launched is the Native oracle (`ARES_ORCA_BIN`, or
+  the repository wrapper when that variable is unset). Ares CLI invocations
+  such as `slice -o`, `tools/chain-probe/role-filament-map.sh`,
+  `three-mf-import`, the test binary, and other non-Native helpers run through
+  direct file-backed capture without attempt planning or retries.
 
-Each boundary calls `native_cleanup_abort::run_capped`, so `AttemptPlan::create`
+Native boundaries call `native_cleanup_abort::run_capped`, so `AttemptPlan::create`
 and `materialize` apply to every attempt in the capped sequence, not only to
-reruns after an incident. Tests that invoke `Command::new(runner.bin())`
-directly bypass these boundaries and do not use the attempt mirror.
+reruns after an incident. Direct non-Native captures write their live output,
+status, and lifecycle files in the command artifact directory with the
+canonical working directory as cwd, preserving directory identity and path
+coherence for harness helpers and their descendants. Tests that invoke
+`Command::new(runner.bin())` directly bypass these boundaries and do not use
+the attempt mirror.
 
 Raw captured stdout, stderr, lifecycle status, and attempt evidence remain
 available in the capture artifact directory. Generic stage captures keep
@@ -282,4 +320,10 @@ directories, aborted partial outputs never reaching canonical paths, and only
 the final incident-free attempt's files being moved to canonical paths. Tests
 must also cover output remap of the listed flags and loud failure for every
 other output flag, verify result reports and logs are still compared verbatim,
-and verify Ares is never wrapped by the rerun mechanism.
+and verify Ares is never wrapped by the rerun mechanism. Additional coverage
+must exercise the positional direct-STL layout whose artifact directory equals
+the source working directory, `--outputdir` equal to cwd (relative `.` and an
+absolute spelling), `-o` bypass for Ares/non-Native helpers versus loud Native
+rejection, preservation of positional mode tokens such as `mask:<n>`, nested
+attempt-tree exclusion at any depth, `cache-command-*` trace exclusion, and
+non-Native child directory identity.
