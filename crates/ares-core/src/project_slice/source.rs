@@ -244,7 +244,9 @@ impl ProjectInput<'_> {
                     Ok((project, preparation))
                 }
             },
-            Self::OptionStl { input, options } => super::option_stl::load_input(input, options),
+            Self::OptionStl { input, options } => {
+                super::option_stl::load_input(input, options, overrides)
+            }
             Self::ImportedStl(_) => unreachable!("imported STL requires profiles or options"),
             Self::ImportedObj(_) => unreachable!("imported OBJ requires profiles"),
             Self::ImportedThreeMf(model, decision, opened) => {
