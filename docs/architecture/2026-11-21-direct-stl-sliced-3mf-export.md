@@ -62,6 +62,13 @@ exits before archive export (`:7186-7207,8081-8086`).
 
 - Accept one STL input with loaded machine, process, and filament settings for
   `--slice 1 --export-3mf`.
+- Admit CLI print options on direct STL sliced export for single STL
+  `--slice 0`/`--slice 1` and arranged multi-STL `--arrange 1 --slice 0`,
+  with or without `--outputdir`. The overrides flow through
+  `take_cli_config_overrides` and the existing slice request; the archive
+  `Metadata/project_settings.config`, embedded G-code and `result.json`
+  follow the merged print configuration and its dirty columns
+  (`OrcaSlicer.cpp:4158-4221,4254-4256,6423-6425,7340-7371,8061-8081,8126-8136`).
 - Accept arranged multi-STL inputs with loaded machine, process, and filament
   settings for `--slice 0 --arrange 1 --export-3mf`, with or without
   `--outputdir`. With an output directory, write each completed plate's loose
