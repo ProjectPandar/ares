@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
@@ -10,9 +11,10 @@ mod args_helpers;
 mod fs_helpers;
 #[path = "native_cleanup_attempt_redirect.rs"]
 mod redirect_helpers;
-use args_helpers::rewrite_input_paths;
+use args_helpers::{option_value_path_pieces, rewrite_input_paths};
 use fs_helpers::{
-    MirrorContext, MirrorMap, copy_baseline, mirror_dir, normalize_lexical, promote_cwd,
+    MirrorContext, MirrorMap, copy_baseline, mirror_dir, mirror_escaping_option_inputs,
+    normalize_lexical, promote_cwd,
 };
 use redirect_helpers::promote_redirected;
 
@@ -123,6 +125,21 @@ impl AttemptPlan {
             };
             mirror_dir(&source_cwd, &cwd, Path::new(""), &context)?
         };
+        let output_flags: HashSet<&str> =
+            parsed.iter().map(|output| output.flag.as_str()).collect();
+        let output_value_indices: HashSet<usize> = parsed
+            .iter()
+            .filter(|output| !output.inline)
+            .map(|output| output.value_index)
+            .collect();
+        let option_pieces = option_value_path_pieces(args, &output_flags, &output_value_indices);
+        mirror_escaping_option_inputs(
+            &option_pieces,
+            &source_cwd,
+            &cwd,
+            &root,
+            excluded.as_deref(),
+        )?;
         if !redirected.is_empty() {
             fs::create_dir_all(root.join("redirected"))
                 .map_err(|error| format!("create redirected output root: {error}"))?;
@@ -316,8 +333,11 @@ fn max_parent_components(args: &[OsString]) -> usize {
             arg.to_string_lossy()
                 .split(';')
                 .map(|piece| {
-                    piece
-                        .split(['/', '\\'])
+                    let path = piece
+                        .strip_prefix("--")
+                        .and_then(|rest| rest.split_once('=').map(|(_, value)| value))
+                        .unwrap_or(piece);
+                    path.split(['/', '\\'])
                         .filter(|component| *component == "..")
                         .count()
                 })
