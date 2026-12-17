@@ -16,9 +16,10 @@ impl CliFailure {
             let Self::Family(mut family) = self else {
                 return self;
             };
-            // `CLI_CONFIG_FILE_ERROR` is global (`OrcaSlicer.cpp:2205–2260`),
-            // so an arranged STL batch must not attach plate metadata to it.
-            if family.return_code == -5 {
+            // `CLI_CONFIG_FILE_ERROR` (`OrcaSlicer.cpp:2205–2260`) and
+            // `CLI_INVALID_PRINTER_TECH` (`:4254-4262`) are global, so an
+            // arranged STL batch must not attach plate metadata to them.
+            if matches!(family.return_code, -5 | -7) {
                 return Self::Family(family);
             }
             if _plate != 0 {

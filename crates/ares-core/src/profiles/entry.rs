@@ -7,7 +7,7 @@ use super::catalog::selection;
 mod cli_presets;
 pub(crate) mod load_settings;
 mod request;
-pub use cli_presets::{CliPresetProject, printer_technology_byte};
+pub use cli_presets::{CliPresetProject, cli_printer_technology, printer_technology_byte};
 pub use load_settings::{
     LoadSettingsSliceRequest, export_stl_settings, slice_assembly,
     slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
