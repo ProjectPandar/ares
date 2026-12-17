@@ -123,6 +123,8 @@ fn extract_collection(
     external_flow_width: f32,
     polygons: &mut Vec<SourcePerimeterPolygon>,
 ) {
+    // SeamPlacer.cpp:485,507-513: the fallback is per collection.
+    let collection_begin = polygons.len();
     for entity in &collection.entities {
         // OrcaSlicer v2.5.0-beta `SeamPlacer.cpp:487-497`: closed loops keep
         // exterior identity through inset 0 even when every path is overhang.
@@ -165,7 +167,7 @@ fn extract_collection(
             },
         });
     }
-    if polygons.is_empty() {
+    if polygons.len() == collection_begin {
         let points = collection
             .entities
             .iter()
