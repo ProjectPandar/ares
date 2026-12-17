@@ -13,6 +13,7 @@ pub(crate) fn is_preset_stage_error(error: &SliceError) -> bool {
         SliceError::ProcessNotCompatible
             | SliceError::FilamentSupportCount { .. }
             | SliceError::FilamentSupportPaletteMismatch { .. }
+            | SliceError::InvalidPrinterTechnology
     )
 }
 

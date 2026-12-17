@@ -1,6 +1,8 @@
 use std::{io, path::Path};
 
-use ares_core::{LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources, SliceError};
+use ares_core::{
+    ConfigOverrides, LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources, SliceError,
+};
 
 use super::{ReadPresetFile, as_load_settings_files, read_preset_source, sources_for_slice};
 use crate::{
@@ -17,16 +19,12 @@ pub(crate) struct ExportPresets {
 }
 
 impl ExportPresets {
-    pub(crate) fn load(
+    fn from_read(
         datadir: Option<&Path>,
-        settings: &[impl AsRef<str>],
-        filaments: &[impl AsRef<str>],
+        settings: Vec<ReadPresetFile>,
+        filaments: Vec<ReadPresetFile>,
         report: &Path,
-        mut log: Option<&mut DiagnosticLog>,
     ) -> Result<Self, CliFailure> {
-        let settings = read_setting_files(settings, report, log.as_deref_mut())?;
-        let mut technology = None;
-        let filaments = read_filament_files(filaments, report, log, &mut technology)?;
         let sources = sources_for_slice(
             datadir,
             settings
@@ -42,6 +40,36 @@ impl ExportPresets {
             filaments,
             sources,
         })
+    }
+
+    pub(crate) fn load(
+        datadir: Option<&Path>,
+        settings: &[impl AsRef<str>],
+        filaments: &[impl AsRef<str>],
+        report: &Path,
+        mut log: Option<&mut DiagnosticLog>,
+    ) -> Result<Self, CliFailure> {
+        let settings = read_setting_files(settings, report, log.as_deref_mut())?;
+        let mut technology = None;
+        let filaments = read_filament_files(filaments, report, log, &mut technology)?;
+        Self::from_read(datadir, settings, filaments, report)
+    }
+
+    pub(crate) fn load_stl(args: &mut DirectSliceArgs, report: &Path) -> Result<Self, CliFailure> {
+        let (settings, filaments) = read_stl_preset_files(args, report)?;
+        Self::from_read(args.datadir.as_deref(), settings, filaments, report)
+    }
+
+    pub(crate) fn load_stl_files(
+        datadir: Option<&Path>,
+        settings: &[impl AsRef<str>],
+        filaments: &[impl AsRef<str>],
+        (overrides, diagnostics): (&mut ConfigOverrides, &mut DiagnosticLog),
+        report: &Path,
+    ) -> Result<Self, CliFailure> {
+        let (settings, filaments) =
+            read_stl_preset_files_with(settings, filaments, overrides, diagnostics, report)?;
+        Self::from_read(datadir, settings, filaments, report)
     }
 
     pub(crate) fn request<'a>(
@@ -158,22 +186,41 @@ pub(crate) fn read_stl_preset_files(
     args: &mut DirectSliceArgs,
     report: &Path,
 ) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
-    let labels = args.load_settings.as_deref().unwrap_or_default();
-    let settings = read_setting_files(labels, report, Some(&mut args.diagnostics))?;
-    let cli = ares_core::cli_printer_technology(&args.print_overrides);
+    let settings = args.load_settings.as_deref().unwrap_or_default();
+    let filaments = args.load_filaments.as_deref().unwrap_or_default();
+    read_stl_preset_files_with(
+        settings,
+        filaments,
+        &mut args.print_overrides,
+        &mut args.diagnostics,
+        report,
+    )
+}
+
+fn read_stl_preset_files_with(
+    settings: &[impl AsRef<str>],
+    filament_labels: &[impl AsRef<str>],
+    overrides: &mut ConfigOverrides,
+    diagnostics: &mut DiagnosticLog,
+    report: &Path,
+) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
+    let settings_files = read_setting_files(settings, report, Some(&mut *diagnostics))?;
+    let cli = ares_core::cli_printer_technology(overrides);
     let mut technology = cli;
-    let labels = args.load_filaments.as_deref().unwrap_or_default();
-    let log = Some(&mut args.diagnostics);
-    let filaments = read_filament_files(labels, report, log, &mut technology)?;
+    let filaments = read_filament_files(
+        filament_labels,
+        report,
+        Some(&mut *diagnostics),
+        &mut technology,
+    )?;
     let state = technology.unwrap_or(0);
-    let presets_fff = settings
+    let presets_fff = settings_files
         .iter()
         .all(|file| file_technology(&file.json).is_none_or(|other| other == 0));
     if cli.is_none() && (state != 0 || !presets_fff) {
-        args.print_overrides =
-            std::mem::take(&mut args.print_overrides).with_printer_technology(state);
+        *overrides = std::mem::take(overrides).with_printer_technology(state);
     }
-    Ok((settings, filaments))
+    Ok((settings_files, filaments))
 }
 
 fn file_config_type(json: &str) -> Option<String> {
