@@ -18,7 +18,10 @@ pub(in crate::project_slice) struct SharedLayout {
 }
 
 impl SharedLayout {
-    pub(in crate::project_slice) fn new(objects: &[ResolvedProjectObject]) -> Self {
+    pub(in crate::project_slice) fn new(
+        objects: &[ResolvedProjectObject],
+        reuse_shared: bool,
+    ) -> Self {
         let mut full = Vec::new();
         let mut by_source = BTreeMap::new();
         for object in objects {
@@ -32,7 +35,7 @@ impl SharedLayout {
         for (slot, &identity) in full.iter().enumerate() {
             index.insert(identity, slot);
         }
-        let redirect = if has_random_rotation(objects) {
+        let redirect = if !reuse_shared || has_random_rotation(objects) {
             vec![None; full.len()]
         } else {
             full.iter()
@@ -145,7 +148,10 @@ fn expand<T: Clone>(values: &mut Vec<T>, owners: &[usize]) {
     *values = owners.iter().map(|&owner| old[owner].clone()).collect();
 }
 
-pub(in crate::project_slice) fn expand_island_order(prepared: &mut PreparedPostIslandPrintOrder) {
+pub(in crate::project_slice) fn expand_island_order(
+    prepared: &mut PreparedPostIslandPrintOrder,
+    reuse_shared: bool,
+) {
     let layout = {
         let traversal = &prepared
             .predecessor
@@ -155,7 +161,7 @@ pub(in crate::project_slice) fn expand_island_order(prepared: &mut PreparedPostI
             .predecessor
             .predecessor
             .predecessor;
-        SharedLayout::new(&traversal.resolved.objects)
+        SharedLayout::new(&traversal.resolved.objects, reuse_shared)
     };
     if layout.geometry_len() == layout.full_len() {
         return;
