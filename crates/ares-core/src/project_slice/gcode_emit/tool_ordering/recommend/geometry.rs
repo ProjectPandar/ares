@@ -29,6 +29,8 @@ pub(super) fn geometric_unprintables(
     }
     let printer = &settings.printer.remaining;
     let heights = config.option("extruder_printable_height");
+    let height_limits = heights.floats();
+    let bed_height = config.option("printable_height").float();
     let polygon = |points: &[crate::Point2d]| {
         Polygon::new(
             points
@@ -139,19 +141,13 @@ pub(super) fn geometric_unprintables(
                 .islands
                 .iter()
                 .any(|island| island.perimeter_regions.contains(&region_index));
-            for (_, limits) in result
-                .iter_mut()
-                .enumerate()
-                .filter(|(head, _)| layers[layer_index].print_z > heights.floats()[*head])
-            {
-                limits.extend(
-                    fill_ids
-                        .iter()
-                        .filter(|_| fills)
-                        .chain(wall_ids.iter().filter(|_| walls))
-                        .copied(),
-                );
-            }
+            apply_height_limits(
+                &mut result,
+                layers[layer_index].print_z,
+                (height_limits, bed_height),
+                (&fill_ids, &wall_ids),
+                (fills, walls),
+            );
             let Some(record) = record else {
                 continue;
             };
@@ -170,6 +166,30 @@ pub(super) fn geometric_unprintables(
         }
     }
     Ok(result)
+}
+
+fn apply_height_limits(
+    result: &mut [BTreeSet<usize>],
+    layer_z: f64,
+    heights: (&[f64], f64),
+    families: (&[usize], &[usize]),
+    presence: (bool, bool),
+) {
+    let (height_limits, bed_height) = heights;
+    let (fill_ids, wall_ids) = families;
+    let (fills, walls) = presence;
+    for (head, limits) in result.iter_mut().enumerate() {
+        let height = height_limits.get(head).copied().unwrap_or(bed_height);
+        if layer_z > height {
+            limits.extend(
+                fill_ids
+                    .iter()
+                    .filter(|_| fills)
+                    .chain(wall_ids.iter().filter(|_| walls))
+                    .copied(),
+            );
+        }
+    }
 }
 
 fn exclusion_collision(
