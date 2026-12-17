@@ -240,6 +240,7 @@ pub(super) async fn run(
                     loaded_sources: Some(&loaded_sources),
                     settings: &settings,
                     filaments: &filaments,
+                    overrides: &args.print_overrides,
                 },
             )
             .map_err(|error| match error {

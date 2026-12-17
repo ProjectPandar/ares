@@ -292,7 +292,8 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let artifacts = if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
-        let presets = loaded.request(&settings, &filaments);
+        let overrides = ares_core::ConfigOverrides::default();
+        let presets = loaded.request(&settings, &filaments, &overrides);
         if saved_presets {
             ares_core::export_stls_with_presets(inputs, &presets, args.repair, args.orient)
         } else if args.convert_unit {

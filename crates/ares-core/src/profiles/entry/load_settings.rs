@@ -45,7 +45,7 @@ pub fn export_stl_settings(
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
-        overrides: &Default::default(),
+        overrides: presets.overrides,
         placement: Placement::None,
         orient: false,
         sliced_plate: &mut Default::default(),
@@ -336,6 +336,7 @@ pub(crate) fn with_load_settings_source<T>(
         loaded_sources,
         settings,
         filaments,
+        overrides,
     };
     let overlay = stl_slice && !uptodate && overrides.is_empty();
     let (composed, load_names) =

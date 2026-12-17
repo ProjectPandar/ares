@@ -57,19 +57,22 @@ impl ExportPresets {
         &'a self,
         settings: &'a [LoadSettingsFile<'a>],
         filaments: &'a [LoadSettingsFile<'a>],
+        overrides: &'a ares_core::ConfigOverrides,
     ) -> LoadSettingsRequest<'a> {
         LoadSettingsRequest {
             loaded_sources: Some(&self.sources),
             settings,
             filaments,
+            overrides,
         }
     }
 
     pub(crate) fn validate(&self, report: &Path) -> Result<(), CliFailure> {
         let settings = as_load_settings_files(&self.settings);
         let filaments = as_load_settings_files(&self.filaments);
-        ares_core::validate_stl_export_presets(&self.request(&settings, &filaments)).map_err(
-            |err| match err {
+        let overrides = ares_core::ConfigOverrides::default();
+        ares_core::validate_stl_export_presets(&self.request(&settings, &filaments, &overrides))
+            .map_err(|err| match err {
                 SliceError::PresetAdmission(_) => slice_error_to_failure(
                     err,
                     report,
@@ -80,8 +83,7 @@ impl ExportPresets {
                     CliFailure::invalid_preset_file(report).with_stderr(format!("{detail}\n"))
                 }
                 _ => CliFailure::invalid_preset_file(report),
-            },
-        )
+            })
     }
 }
 
