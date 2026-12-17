@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, HashSet},
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs,
     io::Read,
     path::{Component, Path, PathBuf},
@@ -18,6 +18,27 @@ pub(super) struct MirrorContext<'a> {
     pub(super) mutable: &'a [PathBuf],
     pub(super) read_only_inputs: &'a HashSet<PathBuf>,
     pub(super) excluded: Option<&'a Path>,
+}
+
+fn is_cache_trace(name: &OsStr) -> bool {
+    name.to_str()
+        .is_some_and(|name| name.starts_with("cache-command-"))
+}
+
+fn is_attempt_tree(path: &Path) -> bool {
+    if path.file_name() != Some(OsStr::new("attempts")) {
+        return false;
+    }
+    let Ok(entries) = fs::read_dir(path) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry.file_name().to_str().is_some_and(|name| {
+            name.strip_prefix("attempt-").is_some_and(|suffix| {
+                !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
+            })
+        })
+    })
 }
 
 pub(super) fn mirror_dir(
@@ -42,6 +63,15 @@ pub(super) fn mirror_dir(
         let name = entry.file_name();
         let relative = prefix.join(&name);
         let source = entry.path();
+        if is_cache_trace(&name) {
+            continue;
+        }
+        let kind = entry
+            .file_type()
+            .map_err(|error| format!("inspect baseline entry {source:?}: {error}"))?;
+        if kind.is_dir() && is_attempt_tree(&source) {
+            continue;
+        }
         if context
             .excluded
             .is_some_and(|path| source.starts_with(path))
@@ -49,13 +79,9 @@ pub(super) fn mirror_dir(
             continue;
         }
         let target = sandbox.join(&name);
-        let kind = entry
-            .file_type()
-            .map_err(|error| format!("inspect baseline entry {source:?}: {error}"))?;
-        let is_mutable = context
-            .mutable
-            .iter()
-            .any(|path| path == &relative || relative.starts_with(path));
+        let is_mutable = context.mutable.iter().any(|path| {
+            path.as_os_str().is_empty() || path == &relative || relative.starts_with(path)
+        });
         let entry_mirror = if kind.is_dir() {
             MirrorEntry::Dir(mirror_dir(&source, &target, &relative, context)?)
         } else if kind.is_file() && !is_mutable && context.read_only_inputs.contains(&relative) {
@@ -226,6 +252,9 @@ pub(super) fn copy_baseline(
     target: &Path,
     excluded: Option<&Path>,
 ) -> Result<(), String> {
+    if is_attempt_tree(source) {
+        return Ok(());
+    }
     if excluded.is_some_and(|path| source.starts_with(path)) {
         return Ok(());
     }
@@ -242,7 +271,11 @@ pub(super) fn copy_baseline(
         {
             let entry =
                 entry.map_err(|error| format!("read baseline entry in {source:?}: {error}"))?;
-            copy_baseline(&entry.path(), &target.join(entry.file_name()), excluded)?;
+            let name = entry.file_name();
+            if is_cache_trace(&name) || is_attempt_tree(&entry.path()) {
+                continue;
+            }
+            copy_baseline(&entry.path(), &target.join(name), excluded)?;
         }
     } else {
         if let Some(parent) = target.parent() {

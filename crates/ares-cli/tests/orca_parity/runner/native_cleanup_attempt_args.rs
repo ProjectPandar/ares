@@ -98,6 +98,23 @@ fn option_takes_separate_value(token: &str) -> bool {
     token.strip_prefix('-') == Some("o")
 }
 
+fn is_mode_token(raw: &str) -> bool {
+    matches!(raw, "slice" | "process" | "project" | "geometry")
+        || raw
+            .strip_prefix("mask:")
+            .is_some_and(|mask| !mask.is_empty() && mask.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+fn is_input_token(raw: &str, input: &Path, source_cwd: &Path) -> bool {
+    if is_supported_open_protocol(raw) || is_mode_token(raw) {
+        return false;
+    }
+    if input.is_absolute() {
+        return true;
+    }
+    input.exists() || source_cwd.join(input).exists() || input.extension().is_some()
+}
+
 pub(super) fn rewrite_input_paths(
     args: &[OsString],
     source_cwd: &Path,
@@ -122,7 +139,7 @@ pub(super) fn rewrite_input_paths(
             continue;
         }
         let raw = text.as_ref();
-        if !raw.is_empty() && !is_supported_open_protocol(raw) {
+        if !raw.is_empty() && is_input_token(raw, Path::new(args[index].as_os_str()), source_cwd) {
             let input = Path::new(args[index].as_os_str());
             let canonical = if input.is_absolute() {
                 normalize_lexical(input)
