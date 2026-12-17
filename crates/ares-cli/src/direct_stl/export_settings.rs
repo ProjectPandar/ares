@@ -3,14 +3,16 @@ use std::path::Path;
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 pub(super) fn admit_export_input(args: &DirectSliceArgs) -> bool {
-    let [input] = args.inputs.as_slice() else {
-        return false;
-    };
-    match input.extension().and_then(|ext| ext.to_str()) {
-        Some("3mf") => true,
-        Some("stl") => args.load_settings.is_some() && args.load_filaments.is_some(),
-        _ => false,
+    if let [input] = args.inputs.as_slice()
+        && input.extension().and_then(|ext| ext.to_str()) == Some("3mf")
+    {
+        return true;
     }
+    !args.inputs.is_empty()
+        && args
+            .inputs
+            .iter()
+            .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
 }
 
 pub(super) fn reject_stdout_conflicts(

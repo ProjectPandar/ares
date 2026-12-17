@@ -244,7 +244,8 @@ pub(super) fn load_models(
                 imported = Some(model);
             }
         }
-        if !multiple && !read_obj {
+        // STL inputs carry no config, so the first input supplies export settings for any count.
+        if !read_obj && (!multiple || index == 0) {
             single_input = bytes;
         }
     }

@@ -67,7 +67,7 @@ pub(super) async fn run(
     if args.export_settings.is_some() && !export_settings::admit_export_input(&args) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "--export-settings requires a saved 3MF project or one STL with loaded presets",
+            "--export-settings requires a saved 3MF project or STL input",
         )
         .into());
     }
@@ -161,7 +161,7 @@ pub(super) async fn run(
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let mut timer = None;
-    let plates = if !has_loaded_presets && !multiple && !obj {
+    let plates = if !has_loaded_presets && !multiple && !obj && args.export_settings.is_none() {
         if selection > 1 {
             Vec::new()
         } else {
