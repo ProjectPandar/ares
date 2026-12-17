@@ -182,6 +182,33 @@ these stages before their action:
 The slice route writes the same palette log line before its -5 exit. Stage
 failures write no model artifact and no `--info` text.
 
+### Empty input lists
+
+Upstream's input loop (`OrcaSlicer.cpp:1724`) iterates only over
+`m_input_files`, so an empty list leaves `m_models` empty without an error.
+Preset loading and the preset stages (`OrcaSlicer.cpp:2418-2434`,
+`:2922-3003`, `:3925-3934`, `:4246-4262`) do not depend on the model count
+and still run. The `--export-stl` and `--export-stls` actions (`:6398-6412`)
+then call `export_models`, whose loop over `m_models` (`:8332`) runs zero
+times, returns true, and `CLI::run` records success (`:8126-8136`) with exit
+0.
+
+`validate_stl_preset_stages` therefore composes and validates an empty model
+project instead of rejecting empty `inputs`, so the same compatibility,
+palette and technology stages still run. `export_models` returns an empty
+artifact list for empty inputs without constructing an orientation project,
+and `export_stl::export` only creates the STL output directory when there are
+artifacts to write. The run still writes `result.json` and exits 0.
+
+### Slice subcommand diagnostics
+
+The `slice` subcommand exposes no diagnostic options, and its plate path
+already passes no `DiagnosticLog`. Its `--export-stl` and `--export-stls`
+route also uses a silent log, so a preset rejection (including the wrong-type
+`--load-filaments` exit 251 at `OrcaSlicer.cpp:2418-2434`) writes
+`result.json` without creating a default `00000.log` in the working
+directory. The top-level direct route keeps its configured diagnostics.
+
 On the loaded-preset STL routes the late printer-technology check
 (`OrcaSlicer.cpp:4246,4254-4262`) follows the filament loop, compatibility
 stage and palette preparation. The technology state is the CLI value, else
