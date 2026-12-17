@@ -176,6 +176,7 @@ impl CliSavedSlicedProject<'_> {
                 validate_post_process: true,
                 validate_config: true,
                 validate_loaded_config: true,
+                cli: true,
                 ..ProjectSource::from(self.input)
             },
             SavedArchiveConfig::CliRefreshed,

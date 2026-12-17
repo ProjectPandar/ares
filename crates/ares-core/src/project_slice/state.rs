@@ -43,6 +43,7 @@ pub(super) fn prepare_project_source(
         print: source.validate_print,
         max_triangle_count: source.max_triangle_count,
         allow_mix_temp: source.allow_mix_temp,
+        cli: source.cli,
         cli_manual_filament_check,
         fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
         skip_fresh_stl: source.input.skip_fresh_stl(),
@@ -200,6 +201,7 @@ pub(super) fn load_project_source(
 #[derive(Default)]
 pub(super) struct PlateValidation {
     pub(super) print: bool,
+    pub(super) cli: bool,
     pub(super) max_triangle_count: i32,
     pub(super) allow_mix_temp: bool,
     pub(super) cli_manual_filament_check: bool,
@@ -268,7 +270,9 @@ pub(super) fn apply_plate(
     let assembly_settings_applied =
         project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     if let Some((_, overrides)) = preparation {
-        project.reapply_plate_cli_overrides(overrides);
+        if validation.cli {
+            project.reapply_plate_cli_overrides(overrides);
+        }
         project.apply_cli_filament_maps(overrides)?;
     }
     if validation.cli_manual_filament_check {

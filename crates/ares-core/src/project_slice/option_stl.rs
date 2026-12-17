@@ -313,6 +313,7 @@ fn slice_with_report(
             sliced_plate,
             overrides,
             max_triangle_count: 0,
+            cli: true,
             ..ProjectSource::from(&[][..])
         },
         GenerationMetadata::default(),
