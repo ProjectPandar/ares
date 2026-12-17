@@ -82,22 +82,52 @@ With admission widened alone, three further differences remain:
    `--slice 0 --arrange 0` exits 154 in both engines and differs only in the
    reported matrix-derived state; the CLI layer-height value itself is used.
 
-Other shapes are outside this change:
+Metadata and model-export routes use the same merged configuration before
+action dispatch:
 
-* combining print options with `--export-3mf`, `--export-settings`,
-  `--export-stl` or `--export-stls`;
-* `--inspect-mesh` and `--inspect-paint` without a slice selection;
+* `--info` prints model information (`OrcaSlicer.cpp:6335-6340`), and
+  `--inspect-mesh` / `--inspect-paint` emit model metadata and exit at
+  `:6354` / `:6380`.
+* `--export-stl` writes the positional model at `:6398`, `--export-stls`
+  writes each loaded object under a directory at `:6405-6409`, and unsliced
+  `--export-3mf` writes the project archive at `:6423`.
+
+The measured single-STL shapes recover the same exit, stdout, stderr,
+output inventory and file contents after admission, except that unsliced
+`--export-3mf` inherits the pre-existing missing `00000.log` inventory entry
+(also present without print options). Its archive members and report match.
+The print-option rows are `--info` with and without presets,
+`--inspect-mesh` with and without presets, `--inspect-paint` without
+presets, `--export-stl` with and without presets, `--export-stls` with
+presets, and unsliced `--export-3mf` with and without presets.
+
+Other shapes are outside this route family:
+
+* combining print options with `--export-settings` or sliced
+  `--export-3mf`;
+* combinations of metadata and model-export actions;
 * the pre-existing missing `00000.log` inventory entry on some successful
-  direct STL slices (`--export-statistics` included); comparisons do not
+  direct STL actions (`--export-statistics` included); comparisons do not
   hide that file and the affected cases are not part of this route family;
 * non-slice preset-stage differences already present without print options.
 
 ## Ares boundary
 
 `args/print_options.rs::resolve` owns the argv scanner and `ConfigOverrides`.
-It admits skip routes only through `saved_project_route` or the narrow
-`supports_single_loaded_stl_slice` predicate, so any other STL slice shape
-fails in clap before loading models.
+It admits skip routes only through `saved_project_route`, the STL slice
+predicate, or the metadata and model-export predicate, so routes outside
+those families still fail in clap before loading models.
+
+For metadata and model-export routes, the only admission change is the route
+predicate. They do not need a new override consumer: `--info` and the inspect
+actions read model metadata, `--export-stl` and `--export-stls` export
+geometry without consulting the print configuration, and unsliced
+`--export-3mf` already consumes `take_cli_config_overrides`. The owned
+integer-vector collection in `resolve` must cover these routes too, so an
+explicit `--filament-map`, `--filament-nozzle-map` or `--filament-volume-map`
+is parsed through the same override path as on slice routes. The existing
+`saved_project_route`, slice admission, and technology-only admission stay
+unchanged.
 
 After admission, the loaded-preset STL slice route already carries
 `args.print_overrides` through `LoadSettingsSliceRequest`, but the no-preset
@@ -130,6 +160,13 @@ default matrix.
   `--inspect-mesh`, `--inspect-paint`, `--export-3mf`, `--export-settings`,
   `--export-stl` and `--export-stls`. Other routes and non-STL inputs keep
   today's admission behavior.
+* `args/print_options.rs`: admit print options on STL metadata and
+  model-export routes without a slice selection: exactly one of `--info`,
+  `--inspect-mesh` or `--inspect-paint`, or exactly one of `--export-stl`,
+  `--export-stls` or unsliced `--export-3mf`. `--export-settings`, sliced
+  `--export-3mf`, combined actions and non-STL inputs keep today's behavior.
+  The owned integer-vector collection applies to these admitted routes as
+  well; no new configuration consumer is added.
 * `direct_stl.rs`: pass `args.print_overrides` into the no-preset slice path
   so the report configuration is built from the overridden settings.
 * `project_slice/option_stl.rs` and `project_slice/source.rs`: thread the
@@ -145,8 +182,10 @@ default matrix.
 
 ## Verification
 
-`crates/ares-cli/tests/orca_parity/direct_stl_print_options.rs`, registered
-under `direct_stl_scale.rs`. Each case runs both engines in both execution
+`crates/ares-cli/tests/orca_parity/direct_stl_print_options.rs`,
+`direct_stl_print_options_report.rs` and
+`direct_stl_print_option_routes.rs`, registered under
+`direct_stl_scale.rs`. Each case runs both engines in both execution
 environments and checks exit code, stdout, stderr, output inventory and
 `result.json`. Successful slices compare the complete G-code without the
 generated-by header, and plugin outputs are compared byte for byte. Cases
@@ -161,15 +200,21 @@ cover:
   carry the CLI layer height and the no-present `--slice 0 --arrange 0`
   report;
 * `--info` combined with a slice selection, and an STL route with a saved
-  3MF control to confirm the existing saved-project admission is unchanged.
+  3MF control to confirm the existing saved-project admission is unchanged;
+* metadata routes without a slice: `--info`, `--inspect-mesh` and
+  `--inspect-paint` with compatible presets and without presets, each with a
+  no-option control;
+* model-export routes without a slice: `--export-stl` with and without
+  presets, `--export-stls` with presets, and unsliced `--export-3mf` with and
+  without presets, each with a no-option control. The unsliced 3MF cases
+  compare exit, stdout, stderr, `out/result.json` and archive members, and
+  intentionally leave the pre-existing `00000.log` inventory difference
+  outside their assertions.
 
 ## Deferred
 
-* Print options on STL `--info` without a slice, `--export-settings`,
-  `--export-stl`, `--export-stls`, and unsliced `--export-3mf` need their own
-  override threading.
-* Sliced `--export-3mf` with print options keeps the separate sliced-project
-  override path.
+* Print options on STL `--export-settings` and sliced `--export-3mf` keep
+  their existing admission behavior.
 * `--export-settings` on STL does not carry CLI overrides into the exported
   settings document yet.
 * Non-slice preset-stage order differences that are already present without
