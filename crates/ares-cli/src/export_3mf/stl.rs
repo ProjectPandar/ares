@@ -38,8 +38,9 @@ pub(super) async fn export_stl(
         &DirectArrangeArgs,
         bool,
     ),
-    (sliced_plate, loose_gcode, log): (
+    (sliced_plate, completed, loose_gcode, log): (
         &mut SlicedPlate,
+        &mut Vec<(u32, SlicedPlate)>,
         Option<&Path>,
         &mut crate::diagnostics::DiagnosticLog,
     ),
@@ -75,6 +76,12 @@ pub(super) async fn export_stl(
         .map_err(|failure| *failure.error)?
         .map(|plate| plate.map_err(|failure| *failure.error))
         .collect::<Result<Vec<_>, _>>()?;
+        for plate in &plates {
+            if let Some(template) = loose_gcode {
+                write_plate_gcode(template, plate, log)?;
+            }
+            completed.push((plate.id, plate.report.clone()));
+        }
         return ares_core::export_arranged_sliced_3mf(plates, catalog, model_metadata);
     };
     if selection.is_none_or(|plate| plate > 1) {
@@ -123,6 +130,22 @@ pub(super) fn loose_gcode(args: &DirectSliceArgs, publish: bool) -> Option<std::
         .as_deref()
         .filter(|_| publish)
         .map(|dir| dir.join("plate_1.gcode"))
+}
+
+fn write_plate_gcode(
+    template: &Path,
+    plate: &ares_core::SlicedStlPlate,
+    log: &mut crate::diagnostics::DiagnosticLog,
+) -> Result<(), ares_core::SliceError> {
+    let path = template.with_file_name(format!("plate_{}.gcode", plate.id));
+    match crate::gcode_file_sink::write_gcode(None, &path, &plate.processed.gcode, log) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let error = crate::gcode_file_sink::export_error(error, plate.id, &plate.report);
+            log.project_slice_error(None, plate.id, &error);
+            Err(error)
+        }
+    }
 }
 
 pub(super) fn retained_gcode_failure(

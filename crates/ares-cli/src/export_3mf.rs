@@ -39,8 +39,10 @@ pub(super) async fn run_direct(
     let stl_selected = stl_unsliced || stl_invalid;
     let unsliced = !sliced || stl_unsliced;
     let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
+    let arranged_stl =
+        stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
     let stl_slice_route = single_stl && matches!(args.selection, Some(0 | 1));
-    let publish_stl_gcode = stl_slice_route && explicit_presets;
+    let publish_stl_gcode = (stl_slice_route || arranged_stl) && explicit_presets;
     let loose_gcode = stl::loose_gcode(args, publish_stl_gcode);
     let plain_input = plain::candidate(args, basename);
     let saved_zero = !stl && !plain_input && saved::admits_zero(args, basename);
@@ -60,8 +62,6 @@ pub(super) async fn run_direct(
     let orient_stl = args.orient == Some(1) && stl && unsliced && !refresh_default_filament;
     let orient_saved = args.orient == Some(1) && !stl && !sliced && args.inputs.len() == 1;
     let arrange_saved = args.arrange.forced() && !stl && !sliced && args.inputs.len() == 1;
-    let arranged_stl =
-        stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
     args.diagnostics.startup_version();
     let unsupported = [
         (
@@ -80,7 +80,7 @@ pub(super) async fn run_direct(
         (
             sliced
                 && args.outputdir.is_some()
-                && !(stl_slice_route || (stl_selected && explicit_presets))
+                && !(stl_slice_route || arranged_stl || (stl_selected && explicit_presets))
                 && !plain_input
                 && !saved::can_publish(args, basename),
             "--outputdir",
@@ -221,6 +221,7 @@ pub(super) async fn run_direct(
                     ),
                     (
                         &mut sliced_plate,
+                        &mut completed,
                         loose_gcode.as_deref(),
                         &mut args.diagnostics,
                     ),
@@ -356,7 +357,7 @@ pub(super) async fn run_direct(
         );
     }
     #[cfg(target_os = "linux")]
-    if stl || plain_input {
+    if (stl && !arranged_stl) || plain_input {
         if let Some(selection) = args.selection {
             crate::result_json::Success {
                 strict_mode: args.strict,
