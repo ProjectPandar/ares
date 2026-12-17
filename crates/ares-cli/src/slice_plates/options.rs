@@ -5,7 +5,7 @@ use crate::{
     args::ProjectActionArgs,
     diagnostics::DiagnosticLog,
     failure::CliFailure,
-    preset_sources::{ReadPresetFile, read_setting_files},
+    preset_sources::{ReadPresetFile, read_filament_files, read_setting_files},
 };
 
 pub(crate) fn output_directory(args: &SliceArgs) -> Option<&Path> {
@@ -41,15 +41,17 @@ pub(crate) struct PlateOptions<'a> {
 }
 
 impl PlateOptions<'_> {
-    /// Reads `--load-settings` then `--load-filaments` (`OrcaSlicer.cpp:2280-2287,2420-2428`).
+    /// Reads `--load-settings` then `--load-filaments` (`OrcaSlicer.cpp:2280-2287,2420-2443`).
     pub(super) fn read_setting_files(
         &mut self,
         report: &Path,
+        technology: Option<u8>,
     ) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
         let settings = self.load_settings.as_deref().unwrap_or_default();
         let settings = read_setting_files(settings, report, self.diagnostics.as_deref_mut())?;
         let filaments = self.load_filaments.as_deref().unwrap_or_default();
-        let filaments = read_setting_files(filaments, report, self.diagnostics.as_deref_mut())?;
+        let log = self.diagnostics.as_deref_mut();
+        let filaments = read_filament_files(filaments, report, log, technology)?;
         Ok((settings, filaments))
     }
 }

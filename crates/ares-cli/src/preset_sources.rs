@@ -13,7 +13,7 @@ use std::{
 };
 
 mod export;
-pub(super) use export::{ExportPresets, read_setting_files};
+pub(super) use export::{ExportPresets, read_filament_files, read_setting_files};
 
 pub(crate) struct ReadPresetFile {
     pub label: String,
