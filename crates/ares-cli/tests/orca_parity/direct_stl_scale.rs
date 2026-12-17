@@ -43,6 +43,12 @@ mod direct_stl_print_float_vectors;
 mod direct_stl_print_fop_deserialize;
 #[path = "direct_stl_print_int_vectors.rs"]
 mod direct_stl_print_int_vectors;
+#[path = "direct_stl_print_options.rs"]
+mod direct_stl_print_options;
+#[path = "direct_stl_print_options_report.rs"]
+mod direct_stl_print_options_report;
+#[path = "direct_stl_print_options_support.rs"]
+mod direct_stl_print_options_support;
 #[path = "direct_stl_print_percent_vectors.rs"]
 mod direct_stl_print_percent_vectors;
 #[path = "direct_stl_print_point_vectors.rs"]
