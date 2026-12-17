@@ -54,35 +54,27 @@ impl MergedProfileMetadata {
     pub const fn kind(&self) -> ProfileKind {
         self.kind
     }
-
     pub fn name(&self) -> &str {
         &self.name
     }
-
     pub fn inherits(&self) -> Option<&str> {
         self.inherits.as_deref()
     }
-
     pub fn from(&self) -> Option<&str> {
         self.from.as_deref()
     }
-
     pub fn version(&self) -> Option<&str> {
         self.version.as_deref()
     }
-
     pub fn setting_id(&self) -> Option<&str> {
         self.setting_id.as_deref()
     }
-
     pub fn instantiation(&self) -> Option<&str> {
         self.instantiation.as_deref()
     }
-
     pub fn description(&self) -> Option<&str> {
         self.description.as_deref()
     }
-
     pub fn url(&self) -> Option<&str> {
         self.url.as_deref()
     }
@@ -126,6 +118,23 @@ pub enum MergedProfile {
         metadata: MergedProfileMetadata,
         options: Box<FilamentOptions>,
     },
+}
+
+/// Merged profile with its typed printer and process contributions (`OrcaSlicer.cpp:3099-3149,3389,3393,3406`).
+pub(super) struct MergedProfileParts {
+    pub(super) profile: MergedProfile,
+    pub(super) printer: PrinterOptionsBuilder,
+    pub(super) process: ProcessOptionsBuilder,
+}
+impl MergedProfileParts {
+    pub(super) fn from_profile(profile: MergedProfile) -> Self {
+        let (printer, process) = Default::default();
+        Self {
+            profile,
+            printer,
+            process,
+        }
+    }
 }
 
 impl MergedProfile {
@@ -179,6 +188,14 @@ pub fn merge_profile_fragments(
     target_kind: ProfileKind,
     target_name: &str,
 ) -> Result<MergedProfile, SliceError> {
+    Ok(merge_profile_fragments_parts(fragments, target_kind, target_name)?.profile)
+}
+
+pub(super) fn merge_profile_fragments_parts(
+    fragments: &[ProfileFragment],
+    target_kind: ProfileKind,
+    target_name: &str,
+) -> Result<MergedProfileParts, SliceError> {
     let resolver = ChainResolver {
         fragments,
         index: build_index(fragments)?,
@@ -197,7 +214,7 @@ pub(super) fn merge_direct_profile_fragment(
     fragments: &[ProfileFragment],
     target_kind: ProfileKind,
     target_name: &str,
-) -> Result<MergedProfile, SliceError> {
+) -> Result<MergedProfileParts, SliceError> {
     let index = build_index(fragments)?;
     let selected = *index
         .get(&(target_kind, target_name.to_owned()))
@@ -205,7 +222,7 @@ pub(super) fn merge_direct_profile_fragment(
             SliceError::InvalidInput(format!("profile '{target_name}' was not found"))
         })?;
     let mut merged = merge_chain(&[&fragments[selected]], target_kind)?;
-    let metadata = match &mut merged {
+    let metadata = match &mut merged.profile {
         MergedProfile::Machine { metadata, .. }
         | MergedProfile::Process { metadata, .. }
         | MergedProfile::Filament { metadata, .. } => metadata,
@@ -223,35 +240,55 @@ pub(super) fn merge_direct_profile_fragment(
 fn merge_chain(
     chain: &[&ProfileFragment],
     target_kind: ProfileKind,
-) -> Result<MergedProfile, SliceError> {
+) -> Result<MergedProfileParts, SliceError> {
     let selected = chain[chain.len() - 1];
     let metadata = merge_metadata(chain, selected);
 
     match target_kind {
         ProfileKind::Machine => {
             let mut merged = PrinterOptionsBuilder::default();
+            let mut process = ProcessOptionsBuilder::default();
             for fragment in chain {
-                let ProfilePayload::Machine(child) = fragment.payload() else {
+                let ProfilePayload::Machine {
+                    options: child,
+                    process: child_process,
+                } = fragment.payload()
+                else {
                     unreachable!("same-kind profile chain changed payload owner")
                 };
                 merged.overlay(child.as_ref().clone());
+                process.overlay(child_process.as_ref().clone());
             }
-            Ok(MergedProfile::Machine {
-                metadata,
-                options: Box::new(merged.resolve()),
+            Ok(MergedProfileParts {
+                profile: MergedProfile::Machine {
+                    metadata,
+                    options: Box::new(merged.clone().resolve()),
+                },
+                printer: merged,
+                process,
             })
         }
         ProfileKind::Process => {
             let mut merged = ProcessOptionsBuilder::default();
+            let mut printer = PrinterOptionsBuilder::default();
             for fragment in chain {
-                let ProfilePayload::Process(child) = fragment.payload() else {
+                let ProfilePayload::Process {
+                    options: child,
+                    printer: child_printer,
+                } = fragment.payload()
+                else {
                     unreachable!("same-kind profile chain changed payload owner")
                 };
                 merged.overlay(child.as_ref().clone());
+                printer.overlay(child_printer.as_ref().clone());
             }
-            Ok(MergedProfile::Process {
-                metadata,
-                options: Box::new(merged.resolve()),
+            Ok(MergedProfileParts {
+                profile: MergedProfile::Process {
+                    metadata,
+                    options: Box::new(merged.clone().resolve()),
+                },
+                printer,
+                process: merged,
             })
         }
         ProfileKind::Filament => {
@@ -270,10 +307,10 @@ fn merge_chain(
                 };
                 child.as_ref().clone().apply_profile_child(&mut merged)?;
             }
-            Ok(MergedProfile::Filament {
+            Ok(MergedProfileParts::from_profile(MergedProfile::Filament {
                 metadata,
                 options: Box::new(merged),
-            })
+            }))
         }
     }
 }

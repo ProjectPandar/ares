@@ -3,7 +3,10 @@ mod metadata;
 
 use super::{
     fragment::{ProfileFragment, ProfileKind, merge_profile_fragments},
-    inheritance::{MergedProfile, MergedProfileMetadata, UnselectedKind, unselected_profile},
+    inheritance::{
+        MergedProfile, MergedProfileMetadata, MergedProfileParts, UnselectedKind,
+        merge_profile_fragments_parts, unselected_profile,
+    },
 };
 use crate::{
     OrcaInt, OrcaInts, OrcaString, OrcaStrings, PresetMetadata, ProjectRuntimeOptions,
@@ -189,12 +192,12 @@ pub fn compose_profile_fragments(
     selection: &ProfileSelection,
 ) -> Result<ComposedProfile, SliceError> {
     let machine = match selection.machine() {
-        Some(name) => merge_profile_fragments(fragments, ProfileKind::Machine, name)?,
-        None => unselected_profile(UnselectedKind::Machine),
+        Some(name) => merge_profile_fragments_parts(fragments, ProfileKind::Machine, name)?,
+        None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Machine)),
     };
     let process = match selection.process() {
-        Some(name) => merge_profile_fragments(fragments, ProfileKind::Process, name)?,
-        None => unselected_profile(UnselectedKind::Process),
+        Some(name) => merge_profile_fragments_parts(fragments, ProfileKind::Process, name)?,
+        None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Process)),
     };
     let filaments = selection
         .filaments()
@@ -212,25 +215,39 @@ pub fn compose_profile_fragments(
 
 pub(super) fn compose_resolved_profiles(
     selection: &ProfileSelection,
-    machine: MergedProfile,
-    process: MergedProfile,
+    machine: MergedProfileParts,
+    process: MergedProfileParts,
     filaments: Vec<MergedProfile>,
     runtime: ProjectRuntimeOptions,
 ) -> ComposedProfile {
+    let MergedProfileParts {
+        profile: machine,
+        mut printer,
+        process: mut process_options,
+    } = machine;
+    let MergedProfileParts {
+        profile: process,
+        printer: process_printer,
+        process: process_process,
+    } = process;
     let MergedProfile::Machine {
         metadata: machine_metadata,
-        options: printer,
+        options: _,
     } = machine
     else {
         unreachable!("machine merge changed profile kind")
     };
     let MergedProfile::Process {
         metadata: process_metadata,
-        options: process,
+        options: _,
     } = process
     else {
         unreachable!("process merge changed profile kind")
     };
+    printer.overlay(process_printer);
+    process_options.overlay(process_process);
+    let printer = Box::new(printer.resolve());
+    let process = Box::new(process_options.resolve());
 
     let mut filament_metadata = Vec::with_capacity(filaments.len());
     let mut filament_options = Vec::with_capacity(filaments.len());
