@@ -11,6 +11,24 @@ pub(crate) fn slice_error_to_failure(
     output: &Path,
     #[cfg(target_os = "linux")] selected_plate_index: u32,
 ) -> CliFailure {
+    if let SliceError::ToolpathOutsidePrintableArea { gcode, .. } = &error
+        && let Err(error) = fs::write(output, gcode)
+    {
+        return error.into();
+    }
+    slice_error_to_failure_staged(
+        error,
+        output,
+        #[cfg(target_os = "linux")]
+        selected_plate_index,
+    )
+}
+
+pub(crate) fn slice_error_to_failure_staged(
+    error: SliceError,
+    output: &Path,
+    #[cfg(target_os = "linux")] selected_plate_index: u32,
+) -> CliFailure {
     let family = family::for_output(output);
     // OrcaSlicer.cpp:6572,6618 records the active plate on either refusal.
     let volume_failure = |code, reason: String| {
@@ -238,7 +256,6 @@ pub(crate) fn slice_error_to_failure(
             format!("{error}\n"),
         ),
         SliceError::ToolpathOutsidePrintableArea {
-            gcode,
             #[cfg(target_os = "linux")]
             plate_index,
             #[cfg(target_os = "linux")]
@@ -248,25 +265,20 @@ pub(crate) fn slice_error_to_failure(
             #[cfg(target_os = "linux")]
             sparse_infill_density,
             ..
-        } => {
-            if let Err(error) = fs::write(output, gcode) {
-                return error.into();
-            }
-            family(
-                -102,
-                #[cfg(target_os = "linux")]
-                plate_index,
-                #[cfg(target_os = "linux")]
-                layer_height,
-                #[cfg(target_os = "linux")]
-                wall_loops,
-                #[cfg(target_os = "linux")]
-                sparse_infill_density,
-                #[cfg(target_os = "linux")]
-                "Found G-code in unprintable area of multi-extruder printers after slicing. Please make sure the 3mf file can be successfully sliced in the latest Orca Slicer.",
-                String::new(),
-            )
-        }
+        } => family(
+            -102,
+            #[cfg(target_os = "linux")]
+            plate_index,
+            #[cfg(target_os = "linux")]
+            layer_height,
+            #[cfg(target_os = "linux")]
+            wall_loops,
+            #[cfg(target_os = "linux")]
+            sparse_infill_density,
+            #[cfg(target_os = "linux")]
+            "Found G-code in unprintable area of multi-extruder printers after slicing. Please make sure the 3mf file can be successfully sliced in the latest Orca Slicer.",
+            String::new(),
+        ),
         SliceError::HubAms(_) => crate::hub_ams::admission_error(output, -2, error.to_string()),
         SliceError::EmptyInput
         | SliceError::InvalidInput(_)

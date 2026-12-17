@@ -142,7 +142,7 @@ impl CliFailure {
         }
         #[cfg(not(target_os = "linux"))]
         let _ = plate;
-        slice_error_to_failure(
+        slice_error_to_failure_staged(
             error,
             output,
             #[cfg(target_os = "linux")]
@@ -346,7 +346,7 @@ mod mapping;
 mod report;
 pub(crate) mod slicing;
 mod technology;
-pub(super) use mapping::slice_error_to_failure;
+pub(super) use mapping::{slice_error_to_failure, slice_error_to_failure_staged};
 pub(crate) use technology::{
     filament_technology_failure, reject_technology_mismatch, technology_without_presets,
 };
