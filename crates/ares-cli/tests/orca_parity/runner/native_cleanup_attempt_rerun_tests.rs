@@ -134,6 +134,79 @@ fn outputdir_equal_to_cwd_is_accepted_and_promoted() {
 }
 
 #[test]
+fn other_output_flags_equal_to_cwd_are_accepted_and_promoted() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("flags/cwd");
+    write_file(&source, "input.3mf", b"input");
+    let argv = args(&[
+        "--slice",
+        "1",
+        "--export-stls",
+        ".",
+        "--logfile",
+        ".",
+        "input.3mf",
+    ]);
+    let plan = AttemptPlan::create(
+        &argv,
+        &source,
+        &temp.path().join("artifact/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_eq!(value_after(&plan.args, "--export-stls"), ".");
+    assert_eq!(value_after(&plan.args, "--logfile"), ".");
+    write_file(&plan.cwd, "mesh.stl", b"mesh");
+    write_file(&plan.cwd, "result.json", b"report");
+    let sandbox = plan.cwd.clone();
+    plan.materialize().unwrap();
+    assert_eq!(fs::read(source.join("mesh.stl")).unwrap(), b"mesh");
+    assert_eq!(fs::read(source.join("result.json")).unwrap(), b"report");
+    assert!(!sandbox.join("mesh.stl").exists());
+
+    let inline_source = temp.path().join("inline/cwd");
+    write_file(&inline_source, "input.3mf", b"input");
+    let inline = AttemptPlan::create(
+        &args(&["--export-3mf=.", "input.3mf"]),
+        &inline_source,
+        &temp.path().join("artifact-inline/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_eq!(inline.args[0].as_os_str(), "--export-3mf=.");
+    write_file(&inline.cwd, "result.json", b"inline report");
+    inline.materialize().unwrap();
+    assert_eq!(
+        fs::read(inline_source.join("result.json")).unwrap(),
+        b"inline report"
+    );
+
+    let abs_source = temp.path().join("absolute/cwd");
+    write_file(&abs_source, "input.3mf", b"input");
+    let abs_argv = vec![
+        OsString::from("--slice"),
+        OsString::from("1"),
+        OsString::from("--export-stls"),
+        abs_source.clone().into_os_string(),
+        OsString::from("input.3mf"),
+    ];
+    let abs = AttemptPlan::create(
+        &abs_argv,
+        &abs_source,
+        &temp.path().join("artifact-abs/attempts/attempt-1"),
+    )
+    .unwrap();
+    assert_ne!(abs.args, abs_argv);
+    assert_eq!(
+        PathBuf::from(value_after(&abs.args, "--export-stls")),
+        abs.cwd
+    );
+    write_file(&abs.cwd, "mesh.stl", b"abs mesh");
+    let abs_sandbox = abs.cwd.clone();
+    abs.materialize().unwrap();
+    assert_eq!(fs::read(abs_source.join("mesh.stl")).unwrap(), b"abs mesh");
+    assert!(!abs_sandbox.join("mesh.stl").exists());
+}
+
+#[test]
 fn positional_mode_and_non_path_tokens_are_preserved() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("cwd");
