@@ -107,6 +107,45 @@ and zeros, and nothing else is written.
   * `export_stl::run_direct` after the input files are read, before the core
     export.
 
+## Loaded-preset slice routes: the state, not the presets
+
+On the loaded-preset STL slice routes, `:4246` writes the technology *state*
+into `m_print_config`, replacing whatever the machine or process preset says.
+The state is:
+
+* the CLI value (`:1355`);
+* else the first filament file that names one (`:2436-2438`);
+* else FFF (`:4035-4036`).
+
+Measured in both lanes:
+
+| presets (no CLI value) | Native | Ares at base |
+|---|---|---|
+| SLA-tagged filament, `--slice 1`, `--slice 0` | 249 | 0 |
+| SLA-tagged filament, `--slice 0 --arrange 0` | 249 | 154 |
+| SLA-tagged filament only (no `--load-settings`), `--slice 1` | 249 | 205 |
+| SLA-tagged filament, incompatible process | 239 (-17 first) | 239 |
+| SLA-tagged machine, or SLA-tagged process, `--slice 1` | 0 | 249 |
+| SLA-tagged machine, `--slice 0 --arrange 0` | 154 | 249 |
+
+Ares composes the effective `printer_technology` from the preset files and
+reads it in `project/effective_config.rs`, so it follows the presets instead
+of the state.
+
+* `ConfigOverrides::with_printer_technology` (core) carries the state, and
+  `ConfigOverrides::apply` writes it after recording the changed CLI values.
+  That is the `:4246` write, which follows the `:4157-4223` recording, so
+  `different_settings_to_system` does not list it. It lands on the layer that
+  already wins over the presets.
+* `preset_sources/export.rs::read_stl_filament_files` runs the filament loop
+  from the CLI value and keeps the adopted state. When the CLI gives none, it
+  writes the state into the overrides if the state is SLA or a settings file
+  names a technology other than FFF. Otherwise the presets already hold FFF,
+  so the override set stays unchanged and the run stays byte-identical.
+* `direct_stl.rs` calls it on the loaded-preset route. `read_filament_files`
+  takes the state as `&mut Option<u8>`, so its 3MF callers are unchanged in
+  behavior.
+
 ## Verification
 
 `crates/ares-cli/tests/orca_parity/cli_stl_printer_technology.rs`, registered
@@ -121,6 +160,10 @@ bytes when a filament record is expected. The cases are:
 * `SLA`: `--slice 1`, `--slice 0`, and a missing filament file (-3 first);
 * `SLA` without presets: `--slice 1`, `--slice 0`, `--slice 0 --arrange 0`,
   `--info`, `--export-3mf` and `--export-stl`;
+* no CLI value with an SLA-tagged filament: `--slice 1`, `--slice 0`,
+  `--slice 0 --arrange 0`, filament only, and an incompatible process (-17);
+* no CLI value with an SLA-tagged machine (`--slice 1`, G-code compared, and
+  `--slice 0 --arrange 0`) or an SLA-tagged process;
 * `FFF` with an SLA-tagged filament (log `\0`);
 * `SLA` with an FFF-tagged filament (log `\x01`).
 
@@ -136,6 +179,5 @@ bytes when a filament record is expected. The cases are:
   file that fails to parse exits 249 where Native's load error comes first.
 * `--printer-technology` together with other print options outside the admitted
   routes, and with a 3MF input outside the saved-project routes.
-* STL input with no CLI value and an SLA filament (the value adopted from the
-  filament reaches the late check): see
-  [cli-filament-printer-technology.md](cli-filament-printer-technology.md).
+* The state on the STL `--info` and export routes with presets, where an SLA
+  filament or an SLA-tagged machine meets the same preset stages as above.
