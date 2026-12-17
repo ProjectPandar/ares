@@ -65,6 +65,12 @@ fn cli_project_plates_check_embedded_post_processing_unless_disabled() {
     }
 }
 
+/// The selected plate is admitted from the saved project before replacement
+/// presets are parsed (`OrcaSlicer.cpp:1573-1575,1758`,
+/// `bbs_3mf.cpp:2202-2221`); normative post-process validation
+/// (`OrcaSlicer.cpp:1800-1810`) runs before malformed preset JSON returns
+/// `CLI_CONFIG_FILE_ERROR` (`:2205-2276,2280-2287,2418-2428`,
+/// `src/libslic3r/Utils.hpp:47`, report string `:199`).
 #[test]
 fn selected_plate_admits_the_saved_project_before_parsing_replacement_presets() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -80,13 +86,21 @@ fn selected_plate_admits_the_saved_project_before_parsing_replacement_presets() 
     fs::write(&malformed, "{").unwrap();
     let file = malformed.to_str().unwrap();
     let presets = ["--load-settings", file, "--load-filaments", file];
-    paired(&runner, &root, ("default", "1"), &presets, (237, &[], None));
-    paired(
+    let actual = paired(&runner, &root, ("default", "1"), &presets, (237, &[], None));
+    assert!(
+        actual.is_empty(),
+        "normative post-process rejection must not emit G-code"
+    );
+    let actual = paired(
         &runner,
         &root,
         ("disabled", "1"),
         &[presets.as_slice(), &["--normative-check=0"]].concat(),
         (251, &[], None),
+    );
+    assert!(
+        actual.is_empty(),
+        "malformed replacement preset must report CLI_CONFIG_FILE_ERROR (251) without G-code"
     );
 }
 
