@@ -5,6 +5,8 @@ use super::{
 };
 #[path = "command_attempt.rs"]
 mod command_attempt;
+#[path = "command_route.rs"]
+mod command_route;
 use command_attempt::{AttemptContext, AttemptValue};
 use std::{
     ffi::OsString,
@@ -111,7 +113,7 @@ pub(super) fn run_recorded(
         test: &test,
         lane: &lane,
     };
-    let executed = {
+    let executed = if command_route::native_oracle(&bin) {
         let mut context = AttemptContext {
             bin: &bin,
             envs,
@@ -121,6 +123,26 @@ pub(super) fn run_recorded(
         };
         native_cleanup_abort::run_capped(&config, |plan, _| {
             command_attempt::execute(plan, &mut context)
+        })
+    } else {
+        let plan = native_cleanup_abort::AttemptPlan::direct(work, &directory, run_args.clone())
+            .map_err(|detail| StageError::new(stage, FailureKind::Io, detail))?;
+        let mut context = AttemptContext {
+            bin: &bin,
+            envs,
+            timeout,
+            started,
+            timings: &mut timings,
+        };
+        let run = command_attempt::execute(&plan, &mut context);
+        Ok(native_cleanup_abort::RunSuccess {
+            value: run.value,
+            attempt: 1,
+            attempt_root: plan.root.clone(),
+            signal: run.signal,
+            exit_code: run.exit_code,
+            stdout: run.stdout,
+            stderr: run.stderr,
         })
     };
     let finished = match executed {
@@ -207,6 +229,9 @@ pub(super) fn run_recorded(
 }
 
 fn copy_attempt_side_evidence(attempt_root: &Path, directory: &Path) -> Result<(), String> {
+    if same_path(attempt_root, directory) {
+        return Ok(());
+    }
     for name in ["stdout.live", "stderr.live"] {
         let source = attempt_root.join(name);
         if !source.is_file() {
@@ -227,6 +252,14 @@ fn copy_attempt_side_evidence(attempt_root: &Path, directory: &Path) -> Result<(
             .map_err(|error| format!("copy {lifecycle:?}: {error}"))?;
     }
     Ok(())
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    left == right
+        || matches!(
+            (std::fs::canonicalize(left), std::fs::canonicalize(right)),
+            (Ok(left), Ok(right)) if left == right
+        )
 }
 
 fn timed_finish(
