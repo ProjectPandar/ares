@@ -38,6 +38,8 @@ pub struct ConfigOverrides {
     pub(crate) cli_print_options: bool,
     /// Entries supplied through the generic CLI print-option adapter.
     cli_print_option_keys: BTreeSet<String>,
+    /// `OrcaSlicer.cpp:4246`: the technology state written after the CLI values are recorded.
+    printer_technology_state: Option<u8>,
 }
 
 /// Explicit filament map arguments for the Orca-compatible CLI.
@@ -72,6 +74,7 @@ impl ConfigOverrides {
             cli_filament_maps: None,
             cli_print_options: false,
             cli_print_option_keys: BTreeSet::new(),
+            printer_technology_state: None,
         }
     }
 
@@ -107,6 +110,14 @@ impl ConfigOverrides {
         overrides.cli_print_options = true;
         overrides.cli_print_option_keys = overrides.values.keys().cloned().collect();
         Ok(overrides)
+    }
+
+    /// `OrcaSlicer.cpp:4035-4036,4246`: the input-loading technology state (`0` FFF, `1` SLA)
+    /// written into the print config after `:4157-4223` recorded the changed CLI values, so it
+    /// is not one of them.
+    pub fn with_printer_technology(mut self, technology: u8) -> Self {
+        self.printer_technology_state = Some(technology);
+        self
     }
 
     /// `OrcaSlicer.cpp:8230,8244–8248` checks CLI values before loading input.
@@ -159,7 +170,7 @@ impl ConfigOverrides {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.values.is_empty()
+        self.values.is_empty() && self.printer_technology_state.is_none()
     }
 
     pub(crate) fn contains_key(&self, key: &str) -> bool {
@@ -210,7 +221,15 @@ impl ConfigOverrides {
             }
             raw.insert(key.clone(), value);
         }
-        dirty_columns::record_changed(raw, &changed)
+        dirty_columns::record_changed(raw, &changed)?;
+        if let Some(technology) = self.printer_technology_state {
+            let token = if technology == 0 { "FFF" } else { "SLA" };
+            raw.insert(
+                "printer_technology".to_owned(),
+                RawConfigValue::Text(token.to_owned()),
+            );
+        }
+        Ok(())
     }
 }
 

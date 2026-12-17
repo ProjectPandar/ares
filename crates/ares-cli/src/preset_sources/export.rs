@@ -119,7 +119,7 @@ pub(crate) fn read_filament_files(
     labels: &[impl AsRef<str>],
     report: &Path,
     log: Option<&mut DiagnosticLog>,
-    mut technology: Option<u8>,
+    technology: &mut Option<u8>,
 ) -> Result<Vec<ReadPresetFile>, CliFailure> {
     read_files(labels, report, log, |label, json, log| {
         let Some(other) = file_technology(json) else {
@@ -137,7 +137,34 @@ pub(crate) fn read_filament_files(
     })
 }
 
+/// STL input: reads `--load-settings`, then the `--load-filaments` loop from the CLI value.
+/// `OrcaSlicer.cpp:4035-4036,4246` then write the state (FFF when nothing names one) over the
+/// presets' own `printer_technology`. When the state and every settings file already say FFF the
+/// write changes nothing, so the override set is left as it is.
+pub(crate) fn read_stl_preset_files(
+    args: &mut DirectSliceArgs,
+    report: &Path,
+) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
+    let labels = args.load_settings.as_deref().unwrap_or_default();
+    let settings = read_setting_files(labels, report, Some(&mut args.diagnostics))?;
+    let cli = ares_core::cli_printer_technology(&args.print_overrides);
+    let mut technology = cli;
+    let labels = args.load_filaments.as_deref().unwrap_or_default();
+    let log = Some(&mut args.diagnostics);
+    let filaments = read_filament_files(labels, report, log, &mut technology)?;
+    let state = technology.unwrap_or(0);
+    let presets_fff = settings
+        .iter()
+        .all(|file| file_technology(&file.json).is_none_or(|other| other == 0));
+    if cli.is_none() && (state != 0 || !presets_fff) {
+        args.print_overrides =
+            std::mem::take(&mut args.print_overrides).with_printer_technology(state);
+    }
+    Ok((settings, filaments))
+}
+
 fn file_technology(json: &str) -> Option<u8> {
+    let json = json.strip_prefix('\u{feff}').unwrap_or(json);
     #[derive(serde::Deserialize)]
     struct Technology {
         printer_technology: Option<serde_json::Value>,
