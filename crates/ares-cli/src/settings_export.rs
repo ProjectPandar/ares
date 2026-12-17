@@ -250,6 +250,7 @@ fn export_json(
             settings: &[],
             filaments: &[],
             loaded_sources: None,
+            overrides: request.overrides,
         };
         let (refresh, catalog) =
             crate::native_refresh::load_for_saved_export(request, source, &presets)?;
@@ -292,7 +293,7 @@ fn export_explicit(
     let filaments = as_load_settings_files(&files.filaments);
     project
         .export_settings_with_load_settings(
-            &files.request(&settings, &filaments),
+            &files.request(&settings, &filaments, request.overrides),
             request.enable_timelapse,
             request.overrides,
         )

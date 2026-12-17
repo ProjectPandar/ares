@@ -77,15 +77,18 @@ pub(super) fn validate_raw_stages(
 ) -> Result<(), CliFailure> {
     let settings = as_load_settings_files(&presets.settings);
     let filaments = as_load_settings_files(&presets.filaments);
-    ares_core::validate_stl_preset_stages(inputs, presets.request(&settings, &filaments)).map_err(
-        |error| {
-            if crate::failure::is_preset_stage_error(&error) {
-                crate::failure::preset_stage_failure(error, diagnostics, report)
-            } else {
-                stl_failure(report, StlExportFailure::Input, error.to_string())
-            }
-        },
+    let overrides = ares_core::ConfigOverrides::default();
+    ares_core::validate_stl_preset_stages(
+        inputs,
+        presets.request(&settings, &filaments, &overrides),
     )
+    .map_err(|error| {
+        if crate::failure::is_preset_stage_error(&error) {
+            crate::failure::preset_stage_failure(error, diagnostics, report)
+        } else {
+            stl_failure(report, StlExportFailure::Input, error.to_string())
+        }
+    })
 }
 
 pub(super) fn reject_unsupported(
