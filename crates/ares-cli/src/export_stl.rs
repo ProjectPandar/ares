@@ -31,6 +31,8 @@ struct ExportRequest<'a> {
     allow_newer_file: bool,
     load_settings: Vec<&'a str>,
     load_filaments: Vec<&'a str>,
+    /// `OrcaSlicer.cpp:4254-4262`, due once the input files are read.
+    technology: Result<(), CliFailure>,
 }
 
 pub(crate) fn requested(args: &SliceArgs) -> bool {
@@ -89,6 +91,7 @@ pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(
             .as_deref()
             .map(crate::split_native_list)
             .unwrap_or_default(),
+        technology: Ok(()),
     })
 }
 
@@ -184,6 +187,8 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
             ),
         ],
     )?;
+    let technology =
+        crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
     export(ExportRequest {
         diagnostics: &mut args.diagnostics,
         inputs: &args.inputs,
@@ -202,6 +207,7 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
             .map(borrow_preset_labels)
             .unwrap_or_default(),
         load_filaments: borrow_preset_labels(args.load_filaments.as_deref().unwrap_or_default()),
+        technology,
     })
 }
 
@@ -232,6 +238,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             Ok((bytes, filename))
         })
         .collect::<Result<Vec<_>, CliFailure>>()?;
+    args.technology?;
     if let Some((bytes, filename)) = files.first()
         && Path::new(filename)
             .extension()

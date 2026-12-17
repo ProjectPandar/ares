@@ -177,22 +177,29 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
 
 /// `OrcaSlicer.cpp:1355,4246-4262`: with STL input `--printer-technology` only seeds the
 /// technology state. `FFF` changes nothing; `SLA` exits at the late check, which the
-/// loaded-preset slice routes run.
+/// loaded-preset slice routes run, and so do the routes below once their models load when no
+/// preset file can exit first.
 fn stl_technology_route(args: &super::DirectSliceArgs, technology: &[String]) -> bool {
     let stl = !args.inputs.is_empty()
         && args
             .inputs
             .iter()
             .all(|input| crate::input_extension(input).as_deref() == Some("stl"));
+    let presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let loaded_slice = args.selection.is_some()
-        && (args.load_settings.is_some() || args.load_filaments.is_some())
+        && presets
         && !args.info
         && args.export_3mf.is_none()
         && args.export_settings.is_none()
         && !args.export_stl;
+    let bare_action = !presets
+        && !args.inspect_mesh
+        && args.inspect_paint.is_none()
+        && args.export_settings.is_none()
+        && (args.selection.is_some() || args.info || args.export_3mf.is_some() || args.export_stl);
     stl && match technology.last().map(String::as_str) {
         Some("FFF") => true,
-        Some("SLA") => loaded_slice,
+        Some("SLA") => loaded_slice || bare_action,
         _ => false,
     }
 }

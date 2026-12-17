@@ -109,6 +109,7 @@ pub(super) async fn run_direct(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
+    let technology = crate::failure::technology_without_presets(args, &output);
     let overrides = if sliced && stl && !stl_selected {
         Default::default()
     } else {
@@ -195,6 +196,7 @@ pub(super) async fn run_direct(
         let metadata = args.model_metadata();
         match stl::import_models(models, args.convert_unit, args.saved_transform.ordered()) {
             Ok(mut imported) => {
+                technology?;
                 if let Some(face) = ground {
                     let outcome = imported[0].apply_ground_face(face);
                     crate::direct_stl::ground::admit_outcome(
