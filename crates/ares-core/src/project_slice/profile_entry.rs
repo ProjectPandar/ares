@@ -257,6 +257,7 @@ pub(super) fn prepare_profile_slice(
         (plate, Some(profile.printer_name())),
         state::PlateValidation {
             print: project.validate_print,
+            cli: profile.full_fff_config.is_none(),
             max_triangle_count: project.max_triangle_count,
             allow_mix_temp: project.allow_mix_temp,
             cli_manual_filament_check,
