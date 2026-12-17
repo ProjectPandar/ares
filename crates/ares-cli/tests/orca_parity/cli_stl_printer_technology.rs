@@ -222,3 +222,41 @@ fn stl_sla_technology_with_fff_filament_file_reports_the_filament() {
         Some((1, "@ROOT/filament-fff.json")),
     );
 }
+
+/// With no preset files `OrcaSlicer.cpp:4254-4262` is the first exit after the models load.
+fn sla_without_presets(case: &str, action: &[&str]) {
+    compare(case, &with("SLA", action, &[]), 249, None);
+}
+
+#[test]
+fn stl_slice_without_presets_with_sla_technology_reports_invalid_technology() {
+    sla_without_presets("sla-defaults-slice-1", &["--slice", "1"]);
+}
+
+#[test]
+fn stl_all_plates_without_presets_with_sla_technology_reports_invalid_technology() {
+    sla_without_presets("sla-defaults-slice-0", &["--slice", "0"]);
+}
+
+#[test]
+fn stl_unarranged_plates_without_presets_with_sla_technology_report_invalid_technology() {
+    sla_without_presets(
+        "sla-defaults-arrange-0",
+        &["--slice", "0", "--arrange", "0"],
+    );
+}
+
+#[test]
+fn stl_info_with_sla_technology_reports_invalid_technology_instead_of_info() {
+    sla_without_presets("sla-info", &["--info"]);
+}
+
+#[test]
+fn stl_project_export_with_sla_technology_reports_invalid_technology() {
+    sla_without_presets("sla-export-3mf", &["--export-3mf", "re.3mf"]);
+}
+
+#[test]
+fn stl_object_export_with_sla_technology_reports_invalid_technology() {
+    sla_without_presets("sla-export-stl", &["--export-stl"]);
+}
