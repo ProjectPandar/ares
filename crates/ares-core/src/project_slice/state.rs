@@ -267,6 +267,7 @@ pub(super) fn apply_plate(
     let assembly_settings_applied =
         project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     if let Some((_, overrides)) = preparation {
+        project.reapply_plate_cli_overrides(overrides);
         project.apply_cli_filament_maps(overrides)?;
     }
     if validation.cli_manual_filament_check {
