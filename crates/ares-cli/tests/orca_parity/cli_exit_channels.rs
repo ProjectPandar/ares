@@ -8,6 +8,8 @@ use crate::{native_wall_clock::result_comparison_bytes, runner::EarlyExit};
 
 #[path = "cli_filament_palette.rs"]
 mod filament_palette;
+#[path = "cli_filament_technology.rs"]
+mod filament_technology;
 #[path = "cli_malformed_setting_file.rs"]
 mod malformed_setting_file;
 #[path = "cli_missing_project_plate.rs"]
