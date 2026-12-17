@@ -16,6 +16,8 @@ mod malformed_setting_file;
 mod missing_project_plate;
 #[path = "cli_missing_setting_file.rs"]
 mod missing_setting_file;
+#[path = "cli_stl_printer_technology.rs"]
+mod stl_printer_technology;
 #[path = "cli_success_result.rs"]
 mod success_result;
 
