@@ -177,6 +177,16 @@ fn unsliced_saved_multifilament_export_arrange_matches_native_type2_fit_edge() {
     check_resaved("tests/parity/mixed-filament-runtime/type2-fit-edge.3mf");
 }
 
+#[test]
+fn unsliced_saved_imex_mirror_plate_export_arrange_matches_native_primary_and_span() {
+    check_resaved("tests/parity/imex-plate-routing/iqex-mirror-primary-and-span.3mf");
+}
+
+#[test]
+fn unsliced_saved_imex_copy_plate_export_arrange_matches_native_primary_and_span() {
+    check_resaved("tests/parity/imex-plate-routing/primary-and-span.3mf");
+}
+
 fn check(path: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
