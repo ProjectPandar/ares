@@ -39,7 +39,8 @@ pub(super) fn run(
         .project_preset_catalog
         .map(fs::read_to_string)
         .transpose()?;
-    let (settings_files, filament_files) = args.read_setting_files(&result_path)?;
+    let technology = admitted.printer_technology(overrides);
+    let (settings_files, filament_files) = args.read_setting_files(&result_path, technology)?;
     #[cfg(target_os = "linux")]
     let pipe = args.pipe;
     let settings = as_load_settings_files(&settings_files);

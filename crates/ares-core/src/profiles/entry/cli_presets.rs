@@ -119,16 +119,25 @@ impl<'a> CliPresetProject<'a> {
 
     /// `OrcaSlicer.cpp:1982-1990`: source-file technology mismatch for a CLI override.
     pub fn printer_technology_mismatch(&self, overrides: &ConfigOverrides) -> Option<u8> {
+        let source = self.source_printer_technology()?;
+        let cli = cli_printer_technology(overrides)?;
+        (cli != source).then_some(cli)
+    }
+
+    /// `OrcaSlicer.cpp:1355,1983-1986`: the technology after the input file, as the enum
+    /// byte: the CLI override, otherwise the embedded project's.
+    pub fn printer_technology(&self, overrides: &ConfigOverrides) -> Option<u8> {
+        cli_printer_technology(overrides).or_else(|| self.source_printer_technology())
+    }
+
+    fn source_printer_technology(&self) -> Option<u8> {
         let source = self
             .loaded
             .as_deref()?
             .embedded_raw()?
             .get("printer_technology")
             .and_then(|value| value.token())?;
-        let source = printer_technology_byte(&source)?;
-        let cli = overrides.tokens("printer_technology")?.last()?;
-        let cli = printer_technology_byte(cli)?;
-        (cli != source).then_some(cli)
+        printer_technology_byte(&source)
     }
 
     /// Select the original printer's list before replacement. The slice
@@ -348,7 +357,12 @@ impl<'a> CliPresetProject<'a> {
     }
 }
 
-fn printer_technology_byte(token: &str) -> Option<u8> {
+fn cli_printer_technology(overrides: &ConfigOverrides) -> Option<u8> {
+    printer_technology_byte(overrides.tokens("printer_technology")?.last()?)
+}
+
+/// `PrinterTechnology` (`Config.hpp:228-237`) as its `unsigned char` value.
+pub fn printer_technology_byte(token: &str) -> Option<u8> {
     match token {
         "FFF" => Some(0),
         "SLA" => Some(1),
