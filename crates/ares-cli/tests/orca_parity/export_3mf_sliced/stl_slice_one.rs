@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use super::super::direct_stl_slice::{normalized_gcode, normalized_report};
+use super::super::direct_stl_slice::{inventory, normalized_gcode, normalized_report};
 use super::{GCODE, OrcaRunner, SETTINGS, STL, compare_sliced_archives, invoke, read_members};
 use crate::{native_wall_clock::result_comparison_bytes, runner::repo_root};
 
@@ -233,4 +233,119 @@ fn empty_volume(outputdir: bool) {
         assert!(!out.join("model.3mf").exists());
         assert!(!out.join(LOOSE_GCODE).exists());
     }
+}
+
+#[test]
+fn arranged_multi_stl_outputdir_matches_native() {
+    arranged_multi_stl(true);
+}
+
+#[test]
+fn arranged_multi_stl_without_outputdir_matches_native() {
+    arranged_multi_stl(false);
+}
+
+fn arranged_multi_stl(outputdir: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let native = root.join("native/cwd");
+    let ares = root.join("ares/cwd");
+    let fixtures = repo_root().join("tests/parity/stl-exact-repeated-corners");
+    for dir in [&native, &ares] {
+        fs::create_dir_all(dir).unwrap();
+        for name in ["clean.stl", "repeat-tail.stl"] {
+            fs::copy(fixtures.join(name), dir.join(name)).unwrap();
+        }
+        if outputdir {
+            fs::create_dir(dir.join("out")).unwrap();
+        }
+    }
+    let compat = repo_root().join("tests/parity/validation/cli-exit/compat17");
+    let settings = format!(
+        "{};{}",
+        compat.join("machine-same-name.json").display(),
+        compat.join("process-compatible-including.json").display()
+    );
+    let filament = compat.join("filament-generic-pla.json");
+    let mut argv = vec![
+        "--load-settings",
+        settings.as_str(),
+        "--load-filaments",
+        filament.to_str().unwrap(),
+        "--slice",
+        "0",
+        "--arrange",
+        "1",
+    ];
+    if outputdir {
+        argv.extend(["--outputdir", "out"]);
+    }
+    argv.extend(["--export-3mf", ARCHIVE, "clean.stl", "repeat-tail.stl"]);
+    assert_eq!(
+        invoke(runner.bin(), &native, &argv),
+        Some(0),
+        "Native at {root:?}"
+    );
+    assert_eq!(
+        invoke(Path::new(env!("CARGO_BIN_EXE_ares")), &ares, &argv),
+        Some(0),
+        "Ares at {root:?}"
+    );
+    let native_out = if outputdir {
+        native.join("out")
+    } else {
+        native.clone()
+    };
+    let ares_out = if outputdir {
+        ares.join("out")
+    } else {
+        ares.clone()
+    };
+    if outputdir {
+        for out in [&native_out, &ares_out] {
+            assert_eq!(
+                inventory(out),
+                [ARCHIVE, LOOSE_GCODE, "result.json"],
+                "{root:?}"
+            );
+            let bytes = fs::read(out.join(LOOSE_GCODE)).unwrap();
+            let members = read_members(&out.join(ARCHIVE));
+            let embedded = members.iter().find(|member| member.name == GCODE).unwrap();
+            assert!(embedded.bytes == bytes, "archive G-code differs at {out:?}");
+        }
+        assert_eq!(
+            normalized_gcode(&native_out.join(LOOSE_GCODE)),
+            normalized_gcode(&ares_out.join(LOOSE_GCODE)),
+            "{root:?}"
+        );
+    } else {
+        for dir in [&native, &ares] {
+            assert!(dir.join(ARCHIVE).exists());
+            assert!(dir.join("result.json").exists());
+            assert!(!dir.join(LOOSE_GCODE).exists());
+        }
+    }
+    assert_eq!(
+        result_comparison_bytes(&fs::read(native_out.join("result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(ares_out.join("result.json")).unwrap()),
+        "{root:?}"
+    );
+    let report = normalized_report(&native_out);
+    assert_eq!(report["return_code"], 0);
+    assert_eq!(report["plate_index"], 0);
+    assert_eq!(report["layer_height"], 0.20000000298023224);
+    assert_eq!(report["wall_loops"], 2);
+    assert_eq!(report["sparse_infill_density"], 15.0);
+    assert_eq!(report["sliced_plates"][0]["id"], 1);
+    assert_eq!(report["sliced_plates"][0]["triangle_count"], 8);
+    for stream in ["stdout.log", "stderr.log"] {
+        assert_eq!(
+            fs::read(root.join("native").join(stream)).unwrap(),
+            fs::read(root.join("ares").join(stream)).unwrap(),
+            "{stream} {root:?}"
+        );
+    }
+    compare_sliced_archives(&native_out.join(ARCHIVE), &ares_out.join(ARCHIVE));
 }
