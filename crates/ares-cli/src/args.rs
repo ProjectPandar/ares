@@ -67,6 +67,10 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
         .index_of("info")
         .zip(matches.index_of("selection"))
         .is_some_and(|(info, slice)| info < slice);
+    cli.direct.export_3mf_before_slice = matches
+        .index_of("export_3mf")
+        .zip(matches.index_of("selection"))
+        .is_some_and(|(export, slice)| export < slice);
     (cli, export_before_slice, info_before_slice)
 }
 
@@ -145,7 +149,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_name = "FILE")]
     pub(crate) export_settings: Option<PathBuf>,
     /// Export a 3MF project, including completed plates when --slice is used.
-    #[arg(long, value_name = "3MF", conflicts_with = "export_settings")]
+    #[arg(long, value_name = "3MF")]
     pub(crate) export_3mf: Option<PathBuf>,
     /// Export positional STLs as binary STLs without slicing.
     #[arg(long, conflicts_with_all = ["selection", "export_settings", "export_stls"])]
@@ -269,6 +273,8 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) saved_transform: saved_transform::SavedTransformArgs,
     #[arg(skip)]
     pub(crate) print_overrides: ares_core::ConfigOverrides,
+    #[arg(skip)]
+    pub(crate) export_3mf_before_slice: bool,
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls"])]
     #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls"])]
     pub(crate) inputs: Vec<PathBuf>,

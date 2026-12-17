@@ -64,7 +64,7 @@ pub(super) async fn dispatch_none(
         return run(direct);
     }
     match direct.export_3mf.clone().as_deref() {
-        Some(output) => crate::export_3mf::run_direct(&mut direct, output, warnings).await,
+        Some(output) => crate::export_3mf::run_direct(&mut direct, output, warnings, order.0).await,
         None => crate::direct_stl::run(direct, order.0, order.1, warnings).await,
     }
 }

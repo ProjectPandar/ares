@@ -20,9 +20,11 @@ pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
+    export_before_slice: bool,
 ) -> Result<(), CliFailure> {
     let basename = output.file_name() == Some(output.as_os_str());
     let output = archive::destination(output, args.outputdir.as_deref());
+    crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let stl = args.inputs.iter().all(|path| {
         path.extension()
             .and_then(|ext| ext.to_str())
@@ -228,6 +230,8 @@ pub(super) async fn run_direct(
             Err(error) => Err(error),
         }
     } else if let Some(project) = unsliced_project {
+        let pending = crate::settings_export::prepare(args, &version_report, &overrides, true)?;
+        crate::settings_export::finish(pending)?;
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
@@ -263,7 +267,7 @@ pub(super) async fn run_direct(
             args,
             (&bytes, &filename),
             presets,
-            (warnings, &version_report),
+            (warnings, &version_report, export_before_slice),
             (&mut upward_report, &mut completed, &overrides),
         )?
     }
