@@ -232,7 +232,7 @@ pub(super) async fn run(
         if single_loaded_stl_slice {
             crate::downward::load(&args.project_actions, &output)?;
         }
-        if let Some(destination) = args.export_settings.as_deref() {
+        if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(
                 &single_input,
                 filename,
@@ -242,28 +242,11 @@ pub(super) async fn run(
                     filaments: &filaments,
                 },
             )
-            .map_err(|error| match error {
-                SliceError::PresetAdmission(_) | SliceError::InvalidValuesInProject(_)
-                    if args.selection.is_none()
-                        && (matches!(error, SliceError::PresetAdmission(_))
-                            || destination != Path::new("-")) =>
-                {
-                    slice_error_to_failure(
-                        error,
-                        &output,
-                        #[cfg(target_os = "linux")]
-                        0,
-                    )
-                }
-                SliceError::ModelRead(_) => CliFailure::invalid_model_input(
-                    &args.inputs[0],
-                    #[cfg(target_os = "linux")]
-                    &output,
-                ),
-                error => io::Error::other(error).into(),
+            .map_err(|error| {
+                export_settings::settings_failure(error, &mut args, &output, &destination)
             });
             if args.selection.is_none() {
-                settings_export::write(destination, &json?)?;
+                settings_export::write(&destination, &json?)?;
                 #[cfg(target_os = "linux")]
                 crate::result_json::write_plate_batch(
                     &output,
@@ -274,7 +257,7 @@ pub(super) async fn run(
                 );
                 return Ok(());
             } else if export_before_slice {
-                settings_export::write(destination, &json?)?;
+                settings_export::write(&destination, &json?)?;
             } else {
                 export_after = Some((destination, json));
             }
@@ -382,7 +365,7 @@ pub(super) async fn run(
         crate::cli_info::print_text(text)?;
     }
     if let Some((destination, json)) = export_after {
-        settings_export::write(destination, &json?)?;
+        settings_export::write(&destination, &json?)?;
     }
     #[cfg(target_os = "linux")]
     pipe.finish();
