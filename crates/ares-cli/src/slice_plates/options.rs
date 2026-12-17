@@ -33,6 +33,9 @@ pub(crate) struct PlateOptions<'a> {
     pub no_check: bool,
     pub strict: bool,
     pub time_limit: i32,
+    pub export_settings: Option<&'a Path>,
+    pub export_before_slice: bool,
+    pub enable_timelapse: bool,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
@@ -77,6 +80,9 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             no_check: false,
             strict: false,
             time_limit: 0,
+            export_settings: None,
+            export_before_slice: false,
+            enable_timelapse: false,
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),

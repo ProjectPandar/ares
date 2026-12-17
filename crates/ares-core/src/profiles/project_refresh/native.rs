@@ -106,6 +106,26 @@ impl NativeRefreshPresets {
             .count();
         replaced != 0 && replaced < count
     }
+
+    /// Mirrors the loaded-config option check in `compute_variant_index`
+    /// (`OrcaSlicer.cpp:3056-3064`). Missing configs report both options absent.
+    pub fn missing_variant_config(&self) -> (bool, bool) {
+        let missing = |file: Option<&NativeRefreshFile>, variant: &str, id: &str| {
+            file.is_none_or(|file| !file.raw.contains_key(variant) || !file.raw.contains_key(id))
+        };
+        (
+            missing(
+                self.machine.as_ref(),
+                "printer_extruder_variant",
+                "printer_extruder_id",
+            ),
+            missing(
+                self.process.as_ref(),
+                "print_extruder_variant",
+                "print_extruder_id",
+            ),
+        )
+    }
 }
 
 #[derive(Clone, Copy)]

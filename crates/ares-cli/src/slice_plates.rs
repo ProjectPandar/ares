@@ -42,7 +42,7 @@ pub(super) fn run(
     let technology = admitted.printer_technology(overrides);
     let (settings_files, filament_files) = args.read_setting_files(&result_path, technology)?;
     #[cfg(target_os = "linux")]
-    let pipe = args.pipe;
+    let pipe = std::mem::take(&mut args.pipe);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources;
@@ -161,6 +161,7 @@ pub(super) fn run(
         selection.saturating_sub(1).max(0),
     )?;
     let targets = crate::downward::load(args.actions, &result_path)?;
+    let pending_export = crate::settings_export::prepare_plates(&args, &result_path, overrides)?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
     let mut publish_failure = None;
@@ -370,6 +371,7 @@ pub(super) fn run(
         };
         return Err(failure);
     }
+    crate::settings_export::finish(pending_export)?;
     #[cfg(target_os = "linux")]
     pipe.finish_project();
     #[cfg(target_os = "linux")]
