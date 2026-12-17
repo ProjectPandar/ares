@@ -208,7 +208,10 @@ pub(super) fn load<'a>(
         if file.json.is_empty() {
             continue;
         }
-        match preset_inheritance_source(file.json)? {
+        let Ok(source) = preset_inheritance_source(file.json) else {
+            continue;
+        };
+        match source {
             None => continue,
             Some(PresetInheritanceSource::User) => {
                 if !users_loaded && let Some(datadir) = datadir {
