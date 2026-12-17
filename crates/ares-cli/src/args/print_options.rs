@@ -175,6 +175,28 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
             || args.export_settings.is_some())
 }
 
+/// `OrcaSlicer.cpp:1355,4246-4262`: with STL input `--printer-technology` only seeds the
+/// technology state. `FFF` changes nothing; `SLA` exits at the late check, which the
+/// loaded-preset slice routes run.
+fn stl_technology_route(args: &super::DirectSliceArgs, technology: &[String]) -> bool {
+    let stl = !args.inputs.is_empty()
+        && args
+            .inputs
+            .iter()
+            .all(|input| crate::input_extension(input).as_deref() == Some("stl"));
+    let loaded_slice = args.selection.is_some()
+        && (args.load_settings.is_some() || args.load_filaments.is_some())
+        && !args.info
+        && args.export_3mf.is_none()
+        && args.export_settings.is_none()
+        && !args.export_stl;
+    stl && match technology.last().map(String::as_str) {
+        Some("FFF") => true,
+        Some("SLA") => loaded_slice,
+        _ => false,
+    }
+}
+
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
     let direct_print = cli.command.is_none()
@@ -251,7 +273,12 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         .exit();
     }
 
-    if !admitted {
+    let technology_only = cli.command.is_none()
+        && entries.len() == 1
+        && entries
+            .get("printer_technology")
+            .is_some_and(|values| stl_technology_route(args, values));
+    if !admitted && !technology_only {
         Error::raw(
             ErrorKind::ArgumentConflict,
             "print options require one STL with loaded presets, --slice 0, --arrange 0 and --outputdir, without export or cloning, or a saved 3MF print route",
