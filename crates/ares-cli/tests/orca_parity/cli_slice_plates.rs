@@ -22,6 +22,8 @@ mod empty_first_layer;
 mod exclusion_collision;
 #[path = "cli_slice_plates/export_settings.rs"]
 mod export_settings;
+#[path = "cli_slice_plates/export_settings_3mf.rs"]
+mod export_settings_3mf;
 #[path = "cli_slice_plates/filament_slots.rs"]
 mod filament_slots;
 #[path = "cli_slice_plates/invalid_plate.rs"]
