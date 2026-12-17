@@ -357,7 +357,8 @@ impl<'a> CliPresetProject<'a> {
     }
 }
 
-fn cli_printer_technology(overrides: &ConfigOverrides) -> Option<u8> {
+/// `OrcaSlicer.cpp:1355`: the `--printer-technology` value as the enum byte.
+pub fn cli_printer_technology(overrides: &ConfigOverrides) -> Option<u8> {
     printer_technology_byte(overrides.tokens("printer_technology")?.last()?)
 }
 

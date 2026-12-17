@@ -213,8 +213,9 @@ pub(super) async fn run(
         let labels = args.load_settings.as_deref().unwrap_or_default();
         let settings_files = read_setting_files(labels, &output, Some(&mut args.diagnostics))?;
         let labels = args.load_filaments.as_deref().unwrap_or_default();
+        let technology = ares_core::cli_printer_technology(&args.print_overrides);
         let filament_files =
-            read_filament_files(labels, &output, Some(&mut args.diagnostics), None)?;
+            read_filament_files(labels, &output, Some(&mut args.diagnostics), technology)?;
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
         if args.load_defaultfila && !filaments.is_empty() {
