@@ -121,15 +121,45 @@ ordered before a failing slice. Whole-document byte comparisons use shapes
 that avoid the pre-existing loaded-preset scalar-vs-array serialization
 difference; no keys are filtered, masked or rewritten.
 
+Direct STL sliced `--export-3mf` also consumes the merged configuration
+before action dispatch. `OrcaSlicer.cpp:4158-4221` applies the command-line
+values to `m_print_config` and records changed or previously absent keys in
+`different_settings_to_system` before `:6423-6425` records the export action,
+`:7340-7371` collects the sliced plate data and prefixes the archive with
+`--outputdir`, `:8061-8081` exports the project with `m_print_config`, and
+`:8126-8136` writes the success report from the same configuration. The
+archive's `Metadata/project_settings.config` and embedded G-code therefore
+carry the overridden values, and `result.json` reports the overridden layer
+height, wall loops and sparse infill density.
+
+At the base revision, every measured sliced export-3MF shape with print
+options is rejected with exit 2: the deferred premise rows
+(`--slice 0 --arrange 0 --outputdir out`, `--slice 1 --outputdir out` with
+`out.3mf`) and the full shape matrix (single STL `--slice 1` or
+`--slice 0 --arrange 0`, with and without `--outputdir`, with presets, no
+presets, settings only and filaments only; arranged multi-STL
+`--arrange 1 --slice 0`; and boundary arrange shapes). After admission, the
+archive embedded configuration, G-code and `result.json` match Native in both
+execution environments, including the process and filament dirty columns and
+the reported overridden values. Tests use shapes that publish an archive and
+report; the pre-existing settings-only `--outputdir` loose G-code omission
+and the pre-existing no-suitable-objects report plate index difference are
+present without print options and stay outside this route family.
+
 Other shapes are outside this route family:
 
-* combining print options with sliced `--export-3mf`;
 * loaded-preset `--export-settings` shapes that contain the pre-existing
   scalar-vs-array serialization difference;
 * combinations of metadata and model-export actions;
 * the pre-existing missing `00000.log` inventory entry on some successful
   direct STL actions (`--export-statistics` included); comparisons do not
   hide that file and the affected cases are not part of this route family;
+* the pre-existing settings-only `--outputdir` loose G-code omission, the
+  no-suitable-objects report plate-index difference, and the arrange-disabled
+  object-identity member differences (`Metadata/plate_1.json`,
+  `Metadata/slice_info.config`, `Metadata/model_settings.config`) on
+  successful `--slice 0 --arrange 0` exports; all are present without print
+  options, while the archive embedded settings, G-code and report match;
 * non-slice preset-stage differences already present without print options.
 
 ## Ares boundary
@@ -164,6 +194,19 @@ follow the same ownership split. Flush preparation receives the same
 overrides. Other `LoadSettingsRequest` consumers pass empty overrides where
 they do not consume print configuration, preserving existing geometry,
 saved-project and 3MF export behavior.
+
+For sliced STL `--export-3mf`, the admission predicate accepts all-STL
+inputs with `--export-3mf` present, excluding `--export-settings`,
+`--export-stl`, `--export-stls` and metadata actions: one input with
+`--slice 0` or `1` (any arrange mode), or multiple inputs with `--slice 0`
+and `--arrange 1`. The predicate joins `direct_print` in `resolve`; saved
+3MF, combined-action, non-STL and other slice-selector shapes keep their
+existing admission behavior. No new override consumer is needed:
+`export_3mf.rs::run_direct` already takes the CLI overrides and
+`export_3mf/stl.rs` forwards them into `stl_slice_request` for both the
+single-STL and arranged multi-STL slice paths, so the archive project
+settings, generated G-code and report observe `ConfigOverrides` through the
+same composition and dirty-column path as the slice routes.
 
 After admission, the loaded-preset STL slice route already carries
 `args.print_overrides` through `LoadSettingsSliceRequest`, but the no-preset
@@ -219,6 +262,13 @@ default matrix.
   `different_settings_to_system` recording paths apply the overrides, so
   exported file and stdout documents contain the changed values and dirty
   columns.
+* `args/print_options.rs`: admit print options on direct STL sliced
+  `--export-3mf` routes with one STL input and `--slice 0` or `1`, any
+  arrange mode, or multiple STL inputs with `--slice 0 --arrange 1`, with or
+  without `--outputdir` and with any preset subset. The predicate excludes
+  metadata actions, `--export-settings`, `--export-stl`, `--export-stls` and
+  other slice selectors; saved 3MF and non-STL inputs keep today's admission
+  behavior.
 * `direct_stl.rs`: pass `args.print_overrides` into the no-preset slice path
   so the report configuration is built from the overridden settings.
 * `project_slice/option_stl.rs` and `project_slice/source.rs`: thread the
@@ -264,6 +314,14 @@ cover:
   in `cli_export_settings_stl_routes.rs`. Whole-document byte comparisons use
   shapes that avoid the pre-existing scalar-vs-array serialization
   difference; keys are not filtered, masked or rewritten;
+* `crates/ares-cli/tests/orca_parity/export_3mf_sliced/stl_print_options.rs`,
+  registered under `export_3mf_sliced.rs`: direct STL sliced `--export-3mf`
+  with print options, comparing exit, stdout, stderr, output inventory,
+  complete `result.json`, loose G-code where published, and complete archive
+  members through the existing sliced-archive comparator (no key filtering
+  or masking). Cases cover single STL `--slice 1` and `--slice 0 --arrange 0`
+  with and without `--outputdir`, process and filament overrides, and
+  arranged multi-STL `--arrange 1 --slice 0` with and without `--outputdir`;
 * metadata routes without a slice: `--info`, `--inspect-mesh` and
   `--inspect-paint` with compatible presets and without presets, each with a
   no-option control;
@@ -276,8 +334,6 @@ cover:
 
 ## Deferred
 
-* Print options on sliced `--export-3mf` keep their existing admission
-  behavior.
 * Pre-existing loaded-preset scalar-vs-array serialization differences remain
   separate; whole-document comparisons use shapes that avoid them and no keys
   are filtered, masked or rewritten.

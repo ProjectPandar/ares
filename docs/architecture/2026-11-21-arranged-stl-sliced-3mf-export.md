@@ -37,3 +37,6 @@ G-code. For ZIP member ordering and the comparison contract, see
 Mixed saved-project and STL inputs, explicit plate selection combined with
 arranged multi-STL export, additional transforms, modifiers, painted meshes,
 non-model volumes, and custom archive members are outside this slice.
+CLI print options are applied through the same composed configuration for
+this route, so the archive settings, sliced G-code and report carry the
+overridden values and dirty columns (`OrcaSlicer.cpp:4158-4221,4254-4256`).

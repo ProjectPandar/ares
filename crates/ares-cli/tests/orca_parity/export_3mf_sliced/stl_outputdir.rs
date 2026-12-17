@@ -3,6 +3,9 @@ use std::{fs, path::Path};
 use super::super::direct_stl_slice::{inventory, normalized_gcode, normalized_report};
 use super::{GCODE, OrcaRunner, SETTINGS, STL, compare_sliced_archives, invoke, read_members};
 
+#[path = "stl_print_options.rs"]
+mod stl_print_options;
+
 const ARCHIVE: &str = "export.3mf";
 const LOOSE_GCODE: &str = "plate_1.gcode";
 const MIN_SAVE_MEMBERS: &[&str] = &[
