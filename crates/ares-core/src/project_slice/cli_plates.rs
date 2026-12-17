@@ -225,6 +225,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 plate: selected,
                 overrides,
                 system_catalog,
+                cli: true,
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
@@ -246,6 +247,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     selected,
                     enable_timelapse,
                 )),
+                cli: true,
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::Catalog { json, uptodate } => with_profile_source(
@@ -336,6 +338,7 @@ fn prepare_plates(
                 selected_printer,
                 state::PlateValidation {
                     print: true,
+                    cli: true,
                     max_triangle_count: context.max_triangle_count,
                     cli_manual_filament_check: context.cli_manual_filament_check,
                     arranged_without_rotations: loaded.arranged_without_rotations,

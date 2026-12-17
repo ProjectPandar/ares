@@ -5,36 +5,13 @@ use super::{
     slice_source_with_custom_gcodes,
 };
 use crate::{
-    ConfigOverrides, GenerationMetadata, Project, SliceError, SlicerContext,
-    gcode_processor::ProcessedGCode,
+    ConfigOverrides, GenerationMetadata, SliceError, SlicerContext, gcode_processor::ProcessedGCode,
 };
 
+mod post_process;
 mod replacement;
+pub(crate) use post_process::{embedded_post_process_nonempty, validate_post_process};
 type ArchiveReplacement<'a> = (&'a str, crate::SavedSlicedReplacement<'a>);
-
-/// Reject a nonempty `post_process` array in the embedded 3MF config
-/// before preset overlay (`OrcaSlicer.cpp:1800-1809`).
-pub(crate) fn validate_post_process(project: &Project) -> Result<(), SliceError> {
-    if project.documents().embedded_post_process_nonempty {
-        return Err(SliceError::PostProcessNotSupported);
-    }
-    Ok(())
-}
-
-/// Whether a raw settings document carries a nonempty embedded
-/// `post_process` value (the `OrcaSlicer.cpp:1801-1807` gate predicate).
-pub(crate) fn embedded_post_process_nonempty(
-    raw: &crate::project::raw_settings::ProjectSettingsRaw,
-) -> bool {
-    let Some(value) = raw.get("post_process") else {
-        return false;
-    };
-    match value {
-        crate::project::raw_settings::RawConfigValue::List(items) => !items.is_empty(),
-        crate::project::raw_settings::RawConfigValue::Text(text) => !text.is_empty(),
-        _ => true,
-    }
-}
 
 /// CLI report-aware entry: early errors leave the caller's empty report
 /// untouched; later errors preserve the snapshot committed by project state.
@@ -176,6 +153,7 @@ pub async fn slice_project_plate_validated_with_catalog(
             validate_print: true,
             validate_post_process: input.has_embedded_3mf(),
             allow_mix_temp: false,
+            cli: true,
             validate_config: true,
             validate_loaded_config: true,
             skip_modified_gcodes: false,
@@ -251,6 +229,7 @@ pub async fn slice_project_plate_processed_validated_with_custom_gcodes(
             validate_print: true,
             validate_post_process: input.has_embedded_3mf(),
             allow_mix_temp: false,
+            cli: true,
             validate_config: true,
             validate_loaded_config: true,
             skip_modified_gcodes: false,
@@ -383,6 +362,7 @@ fn slice_project_plate_with_archive_loaded(
             validate_loaded_config: true,
             skip_modified_gcodes: false,
             allow_mix_temp: false,
+            cli: true,
             orient: false,
             upward,
             sliced_plate,
