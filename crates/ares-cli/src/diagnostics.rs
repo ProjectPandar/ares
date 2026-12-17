@@ -25,6 +25,14 @@ pub(crate) struct DiagnosticLog {
 }
 
 impl DiagnosticLog {
+    pub(crate) fn silent() -> Self {
+        Self {
+            debug: 0,
+            logfile: None,
+            file: None,
+        }
+    }
+
     pub(crate) fn startup_version(&mut self) {
         // OrcaSlicer.cpp:1524–1538: a warning after CLI log setup, before input loading.
         self.warning(format_args!(

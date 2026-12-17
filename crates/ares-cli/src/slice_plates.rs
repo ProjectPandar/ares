@@ -22,7 +22,11 @@ pub(super) fn run(
     selection: i32,
     input: &[u8],
     overrides: &ConfigOverrides,
-    (context, warnings): (SlicerContext<'_>, &mut crate::PositionalWarnings),
+    (context, warnings, output_name): (
+        SlicerContext<'_>,
+        &mut crate::PositionalWarnings,
+        &std::cell::OnceCell<Result<String, String>>,
+    ),
 ) -> Result<(), CliFailure> {
     let directory = args.directory;
     let result_path = directory.unwrap_or(Path::new(".")).join("plate_1.gcode");
@@ -301,7 +305,6 @@ pub(super) fn run(
                 io_error,
             ));
         }
-        #[cfg(target_os = "linux")]
         let mut diagnostics = diagnostics;
         #[cfg(target_os = "linux")]
         if let CliPlateFailureKind::Slice(reason) = &error.kind
@@ -339,11 +342,22 @@ pub(super) fn run(
                     #[cfg(target_os = "linux")]
                     &result_path,
                 ),
-                CliPlateFailureKind::Slice(reason) => {
+                CliPlateFailureKind::Slice(mut reason) => {
                     let plate = error.plate;
                     if matches!(reason.as_ref(), SliceError::EmptyFirstLayers { .. }) {
                         // OrcaSlicer.cpp:7114,7141–7156: process threw before this plate's warnings were recorded.
                         error.report.warnings.clear();
+                    }
+                    if directory.is_some_and(|dir| !dir.as_os_str().is_empty())
+                        && let SliceError::ToolpathOutsidePrintableArea { .. } = reason.as_ref()
+                        && let Some(write_error) = crate::failure::slicing::stage_retained_gcode(
+                            &reason,
+                            output_name.get(),
+                            &result_path,
+                            diagnostics.as_deref_mut(),
+                        )
+                    {
+                        *reason = write_error;
                     }
                     if let Some(diagnostics) = diagnostics {
                         diagnostics.project_slice_error(directory, plate, &reason);
