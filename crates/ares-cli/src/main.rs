@@ -59,7 +59,9 @@ async fn main() {
             if let Err(error) = hub_ams::validate(&args) {
                 Err(error)
             } else if export_stl::requested(&args) {
-                export_stl::run(&args, &mut cli.direct.diagnostics)
+                // The slice subcommand has no diagnostic options, matching its plate path.
+                let mut diagnostics = diagnostics::DiagnosticLog::silent();
+                export_stl::run(&args, &mut diagnostics)
             } else {
                 run_slice(*args, &mut warnings).await
             }

@@ -164,6 +164,11 @@ fn export_models<'a>(
         return Err(unsupported("STL export orientation with repair"));
     }
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
+    // OrcaSlicer.cpp:8332 loops over m_models, which :1724 leaves empty for
+    // zero inputs, and returns true without exporting anything.
+    if inputs.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut objects = Vec::new();
     let mut models = Vec::new();
     // OrcaSlicer.cpp:4040-4055 merges every model into one before

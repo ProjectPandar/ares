@@ -360,7 +360,9 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
             format!("Model export to {} failed: {err}", path.display()),
         )
     };
-    fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
+    if !artifacts.is_empty() {
+        fs::create_dir_all(&dir).map_err(|err| write_failed(&dir, err))?;
+    }
     if let Some(reason) = artifacts
         .iter()
         .find_map(|artifact| artifact.settings_parse_error.as_deref())
