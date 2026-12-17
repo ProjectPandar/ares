@@ -64,6 +64,16 @@ impl Project {
         Ok(())
     }
 
+    /// `OrcaSlicer.cpp:6924–6926` reapplies `m_extra_config` after the plate
+    /// config without recording preset edits.
+    pub(crate) fn reapply_plate_cli_overrides(&mut self, overrides: &ConfigOverrides) {
+        self.documents.project_settings_raw.extend(
+            overrides
+                .raw_entries()
+                .map(|(key, value)| (key.clone(), value)),
+        );
+    }
+
     pub(crate) fn apply_assembly_plate_settings(
         &mut self,
         overrides: Option<&ConfigOverrides>,
