@@ -4,6 +4,8 @@ use ares_core::{ConfigOverrides, FilamentSlotEdit, FilamentSlots, PlaterSession}
 use serde_json::{Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+#[path = "plater_filament_slot_colour/plain_plate_overrides.rs"]
+mod plain_plate_overrides;
 #[path = "plater_filament_slot_colour/profile_replay.rs"]
 mod profile_replay;
 
