@@ -159,7 +159,7 @@ pub(super) fn facts(
             let model = if matches!(source, ArchiveSource::PlainThreeMf) {
                 crate::project::export::placed_plain_model(&traversal.project)?
             } else {
-                crate::project::export::placed_stl_model(&traversal.project, None, false)?
+                crate::project::export::placed_stl_model(&traversal.project, None, true)?
             };
             (raw, Some(model))
         }

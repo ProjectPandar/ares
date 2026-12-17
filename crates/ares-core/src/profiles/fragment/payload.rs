@@ -10,16 +10,22 @@ use crate::{
 
 #[derive(Clone, PartialEq)]
 pub(in crate::profiles) enum ProfilePayload {
-    Machine(Box<PrinterOptionsBuilder>),
-    Process(Box<ProcessOptionsBuilder>),
+    Machine {
+        options: Box<PrinterOptionsBuilder>,
+        process: Box<ProcessOptionsBuilder>,
+    },
+    Process {
+        options: Box<ProcessOptionsBuilder>,
+        printer: Box<PrinterOptionsBuilder>,
+    },
     Filament(Box<FilamentOptionsBuilder>),
 }
 
 impl fmt::Debug for ProfilePayload {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Machine(_) => "Machine(..)",
-            Self::Process(_) => "Process(..)",
+            Self::Machine { .. } => "Machine(..)",
+            Self::Process { .. } => "Process(..)",
             Self::Filament(_) => "Filament(..)",
         })
     }
@@ -51,8 +57,14 @@ impl<'de> DeserializeSeed<'de> for PayloadSeed {
     {
         deserializer.deserialize_map(PayloadVisitor {
             builder: match self.kind {
-                ProfileKind::Machine => ProfilePayload::Machine(Box::default()),
-                ProfileKind::Process => ProfilePayload::Process(Box::default()),
+                ProfileKind::Machine => ProfilePayload::Machine {
+                    options: Box::default(),
+                    process: Box::default(),
+                },
+                ProfileKind::Process => ProfilePayload::Process {
+                    options: Box::default(),
+                    printer: Box::default(),
+                },
                 ProfileKind::Filament => ProfilePayload::Filament(Box::default()),
             },
         })
@@ -80,12 +92,12 @@ impl<'de> serde::de::Visitor<'de> for PayloadVisitor {
                 continue;
             }
             let known = match &mut self.builder {
-                ProfilePayload::Machine(builder) => {
-                    builder.deserialize_known_field(&key, &mut map)?
-                }
-                ProfilePayload::Process(builder) => {
-                    builder.deserialize_known_field(&key, &mut map)?
-                }
+                ProfilePayload::Machine {
+                    options: builder, ..
+                } => builder.deserialize_known_field(&key, &mut map)?,
+                ProfilePayload::Process {
+                    options: builder, ..
+                } => builder.deserialize_known_field(&key, &mut map)?,
                 ProfilePayload::Filament(builder) => {
                     builder.deserialize_known_field(&key, &mut map)?
                 }
@@ -97,7 +109,10 @@ impl<'de> serde::de::Visitor<'de> for PayloadVisitor {
             }
         }
         // Config.cpp:1149 converts the authored file before defaults and inheritance.
-        if let ProfilePayload::Machine(builder) = &mut self.builder {
+        if let ProfilePayload::Machine {
+            options: builder, ..
+        } = &mut self.builder
+        {
             builder.normalize_present_thumbnails().map_err(|error| {
                 serde::de::Error::custom(format_args!(
                     "profile option thumbnails is invalid: {}",
