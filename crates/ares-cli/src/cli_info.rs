@@ -6,7 +6,8 @@ use std::{fs, io, io::Write, path::Path};
 
 use crate::{
     args::DirectSliceArgs,
-    failure::{CliFailure, slice_error_to_failure},
+    failure::{CliFailure, is_preset_stage_error, preset_stage_failure, slice_error_to_failure},
+    preset_sources::{ExportPresets, as_load_settings_files},
 };
 
 pub(super) fn info_failure(
@@ -17,6 +18,22 @@ pub(super) fn info_failure(
         #[cfg(target_os = "linux")]
         output,
         format!("{error}\n"),
+    )
+}
+
+fn project_load_failure(
+    error: ares_core::SliceError,
+    diagnostics: &mut crate::diagnostics::DiagnosticLog,
+    report: &Path,
+) -> CliFailure {
+    if is_preset_stage_error(&error) {
+        return preset_stage_failure(error, diagnostics, report);
+    }
+    slice_error_to_failure(
+        error,
+        report,
+        #[cfg(target_os = "linux")]
+        0,
     )
 }
 
@@ -70,8 +87,10 @@ pub(super) async fn dispatch_none(
 }
 
 pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
-    let output = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+    let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
+    let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
+    let mut loaded = None;
     let mut text = String::new();
     for input_path in args.inputs.iter().rev() {
         let input = fs::read(input_path).map_err(|error| {
@@ -104,7 +123,19 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
                 &report,
             )
         };
-        match crate::input_extension(input_path).as_deref() {
+        let extension = crate::input_extension(input_path);
+        if extension.as_deref() == Some("stl") && has_presets && loaded.is_none() {
+            let presets = ExportPresets::load(
+                args.datadir.as_deref(),
+                args.load_settings.as_deref().unwrap_or_default(),
+                args.load_filaments.as_deref().unwrap_or_default(),
+                &report,
+                Some(&mut args.diagnostics),
+            )?;
+            presets.validate(&report)?;
+            loaded = Some(presets);
+        }
+        match extension.as_deref() {
             Some("3mf") => {
                 let opened = ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file)
                     .map_err(load_error)?;
@@ -113,9 +144,21 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
                 }
             }
             Some("stl") => {
-                let mut project =
-                    ares_core::load_cli_inspect_project(&[(&input, filename)], None, &[], &[])
-                        .map_err(load_error)?;
+                let (sources, settings, filaments) = match loaded.as_ref() {
+                    Some(presets) => (
+                        Some(&presets.sources),
+                        as_load_settings_files(&presets.settings),
+                        as_load_settings_files(&presets.filaments),
+                    ),
+                    None => (None, Vec::new(), Vec::new()),
+                };
+                let mut project = ares_core::load_cli_inspect_project(
+                    &[(&input, filename)],
+                    sources,
+                    &settings,
+                    &filaments,
+                )
+                .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
                 text.push_str(&project.print_info_text().map_err(info_error)?);
             }
@@ -128,8 +171,15 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
             }
         }
     }
-    if args.load_settings.is_some() || args.load_filaments.is_some() {
-        crate::preset_sources::ExportPresets::read(&mut args, &report)?.validate(&report)?;
+    if has_presets && loaded.is_none() {
+        ExportPresets::load(
+            args.datadir.as_deref(),
+            args.load_settings.as_deref().unwrap_or_default(),
+            args.load_filaments.as_deref().unwrap_or_default(),
+            &report,
+            Some(&mut args.diagnostics),
+        )?
+        .validate(&report)?;
     }
     crate::failure::technology_without_presets(&args, &report)?;
     print_text(&text)?;

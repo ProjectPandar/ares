@@ -56,7 +56,7 @@ pub use export::{
     export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
     export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
     export_project_3mf, export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode,
-    export_sliced_3mf, print_object_id,
+    export_sliced_3mf, print_object_id, validate_stl_preset_stages,
 };
 pub use export_stl::{
     StlExport, export_stl, export_stls, export_stls_arranged,

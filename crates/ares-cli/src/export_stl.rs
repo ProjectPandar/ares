@@ -10,12 +10,12 @@ use crate::{
     CliFailure, SliceArgs,
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
-    failure::StlExportFailure,
-    preset_sources::{ExportPresets, as_load_settings_files, borrow_preset_labels},
+    failure::{StlExportFailure, is_preset_stage_error, preset_stage_failure},
+    preset_sources::{as_load_settings_files, borrow_preset_labels},
 };
 
 mod validate;
-use validate::{reject_unsupported, stl_failure};
+use validate::{load_presets, reject_unsupported, stl_failure};
 
 struct ExportRequest<'a> {
     diagnostics: &'a mut DiagnosticLog,
@@ -255,31 +255,35 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             "unsupported STL export option --arrange".to_owned(),
         ));
     }
-    let mut read_presets = || {
-        let presets = ExportPresets::load(
-            args.datadir,
-            &args.load_settings,
-            &args.load_filaments,
-            &report_path,
-            Some(&mut *args.diagnostics),
-        )?;
-        presets.validate(&report_path)?;
-        Ok::<_, CliFailure>(presets)
-    };
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
         let extension = Path::new(filename).extension();
         extension
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("3mf"))
     });
+    let all_stl = files.iter().all(|(_, filename)| {
+        Path::new(filename)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+    });
     let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
     // Only a replacement printer can change the saved bed placement.
     let saved_presets = saved_any && !args.convert_unit && !args.load_settings.is_empty();
-    let loaded = (arranged || saved_presets)
-        .then(&mut read_presets)
-        .transpose()?;
+    let loaded = if arranged || saved_presets {
+        Some(load_presets(
+            args.datadir,
+            &args.load_settings,
+            &args.load_filaments,
+            &report_path,
+            &mut *args.diagnostics,
+        )?)
+    } else {
+        None
+    };
+    let raw_stl = loaded.is_none();
     let inputs = files
         .iter()
-        .map(|(bytes, filename)| (bytes.as_slice(), *filename));
+        .map(|(bytes, filename)| (bytes.as_slice(), *filename))
+        .collect::<Vec<_>>();
     let source_paths = args
         .inputs
         .iter()
@@ -294,10 +298,10 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         let filaments = as_load_settings_files(&loaded.filaments);
         let presets = loaded.request(&settings, &filaments);
         if saved_presets {
-            ares_core::export_stls_with_presets(inputs, &presets, args.repair, args.orient)
+            ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
         } else if args.convert_unit {
             ares_core::export_stls_arranged_with_unit_conversion(
-                inputs,
+                inputs.clone(),
                 presets,
                 args.arrange,
                 args.orient,
@@ -306,6 +310,8 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         } else {
             ares_core::export_stls_arranged_with_source_paths(
                 inputs
+                    .iter()
+                    .copied()
                     .zip(&source_paths)
                     .map(|((input, filename), path)| (input, filename, path.as_str())),
                 presets,
@@ -315,21 +321,35 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             )
         }
     } else if args.convert_unit {
-        ares_core::export_stls_with_unit_conversion(inputs, args.orient)
+        ares_core::export_stls_with_unit_conversion(inputs.clone(), args.orient)
     } else {
-        ares_core::export_stls(inputs, args.repair, args.orient)
+        ares_core::export_stls(inputs.clone(), args.repair, args.orient)
     }
-    .map_err(|err| match err {
-        SliceError::UnsupportedProjectFeature(reason) => failure(
-            StlExportFailure::Unsupported,
-            format!("unsupported {reason}"),
-        ),
-        _ => failure(StlExportFailure::Input, err.to_string()),
+    .map_err(|err| {
+        if is_preset_stage_error(&err) {
+            return preset_stage_failure(err, &mut *args.diagnostics, &report_path);
+        }
+        match err {
+            SliceError::UnsupportedProjectFeature(reason) => failure(
+                StlExportFailure::Unsupported,
+                format!("unsupported {reason}"),
+            ),
+            _ => failure(StlExportFailure::Input, err.to_string()),
+        }
     })?;
     let presets = match loaded {
         Some(presets) => presets,
-        None => read_presets()?,
+        None => load_presets(
+            args.datadir,
+            &args.load_settings,
+            &args.load_filaments,
+            &report_path,
+            &mut *args.diagnostics,
+        )?,
     };
+    if raw_stl && all_stl && (!args.load_settings.is_empty() || !args.load_filaments.is_empty()) {
+        validate::validate_raw_stages(&inputs, &presets, &report_path, &mut *args.diagnostics)?;
+    }
     let upward_machines = if saved_any && let [(input, _)] = files.as_slice() {
         presets.saved_diagnostics(input, args.diagnostics)?
     } else {
@@ -369,19 +389,6 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
             .map_err(|err| write_failed(&path, err))?;
     }
     #[cfg(target_os = "linux")]
-    let _ = crate::result_json::ResultJson {
-        strict_mode: false,
-        return_code: 0,
-        error_string: "Success.",
-        plate_index: 0,
-        layer_height: 0.0,
-        wall_loops: 0,
-        sparse_infill_density: 0.0,
-        upward_machines: &upward_machines,
-        downward_machines: &[],
-        sliced_plates: &[],
-        warnings: &[],
-    }
-    .write(&report_path);
+    validate::write_success(&report_path, &upward_machines);
     Ok(())
 }

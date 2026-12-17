@@ -61,6 +61,46 @@ pub fn export_imported_stl_3mf_with_overrides(
     )
 }
 
+/// Runs the loaded-preset stages for raw direct STL exports without arranging.
+pub fn validate_stl_preset_stages(
+    inputs: &[(&[u8], &str)],
+    presets: LoadSettingsRequest<'_>,
+) -> Result<(), SliceError> {
+    if inputs.is_empty() {
+        return Err(SliceError::EmptyInput);
+    }
+    let (settings, raw, _) = crate::project_slice::option_stl::default_settings_with_overrides(
+        &crate::SliceOptions::default(),
+        &ConfigOverrides::default(),
+    )?;
+    let mut models = Vec::with_capacity(inputs.len());
+    for (input, filename) in inputs {
+        models.push(ImportedStl::read(input, filename)?);
+    }
+    let base = crate::Project::from_cli_stl_models(models).with_settings_raw(settings, raw);
+    let filenames = inputs
+        .iter()
+        .map(|(_, filename)| (*filename).to_owned())
+        .collect::<Vec<_>>()
+        .join(";");
+    let request = LoadSettingsSliceRequest {
+        filename: &filenames,
+        catalog_json: None,
+        loaded_sources: presets.loaded_sources,
+        uptodate: false,
+        settings: presets.settings,
+        filaments: presets.filaments,
+        plate: None,
+        overrides: &Default::default(),
+        placement: Placement::None,
+        orient: false,
+        sliced_plate: &mut Default::default(),
+    };
+    crate::profiles::entry::load_settings::compose_project_for_model(&base, request, |_project| {
+        Ok(())
+    })
+}
+
 /// Export an STL with the CLI's placement, Auto Orient and arrangement options.
 pub fn export_imported_stl_3mf_with_arrange_options(
     model: &ImportedStl,
@@ -74,6 +114,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
             "export requires a source filename without a directory",
         ));
     }
+    let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
         filename,
         catalog_json: None,
@@ -97,11 +138,16 @@ pub fn export_imported_stl_3mf_with_arrange_options(
         None,
         false,
         |source| {
-            let project = load_and_place_with_arrange_options(
-                &source,
-                source.profile.expect("loaded settings profile"),
-                arrange,
-            )?;
+            let profile = source.profile.expect("loaded settings profile");
+            let project = load_and_place_with_arrange_options(&source, profile, arrange)?;
+            if has_presets {
+                crate::project_slice::run_preset_stages(
+                    &project,
+                    profile,
+                    source.overrides,
+                    source.input.has_embedded_3mf(),
+                )?;
+            }
             // OrcaSlicer.cpp:4277–4283 validates composed settings before exporting.
             project
                 .settings()

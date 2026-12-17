@@ -49,7 +49,10 @@ pub enum SliceError {
     /// A preset scalar stream stored a bound and set failbit before assignment.
     PresetScalarOverflow(String),
     /// The CLI flush calculation cannot index the support flags for each slot.
-    FilamentSupportCount,
+    FilamentSupportCount {
+        support_count: usize,
+        palette_count: usize,
+    },
     /// Model admission failed before any CLI action (`OrcaSlicer.cpp:1999–2002`).
     ModelRead(Box<SliceError>),
     PresetAdmission(PresetAdmissionError),
@@ -254,7 +257,6 @@ impl fmt::Display for SliceError {
             Self::AssemblyArrangeFailed => {
                 f.write_str("An error occurred when auto-arranging object(s).")
             }
-            Self::FilamentSupportCount => f.write_str("filament support and colour counts differ"),
             Self::TriangleCountExceedsLimit { .. } => {
                 f.write_str("plate triangle count exceeds the limit")
             }
@@ -268,7 +270,11 @@ impl fmt::Display for SliceError {
             Self::FileListInvalidOrder => f.write_str(
                 "File list order to the slicer is invalid. Please make sure the 3mf in the first place.",
             ),
-            Self::FilamentSupportPaletteMismatch {
+            Self::FilamentSupportCount {
+                support_count,
+                palette_count,
+            }
+            | Self::FilamentSupportPaletteMismatch {
                 support_count,
                 palette_count,
             } => write!(
