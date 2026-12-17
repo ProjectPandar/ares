@@ -168,6 +168,13 @@ fn compare(case: &str, args: &[String], expected_exit: i32) {
     }
 }
 
+fn case_args(actions: &[&str], presets: &[String], inputs: &[&str]) -> Vec<String> {
+    let mut args: Vec<String> = actions.iter().map(|arg| (*arg).to_owned()).collect();
+    args.extend(presets.iter().cloned());
+    args.extend(inputs.iter().map(|input| (*input).to_owned()));
+    args
+}
+
 pub(super) fn run_case(
     case: &str,
     actions: &[&str],
@@ -175,8 +182,52 @@ pub(super) fn run_case(
     inputs: &[&str],
     expected: i32,
 ) {
-    let mut args: Vec<String> = actions.iter().map(|arg| (*arg).to_owned()).collect();
-    args.extend(presets.iter().cloned());
-    args.extend(inputs.iter().map(|input| (*input).to_owned()));
+    let args = case_args(actions, presets, inputs);
     compare(case, &args, expected);
+}
+
+pub(super) fn run_archive_case(
+    case: &str,
+    actions: &[&str],
+    presets: &[String],
+    inputs: &[&str],
+    outcome: (i32, &str),
+) {
+    let (expected, archive) = outcome;
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        native_environment::skipped("STL print options require Native OrcaSlicer");
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(&format!("stl-print-options-{case}-"))
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let args = case_args(actions, presets, inputs);
+    let argv: Vec<OsString> = args.iter().cloned().map(OsString::from).collect();
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+    let native = run(runner.bin(), &root, "native", &argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert_eq!(native.status.code(), Some(expected), "{root:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    let native_archive = native_cwd.join(archive);
+    let ares_archive = ares_cwd.join(archive);
+    let expected_members = crate::case_support::export_3mf::archive_members(&native_archive);
+    let actual_members = crate::case_support::export_3mf::archive_members(&ares_archive);
+    crate::case_support::export_3mf::compare_archive_members(
+        &expected_members,
+        &actual_members,
+        &ares_archive,
+    );
+    let native_report = fs::read(native_cwd.join("result.json")).unwrap();
+    let ares_report = fs::read(ares_cwd.join("result.json")).unwrap();
+    assert!(
+        result_comparison_bytes(&ares_report) == result_comparison_bytes(&native_report),
+        "complete report differs: {root:?}"
+    );
 }
