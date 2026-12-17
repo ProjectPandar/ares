@@ -159,7 +159,7 @@ pub(crate) fn check_direct(
 }
 
 pub(crate) fn selected_failure(
-    error: SliceError,
+    mut error: SliceError,
     output: &std::path::Path,
     (plate, _report): (u32, &SlicedPlate),
     (diagnostics, directory, _no_check): (
@@ -167,8 +167,14 @@ pub(crate) fn selected_failure(
         Option<&std::path::Path>,
         bool,
     ),
-    saved: bool,
+    (filename, saved): (Option<&Result<String, String>>, bool),
 ) -> CliFailure {
+    if directory.is_some_and(|directory| !directory.as_os_str().is_empty())
+        && matches!(error, SliceError::ToolpathOutsidePrintableArea { .. })
+        && let Some(write_error) = stage_retained_gcode(&error, filename, output, Some(diagnostics))
+    {
+        error = write_error;
+    }
     diagnostics.project_slice_error(directory, plate, &error);
     if let Some(failure) = path_conflict(
         &error,
@@ -192,6 +198,36 @@ pub(crate) fn selected_failure(
     #[cfg(target_os = "linux")]
     let failure = failure.with_validation_detail(detail);
     failure
+}
+
+pub(crate) fn stage_retained_gcode(
+    error: &SliceError,
+    filename: Option<&Result<String, String>>,
+    output: &std::path::Path,
+    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
+) -> Option<SliceError> {
+    let SliceError::ToolpathOutsidePrintableArea {
+        gcode,
+        plate_index,
+        layer_height,
+        wall_loops,
+        sparse_infill_density,
+        ..
+    } = error
+    else {
+        return None;
+    };
+    let mut silent = crate::diagnostics::DiagnosticLog::silent();
+    let diagnostics = diagnostics.unwrap_or(&mut silent);
+    crate::gcode_file_sink::write_gcode(filename, output, gcode, diagnostics)
+        .err()
+        .map(|error| SliceError::Slicing {
+            message: error.to_string(),
+            plate_index: *plate_index,
+            layer_height: *layer_height,
+            wall_loops: *wall_loops,
+            sparse_infill_density: *sparse_infill_density,
+        })
 }
 
 pub(crate) fn retained_without_gcode(
@@ -262,7 +298,7 @@ pub(crate) fn all_plates_failure(
 ) -> CliFailure {
     #[cfg(target_os = "linux")]
     let detail = raw_validation_detail(&error, _no_check);
-    let failure = super::slice_error_to_failure(
+    let failure = super::slice_error_to_failure_staged(
         error,
         output,
         #[cfg(target_os = "linux")]
