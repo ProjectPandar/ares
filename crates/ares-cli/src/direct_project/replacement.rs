@@ -33,8 +33,8 @@ pub(super) fn slice(
     let mut log = options.diagnostics.borrow_mut();
     let settings_files = read_setting_files(options.settings, output, Some(&mut *log))?;
     let filaments = options.filaments.unwrap_or_default();
-    let technology = admitted.printer_technology(options.overrides);
-    let filament_files = read_filament_files(filaments, output, Some(&mut *log), technology)?;
+    let mut technology = admitted.printer_technology(options.overrides);
+    let filament_files = read_filament_files(filaments, output, Some(&mut *log), &mut technology)?;
     drop(log);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
