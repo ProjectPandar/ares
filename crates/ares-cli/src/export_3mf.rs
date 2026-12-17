@@ -39,7 +39,9 @@ pub(super) async fn run_direct(
     let stl_selected = stl_unsliced || stl_invalid;
     let unsliced = !sliced || stl_unsliced;
     let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
-    let publish_stl_gcode = single_stl && matches!(args.selection, Some(0 | 1)) && explicit_presets;
+    let stl_slice_route = single_stl && matches!(args.selection, Some(0 | 1));
+    let publish_stl_gcode = stl_slice_route && explicit_presets;
+    let loose_gcode = stl::loose_gcode(args, publish_stl_gcode);
     let plain_input = plain::candidate(args, basename);
     let saved_zero = !stl && !plain_input && saved::admits_zero(args, basename);
     let supports_min_save =
@@ -78,7 +80,7 @@ pub(super) async fn run_direct(
         (
             sliced
                 && args.outputdir.is_some()
-                && !(publish_stl_gcode || (stl_selected && explicit_presets))
+                && !(stl_slice_route || (stl_selected && explicit_presets))
                 && !plain_input
                 && !saved::can_publish(args, basename),
             "--outputdir",
@@ -187,11 +189,6 @@ pub(super) async fn run_direct(
         } else {
             None
         };
-        let loose_gcode = args
-            .outputdir
-            .as_deref()
-            .filter(|_| publish_stl_gcode)
-            .map(|dir| dir.join("plate_1.gcode"));
         let ground =
             if unsliced && (placement == ares_core::Placement::None || args.arrange.forced()) {
                 args.ground.selection(&version_report)?
@@ -277,14 +274,12 @@ pub(super) async fn run_direct(
     }
     .map_err(|err| {
         use ares_core::SliceError;
-        let slice_failure = |error, plate_index: u32| {
-            #[cfg(not(target_os = "linux"))]
-            let _ = plate_index;
+        let slice_failure = |error, output: &Path, _plate_index: u32| {
             crate::failure::slice_error_to_failure(
                 error,
-                &output,
+                output,
                 #[cfg(target_os = "linux")]
-                plate_index,
+                _plate_index,
             )
         };
         match err {
@@ -293,24 +288,35 @@ pub(super) async fn run_direct(
             | SliceError::NoSuitableObjects(_)
                 if sliced && ((stl && !stl_selected) || saved_zero) =>
             {
-                slice_failure(err, u32::from(!stl))
+                slice_failure(err, &output, u32::from(!stl))
             }
             SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
-                slice_failure(err, 0).with_upward_report(std::mem::take(&mut upward_report))
+                slice_failure(err, &output, 0)
+                    .with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::Slicing { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
                 if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
             {
-                slice_failure(err, 0)
+                slice_failure(err, &output, 0)
             }
-            SliceError::InvalidValuesInProject(_) if unsliced => slice_failure(err, 0),
+            SliceError::Validate { .. } => crate::failure::slice_error_to_failure_staged(
+                err,
+                &output,
+                #[cfg(target_os = "linux")]
+                1,
+            ),
+            SliceError::ToolpathOutsidePrintableArea { .. } => {
+                stl::retained_gcode_failure(err, loose_gcode.as_deref(), &version_report)
+            }
+            SliceError::InvalidValuesInProject(_) if unsliced => slice_failure(err, &output, 0),
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
-                slice_failure(err, 0).with_upward_report(std::mem::take(&mut upward_report))
+                slice_failure(err, &output, 0)
+                    .with_upward_report(std::mem::take(&mut upward_report))
             }
-            SliceError::InvalidPrinterTechnology => slice_failure(err, 0),
+            SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();
-                slice_failure(err, 0)
+                slice_failure(err, &output, 0)
             }
             SliceError::FilamentSupportCount {
                 support_count,
@@ -322,7 +328,7 @@ pub(super) async fn run_direct(
             } => {
                 args.diagnostics
                     .filament_support_palette_mismatch(support_count, palette_count);
-                slice_failure(err, 0)
+                slice_failure(err, &output, 0)
             }
             SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
                 crate::failure::slice_error_to_failure(
