@@ -167,7 +167,7 @@ pub(super) async fn run_direct(
     )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
-    let presets = files.request(&settings, &filaments);
+    let presets = files.request(&settings, &filaments, &overrides);
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if plain_input {
