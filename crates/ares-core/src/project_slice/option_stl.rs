@@ -17,7 +17,11 @@ pub(crate) fn load(
     filename: &str,
     options: &SliceOptions,
 ) -> Result<(Project, PreparationContext), SliceError> {
-    load_input(Input::Bytes(input, filename), options)
+    load_input(
+        Input::Bytes(input, filename),
+        options,
+        &ConfigOverrides::default(),
+    )
 }
 
 /// Loads one or more direct STLs for CLI inspection without slicing them:
@@ -106,6 +110,8 @@ pub(crate) fn default_settings_with_overrides(
     if !raw.contains_key("print_compatible_printers") {
         raw.insert_strings("print_compatible_printers", &[]);
     }
+    let preparation = PreparationContext::capture(&raw, overrides)?;
+    overrides.apply(&mut raw)?;
 
     // OrcaSlicer.cpp:4248–4259: overlay the options on the static FFF
     // FullPrintConfig, then normalize the completed filament vectors.
@@ -135,7 +141,6 @@ pub(crate) fn default_settings_with_overrides(
     let settings = json_deserialize::deserialize_config_values_ref(raw.as_map())
         .map_err(SliceError::InvalidInput)?
         .resolve();
-    let preparation = PreparationContext::capture(&raw, overrides)?;
     Ok((settings, raw, preparation))
 }
 
@@ -146,9 +151,9 @@ pub(crate) fn bed_center_of(project: &Project) -> [f64; 2] {
 pub(crate) fn load_input(
     input: Input<'_>,
     options: &SliceOptions,
+    overrides: &ConfigOverrides,
 ) -> Result<(Project, PreparationContext), SliceError> {
-    let (settings, raw, preparation) =
-        default_settings_with_overrides(options, &ConfigOverrides::default())?;
+    let (settings, raw, preparation) = default_settings_with_overrides(options, overrides)?;
     let mut project = match input {
         Input::Bytes(bytes, filename) => match crate::InputFormat::detect(bytes) {
             crate::InputFormat::Step => {
@@ -205,11 +210,28 @@ pub async fn slice_cli_stl_with_defaults_processed(
     record_moves: bool,
     context: SlicerContext<'_>,
 ) -> Result<crate::ProcessedGCode, SliceError> {
+    slice_cli_stl_with_defaults_processed_with_overrides(
+        input,
+        filename,
+        (report, record_moves),
+        &ConfigOverrides::default(),
+        context,
+    )
+    .await
+}
+
+pub async fn slice_cli_stl_with_defaults_processed_with_overrides(
+    input: &[u8],
+    filename: &str,
+    (report, record_moves): (&mut crate::SlicedPlate, bool),
+    overrides: &ConfigOverrides,
+    context: SlicerContext<'_>,
+) -> Result<crate::ProcessedGCode, SliceError> {
     slice_with_report(
         Input::Bytes(input, filename),
         &SliceOptions::default(),
         (true, record_moves),
-        Some(report),
+        (Some(report), overrides),
         context,
     )
 }
@@ -221,11 +243,26 @@ pub async fn slice_imported_stl_with_defaults_processed(
     record_moves: bool,
     context: SlicerContext<'_>,
 ) -> Result<crate::ProcessedGCode, SliceError> {
+    slice_imported_stl_with_defaults_processed_with_overrides(
+        input,
+        (report, record_moves),
+        &ConfigOverrides::default(),
+        context,
+    )
+    .await
+}
+
+pub async fn slice_imported_stl_with_defaults_processed_with_overrides(
+    input: &crate::ImportedStl,
+    (report, record_moves): (&mut crate::SlicedPlate, bool),
+    overrides: &ConfigOverrides,
+    context: SlicerContext<'_>,
+) -> Result<crate::ProcessedGCode, SliceError> {
     slice_with_report(
         Input::Imported(input),
         &SliceOptions::default(),
         (true, record_moves),
-        Some(report),
+        (Some(report), overrides),
         context,
     )
 }
@@ -240,7 +277,7 @@ pub(crate) fn slice(
         Input::Bytes(bytes, filename),
         options,
         (validated, false),
-        None,
+        (None, &ConfigOverrides::default()),
         SlicerContext::new(0),
     )
     .map(|processed| processed.gcode)
@@ -250,7 +287,7 @@ fn slice_with_report(
     input: Input<'_>,
     options: &SliceOptions,
     (validated, record_moves): (bool, bool),
-    sliced_plate: Option<&mut crate::SlicedPlate>,
+    (sliced_plate, overrides): (Option<&mut crate::SlicedPlate>, &ConfigOverrides),
     context: SlicerContext<'_>,
 ) -> Result<crate::ProcessedGCode, SliceError> {
     super::slice_source(
@@ -259,6 +296,7 @@ fn slice_with_report(
             validate_print: validated,
             validate_loaded_config: validated,
             sliced_plate,
+            overrides,
             max_triangle_count: 0,
             ..ProjectSource::from(&[][..])
         },

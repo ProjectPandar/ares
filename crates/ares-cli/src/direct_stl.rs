@@ -170,10 +170,10 @@ pub(super) async fn run(
         } else {
             timer = time_limit::SliceTimer::start(limit);
             let processed = if let Some(imported) = &imported {
-                ares_core::slice_imported_stl_with_defaults_processed(
+                ares_core::slice_imported_stl_with_defaults_processed_with_overrides(
                     imported,
-                    &mut sliced_plate,
-                    args.export_statistics,
+                    (&mut sliced_plate, args.export_statistics),
+                    &args.print_overrides,
                     context,
                 )
                 .await
@@ -187,11 +187,11 @@ pub(super) async fn run(
                     0,
                 ));
             } else {
-                ares_core::slice_cli_stl_with_defaults_processed(
+                ares_core::slice_cli_stl_with_defaults_processed_with_overrides(
                     &single_input,
                     filename,
-                    &mut sliced_plate,
-                    args.export_statistics,
+                    (&mut sliced_plate, args.export_statistics),
+                    &args.print_overrides,
                     context,
                 )
                 .await

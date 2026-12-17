@@ -132,12 +132,20 @@ pub(in crate::project::domain) fn compose(
         // `handle_legacy` on user edits (Config.cpp:577–579) precedes
         // the typed settings rebuild.
         raw.handle_legacy_after_overrides(overrides);
-        crate::options::json_deserialize::with_overrides::
+        let mut settings = crate::options::json_deserialize::with_overrides::
             deserialize_config_values_ref_with_overrides(raw.as_map(), overrides)
         .map_err(|error| {
             SliceError::InvalidInput(format!("merged project settings are invalid: {error}"))
         })?
-        .resolve()
+        .resolve();
+        if missing_filament {
+            let defaults = crate::ProjectRuntimeOptions::default();
+            settings.project.preset.filament_settings_id =
+                profile.settings.project.preset.filament_settings_id.clone();
+            settings.project.gcode.filament_map = defaults.gcode.filament_map;
+            settings.project.preset.filament_self_index = defaults.preset.filament_self_index;
+        }
+        settings
     };
     if profile.full_fff_config.is_some() {
         crate::profiles::FullFffGroups::store(&mut raw);
