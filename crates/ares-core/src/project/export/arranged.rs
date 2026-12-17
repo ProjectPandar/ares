@@ -54,7 +54,8 @@ pub fn export_arranged_sliced_3mf(
     }
     // PartPlate.cpp:8422 allocates PrintObject IDs after the final arranged
     // ModelInstance; the copied STL object contributes object/config/volume/
-    // instance/profile IDs before the first PrintObject.
+    // instance/profile IDs before the first PrintObject, and each additional
+    // PartPlate plus Print costs four IDs (PartPlate.cpp:6589-6605).
     let first_print_object_id = identify_ids
         .iter()
         .flatten()
@@ -62,7 +63,8 @@ pub fn export_arranged_sliced_3mf(
         .max()
         .copied()
         .expect("arranged archive has model instances")
-        + 19;
+        + 11
+        + 4 * plates.len() as u32;
     let sliced = archives
         .iter()
         .zip(&plates)
