@@ -230,6 +230,8 @@ mod nonfinite_feedrate;
 mod option_only_stl_exit_codes;
 #[path = "preset_scalar_string_vectors.rs"]
 mod preset_scalar_string_vectors;
+#[path = "preset_vector_scalar_export.rs"]
+mod preset_vector_scalar_export;
 
 #[path = "mk4_tree_support_base_connect.rs"]
 mod mk4_tree_support_base_connect;
