@@ -9,7 +9,7 @@ pub(super) use repair::{
 };
 
 use crate::project::{Project, ProjectVolumeType, StlUnit};
-use crate::{ImportedStl, LoadSettingsRequest, SliceError};
+use crate::{ConfigOverrides, ImportedStl, LoadSettingsRequest, SliceError};
 
 /// One object produced by the Native CLI's binary STL action.
 #[derive(Debug)]
@@ -81,7 +81,7 @@ pub fn export_stls_with_unit_conversion<'a>(
 /// Anything else stays on the caller's raw route.
 pub fn export_stls_arranged<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
-    presets: LoadSettingsRequest<'a>,
+    (presets, overrides): (LoadSettingsRequest<'a>, &ConfigOverrides),
     arrange: crate::CliArrangeMode,
     orient: bool,
     arrange_options: (bool, Option<bool>),
@@ -90,6 +90,7 @@ pub fn export_stls_arranged<'a>(
         inputs,
         &[],
         presets,
+        overrides,
         arranged::ArrangedExportOptions {
             convert_unit: false,
             arrange,
@@ -106,7 +107,7 @@ pub fn export_stls_arranged<'a>(
 /// route. Anything else stays on the caller's raw route.
 pub fn export_stls_arranged_with_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
-    presets: LoadSettingsRequest<'a>,
+    (presets, overrides): (LoadSettingsRequest<'a>, &ConfigOverrides),
     arrange: crate::CliArrangeMode,
     orient: bool,
     arrange_options: (bool, Option<bool>),
@@ -119,6 +120,7 @@ pub fn export_stls_arranged_with_source_paths<'a>(
         inputs,
         &source_paths,
         presets,
+        overrides,
         arranged::ArrangedExportOptions {
             convert_unit: false,
             arrange,
@@ -135,7 +137,7 @@ pub fn export_stls_arranged_with_source_paths<'a>(
 /// presets exactly as on the direct slice route.
 pub fn export_stls_arranged_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
-    presets: LoadSettingsRequest<'a>,
+    (presets, overrides): (LoadSettingsRequest<'a>, &ConfigOverrides),
     arrange: crate::CliArrangeMode,
     orient: bool,
     arrange_options: (bool, Option<bool>),
@@ -144,6 +146,7 @@ pub fn export_stls_arranged_with_unit_conversion<'a>(
         inputs,
         &[],
         presets,
+        overrides,
         arranged::ArrangedExportOptions {
             convert_unit: true,
             arrange,

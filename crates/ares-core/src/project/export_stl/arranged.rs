@@ -18,6 +18,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     input_paths: &[String],
     presets: LoadSettingsRequest<'a>,
+    overrides: &ConfigOverrides,
     options: ArrangedExportOptions,
 ) -> Result<Vec<StlExport>, SliceError> {
     let ArrangedExportOptions {
@@ -97,7 +98,6 @@ pub(super) fn export_stls_arranged_inner<'a>(
         crate::CliArrangeMode::Auto => objects.iter().any(|mesh| !mesh.bbl_family),
     };
     let mut sliced_plate = SlicedPlate::default();
-    let overrides = ConfigOverrides::default();
     let request = LoadSettingsSliceRequest {
         filename: inputs.first().map_or("", |(_, name)| name),
         catalog_json: None,
@@ -106,7 +106,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
-        overrides: &overrides,
+        overrides,
         placement: if arrange_enabled {
             Placement::Arrange
         } else {

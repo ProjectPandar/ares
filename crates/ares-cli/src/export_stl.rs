@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ares_core::SliceError;
+use ares_core::{ConfigOverrides, SliceError};
 
 use crate::{
     CliFailure, SliceArgs,
@@ -15,25 +15,7 @@ use crate::{
 };
 
 mod validate;
-use validate::{load_presets, reject_unsupported, stl_failure};
-
-struct ExportRequest<'a> {
-    diagnostics: &'a mut DiagnosticLog,
-    inputs: &'a [PathBuf],
-    outputdir: &'a Path,
-    datadir: Option<&'a Path>,
-    export_stls: Option<&'a Path>,
-    repair: bool,
-    convert_unit: bool,
-    orient: bool,
-    arrange: ares_core::CliArrangeMode,
-    arrange_options: (bool, Option<bool>),
-    allow_newer_file: bool,
-    load_settings: Vec<&'a str>,
-    load_filaments: Vec<&'a str>,
-    /// `OrcaSlicer.cpp:4254-4262`, due once the input files are read.
-    technology: Result<(), CliFailure>,
-}
+use validate::{ExportRequest, load_presets, reject_unsupported, stl_failure};
 
 pub(crate) fn requested(args: &SliceArgs) -> bool {
     args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some()
@@ -92,6 +74,8 @@ pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(
             .map(crate::split_native_list)
             .unwrap_or_default(),
         technology: Ok(()),
+        overrides: ConfigOverrides::default(),
+        adopt_stl: false,
     })
 }
 
@@ -189,6 +173,7 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
     )?;
     let technology =
         crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
+    let overrides = std::mem::take(&mut args.print_overrides);
     export(ExportRequest {
         diagnostics: &mut args.diagnostics,
         inputs: &args.inputs,
@@ -208,10 +193,12 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
             .unwrap_or_default(),
         load_filaments: borrow_preset_labels(args.load_filaments.as_deref().unwrap_or_default()),
         technology,
+        overrides,
+        adopt_stl: all_stl,
     })
 }
 
-fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
+fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
     let files = args
@@ -271,8 +258,8 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let loaded = if arranged || saved_presets {
         Some(load_presets(
             args.datadir,
-            &args.load_settings,
-            &args.load_filaments,
+            (&args.load_settings, &args.load_filaments),
+            (&mut args.overrides, args.adopt_stl),
             &report_path,
             &mut *args.diagnostics,
         )?)
@@ -302,7 +289,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         } else if args.convert_unit {
             ares_core::export_stls_arranged_with_unit_conversion(
                 inputs.clone(),
-                presets,
+                (presets, &args.overrides),
                 args.arrange,
                 args.orient,
                 args.arrange_options,
@@ -314,7 +301,7 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
                     .copied()
                     .zip(&source_paths)
                     .map(|((input, filename), path)| (input, filename, path.as_str())),
-                presets,
+                (presets, &args.overrides),
                 args.arrange,
                 args.orient,
                 args.arrange_options,
@@ -341,14 +328,20 @@ fn export(args: ExportRequest<'_>) -> Result<(), CliFailure> {
         Some(presets) => presets,
         None => load_presets(
             args.datadir,
-            &args.load_settings,
-            &args.load_filaments,
+            (&args.load_settings, &args.load_filaments),
+            (&mut args.overrides, args.adopt_stl),
             &report_path,
             &mut *args.diagnostics,
         )?,
     };
     if raw_stl && all_stl && (!args.load_settings.is_empty() || !args.load_filaments.is_empty()) {
-        validate::validate_raw_stages(&inputs, &presets, &report_path, &mut *args.diagnostics)?;
+        validate::validate_raw_stages(
+            &inputs,
+            &presets,
+            &args.overrides,
+            &report_path,
+            &mut *args.diagnostics,
+        )?;
     }
     let upward_machines = if saved_any && let [(input, _)] = files.as_slice() {
         presets.saved_diagnostics(input, args.diagnostics)?

@@ -65,13 +65,14 @@ pub fn export_imported_stl_3mf_with_overrides(
 pub fn validate_stl_preset_stages(
     inputs: &[(&[u8], &str)],
     presets: LoadSettingsRequest<'_>,
+    overrides: &ConfigOverrides,
 ) -> Result<(), SliceError> {
     if inputs.is_empty() {
         return Err(SliceError::EmptyInput);
     }
     let (settings, raw, _) = crate::project_slice::option_stl::default_settings_with_overrides(
         &crate::SliceOptions::default(),
-        &ConfigOverrides::default(),
+        overrides,
     )?;
     let mut models = Vec::with_capacity(inputs.len());
     for (input, filename) in inputs {
@@ -91,7 +92,7 @@ pub fn validate_stl_preset_stages(
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
-        overrides: &Default::default(),
+        overrides,
         placement: Placement::None,
         orient: false,
         sliced_plate: &mut Default::default(),

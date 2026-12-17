@@ -36,6 +36,7 @@ pub fn export_stl_settings(
     input: impl AsRef<[u8]>,
     filename: &str,
     presets: LoadSettingsRequest<'_>,
+    overrides: &crate::ConfigOverrides,
 ) -> Result<Vec<u8>, SliceError> {
     let model =
         crate::ImportedStl::read(input.as_ref(), filename).map_err(SliceError::model_read)?;
@@ -48,7 +49,7 @@ pub fn export_stl_settings(
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
-        overrides: &Default::default(),
+        overrides,
         placement: Placement::None,
         orient: false,
         sliced_plate: &mut Default::default(),

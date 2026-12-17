@@ -35,11 +35,26 @@ pub fn load_cli_inspect_project(
     preset_settings: &[crate::LoadSettingsFile<'_>],
     preset_filaments: &[crate::LoadSettingsFile<'_>],
 ) -> Result<Project, SliceError> {
+    load_cli_inspect_project_with_overrides(
+        inputs,
+        loaded_sources,
+        preset_settings,
+        preset_filaments,
+        &ConfigOverrides::default(),
+    )
+}
+
+pub fn load_cli_inspect_project_with_overrides(
+    inputs: &[(&[u8], &str)],
+    loaded_sources: Option<&crate::LoadedPresetSources>,
+    preset_settings: &[crate::LoadSettingsFile<'_>],
+    preset_filaments: &[crate::LoadSettingsFile<'_>],
+    overrides: &ConfigOverrides,
+) -> Result<Project, SliceError> {
     if inputs.is_empty() {
         return Err(SliceError::EmptyInput);
     }
-    let (settings, raw, _) =
-        default_settings_with_overrides(&SliceOptions::default(), &ConfigOverrides::default())?;
+    let (settings, raw, _) = default_settings_with_overrides(&SliceOptions::default(), overrides)?;
     let mut models = Vec::with_capacity(inputs.len());
     for (input, filename) in inputs {
         models.push(crate::ImportedStl::read(input, filename)?);
@@ -58,7 +73,7 @@ pub fn load_cli_inspect_project(
         settings: preset_settings,
         filaments: preset_filaments,
         plate: None,
-        overrides: &ConfigOverrides::default(),
+        overrides,
         placement: crate::profiles::Placement::None,
         orient: false,
         sliced_plate: &mut Default::default(),

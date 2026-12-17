@@ -241,6 +241,7 @@ pub(super) async fn run(
                     settings: &settings,
                     filaments: &filaments,
                 },
+                &args.print_overrides,
             )
             .map_err(|error| {
                 export_settings::settings_failure(error, &mut args, &output, &destination)

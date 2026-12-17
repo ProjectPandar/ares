@@ -1,6 +1,6 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use ares_core::{UpwardMachineInput, UpwardMachineSource};
+use ares_core::{ConfigOverrides, UpwardMachineInput, UpwardMachineSource};
 
 use crate::{
     CliFailure,
@@ -8,6 +8,26 @@ use crate::{
     failure::StlExportFailure,
     preset_sources::{ExportPresets, as_load_settings_files},
 };
+
+pub(super) struct ExportRequest<'a> {
+    pub(super) diagnostics: &'a mut DiagnosticLog,
+    pub(super) inputs: &'a [PathBuf],
+    pub(super) outputdir: &'a Path,
+    pub(super) datadir: Option<&'a Path>,
+    pub(super) export_stls: Option<&'a Path>,
+    pub(super) repair: bool,
+    pub(super) convert_unit: bool,
+    pub(super) orient: bool,
+    pub(super) arrange: ares_core::CliArrangeMode,
+    pub(super) arrange_options: (bool, Option<bool>),
+    pub(super) allow_newer_file: bool,
+    pub(super) load_settings: Vec<&'a str>,
+    pub(super) load_filaments: Vec<&'a str>,
+    /// `OrcaSlicer.cpp:4254-4262`, due once the input files are read.
+    pub(super) technology: Result<(), CliFailure>,
+    pub(super) overrides: ConfigOverrides,
+    pub(super) adopt_stl: bool,
+}
 
 impl ExportPresets {
     pub(super) fn saved_diagnostics(
@@ -41,12 +61,22 @@ impl ExportPresets {
 
 pub(super) fn load_presets(
     datadir: Option<&Path>,
-    settings: &[&str],
-    filaments: &[&str],
+    (settings, filaments): (&[&str], &[&str]),
+    (overrides, adopt_stl): (&mut ConfigOverrides, bool),
     report: &Path,
     diagnostics: &mut DiagnosticLog,
 ) -> Result<ExportPresets, CliFailure> {
-    let presets = ExportPresets::load(datadir, settings, filaments, report, Some(diagnostics))?;
+    let presets = if adopt_stl {
+        ExportPresets::load_stl_files(
+            datadir,
+            settings,
+            filaments,
+            (overrides, diagnostics),
+            report,
+        )?
+    } else {
+        ExportPresets::load(datadir, settings, filaments, report, Some(diagnostics))?
+    };
     presets.validate(report)?;
     Ok(presets)
 }
@@ -72,20 +102,20 @@ pub(super) fn write_success(report_path: &Path, upward_machines: &[String]) {
 pub(super) fn validate_raw_stages(
     inputs: &[(&[u8], &str)],
     presets: &ExportPresets,
+    overrides: &ConfigOverrides,
     report: &Path,
     diagnostics: &mut DiagnosticLog,
 ) -> Result<(), CliFailure> {
     let settings = as_load_settings_files(&presets.settings);
     let filaments = as_load_settings_files(&presets.filaments);
-    ares_core::validate_stl_preset_stages(inputs, presets.request(&settings, &filaments)).map_err(
-        |error| {
+    ares_core::validate_stl_preset_stages(inputs, presets.request(&settings, &filaments), overrides)
+        .map_err(|error| {
             if crate::failure::is_preset_stage_error(&error) {
                 crate::failure::preset_stage_failure(error, diagnostics, report)
             } else {
                 stl_failure(report, StlExportFailure::Input, error.to_string())
             }
-        },
-    )
+        })
 }
 
 pub(super) fn reject_unsupported(
