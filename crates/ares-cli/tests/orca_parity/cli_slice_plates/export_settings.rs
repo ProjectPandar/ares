@@ -180,7 +180,7 @@ fn compare_slice(fixture: &str, selector: &str, outputdir: bool, flags: &[&str])
     compare_case(fixture, &argv, 0, outputdir);
 }
 
-fn compare_case(fixture: &str, argv: &[&str], exit: i32, outputdir: bool) {
+pub(super) fn compare_case(fixture: &str, argv: &[&str], exit: i32, outputdir: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -256,6 +256,27 @@ fn compare_case(fixture: &str, argv: &[&str], exit: i32, outputdir: bool) {
             &fs::read(ares.join(&gcode)).unwrap(),
         )
         .unwrap_or_else(|error| panic!("{gcode:?} at {root:?}: {error}"));
+    }
+    for path in recursive_paths(&native) {
+        if path.extension().is_some_and(|ext| ext == "3mf") && path != Path::new("saved.3mf") {
+            let native_archive = native.join(&path);
+            let ares_archive = ares.join(&path);
+            if crate::case_support::export_3mf::archive_members(&native_archive)
+                .iter()
+                .any(|(name, _)| name.ends_with(".gcode"))
+            {
+                crate::case_support::export_3mf_sliced::compare_sliced_archives(
+                    &native_archive,
+                    &ares_archive,
+                );
+            } else {
+                crate::case_support::export_3mf::compare_archive_members(
+                    &crate::case_support::export_3mf::archive_members(&native_archive),
+                    &crate::case_support::export_3mf::archive_members(&ares_archive),
+                    &path,
+                );
+            }
+        }
     }
     assert_eq!(
         fs::read(native.join("00000.log")).ok(),
