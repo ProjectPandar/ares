@@ -151,6 +151,14 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn filament_printer_technology(&mut self, technology: u8, file: &str) {
+        // OrcaSlicer.cpp:2441 streams the `unsigned char` enum as a raw byte.
+        self.error(format_args!(
+            "invalid printer_technology {}, from filament file {file}",
+            technology as char
+        ));
+    }
+
     pub(crate) fn process_not_compatible(&mut self) {
         // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(
