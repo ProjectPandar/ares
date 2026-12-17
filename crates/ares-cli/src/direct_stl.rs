@@ -161,6 +161,8 @@ pub(super) async fn run(
     let mut export_after = None;
     let mut completed = Vec::new();
     let context = context.with_cli_path_conflict_check();
+    let output_name = std::cell::OnceCell::new();
+    let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let mut timer = None;
     let plates = if !has_loaded_presets && !multiple && !obj {
@@ -201,6 +203,7 @@ pub(super) async fn run(
                     &mut args.diagnostics,
                     error,
                     (1, Some(&sliced_plate)),
+                    output_name.get(),
                 )
             })?;
             vec![SlicedStlPlate {
@@ -340,6 +343,7 @@ pub(super) async fn run(
                     &mut args.diagnostics,
                     error,
                     (1, Some(&sliced_plate)),
+                    output_name.get(),
                 )
             })?;
             vec![SlicedStlPlate {

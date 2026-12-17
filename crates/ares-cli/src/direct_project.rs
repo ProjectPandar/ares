@@ -8,7 +8,7 @@ use ares_core::{
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    gcode_file_sink::{AtomicFileSink, PlateSink},
+    gcode_file_sink::{AtomicFileSink, PlateSink, with_output},
     preset_sources::{apply_default_filament, take_cli_config_overrides},
     slice_plates::{self, PlateOptions},
 };
@@ -90,6 +90,9 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict);
     if selection == 0 {
+        let output_name = std::cell::OnceCell::new();
+        let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let context = with_output(context, (input_file, &output), &output_name);
         return slice_plates::run(
             PlateOptions {
                 input,
@@ -129,6 +132,7 @@ pub(super) async fn run(
                     .with_cli_path_conflict_check()
                     .with_enable_timelapse(args.enable_timelapse),
                 warnings,
+                &output_name,
             ),
         );
     }
@@ -342,7 +346,7 @@ pub(super) async fn run(
             &output,
             (plate, &sliced_plate),
             (&mut diagnostics.borrow_mut(), directory, args.no_check),
-            files == (None, None),
+            (filename.get(), files == (None, None)),
         )
         .with_upward_report(upward_machines.clone())
         .with_downward_report(downward_machines.clone())
