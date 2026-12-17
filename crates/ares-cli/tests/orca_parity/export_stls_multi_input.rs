@@ -157,6 +157,45 @@ fn cli_top_level_export_stl_zero_inputs_matches_native() {
     compare_single(&[]);
 }
 
+#[test]
+#[cfg(unix)]
+fn cli_export_stl_zero_inputs_runs_preset_stages_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    write_inputs(runner.work_dir());
+    let compat = |name: &str| {
+        crate::runner::repo_root()
+            .join("tests/parity/validation/cli-exit/compat17")
+            .join(name)
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let settings = format!(
+        "{};{}",
+        compat("machine-same-name.json"),
+        compat("process-compatible-excluding.json")
+    );
+    let filament = compat("filament-generic-pla.json");
+    compare(
+        &runner,
+        "export-zero-stage",
+        (
+            &[
+                "--export-stl",
+                "--load-settings",
+                &settings,
+                "--load-filaments",
+                &filament,
+            ],
+            &[],
+        ),
+        (Some(239), b""),
+        (&[], true),
+    );
+}
+
 fn compare_single(inputs: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
