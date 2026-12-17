@@ -37,6 +37,23 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn variant_misses(&mut self, refresh: Option<&NativeRefreshPresets>) {
+        let Some(refresh) = refresh else {
+            return;
+        };
+        let (machine, process) = refresh.missing_variant_config();
+        if machine {
+            self.error(format_args!(
+                "operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config"
+            ));
+        }
+        if process {
+            self.error(format_args!(
+                "operator():3062, can not get print_extruder_variant or print_extruder_id from new config"
+            ));
+        }
+    }
+
     pub(crate) fn project_vendors(
         &mut self,
         source: Option<&UpwardMachineSource>,
