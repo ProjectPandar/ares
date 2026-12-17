@@ -6,7 +6,7 @@ use ares_core::{
 
 use crate::{
     diagnostics::DiagnosticLog,
-    failure::{CliFailure, slice_error_to_failure, slicing},
+    failure::{CliFailure, slice_error_to_failure_staged, slicing},
 };
 
 use super::time_limit::SliceTimer;
@@ -44,6 +44,7 @@ pub(super) fn slice_arranged(
             diagnostics,
             *failure.error,
             (failure.plate, failure.report.as_deref()),
+            None,
         )
         .with_stl_reports(
             (failure.plate, failure.print_settings),
@@ -78,8 +79,9 @@ pub(super) fn slice_arranged(
 pub(super) fn slice_failure(
     (input, output): (&Path, &Path),
     diagnostics: &mut DiagnosticLog,
-    error: SliceError,
+    mut error: SliceError,
     (plate, report): (u32, Option<&SlicedPlate>),
+    filename: Option<&Result<String, String>>,
 ) -> CliFailure {
     let upward = report
         .map(|report| report.upward_machines.clone())
@@ -97,10 +99,16 @@ pub(super) fn slice_failure(
     {
         return failure;
     }
-    diagnostics.project_slice_error(output.parent(), plate, &error);
-    if output
-        .parent()
-        .is_none_or(|parent| parent.as_os_str().is_empty())
+    let directory = output.parent();
+    if directory.is_some_and(|parent| !parent.as_os_str().is_empty())
+        && matches!(error, SliceError::ToolpathOutsidePrintableArea { .. })
+        && let Some(write_error) =
+            slicing::stage_retained_gcode(&error, filename, output, Some(diagnostics))
+    {
+        error = write_error;
+    }
+    diagnostics.project_slice_error(directory, plate, &error);
+    if directory.is_none_or(|parent| parent.as_os_str().is_empty())
         && let Some(failure) = slicing::retained_without_gcode(&error, output)
     {
         if upward.is_empty() {
@@ -114,7 +122,7 @@ pub(super) fn slice_failure(
             #[cfg(target_os = "linux")]
             output,
         ),
-        error => slice_error_to_failure(
+        error => slice_error_to_failure_staged(
             error,
             output,
             #[cfg(target_os = "linux")]

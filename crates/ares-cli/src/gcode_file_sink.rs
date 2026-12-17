@@ -116,8 +116,16 @@ impl<'a> AtomicFileSink<'a> {
                     return Err(error);
                 }
                 if let Err(error) = fs::rename(&tmp_path, &self.target) {
-                    let _ = fs::remove_file(&tmp_path);
-                    return Err(error);
+                    let detail = error.to_string();
+                    let reason = detail
+                        .split_once(" (os error ")
+                        .map_or(detail.as_str(), |(reason, _)| reason);
+                    return Err(io::Error::other(format!(
+                        "Failed to rename the output G-code file from {} to {}.\nError: {reason}\nIs {} locked?\n",
+                        tmp_path.display(),
+                        self.target.display(),
+                        tmp_path.display()
+                    )));
                 }
                 Ok(())
             }
@@ -270,6 +278,37 @@ pub(crate) fn open_plate(
     Ok((file, tmp_path))
 }
 
+pub(crate) fn with_output<'a>(
+    context: ares_core::SlicerContext<'a>,
+    (filename, output): (&'a str, &Path),
+    name: &'a std::cell::OnceCell<Result<String, String>>,
+) -> ares_core::SlicerContext<'a> {
+    if output.is_dir() {
+        context.with_gcode_filename(filename, name)
+    } else {
+        context
+    }
+}
+
+pub(crate) fn write_gcode(
+    filename: Option<&Result<String, String>>,
+    path: &Path,
+    bytes: &[u8],
+    log: &mut crate::diagnostics::DiagnosticLog,
+) -> io::Result<()> {
+    let log = RefCell::new(log);
+    let open = |path: &mut PathBuf| open_plate(path, filename, &mut log.borrow_mut());
+    let mut sink = AtomicFileSink::for_plate(path.to_owned(), &open);
+    let result = sink.write_chunk(bytes);
+    match sink.take_error() {
+        Some(error) => Err(error),
+        None => match result {
+            Ok(()) => sink.commit(),
+            Err(error) => Err(io::Error::other(error.to_string())),
+        },
+    }
+}
+
 pub(crate) fn write_loose_gcode(
     filename: Option<&Result<String, String>>,
     path: &Path,
@@ -277,18 +316,7 @@ pub(crate) fn write_loose_gcode(
     plate: &ares_core::SlicedPlate,
     log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), SliceError> {
-    let log = RefCell::new(log);
-    let open = |path: &mut PathBuf| open_plate(path, filename, &mut log.borrow_mut());
-    let mut sink = AtomicFileSink::for_plate(path.to_owned(), &open);
-    let result = sink.write_chunk(bytes);
-    let write = match sink.take_error() {
-        Some(error) => Err(error),
-        None => {
-            result?;
-            sink.commit()
-        }
-    };
-    write.map_err(|error| export_error(error, 1, plate))
+    write_gcode(filename, path, bytes, log).map_err(|error| export_error(error, 1, plate))
 }
 
 pub(crate) fn export_error(

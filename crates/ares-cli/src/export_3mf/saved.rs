@@ -267,7 +267,7 @@ pub(super) fn export(
             failure_output,
             (1, &plate),
             (diagnostics, failure_directory, args.no_check),
-            true,
+            (output_name.get(), true),
         )
         .with_upward_report(std::mem::take(upward_report));
         // Only a template exception occurs after the warning pass here (OrcaSlicer.cpp:7178–7193).
