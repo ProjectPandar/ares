@@ -272,16 +272,20 @@ canonical targets from the final incident-free attempt. Existing baseline
 state at a remapped output path is copied into the attempt sandbox; the final
 attempt replaces the canonical output path.
 
-`--outputdir` may equal the canonical working directory. A relative value that
-normalizes to the working directory, including literal `.`, keeps its original
-spelling and maps to the fresh sandbox working directory; an absolute spelling
-of the working directory is rewritten to the sandbox working directory. Native
-reads `outputdir` as a raw string (`OrcaSlicer.cpp:1372`) and concatenates
-`outputdir + "/result.json"` (`OrcaSlicer.cpp:535-541`) and
-`outputdir + "/plate_N.gcode"` (`OrcaSlicer.cpp:7184-7190`), so `.` writes
-inside Native's cwd in a direct run and inside the attempt cwd here. Those
-outputs are materialized back to canonical cwd. Empty output path values still
-fail loudly.
+Any supported output path flag may resolve to the canonical working directory.
+A relative value that normalizes to the working directory, including literal
+`.` or inline `--flag=.`, keeps its original spelling and maps to the fresh
+sandbox working directory; an absolute spelling of the working directory is
+rewritten to the sandbox working directory. Native resolves these paths against
+its cwd: `outputdir` is read as a raw string (`OrcaSlicer.cpp:1372`) and
+concatenated as `outputdir + "/result.json"` (`OrcaSlicer.cpp:535-541`) and
+`outputdir + "/plate_N.gcode"` (`OrcaSlicer.cpp:7184-7190`), `export_stls` is
+passed directly to `export_models` (`OrcaSlicer.cpp:6405-6409`), and file outputs
+such as `export_3mf` resolve against the working directory when no `outputdir`
+is set (`OrcaSlicer.cpp:7369-7371`). Running the child in the sandbox cwd
+therefore preserves Native resolution for every output path flag, and the
+resulting outputs are materialized back to canonical cwd. Empty output path
+values still fail loudly.
 
 `-o` is not a live Native output flag: the `output|o` definition is inside the
 block comment at `PrintConfig.cpp:13125-13134`, `OrcaSlicer.cpp:8206` parses the
@@ -340,12 +344,12 @@ must also cover output remap of the listed flags and loud failure for every
 other output flag, verify result reports and logs are still compared verbatim,
 and verify Ares is never wrapped by the rerun mechanism. Additional coverage
 must exercise the positional direct-STL layout whose artifact directory equals
-the source working directory, `--outputdir` equal to cwd (relative `.` and an
-absolute spelling), `-o` bypass for Ares/non-Native helpers versus loud Native
-rejection, preservation of positional mode tokens such as `mask:<n>`, nested
-attempt-tree exclusion at any depth, `cache-command-*` trace exclusion, and
-non-Native child directory identity. They must also cover escaping relative
-option values in separate, inline, and `;`-list forms, verify that missing
-option values remain absent, that Native argv spelling is unchanged, that
-escaping output values are not mirrored as inputs, and that inline `..` padding
-keeps mirrors inside the attempt root.
+the source working directory, an output flag equal to cwd (relative `.`, inline
+`--flag=.`, and an absolute spelling), `-o` bypass for Ares/non-Native helpers
+versus loud Native rejection, preservation of positional mode tokens such as
+`mask:<n>`, nested attempt-tree exclusion at any depth, `cache-command-*` trace
+exclusion, and non-Native child directory identity. They must also cover
+escaping relative option values in separate, inline, and `;`-list forms, verify
+that missing option values remain absent, that Native argv spelling is unchanged,
+that escaping output values are not mirrored as inputs, and that inline `..`
+padding keeps mirrors inside the attempt root.
