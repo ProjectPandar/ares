@@ -383,6 +383,9 @@ mod cli_allow_newer_file;
 #[path = "cli_downward_machine_result.rs"]
 mod cli_downward_machine_result;
 
+#[path = "cli_early_report_channel.rs"]
+mod cli_early_report_channel;
+
 #[path = "cli_min_save.rs"]
 mod cli_min_save;
 
