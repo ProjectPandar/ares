@@ -20,6 +20,58 @@ pub enum GroundFaceOutcome {
     NoEligibleFace,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ProjectGroundOutcome {
+    pub laid: bool,
+    pub missed: bool,
+}
+
+enum InstanceGround {
+    NoFace,
+    Miss,
+    Laid([f64; 3]),
+}
+
+fn instance_ground_normal(
+    project: &Project,
+    object: usize,
+    instance: usize,
+    selection: GroundFace,
+) -> InstanceGround {
+    let matrix = project.objects()[object].instances()[instance]
+        .transform()
+        .without_translation();
+    let planes = lay_on_face_planes(&project.objects()[object], matrix);
+    if planes.is_empty() {
+        return InstanceGround::NoFace;
+    }
+    match select_plane(&planes, matrix, selection) {
+        Some(index) => InstanceGround::Laid(planes[index].normal),
+        None => InstanceGround::Miss,
+    }
+}
+
+pub(crate) fn apply_ground_face_project(
+    project: &mut Project,
+    selection: GroundFace,
+) -> ProjectGroundOutcome {
+    let mut laid = false;
+    let mut missed = false;
+    for object in 0..project.objects().len() {
+        for instance in 0..project.objects()[object].instances().len() {
+            match instance_ground_normal(project, object, instance, selection) {
+                InstanceGround::NoFace => {}
+                InstanceGround::Miss => missed = true,
+                InstanceGround::Laid(normal) => {
+                    lay_on_face_instance(project, object, instance, normal);
+                    laid = true;
+                }
+            }
+        }
+    }
+    ProjectGroundOutcome { laid, missed }
+}
+
 pub(crate) fn apply_ground_face(project: &mut Project, selection: GroundFace) -> GroundFaceOutcome {
     let object = &project.objects()[0];
     let matrix = object.instances()[0].transform().without_translation();
