@@ -200,7 +200,7 @@ fn verify_technology_report(model: &str) {
     );
 }
 
-fn work_root() -> std::path::PathBuf {
+pub(super) fn work_root() -> std::path::PathBuf {
     tempfile::Builder::new()
         .prefix("override-diagnostics-")
         .tempdir_in(artifacts::root_from_env().unwrap())
@@ -208,11 +208,11 @@ fn work_root() -> std::path::PathBuf {
         .keep()
 }
 
-fn input_path(model: &str) -> std::path::PathBuf {
+pub(super) fn input_path(model: &str) -> std::path::PathBuf {
     fs::canonicalize(repo_root().join(model)).unwrap()
 }
 
-fn argv(input: &Path, options: &[&str]) -> Vec<OsString> {
+pub(super) fn argv(input: &Path, options: &[&str]) -> Vec<OsString> {
     let mut argv: Vec<OsString> = ["--slice", "1", "--outputdir", "out"]
         .into_iter()
         .chain(options.iter().copied())
@@ -222,7 +222,7 @@ fn argv(input: &Path, options: &[&str]) -> Vec<OsString> {
     argv
 }
 
-fn run_engine(
+pub(super) fn run_engine(
     bin: &Path,
     root: &Path,
     engine: &str,

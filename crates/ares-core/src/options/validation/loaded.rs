@@ -293,21 +293,23 @@ impl ProjectSettingsRaw {
         &self,
         validate_loaded_config: bool,
     ) -> Result<BTreeMap<String, String>, SliceError> {
-        let mut errors = BTreeMap::new();
-        collect_range_errors(self.as_map(), &mut errors)?;
-        // `PrintConfig.cpp:10504-10517`: the line-width nozzle bound (bridge
-        // uses `min_nozzle_diameter`; the rest `5*max`) — same map, carried
-        // via `SliceOptions`' typed readers rather than the raw element loop.
         let normalized =
             SliceOptions::deserialize(self.clone().into_object()).map_err(|error| {
                 SliceError::InvalidInput(format!("invalid project settings: {error}"))
             })?;
+        let mut errors = BTreeMap::new();
+        // `PrintConfig.cpp:12419-12476`: basic numeric and shell domains.
+        merge_first(&mut errors, normalized.validate_basic_fdm_options()?);
         // `PrintConfig.cpp:3904-3920`: known flavor tokens must also be allowed.
         merge_first(&mut errors, normalized.validate_gcode_flavor_option()?);
+        merge_first(&mut errors, normalized.validate_infill_pattern_options()?);
         // `PrintConfig.cpp:10426-10434` belongs to validate(), not process().
         // Pure processing retains the existing Flow preflight error boundary.
         if validate_loaded_config {
-            merge_first(&mut errors, normalized.validate_bridge_flow_options()?);
+            merge_first(
+                &mut errors,
+                normalized.validate_skirt_and_bridge_flow_options()?,
+            );
             // `PrintConfig.cpp:10436-10447`: strict-positive clearance values.
             merge_first(
                 &mut errors,
@@ -319,8 +321,12 @@ impl ProjectSettingsRaw {
                 normalized.validate_filament_flow_ratio_options()?,
             );
         }
-        merge_first(&mut errors, normalized.validate_infill_pattern_options()?);
+        // `PrintConfig.cpp:12584-12616`: line-width nozzle bound (bridge uses
+        // `min_nozzle_diameter`; the rest `5*max`), carried via `SliceOptions`.
         merge_first(&mut errors, normalized.validate_extrusion_width_options()?);
+        // `PrintConfig.cpp:12618-12662`: the generic range loop runs last and
+        // only inserts keys without an earlier semantic diagnostic.
+        collect_range_errors(self.as_map(), &mut errors)?;
         Ok(errors)
     }
 }
