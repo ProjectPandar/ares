@@ -20,8 +20,7 @@ use ares_vgcode::{
     Layers, TimeMode, ViewerImpl, convert::from_processor_result, custom_gcode_overview,
 };
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::native_environment;
 
 const TEST: &str = "custom_gcode_overview::native_rows_for_every_layer_match_case";
 const OVERVIEW: &str = "ARES_CUSTOM_GCODE_OVERVIEW_BIN";

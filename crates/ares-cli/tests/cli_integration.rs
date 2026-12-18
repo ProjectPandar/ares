@@ -1,9 +1,12 @@
-#![allow(clippy::duplicate_mod, clippy::module_inception)]
-
+#[path = "support/configdef_dump_cache.rs"]
+pub(crate) mod configdef_dump_cache;
 pub(crate) mod enum_declarations_support;
-#[allow(dead_code)]
+#[path = "stock_project_whole_file/golden.rs"]
+pub(crate) mod golden;
 #[path = "../../../tests/support/native_environment.rs"]
 pub(crate) mod native_environment;
+#[path = "support/orca_job_appdir.rs"]
+pub(crate) mod orca_job_appdir;
 pub(crate) mod slice_gcode_support;
 
 #[path = "brim_gcode.rs"]

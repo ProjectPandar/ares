@@ -11,8 +11,7 @@
 //! - Repeated slices of classic, Arachne, fuzzy-skin, or organic tree-support projects diverge
 //!   across invocations when parallel loops are active.
 
-#[path = "../../../tests/support/slice_project_plate.rs"]
-mod direct_project;
+use crate::slice_project_plate_support as direct_project;
 
 use std::sync::mpsc;
 

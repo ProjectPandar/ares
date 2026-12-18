@@ -1,5 +1,4 @@
-#[path = "../../../tests/support/slice_project_plate_validated.rs"]
-mod direct_project;
+use crate::slice_project_plate_validated_support as direct_project;
 #[tokio::test]
 async fn byte_input_output_uses_the_package_version_generator_identity() {
     let input = include_bytes!("../../../tests/parity/cube10.stl");

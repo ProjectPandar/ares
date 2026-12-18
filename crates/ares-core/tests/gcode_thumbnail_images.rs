@@ -1,7 +1,7 @@
 use ares_core::ThumbnailData;
 
 #[path = "gcode_thumbnail_images/project.rs"]
-mod project;
+pub(crate) mod project;
 #[path = "gcode_thumbnail_images/samples.rs"]
 mod samples;
 #[path = "gcode_thumbnail_images/support.rs"]

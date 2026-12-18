@@ -1,14 +1,11 @@
 use std::fs;
 
-#[path = "../../../tests/support/slice_project.rs"]
-mod direct_project;
+use crate::slice_project_support::slice_project;
 use ares_core::{GenerationMetadata, SlicerContext};
-use direct_project::slice_project;
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
 
-#[path = "gcode_thumbnail_images/project.rs"]
-mod project;
+use crate::gcode_thumbnail_images::project;
 
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)

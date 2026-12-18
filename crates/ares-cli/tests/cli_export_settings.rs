@@ -6,10 +6,7 @@ use std::{
 
 use serde_json::Value;
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
-#[path = "support/orca_job_appdir.rs"]
-mod orca_job_appdir;
+use crate::{native_environment, orca_job_appdir};
 
 #[test]
 fn prefers_nonempty_job_appdir_then_versioned_job_appdir_then_fallback() {

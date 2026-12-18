@@ -1,6 +1,5 @@
 //! Test-only live source-kernel authority; never reads committed Native outputs.
-#[path = "native_environment.rs"]
-mod native_environment;
+use crate::native_environment;
 
 use std::{path::PathBuf, process::Command};
 

@@ -1,9 +1,15 @@
-#![allow(clippy::duplicate_mod)]
-
+#[path = "../../../tests/support/direct_catalog.rs"]
+pub(crate) mod direct_catalog;
 #[path = "../../../tests/support/native_environment.rs"]
 pub(crate) mod native_environment;
 pub(crate) mod plugin_perimeter_copies;
 pub(crate) mod plugin_project;
+#[path = "../../../tests/support/slice_project_plate.rs"]
+pub(crate) mod slice_project_plate_support;
+#[path = "../../../tests/support/slice_project_plate_validated.rs"]
+pub(crate) mod slice_project_plate_validated_support;
+#[path = "../../../tests/support/slice_project.rs"]
+pub(crate) mod slice_project_support;
 
 #[path = "adaptive_isolation.rs"]
 mod adaptive_isolation;
