@@ -155,7 +155,11 @@ pub(super) fn append(
         layer_count,
         ..
     } = schedule;
-    let filament_instances = (state.tags.is_bbl()
+    // GCode.cpp:8240,4248-4256: exclude-object starts from the print option;
+    // only BBL printers force it on in the header.
+    let enable_exclude_object =
+        state.tags.is_bbl() || traversal.resolved.views.full.process.print.exclude_object.0;
+    let filament_instances = (enable_exclude_object
         && traversal
             .resolved
             .views

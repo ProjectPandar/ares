@@ -145,7 +145,6 @@ mod precise_seam_weak;
 
 #[path = "absolute_e_reset_comment.rs"]
 mod absolute_e_reset_comment;
-
 #[path = "cli_bed_filament.rs"]
 mod cli_bed_filament;
 #[path = "cli_convert_unit.rs"]
@@ -233,7 +232,6 @@ mod preset_vector_scalar_export;
 
 #[path = "mk4_tree_support_base_connect.rs"]
 mod mk4_tree_support_base_connect;
-
 #[path = "mk4_tree_support_default_seam_anchor.rs"]
 mod mk4_tree_support_default_seam_anchor;
 
@@ -261,6 +259,8 @@ mod support_contact_overlap;
 #[path = "support_interface_top_layers_base_connect.rs"]
 mod support_interface_top_layers_base_connect;
 
+#[path = "non_bbl_support_object_skip_flush.rs"]
+mod non_bbl_support_object_skip_flush;
 #[path = "normal_raft_interface_arcs.rs"]
 mod normal_raft_interface_arcs;
 #[path = "organic_vertical_enforcer.rs"]

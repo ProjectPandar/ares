@@ -280,9 +280,11 @@
         for (tool, tool_entries) in &mut by_tool {
             cooling.hybrid.extrusion(*tool);
             if let Some(instances) = &filament_instances {
-                state.filament_instances_code = Some(
-                    instances.encode(tool_entries.instances.iter().map(|entry| entry.instance.label_id)),
-                );
+                state.filament_instances_code = instances.encode_skip_flush(
+                    state.tags.is_bbl(),
+                    tool_entries.instances.iter().map(|entry| entry.instance.label_id),
+                )
+                .map_err(|error| super::slicing_error(traversal, error.message().into()))?;
             }
             let needs_change = !state.extruder_selected || state.extruders.active_id() != *tool;
             let finish_layer = Some(*tool) == last_tool;
