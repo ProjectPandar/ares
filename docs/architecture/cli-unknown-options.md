@@ -36,6 +36,10 @@ destination. `print_help()` (`:333-336`) writes the existing Ares long help.
 - Write no result report or diagnostic log and leave input files untouched.
 - Leave missing-value, invalid-value, and hyphen-as-value command-line shapes
   on their existing routes for a separate follow-up.
+- Plugin attachment flags (`--ares-wasm-plugin`, `--ares-js-plugin`, and
+  `--ares-plugin-declaration`) are Ares extensions (ARD-0112) accepted only by
+  the `slice` subcommand. On the direct route they are unknown options like any
+  other and receive the `Invalid option --<token>` setup-error shape.
 
 Verification compares Native and Ares exit code, stderr bytes, non-empty
 stdout help, file inventory, and input bytes for `--help-fff`, `--help-sla`,
