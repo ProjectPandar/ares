@@ -135,13 +135,11 @@ mod seam_paint_random;
 mod seam_paint_spiral;
 #[path = "seam_paint_split.rs"]
 mod seam_paint_split;
-
 #[path = "seam_paint_volumes.rs"]
 mod seam_paint_volumes;
 
 #[path = "precise_seam_strong.rs"]
 mod precise_seam_strong;
-
 #[path = "precise_seam_weak.rs"]
 mod precise_seam_weak;
 
@@ -308,6 +306,8 @@ mod brim_auto_group_clamp;
 mod cyclic_toolchange_ordering;
 #[path = "empty_int_vector_operands.rs"]
 mod empty_int_vector_operands;
+#[path = "empty_points_enum_vector_operands.rs"]
+mod empty_points_enum_vector_operands;
 #[path = "fan_mover_custom_fan_state.rs"]
 mod fan_mover_custom_fan_state;
 #[path = "fan_mover_lead_time_endpoint.rs"]

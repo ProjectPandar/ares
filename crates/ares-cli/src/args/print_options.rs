@@ -28,6 +28,19 @@ fn is_int_vector(key: &str) -> bool {
     })
 }
 
+fn allows_empty_vector(key: &str) -> bool {
+    option_definition(key).is_some_and(|definition| {
+        matches!(
+            definition.kind,
+            OptionValueKind::Ints
+                | OptionValueKind::IntsNullable
+                | OptionValueKind::Points
+                | OptionValueKind::Enums
+                | OptionValueKind::EnumsNullable
+        )
+    })
+}
+
 fn legacy_scalar_parser<P>(key: &'static str, kind: OptionValueKind, inner: P) -> ValueParser
 where
     P: TypedValueParser<Value = String>,
@@ -345,7 +358,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     }
     if let Some((key, _)) = entries
         .iter()
-        .find(|(key, values)| values.is_empty() && !is_int_vector(key))
+        .find(|(key, values)| values.is_empty() && !allows_empty_vector(key))
     {
         Error::raw(
             ErrorKind::ValueValidation,
