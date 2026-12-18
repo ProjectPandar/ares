@@ -24,7 +24,7 @@ impl ProjectPresets<'_> {
     pub(super) fn invalid_plate(
         &self,
         diagnostics: &mut DiagnosticLog,
-        (selection, total): (i32, usize),
+        ((selection, total), repetitions): ((i32, usize), bool),
         output: &Path,
     ) -> Result<Vec<String>, CliFailure> {
         if let Self::Saved {
@@ -42,7 +42,11 @@ impl ProjectPresets<'_> {
             );
         }
         let upward_report = self.upward_report(output)?;
-        diagnostics.invalid_plate_selection(selection, total);
+        if repetitions {
+            diagnostics.repetitions_invalid_plate(selection, total);
+        } else {
+            diagnostics.invalid_plate_selection(selection, total);
+        }
         Ok(upward_report)
     }
 

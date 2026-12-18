@@ -134,6 +134,7 @@ pub(super) fn slice_load_settings_source(
                     align_to_y_axis: context.cli_align_to_y_axis,
                     plain_load: true,
                     skip_objects: context.cli_skip_objects,
+                    repetitions: context.cli_repetitions,
                 }
             } else if context.cli_arrange.forced() {
                 ProjectInput::ReplacementCliBytes {
@@ -143,6 +144,7 @@ pub(super) fn slice_load_settings_source(
                     align_to_y_axis: context.cli_align_to_y_axis,
                     plain_load: false,
                     skip_objects: context.cli_skip_objects,
+                    repetitions: context.cli_repetitions,
                 }
             } else {
                 ProjectInput::Bytes(input)

@@ -21,6 +21,8 @@ mod saved_force_arrange;
 mod saved_ground;
 #[path = "cli_project_plate_action_flags/saved_multicolor_arrange.rs"]
 mod saved_multicolor_arrange;
+#[path = "cli_project_plate_action_flags/saved_repetitions.rs"]
+mod saved_repetitions;
 #[path = "cli_project_plate_action_flags/saved_rotation.rs"]
 mod saved_rotation;
 #[path = "cli_project_plate_action_flags/saved_scale.rs"]

@@ -5,14 +5,16 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     if args.repetitions.is_some()
         && (args.inputs.is_empty()
-            || args
-                .inputs
-                .iter()
-                .any(|input| crate::input_extension(input).as_deref() != Some("stl")))
+            || args.inputs.iter().any(|input| {
+                !matches!(
+                    crate::input_extension(input).as_deref(),
+                    Some("stl" | "3mf")
+                )
+            }))
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
-            "--repetitions requires direct STL slicing",
+            "--repetitions requires STL or 3MF slicing",
         )
         .exit();
     }

@@ -8,6 +8,7 @@ pub(crate) fn cli_loaded_input<'a>(
     bytes: &'a [u8],
     mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
     skip_objects: &'a [i32],
+    repetitions: i32,
 ) -> crate::project_slice::ProjectInput<'a> {
     match mode {
         Some((arrange, allow_rotations, align_to_y_axis)) => {
@@ -18,6 +19,7 @@ pub(crate) fn cli_loaded_input<'a>(
                 align_to_y_axis,
                 plain_load: true,
                 skip_objects,
+                repetitions,
             }
         }
         None => crate::project_slice::ProjectInput::Bytes(bytes),
@@ -48,6 +50,22 @@ pub(crate) fn saved_model(
         (source.plate, source.edits),
         (upward_report, None, cli_bbl_3mf),
     )
+}
+
+pub(crate) fn load_and_place(
+    project: &crate::project_slice::ProjectSource<'_>,
+    profile: crate::project_slice::source::ProfileInput<'_>,
+) -> Result<crate::Project, crate::SliceError> {
+    load_and_place_with_arrange_options(project, profile, (false, None, false, None))
+}
+
+pub(crate) fn load_and_place_with_arrange_options(
+    project: &crate::project_slice::ProjectSource<'_>,
+    profile: crate::project_slice::source::ProfileInput<'_>,
+    arrange: (bool, Option<bool>, bool, Option<bool>),
+) -> Result<crate::Project, crate::SliceError> {
+    super::load_and_place_with_preparation(project, profile, None, None, (project.orient, arrange))
+        .map(|(loaded, _, _)| loaded)
 }
 
 /// `BuildVolume::bed_center()` (`BuildVolume.hpp:83`): the printable-area

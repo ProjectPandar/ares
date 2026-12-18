@@ -167,6 +167,7 @@ impl CliSavedSlicedProject<'_> {
                     transforms: &[],
                     ensure_on_bed: false,
                     skip_objects: context.cli_skip_objects,
+                    repetitions: context.cli_repetitions,
                 },
                 plate: selected,
                 overrides,
