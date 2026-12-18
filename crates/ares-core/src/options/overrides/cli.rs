@@ -14,6 +14,10 @@ pub(super) fn parse_entries(
 }
 
 pub(super) fn threshold_error(key: &str, numbers: &[f64]) -> Option<String> {
+    if key == "skirt_height" {
+        let value = numbers[0];
+        return (value < 0.0).then(|| format!("invalid value {}", value as i64));
+    }
     let threshold = match key {
         "filament_diameter" => Some(1.0),
         "filament_flow_ratio" => Some(0.0),

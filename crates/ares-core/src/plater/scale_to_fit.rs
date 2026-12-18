@@ -26,7 +26,9 @@ impl PlaterSession {
         match PrintVolume::at(&self.project, (0.0, 0.0))?.shape() {
             BedShape::Rectangle { .. } => {}
             BedShape::Circle(circle) => return self.fit_circle((object, instance), circle),
-            BedShape::Convex { .. } | BedShape::Unported => return Ok(()),
+            BedShape::Convex { .. } | BedShape::Invalid { .. } | BedShape::Unported => {
+                return Ok(());
+            }
         }
         let printer = &self.project.settings().printer.remaining;
         let bed_box = self

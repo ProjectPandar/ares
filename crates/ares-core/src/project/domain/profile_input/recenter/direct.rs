@@ -107,9 +107,7 @@ impl BedChange {
         project.cli_plate_placement = CliPlatePlacement::Translated;
         let exclude = exclusion_span_or_zero(&printer.bed_exclude_area.0);
         // bbs_3mf.cpp:2202–2221 limits loaded objects while retaining empty grid slots.
-        if project.plates().len() > 1 {
-            project.prepare_import_scope(plate);
-        }
+        project.prepare_import_scope(plate);
         recenter_shrunk_bed(project, self.old, bed, exclude, options.enable_timelapse)
     }
 }

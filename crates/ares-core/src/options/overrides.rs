@@ -330,6 +330,7 @@ fn validate_numeric_range(
             | "extruder_clearance_height_to_rod"
             | "extruder_clearance_height_to_lid"
             | "nozzle_height"
+            | "skirt_height"
     );
     let mut cli_numbers = Vec::new();
     let raw_tokens: Vec<&str> = match decoded {
