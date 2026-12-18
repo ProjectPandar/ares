@@ -2,42 +2,64 @@
 
 use super::{DX_LIMIT, SUBPIXEL_MASK, SUBPIXEL_SCALE, SUBPIXEL_SHIFT};
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Cell {
-    pub(super) cover: i64,
-    pub(super) area: i64,
-}
-
 /// Accumulate `area`/`cover` for polygon edges (a `rasterizer_cells_aa`
-/// outline). Cells are keyed by `(x, y)`; insertion order is irrelevant
-/// because `sweep_scanline` re-sorts per scanline.
+/// outline), flushing completed runs directly into scanline buckets `0..grid_h`.
+/// Insertion order within a scanline is irrelevant because `sweep_scanline`
+/// sorts per scanline and sums duplicate `x` entries.
 pub(super) struct Outline {
-    pub(super) cells: std::collections::HashMap<(i32, i32), Cell>,
+    pub(super) rows: Vec<Vec<(i32, i64, i64)>>,
     // Running cell the AGG accumulator writes into (`m_curr_cell`).
-    curr: (i32, i32),
-    min_y: i32,
-    max_y: i32,
+    curr_x: i32,
+    curr_y: i32,
+    curr_cover: i64,
+    curr_area: i64,
 }
 
 impl Outline {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(grid_h: usize) -> Self {
         Self {
-            cells: std::collections::HashMap::new(),
-            curr: (i32::MIN, i32::MIN),
-            min_y: i32::MAX,
-            max_y: i32::MIN,
+            rows: vec![Vec::new(); grid_h],
+            curr_x: i32::MAX,
+            curr_y: i32::MAX,
+            curr_cover: 0,
+            curr_area: 0,
         }
     }
 
-    /// `set_curr_cell` + `add_curr_cell` (`agg_rasterizer_cells_aa.h:190-208`):
-    /// flush nothing (the map already holds the running cell); just move the
-    /// running coordinate.
-    fn set_curr_cell(&mut self, x: i32, y: i32) {
-        self.curr = (x, y);
+    #[inline]
+    fn flush_curr(&mut self) {
+        if (self.curr_area | self.curr_cover) != 0 {
+            if self.curr_y >= 0 && (self.curr_y as usize) < self.rows.len() {
+                self.rows[self.curr_y as usize].push((
+                    self.curr_x,
+                    self.curr_area,
+                    self.curr_cover,
+                ));
+            }
+            self.curr_cover = 0;
+            self.curr_area = 0;
+        }
     }
 
-    fn cell_mut(&mut self) -> &mut Cell {
-        self.cells.entry(self.curr).or_default()
+    pub(super) fn finish(&mut self) {
+        self.flush_curr();
+    }
+
+    /// `set_curr_cell` + `add_curr_cell` (`agg_rasterizer_cells_aa.h:190-208`):
+    /// flush the running cell when coordinates change and move to `(x, y)`.
+    #[inline]
+    fn set_curr_cell(&mut self, x: i32, y: i32) {
+        if ((self.curr_x ^ x) | (self.curr_y ^ y)) != 0 {
+            self.flush_curr();
+            self.curr_x = x;
+            self.curr_y = y;
+        }
+    }
+
+    #[inline]
+    fn add_cover_area(&mut self, cover: i64, area: i64) {
+        self.curr_cover += cover;
+        self.curr_area += area;
     }
 
     /// `render_hline` (`agg_rasterizer_cells_aa.h:212-289`).
@@ -56,9 +78,7 @@ impl Outline {
         // Single cell.
         if ex1 == ex2 {
             let delta = (y2 - y1) as i64;
-            let c = self.cell_mut();
-            c.cover += delta;
-            c.area += (fx1 + fx2) as i64 * delta;
+            self.add_cover_area(delta, (fx1 + fx2) as i64 * delta);
             return;
         }
 
@@ -79,11 +99,7 @@ impl Outline {
             delta -= 1;
             m += dx;
         }
-        {
-            let c = self.cell_mut();
-            c.cover += delta;
-            c.area += (fx1 + first) as i64 * delta;
-        }
+        self.add_cover_area(delta, (fx1 + first) as i64 * delta);
         ex1 += incr;
         self.set_curr_cell(ex1, ey);
         let mut y1 = y1 as i64 + delta;
@@ -100,18 +116,14 @@ impl Outline {
             m -= dx;
             while ex1 != ex2 {
                 let delta = next_delta(&mut m, lift, rem, dx);
-                let c = self.cell_mut();
-                c.cover += delta;
-                c.area += (SUBPIXEL_SCALE as i64) * delta;
+                self.add_cover_area(delta, (SUBPIXEL_SCALE as i64) * delta);
                 y1 += delta;
                 ex1 += incr;
                 self.set_curr_cell(ex1, ey);
             }
         }
         let delta = y2 as i64 - y1;
-        let c = self.cell_mut();
-        c.cover += delta;
-        c.area += (fx2 + SUBPIXEL_SCALE - first) as i64 * delta;
+        self.add_cover_area(delta, (fx2 + SUBPIXEL_SCALE - first) as i64 * delta);
     }
 
     /// `line` (`agg_rasterizer_cells_aa.h:295-433`).
@@ -132,9 +144,6 @@ impl Outline {
         let fy1 = y1 & SUBPIXEL_MASK;
         let fy2 = y2 & SUBPIXEL_MASK;
 
-        self.min_y = self.min_y.min(ey1).min(ey2);
-        self.max_y = self.max_y.max(ey1).max(ey2);
-
         self.set_curr_cell(ex1, ey1);
 
         if ey1 == ey2 {
@@ -153,27 +162,19 @@ impl Outline {
                 incr = -1;
             }
             let delta = (first - fy1) as i64;
-            {
-                let c = self.cell_mut();
-                c.cover += delta;
-                c.area += two_fx * delta;
-            }
+            self.add_cover_area(delta, two_fx * delta);
             ey1 += incr;
             self.set_curr_cell(ex, ey1);
             let delta = (first + first - SUBPIXEL_SCALE) as i64;
             let area = two_fx * delta;
             while ey1 != ey2 {
-                let c = self.cell_mut();
                 // Native assigns a fresh local cell, then sums visits in the sweep.
-                c.cover += delta;
-                c.area += area;
+                self.add_cover_area(delta, area);
                 ey1 += incr;
                 self.set_curr_cell(ex, ey1);
             }
             let delta = (fy2 - SUBPIXEL_SCALE + first) as i64;
-            let c = self.cell_mut();
-            c.cover += delta;
-            c.area += two_fx * delta;
+            self.add_cover_area(delta, two_fx * delta);
             return;
         }
 

@@ -49,23 +49,25 @@ pub(crate) fn raw_offset_paths(
     limit: f64,
 ) -> Result<Vec<Polygon>, ClipperError> {
     let mut output = Vec::new();
+    let mut co = setup(delta, kind, limit, 0.0);
+    let mut single = Vec::new();
+    let shortest = (f64::from(delta) * 0.005).abs();
     for polygon in paths {
-        let mut paths = Vec::new();
+        let mut prepared = Vec::with_capacity(1);
         if !append_path(
-            &mut paths,
+            &mut prepared,
             polygon.points(),
-            (f64::from(delta) * 0.005).abs(),
+            shortest,
             c2::EndType::Polygon,
         ) {
             continue;
         }
-        let area = c2::area(&paths[0]);
+        let area = c2::area(&prepared[0]);
         if area == 0.0 && delta < 0.0 {
             continue;
         }
-        let mut co = setup(delta, kind, limit, 0.0);
-        co.add_paths(&paths, join(kind), c2::EndType::Polygon);
-        let mut single = Vec::new();
+        co.clear();
+        co.add_paths(prepared, join(kind), c2::EndType::Polygon);
         co.execute(
             f64::from(if area < 0.0 { -delta } else { delta }),
             &mut single,
@@ -95,7 +97,7 @@ pub(crate) fn offset_lines(
     }
     let paths = prepare(paths, delta, end);
     let mut co = setup(delta, kind, limit, cap);
-    co.add_paths(&paths, join(kind), end);
+    co.add_paths(paths, join(kind), end);
     let mut output = Vec::new();
     co.execute(f64::from(delta), &mut output);
     Ok(backend::polygons(&output))

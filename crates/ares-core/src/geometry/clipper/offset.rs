@@ -125,9 +125,10 @@ impl Output for c2::Paths64 {
         co.execute(delta, self);
     }
     fn unite(&mut self, paths: &c2::Paths64, fill: FillRule) {
-        let mut clipper = backend::configured();
-        clipper.add_subject(paths);
-        clipper.execute(c2::ClipType::Union, fill, self, None);
+        backend::with_configured(|clipper| {
+            clipper.add_subject(paths);
+            clipper.execute(c2::ClipType::Union, fill, self, None);
+        });
     }
 }
 impl Output for c2::PolyTree64 {
@@ -135,9 +136,11 @@ impl Output for c2::PolyTree64 {
         co.execute_tree(delta, self);
     }
     fn unite(&mut self, paths: &c2::Paths64, fill: FillRule) {
-        let mut clipper = backend::configured();
-        clipper.add_subject(paths);
-        clipper.execute_tree(c2::ClipType::Union, fill, self, &mut Vec::new());
+        let mut open = Vec::new();
+        backend::with_configured(|clipper| {
+            clipper.add_subject(paths);
+            clipper.execute_tree(c2::ClipType::Union, fill, self, &mut open);
+        });
     }
 }
 
@@ -171,12 +174,12 @@ fn closed<T: Output>(paths: c2::Paths64, delta: f32, kind: JoinType, limit: f64)
         if delta < 0.0 && areas.iter().all(|&area| area == 0.0) {
             return output;
         }
-        co.add_paths(&paths, join(kind), c2::EndType::Polygon);
+        co.add_paths(paths, join(kind), c2::EndType::Polygon);
         output.offset(&mut co, f64::from(delta));
     } else {
         let mut offset = Vec::new();
         let mut single = Vec::new();
-        for (path, area) in paths.iter().zip(areas) {
+        for (path, area) in paths.into_iter().zip(areas) {
             if area == 0.0 && delta < 0.0 {
                 continue;
             }

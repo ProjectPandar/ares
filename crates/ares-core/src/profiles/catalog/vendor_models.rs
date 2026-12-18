@@ -6,6 +6,7 @@ use super::document::VendorModelEntry;
 use crate::project::raw_settings::RawConfigValue;
 
 /// The `VendorProfile::PrinterModel` fields the sidebar reads.
+#[derive(Clone)]
 pub(in crate::profiles) struct PrinterModelProfile {
     pub(in crate::profiles) id: String,
     pub(in crate::profiles) name: String,

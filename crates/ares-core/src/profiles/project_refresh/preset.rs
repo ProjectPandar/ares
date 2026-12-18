@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use super::super::{ProfileKind, catalog::Catalog, preset_normalization};
+use super::super::{ProfileKind, preset_normalization};
 use super::{PresetLookup, filament, keys, native::LoadedFilaments};
 use crate::{
     SliceError,
@@ -170,7 +170,11 @@ pub(super) fn refresh(
     let machine_replaced = supplied.is_some_and(|p| !p.printer_settings_id.0.is_empty());
     if (matches!(scope, RefreshScope::Project(_))
         && supplied.is_some_and(|p| !p.filament_settings_id.0.is_empty()))
-        || (machine_replaced && matches!(lookup, PresetLookup::Catalog { .. }))
+        || (machine_replaced
+            && matches!(
+                lookup,
+                PresetLookup::Catalog { .. } | PresetLookup::CatalogHandle { .. }
+            ))
     {
         if dirty_changed {
             result.insert_strings(columns, &dirty_out);
@@ -351,13 +355,13 @@ pub(crate) fn connection(key: &str) -> bool {
     )
 }
 
-pub(in crate::profiles) fn direct_refresh(
-    catalog: &Catalog,
+pub(in crate::profiles) fn direct_refresh_handle(
+    catalog: &crate::PresetCatalogHandle,
     raw: &ProjectSettingsRaw,
     skip_modified_gcodes: bool,
 ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
     refresh(
-        PresetLookup::Catalog {
+        PresetLookup::CatalogHandle {
             catalog,
             skip_modified_gcodes,
         },
@@ -367,12 +371,12 @@ pub(in crate::profiles) fn direct_refresh(
     )
 }
 
-pub(in crate::profiles) fn direct_refresh_filaments(
-    catalog: &Catalog,
+pub(in crate::profiles) fn direct_refresh_filaments_handle(
+    catalog: &crate::PresetCatalogHandle,
     raw: &ProjectSettingsRaw,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     refresh(
-        PresetLookup::Catalog {
+        PresetLookup::CatalogHandle {
             catalog,
             skip_modified_gcodes: false,
         },

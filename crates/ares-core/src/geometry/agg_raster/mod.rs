@@ -72,7 +72,7 @@ pub(crate) fn rasterize_polygons(
     if pixel_size <= 0.0 {
         return data;
     }
-    let mut outline = Outline::new();
+    let mut outline = Outline::new(grid_h);
     let to_sub = |p: Point| -> (i32, i32) {
         (
             upscale((p.x() - left_bottom.x()) as f64 / pixel_size),
@@ -80,45 +80,38 @@ pub(crate) fn rasterize_polygons(
         )
     };
     for polygon in polygons {
-        let pts: Vec<Point> = polygon.points().to_vec();
-        if pts.len() < 2 {
+        let pts = polygon.points();
+        let Some((&first, rest)) = pts.split_first() else {
+            continue;
+        };
+        if rest.is_empty() {
             continue;
         }
-        let (mut px, mut py) = to_sub(pts[0]);
+        let (mut px, mut py) = to_sub(first);
         let (fx, fy) = (px, py);
-        for pt in pts.iter().skip(1) {
-            let (nx, ny) = to_sub(*pt);
+        for &pt in rest {
+            let (nx, ny) = to_sub(pt);
             outline.line(px, py, nx, ny);
             px = nx;
             py = ny;
         }
         outline.line(px, py, fx, fy);
     }
+    outline.finish();
 
-    // `sweep_scanline`: group cells by (y, x), accumulate cover/area, emit
-    // cells/spans where alpha > 0.
-    let mut by_row: std::collections::BTreeMap<i32, Vec<(i32, i64, i64)>> =
-        std::collections::BTreeMap::new();
-    for (&(x, y), &c) in &outline.cells {
-        if c.area != 0 || c.cover != 0 {
-            by_row.entry(y).or_default().push((x, c.area, c.cover));
+    // `sweep_scanline`: per scanline y, sort cells by x, accumulate cover/area,
+    // and emit cells/spans where alpha > 0.
+    for (y, cells) in outline.rows.into_iter().enumerate() {
+        if !cells.is_empty() {
+            sweep_scanline(&mut data[y * grid_w..(y + 1) * grid_w], cells);
         }
-    }
-    for (y, cells) in by_row {
-        if y < 0 || y as usize >= grid_h {
-            continue;
-        }
-        sweep_scanline(
-            &mut data[y as usize * grid_w..(y as usize + 1) * grid_w],
-            cells,
-        );
     }
     data
 }
 
 fn sweep_scanline(row: &mut [u8], mut cells: Vec<(i32, i64, i64)>) {
     let grid_w = row.len();
-    cells.sort_by_key(|&(x, _, _)| x);
+    cells.sort_unstable_by_key(|&(x, _, _)| x);
     let mut cover: i64 = 0;
     let mut i = 0;
     while i < cells.len() {

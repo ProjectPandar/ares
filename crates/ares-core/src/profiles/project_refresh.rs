@@ -1,6 +1,6 @@
 mod defaults;
-pub(super) use defaults::default_preset_fields;
 pub(crate) use defaults::preset_owns_option;
+pub(super) use defaults::{default_preset_fields, default_preset_fields_ref};
 pub(super) mod filament;
 pub(crate) use filament::loaded_filament_ordinary_values;
 pub(in crate::profiles) mod keys;
@@ -19,7 +19,7 @@ mod selection;
 pub(crate) use retained_defaults::{RetainedConnectionFields, apply_retained_preset_defaults};
 pub(super) use selection::selection;
 
-use super::{Placement, ProfileKind, catalog::Catalog, project_selection::LoadedCatalog};
+use super::{Placement, ProfileKind, project_selection::LoadedCatalog};
 use crate::{
     ConfigOverrides, Project, ProjectSettings, SliceError,
     project::raw_settings::ProjectSettingsRaw,
@@ -40,7 +40,7 @@ pub(super) enum RefreshSource<'a> {
         skip_modified_gcodes: bool,
     },
     Direct {
-        catalog: &'a Catalog,
+        catalog: &'a crate::PresetCatalogHandle,
         skip_modified_gcodes: bool,
         filaments: bool,
     },
@@ -62,7 +62,7 @@ pub(crate) struct ProjectPresetRefresh<'a> {
     pub(super) opened: Option<&'a OpenedSelection>,
 }
 
-pub(in crate::profiles) use preset::{direct_refresh, direct_refresh_filaments};
+pub(in crate::profiles) use preset::{direct_refresh_filaments_handle, direct_refresh_handle};
 
 impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn with_opened(self, opened: Option<&'a OpenedSelection>) -> Self {
@@ -108,7 +108,7 @@ impl<'a> ProjectPresetRefresh<'a> {
     }
 
     /// Plain saved-route complement fill from an installed catalog.
-    pub(in crate::profiles) fn catalog_retained(catalog: &'a Catalog) -> Self {
+    pub(crate) fn catalog_retained_handle(catalog: &'a crate::PresetCatalogHandle) -> Self {
         Self {
             source: RefreshSource::Direct {
                 catalog,
@@ -120,10 +120,6 @@ impl<'a> ProjectPresetRefresh<'a> {
             placement: Placement::None,
             opened: None,
         }
-    }
-
-    pub(crate) fn catalog_retained_handle(catalog: &'a crate::PresetCatalogHandle) -> Self {
-        Self::catalog_retained(catalog.catalog())
     }
 
     /// A trailing fresh model clears Native's `is_bbl_3mf`, skipping filament refresh.
@@ -172,7 +168,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                 catalog,
                 skip_modified_gcodes,
                 ..
-            } => PresetLookup::Catalog {
+            } => PresetLookup::CatalogHandle {
                 catalog,
                 skip_modified_gcodes,
             },

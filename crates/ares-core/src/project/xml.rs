@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use quick_xml::{
     NsReader, Writer, XmlVersion,
@@ -42,8 +42,8 @@ fn deserialize_with_backup_ids<T: DeserializeOwned>(
     role: XmlRole,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
 ) -> Result<T, SliceError> {
-    let input = validate_xml(input, role, backup_ids)?;
-    let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(&input));
+    let validated = validate_xml(input, role, backup_ids)?;
+    let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(&validated));
     T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
 }
 
@@ -65,11 +65,11 @@ pub(super) fn configured_reader(input: &[u8]) -> NsReader<&[u8]> {
     reader
 }
 
-fn validate_xml(
-    input: &[u8],
+fn validate_xml<'a>(
+    input: &'a [u8],
     role: XmlRole,
     mut backup_ids: Option<&mut BTreeMap<u32, i32>>,
-) -> Result<Vec<u8>, SliceError> {
+) -> Result<Cow<'a, [u8]>, SliceError> {
     if role.uses_expat_buffer() && input.len() > EXPAT_BUFFER_LIMIT {
         return Err(invalid_xml(
             role,
@@ -78,7 +78,8 @@ fn validate_xml(
     }
 
     let mut reader = configured_reader(input);
-    let mut writer = Writer::new(Vec::with_capacity(input.len()));
+    let mut rewritten: Option<Vec<u8>> = None;
+    let mut copied_up_to = 0usize;
     let mut depth = 0usize;
     let mut root_seen = false;
     let mut root_closed = false;
@@ -90,9 +91,11 @@ fn validate_xml(
     };
 
     loop {
+        let prev_pos = reader.buffer_position() as usize;
         let (namespace, event) = reader
             .read_resolved_event()
             .map_err(|error| invalid_xml(role, error))?;
+        let mut needs_rewrite = false;
         match event.borrow() {
             Event::Start(element) => {
                 if depth == 0 {
@@ -103,7 +106,7 @@ fn validate_xml(
                 let ids = backup_ids
                     .as_deref_mut()
                     .filter(|_| capture_backup_id(in_resources, depth, &element));
-                validate_attributes(role, (&reader, &element), version, ids)?;
+                needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
                 if depth == 1 {
                     in_resources = element.name().as_ref() == b"resources";
                 }
@@ -127,7 +130,7 @@ fn validate_xml(
                 let ids = backup_ids
                     .as_deref_mut()
                     .filter(|_| capture_backup_id(in_resources, depth, &element));
-                validate_attributes(role, (&reader, &element), version, ids)?;
+                needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
             }
             Event::End(_) => {
                 depth = depth
@@ -140,12 +143,16 @@ fn validate_xml(
                 }
             }
             Event::Text(text) => {
-                let literal = text.decode().map_err(|error| invalid_xml(role, error))?;
-                validate_literal_characters(role, &literal, version)?;
+                if !is_clean_ascii_text(text.as_ref()) {
+                    let literal = text.decode().map_err(|error| invalid_xml(role, error))?;
+                    validate_literal_characters(role, &literal, version)?;
+                }
             }
             Event::CData(text) => {
-                let literal = text.decode().map_err(|error| invalid_xml(role, error))?;
-                validate_literal_characters(role, &literal, version)?;
+                if !is_clean_ascii_text(text.as_ref()) {
+                    let literal = text.decode().map_err(|error| invalid_xml(role, error))?;
+                    validate_literal_characters(role, &literal, version)?;
+                }
             }
             Event::GeneralRef(reference) => {
                 match reference
@@ -175,20 +182,37 @@ fn validate_xml(
             Event::Eof => break,
             Event::Comment(_) | Event::PI(_) => {}
         }
-        let view = match &event {
-            Event::Start(element) => Event::Start(attribute::literal_view(role, element)),
-            Event::Empty(element) => Event::Empty(attribute::literal_view(role, element)),
-            _ => event.borrow(),
-        };
-        writer
-            .write_event(view)
-            .expect("writing XML into a Vec cannot fail");
+        if needs_rewrite {
+            let after_pos = reader.buffer_position() as usize;
+            let tag_offset = input[prev_pos..after_pos]
+                .iter()
+                .position(|&b| b == b'<')
+                .expect("start/empty XML event begins with '<'");
+            let tag_start = prev_pos + tag_offset;
+            let buf = rewritten.get_or_insert_with(|| Vec::with_capacity(input.len()));
+            buf.extend_from_slice(&input[copied_up_to..tag_start]);
+            let view = match &event {
+                Event::Start(element) => Event::Start(attribute::literal_view(role, element)),
+                Event::Empty(element) => Event::Empty(attribute::literal_view(role, element)),
+                _ => unreachable!("only start/empty tags rewrite attributes"),
+            };
+            Writer::new(&mut *buf)
+                .write_event(view)
+                .expect("writing XML into a Vec cannot fail");
+            copied_up_to = after_pos;
+        }
     }
 
     if !root_seen || !root_closed || depth != 0 {
         return Err(invalid_xml(role, "missing or unclosed root element"));
     }
-    Ok(writer.into_inner())
+    Ok(match rewritten {
+        Some(mut buf) => {
+            buf.extend_from_slice(&input[copied_up_to..]);
+            Cow::Owned(buf)
+        }
+        None => Cow::Borrowed(input),
+    })
 }
 
 fn begin_root(
@@ -209,12 +233,42 @@ fn begin_root(
     Ok(())
 }
 
+#[inline]
+fn is_fast_ascii_xml_name(bytes: &[u8]) -> bool {
+    let Some((&first, rest)) = bytes.split_first() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || matches!(first, b'_' | b':'))
+        && rest
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b':' | b'-' | b'.'))
+}
+
+#[inline]
+fn clean_ascii_attr_value(bytes: &[u8]) -> Option<&str> {
+    if bytes.iter().all(|&b| matches!(b, 0x20..=0x7E) && b != b'&') {
+        // All bytes are 0x20..=0x7E (7-bit ASCII), guaranteed valid UTF-8 and
+        // unchanged by XML 1.0/1.1 CDATA attribute normalization.
+        std::str::from_utf8(bytes).ok()
+    } else {
+        None
+    }
+}
+
+#[inline]
+fn is_clean_ascii_text(bytes: &[u8]) -> bool {
+    bytes
+        .iter()
+        .all(|&b| matches!(b, b'\t' | b'\n' | b'\r' | 0x20..=0x7E))
+}
+
 fn validate_attributes(
     role: XmlRole,
     (reader, element): (&NsReader<&[u8]>, &BytesStart<'_>),
     version: XmlVersion,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
-) -> Result<(), SliceError> {
+) -> Result<bool, SliceError> {
+    let mut needs_rewrite = false;
     let mut required_extensions = None;
     let mut namespace_bindings = Vec::new();
     let mut object_backup = backup_ids.is_some().then(model::ObjectBackup::default);
@@ -226,29 +280,41 @@ fn validate_attributes(
             ));
         }
         let attribute = attribute.map_err(|error| invalid_xml(role, error))?;
-        let name = reader
-            .decoder()
-            .decode(attribute.key.as_ref())
-            .map_err(|error| invalid_xml(role, error))?;
-        if !attribute::is_xml_name(&name) {
-            return Err(invalid_xml(role, "invalid attribute name"));
+        let key_bytes = attribute.key.as_ref();
+        if !is_fast_ascii_xml_name(key_bytes) {
+            let name = reader
+                .decoder()
+                .decode(key_bytes)
+                .map_err(|error| invalid_xml(role, error))?;
+            if !attribute::is_xml_name(&name) {
+                return Err(invalid_xml(role, "invalid attribute name"));
+            }
         }
-        let literal = reader
-            .decoder()
-            .decode(attribute.value.as_ref())
-            .map_err(|error| invalid_xml(role, error))?;
-        validate_literal_characters(role, &literal, version)?;
-        let value = attribute
-            .decoded_and_normalized_value(version, reader.decoder())
-            .map_err(|error| invalid_xml(role, error))?;
-        validate_legal_characters(role, &value, version)?;
+        if key_bytes.contains(&b':') && !key_bytes.starts_with(b"xmlns:") {
+            needs_rewrite = true;
+        }
+        let value: Cow<'_, str> =
+            if let Some(clean) = clean_ascii_attr_value(attribute.value.as_ref()) {
+                Cow::Borrowed(clean)
+            } else {
+                let literal = reader
+                    .decoder()
+                    .decode(attribute.value.as_ref())
+                    .map_err(|error| invalid_xml(role, error))?;
+                validate_literal_characters(role, &literal, version)?;
+                let decoded = attribute
+                    .decoded_and_normalized_value(version, reader.decoder())
+                    .map_err(|error| invalid_xml(role, error))?;
+                validate_legal_characters(role, &decoded, version)?;
+                decoded
+            };
         if let Some(object_backup) = &mut object_backup {
-            object_backup.attribute(attribute.key.as_ref(), &value);
+            object_backup.attribute(key_bytes, &value);
         }
-        if role == XmlRole::Model && attribute.key.as_ref() == b"requiredextensions" {
+        if role == XmlRole::Model && key_bytes == b"requiredextensions" {
             required_extensions = Some(value.into_owned());
         } else if role == XmlRole::Model
-            && let Some(prefix) = attribute.key.as_ref().strip_prefix(b"xmlns:")
+            && let Some(prefix) = key_bytes.strip_prefix(b"xmlns:")
         {
             namespace_bindings.push((prefix.to_vec(), value.into_owned()));
         }
@@ -261,7 +327,7 @@ fn validate_attributes(
     {
         ids.insert(id, backup_id);
     }
-    Ok(())
+    Ok(needs_rewrite)
 }
 
 fn is_predefined_reference(reference: &[u8]) -> bool {

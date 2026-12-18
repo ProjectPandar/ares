@@ -18,6 +18,7 @@ pub(in crate::profiles) struct CatalogInput {
     pub imports: Vec<ImportedProfiles>,
 }
 
+#[derive(Clone)]
 pub(in crate::profiles) struct VendorInput {
     /// `VendorProfile::id`, the vendor index file stem that keys `PresetBundle::vendors`
     /// (`PresetBundle.cpp:7951-7962`).
@@ -48,7 +49,7 @@ impl<'de> Deserialize<'de> for VendorInput {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub(in crate::profiles) struct VendorIndex {
     pub name: String,
     #[serde(default)]
@@ -63,7 +64,7 @@ pub(in crate::profiles) struct VendorIndex {
     pub filament_list: Vec<VendorEntry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub(in crate::profiles) struct VendorEntry {
     pub sub_path: String,
     #[serde(flatten)]
@@ -95,7 +96,7 @@ impl VendorIndex {
 
 /// `machine_model_list` entry: `name` is the model id
 /// (`PresetBundle.cpp:4718`, `model.id = machine_model.first`).
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub(in crate::profiles) struct VendorModelEntry {
     pub name: String,
     pub sub_path: String,

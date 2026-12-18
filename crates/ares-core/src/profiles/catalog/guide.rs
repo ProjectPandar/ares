@@ -65,7 +65,7 @@ impl PresetCatalogHandle {
     /// The loaded system filaments in name order (the `json` object's key order), each tagged with
     /// the system printers its `compatible_printers` names.
     pub fn guide_filaments(&self) -> Vec<GuideFilament> {
-        let catalog = &self.catalog;
+        let catalog = self.catalog();
         // `:1416-1426`: system printers with a model, by name.
         let machines: BTreeMap<String, (String, String)> = catalog
             .printer_identities()
