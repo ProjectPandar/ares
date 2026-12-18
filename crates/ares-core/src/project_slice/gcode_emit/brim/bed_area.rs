@@ -149,31 +149,38 @@ pub(super) fn clip_plate(
             .map(|points| polygon(global_bed_points(&traversal.project, points), scale))
             .collect::<Result<Vec<_>, _>>()?;
         // Model.cpp:3026 selects the first flat difference result.
-        difference_polygons_paths(&[bed], &excluded)
-            .map_err(brim_geometry_error)?
-            .swap_remove(0)
+        Some(
+            difference_polygons_paths(&[bed], &excluded)
+                .map_err(brim_geometry_error)?
+                .swap_remove(0),
+        )
     } else {
-        // Print.cpp:getObjectExtruderMap / Brim.cpp:666: logical wall → physical slot.
+        // Print.cpp:getObjectExtruderMap / Brim.cpp:666,697-699: logical wall → physical slot;
+        // a physical slot without a configured area entry adds no bed-exterior border.
         let slot = traversal.resolved.views.full.project.gcode.filament_map.0[logical_filament].0
             as usize
             - 1;
-        polygon(
-            global_bed_points(&traversal.project, &printer.extruder_printable_area.0[slot]),
-            scale,
-        )?
+        printer
+            .extruder_printable_area
+            .0
+            .get(slot)
+            .map(|area| polygon(global_bed_points(&traversal.project, area), scale))
+            .transpose()?
     };
-    let bed = [bed];
-    // Brim.cpp:668: scale_(30.), jtRound, SCALED_RESOLUTION, then nonempty front().
-    let expanded = offset_paths(
-        &bed,
-        scaled_f64(scale, 30.0)? as f32,
-        JoinType::Round,
-        resolution,
-    )
-    .map_err(brim_geometry_error)?;
-    let border = difference_polygons_ex(&expanded, &bed).map_err(brim_geometry_error)?;
-    if let Some(first) = border.into_iter().next() {
-        forbidden.push(first);
+    if let Some(bed) = bed {
+        let bed = [bed];
+        // Brim.cpp:668: scale_(30.), jtRound, SCALED_RESOLUTION, then nonempty front().
+        let expanded = offset_paths(
+            &bed,
+            scaled_f64(scale, 30.0)? as f32,
+            JoinType::Round,
+            resolution,
+        )
+        .map_err(brim_geometry_error)?;
+        let border = difference_polygons_ex(&expanded, &bed).map_err(brim_geometry_error)?;
+        if let Some(first) = border.into_iter().next() {
+            forbidden.push(first);
+        }
     }
     let area = difference_ex(&area, &forbidden).map_err(brim_geometry_error)?;
     match source {
