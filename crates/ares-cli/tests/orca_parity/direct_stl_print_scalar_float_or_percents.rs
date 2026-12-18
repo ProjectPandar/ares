@@ -52,16 +52,13 @@ fn repeated_scalar_float_or_percent_last_wins_matches_native() {
 }
 
 #[test]
-fn malformed_scalar_float_or_percent_is_rejected_before_input_io() {
-    rejects(
-        &[
-            "--slice",
-            "0",
-            "--outer-wall-line-width",
-            "0.6,bad",
-            "missing.stl",
-        ],
-        None,
+fn scalar_float_or_percent_numeric_prefix_matches_native() {
+    compare(
+        &["--outer-wall-line-width", "0.6,bad", "--slice", "0"],
+        "outer_wall_line_width",
+        "0.6",
+        "outer_wall_line_width;;;",
+        &[],
     );
 }
 
