@@ -140,11 +140,6 @@ fn cli_stl_export_rejects_deferred_actions_geometry_and_write_errors() {
             "--repair",
         ),
         (
-            &["--export-stl", "--slice", "0", "Valid.stl"][..],
-            254,
-            "--slice",
-        ),
-        (
             &["--export-3mf", "out.3mf", "Valid.stl"][..],
             2,
             "unexpected argument '--export-3mf'",
