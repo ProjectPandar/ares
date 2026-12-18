@@ -109,14 +109,14 @@ pub(super) fn normals(contour: &Contour, point: [f64; 2]) -> Vec<[f64; 2]> {
 impl Resolver {
     pub(super) fn in_material(&self, layer: usize, point: [f64; 2]) -> bool {
         let mut inside = false;
-        for index in self.indices[layer].query(point, 0.0) {
+        self.indices[layer].for_each_in_reach(point, 0.0, |index| {
             let contour = &self.layers[layer][index];
             if !contour.reliable {
-                continue;
+                return;
             }
             if (0..2).any(|axis| point[axis] < contour.min[axis] || point[axis] > contour.max[axis])
             {
-                continue;
+                return;
             }
             inside ^= contour
                 .points
@@ -128,18 +128,15 @@ impl Resolver {
                         ^ ((a[1] > point[1]) != (b[1] > point[1])
                             && point[0] < a[0] + (point[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]))
                 });
-        }
+        });
         inside
     }
 
     pub(super) fn near_boundary(&self, layer: usize, point: [f64; 2], noise: f64) -> bool {
-        self.indices[layer]
-            .query(point, noise)
-            .into_iter()
-            .any(|index| {
-                let contour = &self.layers[layer][index];
-                box_distance(contour, point) <= noise
-                    && closest(contour, point, noise, None, 0.0).distance <= noise
-            })
+        self.indices[layer].any_in_reach(point, noise, |index| {
+            let contour = &self.layers[layer][index];
+            box_distance(contour, point) <= noise
+                && closest(contour, point, noise, None, 0.0).distance <= noise
+        })
     }
 }

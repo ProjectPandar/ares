@@ -162,20 +162,20 @@ pub(crate) fn painted(
         }
         centers.push(pt);
     }
+    let mut discs = Vec::with_capacity(points.len());
+    for (&(_, radius), &pt) in points.iter().zip(&centers) {
+        let size_ear = (f64::from(radius) / factor) as i64;
+        discs.push(ExPolygon::new(
+            ear_disc(pt.x(), pt.y(), size_ear),
+            Vec::new(),
+        ));
+    }
     let mut result = Vec::new();
     let mut forbidden = Vec::new();
     for poly in source {
         let contour = ExPolygon::new(poly.contour().clone(), Vec::new());
         let inner = offset_expolygons(&[contour], gap, JoinType::Round, resolution)
             .map_err(geometry_error)?;
-        let mut discs = Vec::new();
-        for (&(_, radius), &pt) in points.iter().zip(&centers) {
-            let size_ear = (f64::from(radius) / factor) as i64;
-            discs.push(ExPolygon::new(
-                ear_disc(pt.x(), pt.y(), size_ear),
-                Vec::new(),
-            ));
-        }
         // :544: append(brim_area_object, diff_ex(outerExpoly, innerExpoly)).
         result.extend(difference_ex(&discs, &inner).map_err(geometry_error)?);
         let holes = reversed_holes(poly);
@@ -192,15 +192,7 @@ pub(crate) fn painted(
             // disjoint).
             let inset = offset_expolygons(&holes, -width - gap, JoinType::Miter, 3.0)
                 .map_err(geometry_error)?;
-            let mut inner_discs = Vec::new();
-            for (&(_, radius), &pt) in points.iter().zip(&centers) {
-                let size_ear = (f64::from(radius) / factor) as i64;
-                inner_discs.push(ExPolygon::new(
-                    ear_disc(pt.x(), pt.y(), size_ear),
-                    Vec::new(),
-                ));
-            }
-            let ring = difference_ex(&inner_discs, &inset).map_err(geometry_error)?;
+            let ring = difference_ex(&discs, &inset).map_err(geometry_error)?;
             // :553-554: intersection(diff(outer, inner), holes_rev).
             result.extend(intersection_ex(&ring, &holes).map_err(geometry_error)?);
         }

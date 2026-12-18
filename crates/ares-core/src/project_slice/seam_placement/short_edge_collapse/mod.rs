@@ -65,8 +65,7 @@ pub(super) fn short_edge_collapse(mesh: &mut IndexedMesh, target_triangle_count:
     }
 
     // ShortEdgeCollapse.cpp:171-186: extract the decimated mesh.
-    let mut final_vertices_mapping: std::collections::HashMap<usize, u32> =
-        std::collections::HashMap::new();
+    let mut final_vertices_mapping = vec![u32::MAX; mesh.vertices.len()];
     let mut final_vertices = Vec::with_capacity(face_indices.len());
     let mut final_indices = Vec::with_capacity(face_indices.len());
     for idx in face_indices.iter().copied() {
@@ -82,12 +81,12 @@ pub(super) fn short_edge_collapse(mesh: &mut IndexedMesh, target_triangle_count:
         }
         for corner in final_face.iter_mut() {
             let key = *corner as usize;
-            let next = final_vertices.len() as u32;
-            let mapped = *final_vertices_mapping.entry(key).or_insert(next);
-            *corner = mapped;
-            if mapped == next {
+            let slot = &mut final_vertices_mapping[key];
+            if *slot == u32::MAX {
+                *slot = final_vertices.len() as u32;
                 final_vertices.push(mesh.vertices[key]);
             }
+            *corner = *slot;
         }
         final_indices.push(final_face);
     }

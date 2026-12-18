@@ -4,16 +4,30 @@ pub(super) use bvh::{Hit, TriangleBvh};
 
 use super::mesh::Vec3;
 const NONE: usize = usize::MAX;
+const NONE_INDEX: u32 = u32::MAX;
 const KD_EPSILON: f32 = 1e-4;
 
+#[derive(Clone, Copy)]
+struct KdNode {
+    point: Vec3,
+    index: u32,
+}
+
 pub(super) struct PointKdTree {
-    nodes: Vec<usize>,
+    nodes: Vec<KdNode>,
 }
 
 impl PointKdTree {
     pub(super) fn new(points: &[Vec3]) -> Self {
+        assert!(points.len() < NONE_INDEX as usize);
         let mut indices = (0..points.len()).collect::<Vec<_>>();
-        let mut nodes = vec![NONE; (indices.len() + 1).next_power_of_two()];
+        let mut nodes = vec![
+            KdNode {
+                point: Vec3::default(),
+                index: NONE_INDEX,
+            };
+            (indices.len() + 1).next_power_of_two()
+        ];
         if !indices.is_empty() {
             PointBuild {
                 nodes: &mut nodes,
@@ -27,13 +41,12 @@ impl PointKdTree {
 
     pub(super) fn in_radius_for_each(
         &self,
-        points: &[Vec3],
+        _points: &[Vec3],
         target: Vec3,
         radius: f32,
         visit: impl FnMut(usize),
     ) {
         let mut search = PointRadiusSearch {
-            points,
             target,
             radius_squared: radius * radius,
             visit,
@@ -41,9 +54,8 @@ impl PointKdTree {
         search.visit(self, 0, 0);
     }
 
-    pub(super) fn closest(&self, points: &[Vec3], target: Vec3) -> usize {
+    pub(super) fn closest(&self, _points: &[Vec3], target: Vec3) -> usize {
         let mut search = PointClosestSearch {
-            points,
             target,
             best: NONE,
             best_distance_squared: f32::MAX,
@@ -53,25 +65,26 @@ impl PointKdTree {
     }
 }
 
-struct PointClosestSearch<'a> {
-    points: &'a [Vec3],
+struct PointClosestSearch {
     target: Vec3,
     best: usize,
     best_distance_squared: f32,
 }
 
-impl PointClosestSearch<'_> {
+impl PointClosestSearch {
     fn visit(&mut self, tree: &PointKdTree, node: usize, dimension: usize) {
-        if node >= tree.nodes.len() || tree.nodes[node] == NONE {
+        let Some(&entry) = tree.nodes.get(node) else {
+            return;
+        };
+        if entry.index == NONE_INDEX {
             return;
         }
-        let index = tree.nodes[node];
-        let distance_squared = (self.target - self.points[index]).norm_squared();
+        let distance_squared = (self.target - entry.point).norm_squared();
         if distance_squared <= self.best_distance_squared {
-            self.best = index;
+            self.best = entry.index as usize;
             self.best_distance_squared = distance_squared;
         }
-        let delta = self.target.axis(dimension) - self.points[index].axis(dimension);
+        let delta = self.target.axis(dimension) - entry.point.axis(dimension);
         let both = delta * delta < self.best_distance_squared + KD_EPSILON;
         let next_dimension = (dimension + 1) % 3;
         if both || delta <= 0.0 {
@@ -83,23 +96,24 @@ impl PointClosestSearch<'_> {
     }
 }
 
-struct PointRadiusSearch<'a, F> {
-    points: &'a [Vec3],
+struct PointRadiusSearch<F> {
     target: Vec3,
     radius_squared: f32,
     visit: F,
 }
 
-impl<F: FnMut(usize)> PointRadiusSearch<'_, F> {
+impl<F: FnMut(usize)> PointRadiusSearch<F> {
     fn visit(&mut self, tree: &PointKdTree, node: usize, dimension: usize) {
-        if node >= tree.nodes.len() || tree.nodes[node] == NONE {
+        let Some(&entry) = tree.nodes.get(node) else {
+            return;
+        };
+        if entry.index == NONE_INDEX {
             return;
         }
-        let index = tree.nodes[node];
-        if (self.target - self.points[index]).norm_squared() < self.radius_squared {
-            (self.visit)(index);
+        if (self.target - entry.point).norm_squared() < self.radius_squared {
+            (self.visit)(entry.index as usize);
         }
-        let delta = self.target.axis(dimension) - self.points[index].axis(dimension);
+        let delta = self.target.axis(dimension) - entry.point.axis(dimension);
         let both = delta * delta < self.radius_squared + KD_EPSILON;
         let next_dimension = (dimension + 1) % 3;
         if both || delta <= 0.0 {
@@ -112,7 +126,7 @@ impl<F: FnMut(usize)> PointRadiusSearch<'_, F> {
 }
 
 struct PointBuild<'a> {
-    nodes: &'a mut [usize],
+    nodes: &'a mut [KdNode],
     input: &'a mut [usize],
     points: &'a [Vec3],
 }
@@ -124,12 +138,20 @@ impl PointBuild<'_> {
             return;
         }
         if left == right {
-            self.nodes[node] = self.input[left];
+            let idx = self.input[left];
+            self.nodes[node] = KdNode {
+                point: self.points[idx],
+                index: idx as u32,
+            };
             return;
         }
         let center = (left + right) / 2;
         self.partition(dimension, range, center);
-        self.nodes[node] = self.input[center];
+        let idx = self.input[center];
+        self.nodes[node] = KdNode {
+            point: self.points[idx],
+            index: idx as u32,
+        };
         let next_dimension = (dimension + 1) % 3;
         if center > left {
             self.build(node * 2 + 1, next_dimension, (left, center - 1));

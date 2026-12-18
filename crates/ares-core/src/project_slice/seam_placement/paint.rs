@@ -144,6 +144,7 @@ impl PaintFacets {
     fn into_surface(self) -> PaintSurface {
         let mesh = TriangleMesh {
             triangles: self.triangles,
+            normals: Vec::new(),
             negative_start: 0,
         };
         let tree = TriangleBvh::new(&mesh);

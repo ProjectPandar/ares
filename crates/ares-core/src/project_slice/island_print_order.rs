@@ -146,26 +146,7 @@ pub(in crate::project_slice) fn prepare(
             })
             .collect::<Vec<_>>()
     };
-    let objects = predecessor
-        .objects
-        .iter_mut()
-        .enumerate()
-        .map(|(object_index, layers)| {
-            layers
-                .iter_mut()
-                .enumerate()
-                .map(|(layer_index, layer)| OrderedExtrusionLayer {
-                    tool_regions: std::mem::take(&mut layer.tool_regions),
-                    islands: std::mem::take(&mut layer.islands)
-                        .into_iter()
-                        .map(|island| {
-                            order_island(island, layer_index == 0, infill_first[object_index])
-                        })
-                        .collect(),
-                })
-                .collect()
-        })
-        .collect();
+    let objects = order_all_objects(&mut predecessor.objects, &infill_first);
     PreparedPostIslandPrintOrder {
         predecessor,
         objects,
@@ -173,6 +154,60 @@ pub(in crate::project_slice) fn prepare(
         curled_lines: Vec::new(),
         nearest_seam_plans,
         support_layers: Vec::new(),
+    }
+}
+
+fn order_all_objects(
+    objects: &mut [Vec<super::extrusion_islands::LayerExtrusionIslands>],
+    infill_first: &[bool],
+) -> Vec<Vec<OrderedExtrusionLayer>> {
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if objects.iter().map(Vec::len).sum::<usize>() > 1 {
+        use rayon::prelude::*;
+        return objects
+            .par_iter_mut()
+            .enumerate()
+            .map(|(object_index, layers)| order_object_parallel(layers, infill_first[object_index]))
+            .collect();
+    }
+    objects
+        .iter_mut()
+        .enumerate()
+        .map(|(object_index, layers)| {
+            let infill_first_obj = infill_first[object_index];
+            layers
+                .iter_mut()
+                .enumerate()
+                .map(|(layer_index, layer)| order_layer(infill_first_obj, layer_index, layer))
+                .collect()
+        })
+        .collect()
+}
+
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+fn order_object_parallel(
+    layers: &mut [super::extrusion_islands::LayerExtrusionIslands],
+    infill_first_obj: bool,
+) -> Vec<OrderedExtrusionLayer> {
+    use rayon::prelude::*;
+    layers
+        .par_iter_mut()
+        .enumerate()
+        .map(|(layer_index, layer)| order_layer(infill_first_obj, layer_index, layer))
+        .collect()
+}
+
+fn order_layer(
+    infill_first_obj: bool,
+    layer_index: usize,
+    layer: &mut super::extrusion_islands::LayerExtrusionIslands,
+) -> OrderedExtrusionLayer {
+    OrderedExtrusionLayer {
+        tool_regions: std::mem::take(&mut layer.tool_regions),
+        islands: std::mem::take(&mut layer.islands)
+            .into_iter()
+            .map(|island| order_island(island, layer_index == 0, infill_first_obj))
+            .collect(),
     }
 }
 
@@ -185,26 +220,38 @@ pub(in crate::project_slice) fn order_island(
         infills,
         perimeters,
     } = island;
-    let (perimeter_regions, perimeters): (Vec<_>, Vec<_>) = perimeters.into_iter().unzip();
-    let perimeters = perimeters.into_iter().map(IslandPrintEntity::Perimeter);
+    let mut entities = Vec::with_capacity(perimeters.len() + infills.len());
+    let mut perimeter_regions = Vec::with_capacity(perimeters.len());
     let mut infill_regions = Vec::with_capacity(infills.len());
     let mut infill_collections = Vec::with_capacity(infills.len());
-    let infills = infills.into_iter().map(|(region, collection, entity)| {
-        infill_regions.push(region);
-        infill_collections.push(collection);
-        match entity {
-            IslandInfillEntity::Fill(entity) => IslandPrintEntity::Fill(entity),
-            IslandInfillEntity::FillCollection(collection) => {
-                IslandPrintEntity::FillCollection(collection)
-            }
-            IslandInfillEntity::Thin(entity) => IslandPrintEntity::Thin(entity),
+    let map_infill = |entity| match entity {
+        IslandInfillEntity::Fill(entity) => IslandPrintEntity::Fill(entity),
+        IslandInfillEntity::FillCollection(collection) => {
+            IslandPrintEntity::FillCollection(collection)
         }
-    });
-    let entities = if !first_layer && infill_first {
-        infills.chain(perimeters).collect()
-    } else {
-        perimeters.chain(infills).collect()
+        IslandInfillEntity::Thin(entity) => IslandPrintEntity::Thin(entity),
     };
+    if !first_layer && infill_first {
+        for (region, collection, entity) in infills {
+            infill_regions.push(region);
+            infill_collections.push(collection);
+            entities.push(map_infill(entity));
+        }
+        for (region, perimeter) in perimeters {
+            perimeter_regions.push(region);
+            entities.push(IslandPrintEntity::Perimeter(perimeter));
+        }
+    } else {
+        for (region, perimeter) in perimeters {
+            perimeter_regions.push(region);
+            entities.push(IslandPrintEntity::Perimeter(perimeter));
+        }
+        for (region, collection, entity) in infills {
+            infill_regions.push(region);
+            infill_collections.push(collection);
+            entities.push(map_infill(entity));
+        }
+    }
     OrderedExtrusionIsland {
         entities,
         infill_regions,

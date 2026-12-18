@@ -11,9 +11,15 @@ use super::{
 const RAYS_PER_AXIS: usize = 5;
 const DIRECTION_COUNT: usize = RAYS_PER_AXIS * RAYS_PER_AXIS;
 
+#[derive(Clone, Copy)]
+struct VisibilitySample {
+    position: Vec3,
+    normal: Vec3,
+    value: f32,
+}
+
 pub(super) struct GlobalVisibility {
-    samples: TriangleSamples,
-    values: Vec<f32>,
+    samples: Vec<VisibilitySample>,
     sample_tree: PointKdTree,
     radius: f32,
 }
@@ -52,9 +58,19 @@ impl GlobalVisibility {
         // SeamPlacer.cpp:685 promotes search_area through double PI before sqrt.
         let radius = (f64::from(search_area) / std::f64::consts::PI).sqrt() as f32;
         let sample_tree = PointKdTree::new(&samples.positions);
+        let packed = samples
+            .positions
+            .into_iter()
+            .zip(samples.normals)
+            .zip(values)
+            .map(|((position, normal), value)| VisibilitySample {
+                position,
+                normal,
+                value,
+            })
+            .collect();
         Ok(Self {
-            samples,
-            values,
+            samples: packed,
             sample_tree,
             radius,
         })
@@ -64,14 +80,12 @@ impl GlobalVisibility {
         let mut found = false;
         let mut total_weight = 0.0;
         let mut total_visibility = 0.0;
-        self.sample_tree.in_radius_for_each(
-            &self.samples.positions,
-            position,
-            self.radius,
-            |index| {
+        self.sample_tree
+            .in_radius_for_each(&[], position, self.radius, |index| {
                 found = true;
-                let sample = self.samples.positions[index];
-                let normal = self.samples.normals[index];
+                let entry = self.samples[index];
+                let sample = entry.position;
+                let normal = entry.normal;
                 let plane_distance = (position - sample).dot(normal).abs();
                 // `SeamPlacer.cpp:341-342` adds two separately rounded contributions.
                 let delta = position - sample;
@@ -81,10 +95,9 @@ impl GlobalVisibility {
                     (delta.y * delta.y + delta.z * delta.z) + delta.x * delta.x;
                 let weight = (self.radius - plane_distance)
                     + (self.radius - eigen_yz_then_x_squared_norm.sqrt());
-                total_visibility += weight * self.values[index];
+                total_visibility += weight * entry.value;
                 total_weight += weight;
-            },
-        );
+            });
         if !found {
             return 1.0;
         }
@@ -220,7 +233,7 @@ impl NegativeRaycaster<'_> {
             }
             let mut counter = 0;
             for hit in self.hits.iter().rev() {
-                let dot = mesh.triangles[hit.triangle].normal().dot(direction);
+                let dot = mesh.normals[hit.triangle].dot(direction);
                 let sign = i32::from(dot > 0.0) - i32::from(dot < 0.0);
                 counter += sign * (1 - 2 * i32::from(hit.triangle >= mesh.negative_start));
             }
@@ -245,7 +258,7 @@ fn sample_visibility(
     for &local in directions {
         let direction = x * local.x + y * local.y + z * local.z;
         if let Some(index) = tree.first_hit(mesh, origin, direction)
-            && mesh.triangles[index].normal().dot(direction) <= 0.0
+            && mesh.normals[index].dot(direction) <= 0.0
         {
             visibility -= decrement;
         }
