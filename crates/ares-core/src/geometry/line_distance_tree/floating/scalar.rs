@@ -15,6 +15,7 @@ pub(crate) trait NativeFloat:
     const HALF: Self;
 
     fn from_f64(value: f64) -> Self;
+    fn sqrt(self) -> Self;
 
     fn min(self, other: Self) -> Self {
         if other < self { other } else { self }
@@ -32,6 +33,10 @@ impl NativeFloat for f32 {
     fn from_f64(value: f64) -> Self {
         value as Self
     }
+
+    fn sqrt(self) -> Self {
+        self.sqrt()
+    }
 }
 
 impl NativeFloat for f64 {
@@ -40,5 +45,9 @@ impl NativeFloat for f64 {
 
     fn from_f64(value: f64) -> Self {
         value
+    }
+
+    fn sqrt(self) -> Self {
+        self.sqrt()
     }
 }

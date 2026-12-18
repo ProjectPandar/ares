@@ -9,6 +9,8 @@ mod segment;
 
 pub(crate) use floating::FloatLineDistanceTree;
 
+use std::sync::OnceLock;
+
 use super::{Line, Point};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,6 +23,8 @@ pub(crate) struct NearestLine {
 pub(crate) struct LineDistanceTree<'a> {
     lines: &'a [Line],
     nodes: Vec<Node>,
+    y_slabs: OnceLock<outside::AxisSlabs>,
+    x_slabs: OnceLock<outside::AxisSlabs>,
 }
 
 #[derive(Clone, Copy)]
@@ -37,9 +41,10 @@ pub(super) struct Bounds {
 
 #[derive(Clone, Copy)]
 pub(super) enum NodeKind {
-    Unused,
-    Inner,
-    Leaf(usize),
+    /// Right-child index in `nodes`; left child is `node_index + 1`.
+    Inner(u32),
+    /// Primitive index in `lines`.
+    Leaf(u32),
 }
 
 #[derive(Clone, Copy)]
@@ -48,21 +53,13 @@ pub(super) struct Node {
     pub(super) bounds: Bounds,
 }
 
-impl Node {
-    pub(super) const UNUSED: Self = Self {
-        kind: NodeKind::Unused,
-        bounds: Bounds {
-            min: Point::new(i64::MAX, i64::MAX),
-            max: Point::new(i64::MIN, i64::MIN),
-        },
-    };
-}
-
 impl<'a> LineDistanceTree<'a> {
     pub(crate) fn new(lines: &'a [Line]) -> Self {
         Self {
             lines,
             nodes: build::build(lines),
+            y_slabs: OnceLock::new(),
+            x_slabs: OnceLock::new(),
         }
     }
 
@@ -98,12 +95,17 @@ impl<'a> LineDistanceTree<'a> {
     }
 
     pub(crate) fn outside(&self, point: Point) -> i32 {
-        outside::classify(self.lines, &self.nodes, point)
+        outside::classify(self.lines, (&self.y_slabs, &self.x_slabs), point)
     }
 
     /// Inside/outside classification at the unscaled f64 point
     /// (`point_outside_closed_contours` on the double-precision query).
     pub(crate) fn outside_mm(&self, point: [f64; 2], scale_factor: f64) -> i32 {
-        outside::classify_mm(self.lines, &self.nodes, point, scale_factor)
+        outside::classify_mm(
+            self.lines,
+            (&self.y_slabs, &self.x_slabs),
+            point,
+            scale_factor,
+        )
     }
 }

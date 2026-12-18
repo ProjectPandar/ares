@@ -4,7 +4,10 @@ mod loop_normal;
 mod paint_rules;
 mod preparation;
 mod random;
+mod step_cache;
 mod string_fit;
+
+use step_cache::{StepCache, StepCacheSlot};
 
 use crate::{
     CancelToken, ProcessSeamPosition, SliceError,
@@ -142,6 +145,7 @@ pub(super) fn align(layers: &mut [LayerPlan]) {
         preparation::contours(layers),
         contour_continuation::Options::default(),
     );
+    let mut step_cache = StepCache::new(layers);
     let mut seams = layers
         .iter()
         .enumerate()
@@ -168,7 +172,7 @@ pub(super) fn align(layers: &mut [LayerPlan]) {
         if choice(layers, start).finalized {
             continue;
         }
-        let mut seam_string = find_seam_string(layers, start, &mut contours);
+        let mut seam_string = find_seam_string(layers, start, &mut contours, &mut step_cache);
         let step = 1 + seam_string.len() / 20;
         let mut alternative_start = 0;
         while alternative_start < seam_string.len() {
@@ -180,6 +184,7 @@ pub(super) fn align(layers: &mut [LayerPlan]) {
                     (point.0, seam_index)
                 },
                 &mut contours,
+                &mut step_cache,
             );
             if alternative.len() > seam_string.len() {
                 seam_string = alternative;
@@ -192,6 +197,7 @@ pub(super) fn align(layers: &mut [LayerPlan]) {
         seam_string.sort_by_key(|point| point.0);
         global_index -= 1;
         string_fit::finalize_string(layers, &seam_string);
+        step_cache.invalidate_layers(&seam_string);
     }
 }
 
@@ -199,8 +205,14 @@ fn find_seam_string(
     layers: &[LayerPlan],
     start: (usize, usize),
     contours: &mut contour_continuation::Resolver,
+    step_cache: &mut StepCache,
 ) -> Vec<(usize, usize)> {
     let max_distance = SEARCH_DISTANCE_FLOW_FACTOR * perimeter(layers, start).flow_width;
+    let dist_bits = if max_distance == 0.0 {
+        0
+    } else {
+        max_distance.to_bits()
+    };
     let mut next_layer = start.0 as isize + 1;
     let mut step = 1;
     let mut previous = start;
@@ -215,19 +227,45 @@ fn find_seam_string(
             }
         }
         let next_layer_index = next_layer as usize;
-        let previous_position = candidate_position(layers, previous);
-        let projected = Vec3::new(
-            previous_position.x,
-            previous_position.y,
-            layers[next_layer_index].z,
-        );
-        if let Some(next) = find_next_in_layer(
-            layers,
-            (next_layer_index, projected),
-            max_distance,
-            previous,
-            contours,
-        ) {
+        let dir_idx = usize::from(next_layer_index > previous.0);
+        let slot_idx = (step_cache.layer_base[previous.0] as usize + previous.1) * 2 + dir_idx;
+        let target_gen = step_cache.layer_gen[next_layer_index];
+        let cached = step_cache.slots[slot_idx];
+        let next_opt = if cached.target_gen != 0
+            && cached.max_dist_bits == dist_bits
+            && cached.single_perim != u32::MAX
+        {
+            if layers[next_layer_index].choices[cached.single_perim as usize].finalized {
+                None
+            } else {
+                (cached.next_cand != u32::MAX)
+                    .then_some((next_layer_index, cached.next_cand as usize))
+            }
+        } else if cached.target_gen == target_gen && cached.max_dist_bits == dist_bits {
+            (cached.next_cand != u32::MAX).then_some((next_layer_index, cached.next_cand as usize))
+        } else {
+            let previous_position = candidate_position(layers, previous);
+            let projected = Vec3::new(
+                previous_position.x,
+                previous_position.y,
+                layers[next_layer_index].z,
+            );
+            let (computed, single_perim) = find_next_in_layer(
+                layers,
+                (next_layer_index, projected),
+                max_distance,
+                previous,
+                contours,
+            );
+            step_cache.slots[slot_idx] = StepCacheSlot {
+                target_gen,
+                max_dist_bits: dist_bits,
+                next_cand: computed.map_or(u32::MAX, |(_, cand)| cand as u32),
+                single_perim,
+            };
+            computed
+        };
+        if let Some(next) = next_opt {
             output.push(next);
             previous = next;
         } else if step == 1 {
@@ -253,7 +291,7 @@ fn find_next_in_layer(
     max_distance: f32,
     previous: (usize, usize),
     contours: &mut contour_continuation::Resolver,
-) -> Option<(usize, usize)> {
+) -> (Option<(usize, usize)>, u32) {
     let source = perimeter(layers, previous);
     let source_index = layers[previous.0].candidates.points[previous.1].perimeter_index;
     let continuation = contours.resolve(
@@ -261,7 +299,15 @@ fn find_next_in_layer(
         if layer_index > previous.0 { 1 } else { -1 },
         f64::from(max_distance),
     );
+    let single_perim = if let &[only] = continuation {
+        only as u32
+    } else {
+        u32::MAX
+    };
     let layer = &layers[layer_index];
+    if single_perim != u32::MAX && layer.choices[single_perim as usize].finalized {
+        return (None, single_perim);
+    }
     let mut selected = None;
     layer
         .point_tree
@@ -288,9 +334,11 @@ fn find_next_in_layer(
                 *nearest_d2 = d2;
             }
         });
-    let (best, nearest, _) = selected?;
+    let Some((best, nearest, _)) = selected else {
+        return (None, single_perim);
+    };
     if layer.choices[layer.candidates.points[nearest].perimeter_index].finalized {
-        return None;
+        return (None, single_perim);
     }
     let selected = layer.choices[layer.candidates.points[nearest].perimeter_index].seam_index;
     // SeamPlacer.cpp:1802–1818: the alignment shortcut is separate from comparator priority.
@@ -298,12 +346,15 @@ fn find_next_in_layer(
         && layer.candidates.points[selected].central_enforcer
         && distance_squared(layer, selected, projected) < (3.0 * max_distance).powi(2)
     {
-        return Some((layer_index, selected));
+        return (Some((layer_index, selected)), single_perim);
     }
     if is_not_much_worse(layer, nearest, selected) {
-        return Some((layer_index, nearest));
+        return (Some((layer_index, nearest)), single_perim);
     }
-    is_not_much_worse(layer, best, selected).then_some((layer_index, best))
+    (
+        is_not_much_worse(layer, best, selected).then_some((layer_index, best)),
+        single_perim,
+    )
 }
 
 #[inline]

@@ -207,8 +207,9 @@ fn clip_axis(
 /// Per-point curvature over the 3/9/16mm windows
 /// (`ExtrusionProcessor.hpp:219-278`): for each window, the angle
 /// between the half-window back and front tangents divided by the
-/// window size; the largest magnitude wins.
-pub(super) fn curvatures(points: &[(f64, f64)]) -> Vec<f32> {
+/// window size; the largest magnitude wins. Evaluates only vertices
+/// flagged in `needed`.
+pub(super) fn curvatures_for_needed(points: &[(f64, f64)], needed: &[bool]) -> Vec<f32> {
     let count = points.len();
     let mut result = vec![0.0_f32; count];
     if count < 3 {
@@ -223,18 +224,23 @@ pub(super) fn curvatures(points: &[(f64, f64)]) -> Vec<f32> {
             (points[previous].0 - points[index].0).hypot(points[previous].1 - points[index].1);
     }
     for &window in CURVATURE_WINDOWS.iter() {
-        for index in 0..count {
+        let half_window = window * 0.5;
+        let window_f32 = window as f32;
+        for (index, &is_needed) in needed.iter().enumerate() {
+            if !is_needed {
+                continue;
+            }
             let back = walk(
                 (points, &predecessor_length),
                 index,
-                window * 0.5,
+                half_window,
                 true,
                 looped,
             );
             let front = walk(
                 (points, &predecessor_length),
                 index,
-                window * 0.5,
+                half_window,
                 false,
                 looped,
             );
@@ -243,7 +249,7 @@ pub(super) fn curvatures(points: &[(f64, f64)]) -> Vec<f32> {
             let front_angle = (front.0 - current.0, front.1 - current.1);
             let cross = back_angle.0 * front_angle.1 - back_angle.1 * front_angle.0;
             let dot = back_angle.0 * front_angle.0 + back_angle.1 * front_angle.1;
-            let new_curvature = (cross.atan2(dot) as f32) / window as f32;
+            let new_curvature = (cross.atan2(dot) as f32) / window_f32;
             if result[index].abs() < new_curvature.abs() {
                 result[index] = new_curvature;
             }

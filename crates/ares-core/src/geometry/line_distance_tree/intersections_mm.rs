@@ -52,8 +52,8 @@ struct Collector<'a> {
 impl Collector<'_> {
     fn visit(&mut self, index: usize) {
         match self.nodes[index].kind {
-            NodeKind::Unused => unreachable!("tree traversal only reaches valid nodes"),
             NodeKind::Leaf(line_index) => {
+                let line_index = line_index as usize;
                 let line = self.lines[line_index];
                 let unscale = |point: crate::geometry::Point| {
                     [
@@ -71,9 +71,9 @@ impl Collector<'_> {
                     });
                 }
             }
-            NodeKind::Inner => {
-                let left = index * 2 + 1;
-                let right = left + 1;
+            NodeKind::Inner(right_child) => {
+                let left = index + 1;
+                let right = right_child as usize;
                 if self.overlaps(left) {
                     self.visit(left);
                 }

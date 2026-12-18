@@ -1,61 +1,53 @@
+mod slab;
+
+use std::sync::OnceLock;
+
 use crate::geometry::{Line, Point};
 
-use super::{Bounds, MmQuery, Node, NodeKind};
+pub(super) use slab::AxisSlabs;
+use slab::point_coordinate;
 
-pub(super) fn classify(lines: &[Line], nodes: &[Node], point: Point) -> i32 {
-    if nodes.is_empty() {
+const DIRECT_SCAN_THRESHOLD: usize = 16;
+
+pub(super) fn classify(
+    lines: &[Line],
+    (y_slabs, x_slabs): (&OnceLock<AxisSlabs>, &OnceLock<AxisSlabs>),
+    point: Point,
+) -> i32 {
+    if lines.is_empty() {
         return 1;
     }
-    let x_counts = ray_counts(lines, nodes, point, 0);
+    let x_counts = ray_counts(lines, y_slabs, point, 0);
     match classify_counts(x_counts) {
         Some(classification) => classification,
-        None => classify_counts(ray_counts(lines, nodes, point, 1)).unwrap_or(0),
+        None => classify_counts(ray_counts(lines, x_slabs, point, 1)).unwrap_or(0),
     }
 }
 
-pub(super) fn ray_counts(
+fn ray_counts(
     lines: &[Line],
-    nodes: &[Node],
+    slabs_cell: &OnceLock<AxisSlabs>,
     point: Point,
     coordinate: usize,
 ) -> (i32, i32) {
-    if nodes.is_empty() {
-        return (0, 0);
-    }
-    count_recursive(lines, nodes, 0, point, coordinate)
-}
-
-fn count_recursive(
-    lines: &[Line],
-    nodes: &[Node],
-    node_index: usize,
-    point: Point,
-    coordinate: usize,
-) -> (i32, i32) {
-    let node = nodes[node_index];
-    match node.kind {
-        NodeKind::Unused => unreachable!("tree traversal only reaches valid nodes"),
-        NodeKind::Leaf(line_index) => leaf_counts(lines[line_index], point, coordinate),
-        NodeKind::Inner => inner_counts(lines, nodes, node_index, point, coordinate),
-    }
-}
-
-fn inner_counts(
-    lines: &[Line],
-    nodes: &[Node],
-    node_index: usize,
-    point: Point,
-    coordinate: usize,
-) -> (i32, i32) {
-    let other_coordinate = (coordinate + 1) % 2;
-    let left_index = node_index * 2 + 1;
-    let right_index = left_index + 1;
-    let mut counts = (0, 0);
-    for child_index in [left_index, right_index] {
-        if !contains_coordinate(nodes[child_index].bounds, point, other_coordinate) {
-            continue;
+    if lines.len() <= DIRECT_SCAN_THRESHOLD {
+        let mut counts = (0, 0);
+        for &line in lines {
+            let child = leaf_counts(line, point, coordinate);
+            if child.0 < 0 || child.1 < 0 {
+                return (-1, -1);
+            }
+            counts.0 += child.0;
+            counts.1 += child.1;
         }
-        let child = count_recursive(lines, nodes, child_index, point, coordinate);
+        return counts;
+    }
+    let other_coordinate = (coordinate + 1) % 2;
+    let slabs = slabs_cell.get_or_init(|| AxisSlabs::build(lines, other_coordinate));
+    let bucket = slabs.bucket_i64(point_coordinate(point, other_coordinate));
+    let mut counts = (0, 0);
+    for &line_index in bucket {
+        let child = leaf_counts(lines[line_index as usize], point, coordinate);
         if child.0 < 0 || child.1 < 0 {
             return (-1, -1);
         }
@@ -101,20 +93,6 @@ fn leaf_counts(line: Line, point: Point, coordinate: usize) -> (i32, i32) {
     }
 }
 
-fn contains_coordinate(bounds: Bounds, point: Point, coordinate: usize) -> bool {
-    let value = point_coordinate(point, coordinate);
-    value >= point_coordinate(bounds.min, coordinate)
-        && value <= point_coordinate(bounds.max, coordinate)
-}
-
-fn point_coordinate(point: Point, coordinate: usize) -> i64 {
-    if coordinate == 0 {
-        point.x()
-    } else {
-        point.y()
-    }
-}
-
 fn classify_counts(counts: (i32, i32)) -> Option<i32> {
     if counts.0 < 0 || counts.1 < 0 {
         Some(0)
@@ -131,67 +109,53 @@ fn classify_counts(counts: (i32, i32)) -> Option<i32> {
 /// passes the f64 `Vec` directly (`AABBTreeLines.hpp:241,325,342`).
 /// The ray-count math runs in millimetres against `coord *
 /// scale_factor` endpoints so sub-unit positions classify correctly.
-pub(super) fn classify_mm(lines: &[Line], nodes: &[Node], point: [f64; 2], scale: f64) -> i32 {
-    if nodes.is_empty() {
+pub(super) fn classify_mm(
+    lines: &[Line],
+    (y_slabs, x_slabs): (&OnceLock<AxisSlabs>, &OnceLock<AxisSlabs>),
+    point: [f64; 2],
+    scale: f64,
+) -> i32 {
+    if lines.is_empty() {
         return 1;
     }
-    let x_counts = ray_counts_mm(lines, nodes, point, 0, scale);
+    let x_counts = ray_counts_mm(lines, y_slabs, point, 0, scale);
     match classify_counts(x_counts) {
         Some(classification) => classification,
-        None => classify_counts(ray_counts_mm(lines, nodes, point, 1, scale)).unwrap_or(0),
+        None => classify_counts(ray_counts_mm(lines, x_slabs, point, 1, scale)).unwrap_or(0),
     }
 }
 
 fn ray_counts_mm(
     lines: &[Line],
-    nodes: &[Node],
+    slabs_cell: &OnceLock<AxisSlabs>,
     point: [f64; 2],
     coordinate: usize,
     scale: f64,
 ) -> (i32, i32) {
-    if nodes.is_empty() {
-        return (0, 0);
+    if lines.len() <= DIRECT_SCAN_THRESHOLD {
+        return scan_all_mm(lines, point, coordinate, scale);
     }
-    count_mm(lines, nodes, 0, MmQuery { point, scale }, coordinate)
-}
-
-fn count_mm(
-    lines: &[Line],
-    nodes: &[Node],
-    node_index: usize,
-    query: MmQuery,
-    coordinate: usize,
-) -> (i32, i32) {
-    let MmQuery { point, scale } = query;
-    let node = nodes[node_index];
-    match node.kind {
-        NodeKind::Unused => unreachable!("tree traversal only reaches valid nodes"),
-        NodeKind::Leaf(line_index) => leaf_counts_mm(lines[line_index], point, coordinate, scale),
-        NodeKind::Inner => inner_counts_mm(lines, nodes, node_index, query, coordinate),
-    }
-}
-
-fn inner_counts_mm(
-    lines: &[Line],
-    nodes: &[Node],
-    node_index: usize,
-    query: MmQuery,
-    coordinate: usize,
-) -> (i32, i32) {
-    let MmQuery { point, scale } = query;
     let other_coordinate = (coordinate + 1) % 2;
-    let left_index = node_index * 2 + 1;
-    let right_index = left_index + 1;
+    let slabs = slabs_cell.get_or_init(|| AxisSlabs::build(lines, other_coordinate));
+    let Some(bucket) = slabs.bucket_mm(point[other_coordinate], scale) else {
+        return scan_all_mm(lines, point, coordinate, scale);
+    };
     let mut counts = (0, 0);
-    for child_index in [left_index, right_index] {
-        let bounds = nodes[child_index].bounds;
-        let minimum = point_coordinate(bounds.min, other_coordinate) as f64 * scale;
-        let maximum = point_coordinate(bounds.max, other_coordinate) as f64 * scale;
-        let value = point[other_coordinate];
-        if value < minimum || value > maximum {
-            continue;
+    for &line_index in bucket {
+        let child = leaf_counts_mm(lines[line_index as usize], point, coordinate, scale);
+        if child.0 < 0 || child.1 < 0 {
+            return (-1, -1);
         }
-        let child = count_mm(lines, nodes, child_index, query, coordinate);
+        counts.0 += child.0;
+        counts.1 += child.1;
+    }
+    counts
+}
+
+fn scan_all_mm(lines: &[Line], point: [f64; 2], coordinate: usize, scale: f64) -> (i32, i32) {
+    let mut counts = (0, 0);
+    for &line in lines {
+        let child = leaf_counts_mm(line, point, coordinate, scale);
         if child.0 < 0 || child.1 < 0 {
             return (-1, -1);
         }

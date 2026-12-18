@@ -15,7 +15,7 @@
 
 use crate::{
     CancelToken, OrcaFloats, SliceError,
-    geometry::{CoordinateScale, LineDistanceTree},
+    geometry::CoordinateScale,
     project_slice::{
         gcode_emit::motion::{CurlEstimate, CurledLine, ExternalEntityPoints, estimate_object},
         island_print_order::{
@@ -73,30 +73,18 @@ pub(in crate::project_slice) fn estimate(
             .object;
         let heights = object.physical_layers();
         let widths = resolve_region_widths(input, &resolved.object, nozzle_diameters, layers)?;
-        let lower_lines =
+        let entity_lists =
             crate::parallel::par_range_map_try(layers.len(), cancel, |layer_index| {
-                Ok(object.lower_slices(layer_index).map(|slices| {
-                    slices
-                        .iter()
-                        .flat_map(crate::geometry::ExPolygon::lines)
-                        .collect::<Vec<_>>()
-                }))
+                Ok(external_entities(&layers[layer_index], &widths, scale))
             })?;
-        let built = crate::parallel::par_range_map_try(layers.len(), cancel, |layer_index| {
-            let boundary = lower_lines[layer_index]
-                .as_ref()
-                .map(|lines| LineDistanceTree::new(lines));
-            let entities = external_entities(&layers[layer_index], &widths, scale);
-            Ok((boundary, entities))
-        })?;
-        let (boundaries, entity_lists): (Vec<_>, Vec<_>) = built.into_iter().unzip();
         let estimated: Vec<_> = entity_lists
             .into_iter()
             .enumerate()
             .map(|(layer_index, entities)| CurlEstimate {
                 entities,
                 height: heights[layer_index].height as f32,
-                lower_boundary: boundaries[layer_index].as_ref(),
+                lower_boundary: None,
+                lower_slices: object.lower_slices(layer_index),
             })
             .collect();
         Ok(estimate_object(scale, &estimated))

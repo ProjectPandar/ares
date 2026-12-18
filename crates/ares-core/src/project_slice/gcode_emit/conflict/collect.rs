@@ -19,15 +19,21 @@ pub(super) fn object(
     layers: &[OrderedExtrusionLayer],
     object: &PostClassicTraversalPrintObject,
 ) -> Vec<Layer> {
-    layers
-        .iter()
-        .zip(object.physical_layers())
-        .map(|(layer, physical)| {
-            let mut output = Layer::new((physical.print_z - physical.height) as f32);
-            ordered(&mut output, layer);
-            output
-        })
-        .collect()
+    let physical = object.physical_layers();
+    let build_one = |(layer, phys): (
+        &OrderedExtrusionLayer,
+        &crate::project_slice::layers::PlannedLayer,
+    )| {
+        let mut output = Layer::new((phys.print_z - phys.height) as f32);
+        ordered(&mut output, layer);
+        output
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if layers.len() > 16 {
+        use rayon::prelude::*;
+        return layers.par_iter().zip(physical).map(build_one).collect();
+    }
+    layers.iter().zip(physical).map(build_one).collect()
 }
 
 pub(super) fn support(
