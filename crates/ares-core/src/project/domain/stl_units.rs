@@ -231,7 +231,7 @@ impl ImportedStl {
         &mut self,
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
-        use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
+        use CliSavedProjectTransform::{ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale};
         let (axis, degrees) = match transform {
             Scale(ratio) => return self.scale_cli_volume(ratio),
             RotateX(degrees) => (0, degrees),
@@ -240,6 +240,11 @@ impl ImportedStl {
             Ground(_) => {
                 return Err(SliceError::InvalidInput(
                     "ground-face selection is applied by the saved project route".to_owned(),
+                ));
+            }
+            ConvertUnit => {
+                return Err(SliceError::InvalidInput(
+                    "unit conversion is applied by the saved project route".to_owned(),
                 ));
             }
         };

@@ -206,7 +206,7 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
 
 /// `its_volume`: signed area-times-height accumulation in float, fanned from the
 /// triangle's first vertex against the mesh's first vertex.
-fn its_volume(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> f32 {
+pub(super) fn its_volume(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> f32 {
     let Some(p0) = vertices.first().copied() else {
         return 0.0;
     };
