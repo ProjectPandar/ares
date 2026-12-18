@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 
 use crate::brim_bed_region::compare_native;
 
+#[path = "brim_extruder_printable_missing_slot.rs"]
+mod extruder_printable_missing_slot;
+
 const OUTER: &[u8] =
     include_bytes!("../../../../tests/parity/validation/kobra3-centered/0.4-outer-only.3mf");
 
