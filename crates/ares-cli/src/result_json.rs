@@ -36,6 +36,7 @@ pub(super) struct ResultJson<'a> {
     pub(super) strict_mode: bool,
     pub(super) upward_machines: &'a [String],
     pub(super) downward_machines: &'a [String],
+    pub(super) sliced_count: Option<u32>,
     pub(super) sliced_plates: &'a [SlicedPlateEntry],
     pub(super) warnings: &'a [CliWarning],
 }
@@ -62,13 +63,14 @@ impl ResultJson<'_> {
         };
         let body = format!(
             "{{\n{downward}\t\"error_string\": {},\n\t\"export_time\": 0,\n\t\"layer_height\": {:?},\n\t\
-             \"plate_index\": {},\n\t\"prepare_time\": 0,\n\t\"return_code\": {},\n{}\t\
+             \"plate_index\": {},\n\t\"prepare_time\": 0,\n\t\"return_code\": {},\n{}{}\t\
              \"sparse_infill_density\": {:?},\n\t\"strict_mode\": {},\n{upward}\t\
              \"wall_loops\": {},\n\t\"warnings\": {}\n}}\n",
             serde_json::to_string(self.error_string)?,
             self.layer_height,
             self.plate_index,
             self.return_code,
+            self.sliced_count_entry()?,
             self.sliced_plates_entry()?,
             self.sparse_infill_density,
             self.strict_mode,
@@ -81,6 +83,17 @@ impl ResultJson<'_> {
             .unwrap_or_else(|| Path::new("."));
         let _ = fs::write(directory.join("result.json"), body);
         Ok(())
+    }
+
+    /// `j["sliced_count"]`, present once repetitions duplicated instances (`:8130`).
+    fn sliced_count_entry(&self) -> Result<String, serde_json::Error> {
+        let Some(count) = self.sliced_count else {
+            return Ok(String::new());
+        };
+        Ok(format!(
+            "\t\"sliced_count\": {},\n",
+            serde_json::to_string(&count.to_string())?
+        ))
     }
 
     /// `j["sliced_plates"]`, only present once a plate is pushed (`:560-569`).
@@ -186,6 +199,7 @@ pub(super) fn write_plate_batch(
         strict_mode,
         upward_machines,
         downward_machines,
+        sliced_count: None,
         sliced_plates: &sliced_plates,
         warnings: &warnings,
     }
@@ -241,6 +255,7 @@ impl Success<'_> {
             strict_mode: self.strict_mode,
             upward_machines: self.upward_machines,
             downward_machines: self.downward_machines,
+            sliced_count: self.sliced_plate.sliced_count,
             sliced_plates: &sliced_plates,
             warnings: &warnings,
         }
@@ -277,6 +292,7 @@ pub(super) fn write_action_result(
         sparse_infill_density: 0.0,
         upward_machines,
         downward_machines: &[],
+        sliced_count: None,
         sliced_plates: &[],
         warnings,
     }

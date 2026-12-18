@@ -11,6 +11,7 @@
 //! identity `next_identify_id` stands in for), names verbatim.
 
 use super::{Project, ProjectInstance, Transform3d};
+use std::collections::BTreeSet;
 
 impl Project {
     /// Appends an exact copy of the object at `source` under fresh
@@ -79,6 +80,130 @@ impl Project {
             }
         }
         self.objects.len() - 1
+    }
+
+    /// `PartPlate::duplicate_all_instance` (`PartPlate.cpp:4785-4849`):
+    /// duplicates the selected plate's instances `duplicate_count` times and
+    /// gives every printable plate instance a fresh loaded label.
+    pub(crate) fn duplicate_plate_instances(
+        &mut self,
+        plate: usize,
+        duplicate_count: u32,
+        skip_objects: &[i32],
+    ) {
+        if duplicate_count == 0 {
+            return;
+        }
+        let Some(records) = self.plates.get(plate).map(|p| p.instances().to_vec()) else {
+            return;
+        };
+        let skip_ids: BTreeSet<u32> = skip_objects
+            .iter()
+            .filter_map(|&id| u32::try_from(id).ok())
+            .collect();
+        let mut next_label = self
+            .objects
+            .iter()
+            .flat_map(|object| object.instances.iter())
+            .filter_map(|instance| instance.saved_identify_id())
+            .max()
+            .unwrap_or_default()
+            .saturating_add(1);
+        let mut fresh_label = || {
+            while skip_ids.contains(&next_label) {
+                next_label = next_label.saturating_add(1);
+            }
+            let label = next_label;
+            next_label = next_label.saturating_add(1);
+            label
+        };
+
+        let mut entries = records.clone();
+        let ordered = self.plate_instance_order(&records);
+        for &(_, object, instance) in &ordered {
+            let skipped = self.objects[object].instances[instance]
+                .saved_identify_id()
+                .is_some_and(|id| skip_ids.contains(&id));
+            if skipped {
+                self.objects[object].instances[instance].printable = false;
+                continue;
+            }
+            let source_name = self.objects[object].name.clone();
+            for copy in 1..=duplicate_count {
+                self.duplicate_plate_instance(
+                    (object, &source_name, copy),
+                    &mut entries,
+                    &mut fresh_label,
+                );
+            }
+        }
+
+        let plate_entries = self.plate_instance_order(&entries);
+        for (record, object, instance) in plate_entries {
+            if !self.objects[object].instances[instance].printable {
+                continue;
+            }
+            let label = fresh_label();
+            self.relabel_instance(object, instance, label);
+            entries[record][2] = label;
+        }
+        self.replace_plate_instances(plate, entries);
+    }
+
+    fn plate_instance_order(&self, records: &[[u32; 3]]) -> Vec<(usize, usize, usize)> {
+        let mut ordered: Vec<_> = records
+            .iter()
+            .enumerate()
+            .filter_map(|(record, entry)| {
+                let object = self.objects.iter().position(|o| o.id == entry[0])?;
+                let instance = self.objects[object]
+                    .instances
+                    .iter()
+                    .position(|i| i.instance_id == entry[1])?;
+                Some((record, object, instance))
+            })
+            .collect();
+        ordered.sort_by_key(|&(_, object, instance)| (object, instance));
+        ordered
+    }
+
+    fn duplicate_plate_instance(
+        &mut self,
+        (object, source_name, copy): (usize, &str, u32),
+        entries: &mut Vec<[u32; 3]>,
+        fresh_label: &mut impl FnMut() -> u32,
+    ) {
+        let appended = self.append_clone_object(object, 0);
+        self.objects[appended].name = format!("{source_name}_{copy}");
+        for instance in &mut self.objects[appended].instances {
+            instance.set_loaded_label(fresh_label());
+        }
+        self.objects[appended].import_instances = self.objects[appended].instances.clone();
+        let clone_id = self.objects[appended].id;
+        entries.extend(self.objects[appended].instances.iter().map(|instance| {
+            [
+                clone_id,
+                instance.instance_id(),
+                instance
+                    .saved_identify_id()
+                    .unwrap_or_else(|| instance.labeled_id()),
+            ]
+        }));
+    }
+
+    fn relabel_instance(&mut self, object: usize, instance: usize, label: u32) {
+        let instance_id = {
+            let entry = &mut self.objects[object].instances[instance];
+            entry.set_loaded_label(label);
+            entry.instance_id()
+        };
+        if let Some(imported) = self.objects[object]
+            .import_instances
+            .iter_mut()
+            .find(|imported| imported.instance_id == instance_id)
+        {
+            imported.set_loaded_label(label);
+        }
     }
 
     /// Places an appended clone: every instance takes the one

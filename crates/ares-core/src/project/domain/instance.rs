@@ -94,6 +94,11 @@ impl ProjectInstance {
         }
     }
 
+    /// Assigns the runtime loaded label (`ModelInstance::loaded_id`, `Model.hpp:1427`).
+    pub(crate) fn set_loaded_label(&mut self, id: u32) {
+        self.label = InstanceLabel::Loaded(id);
+    }
+
     pub fn printable(&self) -> bool {
         self.printable
     }

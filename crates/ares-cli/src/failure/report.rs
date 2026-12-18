@@ -384,6 +384,7 @@ impl FamilyFailure {
             strict_mode,
             upward_machines: &self.upward_machines,
             downward_machines: &self.downward_machines,
+            sliced_count: None,
             sliced_plates: sliced_plates.as_slice(),
             warnings: &self.warnings,
         }

@@ -1,7 +1,7 @@
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    gcode_file_sink::{AtomicFileSink, PlateSink, with_output},
+    gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
     preset_sources::{apply_default_filament, take_cli_config_overrides},
     slice_plates::{self, PlateOptions},
 };
@@ -78,7 +78,8 @@ pub(super) async fn run(
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
-        .with_cli_skip_objects(&args.skip_objects);
+        .with_cli_skip_objects(&args.skip_objects)
+        .with_cli_repetitions(args.repetitions.unwrap_or(1));
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict);
     if selection == 0 {
@@ -168,7 +169,8 @@ pub(super) async fn run(
                         #[cfg(target_os = "linux")]
                         &output,
                     )?;
-                    presets.invalid_plate(&mut args.diagnostics, (*selection, *total), &output)?
+                    let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
+                    presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
                 } else {
                     Vec::new()
                 };
@@ -227,12 +229,9 @@ pub(super) async fn run(
     let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
-    let prepare_parent =
-        || crate::gcode_file_sink::prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
+    let prepare = || prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
     let filename = std::cell::OnceCell::new();
-    let open = |path: &mut std::path::PathBuf| {
-        crate::gcode_file_sink::open_plate(path, filename.get(), &mut diagnostics.borrow_mut())
-    };
+    let open = |path: &mut _| open_plate(path, filename.get(), &mut diagnostics.borrow_mut());
     enum DirectOutcome<'a> {
         Buffered(ProcessedGCode),
         Streamed(ares_core::StreamedGCode, PlateSink<'a>),
@@ -349,7 +348,7 @@ pub(super) async fn run(
     match outcome {
         DirectOutcome::Buffered(processed) => {
             if directory.is_some() {
-                prepare_parent()?;
+                prepare()?;
                 crate::statistics::write(&output, processed, args.export_statistics, plate)?;
             }
         }

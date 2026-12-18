@@ -86,6 +86,7 @@ pub(super) fn arrange(
             align_to_y_axis,
             ..
         } if arrange.forced()
+            || input.duplicate_count() > 0
             || plate
                 .zip(old_clearance)
                 .is_some_and(|(plate, saved)| needs_sequential_arrange(&project, plate, saved)) =>
@@ -93,17 +94,23 @@ pub(super) fn arrange(
             (allow_rotations, allow_multicolor_oneplate, align_to_y_axis)
         }
         ProjectInput::ReplacementCliBytes {
-            arrange: CliArrangeMode::Force,
+            arrange,
             allow_rotations,
             align_to_y_axis,
             ..
-        } => (allow_rotations, None, align_to_y_axis),
+        } if matches!(arrange, CliArrangeMode::Force) || input.duplicate_count() > 0 => {
+            (allow_rotations, None, align_to_y_axis)
+        }
         _ => return Ok((project, false)),
     };
     let project = match plate.filter(|&plate| plate > 0) {
         Some(plate) => {
-            let mut project =
-                plater::arrange_cli_project_plate(project, plate, rotations, multicolor, align)?;
+            let mut project = plater::arrange_cli_project_plate(
+                project,
+                plate,
+                (rotations, multicolor, align),
+                (input.duplicate_count(), input.skip_objects()),
+            )?;
             project.cli_plate_placement = crate::project::CliPlatePlacement::Arranged;
             project
         }
@@ -113,5 +120,5 @@ pub(super) fn arrange(
         }
         None => project,
     };
-    Ok((project, false))
+    Ok((project, !rotations))
 }

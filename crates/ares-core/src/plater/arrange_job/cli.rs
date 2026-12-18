@@ -184,22 +184,27 @@ fn pack_cli_plate(
 pub(crate) fn arrange_cli_project_plate(
     mut project: Project,
     plate: u32,
-    allow_rotations: bool,
-    allow_multicolor_oneplate: Option<bool>,
-    align_to_y_axis: Option<bool>,
+    options: (bool, Option<bool>, Option<bool>),
+    repetitions: (u32, &[i32]),
 ) -> Result<Project, SliceError> {
+    let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
+    let (duplicate_count, skip_objects) = repetitions;
     let index = project
         .plates()
         .iter()
         .position(|saved| saved.id() == plate)
         .ok_or(SliceError::MissingProjectPlate(plate))?;
     project.prepare_import_scope(Some(plate));
+    project.duplicate_plate_instances(index, duplicate_count, skip_objects);
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.arrange_saved_plate(
         index,
-        allow_rotations,
-        allow_multicolor_oneplate,
-        align_to_y_axis,
+        (
+            allow_rotations,
+            allow_multicolor_oneplate,
+            align_to_y_axis,
+            duplicate_count > 0,
+        ),
     )?;
     Ok(session.project)
 }
@@ -210,10 +215,10 @@ impl PlaterSession {
     fn arrange_saved_plate(
         &mut self,
         plate: usize,
-        allow_rotations: bool,
-        allow_multicolor_oneplate: Option<bool>,
-        align_to_y_axis: Option<bool>,
+        options: (bool, Option<bool>, Option<bool>, bool),
     ) -> Result<(), SliceError> {
+        let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis, duplicate_active) =
+            options;
         self.plates.plates[plate].locked = false;
         let settings = self.project.settings();
         let sequence = super::prepare::real_print_sequence(&self.project, &self.plates, plate);
@@ -231,7 +236,7 @@ impl PlaterSession {
         let full = super::full_config(&self.project)?;
         let mut prepared = self.prepare_partplate(plate, &full);
         let (keys, mut items): (Vec<_>, Vec<_>) = prepared.selected.into_iter().unzip();
-        if items.is_empty() {
+        if items.is_empty() && !duplicate_active {
             return Err(SliceError::NoSuitableObjects(
                 "No printable objects to arrange on the selected plate.".to_owned(),
             ));

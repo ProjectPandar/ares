@@ -316,6 +316,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
             transforms: context.cli_saved_transforms,
             ensure_on_bed: false,
             skip_objects: context.cli_skip_objects,
+            repetitions: context.cli_repetitions,
         }
     } else {
         super::ProjectInput::Bytes(input)
