@@ -357,6 +357,7 @@ pub(crate) use technology::{
 pub(crate) fn validate_cli_config(overrides: &ares_core::ConfigOverrides) {
     // OrcaSlicer.cpp:8244–8248 returns to CLI::run, which exits -2 at :1329–1332.
     if let Err(error) = overrides.validate_cli_config() {
+        crate::args::parse_errors::report_cli_string_error(&error);
         eprintln!("Params in command line error: \n{error}\nsetup params error");
         std::process::exit(-2);
     }

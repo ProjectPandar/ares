@@ -1,4 +1,4 @@
-use super::direct_stl_print_vectors::{compare, rejects};
+use super::direct_stl_print_vectors::{compare, rejects, rejects_before_native};
 
 const NOZZLE_DIRTY: &str = ";nozzle_temperature;nozzle_temperature;";
 
@@ -86,18 +86,23 @@ fn bed_temperature_integer_vector_uses_the_same_intake() {
 }
 
 #[test]
-fn malformed_integer_vector_does_not_coerce_to_zero() {
-    rejects_nozzle_operand("210,nope", None);
+fn malformed_integer_vector_coerces_to_zero_like_native() {
+    compare_nozzle(
+        &["--nozzle-temperature", "210,nope", "--slice", "0"],
+        "210,0",
+        200,
+        NOZZLE_DIRTY,
+    );
 }
 
 #[test]
 fn overflowing_integer_vector_does_not_abort() {
-    rejects_nozzle_operand("2147483648", None);
+    rejects_nozzle_operand("2147483648");
 }
 
 #[test]
 fn integer_vector_excludes_the_reserved_nil_sentinel() {
-    rejects_nozzle_operand("2147483647", None);
+    rejects_nozzle_operand("2147483647");
 }
 
 #[test]
@@ -133,8 +138,8 @@ fn compare_nozzle(actions: &[&str], value: &str, active_temp: i32, dirty: &str) 
     );
 }
 
-fn rejects_nozzle_operand(value: &str, diagnostic: Option<&str>) {
-    rejects(
+fn rejects_nozzle_operand(value: &str) {
+    rejects_before_native(
         &[
             "--slice",
             "0",
@@ -144,7 +149,7 @@ fn rejects_nozzle_operand(value: &str, diagnostic: Option<&str>) {
             value,
             "missing.stl",
         ],
-        diagnostic,
+        "nozzle-temperature",
     );
 }
 

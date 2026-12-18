@@ -1,4 +1,6 @@
-use super::direct_stl_print_vectors::{compare, compare_footer, rejects, rejects_at_setup};
+use super::direct_stl_print_vectors::{
+    compare, compare_footer, rejects, rejects_at_setup, rejects_before_native,
+};
 
 const FORWARD_MOVE: &[&str] = &["G1 X-1.191 Y-2.193"];
 const REVERSE_MOVE: &[&str] = &["G1 X-1.174 Y-2.198"];
@@ -163,7 +165,17 @@ fn nullable_percent_vector_reads_numeric_prefix_and_final_comma() {
 
 #[test]
 fn percent_vector_rejects_an_empty_interior_field() {
-    rejects_percent("--filament-shrink=101%,,99.5%", None);
+    rejects_before_native(
+        &[
+            "--slice",
+            "0",
+            "--datadir",
+            "untouched",
+            "--filament-shrink=101%,,99.5%",
+            "missing.stl",
+        ],
+        "filament-shrink",
+    );
 }
 
 #[test]

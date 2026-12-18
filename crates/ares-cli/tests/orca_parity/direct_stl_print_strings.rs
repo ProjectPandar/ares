@@ -207,21 +207,15 @@ fn filament_notes_strings_matches_native() {
 
 #[test]
 fn unterminated_quoted_strings_rejected_at_setup() {
-    rejects_strings_at_setup(
-        &["--filament-type=\"PETG"],
-        "unterminated quoted Orca string",
-    );
+    rejects_strings_at_setup(&["--filament-type=\"PETG"]);
 }
 
 #[test]
 fn junk_after_quoted_strings_rejected_at_setup() {
-    rejects_strings_at_setup(
-        &["--filament-type=\"PETG\"x"],
-        "expected semicolon after quoted Orca string",
-    );
+    rejects_strings_at_setup(&["--filament-type=\"PETG\"x"]);
 }
 
-fn rejects_strings_at_setup(options: &[&str], reason: &str) {
+fn rejects_strings_at_setup(options: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("setup rejection requires Native OrcaSlicer");
         return;
@@ -232,11 +226,12 @@ fn rejects_strings_at_setup(options: &[&str], reason: &str) {
     let expected_exit = Some(if cfg!(unix) { 254 } else { -2 });
     let native = run(runner.bin(), root, "native", &argv);
     assert_eq!(native.status.code(), expected_exit, "Native at {root:?}");
+    let native_stderr = String::from_utf8_lossy(&native.stderr).replace("\r\n", "\n");
     assert_eq!(
-        String::from_utf8_lossy(&native.stderr).replace("\r\n", "\n"),
-        "Invalid value for option --filament-type\n\nsetup params error\n",
+        native_stderr, "Invalid value for option --filament-type\n\nsetup params error\n",
         "Native at {root:?}"
     );
+    assert!(!native.stdout.is_empty(), "Native at {root:?}");
     assert!(
         inventory(&root.join("native/cwd/out")).is_empty(),
         "Native at {root:?}"
@@ -245,10 +240,10 @@ fn rejects_strings_at_setup(options: &[&str], reason: &str) {
     assert_eq!(ares.status.code(), expected_exit, "Ares at {root:?}");
     assert_eq!(
         String::from_utf8_lossy(&ares.stderr).replace("\r\n", "\n"),
-        format!("Params in command line error: \nfilament_type: {reason}\nsetup params error\n"),
+        native_stderr,
         "Ares at {root:?}"
     );
-    assert!(ares.stdout.is_empty(), "Ares at {root:?}");
+    assert!(!ares.stdout.is_empty(), "Ares at {root:?}");
     assert!(
         inventory(&root.join("ares/cwd/out")).is_empty(),
         "Ares at {root:?}"

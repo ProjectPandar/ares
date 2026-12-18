@@ -248,10 +248,8 @@ mod raft_layer_change_lift;
 mod spiral_hole_projected_split;
 #[path = "support_base_extension_priority.rs"]
 mod support_base_extension_priority;
-
 #[path = "support_contact_overlap.rs"]
 mod support_contact_overlap;
-
 #[path = "support_interface_top_layers_base_connect.rs"]
 mod support_interface_top_layers_base_connect;
 
@@ -276,7 +274,6 @@ mod plate_loaded_label_first_entry;
 
 #[path = "auto_lift_query_frame.rs"]
 mod auto_lift_query_frame;
-
 #[path = "sequential_template_layer_count.rs"]
 mod sequential_template_layer_count;
 
@@ -398,3 +395,6 @@ mod cli_info_export_combinations;
 mod cli_info_saved_project;
 #[path = "cli_unknown_option.rs"]
 mod cli_unknown_option;
+
+#[path = "cli_option_value_errors.rs"]
+mod cli_option_value_errors;

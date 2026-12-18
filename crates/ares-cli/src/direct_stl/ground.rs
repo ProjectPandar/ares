@@ -11,10 +11,10 @@ pub(crate) struct DirectGroundArgs {
     #[arg(long)]
     ground_largest_face: bool,
     /// Lay each direct STL object on the face closest to an object-space normal.
-    #[arg(long, value_name = "NX,NY,NZ")]
+    #[arg(long, allow_hyphen_values = true, value_name = "NX,NY,NZ")]
     ground_face_normal: Option<String>,
     /// Lay each direct STL object on the face containing an object-space point.
-    #[arg(long, value_name = "X,Y,Z")]
+    #[arg(long, allow_hyphen_values = true, value_name = "X,Y,Z")]
     ground_face_point: Option<String>,
 }
 
