@@ -39,7 +39,7 @@ pub(super) fn parse_value(
         Some(Kind::EnumsNullable) => (Scalar::Untyped, true),
         _ => return untyped_list(raw, Scalar::Untyped),
     };
-    if nullable && raw.is_empty() {
+    if raw.is_empty() {
         return Value::List(Vec::new());
     }
     Value::List(
