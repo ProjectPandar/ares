@@ -117,6 +117,12 @@ impl<'a> CliPresetProject<'a> {
         }
     }
 
+    /// Saved printer model and system name for the downward default target list.
+    pub fn saved_printer_identity(&self) -> Option<crate::SavedPrinterIdentity> {
+        let raw = self.loaded.as_deref()?.embedded_raw()?;
+        crate::SavedPrinterIdentity::from_raw_settings(raw).ok()
+    }
+
     /// `OrcaSlicer.cpp:1982-1990`: source-file technology mismatch for a CLI override.
     pub fn printer_technology_mismatch(&self, overrides: &ConfigOverrides) -> Option<u8> {
         let source = self.source_printer_technology()?;

@@ -121,10 +121,8 @@ mod startup_fan_initial_tool;
 
 #[path = "cli_assemble.rs"]
 mod cli_assemble;
-
 #[path = "seam_paint.rs"]
 mod seam_paint;
-
 #[path = "seam_paint_aligned_back.rs"]
 mod seam_paint_aligned_back;
 
@@ -384,6 +382,8 @@ mod cli_allow_newer_file;
 #[path = "cli_downward_machine_result.rs"]
 mod cli_downward_machine_result;
 
+#[path = "cli_downward_default_targets.rs"]
+mod cli_downward_default_targets;
 #[path = "cli_min_save.rs"]
 mod cli_min_save;
 

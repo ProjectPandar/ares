@@ -30,6 +30,8 @@ The first implementation may use one target file and one plate. It must still pr
 
 Built-in target-list expansion from `cli_config.json`, multiple target files, multi-extruder intersection behavior, wrapping-area checks, wipe-tower contribution to the plate box, multiple plates, direct STL input, and non-Linux report adapters are deferred until their source data and public seams are available. Do not add a fallback that treats missing target files as upward compatibility or silently ignores an invalid machine preset.
 
+The default target-list expansion is specified in [cli-downward-default-targets.md](cli-downward-default-targets.md).
+
 ## Verification
 
 Use synthetic saved 3MF input and a synthetic machine preset with the same machine schema and `type: "machine"`, `from: "system"` markers as Native. Capture Native's complete output inventory and `result.json` for a fitting target, a dimensional failure, and a bed-exclude case in official and seeded modes. Assert the exact presence or absence of `downward_compatible_machine`, target name, return code and error fields. Run the control without the option and assert that only the pre-existing upward field can appear. Ares tests must invoke the public CLI and compare this report contract; they must not call a private compatibility helper.
