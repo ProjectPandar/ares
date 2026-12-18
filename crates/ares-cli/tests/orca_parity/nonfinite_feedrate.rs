@@ -115,3 +115,53 @@ fn bridge_arguments(root: &Path, speed: &str) -> Vec<OsString> {
         .chain([input.into_os_string()])
         .collect()
 }
+
+const X1C_STOCK: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/adaptive-cubic-bodies/x1c-stock.3mf"
+));
+const X1C_STOCK_SHA256: &str = "8c7a15c59f621035d65d6b513df0248c7ea669f5bb5aa524a7ddda7a4df15fe2";
+
+#[test]
+fn zero_internal_bridge_speed_matches_native_complete_gcode() {
+    compare_zero_internal_bridge_speed("zero", "0");
+}
+
+#[test]
+fn zero_percent_internal_bridge_speed_matches_native_complete_gcode() {
+    compare_zero_internal_bridge_speed("zero-percent", "0%");
+}
+
+fn compare_zero_internal_bridge_speed(label: &str, value: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    assert_eq!(
+        crate::runner::native_api_cli::sha(X1C_STOCK),
+        X1C_STOCK_SHA256
+    );
+    let options = ["--internal-bridge-speed", value];
+    let case = crate::runner::native_api_cli::NativeCase::slice_live_with_args(
+        &runner,
+        X1C_STOCK,
+        &format!("internal-bridge-speed-{label}-"),
+        &options,
+    );
+    let output_dir = case.root.join("ares-out");
+    fs::create_dir(&output_dir).unwrap();
+    let cli = std::process::Command::new(ARES)
+        .arg("--slice")
+        .arg("1")
+        .arg("--outputdir")
+        .arg(&output_dir)
+        .args(options)
+        .arg(case.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    fs::write(case.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
+    fs::write(case.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    assert!(cli.status.success(), "Ares {label}: {cli:?}");
+    let ares = fs::read(output_dir.join("plate_1.gcode")).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(case.native.as_bytes(), &ares)
+        .unwrap_or_else(|error| panic!("{label}: {error}; {:?}", case.root));
+}
