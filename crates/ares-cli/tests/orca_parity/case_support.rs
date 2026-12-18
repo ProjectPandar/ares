@@ -183,6 +183,9 @@ mod cli_export_system_presets;
 mod cli_export_user_presets;
 #[path = "cli_info.rs"]
 mod cli_info;
+
+#[path = "cli_info_saved_project.rs"]
+mod cli_info_saved_project;
 #[path = "cli_inspect_mesh.rs"]
 mod cli_inspect_mesh;
 #[path = "cli_inspect_paint.rs"]
