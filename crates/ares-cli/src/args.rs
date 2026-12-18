@@ -185,7 +185,7 @@ pub(crate) struct DirectSliceArgs {
         overrides_with = "ensure_on_bed", value_parser = native_bool)]
     pub(crate) ensure_on_bed: Option<bool>,
     /// Export a sliced 3MF without the model (SaveStrategy::SkipModel), as a print-job file.
-    #[arg(long, requires = "export_3mf")]
+    #[arg(long)]
     pub(crate) min_save: bool,
     /// Per-plate triangle limit for direct STL or saved project --slice 0 (0 means unlimited).
     #[arg(long, allow_negative_numbers = true)]
