@@ -7,13 +7,13 @@ use crate::geometry::{
     support_grid::{SupportGridParams, SupportGridPattern},
 };
 
-pub(super) enum SupportPattern {
+pub(in crate::project_slice) enum SupportPattern {
     Grid(SupportGridPattern),
     Snug(Vec<Polygon>),
 }
 
 impl SupportPattern {
-    pub(super) fn new(
+    pub(in crate::project_slice) fn new(
         support: &[Polygon],
         trimming: &[Polygon],
         params: &SupportGridParams,
@@ -34,7 +34,7 @@ impl SupportPattern {
         }
     }
 
-    pub(super) fn extract_support(
+    pub(in crate::project_slice) fn extract_support(
         &self,
         support: &[Polygon],
         trimming: &[Polygon],

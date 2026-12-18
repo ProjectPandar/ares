@@ -6,9 +6,10 @@ use super::super::fill_params::RaftFillInputs;
 use super::super::grid::raft_layer_grid;
 use super::super::polygons::{RaftPolygonParams, raft_polygons};
 use super::{RaftStream, raft_geometry_error};
-use crate::SliceError;
 use crate::geometry::support_grid::SupportGridParams;
 use crate::geometry::{CoordinateScale, ExPolygon};
+use crate::project_slice::support_material::resolve_style;
+use crate::{ProcessSupportStyle, SliceError};
 
 /// Project-path raft construction using native support flow selection.
 pub(in crate::project_slice) fn build_project_raft(
@@ -56,11 +57,14 @@ pub(in crate::project_slice) fn build_project_raft(
 
     let units_per_mm = 1.0 / scale.factor();
     let scaled = |mm: f64| mm * units_per_mm;
-    let grid = SupportGridParams::new(
-        object.support_base_pattern_spacing.0 + support_flow_spacing,
-        support_flow_spacing,
-        units_per_mm,
-    );
+    let grid = SupportGridParams {
+        snug: resolve_style(object.support_type, object.support_style) == ProcessSupportStyle::Snug,
+        ..SupportGridParams::new(
+            object.support_base_pattern_spacing.0 + support_flow_spacing,
+            support_flow_spacing,
+            units_per_mm,
+        )
+    };
     let raft_grid = raft_layer_grid(parameters)?;
     let polygons = raft_polygons(
         first_layer_lslices,
@@ -71,6 +75,7 @@ pub(in crate::project_slice) fn build_project_raft(
             scale: crate::project_slice::raft::polygons::RaftPolygonScale {
                 units_per_mm: 1.0 / scale.factor(),
             },
+            coordinate_scale: scale,
             grid,
         },
     )

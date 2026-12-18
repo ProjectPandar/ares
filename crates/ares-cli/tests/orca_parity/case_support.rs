@@ -367,9 +367,10 @@ mod fixed_surface_layer_direction;
 mod ironing_layer_direction;
 #[path = "pressure_equalizer_fractional_feedrate.rs"]
 mod pressure_equalizer_fractional_feedrate;
-
 #[path = "pressure_equalizer_original_feedrate.rs"]
 mod pressure_equalizer_original_feedrate;
+#[path = "raft_snug_style.rs"]
+mod raft_snug_style;
 
 #[path = "cli_allow_mix_temp.rs"]
 mod cli_allow_mix_temp;
