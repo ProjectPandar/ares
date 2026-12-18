@@ -276,7 +276,6 @@ mod plate_loaded_label_first_entry;
 mod auto_lift_query_frame;
 #[path = "sequential_template_layer_count.rs"]
 mod sequential_template_layer_count;
-
 #[path = "unknown_key_config_block.rs"]
 mod unknown_key_config_block;
 
@@ -335,15 +334,16 @@ mod type1_plate_exit;
 mod type2_tower_approach_feedrate;
 #[path = "type2_tower_entry_z.rs"]
 mod type2_tower_entry_z;
-
 #[path = "unclear_travel_lift_cancellation.rs"]
 mod unclear_travel_lift_cancellation;
 
 #[path = "arachne_disconnected_loop.rs"]
 mod arachne_disconnected_loop;
-
 #[path = "arachne_ioi_proximity.rs"]
 mod arachne_ioi_proximity;
+
+#[path = "arachne_outline_collinear_cleanup.rs"]
+mod arachne_outline_collinear_cleanup;
 
 #[path = "overhang_wall_retract_wipe.rs"]
 mod overhang_wall_retract_wipe;
