@@ -83,6 +83,27 @@ pub(super) fn layer(
     Ok(())
 }
 
+pub(super) fn simplify_only(
+    output: &mut LayerFillEntities,
+    prepared: &PreparedPostExternalSurfaces,
+) {
+    simplify_layer(output, prepared);
+}
+
+pub(super) fn ironing_only(
+    prepared: &PreparedPostExternalSurfaces,
+    location: (usize, usize),
+    prelude: &PostPerimeterInputPrintObject,
+    (object, is_bbl): (&ObjectOptions, bool),
+) -> Result<LayerFillEntities, SliceError> {
+    let mut output = LayerFillEntities::default();
+    append_ironing(&mut output, prepared, location, prelude, (object, is_bbl))?;
+    if !output.collections.is_empty() {
+        simplify_layer(&mut output, prepared);
+    }
+    Ok(output)
+}
+
 fn append_ironing(
     output: &mut LayerFillEntities,
     prepared: &PreparedPostExternalSurfaces,

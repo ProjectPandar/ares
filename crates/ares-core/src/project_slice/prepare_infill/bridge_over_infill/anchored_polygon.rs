@@ -46,6 +46,9 @@ pub(in crate::project_slice) fn construct_anchored_polygon(
     sampling: BridgeSampling,
     anchor_overlap: i64,
 ) -> Result<Vec<Polygon>, ClipperError> {
+    if bridged_area.is_empty() || anchors.is_empty() {
+        return Ok(Vec::new());
+    }
     let aligning_angle = -bridging_angle + std::f64::consts::PI * 0.5;
     let cosine = aligning_angle.cos();
     let sine = aligning_angle.sin();
@@ -53,13 +56,30 @@ pub(in crate::project_slice) fn construct_anchored_polygon(
         .iter()
         .map(|polygon| rotate_polygon(polygon, cosine, sine))
         .collect::<Vec<_>>();
-    let rotated_anchors = anchors
-        .iter()
-        .copied()
-        .map(|line| rotate_line(line, cosine, sine))
-        .collect::<Vec<_>>();
+    let area_bounds = sections::polygon_bounds(&rotated_area);
+    let filter_min_x = area_bounds.0.x().saturating_sub(sampling.step);
+    let filter_max_x = area_bounds.1.x().saturating_add(sampling.step);
+    let mut anchor_min_y = i64::MAX;
+    let mut anchor_max_y = i64::MIN;
+    let mut rotated_anchors = Vec::new();
+    for &line in anchors {
+        let rotated = rotate_line(line, cosine, sine);
+        anchor_min_y = anchor_min_y.min(rotated.a.y().min(rotated.b.y()));
+        anchor_max_y = anchor_max_y.max(rotated.a.y().max(rotated.b.y()));
+        if rotated.a.x().max(rotated.b.x()) >= filter_min_x
+            && rotated.a.x().min(rotated.b.x()) <= filter_max_x
+        {
+            rotated_anchors.push(rotated);
+        }
+    }
 
-    let sections = build_sections(&rotated_area, &rotated_anchors, sampling, anchor_overlap);
+    let sections = build_sections(
+        &rotated_area,
+        &rotated_anchors,
+        (area_bounds, (anchor_min_y, anchor_max_y)),
+        sampling,
+        anchor_overlap,
+    );
     let traced = trace_sections(&sections, sampling);
     let mut expanded = union_safety_offset_polygons(&traced)?;
     let inverse_cosine = (-aligning_angle).cos();

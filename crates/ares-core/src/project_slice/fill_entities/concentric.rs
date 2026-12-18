@@ -42,9 +42,20 @@ pub(super) fn append(
         ));
     }
 
-    for expolygon in fill.expolygons {
+    let flow_with_spacing = with_spacing(fill.params.flow, fill.params.spacing as f32)?;
+    let loop_clipping = fill.params.loop_clipping as f64;
+    let no_overlap_boxes: Vec<Option<[i64; 4]>> = fill
+        .no_overlap_expolygons
+        .iter()
+        .map(|exp| polygon_aabb(exp.contour()))
+        .collect();
+    let build_one = |expolygon: ExPolygon| -> Result<Option<FillExtrusionCollection>, SliceError> {
         let mut polylines = Vec::new();
-        for domain in intersect_no_overlap_domains(&fill.no_overlap_expolygons, &expolygon)? {
+        for domain in intersect_no_overlap_domains(
+            &fill.no_overlap_expolygons,
+            &no_overlap_boxes,
+            &expolygon,
+        )? {
             let generated = generate_thick_polylines(
                 domain,
                 spacing,
@@ -52,11 +63,14 @@ pub(super) fn append(
                 minimum_nozzle_diameter,
                 scale,
             )?;
-            finalize_polylines(&mut polylines, generated, fill.params.loop_clipping as f64);
+            finalize_polylines(&mut polylines, generated, loop_clipping);
+        }
+        if polylines.is_empty() {
+            return Ok(None);
         }
         let entities = variable_width::convert_with_role(
             &polylines,
-            with_spacing(fill.params.flow, fill.params.spacing as f32)?,
+            flow_with_spacing,
             scale,
             MaterializedRole::SolidInfill,
         )?
@@ -64,11 +78,28 @@ pub(super) fn append(
         .into_iter()
         .map(FillExtrusionEntity::VariableWidth)
         .collect::<Vec<_>>();
-        if !entities.is_empty() {
-            output.collections.push(FillExtrusionCollection {
-                entities,
-                no_sort: true,
-            });
+        Ok((!entities.is_empty()).then_some(FillExtrusionCollection {
+            entities,
+            no_sort: true,
+        }))
+    };
+
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if fill.expolygons.len() > 1 {
+        use rayon::prelude::*;
+        let results: Vec<Result<Option<FillExtrusionCollection>, SliceError>> =
+            fill.expolygons.into_par_iter().map(build_one).collect();
+        for item in results {
+            if let Some(collection) = item? {
+                output.collections.push(collection);
+            }
+        }
+        return Ok(());
+    }
+
+    for expolygon in fill.expolygons {
+        if let Some(collection) = build_one(expolygon)? {
+            output.collections.push(collection);
         }
     }
     Ok(())
@@ -242,10 +273,40 @@ fn append_sparse_paths(
     }));
 }
 
+fn polygon_aabb(polygon: &crate::geometry::Polygon) -> Option<[i64; 4]> {
+    let points = polygon.points();
+    let first = *points.first()?;
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (first.x(), first.y(), first.x(), first.y());
+    for &p in &points[1..] {
+        min_x = min_x.min(p.x());
+        min_y = min_y.min(p.y());
+        max_x = max_x.max(p.x());
+        max_y = max_y.max(p.y());
+    }
+    Some([min_x, min_y, max_x, max_y])
+}
+
 fn intersect_no_overlap_domains(
     no_overlap: &[ExPolygon],
+    no_overlap_boxes: &[Option<[i64; 4]>],
     expolygon: &ExPolygon,
 ) -> Result<Vec<ExPolygon>, SliceError> {
+    let Some(eb) = polygon_aabb(expolygon.contour()) else {
+        return Ok(Vec::new());
+    };
+    let padded = [
+        eb[0].saturating_sub(32),
+        eb[1].saturating_sub(32),
+        eb[2].saturating_add(32),
+        eb[3].saturating_add(32),
+    ];
+    let any_overlap = no_overlap_boxes
+        .iter()
+        .flatten()
+        .any(|b| b[0] <= padded[2] && b[2] >= padded[0] && b[1] <= padded[3] && b[3] >= padded[1]);
+    if !any_overlap {
+        return Ok(Vec::new());
+    }
     intersection_ex_with_safety_offset(no_overlap, std::slice::from_ref(expolygon))
         .map_err(geometry_error)
 }

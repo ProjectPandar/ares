@@ -70,25 +70,16 @@ pub(super) fn filter_record(
         previous_lslices,
         next_lslices,
     } = operands;
-    if trim.shell.is_empty() {
+    if trim.shell.is_empty() || regularization.regularized_shell.is_empty() {
         return Ok(VerticalShellTinyFilter {
             filtered_shell: Vec::new(),
         });
     }
 
-    let object_volume = intersection_polygons_paths(
-        &flatten_expolygons(previous_lslices.unwrap_or_default()),
-        &flatten_expolygons(next_lslices.unwrap_or_default()),
-    )
-    .map_err(|_| range_error())?;
-
-    let internal = vertical_shell_trimming::trim::polygons_internal(current);
     let limits = thresholds(solid_infill_spacing, scale);
     let epsilon = limits.epsilon_quotient as f32;
-    let grown = offset_paths(&internal, epsilon, JoinType::Miter, DEFAULT_MITER_LIMIT)
-        .map_err(|_| range_error())?;
-    let internal_volume = offset_paths(&grown, -epsilon, JoinType::Miter, DEFAULT_MITER_LIMIT)
-        .map_err(|_| range_error())?;
+    let mut object_volume: Option<Vec<Polygon>> = None;
+    let mut internal_volume: Option<Vec<Polygon>> = None;
 
     let mut filtered_shell = Vec::with_capacity(regularization.regularized_shell.len());
     for candidate in &regularization.regularized_shell {
@@ -96,7 +87,8 @@ pub(super) fn filter_record(
         let hidden_or_tiny = if area < f64::from(limits.small) {
             true
         } else if area < f64::from(limits.large) {
-            difference_polygons_paths(&flatten_expolygon(candidate), &object_volume)
+            let volume = ensure_object_volume(&mut object_volume, previous_lslices, next_lslices)?;
+            difference_polygons_paths(&flatten_expolygon(candidate), volume)
                 .map_err(|_| range_error())?
                 .is_empty()
         } else {
@@ -104,17 +96,8 @@ pub(super) fn filter_record(
         };
 
         let remove = if hidden_or_tiny {
-            let expanded = offset_paths(
-                &flatten_expolygon(candidate),
-                limits.minimum,
-                JoinType::Miter,
-                DEFAULT_MITER_LIMIT,
-            )
-            .map_err(|_| range_error())?;
-            difference_polygons_paths(&internal_volume, &expanded)
-                .map_err(|_| range_error())?
-                .len()
-                >= internal_volume.len()
+            let internal_vol = ensure_internal_volume(&mut internal_volume, current, epsilon)?;
+            should_remove_tiny_candidate(candidate, internal_vol, limits.minimum)?
         } else {
             false
         };
@@ -123,6 +106,66 @@ pub(super) fn filter_record(
         }
     }
     Ok(VerticalShellTinyFilter { filtered_shell })
+}
+
+fn ensure_object_volume<'a>(
+    slot: &'a mut Option<Vec<Polygon>>,
+    previous_lslices: Option<&[ExPolygon]>,
+    next_lslices: Option<&[ExPolygon]>,
+) -> Result<&'a [Polygon], SliceError> {
+    if slot.is_none() {
+        let prev = previous_lslices.unwrap_or_default();
+        let next = next_lslices.unwrap_or_default();
+        let computed = if prev.is_empty() || next.is_empty() {
+            Vec::new()
+        } else {
+            intersection_polygons_paths(&flatten_expolygons(prev), &flatten_expolygons(next))
+                .map_err(|_| range_error())?
+        };
+        *slot = Some(computed);
+    }
+    Ok(slot.as_deref().unwrap())
+}
+
+fn ensure_internal_volume<'a>(
+    slot: &'a mut Option<Vec<Polygon>>,
+    current: &PreparedSurfaceTypeRecord,
+    epsilon: f32,
+) -> Result<&'a [Polygon], SliceError> {
+    if slot.is_none() {
+        let internal = vertical_shell_trimming::trim::polygons_internal(current);
+        let computed = if internal.is_empty() {
+            Vec::new()
+        } else {
+            let grown = offset_paths(&internal, epsilon, JoinType::Miter, DEFAULT_MITER_LIMIT)
+                .map_err(|_| range_error())?;
+            offset_paths(&grown, -epsilon, JoinType::Miter, DEFAULT_MITER_LIMIT)
+                .map_err(|_| range_error())?
+        };
+        *slot = Some(computed);
+    }
+    Ok(slot.as_deref().unwrap())
+}
+
+fn should_remove_tiny_candidate(
+    candidate: &ExPolygon,
+    internal_vol: &[Polygon],
+    minimum: f32,
+) -> Result<bool, SliceError> {
+    if internal_vol.is_empty() {
+        return Ok(true);
+    }
+    let expanded = offset_paths(
+        &flatten_expolygon(candidate),
+        minimum,
+        JoinType::Miter,
+        DEFAULT_MITER_LIMIT,
+    )
+    .map_err(|_| range_error())?;
+    Ok(difference_polygons_paths(internal_vol, &expanded)
+        .map_err(|_| range_error())?
+        .len()
+        >= internal_vol.len())
 }
 
 pub(super) fn flatten_expolygons(expolygons: &[ExPolygon]) -> Vec<Polygon> {

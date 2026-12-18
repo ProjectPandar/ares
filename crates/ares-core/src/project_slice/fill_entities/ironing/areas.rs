@@ -101,10 +101,54 @@ pub(super) fn ironing_areas(
         ));
     }
     let inset = scaled_inset as f32;
-    let inset_slices = offset_expolygons(input.layer_slices, -inset, JoinType::Miter, 3.0)
+    let margin = (scaled_inset.abs() * 4.0).ceil() as i64 + 64;
+    let area_boxes: Vec<[i64; 4]> = areas
+        .iter()
+        .filter_map(|exp| contour_aabb(exp, margin))
+        .collect();
+    if area_boxes.is_empty() {
+        return Ok(None);
+    }
+    let relevant_slices: Vec<ExPolygon> = input
+        .layer_slices
+        .iter()
+        .filter(|slice| {
+            contour_aabb(slice, 0).is_some_and(|sb| {
+                area_boxes
+                    .iter()
+                    .any(|ab| sb[0] <= ab[2] && sb[2] >= ab[0] && sb[1] <= ab[3] && sb[3] >= ab[1])
+            })
+        })
+        .cloned()
+        .collect();
+    if relevant_slices.is_empty() {
+        return Ok(None);
+    }
+    let inset_slices = offset_expolygons(&relevant_slices, -inset, JoinType::Miter, 3.0)
         .map_err(geometry_error)?;
+    if inset_slices.is_empty() {
+        return Ok(None);
+    }
     let clipped = intersection_ex(&areas, &inset_slices).map_err(geometry_error)?;
     Ok((!clipped.is_empty()).then_some(clipped))
+}
+
+fn contour_aabb(expolygon: &ExPolygon, margin: i64) -> Option<[i64; 4]> {
+    let points = expolygon.contour().points();
+    let first = *points.first()?;
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (first.x(), first.y(), first.x(), first.y());
+    for &p in &points[1..] {
+        min_x = min_x.min(p.x());
+        min_y = min_y.min(p.y());
+        max_x = max_x.max(p.x());
+        max_y = max_y.max(p.y());
+    }
+    Some([
+        min_x.saturating_sub(margin),
+        min_y.saturating_sub(margin),
+        max_x.saturating_add(margin),
+        max_y.saturating_add(margin),
+    ])
 }
 
 // Fill.cpp:1796-1806: the span key retains the angle before the filler narrows it.

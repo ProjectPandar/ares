@@ -13,7 +13,17 @@ pub(in crate::project_slice) fn determine_automatic_bridge_angle(
     anchors: &[Line],
     scale: CoordinateScale,
 ) -> f64 {
-    let directions = count_directions(bridged_area, anchors, scale);
+    let tree = LineDistanceTree::new(anchors);
+    determine_automatic_bridge_angle_with_tree(bridged_area, anchors, &tree, scale)
+}
+
+pub(in crate::project_slice) fn determine_automatic_bridge_angle_with_tree(
+    bridged_area: &[Polygon],
+    anchors: &[Line],
+    tree: &LineDistanceTree<'_>,
+    scale: CoordinateScale,
+) -> f64 {
+    let directions = count_directions(bridged_area, anchors, tree, scale);
     let mut angle = reduce_directions(&directions);
     if angle == 0.0 {
         angle = 0.001;
@@ -24,9 +34,9 @@ pub(in crate::project_slice) fn determine_automatic_bridge_angle(
 fn count_directions(
     bridged_area: &[Polygon],
     anchors: &[Line],
+    tree: &LineDistanceTree<'_>,
     scale: CoordinateScale,
 ) -> Vec<DirectionBucket> {
-    let tree = LineDistanceTree::new(anchors);
     let mut directions = Vec::new();
     for_each_sample(bridged_area, scale, |point| {
         let nearest = tree

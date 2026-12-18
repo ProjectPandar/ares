@@ -6,24 +6,23 @@ use std::collections::BTreeMap;
 use crate::{
     CancelToken, ProcessInfillPattern, SliceError,
     geometry::Polyline,
-    parallel::{par_map_try, par_range_map_ordered_try},
+    parallel::par_map_try,
     project_slice::{
         perimeters::{
             classic::traversal::PostClassicTraversalPrintObject,
             flow::resolve_thick_solid_infill_bridge_flow,
             types::{PostPerimeterInputPrintObject, RegionLayerIndex},
         },
-        prepare_infill::{
-            bridge_over_infill::types::{BridgeCandidateObject, CandidateSurface},
-            external_surfaces::PreparedPostExternalSurfaces,
-        },
+        prepare_infill::bridge_over_infill::types::CandidateSurface,
     },
 };
 
 use super::super::super::{
     anchored_polygon::{BridgeSampling, scaled_flow_value},
-    candidate_anchored_bridge::construct_candidate_anchored_bridge,
-    candidate_boundary_polylines::prepare_candidate_boundary_polylines,
+    candidate_anchored_bridge::{construct_candidate_anchored_bridge, to_lines},
+    candidate_boundary_polylines::{
+        prepare_candidate_boundary_polylines_with_total, prepare_total_boundary_polylines,
+    },
     candidate_bridge_angle::{CandidateBridgeAngleInput, determine_candidate_bridge_angle},
     candidate_bridge_area::{CandidateBridgeAreaInput, prepare_candidate_bridge_area},
     candidate_bridge_commit::{append_postprocessed_candidate, replace_candidate_layer},
@@ -33,81 +32,12 @@ use super::super::super::{
     current_layer_context::{CurrentLayerBridgeRegion, prepare_current_layer_bridge_context},
     deep_sparse_area::{DeepSparseLayer, gather_deep_sparse_infill_area},
     lower_cluster_subtraction::{ClusterBridgeHistoryLayer, subtract_filled_lower_cluster_bridges},
-    sparse_anchoring::AnchoringContext,
 };
 use super::super::geometry_error;
 use super::TARGET_FLOW_HEIGHT_FACTOR;
 
 mod anchor;
-use anchor::prepare_anchor_layer;
-
-pub(super) fn prepare_infill_lines(
-    predecessor: &PreparedPostExternalSurfaces,
-    object_index: usize,
-    candidates: &BridgeCandidateObject,
-    view: super::ObjectView<'_>,
-    (uses_random_template, cancel): (bool, &CancelToken),
-) -> Result<BTreeMap<usize, Vec<Polyline>>, SliceError> {
-    cancel.check()?;
-    let resolved = predecessor
-        .predecessor
-        .predecessor
-        .print_object_config(object_index)
-        .0;
-    let (plan, _, _) = view.prelude.as_parts().0.as_parts().0.as_parts();
-    // Fill.cpp:1398/1443 gives the anchoring filler the same PrintObject box.
-    let grid_bounds = resolved
-        .all_regions
-        .iter()
-        .any(|region| {
-            region.sparse_infill_pattern == crate::ProcessInfillPattern::Grid
-                && region.fill_multiline.0 > 1
-        })
-        .then(|| {
-            crate::project_slice::fill_entities::print_object_bounds(
-                &predecessor.predecessor.predecessor.project.objects()[plan.source_object_index],
-                resolved.print_objects[plan.transform_index].transform,
-                view.scale,
-            )
-        });
-    let adaptive_fields = &candidates.adaptive_infill_fields;
-    let prepare = |candidate_layer: usize, lightning_generator| {
-        cancel.check()?;
-        let lower_layer = candidate_layer
-            .checked_sub(1)
-            .expect("bridge candidate always has a lower layer");
-        let lines = prepare_anchor_layer(
-            predecessor,
-            object_index,
-            lower_layer,
-            view,
-            AnchoringContext {
-                lightning_generator,
-                adaptive_fields,
-                grid_bounds,
-            },
-        )?;
-        Ok((lower_layer, lines))
-    };
-    let lightning_generator = candidates.lightning_generator.as_deref();
-    if uses_random_template {
-        return candidates
-            .surfaces_by_layer
-            .keys()
-            .map(|&key| prepare(key, lightning_generator))
-            .collect();
-    }
-    let layers = candidates
-        .surfaces_by_layer
-        .keys()
-        .copied()
-        .collect::<Vec<_>>();
-    // PrintObject.cpp:3374–3385: each candidate's lower layer owns its anchor lines.
-    let lines = par_range_map_ordered_try(layers.len(), cancel, |index| {
-        prepare(layers[index], lightning_generator)
-    })?;
-    Ok(lines.into_iter().collect())
-}
+pub(super) use anchor::prepare_infill_lines;
 
 #[derive(Clone, Copy)]
 pub(super) struct ClusterContext<'a> {
@@ -287,6 +217,13 @@ fn prepare_candidates(
         internal_unsupported_area,
     } = context;
     let (_, inputs) = prelude.as_parts();
+    let anchor_lines = to_lines(&anchors);
+    let anchor_tree =
+        (!anchor_lines.is_empty()).then(|| crate::geometry::LineDistanceTree::new(&anchor_lines));
+    let precomputed_anchors = anchor_tree
+        .as_ref()
+        .map(|tree| (anchor_lines.as_slice(), tree));
+    let mut cached_total_boundaries: Option<(crate::geometry::Coord, Vec<Polyline>)> = None;
     let mut completed = Vec::with_capacity(ordered.len());
     for candidate in ordered {
         cancel.check()?;
@@ -313,9 +250,28 @@ fn prepare_candidates(
             scale,
         })
         .map_err(geometry_error)?;
-        let Some(boundaries) =
-            prepare_candidate_boundary_polylines(&area, &total_fill_area, scaled_spacing)
-                .map_err(geometry_error)?
+        if area.area_to_be_bridge.is_empty() {
+            continue;
+        }
+        let total_boundaries = match &cached_total_boundaries {
+            Some((cached_spacing, boundaries)) if *cached_spacing == scaled_spacing => {
+                boundaries.as_slice()
+            }
+            _ => {
+                let boundaries = prepare_total_boundary_polylines(&total_fill_area, scaled_spacing)
+                    .map_err(geometry_error)?;
+                cached_total_boundaries
+                    .insert((scaled_spacing, boundaries))
+                    .1
+                    .as_slice()
+            }
+        };
+        let Some(boundaries) = prepare_candidate_boundary_polylines_with_total(
+            &area,
+            total_boundaries,
+            scaled_spacing,
+        )
+        .map_err(geometry_error)?
         else {
             continue;
         };
@@ -328,7 +284,7 @@ fn prepare_candidates(
         .map_err(geometry_error)?;
         let angle = determine_candidate_bridge_angle(CandidateBridgeAngleInput {
             area_to_be_bridge: &area.area_to_be_bridge,
-            anchors: &anchors,
+            precomputed_anchors,
             boundary_polylines: &boundaries,
             region,
             model_rotation_rad: input.model_rotation_rad,
@@ -338,7 +294,7 @@ fn prepare_candidates(
         let initial = construct_candidate_anchored_bridge(
             &area.area_to_be_bridge,
             boundaries,
-            &anchors,
+            (&anchors, &anchor_lines),
             &lightning_area,
             (sampling, angle, scale),
         )

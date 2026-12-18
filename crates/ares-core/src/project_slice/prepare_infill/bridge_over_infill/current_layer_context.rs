@@ -34,13 +34,7 @@ pub(in crate::project_slice) fn prepare_current_layer_bridge_context(
     scale: CoordinateScale,
 ) -> Result<CurrentLayerBridgeContext, ClipperError> {
     debug_assert!(scaled_spacing > 0);
-    let spacing = scaled_spacing as f64;
-    let deep_infill_area = offset_paths(
-        deep_infill_area,
-        (spacing * 1.5_f64) as f32,
-        JoinType::Miter,
-        MITER_LIMIT,
-    )?;
+    let spacing_f64 = scaled_spacing as f64;
 
     let mut lightning_area = Vec::new();
     let mut expansion_area = Vec::new();
@@ -71,18 +65,38 @@ pub(in crate::project_slice) fn prepare_current_layer_bridge_context(
     }
 
     let scaled_epsilon = (EPSILON / scale.factor()) as f32;
-    let total_fill_area = closing(total_fill_area, scaled_epsilon)?;
-    let expansion_area = closing(expansion_area, scaled_epsilon)?;
+    let build_deep = || -> Result<(Vec<Polygon>, Vec<Polygon>), ClipperError> {
+        let deep = offset_paths(
+            deep_infill_area,
+            (spacing_f64 * 1.5_f64) as f32,
+            JoinType::Miter,
+            MITER_LIMIT,
+        )?;
+        let unsupported = offset_paths(
+            &deep,
+            -(spacing_f64 * 4.5_f64) as f32,
+            JoinType::Miter,
+            MITER_LIMIT,
+        )?;
+        Ok((deep, unsupported))
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    let ((deep_res, total_res), exp_res) = rayon::join(
+        || rayon::join(build_deep, || closing(total_fill_area, scaled_epsilon)),
+        || closing(expansion_area, scaled_epsilon),
+    );
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    let ((deep_res, total_res), exp_res) = (
+        (build_deep(), closing(total_fill_area, scaled_epsilon)),
+        closing(expansion_area, scaled_epsilon),
+    );
+    let (deep_infill_area, internal_unsupported_area) = deep_res?;
+    let total_fill_area = total_res?;
+    let expansion_area = exp_res?;
     let expansion_area = intersect_expansion_with_deep(&expansion_area, &deep_infill_area)?;
-    let spacing = spacing as f32;
+    let spacing = spacing_f64 as f32;
     let anchor_area = offset_paths(&expansion_area, -spacing, JoinType::Miter, MITER_LIMIT)?;
     let anchors = clip_lower_lines(lower_layer_infill_lines, &anchor_area)?;
-    let internal_unsupported_area = offset_paths(
-        &deep_infill_area,
-        -(scaled_spacing as f64 * 4.5_f64) as f32,
-        JoinType::Miter,
-        MITER_LIMIT,
-    )?;
 
     Ok(CurrentLayerBridgeContext {
         deep_infill_area,

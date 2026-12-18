@@ -1,6 +1,5 @@
 //! FillBase.cpp:3001–3117 at beta 345efec64: sparse-fill endpoint joining.
 use crate::geometry::{Line, LineDistanceTree, Point, Polyline};
-use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy)]
 struct Gap {
@@ -11,12 +10,49 @@ struct Gap {
     second: usize,
 }
 
+struct CellIndex {
+    cells: Vec<(u64, u32, u32)>,
+    endpoints: Vec<usize>,
+}
+
+impl CellIndex {
+    fn build(mut raw: Vec<(u64, usize)>) -> Self {
+        raw.sort_unstable_by_key(|&(k, e)| (k, e));
+        let mut cells = Vec::new();
+        let mut endpoints = Vec::with_capacity(raw.len());
+        let mut idx = 0;
+        while idx < raw.len() {
+            let k = raw[idx].0;
+            let start = idx;
+            while idx < raw.len() && raw[idx].0 == k {
+                endpoints.push(raw[idx].1);
+                idx += 1;
+            }
+            cells.push((k, start as u32, idx as u32));
+        }
+        Self { cells, endpoints }
+    }
+
+    #[inline]
+    fn get(&self, k: u64) -> &[usize] {
+        match self.cells.binary_search_by_key(&k, |&(ck, _, _)| ck) {
+            Ok(pos) => {
+                let (_, start, end) = self.cells[pos];
+                &self.endpoints[start as usize..end as usize]
+            }
+            Err(_) => &[],
+        }
+    }
+}
+
+#[inline]
 fn cell(point: Point, max_gap: f64) -> [i64; 2] {
     [
         (point.x() as f64 / max_gap).floor() as i64,
         (point.y() as f64 / max_gap).floor() as i64,
     ]
 }
+#[inline]
 fn key(c: [i64; 2]) -> u64 {
     ((c[0] as u64) << 32) ^ u64::from(c[1] as u32)
 }
@@ -49,12 +85,13 @@ pub(crate) fn join_close_ends(
             p[p.len() - 1]
         }
     };
-    let mut grid: HashMap<u64, Vec<usize>> = HashMap::new();
+    let mut raw_cells = Vec::with_capacity(2 * n);
     for e in 0..2 * n {
         if polylines[e / 2].points().len() >= 2 {
-            grid.entry(key(cell(end(e), max_gap))).or_default().push(e);
+            raw_cells.push((key(cell(end(e), max_gap)), e));
         }
     }
+    let grid = CellIndex::build(raw_cells);
     let backwards: Vec<_> = polylines
         .iter()
         .map(|p| {
@@ -73,10 +110,10 @@ pub(crate) fn join_close_ends(
         .collect();
     let trailing = |e: usize| !e.is_multiple_of(2) != backwards[e / 2];
     let mut gaps = Vec::new();
-    for (a, b) in grid.values().flat_map(|ends| {
+    for (a, b) in grid.cells.iter().flat_map(|&(_, start, stop)| {
+        let ends = &grid.endpoints[start as usize..stop as usize];
         neighbors(cell(end(ends[0]), max_gap), 1)
-            .filter_map(|c| grid.get(&key(c)))
-            .flatten()
+            .flat_map(|neighbor_cell| grid.get(key(neighbor_cell)))
             .flat_map(move |&b| ends.iter().map(move |&a| (a, b)))
     }) {
         if a >= b || a / 2 == b / 2 || (!can_reverse && a % 2 == b % 2) {
@@ -104,26 +141,15 @@ pub(crate) fn join_close_ends(
             .then(a.first.cmp(&b.first))
             .then(a.second.cmp(&b.second))
     });
-    let mut near_gaps = HashSet::new();
-    for e in gaps.iter().flat_map(|gap| [gap.first, gap.second]) {
-        near_gaps.extend(neighbors(cell(end(e), max_gap), 1).map(key));
-    }
-    let mut near_lines = Vec::new();
-    for p in &polylines {
-        for pair in p.points().windows(2) {
-            let c0 = cell(pair[0], max_gap);
-            let c1 = cell(pair[1], max_gap);
-            let lo = [c0[0].min(c1[0]), c0[1].min(c1[1])];
-            let hi = [c0[0].max(c1[0]), c0[1].max(c1[1])];
-            let near = (hi[0] - lo[0]).max(hi[1] - lo[1]) > 3
-                || (lo[0]..=hi[0])
-                    .any(|x| (lo[1]..=hi[1]).any(|y| near_gaps.contains(&key([x, y]))));
-            if near {
-                near_lines.push(Line::new(pair[0], pair[1]));
-            }
-        }
-    }
-    let tree = LineDistanceTree::new(&near_lines);
+
+    let has_long_gap = gaps.iter().any(|gap| gap.distance > 2.0 * epsilon);
+    let near_lines = if has_long_gap {
+        collect_near_lines(&polylines, &gaps, &end, max_gap, epsilon)
+    } else {
+        Vec::new()
+    };
+    let tree = has_long_gap.then(|| LineDistanceTree::new(&near_lines));
+
     let mut partner = vec![usize::MAX; 2 * n];
     let mut parent: Vec<_> = (0..n).collect();
     for gap in gaps {
@@ -136,7 +162,7 @@ pub(crate) fn join_close_ends(
         }
         let p = end(a);
         let q = end(b);
-        let length = Line::new(p, q).length();
+        let length = gap.distance;
         let crosses = if length <= 2.0 * epsilon {
             false
         } else {
@@ -154,10 +180,13 @@ pub(crate) fn join_close_ends(
                     (q.y() as f64 - epsilon * dir[1]) as i64,
                 ),
             );
-            !tree.intersections_sorted(inner).is_empty()
+            !tree
+                .as_ref()
+                .expect("long gaps build tree")
+                .intersections_sorted(inner)
+                .is_empty()
                 || neighbors(cell(p, max_gap), 3)
-                    .filter_map(|c| grid.get(&key(c)))
-                    .flatten()
+                    .flat_map(|c| grid.get(key(c)))
                     .any(|&e| {
                         partner[e] != usize::MAX
                             && intersects(inner, Line::new(end(e), end(partner[e])))
@@ -197,6 +226,57 @@ pub(crate) fn join_close_ends(
         output.push(Polyline::new(joined));
     }
     output
+}
+
+fn collect_near_lines(
+    polylines: &[Polyline],
+    gaps: &[Gap],
+    end: &dyn Fn(usize) -> Point,
+    max_gap: f64,
+    epsilon: f64,
+) -> Vec<Line> {
+    let mut near_gap_keys = Vec::with_capacity(gaps.len() * 18);
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+    for e in gaps
+        .iter()
+        .filter(|gap| gap.distance > 2.0 * epsilon)
+        .flat_map(|gap| [gap.first, gap.second])
+    {
+        let pt = end(e);
+        min_x = min_x.min(pt.x());
+        min_y = min_y.min(pt.y());
+        max_x = max_x.max(pt.x());
+        max_y = max_y.max(pt.y());
+        near_gap_keys.extend(neighbors(cell(pt, max_gap), 1).map(key));
+    }
+    near_gap_keys.sort_unstable();
+    near_gap_keys.dedup();
+
+    let mut near_lines = Vec::new();
+    for pair in polylines.iter().flat_map(|p| p.points().windows(2)) {
+        let (p0, p1) = (pair[0], pair[1]);
+        if p0.x().max(p1.x()) < min_x
+            || p0.x().min(p1.x()) > max_x
+            || p0.y().max(p1.y()) < min_y
+            || p0.y().min(p1.y()) > max_y
+        {
+            continue;
+        }
+        if segment_near_gaps(p0, p1, max_gap, &near_gap_keys) {
+            near_lines.push(Line::new(p0, p1));
+        }
+    }
+    near_lines
+}
+
+fn segment_near_gaps(p0: Point, p1: Point, max_gap: f64, near_gap_keys: &[u64]) -> bool {
+    let c0 = cell(p0, max_gap);
+    let c1 = cell(p1, max_gap);
+    let lo = [c0[0].min(c1[0]), c0[1].min(c1[1])];
+    let hi = [c0[0].max(c1[0]), c0[1].max(c1[1])];
+    (hi[0] - lo[0]).max(hi[1] - lo[1]) > 3
+        || (lo[0]..=hi[0])
+            .any(|x| (lo[1]..=hi[1]).any(|y| near_gap_keys.binary_search(&key([x, y])).is_ok()))
 }
 
 // Geometry.hpp:134–184, including collinear overlap.

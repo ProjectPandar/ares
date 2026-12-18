@@ -33,7 +33,13 @@ where
         .filter(|surface| surface.as_parts().0 == RegionSurfaceKind::Internal)
         .map(|surface| surface.as_parts().1.clone())
         .collect::<Vec<_>>();
+    if internal.is_empty() {
+        return Ok(Vec::new());
+    }
     let after_cut = first(&internal, cut_from_infill)?;
+    if after_cut.is_empty() {
+        return Ok(Vec::new());
+    }
     let rebuilt = second(&after_cut, additional_ensuring)?;
     Ok(rebuilt.into_iter().map(RegionSurface::internal).collect())
 }

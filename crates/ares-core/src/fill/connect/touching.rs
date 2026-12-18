@@ -1,8 +1,8 @@
 // Ports the active occupied-boundary visitor in OrcaSlicer FillBase.cpp:995-1241.
 
 use super::collision::{
-    EuclideanInterval, F64Segment, clipped_infill_segments, collision_interval_prefiltered,
-    thick_trace_line,
+    EuclideanInterval, ExpandedInfillBounds, F64Segment, clipped_infill_segments,
+    collision_interval_with_bounds, thick_trace_lines,
 };
 use super::contour::closed_contour_distance_ccw;
 use super::scale::{coord_from_completed, inflate_bbox_round_delta, scaled_epsilon, scaled_f64};
@@ -39,34 +39,106 @@ pub(super) fn mark_boundary_segments_touching_infill(
         scale,
     )?;
     let epsilon = scaled_epsilon(scale);
+    let box_pad = (distance_colliding * 1.45) as i64 + 16;
 
-    for points in paths.iter().flatten() {
-        for infill in clipped_infill_segments(points, clip_distance) {
-            for negative_perpendicular in [true, false] {
-                let (trace_start, trace_end) =
-                    thick_trace_line(infill, distance_colliding, negative_perpendicular)?;
-                debug_assert!(grid_contains(&grid, trace_start));
-                debug_assert!(grid_contains(&grid, trace_end));
-                grid.visit_cells_intersecting_line(trace_start, trace_end, |_, _, cell_edges| {
-                    for &edge in cell_edges {
-                        mark_edge_overlap(
-                            &grid,
-                            edge,
-                            infill,
-                            distance_colliding,
-                            epsilon,
-                            boundary,
-                            intersections,
-                            contour_intersections,
-                        );
+    let process_slice =
+        |slice: &[Option<Vec<Point>>], target: &mut [Intersection]| -> Result<(), ClipperError> {
+            for points in slice.iter().flatten() {
+                for infill in clipped_infill_segments(points, clip_distance) {
+                    let min_p = Point::new(
+                        (infill.a.x.min(infill.b.x) as i64).saturating_sub(box_pad),
+                        (infill.a.y.min(infill.b.y) as i64).saturating_sub(box_pad),
+                    );
+                    let max_p = Point::new(
+                        (infill.a.x.max(infill.b.x) as i64).saturating_add(box_pad),
+                        (infill.a.y.max(infill.b.y) as i64).saturating_add(box_pad),
+                    );
+                    let mut has_edges = false;
+                    grid.visit_cells_intersecting_box(min_p, max_p, |_, _, edges| {
+                        if !edges.is_empty() {
+                            has_edges = true;
+                            return false;
+                        }
+                        true
+                    });
+                    if !has_edges {
+                        // Still run range check only if near i64 extremes; inside grid bounds it always fits.
+                        if grid_contains(&grid, min_p) && grid_contains(&grid, max_p) {
+                            continue;
+                        }
                     }
-                    true
-                })?;
+                    let bounds = ExpandedInfillBounds::new(infill, distance_colliding + epsilon);
+                    for (trace_start, trace_end) in thick_trace_lines(infill, distance_colliding)? {
+                        debug_assert!(grid_contains(&grid, trace_start));
+                        debug_assert!(grid_contains(&grid, trace_end));
+                        grid.visit_cells_intersecting_line(
+                            trace_start,
+                            trace_end,
+                            |_, _, cell_edges| {
+                                for &edge in cell_edges {
+                                    mark_edge_overlap(
+                                        &grid,
+                                        edge,
+                                        (infill, bounds),
+                                        distance_colliding,
+                                        epsilon,
+                                        boundary,
+                                        target,
+                                        contour_intersections,
+                                    );
+                                }
+                                true
+                            },
+                        )?;
+                    }
+                }
             }
+            Ok(())
+        };
+
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    {
+        let total_points: usize = paths.iter().flatten().map(Vec::len).sum();
+        if total_points >= 8_192 && paths.len() >= 16 {
+            use rayon::prelude::*;
+            let chunk_size = (paths.len() / 32).max(16);
+            let partials: Vec<Result<Vec<Intersection>, ClipperError>> = paths
+                .par_chunks(chunk_size)
+                .map(|chunk| {
+                    let mut local = intersections.to_vec();
+                    process_slice(chunk, &mut local)?;
+                    Ok(local)
+                })
+                .collect();
+            for partial in partials {
+                merge_intersections(intersections, &partial?);
+            }
+            return Ok(());
         }
     }
 
-    Ok(())
+    process_slice(paths, intersections)
+}
+
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+fn merge_intersections(dst: &mut [Intersection], src: &[Intersection]) {
+    for (d, s) in dst.iter_mut().zip(src) {
+        if s.consumed {
+            d.consumed = true;
+        }
+        if s.prev_trimmed {
+            d.prev_trimmed = true;
+        }
+        if s.not_taken_prev < d.not_taken_prev {
+            d.not_taken_prev = s.not_taken_prev;
+        }
+        if s.next_trimmed {
+            d.next_trimmed = true;
+        }
+        if s.not_taken_next < d.not_taken_next {
+            d.not_taken_next = s.not_taken_next;
+        }
+    }
 }
 
 fn grid_contains(grid: &EdgeGrid, point: Point) -> bool {
@@ -99,7 +171,7 @@ fn touching_grid(
 fn mark_edge_overlap(
     grid: &EdgeGrid,
     edge: GridEdge,
-    infill: F64Segment,
+    (infill, bounds): (F64Segment, ExpandedInfillBounds),
     radius: f64,
     epsilon: f64,
     boundary: &[BoundaryContour],
@@ -112,9 +184,10 @@ fn mark_edge_overlap(
     }
 
     let (start, end) = grid.segment(edge);
-    let Some(interval) = collision_interval_prefiltered(
+    let Some(interval) = collision_interval_with_bounds(
         F64Segment::from_points(start, end),
         infill,
+        bounds,
         radius,
         epsilon,
     ) else {

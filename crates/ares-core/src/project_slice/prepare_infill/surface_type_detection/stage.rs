@@ -148,23 +148,24 @@ fn stage_object(
             _ => unreachable!("O17 slots remain aligned with O16 and regional inputs"),
         }
     })?;
-    extra_bridge::apply(
+    let dirty = extra_bridge::apply(
         &mut records,
         &input_object.records,
         input_object,
         options.enable_extra_bridge_layer,
         (prepared.predecessor.as_classic().scale, cancel),
     )?;
-    par_for_each_mut_try(&mut records, cancel, |index, staged| {
-        match (staged.as_mut(), object.records[index].as_ref()) {
-            (Some(staged), Some(output)) => {
+    if let Some(dirty) = dirty {
+        par_for_each_mut_try(&mut records, cancel, |index, staged| {
+            if dirty[index]
+                && let (Some(staged), Some(output)) =
+                    (staged.as_mut(), object.records[index].as_ref())
+            {
                 staged.fill_surfaces = clipped_fill(&staged.slices, &output.fill_expolygons)?;
             }
-            (None, None) => {}
-            _ => unreachable!("external extra-bridge records remain aligned"),
-        }
-        Ok(())
-    })?;
+            Ok(())
+        })?;
+    }
     cancel.check()?;
     Ok(StagedObject { records })
 }
@@ -333,6 +334,9 @@ pub(super) fn clipped_fill(
     slices: &[RegionSurface],
     boundaries: &[ExPolygon],
 ) -> Result<Vec<RegionSurface>, SliceError> {
+    if boundaries.is_empty() || slices.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut output = Vec::new();
     for kind in [
         RegionSurfaceKind::Top,
