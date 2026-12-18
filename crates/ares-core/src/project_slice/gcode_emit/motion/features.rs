@@ -170,6 +170,15 @@ impl PathProperties<'_> {
                 _ => role_speed,
             }
         });
+        // `GCode.cpp:9569-9577`: a zero resolved speed falls back to the
+        // filament volumetric limit divided by the path's effective flow,
+        // before the first-layer and ramp overrides.
+        let base = if base == 0.0 {
+            options.max_volumetric_speed
+                / super::extrusion::effective_flow_at_emission(*self, state)
+        } else {
+            base
+        };
         // `GCode.cpp:9458-9464`: the first-layer speed override applies to
         // `on_first_layer()` OR `object_layer_over_raft()` — the first
         // object layer over a raft prints at `initial_layer_speed` even
