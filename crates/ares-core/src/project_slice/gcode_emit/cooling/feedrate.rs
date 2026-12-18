@@ -5,6 +5,7 @@ mod rewrite;
 mod slowdown;
 
 use adjustment::Adjustment;
+pub(super) use parse::ParseSummary;
 
 const TYPE_SET_TOOL: u32 = 1;
 const TYPE_EXTRUDE_END: u32 = 1 << 1;
@@ -130,9 +131,19 @@ impl CoolingLine {
     }
 }
 
-pub(super) fn rewrite_layer(layer: &[u8], output: &mut Vec<u8>, state: &mut State) -> f32 {
-    let current_tool = parse::layer(layer, state);
+pub(super) fn prepare_layer(layer: &[u8], state: &mut State) -> (f32, ParseSummary) {
+    let summary = parse::layer(layer, state);
     let layer_time = slowdown::apply(&mut state.adjustments);
+    state.current_tool = summary.end_tool;
+    (layer_time, summary)
+}
+
+pub(super) fn append_prepared(
+    layer: &[u8],
+    start_offset: usize,
+    output: &mut Vec<u8>,
+    state: &mut State,
+) {
     let keep_markers = state.adjustments[0].config.keep_markers;
     let mut non_empty = None;
     let mut multiple_non_empty = false;
@@ -146,9 +157,15 @@ pub(super) fn rewrite_layer(layer: &[u8], output: &mut Vec<u8>, state: &mut Stat
         }
     }
     match (multiple_non_empty, non_empty) {
-        (false, None) => rewrite::append(output, layer, &[], keep_markers),
+        (false, None) => rewrite::append_from(output, layer, start_offset, &[], keep_markers),
         (false, Some(idx)) if state.adjustments[idx].lines.is_sorted_by_key(|l| l.start) => {
-            rewrite::append(output, layer, &state.adjustments[idx].lines, keep_markers);
+            rewrite::append_from(
+                output,
+                layer,
+                start_offset,
+                &state.adjustments[idx].lines,
+                keep_markers,
+            );
         }
         _ => {
             state.sorted_lines.clear();
@@ -158,9 +175,23 @@ pub(super) fn rewrite_layer(layer: &[u8], output: &mut Vec<u8>, state: &mut Stat
             if !state.sorted_lines.is_sorted_by_key(|line| line.start) {
                 state.sorted_lines.sort_unstable_by_key(|line| line.start);
             }
-            rewrite::append(output, layer, &state.sorted_lines, keep_markers);
+            rewrite::append_from(
+                output,
+                layer,
+                start_offset,
+                &state.sorted_lines,
+                keep_markers,
+            );
         }
     }
-    state.current_tool = current_tool;
-    layer_time
+}
+
+pub(super) fn rewrite_layer(
+    layer: &[u8],
+    output: &mut Vec<u8>,
+    state: &mut State,
+) -> (f32, ParseSummary) {
+    let (layer_time, summary) = prepare_layer(layer, state);
+    append_prepared(layer, 0, output, state);
+    (layer_time, summary)
 }

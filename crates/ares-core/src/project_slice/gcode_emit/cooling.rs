@@ -111,15 +111,43 @@ impl CoolingState {
         if self.buffered_gcode.is_empty() && flush && !self.belt_fan_off {
             let entry_tool = self.feedrate.current_tool();
             self.hybrid.fan(entry_tool);
-            let mut rewritten = std::mem::take(&mut self.rewritten_scratch);
-            rewritten.clear();
-            rewritten.reserve(output.len() - layer_start);
-            let layer_time =
-                feedrate::rewrite_layer(&output[layer_start..], &mut rewritten, &mut self.feedrate);
+            let mut raw = std::mem::take(&mut self.rewritten_scratch);
+            raw.clear();
+            raw.extend_from_slice(&output[layer_start..]);
             output.truncate(layer_start);
-            self.emit_cooled_layer(output, &rewritten, (layer_index, entry_tool, layer_time));
+            let (layer_time, summary) = feedrate::prepare_layer(&raw, &mut self.feedrate);
+            if raw.starts_with(PART_FAN_MARKER)
+                && !summary.has_mid_layer_toolchange
+                && !summary.has_extra_fan_markers
+            {
+                let (part_speed, replacement) =
+                    self.prepare_layer_fan_replacement(layer_index, entry_tool, layer_time);
+                output.reserve(raw.len() + replacement.len());
+                output.extend_from_slice(&replacement);
+                feedrate::append_prepared(&raw, PART_FAN_MARKER.len(), output, &mut self.feedrate);
+                self.finish_cooled_layer(layer_index, layer_time, part_speed);
+                raw.clear();
+                self.rewritten_scratch = raw;
+                return;
+            }
+            let mut rewritten = std::mem::take(&mut self.buffered_gcode);
             rewritten.clear();
-            self.rewritten_scratch = rewritten;
+            rewritten.reserve(raw.len());
+            feedrate::append_prepared(&raw, 0, &mut rewritten, &mut self.feedrate);
+            raw.clear();
+            self.rewritten_scratch = raw;
+            self.emit_cooled_layer(
+                output,
+                &rewritten,
+                (
+                    layer_index,
+                    entry_tool,
+                    layer_time,
+                    summary.has_mid_layer_toolchange,
+                ),
+            );
+            rewritten.clear();
+            self.buffered_gcode = rewritten;
             return;
         }
         self.buffered_gcode
@@ -189,7 +217,7 @@ impl CoolingState {
         let mut layer = std::mem::take(&mut self.rewritten_scratch);
         layer.clear();
         layer.reserve(raw.len());
-        let layer_time = feedrate::rewrite_layer(&raw, &mut layer, &mut self.feedrate);
+        let (layer_time, summary) = feedrate::rewrite_layer(&raw, &mut layer, &mut self.feedrate);
         raw.clear();
         self.buffered_gcode = raw;
         if equalized {
@@ -197,18 +225,26 @@ impl CoolingState {
             layer.clear();
             layer.extend_from_slice(stripped.as_bytes());
         }
-        self.emit_cooled_layer(output, &layer, (layer_index, entry_tool, layer_time));
+        self.emit_cooled_layer(
+            output,
+            &layer,
+            (
+                layer_index,
+                entry_tool,
+                layer_time,
+                summary.has_mid_layer_toolchange,
+            ),
+        );
         layer.clear();
         self.rewritten_scratch = layer;
     }
 
-    fn emit_cooled_layer(
+    fn prepare_layer_fan_replacement(
         &mut self,
-        output: &mut Vec<u8>,
-        layer: &[u8],
-        (layer_index, entry_tool, layer_time): (usize, usize, f32),
-    ) {
-        let tool = entry_tool;
+        layer_index: usize,
+        tool: usize,
+        layer_time: f32,
+    ) -> (u8, Vec<u8>) {
         let part_speed = self
             .ramp(tool)
             .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
@@ -252,6 +288,31 @@ impl CoolingState {
                 .as_bytes(),
             );
         }
+        (part_speed, replacement)
+    }
+
+    fn finish_cooled_layer(&mut self, layer_index: usize, layer_time: f32, part_speed: u8) {
+        // `CoolingBuffer.cpp:840-850`: after TYPE_SET_TOOL, the retained
+        // baseline follows the last buffered tool of this layer.
+        self.hybrid
+            .finish_cooling(self.equalized_layer_result.is_some());
+        let end_tool = self.feedrate.current_tool();
+        self.part_speed = Some(
+            self.ramp(end_tool)
+                .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
+                .unwrap_or(0),
+        );
+        self.provisional_part_speed = part_speed;
+    }
+
+    fn emit_cooled_layer(
+        &mut self,
+        output: &mut Vec<u8>,
+        layer: &[u8],
+        (layer_index, entry_tool, layer_time, has_mid_layer_toolchange): (usize, usize, f32, bool),
+    ) {
+        let (part_speed, replacement) =
+            self.prepare_layer_fan_replacement(layer_index, entry_tool, layer_time);
         // `CoolingBuffer.cpp:834`: even empty final input updates the fan.
         if layer.is_empty() {
             output.extend_from_slice(&replacement);
@@ -265,20 +326,11 @@ impl CoolingState {
                     layer_index,
                     tool: entry_tool,
                     layer_time: f64::from(layer_time),
+                    has_mid_layer_toolchange,
                 },
             );
         }
-        // `CoolingBuffer.cpp:840-850`: after TYPE_SET_TOOL, the retained
-        // baseline follows the last buffered tool of this layer.
-        self.hybrid
-            .finish_cooling(self.equalized_layer_result.is_some());
-        let end_tool = self.feedrate.current_tool();
-        self.part_speed = Some(
-            self.ramp(end_tool)
-                .speed_for_layer_time(layer_index, Some(f64::from(layer_time)))
-                .unwrap_or(0),
-        );
-        self.provisional_part_speed = part_speed;
+        self.finish_cooled_layer(layer_index, layer_time, part_speed);
     }
 
     /// The buffered tool's ramp (`EXTRUDER_CONFIG` in

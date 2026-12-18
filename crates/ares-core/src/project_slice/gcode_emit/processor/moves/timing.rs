@@ -121,10 +121,12 @@ impl<'a> MoveRecorder<'a> {
         }
     }
 
+    #[inline(always)]
     pub(in crate::project_slice::gcode_emit::processor) const fn tracks_eligibility(&self) -> bool {
         !matches!(self.mode, RecordMode::StatsOnly)
     }
 
+    #[inline(always)]
     pub(in crate::project_slice::gcode_emit::processor) fn next_vertex(&self) -> MoveIds {
         if self.mode == RecordMode::StatsOnly {
             return MoveIds::default();
@@ -132,12 +134,14 @@ impl<'a> MoveRecorder<'a> {
         self.options_z.next_vertex(self.moves.len())
     }
 
+    #[inline(always)]
     pub(in crate::project_slice::gcode_emit::processor) fn queue_block(&mut self, ids: MoveIds) {
         if self.mode != RecordMode::StatsOnly {
             self.options_z.block(ids);
         }
     }
 
+    #[inline(always)]
     pub(in crate::project_slice::gcode_emit::processor) fn queue_virtual(&mut self) {
         if self.mode != RecordMode::StatsOnly {
             self.options_z.virtual_block();

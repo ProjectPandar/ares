@@ -1,6 +1,6 @@
 use super::{
     EmitState, arc,
-    features::{PathProperties, feature_description, is_bridge_feature},
+    features::{PathProperties, feature_comment_line_end, feature_description, is_bridge_feature},
 };
 
 pub(super) fn push_feature_comment(output: &mut Vec<u8>, gcode_comments: bool, feature: &str) {
@@ -39,16 +39,18 @@ pub(super) fn extrude_to_xyz(
         .writer_z
         .is_none_or(|previous| quantize(z) != quantize(previous));
     let value = coordinate(state, delta);
-    output.extend_from_slice(b"G1 ");
-    state.push_xy_words(
-        output,
+    let mut buf = [0_u8; 192];
+    buf[..3].copy_from_slice(b"G1 ");
+    let mut pos = state.write_xy_words_at(
+        (&mut buf, 3),
         (end.x, end.y),
         (z_changed || state.belt.is_some()).then_some(z),
         precision,
     );
-    push_e(output, state, value);
-    push_feature_comment(output, state.options.gcode_comments, properties.feature);
-    output.push(b'\n');
+    pos = write_e_at(&mut buf, pos, state, value);
+    let tail = feature_comment_line_end(state.options.gcode_comments, properties.feature);
+    buf[pos..pos + tail.len()].copy_from_slice(tail);
+    output.extend_from_slice(&buf[..pos + tail.len()]);
     state.x = end.x;
     state.y = end.y;
     state.scarf_z = Some(z);
@@ -62,17 +64,22 @@ pub(super) fn force_no_extrusion_segment(
     end: arc::Point,
     state: &mut EmitState,
 ) {
-    output.extend_from_slice(b"G1 ");
-    state.push_xy_words(output, (end.x, end.y), None, state.precision());
-    if state.options.gcode_comments {
-        output.extend_from_slice(b" ; move inwards before retraction/seam");
-    }
-    output.push(b'\n');
+    let mut buf = [0_u8; 160];
+    buf[..3].copy_from_slice(b"G1 ");
+    let pos = state.write_xy_words_at((&mut buf, 3), (end.x, end.y), None, state.precision());
+    let tail: &[u8] = if state.options.gcode_comments {
+        b" ; move inwards before retraction/seam\n"
+    } else {
+        b"\n"
+    };
+    buf[pos..pos + tail.len()].copy_from_slice(tail);
+    output.extend_from_slice(&buf[..pos + tail.len()]);
     state.x = end.x;
     state.y = end.y;
     state.wipe_start = Some(end);
 }
 
+#[inline]
 pub(super) fn linear_segment(
     output: &mut Vec<u8>,
     end: arc::Point,
@@ -86,14 +93,16 @@ pub(super) fn linear_segment(
         state.options.filament_flow_ratio,
         state.options.filament_area,
     ) * small_area_multiplier(state, properties.feature, uncut_length);
-    output.extend_from_slice(b"G1 ");
-    state.push_xy_words(output, (end.x, end.y), None, state.precision());
+    let mut buf = [0_u8; 160];
+    buf[..3].copy_from_slice(b"G1 ");
+    let mut pos = state.write_xy_words_at((&mut buf, 3), (end.x, end.y), None, state.precision());
     if extrusion.abs() > f64::EPSILON {
         let extrusion = coordinate(state, extrusion);
-        push_e(output, state, extrusion);
+        pos = write_e_at(&mut buf, pos, state, extrusion);
     }
-    push_feature_comment(output, state.options.gcode_comments, properties.feature);
-    output.push(b'\n');
+    let tail = feature_comment_line_end(state.options.gcode_comments, properties.feature);
+    buf[pos..pos + tail.len()].copy_from_slice(tail);
+    output.extend_from_slice(&buf[..pos + tail.len()]);
     state.x = end.x;
     state.y = end.y;
     state.wipe_start = Some(end);
@@ -111,10 +120,18 @@ pub(super) fn small_area_multiplier(state: &EmitState, feature: &str, length: f6
         .multiplier_for_feature(feature, state.path_on_first_layer(), length)
 }
 
-pub(super) fn push_e(output: &mut Vec<u8>, state: &mut EmitState, coordinate: f64) {
-    output.extend_from_slice(b" E");
+#[inline(always)]
+fn write_e_at(buf: &mut [u8], pos: usize, state: &mut EmitState, coordinate: f64) -> usize {
+    buf[pos] = b' ';
+    buf[pos + 1] = b'E';
     let value = e_to_emit(state, coordinate);
-    state.precision().push_extrusion(output, value);
+    state.precision().write_extrusion_at(buf, pos + 2, value)
+}
+
+pub(super) fn push_e(output: &mut Vec<u8>, state: &mut EmitState, coordinate: f64) {
+    let mut buf = [0_u8; 36];
+    let len = write_e_at(&mut buf, 0, state, coordinate);
+    output.extend_from_slice(&buf[..len]);
 }
 
 pub(super) fn format_e(state: &mut EmitState, coordinate: f64) -> String {
@@ -211,11 +228,14 @@ pub(super) fn speed(
     feedrate: f64,
     properties: PathProperties<'_>,
 ) {
-    output.extend_from_slice(b"G1 F");
-    state.feedrate.push(output, feedrate);
-    output.extend_from_slice(b";_EXTRUDE_SET_SPEED");
-    if properties.feature == "Outer wall" {
-        output.extend_from_slice(b";_EXTERNAL_PERIMETER");
-    }
-    output.push(b'\n');
+    let mut buf = [0_u8; 96];
+    buf[..4].copy_from_slice(b"G1 F");
+    let pos = state.feedrate.write_at(&mut buf, 4, feedrate);
+    let tail: &[u8] = if properties.feature == "Outer wall" {
+        b";_EXTRUDE_SET_SPEED;_EXTERNAL_PERIMETER\n"
+    } else {
+        b";_EXTRUDE_SET_SPEED\n"
+    };
+    buf[pos..pos + tail.len()].copy_from_slice(tail);
+    output.extend_from_slice(&buf[..pos + tail.len()]);
 }

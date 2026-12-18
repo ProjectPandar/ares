@@ -88,12 +88,14 @@ pub(super) struct MoveRecorder<'a> {
 
 impl<'a> MoveRecorder<'a> {
     /// Normal-mode machine state at the start of the next input line.
+    #[inline(always)]
     pub(super) fn machine(&mut self, state: &MotionState) {
         if self.mode == RecordMode::Full {
             self.machine = PreviewMachine::new(state);
         }
     }
 
+    #[inline(always)]
     pub(super) fn is_first_layer(&self) -> bool {
         // GCodeProcessor.cpp:5459,5879: startup moves also belong to layer one.
         self.layer_id <= 1
@@ -195,6 +197,7 @@ impl<'a> MoveRecorder<'a> {
     /// `m_feedrate` after a line's `F` word: linear moves narrow the f32
     /// product directly; the first arc segment round-trips it through
     /// `internal_only_g1_line`'s `(double)feedrate / MMMIN_TO_MMSEC` (`:4703`).
+    #[inline(always)]
     pub(super) fn set_feedrate(&mut self, feedrate: f64, arc: bool) {
         if self.mode != RecordMode::Full {
             return;
@@ -209,6 +212,7 @@ impl<'a> MoveRecorder<'a> {
 
     /// `process_G1` from the move-type classification to `store_move_vertex`
     /// (`:3829-3947`, `:4190-4234`).
+    #[inline]
     pub(super) fn motion(&mut self, motion: RecordedMotion) -> Option<f64> {
         let RecordedMotion {
             source,
@@ -220,8 +224,6 @@ impl<'a> MoveRecorder<'a> {
         } = motion;
         let delta: [f64; 4] = std::array::from_fn(|axis| end[axis] - start[axis]);
         let move_type = move_type(wiping, delta);
-        let delta_xyz =
-            (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32;
         let mut end = end;
         if self.mode == RecordMode::StatsOnly {
             let rewritten = if move_type == EMoveType::Extrude {
@@ -230,10 +232,14 @@ impl<'a> MoveRecorder<'a> {
                 None
             };
             if move_type == EMoveType::Travel {
+                let delta_xyz =
+                    (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32;
                 self.total_travel_distance += delta_xyz;
             }
             return rewritten;
         }
+        let delta_xyz =
+            (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32;
         self.travel_dist = delta_xyz;
         let rewritten = if move_type == EMoveType::Extrude {
             let rewritten = if self.mode == RecordMode::Full {

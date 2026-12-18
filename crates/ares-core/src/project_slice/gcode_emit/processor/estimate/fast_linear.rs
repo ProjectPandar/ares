@@ -24,6 +24,8 @@ pub(super) struct FastLinearContext<'r, 'a> {
     pub(super) g1_line_id: &'r mut usize,
     pub(super) saw_motion_command: &'r mut bool,
     pub(super) prepare_stage: bool,
+    pub(super) allow_pa_fast_bounds: bool,
+    pub(super) pa_bounds: &'r mut [f64; 4],
 }
 
 #[inline]
@@ -42,7 +44,9 @@ pub(super) fn try_record<'a>(
     }
     let precise = ctx.state.gcode_flavor == crate::GCodeFlavor::Klipper;
     let (words, comment) = scan_linear_line(line, precise);
-    if let Some(comment) = comment {
+    if let Some(comment) = comment
+        && UsedFilaments::comment_may_have_tag(comment)
+    {
         ctx.used_filaments
             .comment_tags(comment, ctx.filaments.selection().1);
     }
@@ -67,18 +71,14 @@ pub(super) fn try_record<'a>(
             ctx.state.position[2],
             ctx.state.e_position,
         ];
-        ctx.used_filaments
-            .motion(block.delta, false, ctx.state.wiping, ctx.filaments);
-        ctx.printable_area.motion(
-            block.delta,
-            end,
-            ctx.state.wiping,
-            ctx.filaments.selection().1,
-        );
-        let extruding = !ctx.state.wiping
-            && block.delta[3] > 0.0
-            && (block.delta[0] != 0.0 || block.delta[1] != 0.0);
-        let seam = associate_linear_seam(ctx.seams, extruding, &mut ctx.state.position);
+        let has_xy = block.delta[0] != 0.0 || block.delta[1] != 0.0;
+        let extruding = !ctx.state.wiping && block.delta[3] > 0.0;
+        if extruding {
+            ctx.used_filaments
+                .motion(block.delta, false, false, ctx.filaments);
+            record_extruding_printable_area(ctx, block.delta, end, has_xy);
+        }
+        let seam = associate_linear_seam(ctx.seams, extruding && has_xy, &mut ctx.state.position);
         let eligible = (!block.e_only || ctx.state.wiping) && seam.is_none();
         let vertex = ctx.recorder.next_vertex();
         ctx.recorder.motion(RecordedMotion {
@@ -105,4 +105,30 @@ pub(super) fn try_record<'a>(
     *ctx.g1_line_id = base_id;
     *ctx.saw_motion_command = true;
     true
+}
+
+#[inline]
+pub(super) fn record_extruding_printable_area(
+    ctx: &mut FastLinearContext<'_, '_>,
+    delta: [f64; 4],
+    end: [f64; 4],
+    has_xy: bool,
+) {
+    if ctx.allow_pa_fast_bounds
+        && (!has_xy
+            || (end[0] >= ctx.pa_bounds[0]
+                && end[0] <= ctx.pa_bounds[2]
+                && end[1] >= ctx.pa_bounds[1]
+                && end[1] <= ctx.pa_bounds[3]))
+    {
+        return;
+    }
+    if ctx.allow_pa_fast_bounds && end[0].is_finite() && end[1].is_finite() {
+        ctx.pa_bounds[0] = ctx.pa_bounds[0].min(end[0]);
+        ctx.pa_bounds[1] = ctx.pa_bounds[1].min(end[1]);
+        ctx.pa_bounds[2] = ctx.pa_bounds[2].max(end[0]);
+        ctx.pa_bounds[3] = ctx.pa_bounds[3].max(end[1]);
+    }
+    ctx.printable_area
+        .motion(delta, end, false, ctx.filaments.selection().1);
 }

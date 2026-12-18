@@ -1,3 +1,6 @@
+mod containment;
+pub(in crate::project_slice::gcode_emit) use containment::ContainmentCache;
+
 pub(super) fn uses_sloped_lift(z_hop_type: crate::ZHopType) -> bool {
     z_hop_type != crate::ZHopType::Normal
 }
@@ -28,10 +31,10 @@ pub(super) fn should_skip_retraction(
                 (geometry.scale, state.offset),
             );
             let travel_polyline = crate::geometry::Polyline::new(pts);
-            let inside = super::super::travel::inside_internal_surfaces(
-                geometry.internal_surfaces.iter().copied(),
-                &travel_polyline,
-            );
+            let inside = state
+                .path_scratch
+                .containment_cache
+                .inside_internal_surfaces(geometry.internal_surfaces, &travel_polyline);
             let mut pts = travel_polyline.into_points();
             pts.clear();
             state.path_scratch.travel_points = pts;
@@ -47,7 +50,7 @@ pub(super) fn should_skip_retraction(
             }
             let mut pts = std::mem::take(&mut state.path_scratch.travel_points);
             let inside = inside_support_islands(
-                &mut pts,
+                (&mut pts, &mut state.path_scratch.containment_cache),
                 islands,
                 [cursor, destination],
                 route,
@@ -94,7 +97,7 @@ fn fill_routed_travel(
 
 /// `GCode.cpp:7618-7632`: one support island or Tree base must contain the entire travel.
 fn inside_support_islands(
-    pts: &mut Vec<crate::geometry::Point>,
+    (pts, cache): (&mut Vec<crate::geometry::Point>, &mut ContainmentCache),
     areas: super::super::support::LayerAreas<'_>,
     [start, destination]: [crate::geometry::Point; 2],
     route: &[super::super::arc::Point],
@@ -114,11 +117,7 @@ fn inside_support_islands(
     }
     pts.push(destination);
     let travel = crate::geometry::Polyline::new(std::mem::take(pts));
-    let inside = areas
-        .islands
-        .iter()
-        .chain(areas.tree_base.into_iter().flatten())
-        .any(|island| crate::geometry::open_polyline_inside_expolygon(&travel, island).unwrap());
+    let inside = cache.inside_support_areas(areas.islands, areas.tree_base, &travel);
     *pts = travel.into_points();
     inside
 }

@@ -187,8 +187,13 @@ impl MotionState {
             e_delta,
         ];
         let sum_squared = delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2];
-        let xyz_distance = sum_squared.sqrt();
-        let e_only = xyz_distance <= f64::EPSILON;
+        let e_only = if sum_squared == 0.0 {
+            true
+        } else if sum_squared > 1e-28 {
+            false
+        } else {
+            sum_squared.sqrt() <= f64::EPSILON
+        };
         // `move_length` (`GCodeProcessor.cpp:3963-3968`): squared components sum
         // in f64, then narrow to f32 before sqrt.
         let distance = if sum_squared > 0.0 {
@@ -236,7 +241,7 @@ impl MotionState {
             centripetal_acceleration: self.acceleration,
             max_feedrate: self.max_feedrate,
             max_acceleration: self.max_acceleration,
-            jerk: self.effective_jerk(),
+            jerk: self.jerk,
             extrude_factor: self.extrude_factor,
             kind: if !self.wiping && e_only && e_delta > 0.0 {
                 MotionKind::Unretract

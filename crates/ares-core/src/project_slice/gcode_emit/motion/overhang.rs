@@ -1,6 +1,7 @@
 mod boundary_index;
 mod curl;
 mod interior;
+mod malformation_filter;
 mod printing_state;
 mod sampling;
 mod sections;
@@ -8,8 +9,11 @@ mod sections;
 pub(in crate::project_slice::gcode_emit) use boundary_index::LowerBoundaryIndex;
 pub use curl::CurledLine;
 pub(in crate::project_slice) use curl::{CurlEstimate, ExternalEntityPoints, estimate_object};
+use malformation_filter::CurledFilter;
 use printing_state::PrintingState;
 use sections::{scale_trunc, speed_for_distance, speed_sections};
+
+use std::cell::Cell;
 
 use super::{
     LayerGeometry, MotionOptions, fan,
@@ -64,11 +68,22 @@ pub(super) struct ExtendedPoint {
     distance: f32,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct BoundaryQueryCache {
+    pub(super) hint_seg: u32,
+    pub(super) last_pt: [f64; 2],
+    pub(super) last_sq: f64,
+    pub(super) last_sign: i32,
+    pub(super) has_exact: bool,
+    pub(super) exact_signed: f64,
+}
+
 pub(super) struct BoundaryContext<'a> {
     pub(super) tree: &'a LowerBoundaryIndex,
     pub(super) scale: crate::geometry::CoordinateScale,
     pub(super) offset: f32,
     pub(super) minimum_spacing: f64,
+    pub(super) query_cache: Cell<BoundaryQueryCache>,
 }
 
 pub(super) fn estimate(
@@ -113,6 +128,7 @@ pub(super) fn estimate(
         scale: request.geometry.scale,
         offset: 0.5_f32 * request.properties.width,
         minimum_spacing: f64::from(request.properties.width) * 0.25,
+        query_cache: Cell::new(BoundaryQueryCache::default()),
     };
     let printing = PrintingState {
         sections: &sections,
@@ -120,6 +136,22 @@ pub(super) fn estimate(
         width_inverse: 1.0_f32 / request.properties.width,
         fan_threshold,
     };
+    let base_speed_unchanged = !request.options.enable_overhang_speed
+        || (f64::from(original_speed.round().min(original_speed)) - request.original_speed).abs()
+            <= 1.0;
+    let safe_target_d = printing.base_distance_limit() - 1e-3_f32;
+    let curled_filter = CurledFilter::new(&request);
+    if base_speed_unchanged
+        && request.properties.explicit_z.is_none()
+        && !boundary.is_empty()
+        && curled_filter.is_none_or(|f| f.points_free(request.points, request.geometry.scale))
+        && path_deeply_supported(&context, request.points, f64::from(safe_target_d))
+    {
+        return Some(Estimate {
+            segmented: false,
+            fan_active: false,
+        });
+    }
     context.add_boundary_intersections(
         request.points,
         request.properties.explicit_z.map(|profile| profile.points),
@@ -132,12 +164,25 @@ pub(super) fn estimate(
         minimum_slowdown_distance,
         &printing,
     );
+    if base_speed_unchanged
+        && scratch
+            .extended_a
+            .iter()
+            .all(|pt| pt.distance <= safe_target_d)
+        && curled_filter
+            .is_none_or(|f| f.extended_free(&scratch.extended_a, request.geometry.scale))
+    {
+        return Some(Estimate {
+            segmented: false,
+            fan_active: false,
+        });
+    }
     context.add_segmentation_points(&scratch.extended_a, &mut scratch.extended_b, &printing);
     process_points(
         &request,
         &context,
         &scratch.extended_b,
-        &sections,
+        (&sections, curled_filter),
         &mut scratch.processed,
     );
     let points = &scratch.processed;
@@ -183,19 +228,50 @@ fn reference_speed(request: &EstimateRequest<'_>) -> f64 {
     reference_speed
 }
 
+fn path_deeply_supported(
+    context: &BoundaryContext<'_>,
+    points: &[(f64, f64)],
+    safe_target_d: f64,
+) -> bool {
+    let required_clearance = f64::from(context.offset) - safe_target_d + 1e-3;
+    if required_clearance <= 0.0 {
+        return false;
+    }
+    let first = points[0];
+    let first_signed = context.signed_distance(first, 0.0);
+    if first_signed >= -required_clearance {
+        return false;
+    }
+    let (mut min_x, mut max_x) = (first.0, first.0);
+    let (mut min_y, mut max_y) = (first.1, first.1);
+    for &(x, y) in &points[1..] {
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    let max_span_sq = (max_x - first.0).abs().max((min_x - first.0).abs()).powi(2)
+        + (max_y - first.1).abs().max((min_y - first.1).abs()).powi(2);
+    let first_safe_r = -first_signed - required_clearance;
+    if max_span_sq <= first_safe_r * first_safe_r {
+        return true;
+    }
+    let req_sq = required_clearance * required_clearance;
+    !points.windows(2).any(|pair| {
+        context
+            .tree
+            .any_segment_within_sq([pair[0].0, pair[0].1], [pair[1].0, pair[1].1], req_sq)
+    })
+}
+
 fn process_points(
     request: &EstimateRequest<'_>,
     context: &BoundaryContext<'_>,
     extended: &[ExtendedPoint],
-    sections: &[(f32, f32)],
+    (sections, curled_filter): (&[(f32, f32)], Option<CurledFilter<'_>>),
     processed: &mut Vec<ProcessedPoint>,
 ) {
     let original_speed = request.original_speed as f32;
-    let curled_lines = request
-        .options
-        .slowdown_for_curled_perimeters
-        .then_some(request.geometry.previous_curled)
-        .filter(|lines| !lines.is_empty());
     processed.clear();
     processed.reserve(extended.len());
     for index in 0..extended.len() {
@@ -206,14 +282,20 @@ fn process_points(
             .min(original_speed);
         // Existing source curl distance contributes to speed AND overlap.
         let mut artificial = 0.0_f32;
-        if let Some(curled) = curled_lines {
-            artificial = curl::artificial_distance(
-                curled,
-                [(current.x, current.y), (next.x, next.y)],
-                request.properties.width,
-                request.properties.height,
+        if let Some(filter) = curled_filter {
+            if filter.midpoint_near_any(
+                (current.x, current.y),
+                (next.x, next.y),
                 request.geometry.scale,
-            );
+            ) {
+                artificial = curl::artificial_distance(
+                    filter.lines,
+                    [(current.x, current.y), (next.x, next.y)],
+                    request.properties.width,
+                    request.properties.height,
+                    request.geometry.scale,
+                );
+            }
             speed = speed.min(speed_for_distance(artificial, sections, original_speed));
         }
         if !request.options.enable_overhang_speed {

@@ -60,23 +60,59 @@ pub(super) fn emit(
         };
     }
 
+    let text_has_at = pass.text.contains('@');
     let mut pos = 0usize;
     let mut index = 0usize;
     while pos < text_bytes.len() {
         let line_start = pos;
-        let line_end = text_bytes[line_start..]
-            .iter()
-            .position(|&b| b == b'\n')
+        let line_end = pass.text[line_start..]
+            .find('\n')
             .map_or(text_bytes.len(), |off| line_start + off + 1);
         pos = line_end;
         let source_line = index + 1;
         index = source_line;
         let bytes = &text_bytes[line_start..line_end];
+        let clean_lf =
+            bytes.len() >= 2 && bytes[bytes.len() - 1] == b'\n' && bytes[bytes.len() - 2] != b'\r';
+        let no_at = !text_has_at || !pass.text[line_start..line_end].contains('@');
+        if !has_backtrace && clean_lf && no_at {
+            match bytes {
+                [b'M' | b'T', ..] | [b'G', b'9', b'2', b' ', ..] => {
+                    result.record_direct_single_line(source_line);
+                    match &mut pending_batch {
+                        Some((_, end)) => *end = line_end,
+                        None => pending_batch = Some((line_start, line_end)),
+                    }
+                    continue;
+                }
+                [b';', rest @ ..]
+                    if !rest.starts_with(b"_")
+                        && !rest.starts_with(b" f")
+                        && !rest.starts_with(b" t")
+                        && !rest.starts_with(b" E") =>
+                {
+                    result.record_direct_single_line(source_line);
+                    match &mut pending_batch {
+                        Some((_, end)) => *end = line_end,
+                        None => pending_batch = Some((line_start, line_end)),
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+        }
         let is_fast_linear = bytes.len() >= 3
             && bytes[0] == b'G'
             && (bytes[1] == b'1' || bytes[1] == b'0')
             && (bytes[2] == b' ' || bytes[2] == b'\t')
-            && !bytes[3..].contains(&b'@');
+            && no_at;
+        let is_fast_arc = !has_backtrace
+            && clean_lf
+            && no_at
+            && bytes.len() >= 3
+            && bytes[0] == b'G'
+            && (bytes[1] == b'2' || bytes[1] == b'3')
+            && (bytes[2] == b' ' || bytes[2] == b'\t');
         let progress_snapshot = if is_fast_linear {
             let export_elapsed = has_backtrace
                 .then(|| export_cursor.step_linear(&pass.estimate.cache))
@@ -96,6 +132,16 @@ pub(super) fn emit(
                 let (raw_line, ending) = strip_line_ending(original);
                 result.begin_linear(export_elapsed)?;
                 result.append_parts(raw_line, ending, source_line)?;
+            }
+            snapshot
+        } else if is_fast_arc {
+            let snapshot = track_progress
+                .then(|| progress_cursor.step_arc(&pass.estimate.cache))
+                .flatten();
+            result.record_direct_single_line(source_line);
+            match &mut pending_batch {
+                Some((_, end)) => *end = line_end,
+                None => pending_batch = Some((line_start, line_end)),
             }
             snapshot
         } else {
