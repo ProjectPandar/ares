@@ -4,10 +4,12 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     if !args.load_filament_ids.is_empty()
-        && args
-            .inputs
-            .iter()
-            .any(|input| crate::input_extension(input).as_deref() != Some("stl"))
+        && args.inputs.iter().any(|input| {
+            !matches!(
+                crate::input_extension(input).as_deref(),
+                Some("stl" | "3mf")
+            )
+        })
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
@@ -29,11 +31,25 @@ pub(super) fn preset_count(args: &DirectSliceArgs) -> usize {
     }
 }
 
-pub(super) fn admit(args: &DirectSliceArgs, output: &Path) -> Result<FilamentIds, CliFailure> {
+pub(super) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<FilamentIds, CliFailure> {
     let ids = args.load_filament_ids.clone();
     let preset_count = preset_count(args);
     // OrcaSlicer.cpp:1692–1706 checks prerequisites before reading model files.
-    if !ids.is_empty() && (ids.len() != args.inputs.len() || preset_count == 0) {
+    if ids.is_empty() {
+        return Ok(FilamentIds { ids, preset_count });
+    }
+    let inputs = args.inputs.len();
+    if ids.len() != inputs {
+        args.diagnostics.error(format_args!(
+            "loaded_filament_ids size {} should be the same with input files size {inputs}",
+            ids.len()
+        ));
+        return Err(invalid(output));
+    }
+    if preset_count == 0 {
+        args.diagnostics.error(format_args!(
+            "loaded_filament_ids should be used with load_filaments together"
+        ));
         return Err(invalid(output));
     }
     Ok(FilamentIds { ids, preset_count })

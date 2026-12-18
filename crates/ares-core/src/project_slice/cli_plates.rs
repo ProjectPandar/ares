@@ -91,6 +91,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     } = upward;
     let transforms = context.cli_saved_transforms();
     let ensure_on_bed = context.cli_ensure_on_bed();
+    let skip_objects = context.cli_skip_objects;
     upward_report.clear();
     let selected = u32::try_from(selection).ok().filter(|&id| id != 0);
     let mut current = 0;
@@ -220,6 +221,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     align_to_y_axis: None,
                     transforms,
                     ensure_on_bed,
+                    skip_objects,
                 },
                 max_triangle_count: 0,
                 plate: selected,
@@ -238,6 +240,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     align_to_y_axis: None,
                     transforms,
                     ensure_on_bed,
+                    skip_objects,
                 },
                 plate: selected,
                 overrides,
@@ -281,6 +284,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         profile_entry::cli_loaded_input(
                             input,
                             placement.map(|_| (arrange, allow_rotations, align)),
+                            skip_objects,
                         ),
                         input,
                         embedded_raw.as_ref(),
@@ -342,6 +346,7 @@ fn prepare_plates(
                     max_triangle_count: context.max_triangle_count,
                     cli_manual_filament_check: context.cli_manual_filament_check,
                     arranged_without_rotations: loaded.arranged_without_rotations,
+                    skip_objects: context.cli_skip_objects.to_vec(),
                     ..Default::default()
                 },
                 Some((&loaded.preparation, overrides)),

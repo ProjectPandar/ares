@@ -47,6 +47,7 @@ pub(super) fn prepare_project_source(
         cli_manual_filament_check,
         fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
         skip_fresh_stl: source.input.skip_fresh_stl(),
+        skip_objects: source.input.skip_objects().to_vec(),
         ..Default::default()
     };
     let overrides = source.overrides;
@@ -208,6 +209,7 @@ pub(super) struct PlateValidation {
     pub(super) arranged_without_rotations: bool,
     pub(super) fresh_plate_map_mode: bool,
     pub(super) skip_fresh_stl: bool,
+    pub(super) skip_objects: Vec<i32>,
 }
 
 pub(super) fn prepare_loaded_project_slice_with_validation(
@@ -248,20 +250,12 @@ pub(super) fn apply_plate(
     // `OrcaSlicer.cpp:6562-6573`: unconditional — if no model-part instance
     // is fully inside the plate's print volume, reject with the upstream
     // -50 family (`Model.cpp:839–852`). Only this pre-apply check uses arrange provenance.
-    if print_volume::update_print_volume_state(&mut project)? == 0 {
-        return Err(if validation.arranged_without_rotations {
-            SliceError::EmptyVolumeAfterUnrotatedArrange {
-                plate_index: plate_id,
-            }
-        } else {
-            SliceError::EmptyVolumeBeforeApply
-        });
-    }
-    // OrcaSlicer.cpp:6580–6589,6670–6673: fresh IDs match together after the volume gate.
-    if validation.skip_fresh_stl {
-        return Err(SliceError::NoPrintableObjectsAfterSkip);
-    }
-    let triangle_count = print_volume::check_instances(&project, validation.max_triangle_count)?;
+    print_volume::check_volume_gate(&mut project, &validation)?;
+    let triangle_count = print_volume::check_instances(
+        &mut project,
+        validation.max_triangle_count,
+        &validation.skip_objects,
+    )?;
     after_volume_checks(&project);
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();

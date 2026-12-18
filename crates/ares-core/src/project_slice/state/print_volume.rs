@@ -4,6 +4,9 @@
 mod circle;
 mod convex;
 mod height;
+mod instances;
+
+pub(super) use instances::check_instances;
 
 use crate::{
     Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
@@ -258,35 +261,28 @@ pub(crate) fn update_print_volume_state(project: &mut Project) -> Result<usize, 
     Ok(count)
 }
 
-/// OrcaSlicer.cpp:6580–6641 checks each crossing and triangle limit in model order.
-pub(super) fn check_instances(project: &Project, limit: i32) -> Result<usize, SliceError> {
-    let mut count = 0;
-    let instances = project.objects().iter().flat_map(|object| {
-        object
-            .instances()
-            .iter()
-            .map(move |instance| (object, instance))
-    });
-    for (object, instance) in instances {
-        match instance.print_volume_state() {
-            InstancePvs::PartlyOutside => {
-                return Err(SliceError::PartlyOutside(object.name().to_owned()));
+pub(super) fn check_volume_gate(
+    project: &mut Project,
+    validation: &super::PlateValidation,
+) -> Result<(), SliceError> {
+    let plate_id = project.first_plate_id();
+    let inside_count = update_print_volume_state(project)?;
+    if inside_count == 0 {
+        return Err(if validation.arranged_without_rotations {
+            SliceError::EmptyVolumeAfterUnrotatedArrange {
+                plate_index: plate_id,
             }
-            InstancePvs::FullyOutside => continue,
-            InstancePvs::Inside => {}
-        }
-        let parts = object
-            .volumes()
-            .iter()
-            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart);
-        for volume in parts {
-            count += volume.mesh().triangles().len();
-            if limit != 0 && (limit < 0 || count > limit as usize) {
-                return Err(SliceError::TriangleCountExceedsLimit { count, limit });
-            }
-        }
+        } else {
+            SliceError::EmptyVolumeBeforeApply
+        });
     }
-    Ok(count)
+    // OrcaSlicer.cpp:6580–6589,6670–6673: fresh IDs match together after the volume gate.
+    if validation.skip_fresh_stl {
+        return Err(SliceError::NoPrintableObjectsAfterSkip {
+            skipped: inside_count,
+        });
+    }
+    Ok(())
 }
 
 /// `PartPlate::check_outside`'s sinking test (`PartPlate.cpp:4565-4572` at v2.5.0-beta

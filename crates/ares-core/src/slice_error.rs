@@ -94,7 +94,9 @@ pub enum SliceError {
     /// The first unskipped instance crossing the plate boundary, by object name.
     PartlyOutside(String),
     /// `CLI_NO_SUITABLE_OBJECTS_AFTER_SKIP` (`Utils.hpp:81`).
-    NoPrintableObjectsAfterSkip,
+    NoPrintableObjectsAfterSkip {
+        skipped: usize,
+    },
     /// The saved CLI point grounding selection matched no object instance.
     GroundFacePointMiss,
     /// The pre-apply build-volume count was zero after arranging without rotations.
@@ -304,7 +306,7 @@ impl fmt::Display for SliceError {
             Self::NoSuitableObjects(message) => f.write_str(message),
             Self::EmptyVolumeBeforeApply => f.write_str(Self::EMPTY_PLATE_REASON),
             Self::PartlyOutside(_) => f.write_str("Some objects are located over the boundary of the heated bed."),
-            Self::NoPrintableObjectsAfterSkip => {
+            Self::NoPrintableObjectsAfterSkip { .. } => {
                 f.write_str("No printable objects to slice after skipping.")
             }
             Self::EmptyVolumeAfterUnrotatedArrange { .. } => f.write_str(
