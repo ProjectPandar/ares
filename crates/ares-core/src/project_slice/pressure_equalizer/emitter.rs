@@ -209,6 +209,7 @@ pub(crate) fn output_gcode_line(
         length,
         max_segment_length,
         use_relative_e_distances,
+        original_feedrate,
         comment: comment.as_deref(),
     };
     if line.volumetric_extrusion_rate > line.volumetric_extrusion_rate_start
@@ -219,7 +220,6 @@ pub(crate) fn output_gcode_line(
     }
 
     emit_single_slope(buffer, line, parameters, segments);
-    let _ = original_feedrate;
 }
 
 /// The accel-then-decel fast path (`PressureEqualizer.cpp:531-632`).
