@@ -1,3 +1,4 @@
+#[path = "contouring_fixture/mod.rs"]
 mod contouring_fixture;
 
 use std::{

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-mod enum_declarations_support;
+use crate::enum_declarations_support;
 
 #[test]
 fn retained_states_roundtrip_without_substitution() {

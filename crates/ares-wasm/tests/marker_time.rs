@@ -15,7 +15,7 @@ fn required_missing_native_cannot_pass_from_frozen_transport() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "marker_time_transport_preserves_native_bits_after_buffer_transfer",
+            "marker_time::marker_time_transport_preserves_native_bits_after_buffer_transfer",
             "--nocapture",
         ])
         .env("ARES_REQUIRE_ORCA", "1")

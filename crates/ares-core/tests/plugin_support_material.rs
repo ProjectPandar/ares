@@ -1,4 +1,5 @@
-mod plugin_project;
+use crate::plugin_project;
+#[path = "support_fixture/mod.rs"]
 mod support_fixture;
 
 use std::{

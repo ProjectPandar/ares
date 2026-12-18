@@ -1,4 +1,4 @@
-mod plugin_project;
+use crate::plugin_project;
 
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 

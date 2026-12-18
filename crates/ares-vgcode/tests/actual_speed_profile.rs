@@ -20,7 +20,7 @@ use ares_vgcode::{
 #[path = "../../../tests/support/native_environment.rs"]
 mod native_environment;
 
-const TEST: &str = "native_profile_bits_for_every_marker_vertex";
+const TEST: &str = "actual_speed_profile::native_profile_bits_for_every_marker_vertex";
 
 fn fixture() -> Option<PathBuf> {
     native_environment::binary("ARES_ACTUAL_SPEED_PROFILE_BIN")?;

@@ -3,6 +3,7 @@ name = "ares-wasm"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
+autotests = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -28,3 +29,19 @@ tempfile = { workspace = true }
 # Exports panicProbe(), which the plater session's sliceWithProfilesProcessed calls first: the
 # deterministic panic of the web E2E probe wasm. The shipped wasm is built without it.
 panic-probe = []
+
+[[test]]
+name = "wasm_integration"
+path = "tests/wasm_integration.rs"
+
+[[test]]
+name = "compatible_presets"
+path = "tests/compatible_presets.rs"
+
+[[test]]
+name = "decoded_settings"
+path = "tests/decoded_settings.rs"
+
+[[test]]
+name = "encode_roundtrip"
+path = "tests/encode_roundtrip.rs"

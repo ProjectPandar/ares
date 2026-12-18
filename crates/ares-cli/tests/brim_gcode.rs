@@ -1,4 +1,4 @@
-mod slice_gcode_support;
+use crate::slice_gcode_support;
 
 #[test]
 fn brim_gcode_slice_stl_writes_artifacts_and_commands() {

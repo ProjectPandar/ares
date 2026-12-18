@@ -15,7 +15,7 @@ fn required_missing_tagged_producer_cannot_pass_from_frozen_authority() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "tagged_normal_time_matches_every_stable_native_vertex",
+            "marker_time_tagged::tagged_normal_time_matches_every_stable_native_vertex",
             "--nocapture",
         ])
         .env("ARES_REQUIRE_ORCA", "1")
