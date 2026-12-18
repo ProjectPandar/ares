@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{io, path::Path};
 
 use crate::{
     SliceArgs,
@@ -12,6 +12,13 @@ pub(crate) fn output_directory(args: &SliceArgs) -> Option<&Path> {
     args.outputdir
         .as_deref()
         .filter(|path| !path.as_os_str().is_empty())
+}
+
+pub(crate) fn model_filename(input: &Path) -> Result<&str, CliFailure> {
+    input
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename").into())
 }
 
 pub(crate) struct PlateOptions<'a> {
@@ -36,6 +43,8 @@ pub(crate) struct PlateOptions<'a> {
     pub export_settings: Option<&'a Path>,
     pub export_before_slice: bool,
     pub enable_timelapse: bool,
+    pub load_slicedata: Option<&'a Path>,
+    pub export_slicedata: Option<&'a Path>,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
@@ -83,6 +92,8 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             export_settings: None,
             export_before_slice: false,
             enable_timelapse: false,
+            load_slicedata: args.load_slicedata.as_deref(),
+            export_slicedata: args.export_slicedata.as_deref(),
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),

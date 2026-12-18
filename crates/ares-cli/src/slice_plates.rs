@@ -30,11 +30,7 @@ pub(super) fn run(
 ) -> Result<(), CliFailure> {
     let directory = args.directory;
     let result_path = directory.unwrap_or(Path::new(".")).join("plate_1.gcode");
-    let filename = args
-        .input
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid model filename"))?;
+    let filename = options::model_filename(args.input)?;
     let loaded_files = args.load_settings.is_some() || args.load_filaments.is_some();
     let mut admitted = admission::admit(&args, input, &result_path, overrides, &context)?;
     let context = context.with_cli_manual_filament_check();
@@ -385,6 +381,7 @@ pub(super) fn run(
         };
         return Err(failure);
     }
+    crate::slice_cache::export_plates(args.export_slicedata, &completed, &result_path)?;
     crate::settings_export::finish(pending_export)?;
     #[cfg(target_os = "linux")]
     pipe.finish_project();

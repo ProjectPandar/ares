@@ -14,13 +14,14 @@ use crate::{
 };
 
 mod errors;
+mod guards;
 mod presets;
 mod replacement;
 mod time_limit;
 use presets::ProjectPresets;
 
 pub(super) async fn run(
-    mut args: DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     export_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
@@ -30,22 +31,9 @@ pub(super) async fn run(
         .expect("--slice is required without a subcommand");
     let selected_plate = u32::try_from(selection).unwrap_or(0);
     #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let overrides = take_cli_config_overrides(&mut args)?;
-    if selection == 0
-        && let Some((_, flag)) = [
-            (args.strict, "--strict"),
-            (args.export_statistics, "--export-statistics"),
-        ]
-        .into_iter()
-        .find(|(present, _)| *present)
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{flag} is not supported with --slice 0 for a saved project"),
-        )
-        .into());
-    }
+    let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
+    let overrides = take_cli_config_overrides(args)?;
+    guards::reject_selection_zero_flags(args, selection)?;
     let input = &args.inputs[0];
     let directory = args.outputdir.as_deref();
     let output = directory
@@ -85,6 +73,7 @@ pub(super) async fn run(
     let context = args
         .project_actions
         .context(SlicerContext::new(0))
+        .with_allow_mix_temp(args.allow_mix_temp)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate);
@@ -117,6 +106,8 @@ pub(super) async fn run(
                 export_settings: args.export_settings.as_deref(),
                 export_before_slice,
                 enable_timelapse: args.enable_timelapse,
+                load_slicedata: args.load_slicedata.as_deref(),
+                export_slicedata: args.export_slicedata.as_deref(),
                 diagnostics: Some(&mut args.diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
@@ -140,6 +131,7 @@ pub(super) async fn run(
             ),
         );
     }
+    crate::slice_cache::check_load(args.load_slicedata.as_deref())?;
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
     let mut project = CliPresetProject::open_3mf(&bytes, args.allow_newer_file).map_err(map_err)?;
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
@@ -169,7 +161,7 @@ pub(super) async fn run(
                 if let SliceError::InvalidPlateSelection { selection, total } = &error {
                     let presets = presets::load(
                         &mut project,
-                        &args,
+                        args,
                         files,
                         #[cfg(target_os = "linux")]
                         &output,
@@ -189,7 +181,7 @@ pub(super) async fn run(
     };
     let presets = presets::load(
         &mut project,
-        &args,
+        args,
         files,
         #[cfg(target_os = "linux")]
         &output,
@@ -209,8 +201,11 @@ pub(super) async fn run(
         &output,
         plate as i32 - 1,
     )?;
-    let pending = crate::settings_export::prepare(&args, &output, &overrides, export_before_slice)?;
-    let diagnostics = RefCell::new(args.diagnostics);
+    let pending = crate::settings_export::prepare(args, &output, &overrides, export_before_slice)?;
+    let diagnostics = RefCell::new(std::mem::replace(
+        &mut args.diagnostics,
+        crate::diagnostics::DiagnosticLog::silent(),
+    ));
     let mut log_validation_warning = |warning: &str| {
         #[cfg(target_os = "linux")]
         pipe.collect_selected_advisory(warning);
@@ -374,6 +369,12 @@ pub(super) async fn run(
         &sliced_plate,
     )?;
     crate::settings_export::finish(pending)?;
+    crate::slice_cache::export(
+        args.export_slicedata.as_deref(),
+        plate,
+        &output,
+        &sliced_plate,
+    )?;
     #[cfg(target_os = "linux")]
     {
         let success = crate::result_json::Success {

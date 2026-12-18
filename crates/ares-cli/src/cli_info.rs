@@ -86,6 +86,10 @@ pub(super) async fn dispatch_none(
     {
         return Err(failure);
     }
+    if direct.assemble || direct.load_assemble_list.is_some() {
+        let args = direct.into_slice_args();
+        return crate::assembly::slice(&args).await;
+    }
     if direct.export_stl {
         return crate::export_stl::run_direct(&mut direct);
     }
@@ -97,7 +101,7 @@ pub(super) async fn dispatch_none(
     }
     match direct.export_3mf.clone().as_deref() {
         Some(output) => crate::export_3mf::run_direct(&mut direct, output, warnings, order.0).await,
-        None => crate::direct_stl::run(direct, order.0, order.1, warnings).await,
+        None => crate::direct_stl::run(&mut direct, order.0, order.1, warnings).await,
     }
 }
 
