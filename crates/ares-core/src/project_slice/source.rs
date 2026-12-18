@@ -77,6 +77,8 @@ pub struct SlicedPlate {
     /// Original upward vector committed after compatibility (OrcaSlicer.cpp:3005).
     pub upward_machines: Vec<String>,
     pub triangle_count: usize,
+    /// `sliced_plate_info_t.sliced_count` when repetitions were duplicated (`OrcaSlicer.cpp:8130`).
+    pub sliced_count: Option<u32>,
     /// The f32-stored value widened to f64.
     pub layer_height: f64,
     pub wall_loops: i32,
@@ -144,6 +146,14 @@ impl<'a> ProjectInput<'a> {
             Self::ReplacementCliBytes { skip_objects, .. }
             | Self::SavedCliBytes { skip_objects, .. } => skip_objects,
             _ => &[],
+        }
+    }
+
+    pub(super) fn repetitions(self) -> i32 {
+        match self {
+            Self::ReplacementCliBytes { repetitions, .. }
+            | Self::SavedCliBytes { repetitions, .. } => repetitions,
+            _ => 1,
         }
     }
 

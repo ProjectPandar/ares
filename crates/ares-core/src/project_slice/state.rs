@@ -48,6 +48,7 @@ pub(super) fn prepare_project_source(
         fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
         skip_fresh_stl: source.input.skip_fresh_stl(),
         skip_objects: source.input.skip_objects().to_vec(),
+        sliced_count: source.input.sliced_count(),
         ..Default::default()
     };
     let overrides = source.overrides;
@@ -210,6 +211,7 @@ pub(super) struct PlateValidation {
     pub(super) fresh_plate_map_mode: bool,
     pub(super) skip_fresh_stl: bool,
     pub(super) skip_objects: Vec<i32>,
+    pub(super) sliced_count: Option<u32>,
 }
 
 pub(super) fn prepare_loaded_project_slice_with_validation(
@@ -256,11 +258,13 @@ pub(super) fn apply_plate(
         validation.max_triangle_count,
         &validation.skip_objects,
     )?;
+    let sliced_count = validation.sliced_count;
     after_volume_checks(&project);
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
     }
-    let base_report_config = ReportConfig::from_settings(project.settings(), triangle_count);
+    let base_report_config =
+        ReportConfig::from_settings(project.settings(), triangle_count, sliced_count);
     let assembly_settings_applied =
         project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     if let Some((_, overrides)) = preparation {
@@ -303,7 +307,7 @@ pub(super) fn apply_plate(
     let report_config = if assembly_settings_applied {
         base_report_config
     } else {
-        ReportConfig::from_settings(&resolved.views.full, triangle_count)
+        ReportConfig::from_settings(&resolved.views.full, triangle_count, sliced_count)
     };
     Ok(AppliedPlate {
         project,
