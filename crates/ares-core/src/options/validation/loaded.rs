@@ -225,6 +225,13 @@ pub(in crate::options) fn collect_range_errors(
         let Some(definition) = registry::option_definition(key) else {
             continue;
         };
+        // `PrintConfig.cpp:10677-10694`: `fpc.apply(*this, true)` only keeps
+        // static `FullPrintConfig` members (`full_config_default`), so keys
+        // such as `ironing_expansion` and legacy `extruder` never reach the
+        // range loop.
+        if !definition.full_config_default {
+            continue;
+        }
         if !is_numeric_kind(definition.kind) {
             continue;
         }
@@ -293,8 +300,13 @@ impl ProjectSettingsRaw {
         &self,
         validate_loaded_config: bool,
     ) -> Result<BTreeMap<String, String>, SliceError> {
+        // `OrcaSlicer.cpp:4226`: `normalize_fdm` runs after CLI overrides are
+        // merged and before the loaded `validate(true)` at `:4277`, spreading
+        // legacy `extruder` into the six `*_filament_id` keys read below.
+        let mut normalized_raw = self.clone();
+        crate::options::project_fdm_normalization::normalize_fdm(&mut normalized_raw);
         let normalized =
-            SliceOptions::deserialize(self.clone().into_object()).map_err(|error| {
+            SliceOptions::deserialize(normalized_raw.clone().into_object()).map_err(|error| {
                 SliceError::InvalidInput(format!("invalid project settings: {error}"))
             })?;
         let mut errors = BTreeMap::new();
@@ -326,7 +338,7 @@ impl ProjectSettingsRaw {
         merge_first(&mut errors, normalized.validate_extrusion_width_options()?);
         // `PrintConfig.cpp:12618-12662`: the generic range loop runs last and
         // only inserts keys without an earlier semantic diagnostic.
-        collect_range_errors(self.as_map(), &mut errors)?;
+        collect_range_errors(normalized_raw.as_map(), &mut errors)?;
         Ok(errors)
     }
 }
