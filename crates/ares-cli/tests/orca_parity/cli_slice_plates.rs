@@ -56,6 +56,8 @@ mod sequential_arrange;
 mod stock_presets;
 #[path = "cli_slice_plates/stock_presets_ordered.rs"]
 mod stock_presets_ordered;
+#[path = "cli_slice_plates/thumbnails_override.rs"]
+mod thumbnails_override;
 #[path = "cli_slice_plates/triangle_limit.rs"]
 mod triangle_limit;
 #[path = "cli_slice_plates/validation_diagnostics.rs"]

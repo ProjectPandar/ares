@@ -305,8 +305,8 @@ impl ProjectSettingsRaw {
         // legacy `extruder` into the six `*_filament_id` keys read below.
         let mut normalized_raw = self.clone();
         crate::options::project_fdm_normalization::normalize_fdm(&mut normalized_raw);
-        let normalized =
-            SliceOptions::deserialize(normalized_raw.clone().into_object()).map_err(|error| {
+        let normalized = SliceOptions::deserialize_loaded(normalized_raw.clone().into_object())
+            .map_err(|error| {
                 SliceError::InvalidInput(format!("invalid project settings: {error}"))
             })?;
         let mut errors = BTreeMap::new();
