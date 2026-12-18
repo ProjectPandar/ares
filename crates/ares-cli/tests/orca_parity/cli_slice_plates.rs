@@ -28,6 +28,8 @@ mod export_settings_3mf;
 mod filament_slots;
 #[path = "cli_slice_plates/gap_fill_threshold.rs"]
 mod gap_fill_threshold;
+#[path = "cli_slice_plates/h2d_shared_recenter.rs"]
+mod h2d_shared_recenter;
 #[path = "cli_slice_plates/invalid_plate.rs"]
 mod invalid_plate;
 #[path = "cli_slice_plates/mixed_gradient_curve.rs"]
