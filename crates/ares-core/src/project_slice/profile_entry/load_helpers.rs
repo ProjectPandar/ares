@@ -7,6 +7,7 @@ use crate::Project;
 pub(crate) fn cli_loaded_input<'a>(
     bytes: &'a [u8],
     mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
+    skip_objects: &'a [i32],
 ) -> crate::project_slice::ProjectInput<'a> {
     match mode {
         Some((arrange, allow_rotations, align_to_y_axis)) => {
@@ -16,6 +17,7 @@ pub(crate) fn cli_loaded_input<'a>(
                 allow_rotations,
                 align_to_y_axis,
                 plain_load: true,
+                skip_objects,
             }
         }
         None => crate::project_slice::ProjectInput::Bytes(bytes),

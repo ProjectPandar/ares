@@ -153,7 +153,7 @@ pub(crate) fn slice_error_to_failure_staged(
             volume_failure(-50, SliceError::EMPTY_PLATE_REASON.to_owned())
         }
         SliceError::PartlyOutside(_) => volume_failure(-52, error.to_string()),
-        SliceError::NoPrintableObjectsAfterSkip => family::no_printable_objects_after_skip(
+        SliceError::NoPrintableObjectsAfterSkip { .. } => family::no_printable_objects_after_skip(
             output,
             #[cfg(target_os = "linux")]
             selected_plate_index,

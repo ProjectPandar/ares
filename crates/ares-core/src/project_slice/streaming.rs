@@ -157,6 +157,7 @@ pub(super) fn slice_cli_project_to_sink(
             align_to_y_axis: context.cli_align_to_y_axis,
             transforms: context.cli_saved_transforms,
             ensure_on_bed: context.cli_ensure_on_bed,
+            skip_objects: context.cli_skip_objects,
         },
         // OrcaSlicer.cpp:4713,5051–5066: force arrangement uses the refreshed grid.
         Some(_)
@@ -174,6 +175,7 @@ pub(super) fn slice_cli_project_to_sink(
                 align_to_y_axis: context.cli_align_to_y_axis,
                 transforms: &[],
                 ensure_on_bed: false,
+                skip_objects: context.cli_skip_objects,
             }
         }
         Some(_) => ProjectInput::Bytes(input),

@@ -158,6 +158,12 @@ impl DiagnosticLog {
                     "Invalid params: ground_face_point: no face of any object contains the point"
                 ));
             }
+            SliceError::NoPrintableObjectsAfterSkip { skipped } => {
+                // OrcaSlicer.cpp:6676 logs the per-plate skip failure.
+                self.error(format_args!(
+                    "plate {plate}: Nothing to be sliced, after skipping {skipped} objects."
+                ));
+            }
             SliceError::ProcessNotCompatible => self.process_not_compatible(),
             SliceError::FilamentSupportCount {
                 support_count,
