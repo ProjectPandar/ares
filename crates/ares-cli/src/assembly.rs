@@ -11,6 +11,8 @@ use crate::{
     split_native_list,
 };
 
+const LOAD_ASSEMBLE_LIST_CONFLICT: &str = "load_assemble_list should not be used with input model files to load and should not be sued with transforms";
+
 pub(super) fn requested(args: &SliceArgs) -> bool {
     args.assemble
         || args.load_assemble_list.is_some()
@@ -43,9 +45,7 @@ fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
     }
     if args.load_assemble_list.is_some() {
         if args.assemble || count != 0 || args.arrange.is_some() || args.orient.is_some() {
-            return Err(invalid(
-                "load_assemble_list should not be used with input model files to load and should not be sued with transforms",
-            ));
+            return Err(invalid(LOAD_ASSEMBLE_LIST_CONFLICT));
         }
     } else if args.assemble {
         let first_is_3mf = args
@@ -139,13 +139,17 @@ fn read_list(path: &Path) -> Result<AssemblyList, AssemblyError> {
     AssemblyList::from_json(&bytes)
 }
 
-pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
+pub(super) async fn slice(
+    args: &SliceArgs,
+    diagnostics: &mut crate::diagnostics::DiagnosticLog,
+) -> Result<(), CliFailure> {
     if args.assemble_list.is_some() {
         eprintln!("Invalid option --assemble-list");
         std::process::exit(-2);
     }
     // OrcaSlicer.cpp:5051–5066 forces arrangement after volumes are assembled.
-    let directory = output_directory(args).filter(|_| {
+    let outputdir = output_directory(args);
+    let directory = outputdir.filter(|_| {
         args.assemble
             && args.arrange == Some(1)
             && args.selection == Some(0)
@@ -155,8 +159,8 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
             })
     });
     let force_arrange = directory.is_some();
-    let plate_output = directory.map(|directory| directory.join("plate_1.gcode"));
-    let destination = plate_output.as_deref().unwrap_or_else(|| args.output());
+    let destination_path = outputdir.map(|directory| directory.join("plate_1.gcode"));
+    let destination = destination_path.as_deref().unwrap_or_else(|| args.output());
     let failure = |error| {
         CliFailure::assembly(
             error,
@@ -164,7 +168,16 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
             destination,
         )
     };
-    validate(args).map_err(failure)?;
+    validate(args).map_err(|error| {
+        if matches!(
+            &error,
+            AssemblyError::Invalid(message) if message == LOAD_ASSEMBLE_LIST_CONFLICT
+        ) {
+            diagnostics.error(format_args!("{LOAD_ASSEMBLE_LIST_CONFLICT}"));
+            return failure(error).with_stderr(String::new());
+        }
+        failure(error)
+    })?;
     if let Some(directory) = directory.filter(|directory| !directory.exists()) {
         fs::create_dir(directory)?;
     }
@@ -215,6 +228,34 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
             args.output(),
         )?;
     }
+    let plate = args.plate.unwrap_or(1);
+    let upward_report = match assembly.archive() {
+        Some(archive) => {
+            let source =
+                ares_core::UpwardMachineSource::from_project(archive.bytes).map_err(|error| {
+                    slice_error_to_failure(
+                        error,
+                        destination,
+                        #[cfg(target_os = "linux")]
+                        plate,
+                    )
+                })?;
+            match source {
+                Some(source) => source
+                    .select(ares_core::UpwardMachineInput::Embedded)
+                    .map_err(|error| {
+                        slice_error_to_failure(
+                            error,
+                            destination,
+                            #[cfg(target_os = "linux")]
+                            plate,
+                        )
+                    })?,
+                None => Vec::new(),
+            }
+        }
+        None => Vec::new(),
+    };
     let settings_files = read_preset_list(args.load_settings.as_deref())?;
     let filament_files = read_preset_list(args.load_filaments.as_deref())?;
     let settings = as_load_settings_files(&settings_files);
@@ -264,12 +305,14 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
     )
     .await
     .map_err(|error| {
+        diagnostics.volume_error(plate, &error);
         slice_error_to_failure(
             error,
             destination,
             #[cfg(target_os = "linux")]
-            args.plate.unwrap_or(1),
+            plate,
         )
+        .with_upward_report(upward_report)
     })?;
     fs::write(destination, output)?;
     let input = assembly.archive();

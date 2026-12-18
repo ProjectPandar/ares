@@ -121,16 +121,20 @@ impl DirectSliceArgs {
             .collect()
     }
 
-    pub(crate) fn reject_metadata_mismatch(&self) {
+    pub(crate) fn reject_metadata_mismatch(&mut self) {
         if self.metadata_name.len() == self.metadata_value.len() {
             return;
         }
+        self.diagnostics.error(format_args!(
+            "metadata_name should be the same size with metadata_value"
+        ));
         let output = self.outputdir.as_deref().unwrap_or(Path::new("."));
+        let report = output.join("result.json");
         #[cfg(not(target_os = "linux"))]
-        let _ = output;
+        let _ = &report;
         crate::failure::CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            &report,
             String::new(),
         )
         .report(

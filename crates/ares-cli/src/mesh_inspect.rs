@@ -18,17 +18,19 @@ const MAX_PLANES: usize = 8;
 
 pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
     let output = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+    #[cfg(target_os = "linux")]
+    let report = output.join("result.json");
     if let Some(action) = incompatible_action(&args) {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            &report,
             format!("--inspect-mesh cannot be combined with --{action}\n"),
         ));
     }
     if args.inputs.is_empty() {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            &report,
             "--inspect-mesh needs an input file or --load-assemble-list\n".to_owned(),
         ));
     }
@@ -40,7 +42,7 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
         write_stl_models_summary(&args, output)?;
         #[cfg(target_os = "linux")]
         crate::result_json::write_action_result(
-            output,
+            &report,
             (0, "Success."),
             (0, args.strict),
             &[],
@@ -51,7 +53,7 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
     if args.inputs.len() != 1 {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            &report,
             "--inspect-mesh accepts one input file\n".to_owned(),
         ));
     }
@@ -84,7 +86,8 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
                 "expected a saved 3MF project",
             ))
         })?;
-        write_project_summary(project, &[input_path.to_string_lossy().into_owned()])?;
+        let resolved = crate::positional_warnings::resolve_input(input_path);
+        write_project_summary(project, &[resolved.to_string_lossy().into_owned()])?;
     } else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -93,7 +96,7 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
         .into());
     }
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(output, (0, "Success."), (0, args.strict), &[], &[]);
+    crate::result_json::write_action_result(&report, (0, "Success."), (0, args.strict), &[], &[]);
     Ok(())
 }
 
@@ -133,7 +136,8 @@ fn write_stl_models_summary(args: &DirectSliceArgs, output: &Path) -> Result<(),
             .unwrap_or("input.stl")
             .to_owned();
         inputs.push((input, filename));
-        sources.push(input_path.to_string_lossy().into_owned());
+        let resolved = crate::positional_warnings::resolve_input(input_path);
+        sources.push(resolved.to_string_lossy().into_owned());
     }
     let refs: Vec<(&[u8], &str)> = inputs
         .iter()
