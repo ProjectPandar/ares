@@ -10,14 +10,23 @@ pub(crate) async fn slice_direct_project_plate(
     overrides: &ConfigOverrides,
     context: SlicerContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let catalog = project_supply()?
-        .map(|supply| ares_core::PresetCatalogHandle::from_json(&supply.catalog))
-        .transpose()?;
+    static CATALOG: std::sync::OnceLock<
+        Result<Option<ares_core::PresetCatalogHandle>, SliceError>,
+    > = std::sync::OnceLock::new();
+    let catalog = CATALOG
+        .get_or_init(|| {
+            project_supply()?
+                .map(|supply| ares_core::PresetCatalogHandle::from_json(&supply.catalog))
+                .transpose()
+        })
+        .as_ref()
+        .map(Option::as_ref)
+        .map_err(Clone::clone)?;
     ares_core::slice_project_plate_with_catalog(
         input,
         metadata,
         (plate, overrides),
-        catalog.as_ref(),
+        catalog,
         context,
     )
     .await
