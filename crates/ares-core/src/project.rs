@@ -39,7 +39,7 @@ pub use settings_export::{export_project_settings, export_project_settings_with_
 mod slice_info;
 mod transform;
 mod upward_machine;
-pub use upward_machine::{UpwardMachineInput, UpwardMachineSource};
+pub use upward_machine::{SavedPrinterIdentity, UpwardMachineInput, UpwardMachineSource};
 mod xml;
 mod xml_characters;
 
