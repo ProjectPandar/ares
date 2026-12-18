@@ -12,7 +12,6 @@ const SETTINGS: [&str; 4] = [
 ];
 const STL: &str = "3mf-export.stl";
 const GCODE: &str = "Metadata/plate_1.gcode";
-
 #[path = "export_3mf_sliced/allow_newer.rs"]
 mod allow_newer;
 #[path = "export_3mf_sliced/assemble_items.rs"]
@@ -27,6 +26,9 @@ mod comparator;
 mod comparison_tests;
 #[path = "export_3mf_sliced/direct_variants.rs"]
 mod direct_variants;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf_sliced/directory_export_path.rs"]
+mod directory_export_path;
 #[path = "export_3mf_sliced/filament_sequence.rs"]
 mod filament_sequence;
 #[cfg(target_os = "linux")]
@@ -219,7 +221,6 @@ use comparator::{compare_members, read_members};
 pub(super) fn compare_sliced_archives(native: &Path, ares: &Path) {
     compare_members(read_members(native), read_members(ares));
 }
-
 enum SlicedInput {
     Stl,
     ChamferedStl,
@@ -233,7 +234,6 @@ enum SavedShape {
     TwoObjects,
     TwoObjectsWithParts,
 }
-
 fn sliced_archive_matches_native(input: SlicedInput) {
     let saved = matches!(input, SlicedInput::Saved(_) | SlicedInput::MinSave(_));
     let min_save = matches!(input, SlicedInput::MinSave(_));
