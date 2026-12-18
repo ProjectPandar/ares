@@ -121,6 +121,10 @@ pub(super) fn parse_enum_nullable_operand(
     operand: &str,
     keys: &'static [&'static str],
 ) -> Result<String, String> {
+    // Config.hpp:2262-2289: an empty enum-vector operand contributes no elements.
+    if operand.is_empty() {
+        return Ok(String::new());
+    }
     // Config.hpp:2267-2289: each element must be `nil` or an exact key-map entry.
     parse_nullable_vector_operand(operand, true, |item| {
         keys.contains(&item)
@@ -133,6 +137,10 @@ pub(super) fn parse_enum_operand(
     operand: &str,
     keys: &'static [&'static str],
 ) -> Result<String, String> {
+    // Config.hpp:2262-2289: an empty enum-vector operand contributes no elements.
+    if operand.is_empty() {
+        return Ok(String::new());
+    }
     // Config.hpp:2275-2279: `nil` into a non-nullable enum vector is an
     // invalid value, so only exact key-map entries are accepted.
     parse_nullable_vector_operand(operand, false, |item| {
