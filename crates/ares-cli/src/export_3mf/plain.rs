@@ -6,14 +6,13 @@ use ares_core::{
     SlicerContext,
 };
 
-pub(super) fn candidate(args: &DirectSliceArgs, basename: bool) -> bool {
+pub(super) fn candidate(args: &DirectSliceArgs) -> bool {
     let [input] = args.inputs.as_slice() else {
         return false;
     };
-    basename
-        && input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+    input
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         && args.selection == Some(0)
         && matches!(args.orient, Some(0 | 1))
         && args
@@ -32,17 +31,17 @@ pub(super) fn export(
     (bytes, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
     (overrides, plate): (&ares_core::ConfigOverrides, &mut SlicedPlate),
-    output: &Path,
+    report: &Path,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let project = match CliPresetProject::open(bytes, args.allow_newer_file) {
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
     };
     if !project.is_plain_3mf() || ares_core::is_saved_project_input(bytes, filename) {
-        return Err(super::unsupported_option(output, "--slice"));
+        return Err(super::unsupported_option(report, "--slice"));
     }
     let Some(model) = project.project() else {
-        return Err(super::unsupported_option(output, "--slice"));
+        return Err(super::unsupported_option(report, "--slice"));
     };
     let count = model.objects().len() as u32;
     let resources = crate::installed_resources::resolve(None)?;
@@ -69,7 +68,7 @@ pub(super) fn export(
         context,
     );
     Ok(processed.and_then(|processed| {
-        let path = output.with_file_name("plate_1.gcode");
+        let path = report.with_file_name("plate_1.gcode");
         if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
             None,
             &path,

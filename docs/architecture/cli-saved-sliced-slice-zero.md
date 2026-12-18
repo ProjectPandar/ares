@@ -36,7 +36,7 @@ the volume-family arm in `export_3mf.rs` matches only STL input, so the
 error falls through to the generic project-export failure (`-13`, POSIX
 `243`) instead of Native's `-50` / `206` report.
 
-Admit saved selector `0` under the same saved basename, orientation,
+Admit saved selector `0` under the same saved input, orientation,
 arrangement, and refresh constraints as selector `1`, including an explicit
 `--min-save`. Keep the multi-plate guard in
 `crates/ares-cli/src/export_3mf/saved.rs` rejecting output-dir,
