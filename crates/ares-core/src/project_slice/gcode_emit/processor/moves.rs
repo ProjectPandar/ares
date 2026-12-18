@@ -209,7 +209,7 @@ impl<'a> MoveRecorder<'a> {
 
     /// `process_G1` from the move-type classification to `store_move_vertex`
     /// (`:3829-3947`, `:4190-4234`).
-    pub(super) fn motion(&mut self, motion: RecordedMotion) {
+    pub(super) fn motion(&mut self, motion: RecordedMotion) -> Option<f64> {
         let RecordedMotion {
             source,
             start,
@@ -222,23 +222,36 @@ impl<'a> MoveRecorder<'a> {
         let move_type = move_type(wiping, delta);
         let delta_xyz =
             (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32;
+        let mut end = end;
         if self.mode == RecordMode::StatsOnly {
+            let rewritten = if move_type == EMoveType::Extrude {
+                self.resolve_extrusion_end(&mut end[2], linear)
+            } else {
+                None
+            };
             if move_type == EMoveType::Travel {
                 self.total_travel_distance += delta_xyz;
             }
-            return;
+            return rewritten;
         }
         self.travel_dist = delta_xyz;
-        if move_type == EMoveType::Extrude {
-            if self.mode == RecordMode::Full {
-                let volume = self.extrusion_geometry(delta, delta_xyz, end[2], linear);
+        let rewritten = if move_type == EMoveType::Extrude {
+            let rewritten = if self.mode == RecordMode::Full {
+                let (volume, rewritten) =
+                    self.extrusion_geometry(delta, delta_xyz, &mut end[2], linear);
                 self.add_mass(start, end, volume);
-            }
+                rewritten
+            } else {
+                self.resolve_extrusion_end(&mut end[2], linear)
+            };
             self.correct_options_z();
-        } else if move_type == EMoveType::Travel {
-            self.total_travel_distance += delta_xyz;
-        }
-        let mut end = end;
+            rewritten
+        } else {
+            if move_type == EMoveType::Travel {
+                self.total_travel_distance += delta_xyz;
+            }
+            None
+        };
         if let Some(seam) = seam {
             // `set_end_position(0.5f * (new_pos + first) + m_z_offset * UnitZ)`
             // then `store_move_vertex(Seam)` subtracts `m_z_offset` again.
@@ -257,6 +270,7 @@ impl<'a> MoveRecorder<'a> {
             }
         }
         self.store(source, move_type, [start, end], delta[3]);
+        rewritten
     }
 
     /// `store_move_vertex` (`:5630-5718`); `source` is the input line the

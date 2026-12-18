@@ -3,14 +3,35 @@ use crate::ExtrusionRole;
 use crate::gcode_processor::EMoveType;
 
 impl MoveRecorder<'_> {
+    /// Height selection, default height, endpoint Z=0 rewrite and
+    /// `extruded_last_z` (`:5351-5365`), in that order.
+    pub(super) fn resolve_extrusion_end(&mut self, z: &mut f64, linear: bool) -> Option<f64> {
+        if self.forced_height > 0.0 {
+            self.height = self.forced_height;
+        } else if linear && *z > f64::from(self.extruded_last_z) + 1e-4 {
+            self.height = (*z - f64::from(self.extruded_last_z)) as f32;
+        }
+        if self.height == 0.0 {
+            self.height = DEFAULT_TOOLPATH_HEIGHT;
+        }
+        let before = *z;
+        if *z == 0.0 {
+            *z = f64::from(self.height);
+        }
+        if linear {
+            self.extruded_last_z = *z as f32;
+        }
+        (*z != before).then_some(*z)
+    }
+
     /// Width, height and `mm3_per_mm` of an extrusion (`:3880-3947`).
     pub(super) fn extrusion_geometry(
         &mut self,
         delta: [f64; 4],
         delta_xyz: f32,
-        z: f64,
+        z: &mut f64,
         linear: bool,
-    ) -> f32 {
+    ) -> (f32, Option<f64>) {
         let diameter = self
             .filament_diameters
             .get(self.filament)
@@ -31,17 +52,7 @@ impl MoveRecorder<'_> {
             self.color_change_volume += f64::from(volume);
         }
         self.mm3_per_mm = volume / delta_xyz;
-        if self.forced_height > 0.0 {
-            self.height = self.forced_height;
-        } else if linear && z > f64::from(self.extruded_last_z) + 1e-4 {
-            self.height = (z - f64::from(self.extruded_last_z)) as f32;
-        }
-        if self.height == 0.0 {
-            self.height = DEFAULT_TOOLPATH_HEIGHT;
-        }
-        if linear {
-            self.extruded_last_z = z as f32;
-        }
+        let rewritten = self.resolve_extrusion_end(z, linear);
         let section = f64::from(delta_xyz * self.height);
         self.width = if self.forced_width > 0.0 {
             self.forced_width
@@ -63,7 +74,7 @@ impl MoveRecorder<'_> {
             self.width = DEFAULT_TOOLPATH_WIDTH;
         }
         self.width = self.width.min(2.0_f32.max(4.0 * self.height));
-        volume
+        (volume, rewritten)
     }
 
     pub(super) fn add_mass(&mut self, start: [f64; 4], end: [f64; 4], volume: f32) {
