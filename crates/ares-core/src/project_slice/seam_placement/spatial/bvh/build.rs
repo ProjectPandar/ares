@@ -1,13 +1,45 @@
-use super::{Bounds, BvhTriangle, Node, TriangleMesh, Vec3, sub, to_f64};
+use super::{Bounds, BvhTriangle, Node, TriangleMesh, Vec3};
 
 #[derive(Clone, Copy)]
 struct Input {
-    triangle: usize,
+    triangle: u32,
+    rank: u32,
     bounds: Bounds,
     centroid: Vec3,
 }
 
 const LEAF_CAPACITY: usize = 4;
+const SAH_BINS: usize = 12;
+const MAX_SAH_DEPTH: usize = 40;
+
+#[derive(Clone, Copy)]
+struct SahBin {
+    bounds: Bounds,
+    count: u32,
+}
+
+impl SahBin {
+    const EMPTY: Self = Self {
+        bounds: Bounds {
+            min: Vec3::new(f32::INFINITY, f32::INFINITY, f32::INFINITY),
+            max: Vec3::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY),
+        },
+        count: 0,
+    };
+
+    #[inline]
+    fn include(&mut self, bounds: Bounds, add_count: u32) {
+        if add_count == 0 {
+            return;
+        }
+        self.bounds = if self.count == 0 {
+            bounds
+        } else {
+            self.bounds.union(bounds)
+        };
+        self.count += add_count;
+    }
+}
 
 pub(super) fn build(mesh: &TriangleMesh) -> (Vec<Node>, Vec<BvhTriangle>) {
     let mut input = mesh
@@ -15,7 +47,8 @@ pub(super) fn build(mesh: &TriangleMesh) -> (Vec<Node>, Vec<BvhTriangle>) {
         .iter()
         .enumerate()
         .map(|(triangle, value)| Input {
-            triangle,
+            triangle: triangle as u32,
+            rank: 0,
             bounds: Bounds::from_triangle(mesh, triangle),
             centroid: value.centroid(),
         })
@@ -23,28 +56,41 @@ pub(super) fn build(mesh: &TriangleMesh) -> (Vec<Node>, Vec<BvhTriangle>) {
     if input.is_empty() {
         return (Vec::new(), Vec::new());
     }
+    let right = input.len() - 1;
+    let mut next_rank = 0_u32;
+    assign_median_ranks(&mut input, 0, right, &mut next_rank);
+
     let mut nodes = Vec::with_capacity((input.len() / 2 + 2) * 2);
     let mut triangles = Vec::with_capacity(input.len());
-    let right = input.len() - 1;
     let mut builder = Builder {
         mesh,
         nodes: &mut nodes,
         triangles: &mut triangles,
     };
-    builder.build_recursive(&mut input, 0, right);
+    builder.build_sah(&mut input, 0);
     (nodes, triangles)
-}
-
-struct Builder<'a> {
-    mesh: &'a TriangleMesh,
-    nodes: &'a mut Vec<Node>,
-    triangles: &'a mut Vec<BvhTriangle>,
 }
 
 fn span_bounds(slice: &[Input]) -> Bounds {
     slice[1..]
         .iter()
         .fold(slice[0].bounds, |bounds, value| bounds.union(value.bounds))
+}
+
+fn centroid_bounds(slice: &[Input]) -> (Vec3, Vec3) {
+    let mut min = slice[0].centroid;
+    let mut max = slice[0].centroid;
+    for item in &slice[1..] {
+        min = min.min(item.centroid);
+        max = max.max(item.centroid);
+    }
+    (min, max)
+}
+
+#[inline]
+fn half_area(bounds: Bounds) -> f32 {
+    let e = bounds.max - bounds.min;
+    e.x * e.y + e.y * e.z + e.z * e.x
 }
 
 fn split_dimension(bounds: Bounds) -> usize {
@@ -58,8 +104,25 @@ fn split_dimension(bounds: Bounds) -> usize {
     }
 }
 
-/// Orders up to 4 triangles identically to 1-triangle median splits so exact
-/// distance ties break in the exact same leaf tree order.
+/// Assigns the exact pre-order rank that the original median-split BVH produced
+/// so equal-distance ray hits break ties identically regardless of SAH topology.
+fn assign_median_ranks(input: &mut [Input], left: usize, right: usize, next_rank: &mut u32) {
+    let count = right - left + 1;
+    if count <= LEAF_CAPACITY {
+        order_leaf_exact(input, left, right);
+        for item in &mut input[left..=right] {
+            item.rank = *next_rank;
+            *next_rank += 1;
+        }
+        return;
+    }
+    let dimension = split_dimension(span_bounds(&input[left..=right]));
+    let center = (left + right) / 2;
+    partition(input, dimension, left, right, center);
+    assign_median_ranks(input, left, center, next_rank);
+    assign_median_ranks(input, center + 1, right, next_rank);
+}
+
 fn order_leaf_exact(input: &mut [Input], left: usize, right: usize) {
     if left >= right {
         return;
@@ -71,45 +134,130 @@ fn order_leaf_exact(input: &mut [Input], left: usize, right: usize) {
     order_leaf_exact(input, center + 1, right);
 }
 
+struct Builder<'a> {
+    mesh: &'a TriangleMesh,
+    nodes: &'a mut Vec<Node>,
+    triangles: &'a mut Vec<BvhTriangle>,
+}
+
 impl Builder<'_> {
-    fn build_recursive(&mut self, input: &mut [Input], left: usize, right: usize) {
-        let bounds = span_bounds(&input[left..=right]);
-        let count = right - left + 1;
-        if count <= LEAF_CAPACITY {
-            order_leaf_exact(input, left, right);
-            let start = self.triangles.len() as u32;
-            self.triangles
-                .extend(input[left..=right].iter().map(|item| {
-                    let value = self.mesh.triangles[item.triangle];
-                    let a = to_f64(value.vertices[0]);
-                    BvhTriangle {
-                        a,
-                        edge_one: sub(to_f64(value.vertices[1]), a),
-                        edge_two: sub(to_f64(value.vertices[2]), a),
-                        triangle: item.triangle as u32,
-                    }
-                }));
-            self.nodes.push(Node {
-                bounds,
-                offset: start,
-                count: count as u32,
-            });
+    fn emit_leaf(&mut self, slice: &[Input], bounds: Bounds) {
+        let start = self.triangles.len() as u32;
+        self.triangles.extend(slice.iter().map(|item| {
+            let value = self.mesh.triangles[item.triangle as usize];
+            BvhTriangle {
+                vertices: value.vertices,
+                triangle: item.triangle,
+                rank: item.rank,
+            }
+        }));
+        self.nodes.push(Node {
+            bounds,
+            offset: start,
+            count: slice.len() as u32,
+        });
+    }
+
+    fn build_sah(&mut self, slice: &mut [Input], depth: usize) {
+        let bounds = span_bounds(slice);
+        if slice.len() <= LEAF_CAPACITY {
+            self.emit_leaf(slice, bounds);
             return;
         }
-        let dimension = split_dimension(bounds);
-        let center = (left + right) / 2;
-        partition(input, dimension, left, right, center);
+        let mid = if depth < MAX_SAH_DEPTH {
+            choose_sah_split(slice, bounds)
+        } else {
+            None
+        };
+        let split = if let Some(split) = mid {
+            split
+        } else {
+            let axis = split_dimension(bounds);
+            let center = (slice.len() - 1) / 2;
+            partition(slice, axis, 0, slice.len() - 1, center);
+            center + 1
+        };
         let node_index = self.nodes.len();
         self.nodes.push(Node {
             bounds,
             offset: 0,
             count: 0,
         });
-        self.build_recursive(input, left, center);
+        let (left, right) = slice.split_at_mut(split);
+        self.build_sah(left, depth + 1);
         let right_child = self.nodes.len() as u32;
         self.nodes[node_index].offset = right_child;
-        self.build_recursive(input, center + 1, right);
+        self.build_sah(right, depth + 1);
     }
+}
+
+fn choose_sah_split(slice: &mut [Input], parent_bounds: Bounds) -> Option<usize> {
+    let (cmin, cmax) = centroid_bounds(slice);
+    let parent_area = half_area(parent_bounds);
+    if parent_area <= 0.0 || parent_area.is_nan() {
+        return None;
+    }
+    let mut best_cost = f32::INFINITY;
+    let mut best_axis = 0_usize;
+    let mut best_bin = 0_usize;
+
+    for axis in 0..3 {
+        let lo = cmin.axis(axis);
+        let hi = cmax.axis(axis);
+        let span = hi - lo;
+        if span <= 1e-9 || span.is_nan() {
+            continue;
+        }
+        let scale = SAH_BINS as f32 / span;
+        let mut bins = [SahBin::EMPTY; SAH_BINS];
+        for item in slice.iter() {
+            let b = (((item.centroid.axis(axis) - lo) * scale) as usize).min(SAH_BINS - 1);
+            bins[b].include(item.bounds, 1);
+        }
+        let mut right_area = [0.0_f32; SAH_BINS - 1];
+        let mut right_count = [0_u32; SAH_BINS - 1];
+        let mut r_box = SahBin::EMPTY;
+        for i in (1..SAH_BINS).rev() {
+            r_box.include(bins[i].bounds, bins[i].count);
+            right_area[i - 1] = if r_box.count > 0 {
+                half_area(r_box.bounds)
+            } else {
+                0.0
+            };
+            right_count[i - 1] = r_box.count;
+        }
+        let mut l_box = SahBin::EMPTY;
+        for i in 0..SAH_BINS - 1 {
+            l_box.include(bins[i].bounds, bins[i].count);
+            if l_box.count == 0 || right_count[i] == 0 {
+                continue;
+            }
+            let cost = l_box.count as f32 * half_area(l_box.bounds)
+                + right_count[i] as f32 * right_area[i];
+            if cost < best_cost {
+                best_cost = cost;
+                best_axis = axis;
+                best_bin = i + 1;
+            }
+        }
+    }
+    if !best_cost.is_finite() {
+        return None;
+    }
+    let lo = cmin.axis(best_axis);
+    let scale = SAH_BINS as f32 / (cmax.axis(best_axis) - lo);
+    let mut i = 0_usize;
+    let mut j = slice.len();
+    while i < j {
+        let b = (((slice[i].centroid.axis(best_axis) - lo) * scale) as usize).min(SAH_BINS - 1);
+        if b < best_bin {
+            i += 1;
+        } else {
+            j -= 1;
+            slice.swap(i, j);
+        }
+    }
+    (i > 0 && i < slice.len()).then_some(i)
 }
 
 fn partition(

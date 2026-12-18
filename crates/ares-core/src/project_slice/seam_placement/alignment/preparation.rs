@@ -141,6 +141,7 @@ pub(super) fn contours(layers: &[LayerPlan]) -> Layers {
                 nozzle: layer.max_nozzle_diameter,
                 min: [0.0; 2],
                 max: [0.0; 2],
+                edge_index: Default::default(),
             })
             .collect()
     };

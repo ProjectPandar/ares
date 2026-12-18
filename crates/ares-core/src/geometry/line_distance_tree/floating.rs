@@ -47,6 +47,15 @@ impl<F: NativeFloat> FloatLineDistanceTree<F> {
         query::nearest(self, point, squared_limit)
     }
 
+    pub(crate) fn any_within_sqrt_le(
+        &self,
+        point: [F; 2],
+        squared_limit: F,
+        max_distance: f64,
+    ) -> bool {
+        query::any_within_sqrt_le(self, point, squared_limit, max_distance)
+    }
+
     /// AABBTreeLines.hpp:361–371: strict-radius primitive query and indexed access.
     pub(crate) fn all_lines_in_radius(&self, point: [F; 2], radius: F) -> Vec<usize> {
         query::radius(self, point, radius * radius)

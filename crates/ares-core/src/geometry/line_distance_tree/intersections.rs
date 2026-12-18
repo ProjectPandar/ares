@@ -54,15 +54,15 @@ impl IntersectionCollector<'_> {
     fn visit(&mut self, node_index: usize) {
         let node = self.nodes[node_index];
         match node.kind {
-            NodeKind::Unused => unreachable!("tree traversal only reaches valid nodes"),
             NodeKind::Leaf(line_index) => {
+                let line_index = line_index as usize;
                 if let Some(point) = self.line.intersection(self.lines[line_index]) {
                     self.intersections.push((point, line_index));
                 }
             }
-            NodeKind::Inner => {
-                let left_index = node_index * 2 + 1;
-                let right_index = left_index + 1;
+            NodeKind::Inner(right_child) => {
+                let left_index = node_index + 1;
+                let right_index = right_child as usize;
                 if bounds_intersect(self.nodes[left_index].bounds, self.line_bounds) {
                     self.visit(left_index);
                 }

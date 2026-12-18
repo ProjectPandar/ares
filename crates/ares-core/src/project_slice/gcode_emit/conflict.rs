@@ -17,19 +17,28 @@ use crate::{
 
 pub(super) struct Layer {
     bottom: f32,
+    bounds: Option<[i64; 4]>,
     lines: Vec<(Line, bool)>,
 }
 impl Layer {
     pub(super) fn new(bottom: f32) -> Self {
         Self {
             bottom,
+            bounds: None,
             lines: Vec::new(),
         }
     }
     pub(super) fn path(&mut self, points: impl Iterator<Item = Point>, support: bool) {
-        let mut previous = None;
+        let mut previous: Option<Point> = None;
         for point in points {
             if let Some(start) = previous {
+                let seg_box = [
+                    start.x().min(point.x()),
+                    start.y().min(point.y()),
+                    start.x().max(point.x()),
+                    start.y().max(point.y()),
+                ];
+                self.bounds = union_box(self.bounds, seg_box);
                 self.lines.push((Line::new(start, point), support));
             }
             previous = Some(point);
@@ -152,27 +161,33 @@ fn check<'a>(
             buckets.push(Bucket::new(source + 1, owner, copy.shift));
         }
     }
-    let mut lines = Vec::new();
-    let mut grid = intersect::GridScratch::default();
+    let cell_size = (1.0 / traversal.scale.factor()) as i64;
+    let mut step = OverlapScratch {
+        cell_size,
+        scale: traversal.scale,
+        has_tower: schedule.tower.is_some(),
+        owner_boxes: vec![None; names.len()],
+        other_boxes: vec![None; names.len()],
+        lines: Vec::new(),
+        grid: intersect::GridScratch::default(),
+    };
     loop {
-        // Source getCurLines already scans every bucket: find the queue minimum
-        // in that same pass, without cloning object geometry for every copy.
-        lines.clear();
+        step.owner_boxes.fill(None);
         let mut minimum = f32::MAX;
         for bucket in &buckets {
             if bucket.queued {
                 minimum = minimum.min(bucket.bottom);
             }
-            append_current(&mut lines, bucket, &sources[bucket.source]);
+            if let Some(cbox) = bucket_cell_bounds(bucket, &sources[bucket.source], cell_size) {
+                step.owner_boxes[bucket.owner] = union_box(step.owner_boxes[bucket.owner], cbox);
+            }
         }
         if minimum == f32::MAX {
             break;
         }
-        if let Some((mut first, mut second)) = intersect::find(&lines, traversal.scale, &mut grid) {
-            if schedule.tower.is_some() && second == 0 {
-                std::mem::swap(&mut first, &mut second);
-            }
-            return Some(([names[first], names[second]], minimum));
+        let any_overlap = compute_other_boxes(&step.owner_boxes, &mut step.other_boxes);
+        if any_overlap && let Some(hit) = step.check_step(&buckets, &sources) {
+            return Some(([names[hit.0], names[hit.1]], minimum));
         }
         for bucket in &mut buckets {
             if bucket.queued && f64::from((bucket.bottom - minimum).abs()) < 1e-4 {
@@ -183,23 +198,151 @@ fn check<'a>(
     None
 }
 
-fn append_current(output: &mut Vec<intersect::OwnedLine>, bucket: &Bucket, layers: &[Layer]) {
-    let Some(current) = layers.get(bucket.index) else {
-        return;
-    };
+type CellBox = [i64; 4];
+
+struct OverlapScratch {
+    cell_size: i64,
+    scale: crate::geometry::CoordinateScale,
+    has_tower: bool,
+    owner_boxes: Vec<Option<CellBox>>,
+    other_boxes: Vec<Option<CellBox>>,
+    lines: Vec<intersect::OwnedLine>,
+    grid: intersect::GridScratch,
+}
+
+impl OverlapScratch {
+    fn check_step(&mut self, buckets: &[Bucket], sources: &[Vec<Layer>]) -> Option<(usize, usize)> {
+        self.lines.clear();
+        for bucket in buckets {
+            if let Some(filter_box) = self.other_boxes[bucket.owner] {
+                append_current(
+                    &mut self.lines,
+                    bucket,
+                    &sources[bucket.source],
+                    filter_box,
+                    self.cell_size,
+                );
+            }
+        }
+        let (mut first, mut second) = intersect::find(&self.lines, self.scale, &mut self.grid)?;
+        if self.has_tower && second == 0 {
+            std::mem::swap(&mut first, &mut second);
+        }
+        Some((first, second))
+    }
+}
+
+fn compute_other_boxes(
+    owner_boxes: &[Option<CellBox>],
+    other_boxes: &mut [Option<CellBox>],
+) -> bool {
+    other_boxes.fill(None);
+    let mut any_overlap = false;
+    for (owner, owner_box) in owner_boxes.iter().enumerate() {
+        let Some(my_box) = *owner_box else {
+            continue;
+        };
+        other_boxes[owner] = union_overlapping_others(owner_boxes, owner, my_box);
+        any_overlap |= other_boxes[owner].is_some();
+    }
+    any_overlap
+}
+
+fn union_overlapping_others(
+    owner_boxes: &[Option<CellBox>],
+    owner: usize,
+    my_box: CellBox,
+) -> Option<CellBox> {
+    let mut acc = None;
+    for (other, other_box) in owner_boxes.iter().enumerate() {
+        if other != owner
+            && let Some(obox) = *other_box
+            && boxes_overlap(my_box, obox)
+        {
+            acc = union_box(acc, obox);
+        }
+    }
+    acc
+}
+
+#[inline]
+fn union_box(acc: Option<[i64; 4]>, b: [i64; 4]) -> Option<[i64; 4]> {
+    Some(match acc {
+        Some(a) => [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ],
+        None => b,
+    })
+}
+
+#[inline]
+fn boxes_overlap(a: [i64; 4], b: [i64; 4]) -> bool {
+    a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
+}
+
+#[inline]
+fn to_cell_box(bounds: [i64; 4], shift: Point, cell: i64) -> [i64; 4] {
+    [
+        (bounds[0] + shift.x()) / cell,
+        (bounds[1] + shift.y()) / cell,
+        (bounds[2] + shift.x()) / cell,
+        (bounds[3] + shift.y()) / cell,
+    ]
+}
+
+fn bucket_cell_bounds(bucket: &Bucket, layers: &[Layer], cell: i64) -> Option<[i64; 4]> {
+    let current = layers.get(bucket.index)?;
+    let mut result = None;
     for layer in layers[bucket.index..]
         .iter()
         .take_while(|layer| layer.bottom == current.bottom)
     {
+        if let Some(bounds) = layer.bounds {
+            result = union_box(result, to_cell_box(bounds, bucket.shift, cell));
+        }
+    }
+    result
+}
+
+fn append_current(
+    output: &mut Vec<intersect::OwnedLine>,
+    bucket: &Bucket,
+    layers: &[Layer],
+    filter_box: [i64; 4],
+    cell: i64,
+) {
+    let Some(current) = layers.get(bucket.index) else {
+        return;
+    };
+    let (sx, sy) = (bucket.shift.x(), bucket.shift.y());
+    for layer in layers[bucket.index..]
+        .iter()
+        .take_while(|layer| layer.bottom == current.bottom)
+    {
+        let Some(bounds) = layer.bounds else {
+            continue;
+        };
+        if !boxes_overlap(to_cell_box(bounds, bucket.shift, cell), filter_box) {
+            continue;
+        }
         for &(line, support) in &layer.lines {
-            let shift = |point: Point| {
-                Point::new(point.x() + bucket.shift.x(), point.y() + bucket.shift.y())
-            };
-            output.push(intersect::OwnedLine::new(
-                Line::new(shift(line.a), shift(line.b)),
-                bucket.owner,
-                support,
-            ));
+            let shifted = Line::new(
+                Point::new(line.a.x() + sx, line.a.y() + sy),
+                Point::new(line.b.x() + sx, line.b.y() + sy),
+            );
+            let owned = intersect::OwnedLine::new(shifted, bucket.owner, support);
+            let seg_cbox = [
+                owned.min_x / cell,
+                owned.min_y / cell,
+                owned.max_x / cell,
+                owned.max_y / cell,
+            ];
+            if boxes_overlap(seg_cbox, filter_box) {
+                output.push(owned);
+            }
         }
     }
 }

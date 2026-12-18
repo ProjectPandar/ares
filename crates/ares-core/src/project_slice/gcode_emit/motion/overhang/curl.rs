@@ -12,19 +12,23 @@
 //! path simplification and seam placement (`Print.cpp:2303/2393` before
 //! `:2571`; `GCode.cpp:5752-5775`), so inputs are the original entities.
 
+mod annotate;
 mod geometry;
 
-use crate::geometry::{CoordinateScale, FloatLineDistanceTree, LineDistanceTree};
+use crate::geometry::{CoordinateScale, ExPolygon, FloatLineDistanceTree, Line, LineDistanceTree};
 
 pub(in crate::project_slice) use geometry::artificial_distance;
 
-use geometry::{curvatures, estimate_curled_up_height, signed_distance};
+use annotate::annotate;
+use geometry::{curvatures_for_needed, estimate_curled_up_height, signed_distance};
 
 /// One external entity's concatenated `collect_points` output with its
 /// region's nominal `frExternalPerimeter` flow width.
 pub(in crate::project_slice) type ExternalEntityPoints = (Vec<(f64, f64)>, f32);
 
 const CURLING_TOLERANCE_LIMIT: f32 = 0.1;
+const MALFORMATION_LOW_FACTOR: f32 = 0.2;
+const MALFORMATION_HIGH_FACTOR: f32 = 1.1;
 
 /// One curled segment above the tolerance, stored in scaled-int
 /// coordinates (`Point::new_scale` — `ExtrusionProcessor.hpp:381`-
@@ -51,21 +55,6 @@ impl CurledLine {
     }
 }
 
-#[derive(Clone, Copy)]
-struct ExternalLine {
-    x0: f64,
-    y0: f64,
-    x1: f64,
-    y1: f64,
-    curled_height: f32,
-}
-
-#[derive(Clone, Copy)]
-struct AnnotatedPoint {
-    position: (f64, f64),
-    distance: f32,
-}
-
 /// One layer's estimation input — the external-perimeter entities of
 /// `estimate_malformations`' `layer_region->perimeters.flatten()` pass.
 pub(in crate::project_slice) struct CurlEstimate<'a> {
@@ -77,9 +66,24 @@ pub(in crate::project_slice) struct CurlEstimate<'a> {
     pub(in crate::project_slice) entities: Vec<ExternalEntityPoints>,
     /// The physical layer's height (`l->height`).
     pub(in crate::project_slice) height: f32,
-    /// The lower layer's `lslices` distance tree for the sign
-    /// correction (`to_unscaled_linesf(l->lower_layer->lslices)`).
+    /// Optional prebuilt lower-layer `lslices` distance tree.
     pub(in crate::project_slice) lower_boundary: Option<&'a LineDistanceTree<'a>>,
+    /// Lazy lower-layer `lslices` (`to_unscaled_linesf(l->lower_layer->lslices)`),
+    /// materialized only when at least one segment falls inside the
+    /// `(0.2·w, 1.1·w)` malformation band where sign affects curl height.
+    pub(in crate::project_slice) lower_slices: Option<&'a [ExPolygon]>,
+}
+
+#[derive(Clone, Copy)]
+struct EvaluatedSeg {
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    width: f32,
+    signed_distance: f32,
+    avg_curvature: f32,
+    prev_hit: u32,
 }
 
 /// Per-object curled-lines estimation, one `Vec<CurledLine>` per layer —
@@ -89,214 +93,222 @@ pub(in crate::project_slice) fn estimate_object(
     scale: CoordinateScale,
     layers: &[CurlEstimate<'_>],
 ) -> Vec<Vec<CurledLine>> {
-    let mut estimator = CurlEstimator::default();
-    layers
-        .iter()
-        .map(|layer| estimator.estimate_layer(scale, layer))
-        .collect()
-}
-
-#[derive(Default)]
-struct CurlEstimator {
-    previous: Vec<ExternalLine>,
-    previous_tree: FloatLineDistanceTree<f32>,
-    current: Vec<ExternalLine>,
-    current_curled: Vec<CurledLine>,
-}
-
-impl CurlEstimator {
-    /// One layer of the `estimate_malformations` loop: the previous
-    /// layer's lines become the distancer (`SupportSpotsGenerator.cpp:
-    /// 151,195`), every external entity is collected, and the layer's
-    /// curled lines are the segments above the tolerance.
-    fn estimate_layer(
-        &mut self,
-        scale: CoordinateScale,
-        layer: &CurlEstimate<'_>,
-    ) -> Vec<CurledLine> {
-        self.previous = std::mem::take(&mut self.current);
-        self.previous_tree = FloatLineDistanceTree::new(
-            self.previous
-                .iter()
-                .map(|line| {
-                    [
-                        [line.x0 as f32, line.y0 as f32],
-                        [line.x1 as f32, line.y1 as f32],
-                    ]
-                })
-                .collect(),
-        );
-        for (points, width) in &layer.entities {
-            if points.len() >= 2 {
-                self.collect(points, *width, layer, scale);
-            }
-        }
-        std::mem::take(&mut self.current_curled)
+    if layers.is_empty() {
+        return Vec::new();
     }
 
-    /// Collects one whole external-perimeter ENTITY — an `ExtrusionLoop`'s
-    /// or `ExtrusionMultiPath`'s concatenated sub-path points. The
-    /// entity points are first annotated (`annotate`), then per segment
-    /// the distance to the nearest previous-layer line signed through
-    /// the lower layer's slices, the endpoint curvature, and the chained
-    /// curl height.
-    fn collect(
-        &mut self,
-        points: &[(f64, f64)],
-        width: f32,
-        layer: &CurlEstimate<'_>,
-        scale: CoordinateScale,
-    ) {
-        let boundary = layer.lower_boundary;
+    // Stage 1: Sequential `annotate` + `FloatLineDistanceTree<f32>` per layer.
+    // `annotate` depends only on the previous layer's segment geometry, never
+    // on `curled_height`.
+    let mut layer_sequences: Vec<Vec<ExternalEntityPoints>> = Vec::with_capacity(layers.len());
+    let mut trees: Vec<FloatLineDistanceTree<f32>> =
+        Vec::with_capacity(layers.len().saturating_sub(1));
+    let mut annotated_scratch: Vec<(f64, f64)> = Vec::new();
+    for (layer_idx, layer) in layers.iter().enumerate() {
+        let prev_tree = layer_idx.checked_sub(1).map(|prev| &trees[prev]);
+        let build_tree = layer_idx + 1 < layers.len();
+        let mut sequences = Vec::with_capacity(layer.entities.len());
+        let mut tree_lines = Vec::new();
+        for (points, width) in &layer.entities {
+            if points.len() < 2 {
+                continue;
+            }
+            let sequence = annotate(points, *width, prev_tree, &mut annotated_scratch);
+            if build_tree {
+                push_tree_lines(&sequence, &mut tree_lines);
+            }
+            sequences.push((sequence, *width));
+        }
+        if build_tree {
+            trees.push(FloatLineDistanceTree::new(tree_lines));
+        }
+        layer_sequences.push(sequences);
+    }
+
+    // Stage 2: Parallel per-layer distance, boundary-sign, and curvature
+    // evaluation (all completely independent of chained `curled_height`).
+    let eval_one = |layer_idx: usize| -> Vec<EvaluatedSeg> {
+        let prev_tree = layer_idx.checked_sub(1).map(|prev| &trees[prev]);
+        evaluate_layer(
+            &layers[layer_idx],
+            &layer_sequences[layer_idx],
+            prev_tree,
+            scale,
+        )
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    let evaluated: Vec<Vec<EvaluatedSeg>> = if layers.len() > 1 {
+        use rayon::prelude::*;
+        (0..layers.len()).into_par_iter().map(eval_one).collect()
+    } else {
+        (0..layers.len()).map(eval_one).collect()
+    };
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    let evaluated: Vec<Vec<EvaluatedSeg>> = (0..layers.len()).map(eval_one).collect();
+
+    // Stage 3: Sequential chained `curled_height` scalar recurrence.
+    let mut prev_heights: Vec<f32> = Vec::new();
+    let mut cur_heights: Vec<f32> = Vec::new();
+    let mut output = Vec::with_capacity(layers.len());
+    for (layer, segs) in layers.iter().zip(&evaluated) {
+        cur_heights.clear();
+        cur_heights.reserve(segs.len());
         let height = layer.height;
-        let annotated = self.annotate(points, width);
-        let sequence: Vec<(f64, f64)> = annotated.iter().map(|point| point.position).collect();
-        let curvature = curvatures(&sequence);
+        let mut curled_lines = Vec::new();
+        for seg in segs {
+            let bottom_height = if seg.prev_hit == u32::MAX {
+                0.0
+            } else {
+                prev_heights[seg.prev_hit as usize]
+            };
+            let curled = estimate_curled_up_height(
+                seg.signed_distance,
+                seg.avg_curvature,
+                height,
+                seg.width,
+                bottom_height,
+            );
+            cur_heights.push(curled);
+            if curled > CURLING_TOLERANCE_LIMIT {
+                curled_lines.push(CurledLine {
+                    x0: super::scale_trunc(seg.ax, scale),
+                    y0: super::scale_trunc(seg.ay, scale),
+                    x1: super::scale_trunc(seg.bx, scale),
+                    y1: super::scale_trunc(seg.by, scale),
+                    curled_height: curled,
+                });
+            }
+        }
+        std::mem::swap(&mut prev_heights, &mut cur_heights);
+        output.push(curled_lines);
+    }
+    output
+}
+
+fn evaluate_layer(
+    layer: &CurlEstimate<'_>,
+    entities: &[ExternalEntityPoints],
+    prev_tree: Option<&FloatLineDistanceTree<f32>>,
+    scale: CoordinateScale,
+) -> Vec<EvaluatedSeg> {
+    let total_segs: usize = entities.iter().map(|(seq, _)| seq.len()).sum();
+    let mut segs = Vec::with_capacity(total_segs);
+    let mut needs_sign = false;
+    for (sequence, width) in entities {
+        let width = *width;
+        let low = MALFORMATION_LOW_FACTOR * width;
+        let high = MALFORMATION_HIGH_FACTOR * width;
+        let squared_limit = if width > 0.0 {
+            let limit = 3.05_f32 * width;
+            limit * limit + 1e-6
+        } else {
+            f32::INFINITY
+        };
         // `SupportSpotsGenerator.cpp:166-170`: `a = i > 0 ? annotated[i - 1]
-        // : annotated[i]` — the i == 0 pair is DEGENERATE (a == b == the
-        // first point) and still produces a line with the corner curvature
-        // (the oracle's first curled line (p0, p0) with the π/4 corner
-        // curvature); `windows(2)` alone would skip it.
+        // : annotated[i]` — the i == 0 pair is DEGENERATE (a == b == the first
+        // point) and still produces a line with the corner curvature.
         for index in 0..sequence.len() {
             let previous = index.saturating_sub(1);
             let (a, b) = (sequence[previous], sequence[index]);
-            // Upstream stores `ExtrusionLine.a/b` as `Vec2f` — both
-            // endpoints and the midpoint are rounded to f32
-            // (`SupportSpotsGenerator.cpp:170-174`).
             let a = (a.0 as f32 as f64, a.1 as f32 as f64);
             let b = (b.0 as f32 as f64, b.1 as f32 as f64);
             let middle = (
                 f64::from((a.0 as f32 + b.0 as f32) * 0.5),
                 f64::from((a.1 as f32 + b.1 as f32) * 0.5),
             );
-            let (distance, bottom_height) = self.nearest_previous(middle);
-            let sign = boundary.map_or(1.0_f64, |tree| boundary_sign(tree, scale, middle, width));
-            // Upstream `ExtrusionLine` queries are float-precision —
-            // `middle_distance` is already narrowed to float by the
-            // distancer, and the boundary `sign` check happens in f64
-            // on the `lslices` Linef boundary. The combined distance is
-            // narrowed to float at the `estimate_curled_up_height` call
-            // (`SupportSpotsGenerator.cpp:181-183`).
-            let curled = estimate_curled_up_height(
-                (f64::from(distance) * sign) as f32,
-                0.5 * (curvature[previous] + curvature[index]),
-                height,
-                width,
-                bottom_height,
-            );
-            self.current.push(ExternalLine {
-                x0: a.0,
-                y0: a.1,
-                x1: b.0,
-                y1: b.1,
-                curled_height: curled,
-            });
-            if curled > CURLING_TOLERANCE_LIMIT {
-                self.current_curled.push(CurledLine {
-                    x0: super::scale_trunc(a.0, scale),
-                    y0: super::scale_trunc(a.1, scale),
-                    x1: super::scale_trunc(b.0, scale),
-                    y1: super::scale_trunc(b.1, scale),
-                    curled_height: curled,
+            let (distance, prev_hit) = prev_tree
+                .and_then(|tree| {
+                    tree.nearest_within([middle.0 as f32, middle.1 as f32], squared_limit)
+                })
+                .map_or((f32::INFINITY, u32::MAX), |hit| {
+                    (hit.squared_distance.sqrt(), hit.index as u32)
                 });
+            if distance > low && distance < high {
+                needs_sign = true;
             }
-        }
-    }
-
-    /// `estimate_points_properties<true, true, false, false>`
-    /// (`ExtrusionProcessor.hpp:36-215`) at `boundary_offset = 0`:
-    /// unsigned previous-layer distances, intersection points where
-    /// consecutive distances straddle `EPSILON` (crossing the previous
-    /// layer's lines, `distance = 0`, `hpp:106-121`), then the
-    /// `bridge_distance` 16 mm segmentation pass (`hpp:189-215`); both
-    /// passes filter insertions closer than `0.25 · flow_width` to either
-    /// segment endpoint.
-    fn annotate(&self, points: &[(f64, f64)], width: f32) -> Vec<AnnotatedPoint> {
-        const EPSILON: f64 = 1e-4;
-        const MAX_LINE_LENGTH: f64 = 16.0;
-        let min_spacing = f64::from(width) * 0.25;
-        let mut annotated = Vec::with_capacity(points.len() * 2);
-        annotated.push(AnnotatedPoint {
-            position: points[0],
-            distance: self.nearest_previous(points[0]).0,
-        });
-        for &point in &points[1..] {
-            let distance = self.nearest_previous(point).0;
-            let back = *annotated.last().unwrap();
-            if (f64::from(back.distance) > EPSILON) != (f64::from(distance) > EPSILON) {
-                annotated.extend(
-                    self.boundary_crossings(back.position, point)
-                        .into_iter()
-                        .filter(|position| between(back.position, *position, point, min_spacing))
-                        .map(|position| AnnotatedPoint {
-                            position,
-                            distance: 0.0,
-                        }),
-                );
-            }
-            annotated.push(AnnotatedPoint {
-                position: point,
-                distance,
+            segs.push(EvaluatedSeg {
+                ax: a.0,
+                ay: a.1,
+                bx: b.0,
+                by: b.1,
+                width,
+                signed_distance: distance,
+                avg_curvature: 0.0,
+                prev_hit,
             });
         }
-        let mut segmented = Vec::with_capacity(annotated.len() * 2);
-        for index in 0..annotated.len() - 1 {
-            let (current, next) = (annotated[index], annotated[index + 1]);
-            segmented.push(current);
-            let length_squared = {
-                let (dx, dy) = (
-                    next.position.0 - current.position.0,
-                    next.position.1 - current.position.1,
-                );
-                dx * dx + dy * dy
-            };
-            let t = (MAX_LINE_LENGTH * MAX_LINE_LENGTH / length_squared).sqrt();
-            let new_point_count = (1.0 / t) as usize;
-            segmented.extend(
-                (1..=new_point_count)
-                    .map(|j| interpolate(current.position, next.position, f64::from(j as u32) * t))
-                    .filter(|position| {
-                        between(current.position, *position, next.position, min_spacing)
-                    })
-                    .map(|position| AnnotatedPoint {
-                        position,
-                        distance: self.nearest_previous(position).0,
-                    }),
+    }
+    if !needs_sign {
+        return segs;
+    }
+
+    let local_lines: Option<Vec<Line>> = if layer.lower_boundary.is_none() {
+        layer
+            .lower_slices
+            .map(|slices| slices.iter().flat_map(ExPolygon::lines).collect::<Vec<_>>())
+    } else {
+        None
+    };
+    let local_tree = local_lines.as_deref().map(LineDistanceTree::new);
+    let boundary = layer.lower_boundary.or(local_tree.as_ref());
+
+    let mut offset = 0;
+    for (sequence, width) in entities {
+        let entity_segs = &mut segs[offset..offset + sequence.len()];
+        offset += sequence.len();
+        refine_entity_band(sequence, *width, boundary, scale, entity_segs);
+    }
+    segs
+}
+
+fn push_tree_lines(sequence: &[(f64, f64)], tree_lines: &mut Vec<[[f32; 2]; 2]>) {
+    tree_lines.reserve(sequence.len());
+    for index in 0..sequence.len() {
+        let prev = index.saturating_sub(1);
+        let (a, b) = (sequence[prev], sequence[index]);
+        tree_lines.push([[a.0 as f32, a.1 as f32], [b.0 as f32, b.1 as f32]]);
+    }
+}
+
+fn refine_entity_band(
+    sequence: &[(f64, f64)],
+    width: f32,
+    boundary: Option<&LineDistanceTree<'_>>,
+    scale: CoordinateScale,
+    entity_segs: &mut [EvaluatedSeg],
+) {
+    let low = MALFORMATION_LOW_FACTOR * width;
+    let high = MALFORMATION_HIGH_FACTOR * width;
+    let mut entity_needs_curvature = false;
+    for seg in entity_segs.iter_mut() {
+        let distance = seg.signed_distance;
+        if distance > low && distance < high {
+            let middle = (
+                f64::from((seg.ax as f32 + seg.bx as f32) * 0.5),
+                f64::from((seg.ay as f32 + seg.by as f32) * 0.5),
             );
+            let sign = boundary.map_or(1.0_f64, |tree| boundary_sign(tree, scale, middle, width));
+            let signed = (f64::from(distance) * sign) as f32;
+            seg.signed_distance = signed;
+            entity_needs_curvature |= signed > low && signed < high;
         }
-        segmented.push(*annotated.last().unwrap());
-        segmented
     }
-
-    /// `intersections_with_line<true>` crossings of the `back → point`
-    /// segment against the previous layer's lines, widened to double
-    /// (`hpp:110-116`).
-    fn boundary_crossings(&self, back: (f64, f64), point: (f64, f64)) -> Vec<(f64, f64)> {
-        let line = [
-            [back.0 as f32, back.1 as f32],
-            [point.0 as f32, point.1 as f32],
-        ];
-        self.previous_tree
-            .intersections_sorted(line)
-            .into_iter()
-            .map(|(position, _)| (f64::from(position[0]), f64::from(position[1])))
-            .collect()
+    if !entity_needs_curvature {
+        return;
     }
-
-    /// Unsigned distance to the nearest previous-layer external line and
-    /// that line's chained curl height
-    /// (`prev_layer_lines.distance_from_lines_extra<false>`).
-    fn nearest_previous(&self, point: (f64, f64)) -> (f32, f32) {
-        // `AABBTreeLines.hpp:329-345`, `AABBTreeIndirect.hpp:552-632`:
-        // strict improvement retains the first TREE-visited primitive.
-        self.previous_tree
-            .nearest_within([point.0 as f32, point.1 as f32], f32::INFINITY)
-            .map_or((f32::INFINITY, 0.0), |hit| {
-                (
-                    hit.squared_distance.sqrt(),
-                    self.previous[hit.index].curled_height,
-                )
-            })
+    let mut needed = vec![false; sequence.len()];
+    for (index, seg) in entity_segs.iter().enumerate() {
+        if seg.signed_distance > low && seg.signed_distance < high {
+            needed[index.saturating_sub(1)] = true;
+            needed[index] = true;
+        }
+    }
+    let curvature = curvatures_for_needed(sequence, &needed);
+    for (index, seg) in entity_segs.iter_mut().enumerate() {
+        if seg.signed_distance > low && seg.signed_distance < high {
+            let previous = index.saturating_sub(1);
+            seg.avg_curvature = 0.5 * (curvature[previous] + curvature[index]);
+        }
     }
 }
 
@@ -312,25 +324,4 @@ fn boundary_sign(
     } else {
         1.0
     }
-}
-
-/// `(a - b).norm() > min_spacing` — Eigen's `sqrt(squaredNorm)`, not
-/// `hypot`.
-fn spaced(a: (f64, f64), b: (f64, f64), min_spacing: f64) -> bool {
-    let (dx, dy) = (a.0 - b.0, a.1 - b.1);
-    (dx * dx + dy * dy).sqrt() > min_spacing
-}
-
-/// Both flanking distances of the inserted `mid` point exceed the
-/// minimum spacing (`hpp:118-120, 209-211`).
-fn between(start: (f64, f64), mid: (f64, f64), end: (f64, f64), min_spacing: f64) -> bool {
-    spaced(mid, start, min_spacing) && spaced(end, mid, min_spacing)
-}
-
-/// `curr · (1 − t) + next · t` at double precision (`hpp:198`).
-fn interpolate(current: (f64, f64), next: (f64, f64), t: f64) -> (f64, f64) {
-    (
-        current.0 * (1.0 - t) + next.0 * t,
-        current.1 * (1.0 - t) + next.1 * t,
-    )
 }

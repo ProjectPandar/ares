@@ -2,6 +2,7 @@
 
 use super::floating::NativeFloat;
 
+#[inline]
 pub(super) fn distance_squared<F: NativeFloat>(
     a: [F; 2],
     b: [F; 2],

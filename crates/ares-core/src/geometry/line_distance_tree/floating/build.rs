@@ -4,7 +4,7 @@ use super::{Bounds, NativeFloat, Node, NodeKind};
 
 #[derive(Clone, Copy)]
 struct Input<F> {
-    index: usize,
+    index: u32,
     bounds: Bounds<F>,
     centroid: [F; 2],
 }
@@ -13,40 +13,68 @@ pub(super) fn build<F: NativeFloat>(lines: &[[[F; 2]; 2]]) -> Vec<Node<F>> {
     if lines.is_empty() {
         return Vec::new();
     }
-    let mut input = lines
-        .iter()
-        .enumerate()
-        .map(|(index, &[a, b])| Input {
-            index,
-            bounds: Bounds {
-                min: [a[0].min(b[0]), a[1].min(b[1])],
-                max: [a[0].max(b[0]), a[1].max(b[1])],
-            },
-            centroid: [(a[0] + b[0]) * F::HALF, (a[1] + b[1]) * F::HALF],
-        })
-        .collect::<Vec<_>>();
-    let mut nodes = vec![
-        Node {
-            kind: NodeKind::Unused,
-            bounds: Bounds {
-                min: [F::ZERO; 2],
-                max: [F::ZERO; 2]
-            },
+    assert!(lines.len() < (u32::MAX / 2) as usize);
+    let mut input = Vec::with_capacity(lines.len());
+    let [a0, b0] = lines[0];
+    let mut root_bounds = Bounds {
+        min: [a0[0].min(b0[0]), a0[1].min(b0[1])],
+        max: [a0[0].max(b0[0]), a0[1].max(b0[1])],
+    };
+    input.push(Input {
+        index: 0,
+        bounds: root_bounds,
+        centroid: [(a0[0] + b0[0]) * F::HALF, (a0[1] + b0[1]) * F::HALF],
+    });
+    for (index, &[a, b]) in lines.iter().enumerate().skip(1) {
+        let bounds = Bounds {
+            min: [a[0].min(b[0]), a[1].min(b[1])],
+            max: [a[0].max(b[0]), a[1].max(b[1])],
         };
-        input.len().next_power_of_two() * 2 - 1
-    ];
-    build_recursive(&mut input, &mut nodes, 0);
+        for axis in 0..2 {
+            root_bounds.min[axis] = root_bounds.min[axis].min(bounds.min[axis]);
+            root_bounds.max[axis] = root_bounds.max[axis].max(bounds.max[axis]);
+        }
+        input.push(Input {
+            index: index as u32,
+            bounds,
+            centroid: [(a[0] + b[0]) * F::HALF, (a[1] + b[1]) * F::HALF],
+        });
+    }
+    let mut nodes = Vec::with_capacity(input.len() * 2 - 1);
+    build_recursive(&mut input, &mut nodes, root_bounds);
     nodes
 }
 
-fn build_recursive<F: NativeFloat>(input: &mut [Input<F>], nodes: &mut [Node<F>], index: usize) {
+fn build_recursive<F: NativeFloat>(
+    input: &mut [Input<F>],
+    nodes: &mut Vec<Node<F>>,
+    bounds: Bounds<F>,
+) {
     if input.len() == 1 {
-        nodes[index] = Node {
+        nodes.push(Node {
             kind: NodeKind::Leaf(input[0].index),
-            bounds: input[0].bounds,
-        };
+            bounds,
+        });
         return;
     }
+    let axis = usize::from(bounds.max[1] - bounds.min[1] > bounds.max[0] - bounds.min[0]);
+    let middle = (input.len() - 1) / 2;
+    partition(input, axis, middle);
+    let node_index = nodes.len();
+    nodes.push(Node {
+        kind: NodeKind::Inner(0),
+        bounds,
+    });
+    let (left, right) = input.split_at_mut(middle + 1);
+    let left_bounds = slice_bounds(left);
+    build_recursive(left, nodes, left_bounds);
+    let right_child = nodes.len() as u32;
+    nodes[node_index].kind = NodeKind::Inner(right_child);
+    let right_bounds = slice_bounds(right);
+    build_recursive(right, nodes, right_bounds);
+}
+
+fn slice_bounds<F: NativeFloat>(input: &[Input<F>]) -> Bounds<F> {
     let mut bounds = input[0].bounds;
     for item in &input[1..] {
         for axis in 0..2 {
@@ -54,16 +82,7 @@ fn build_recursive<F: NativeFloat>(input: &mut [Input<F>], nodes: &mut [Node<F>]
             bounds.max[axis] = bounds.max[axis].max(item.bounds.max[axis]);
         }
     }
-    let axis = usize::from(bounds.max[1] - bounds.min[1] > bounds.max[0] - bounds.min[0]);
-    let middle = (input.len() - 1) / 2;
-    partition(input, axis, middle);
-    nodes[index] = Node {
-        kind: NodeKind::Inner,
-        bounds,
-    };
-    let (left, right) = input.split_at_mut(middle + 1);
-    build_recursive(left, nodes, index * 2 + 1);
-    build_recursive(right, nodes, index * 2 + 2);
+    bounds
 }
 
 fn partition<F: NativeFloat>(input: &mut [Input<F>], axis: usize, k: usize) {
