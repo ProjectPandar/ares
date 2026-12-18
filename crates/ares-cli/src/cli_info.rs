@@ -87,8 +87,12 @@ pub(super) async fn dispatch_none(
         return Err(failure);
     }
     if direct.assemble || direct.load_assemble_list.is_some() {
+        let mut diagnostics = std::mem::replace(
+            &mut direct.diagnostics,
+            crate::diagnostics::DiagnosticLog::silent(),
+        );
         let args = direct.into_slice_args();
-        return crate::assembly::slice(&args).await;
+        return crate::assembly::slice(&args, &mut diagnostics).await;
     }
     if direct.export_stl {
         return crate::export_stl::run_direct(&mut direct);

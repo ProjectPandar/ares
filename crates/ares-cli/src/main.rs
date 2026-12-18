@@ -96,7 +96,8 @@ async fn main() {
 
 async fn run_slice(args: &SliceArgs, warnings: &mut PositionalWarnings) -> Result<(), CliFailure> {
     if assembly::requested(args) {
-        return assembly::slice(args).await;
+        let mut diagnostics = diagnostics::DiagnosticLog::standard();
+        return assembly::slice(args, &mut diagnostics).await;
     }
     require_single_input(&args.inputs);
     ensure_supported_input(args.input())?;
