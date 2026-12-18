@@ -99,13 +99,15 @@ pub(super) fn try_record<'a>(
     };
     let start = ctx.state.position;
     let start_e = ctx.state.e_position;
+    let units = f64::from(ctx.state.units);
     let mut next = start;
     for (axis, word_val) in [words.x, words.y, words.z].into_iter().enumerate() {
         if let Some(value) = word_val {
+            let value = value * units;
             next[axis] = if ctx.state.relative {
                 start[axis] + value
             } else {
-                value
+                ctx.state.origin[axis] + value
             };
         }
     }
@@ -123,6 +125,48 @@ pub(super) fn try_record<'a>(
         }
         None => (words.i.unwrap_or(0.0) as f32, words.j.unwrap_or(0.0) as f32),
     };
+    let (general_i, general_j, general_radius) = match words.r.filter(|&r| r != 0.0) {
+        Some(r) => {
+            let Some(center) =
+                center_from_radius([start[0], start[1]], [next[0], next[1]], r, !is_g2)
+            else {
+                return false;
+            };
+            let i = center[0] - start[0];
+            let j = center[1] - start[1];
+            (i, j, (i * i + j * j).sqrt())
+        }
+        None => {
+            let i = words.i.unwrap_or(0.0);
+            let j = words.j.unwrap_or(0.0);
+            (i, j, (i * i + j * j).sqrt())
+        }
+    };
+    let delta_x = next[0] - start[0];
+    let delta_y = next[1] - start[1];
+    let same_xy = delta_x.abs() <= f64::EPSILON && delta_y.abs() <= f64::EPSILON;
+    let mut general_sweep = if same_xy {
+        0.0
+    } else {
+        let start_angle = (-general_j).atan2(-general_i);
+        let end_angle = (delta_y - general_j).atan2(delta_x - general_i);
+        let mut sweep = end_angle - start_angle;
+        sweep = match (is_g2, sweep >= 0.0, sweep <= 0.0) {
+            (true, true, _) => sweep - 2.0 * std::f64::consts::PI,
+            (false, _, true) => sweep + 2.0 * std::f64::consts::PI,
+            _ => sweep,
+        };
+        sweep
+    };
+    let turns = if same_xy {
+        2.0 * std::f64::consts::PI
+    } else {
+        0.0
+    };
+    general_sweep += if is_g2 { -turns } else { turns };
+    if (general_radius * general_sweep.abs()).hypot(next[2] - start[2]) <= f64::EPSILON {
+        return false;
+    }
     let center = [start[0] + f64::from(i), start[1] + f64::from(j)];
     let start_radius = [start[0] - center[0], start[1] - center[1]];
     let end_radius = [next[0] - center[0], next[1] - center[1]];
@@ -149,9 +193,9 @@ pub(super) fn try_record<'a>(
         ctx.used_filaments
             .comment_tags(comment, ctx.filaments.selection().1);
     }
-    let next_e = match words.e {
+    let next_e = match words.e.map(|value| value * units) {
         Some(value) if ctx.state.relative || ctx.state.e_relative => start_e + value,
-        Some(value) => value,
+        Some(value) => ctx.state.origin[3] + value,
         None => start_e,
     };
     let e_delta = next_e - start_e;
