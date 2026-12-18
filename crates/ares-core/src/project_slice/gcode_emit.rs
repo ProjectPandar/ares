@@ -7,6 +7,7 @@ use crate::{GenerationMetadata, SliceError};
 mod adaptive_pa;
 mod archive;
 mod brim;
+pub(in crate::project_slice) use brim::first_layer_groups;
 mod chamber;
 mod close_fan;
 mod conflict;
