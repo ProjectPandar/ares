@@ -8,36 +8,34 @@ use ares_core::{
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
 
-fn saved_input(args: &DirectSliceArgs, basename: bool) -> bool {
+fn saved_input(args: &DirectSliceArgs) -> bool {
     let [input] = args.inputs.as_slice() else {
         return false;
     };
-    basename
-        && input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+    input
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         && args.orient.is_none()
         && !args.arrange.requested()
         && !args.uptodate
 }
 
-pub(super) fn admits_zero(args: &DirectSliceArgs, basename: bool) -> bool {
-    args.selection == Some(0) && saved_input(args, basename)
+pub(super) fn admits_zero(args: &DirectSliceArgs) -> bool {
+    args.selection == Some(0) && saved_input(args)
 }
 
-pub(super) fn can_replace(args: &DirectSliceArgs, basename: bool) -> bool {
+pub(super) fn can_replace(args: &DirectSliceArgs) -> bool {
     let selector = match args.selection {
         Some(1) => !args.min_save,
         Some(0) => true,
         _ => false,
     };
-    selector && saved_input(args, basename)
+    selector && saved_input(args)
 }
 
-pub(super) fn can_publish(args: &DirectSliceArgs, basename: bool) -> bool {
-    (can_replace(args, basename)
-        || matches!(args.selection, Some(plate) if !(0..=1).contains(&plate)))
-        && saved_input(args, basename)
+pub(super) fn can_publish(args: &DirectSliceArgs) -> bool {
+    (can_replace(args) || matches!(args.selection, Some(plate) if !(0..=1).contains(&plate)))
+        && saved_input(args)
         && args
             .outputdir
             .as_ref()
