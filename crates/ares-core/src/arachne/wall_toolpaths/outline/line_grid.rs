@@ -1,19 +1,20 @@
-use std::collections::HashMap;
-
 use crate::geometry::{Point, Polygon};
+
+use super::super::fx_hash::{FxHashMap, fx_hash_map_with_capacity};
 
 type Segment = (usize, usize);
 
 pub(super) struct LineGrid {
     cell_size: i64,
-    cells: HashMap<(i64, i64), Vec<Segment>>,
+    cells: FxHashMap<(i64, i64), Vec<Segment>>,
 }
 
 impl LineGrid {
     pub(super) fn new(polygons: &[Polygon], cell_size: i64) -> Self {
+        let approx_segments: usize = polygons.iter().map(|p| p.points().len()).sum();
         let mut grid = Self {
             cell_size,
-            cells: HashMap::new(),
+            cells: fx_hash_map_with_capacity(approx_segments * 2),
         };
         for (polygon_index, polygon) in polygons.iter().enumerate() {
             let points = polygon.points();

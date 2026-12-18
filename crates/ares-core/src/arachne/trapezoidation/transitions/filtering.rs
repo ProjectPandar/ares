@@ -6,19 +6,18 @@ impl SkeletalTrapezoidation<'_> {
     pub(super) fn filter_transition_mids(&mut self) {
         let edges = self.graph.active_edges().collect::<Vec<_>>();
         for edge in edges {
-            let Some(storage) = self.graph.edge(edge).data.transitions() else {
+            let Some(storage_id) = self.graph.edge(edge).data.transitions() else {
                 continue;
             };
-            if storage.borrow().is_empty() {
+            let transitions = &self.transition_storage[storage_id.index()];
+            if transitions.is_empty() {
                 continue;
             }
-            {
-                let transitions = storage.borrow();
-                assert!(
-                    transitions.first().unwrap().lower_bead_count
-                        <= transitions.last().unwrap().lower_bead_count
-                );
-            }
+            assert!(
+                transitions.first().unwrap().lower_bead_count
+                    <= transitions.last().unwrap().lower_bead_count
+            );
+            let back = *transitions.last().unwrap();
             let from = self.graph.edge(edge).from.unwrap();
             let to = self.graph.edge(edge).to.unwrap();
             assert!(
@@ -28,7 +27,6 @@ impl SkeletalTrapezoidation<'_> {
             let edge_length =
                 point_distance(self.graph.node(from).point, self.graph.node(to).point);
 
-            let back = *storage.borrow().last().unwrap();
             let references = self.dissolve_nearby_transitions(
                 edge,
                 edge_length - back.pos,
@@ -62,13 +60,13 @@ impl SkeletalTrapezoidation<'_> {
                 i64::from(back.lower_bead_count),
             );
             if dissolve_back {
-                storage.borrow_mut().pop();
+                self.transition_storage[storage_id.index()].pop();
             }
-            if storage.borrow().is_empty() {
+            if self.transition_storage[storage_id.index()].is_empty() {
                 continue;
             }
 
-            let front = storage.borrow()[0];
+            let front = self.transition_storage[storage_id.index()][0];
             let twin = self.graph.edge(edge).twin.unwrap();
             let references = self.dissolve_nearby_transitions(
                 twin,
@@ -102,22 +100,17 @@ impl SkeletalTrapezoidation<'_> {
                 i64::from(front.lower_bead_count) + 1,
             );
             if dissolve_front {
-                storage.borrow_mut().remove(0);
+                self.transition_storage[storage_id.index()].remove(0);
             }
         }
     }
 
-    fn erase_transition_refs(&self, mut references: Vec<TransitionMidRef>) {
+    fn erase_transition_refs(&mut self, mut references: Vec<TransitionMidRef>) {
         references.sort_unstable_by_key(|reference| (reference.edge.0, reference.index));
         references.dedup();
         for reference in references.into_iter().rev() {
-            self.graph
-                .edge(reference.edge)
-                .data
-                .transitions()
-                .unwrap()
-                .borrow_mut()
-                .remove(reference.index);
+            let id = self.graph.edge(reference.edge).data.transitions().unwrap();
+            self.transition_storage[id.index()].remove(reference.index);
         }
     }
 
@@ -171,8 +164,9 @@ impl SkeletalTrapezoidation<'_> {
             }
 
             let mut seen_on_edge = false;
-            if should_dissolve && let Some(storage) = self.graph.edge(aligned).data.transitions() {
-                let transitions = storage.borrow();
+            if should_dissolve && let Some(storage_id) = self.graph.edge(aligned).data.transitions()
+            {
+                let transitions = &self.transition_storage[storage_id.index()];
                 for (index, transition) in transitions.iter().enumerate() {
                     let position = if is_aligned {
                         transition.pos

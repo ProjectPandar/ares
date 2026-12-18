@@ -17,13 +17,20 @@ pub(in crate::project_slice) fn prepare(
     let traversal = &horizontal.predecessor;
     let nozzles = &traversal.resolved.views.full.project.print.nozzle_diameter;
     let scale = traversal.scale;
-    horizontal
-        .objects
-        .iter_mut()
-        .zip(&traversal.objects)
-        .try_for_each(|(object, traversal)| {
-            process::apply(object, traversal, nozzles, scale, cancel)
-        })?;
+    let traversal_objects = &traversal.objects;
+    crate::parallel::par_for_each_mut_try(
+        &mut horizontal.objects,
+        cancel,
+        |object_index, object| {
+            process::apply(
+                object,
+                &traversal_objects[object_index],
+                nozzles,
+                scale,
+                cancel,
+            )
+        },
+    )?;
     cancel.check()?;
     Ok(PreparedPostInfillCombination { predecessor })
 }

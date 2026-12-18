@@ -1,6 +1,6 @@
-use std::collections::HashMap;
-
 use crate::{arachne::extrusion_line::ExtrusionLine, geometry::Point};
+
+use super::fx_hash::{FxHashMap, fx_hash_map_with_capacity};
 
 #[derive(Clone, Copy)]
 struct Endpoint {
@@ -18,7 +18,7 @@ struct CandidateContext<'a> {
 struct StitchState<'a> {
     lines: &'a [ExtrusionLine],
     processed: Vec<bool>,
-    grid: HashMap<(i64, i64), Vec<Endpoint>>,
+    grid: FxHashMap<(i64, i64), Vec<Endpoint>>,
     max_distance: i64,
     snap_distance: i64,
 }
@@ -163,7 +163,7 @@ fn stitch_inset(lines: &mut Vec<ExtrusionLine>, max_distance: i64, snap_distance
     if lines.is_empty() {
         return;
     }
-    let mut grid = HashMap::<(i64, i64), Vec<Endpoint>>::new();
+    let mut grid: FxHashMap<(i64, i64), Vec<Endpoint>> = fx_hash_map_with_capacity(lines.len() * 2);
     for line_index in 0..lines.len() {
         for at_start in [true, false] {
             let endpoint = Endpoint {

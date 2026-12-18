@@ -24,24 +24,25 @@ pub(in crate::project_slice) fn prepare(
         mut objects,
     } = prepared;
     let spiral_mode = predecessor.resolved.views.full.process.print.spiral_mode.0;
-    for (object, traversal) in objects.iter_mut().zip(&predecessor.objects) {
-        let input_object = &traversal
+    let traversal_objects = &predecessor.objects;
+    crate::parallel::par_for_each_mut_try(&mut objects, cancel, |object_index, object| {
+        let input_object = &traversal_objects[object_index]
             .predecessor
             .predecessor
             .predecessor
             .predecessor
             .object;
-        for (record, input) in object.records.iter_mut().zip(&input_object.records) {
-            cancel.check()?;
-            if let (Some(record), Some(input)) = (record, input) {
+        crate::parallel::par_for_each_mut_try(&mut object.records, cancel, |index, record| {
+            if let (Some(record), Some(input)) = (record, &input_object.records[index]) {
                 prepare_record(
                     &mut record.fill_surfaces,
                     input_object.region_options(input),
                     spiral_mode,
                 );
             }
-        }
-    }
+            Ok(())
+        })
+    })?;
     Ok(PreparedPostFillSurfacePreparation {
         predecessor,
         objects,

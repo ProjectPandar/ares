@@ -2,82 +2,149 @@
 //! (`TreeNode.cpp`), split from `tree_node.rs` for the <400 LOC rule.
 
 use crate::geometry::point_in_polygon;
-use crate::geometry::{Coord, EdgeGrid, Point, Polygon, Polyline};
+use crate::geometry::{
+    ClipperError, Coord, EdgeGrid, Point, Polygon, Polyline, intersection_open_polylines,
+};
 
 use super::distance_field::point_hash;
-use super::tree_node::{Node, NodeSPtr};
+use super::tree_node::NodeSPtr;
 use crate::fill::rectilinear::rng::Mt19937_64;
 
-impl Node {
-    /// `convertToPolylines` — depth-first branch order, the first child picked by
-    /// a generator seeded from this tree's root, other children get new polylines
-    /// (TreeNode.cpp:358-369,372-388).
-    pub(super) fn convert_to_polylines(this: &NodeSPtr, line_overlap: Coord) -> Vec<Polyline> {
-        let mut result: Vec<Polyline> = vec![Polyline::new(Vec::new())];
-        let mut rng = Mt19937_64::with_seed(point_hash(this.borrow().p));
-        Self::convert_rec(this, 0, &mut result, &mut rng);
-        Self::remove_junction_overlap(&mut result, line_overlap);
-        result
+struct FrozenNode {
+    p: Point,
+    child_start: u32,
+    child_len: u32,
+}
+
+/// Immutable arena snapshot of a layer's lightning trees (`Send + Sync`).
+pub(super) struct FrozenLayer {
+    nodes: Vec<FrozenNode>,
+    children: Vec<u32>,
+    roots: Vec<u32>,
+}
+
+impl FrozenLayer {
+    pub(super) fn from_roots(tree_roots: &[NodeSPtr]) -> Self {
+        let mut layer = Self {
+            nodes: Vec::with_capacity(tree_roots.len() * 4),
+            children: Vec::with_capacity(tree_roots.len() * 4),
+            roots: Vec::with_capacity(tree_roots.len()),
+        };
+        for root in tree_roots {
+            let id = layer.freeze_node(root);
+            layer.roots.push(id);
+        }
+        layer
+    }
+
+    fn freeze_node(&mut self, node: &NodeSPtr) -> u32 {
+        let id = self.nodes.len() as u32;
+        let borrowed = node.borrow();
+        let p = borrowed.p;
+        let child_len = borrowed.children.len() as u32;
+        self.nodes.push(FrozenNode {
+            p,
+            child_start: 0,
+            child_len,
+        });
+        if child_len == 0 {
+            return id;
+        }
+        let mut child_ids = Vec::with_capacity(child_len as usize);
+        for child in &borrowed.children {
+            child_ids.push(self.freeze_node(child));
+        }
+        drop(borrowed);
+        let child_start = self.children.len() as u32;
+        self.children.extend(child_ids);
+        self.nodes[id as usize].child_start = child_start;
+        id
+    }
+
+    /// `convertToLines` — emit the tree polylines clipped to the outline.
+    pub(super) fn convert_to_lines(
+        &self,
+        limit_to_outline: &[Polygon],
+        line_overlap: Coord,
+    ) -> Result<Vec<Polyline>, ClipperError> {
+        if self.roots.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut result_lines = Vec::new();
+        for &root in &self.roots {
+            let mut tree_lines = vec![Polyline::new(Vec::new())];
+            let mut rng = Mt19937_64::with_seed(point_hash(self.nodes[root as usize].p));
+            self.convert_rec(root, 0, &mut tree_lines, &mut rng);
+            remove_junction_overlap(&mut tree_lines, line_overlap);
+            result_lines.extend(tree_lines);
+        }
+        intersection_open_polylines(&result_lines, limit_to_outline)
     }
 
     fn convert_rec(
-        this: &NodeSPtr,
+        &self,
+        node_id: u32,
         long_line_idx: usize,
         output: &mut Vec<Polyline>,
         rng: &mut Mt19937_64,
     ) {
-        let (children, p) = {
-            let n = this.borrow();
-            (n.children.clone(), n.p)
-        };
-        if children.is_empty() {
+        let node = &self.nodes[node_id as usize];
+        let p = node.p;
+        let child_len = node.child_len as usize;
+        if child_len == 0 {
             output[long_line_idx].points_mut().push(p);
             return;
         }
-        let first_child_idx = (rng.next() as usize) % children.len();
-        Self::convert_rec(&children[first_child_idx], long_line_idx, output, rng);
+        let child_start = node.child_start as usize;
+        let first_child_idx = (rng.next() as usize) % child_len;
+        self.convert_rec(
+            self.children[child_start + first_child_idx],
+            long_line_idx,
+            output,
+            rng,
+        );
         output[long_line_idx].points_mut().push(p);
-        for idx_offset in 1..children.len() {
-            let child_idx = (first_child_idx + idx_offset) % children.len();
-            let child = children[child_idx].clone();
+        for idx_offset in 1..child_len {
+            let child_idx = (first_child_idx + idx_offset) % child_len;
             output.push(Polyline::new(Vec::new()));
             let child_line_idx = output.len() - 1;
-            Self::convert_rec(&child, child_line_idx, output, rng);
+            self.convert_rec(
+                self.children[child_start + child_idx],
+                child_line_idx,
+                output,
+                rng,
+            );
             output[child_line_idx].points_mut().push(p);
-        }
-    }
-
-    /// `removeJunctionOverlap` — reduce each polyline's tail by `line_overlap`.
-    fn remove_junction_overlap(result_lines: &mut Vec<Polyline>, line_overlap: Coord) {
-        let reduction = line_overlap;
-        let mut i = 0;
-        while i < result_lines.len() {
-            if result_lines[i].points().len() <= 1 {
-                result_lines.swap_remove(i);
-                continue;
-            }
-            let new_pts = trim_junction_tail(&result_lines[i], reduction);
-            if new_pts.len() <= 1 {
-                result_lines.swap_remove(i);
-            } else {
-                result_lines[i] = Polyline::new(new_pts);
-                i += 1;
-            }
         }
     }
 }
 
-fn trim_junction_tail(polyline: &Polyline, reduction: Coord) -> Vec<Point> {
+/// `removeJunctionOverlap` — reduce each polyline's tail by `line_overlap`.
+fn remove_junction_overlap(result_lines: &mut Vec<Polyline>, line_overlap: Coord) {
+    let mut i = 0;
+    while i < result_lines.len() {
+        let pts = result_lines[i].points_mut();
+        if pts.len() <= 1 {
+            result_lines.swap_remove(i);
+            continue;
+        }
+        trim_junction_tail_in_place(pts, line_overlap);
+        if pts.len() <= 1 {
+            result_lines.swap_remove(i);
+        } else {
+            i += 1;
+        }
+    }
+}
+
+fn trim_junction_tail_in_place(new_pts: &mut Vec<Point>, reduction: Coord) {
     let mut to_be_reduced = reduction;
-    let pts = polyline.points().to_vec();
-    let mut a = *pts.last().unwrap();
-    let mut new_pts = pts.clone();
-    let mut idx = pts.len() as i64 - 2;
+    let mut a = *new_pts.last().unwrap();
+    let mut idx = new_pts.len() as i64 - 2;
     while idx >= 0 {
-        let b = pts[idx as usize];
+        let b = new_pts[idx as usize];
         let ab_len = dist(a, b);
         if ab_len >= to_be_reduced {
-            // move the tail point toward `b` by the remaining reduction
             let (ax, ay) = (a.x() as f64, a.y() as f64);
             let (bx, by) = (b.x() as f64, b.y() as f64);
             let (dx, dy) = (bx - ax, by - ay);
@@ -85,14 +152,12 @@ fn trim_junction_tail(polyline: &Polyline, reduction: Coord) -> Vec<Point> {
             *new_pts.last_mut().unwrap() =
                 Point::new(a.x() + (dx * t) as Coord, a.y() + (dy * t) as Coord);
             break;
-        } else {
-            to_be_reduced -= ab_len;
-            new_pts.pop();
         }
+        to_be_reduced -= ab_len;
+        new_pts.pop();
         a = b;
         idx -= 1;
     }
-    new_pts
 }
 
 /// `lineSegmentPolygonsIntersection` (TreeNode.cpp) — walk the outline locator

@@ -31,25 +31,52 @@ fn build_working_graph(prepared: &PreparedPostHorizontalShellPromotion) -> Worki
         .zip(&prepared.predecessor.objects)
         .map(|(object, traversal)| {
             let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
-            let (_, inputs) = prelude.object.as_parts();
-            let active = object.records.iter().zip(inputs).any(|(record, input)| {
-                matches!((record, input), (Some(_), Some(input)) if prelude
-                    .object
-                    .region_options(input)
-                    .ensure_vertical_shell_thickness
-                    != ProcessEnsureVerticalShellThickness::EnsureAll)
-            });
+            let (compensated, inputs) = prelude.object.as_parts();
+            let (plan, _, _) = compensated.as_parts().0.as_parts();
+            let layer_count = plan.layers.len();
+            let is_active_slot = |index: usize| {
+                let (Some(_), Some(input)) = (&object.records[index], &inputs[index]) else {
+                    return false;
+                };
+                let options = prelude.object.region_options(input);
+                options.ensure_vertical_shell_thickness
+                    != ProcessEnsureVerticalShellThickness::EnsureAll
+                    && super::types::SOURCE_KINDS.into_iter().any(|kind| {
+                        super::window::source_enabled(super::window::shell_count(kind, options))
+                    })
+            };
+            let active = (0..object.records.len()).any(&is_active_slot);
             let records = active.then(|| {
-                object
-                    .records
-                    .iter()
-                    .map(|record| clone_working_record(record.as_ref()))
-                    .collect()
+                clone_active_object_records(&object.records, layer_count, &is_active_slot)
             });
             WorkingObject { records }
         })
         .collect();
     WorkingProject { objects }
+}
+
+fn clone_active_object_records(
+    records: &[Option<PreparedSurfaceTypeRecord>],
+    layer_count: usize,
+    is_active_slot: &dyn Fn(usize) -> bool,
+) -> Vec<Option<WorkingFillRecord>> {
+    if layer_count == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(records.len());
+    for (region_idx, chunk) in records.chunks(layer_count).enumerate() {
+        let base = region_idx * layer_count;
+        if (base..base + chunk.len()).any(is_active_slot) {
+            out.extend(
+                chunk
+                    .iter()
+                    .map(|record| clone_working_record(record.as_ref())),
+            );
+        } else {
+            out.resize_with(out.len() + chunk.len(), || None);
+        }
+    }
+    out
 }
 
 fn clone_working_record(record: Option<&PreparedSurfaceTypeRecord>) -> Option<WorkingFillRecord> {
@@ -76,7 +103,7 @@ fn commit_dirty(
                 (Some(original), Some(working)) if working.dirty => {
                     original.fill_surfaces = working.fill_surfaces;
                 }
-                (Some(_), Some(_)) | (None, None) => {}
+                (Some(_), Some(_)) | (Some(_), None) | (None, None) => {}
                 _ => unreachable!("validated O26 slots remain aligned"),
             }
         }

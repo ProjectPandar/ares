@@ -8,7 +8,7 @@ use crate::geometry::{
     ClipperError, CoordinateScale, ExPolygon, Point, Polygon, Polyline, intersection_open_polylines,
 };
 
-use super::checked_rotate::{rotate_points, rotate_points_with_trig};
+use super::checked_rotate::{rotate_points, rotate_points_in_place_with_trig};
 use super::connect::{FillConnectionParams, connect_infill};
 use super::tpms_d::{boundary_polygons, contour_bounds};
 use crate::geometry::marching_squares::{self, Coord};
@@ -148,20 +148,19 @@ pub(crate) fn fill_tpmsfk_surface(
         Coord { r: gsize, c: gsize },
     );
 
-    let mut polylines: Vec<Polyline> = rings
-        .into_iter()
-        .map(|ring| {
-            let mut pts: Vec<Point> = ring.iter().map(|&c| field.to_point(c)).collect();
-            if let Some(&first) = pts.first() {
-                pts.push(first);
-            }
-            // `poly.simplify(tolerance)` — open Douglas-Peucker.
-            Polyline::new(douglas_peucker(
-                &pts,
-                SPARSE_INFILL_RESOLUTION / scale.factor(),
-            ))
-        })
-        .collect();
+    let dp_tolerance = SPARSE_INFILL_RESOLUTION / scale.factor();
+    let mut pts = Vec::new();
+    let mut polylines = Vec::with_capacity(rings.len());
+    for ring in rings {
+        pts.clear();
+        pts.reserve(ring.len() + 1);
+        pts.extend(ring.iter().map(|&c| field.to_point(c)));
+        if let Some(&first) = pts.first() {
+            pts.push(first);
+        }
+        // `poly.simplify(tolerance)` — open Douglas-Peucker.
+        polylines.push(Polyline::new(douglas_peucker(&pts, dp_tolerance)));
+    }
 
     polylines = super::multiline_offset::apply(polylines, params.multiline, params.spacing, scale)?;
     let clip = boundary_polygons(&rotated);
@@ -223,8 +222,7 @@ fn rotate_expolygon(expolygon: &ExPolygon, angle: f64) -> Result<ExPolygon, Clip
 fn rotate_polylines(polylines: &mut [Polyline], angle: f64) -> Result<(), ClipperError> {
     let (cosine, sine) = (angle.cos(), angle.sin());
     for polyline in polylines {
-        let points = std::mem::replace(polyline, Polyline::new(Vec::new())).into_points();
-        *polyline = Polyline::new(rotate_points_with_trig(points, cosine, sine)?);
+        rotate_points_in_place_with_trig(polyline.points_mut(), cosine, sine)?;
     }
     Ok(())
 }

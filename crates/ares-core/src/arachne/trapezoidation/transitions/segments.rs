@@ -2,12 +2,10 @@ mod junctions;
 mod local_maxima;
 mod toolpaths;
 
-use std::{cell::RefCell, rc::Rc};
-
 use crate::{
     arachne::{
         beading::base::Beading,
-        skeletal::{BeadingPropagation, EdgeId},
+        skeletal::{BeadingPropagation, EdgeId, StorageId},
     },
     geometry::fixed_gcc_sort_by,
 };
@@ -47,9 +45,9 @@ impl SkeletalTrapezoidation<'_> {
                 interpolate_beading(&lower, 1.0 - f64::from(data.transition_ratio), &higher)
             };
             assert_eq!(beading.total_thickness, thickness);
-            let storage = Rc::new(RefCell::new(BeadingPropagation::new(beading)));
-            self.graph.node_mut(node).data.set_beading(&storage);
-            self.beading_storage.push(storage);
+            let id = StorageId::from_index(self.beading_storage.len());
+            self.beading_storage.push(BeadingPropagation::new(beading));
+            self.graph.node_mut(node).data.set_beading(id);
         }
     }
 
@@ -79,22 +77,22 @@ impl SkeletalTrapezoidation<'_> {
             if self.graph.node(to).data.bead_count >= 0 {
                 continue;
             }
-            let Some(lower_storage) = self.graph.node(from).data.beading() else {
+            let Some(lower_id) = self.graph.node(from).data.beading() else {
                 continue;
             };
             if self.graph.node(to).data.has_beading() {
                 continue;
             }
-            let mut upper = lower_storage.borrow().clone();
+            let mut upper = self.beading_storage[lower_id.index()].clone();
             upper.dist_to_bottom_source +=
                 point_distance(self.graph.node(from).point, self.graph.node(to).point);
             upper.is_upward_propagated_only = true;
             assert!(
                 upper.beading.total_thickness <= self.graph.node(to).data.distance_to_boundary * 2
             );
-            let storage = Rc::new(RefCell::new(upper));
-            self.graph.node_mut(to).data.set_beading(&storage);
-            self.beading_storage.push(storage);
+            let id = StorageId::from_index(self.beading_storage.len());
+            self.beading_storage.push(upper);
+            self.graph.node_mut(to).data.set_beading(id);
         }
     }
 
@@ -131,8 +129,8 @@ impl SkeletalTrapezoidation<'_> {
         let from = half_edge.from.unwrap();
         let to = half_edge.to.unwrap();
         assert!(!self.graph.node(from).data.has_beading());
-        let top_storage = self.graph.node(to).data.beading().unwrap();
-        let mut propagated = top_storage.borrow().clone();
+        let top_id = self.graph.node(to).data.beading().unwrap();
+        let mut propagated = self.beading_storage[top_id.index()].clone();
         assert!(!propagated.is_upward_propagated_only);
         assert!(
             propagated.beading.total_thickness >= self.graph.node(to).data.distance_to_boundary * 2
@@ -143,9 +141,9 @@ impl SkeletalTrapezoidation<'_> {
             propagated.beading.total_thickness
                 >= self.graph.node(from).data.distance_to_boundary * 2
         );
-        let storage = Rc::new(RefCell::new(propagated));
-        self.graph.node_mut(from).data.set_beading(&storage);
-        self.beading_storage.push(storage);
+        let id = StorageId::from_index(self.beading_storage.len());
+        self.beading_storage.push(propagated);
+        self.graph.node_mut(from).data.set_beading(id);
     }
 
     pub(super) fn merge_beading_downward(&mut self, edge: EdgeId) {
@@ -153,10 +151,12 @@ impl SkeletalTrapezoidation<'_> {
         let from = half_edge.from.unwrap();
         let to = half_edge.to.unwrap();
         let length = point_distance(self.graph.node(from).point, self.graph.node(to).point);
-        let top = self.graph.node(to).data.beading().unwrap().borrow().clone();
+        let top_id = self.graph.node(to).data.beading().unwrap();
+        let bottom_id = self.graph.node(from).data.beading().unwrap();
+        let top = self.beading_storage[top_id.index()].clone();
         assert!(!top.is_upward_propagated_only);
-        let bottom_storage = self.graph.node(from).data.beading().unwrap();
-        let mut bottom = bottom_storage.borrow_mut();
+        let from_radius = self.graph.node(from).data.distance_to_boundary;
+        let bottom = &mut self.beading_storage[bottom_id.index()];
         let total_distance = top.dist_from_top_source + length + bottom.dist_to_bottom_source;
         let transition_distance =
             total_distance.min(self.config.beading_propagation_transition_dist);
@@ -168,13 +168,9 @@ impl SkeletalTrapezoidation<'_> {
             bottom.dist_from_top_source = distance_from_top;
             return;
         }
-        let merged = interpolate_beading_at_radius(
-            &top.beading,
-            top_ratio,
-            &bottom.beading,
-            self.graph.node(from).data.distance_to_boundary,
-        );
-        assert!(merged.total_thickness >= self.graph.node(from).data.distance_to_boundary * 2);
+        let merged =
+            interpolate_beading_at_radius(&top.beading, top_ratio, &bottom.beading, from_radius);
+        assert!(merged.total_thickness >= from_radius * 2);
         *bottom = BeadingPropagation::new(merged);
     }
 

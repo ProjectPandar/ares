@@ -78,24 +78,21 @@ struct SegmentPoint {
     point: F64Point,
 }
 
-pub(super) fn clipped_infill_segments(points: &[Point], clip_distance: f64) -> Vec<F64Segment> {
+pub(super) fn clipped_infill_segments(
+    points: &[Point],
+    clip_distance: f64,
+) -> impl Iterator<Item = F64Segment> + '_ {
     debug_assert!(points.len() >= 2);
     debug_assert!(clip_distance > 0.0);
 
-    let Some(start) = clip_start(points, clip_distance) else {
-        return Vec::new();
-    };
-    let Some(end) = clip_end(points, clip_distance) else {
-        return Vec::new();
-    };
-    if start.segment_index > end.segment_index
-        || (start.segment_index == end.segment_index && start.t >= end.t)
-    {
-        return Vec::new();
-    }
-
-    (start.segment_index..=end.segment_index)
-        .map(|index| {
+    let span = clip_start(points, clip_distance)
+        .zip(clip_end(points, clip_distance))
+        .filter(|(start, end)| {
+            start.segment_index < end.segment_index
+                || (start.segment_index == end.segment_index && start.t < end.t)
+        });
+    span.into_iter().flat_map(move |(start, end)| {
+        (start.segment_index..=end.segment_index).map(move |index| {
             let a = if index == start.segment_index {
                 start.point
             } else {
@@ -108,7 +105,7 @@ pub(super) fn clipped_infill_segments(points: &[Point], clip_distance: f64) -> V
             };
             F64Segment::new(a, b)
         })
-        .collect()
+    })
 }
 
 fn clip_start(points: &[Point], mut distance: f64) -> Option<SegmentPoint> {

@@ -1,5 +1,7 @@
 use crate::{
-    CancelToken, SliceError, geometry::ClipperError, parallel::par_for_each_mut_try,
+    CancelToken, SliceError,
+    geometry::ClipperError,
+    parallel::{par_for_each_mut_try, par_range_map_ordered_try},
     project_slice::prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
 };
 
@@ -35,11 +37,9 @@ pub(in crate::project_slice) fn prepare(
 ) -> Result<PreparedPostExternalSurfaces, SliceError> {
     process_records(&mut predecessor, cancel)?;
     cancel.check()?;
-    let object_spacings = predecessor
-        .objects
-        .iter()
-        .enumerate()
-        .map(|(object_index, object)| {
+    let object_spacings =
+        par_range_map_ordered_try(predecessor.objects.len(), cancel, |object_index| {
+            let object = &predecessor.objects[object_index];
             let traversal = &predecessor.predecessor;
             let prelude = &traversal.objects[object_index]
                 .predecessor
@@ -48,36 +48,33 @@ pub(in crate::project_slice) fn prepare(
                 .predecessor
                 .object;
             let (plan, _, _) = prelude.as_parts().0.as_parts().0.as_parts();
-            crate::project_slice::fill_entities::adaptive::object_spacings(
-                traversal,
-                prelude,
-                &object.records,
-                plan.layers.len(),
+            Ok(
+                crate::project_slice::fill_entities::adaptive::object_spacings(
+                    traversal,
+                    prelude,
+                    &object.records,
+                    plan.layers.len(),
+                ),
             )
-        })
-        .collect();
+        })?;
     let traversal = &predecessor.predecessor;
-    let body_bounds = traversal
-        .objects
-        .iter()
-        .enumerate()
-        .map(|(index, print_object)| {
-            let (source, _) = traversal.print_object_config(index);
-            if source.all_regions.iter().any(|region| {
-                region.separated_infills.0
-                    || region.center_of_surface_pattern
-                        == crate::ProcessCenterOfSurfacePattern::EachModel
-            }) {
-                BodyBounds::prepare(
-                    &traversal.project.objects()[source.source_object_index],
-                    print_object,
-                    cancel,
-                )
-            } else {
-                Ok(None)
-            }
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let body_bounds = par_range_map_ordered_try(traversal.objects.len(), cancel, |index| {
+        let print_object = &traversal.objects[index];
+        let (source, _) = traversal.print_object_config(index);
+        if source.all_regions.iter().any(|region| {
+            region.separated_infills.0
+                || region.center_of_surface_pattern
+                    == crate::ProcessCenterOfSurfacePattern::EachModel
+        }) {
+            BodyBounds::prepare(
+                &traversal.project.objects()[source.source_object_index],
+                print_object,
+                cancel,
+            )
+        } else {
+            Ok(None)
+        }
+    })?;
     Ok(PreparedPostExternalSurfaces {
         predecessor,
         object_spacings,
@@ -101,11 +98,9 @@ fn process_records(
         .spiral_mode
         .0;
 
-    for (object, traversal) in predecessor
-        .objects
-        .iter_mut()
-        .zip(&predecessor.predecessor.objects)
-    {
+    let traversal_objects = &predecessor.predecessor.objects;
+    par_for_each_mut_try(&mut predecessor.objects, cancel, |object_index, object| {
+        let traversal = &traversal_objects[object_index];
         let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
         let (_, inputs) = prelude.object.as_parts();
         par_for_each_mut_try(&mut object.records, cancel, |index, record| {
@@ -135,9 +130,8 @@ fn process_records(
                 _ => unreachable!("validated O26 record slots remain aligned"),
             }
             Ok(())
-        })?;
-    }
-    Ok(())
+        })
+    })
 }
 
 fn geometry_error(error: ClipperError) -> SliceError {

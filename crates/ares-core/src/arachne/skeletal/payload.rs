@@ -1,11 +1,22 @@
-use std::{
-    cell::RefCell,
-    rc::{Rc, Weak},
-};
+use std::num::NonZeroU32;
 
-use super::super::{beading::base::Beading, extrusion_line::ExtrusionJunction};
+use super::super::beading::base::Beading;
 
-pub(crate) type Shared<T> = Rc<RefCell<Vec<T>>>;
+/// Compact 4-byte arena slot handle (`Option<StorageId>` is 4 bytes via niche).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct StorageId(NonZeroU32);
+
+impl StorageId {
+    #[inline]
+    pub(crate) fn from_index(index: usize) -> Self {
+        Self(NonZeroU32::new((index + 1) as u32).expect("arena index fits in NonZeroU32"))
+    }
+
+    #[inline]
+    pub(crate) fn index(self) -> usize {
+        (self.0.get() - 1) as usize
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct TransitionMiddle {
@@ -60,9 +71,9 @@ enum Central {
 pub(crate) struct SkeletalEdge {
     pub(crate) edge_type: EdgeType,
     central: Central,
-    transitions: Weak<RefCell<Vec<TransitionMiddle>>>,
-    transition_ends: Weak<RefCell<Vec<TransitionEnd>>>,
-    extrusion_junctions: Weak<RefCell<Vec<ExtrusionJunction>>>,
+    transitions: Option<StorageId>,
+    transition_ends: Option<StorageId>,
+    extrusion_junctions: Option<StorageId>,
 }
 
 impl Default for SkeletalEdge {
@@ -76,12 +87,13 @@ impl SkeletalEdge {
         Self {
             edge_type,
             central: Central::Unknown,
-            transitions: Weak::new(),
-            transition_ends: Weak::new(),
-            extrusion_junctions: Weak::new(),
+            transitions: None,
+            transition_ends: None,
+            extrusion_junctions: None,
         }
     }
 
+    #[inline]
     pub(crate) fn is_central(&self) -> bool {
         match self.central {
             Central::Yes => true,
@@ -90,41 +102,44 @@ impl SkeletalEdge {
         }
     }
 
+    #[inline]
     pub(crate) fn set_is_central(&mut self, central: bool) {
         self.central = if central { Central::Yes } else { Central::No };
     }
 
+    #[inline]
     pub(crate) fn central_is_set(&self) -> bool {
         self.central != Central::Unknown
     }
 
-    pub(crate) fn set_transitions(&mut self, storage: &Shared<TransitionMiddle>) {
-        self.transitions = Rc::downgrade(storage);
+    #[inline]
+    pub(crate) fn set_transitions(&mut self, id: StorageId) {
+        self.transitions = Some(id);
     }
 
-    pub(crate) fn transitions(&self) -> Option<Shared<TransitionMiddle>> {
-        self.transitions.upgrade()
+    #[inline]
+    pub(crate) fn transitions(&self) -> Option<StorageId> {
+        self.transitions
     }
 
-    pub(crate) fn has_transitions(&self, ignore_empty: bool) -> bool {
-        self.transitions()
-            .is_some_and(|storage| ignore_empty || !storage.borrow().is_empty())
+    #[inline]
+    pub(crate) fn set_transition_ends(&mut self, id: StorageId) {
+        self.transition_ends = Some(id);
     }
 
-    pub(crate) fn set_transition_ends(&mut self, storage: &Shared<TransitionEnd>) {
-        self.transition_ends = Rc::downgrade(storage);
+    #[inline]
+    pub(crate) fn transition_ends(&self) -> Option<StorageId> {
+        self.transition_ends
     }
 
-    pub(crate) fn transition_ends(&self) -> Option<Shared<TransitionEnd>> {
-        self.transition_ends.upgrade()
+    #[inline]
+    pub(crate) fn set_extrusion_junctions(&mut self, id: StorageId) {
+        self.extrusion_junctions = Some(id);
     }
 
-    pub(crate) fn set_extrusion_junctions(&mut self, storage: &Shared<ExtrusionJunction>) {
-        self.extrusion_junctions = Rc::downgrade(storage);
-    }
-
-    pub(crate) fn extrusion_junctions(&self) -> Option<Shared<ExtrusionJunction>> {
-        self.extrusion_junctions.upgrade()
+    #[inline]
+    pub(crate) fn extrusion_junctions(&self) -> Option<StorageId> {
+        self.extrusion_junctions
     }
 }
 
@@ -152,7 +167,7 @@ pub(crate) struct SkeletalJoint {
     pub(crate) distance_to_boundary: i64,
     pub(crate) bead_count: i64,
     pub(crate) transition_ratio: f32,
-    beading: Weak<RefCell<BeadingPropagation>>,
+    beading: Option<StorageId>,
 }
 
 impl Default for SkeletalJoint {
@@ -161,21 +176,24 @@ impl Default for SkeletalJoint {
             distance_to_boundary: -1,
             bead_count: -1,
             transition_ratio: 0.0,
-            beading: Weak::new(),
+            beading: None,
         }
     }
 }
 
 impl SkeletalJoint {
-    pub(crate) fn set_beading(&mut self, storage: &Rc<RefCell<BeadingPropagation>>) {
-        self.beading = Rc::downgrade(storage);
+    #[inline]
+    pub(crate) fn set_beading(&mut self, id: StorageId) {
+        self.beading = Some(id);
     }
 
-    pub(crate) fn beading(&self) -> Option<Rc<RefCell<BeadingPropagation>>> {
-        self.beading.upgrade()
+    #[inline]
+    pub(crate) fn beading(&self) -> Option<StorageId> {
+        self.beading
     }
 
+    #[inline]
     pub(crate) fn has_beading(&self) -> bool {
-        self.beading.strong_count() > 0
+        self.beading.is_some()
     }
 }

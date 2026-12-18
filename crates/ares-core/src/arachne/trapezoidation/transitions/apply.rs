@@ -1,6 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
-
-use crate::arachne::skeletal::{EdgeId, TransitionEnd};
+use crate::arachne::skeletal::{EdgeId, StorageId, TransitionEnd};
 
 use super::{SkeletalTrapezoidation, point_at_distance, point_distance};
 
@@ -15,10 +13,10 @@ impl SkeletalTrapezoidation<'_> {
     }
 
     fn apply_transitions_on_edge(&mut self, edge: EdgeId, snap_distance: i64) {
-        let Some(storage) = self.graph.edge(edge).data.transition_ends() else {
+        let Some(storage_id) = self.graph.edge(edge).data.transition_ends() else {
             return;
         };
-        let mut transitions = storage.borrow().clone();
+        let mut transitions = self.transition_end_storage[storage_id.index()].clone();
         if transitions.is_empty() {
             return;
         }
@@ -55,10 +53,10 @@ impl SkeletalTrapezoidation<'_> {
         let edges = self.graph.active_edges().collect::<Vec<_>>();
         for edge in edges {
             let twin = self.graph.edge(edge).twin.unwrap();
-            let Some(twin_storage) = self.graph.edge(twin).data.transition_ends() else {
+            let Some(twin_id) = self.graph.edge(twin).data.transition_ends() else {
                 continue;
             };
-            let twin_ends = std::mem::take(&mut *twin_storage.borrow_mut());
+            let twin_ends = std::mem::take(&mut self.transition_end_storage[twin_id.index()]);
             if twin_ends.is_empty() {
                 continue;
             }
@@ -66,26 +64,26 @@ impl SkeletalTrapezoidation<'_> {
             let to = self.graph.edge(edge).to.unwrap();
             let edge_length =
                 point_distance(self.graph.node(from).point, self.graph.node(to).point);
-            let storage = self.transition_end_storage(edge);
-            storage
-                .borrow_mut()
-                .extend(twin_ends.into_iter().map(|end| {
+            let storage_id = self.ensure_transition_end_storage(edge);
+            self.transition_end_storage[storage_id.index()].extend(twin_ends.into_iter().map(
+                |end| {
                     TransitionEnd::new(
                         edge_length - end.pos,
                         end.lower_bead_count,
                         end.is_lower_end,
                     )
-                }));
+                },
+            ));
         }
     }
 
-    fn transition_end_storage(&mut self, edge: EdgeId) -> Rc<RefCell<Vec<TransitionEnd>>> {
-        if let Some(storage) = self.graph.edge(edge).data.transition_ends() {
-            return storage;
+    pub(super) fn ensure_transition_end_storage(&mut self, edge: EdgeId) -> StorageId {
+        if let Some(id) = self.graph.edge(edge).data.transition_ends() {
+            return id;
         }
-        let storage = Rc::new(RefCell::new(Vec::new()));
-        self.graph.edge_mut(edge).data.set_transition_ends(&storage);
-        self.transition_end_storage.push(storage.clone());
-        storage
+        let id = StorageId::from_index(self.transition_end_storage.len());
+        self.transition_end_storage.push(Vec::new());
+        self.graph.edge_mut(edge).data.set_transition_ends(id);
+        id
     }
 }

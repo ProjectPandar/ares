@@ -1,7 +1,11 @@
 //! Grid sizing, even-odd scanline rasterization, and Felzenszwalb-Huttenlocher
 //! separable squared Euclidean distance transform (`AdaptiveInfillField.cpp:34-146,221-246`).
 
-use crate::geometry::{BoundingBox, CoordinateScale, ExPolygon, Polygon};
+use crate::{
+    CancelToken,
+    geometry::{BoundingBox, CoordinateScale, ExPolygon, Polygon},
+    parallel::par_chunks_mut_try,
+};
 
 use super::Slice;
 
@@ -69,17 +73,16 @@ pub(super) fn build_distance_grid(
         ny,
         scale,
     };
-    for k in 0..nz {
+    let cancel = CancelToken::new();
+    let _ = par_chunks_mut_try(&mut depth, sz, &cancel, |offset, slice_nodes| {
+        let k = offset / sz;
         let z = origin[2] + k as f64 * cell;
         let idx = slices.partition_point(|s| s.top_z < z);
         if idx < slices.len() && z > slices[idx].bottom_z {
-            rasterize(
-                slices[idx].expolygons,
-                &layer_grid,
-                &mut depth[k * sz..(k + 1) * sz],
-            );
+            rasterize(slices[idx].expolygons, &layer_grid, slice_nodes);
         }
-    }
+        Ok(())
+    });
     for axis in 0..3 {
         if axis as i32 != axis_mode {
             distance_transform_axis(&mut depth, size, axis);
@@ -177,15 +180,30 @@ fn distance_transform_line(f: &[f32], d: &mut [f32], v: &mut [i32], s: &mut [f64
 
 fn distance_transform_axis(grid: &mut [f32], size: [i32; 3], axis: usize) {
     let n = size[axis] as usize;
-    let a1 = (axis + 1) % 3;
-    let a2 = (axis + 2) % 3;
     let sx = size[0] as usize;
     let sy = size[1] as usize;
-    let stride = match axis {
-        0 => 1,
-        1 => sx,
-        _ => sx * sy,
-    };
+    let cancel = CancelToken::new();
+    if axis == 0 {
+        let _ = par_chunks_mut_try(grid, sx, &cancel, |_, row| {
+            let mut f = vec![0.0_f32; n];
+            let mut v = vec![0_i32; n];
+            let mut s = vec![0.0_f64; n + 1];
+            f.copy_from_slice(row);
+            distance_transform_line(&f, row, &mut v, &mut s);
+            Ok(())
+        });
+        return;
+    }
+    if axis == 1 {
+        let _ = par_chunks_mut_try(grid, sx * sy, &cancel, |_, plane| {
+            distance_transform_plane_y(plane, sx, n);
+            Ok(())
+        });
+        return;
+    }
+    let a1 = (axis + 1) % 3;
+    let a2 = (axis + 2) % 3;
+    let stride = sx * sy;
     let n1 = size[a1] as usize;
     let n2 = size[a2] as usize;
     let mut f = vec![0.0_f32; n];
@@ -203,6 +221,22 @@ fn distance_transform_axis(grid: &mut [f32], size: [i32; 3], axis: usize) {
         distance_transform_line(&f, &mut d, &mut v, &mut s);
         for (i, &val) in d.iter().enumerate() {
             grid[first + i * stride] = val;
+        }
+    }
+}
+
+fn distance_transform_plane_y(plane: &mut [f32], sx: usize, n: usize) {
+    let mut f = vec![0.0_f32; n];
+    let mut d = vec![0.0_f32; n];
+    let mut v = vec![0_i32; n];
+    let mut s = vec![0.0_f64; n + 1];
+    for x in 0..sx {
+        for (i, slot) in f.iter_mut().enumerate() {
+            *slot = plane[x + i * sx];
+        }
+        distance_transform_line(&f, &mut d, &mut v, &mut s);
+        for (i, &val) in d.iter().enumerate() {
+            plane[x + i * sx] = val;
         }
     }
 }

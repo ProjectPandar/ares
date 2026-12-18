@@ -16,7 +16,7 @@ pub(in crate::project_slice) struct PreparedPostBridgeOverInfill {
     /// expanded surfaces, shared between anchoring and the `fill_entities`
     /// emit (`PrintObject.cpp:2711` builds it once and `make_fills` reuses it).
     pub(in crate::project_slice) lightning_generators:
-        Vec<Option<std::rc::Rc<crate::fill::lightning::generator::Generator>>>,
+        Vec<Option<std::sync::Arc<crate::fill::lightning::generator::Generator>>>,
     /// `prepare_adaptive_infill_fields` per object (`PrintObject.cpp:3365`).
     pub(in crate::project_slice) adaptive_infill_fields:
         Vec<crate::fill::adaptive_infill_field::AdaptiveInfillFields>,

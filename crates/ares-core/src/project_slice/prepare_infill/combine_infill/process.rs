@@ -56,24 +56,47 @@ pub(super) fn apply(
     }) {
         return Ok(());
     }
-    let configs = layer_configs(traversal, nozzles, scale)?;
-    for region_index in 0..regions.len() {
-        cancel.check()?;
-        let start = region_index * plan.layers.len();
-        let end = start + plan.layers.len();
-        let configs = &configs[start..end];
-        let records = &mut object.records[start..end];
-        let groups = groups(configs);
-        for (top, count) in groups
-            .into_iter()
-            .enumerate()
-            .filter(|(_, count)| *count > 1)
-        {
-            cancel.check()?;
-            combine_group(records, configs, top, count, scale)?;
-        }
+    let layer_count = plan.layers.len();
+    if layer_count == 0 {
+        return Ok(());
     }
-    Ok(())
+    let configs = layer_configs(traversal, nozzles, scale)?;
+    crate::parallel::par_chunks_mut_try(
+        &mut object.records,
+        layer_count,
+        cancel,
+        |start, records| {
+            let configs = &configs[start..start + records.len()];
+            let groups = groups(configs);
+            let mut slices = Vec::new();
+            let mut tail = records;
+            let mut cursor = 0usize;
+            for (top, count) in groups
+                .into_iter()
+                .enumerate()
+                .filter(|(_, count)| *count > 1)
+            {
+                let bottom = top + 1 - count;
+                let (_, rest) = tail.split_at_mut(bottom - cursor);
+                let (group_records, rest) = rest.split_at_mut(count);
+                slices.push((bottom, count, group_records));
+                tail = rest;
+                cursor = top + 1;
+            }
+            crate::parallel::par_for_each_mut_try(
+                &mut slices,
+                cancel,
+                |_, (bottom, count, group_records)| {
+                    combine_group(
+                        group_records,
+                        &configs[*bottom..*bottom + *count],
+                        *count,
+                        scale,
+                    )
+                },
+            )
+        },
+    )
 }
 
 fn layer_configs(
@@ -180,21 +203,20 @@ fn groups(configs: &[LayerConfig]) -> Vec<usize> {
 fn combine_group(
     records: &mut [Option<PreparedSurfaceTypeRecord>],
     configs: &[LayerConfig],
-    top: usize,
     count: usize,
     scale: CoordinateScale,
 ) -> Result<(), SliceError> {
-    let bottom = top + 1 - count;
+    let top = count - 1;
     let kind = configs[top].kind;
-    let mut intersection = surfaces_of_kind(record(records, bottom), kind);
-    for index in bottom + 1..=top {
+    let mut intersection = surfaces_of_kind(record(records, 0), kind);
+    for index in 1..=top {
         intersection = intersection_ex(
             &surfaces_of_kind(record(records, index), kind),
             &intersection,
         )
         .map_err(geometry_error)?;
     }
-    let threshold = configs[bottom].area_threshold;
+    let threshold = configs[0].area_threshold;
     if threshold > 0.0 {
         intersection.retain(|expolygon| expolygon.area() > threshold);
     }
@@ -210,7 +232,7 @@ fn combine_group(
         + factor * configs[top].flows.solid_infill_flow.scaled_width(scale) as f32;
     let clearance = offset_expolygons(&intersection, clearance, JoinType::Miter, 3.0)
         .map_err(geometry_error)?;
-    let thickness = configs[bottom..=top]
+    let thickness = configs
         .iter()
         .map(|config| config.layer_height)
         .sum::<f64>();
@@ -221,7 +243,7 @@ fn combine_group(
         thickness,
         layers: u16::try_from(count).unwrap_or(u16::MAX),
     };
-    for index in bottom..=top {
+    for index in 0..=top {
         rewrite_layer(record_mut(records, index), &geometry, index == top)?;
     }
     Ok(())

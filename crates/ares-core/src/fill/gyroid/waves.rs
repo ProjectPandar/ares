@@ -1,7 +1,7 @@
 //! Gyroid wave period construction (`FillGyroid.cpp` make_one_period /
 //! make_wave family) and the point/contour helpers.
 
-use super::super::checked_rotate::{rotate_points, rotate_points_with_trig};
+use super::super::checked_rotate::{rotate_point, rotate_points_in_place_with_trig};
 use super::{EPSILON, WaveContext, WavePlacement};
 use crate::geometry::{ClipperError, ExPolygon, Point, Polygon, Polyline};
 
@@ -104,24 +104,18 @@ pub(super) fn contour_bounds(contour: &Polygon) -> (Point, Point) {
 
 pub(super) fn translate(polylines: &mut [Polyline], offset: Point) -> Result<(), ClipperError> {
     for polyline in polylines {
-        let points = std::mem::replace(polyline, Polyline::new(Vec::new())).into_points();
-        *polyline = Polyline::new(
-            points
-                .into_iter()
-                .map(|point| {
-                    Ok(Point::new(
-                        point
-                            .x()
-                            .checked_add(offset.x())
-                            .ok_or(ClipperError::CoordinateOutOfRange)?,
-                        point
-                            .y()
-                            .checked_add(offset.y())
-                            .ok_or(ClipperError::CoordinateOutOfRange)?,
-                    ))
-                })
-                .collect::<Result<_, _>>()?,
-        );
+        for point in polyline.points_mut() {
+            *point = Point::new(
+                point
+                    .x()
+                    .checked_add(offset.x())
+                    .ok_or(ClipperError::CoordinateOutOfRange)?,
+                point
+                    .y()
+                    .checked_add(offset.y())
+                    .ok_or(ClipperError::CoordinateOutOfRange)?,
+            );
+        }
     }
     Ok(())
 }
@@ -130,8 +124,15 @@ pub(super) fn rotate_expolygon(
     expolygon: &ExPolygon,
     angle: f64,
 ) -> Result<ExPolygon, ClipperError> {
-    let rotate =
-        |polygon: &Polygon| rotate_points(polygon.points().to_vec(), angle).map(Polygon::new);
+    let (cosine, sine) = (angle.cos(), angle.sin());
+    let rotate = |polygon: &Polygon| -> Result<Polygon, ClipperError> {
+        let pts = polygon.points();
+        let mut out = Vec::with_capacity(pts.len());
+        for &pt in pts {
+            out.push(rotate_point(pt, cosine, sine)?);
+        }
+        Ok(Polygon::new(out))
+    };
     Ok(ExPolygon::new(
         rotate(expolygon.contour())?,
         expolygon
@@ -145,8 +146,7 @@ pub(super) fn rotate_expolygon(
 pub(super) fn rotate_polylines(polylines: &mut [Polyline], angle: f64) -> Result<(), ClipperError> {
     let (cosine, sine) = (angle.cos(), angle.sin());
     for polyline in polylines {
-        let points = std::mem::replace(polyline, Polyline::new(Vec::new())).into_points();
-        *polyline = Polyline::new(rotate_points_with_trig(points, cosine, sine)?);
+        rotate_points_in_place_with_trig(polyline.points_mut(), cosine, sine)?;
     }
     Ok(())
 }

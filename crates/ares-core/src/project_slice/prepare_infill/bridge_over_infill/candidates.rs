@@ -69,6 +69,15 @@ fn gather_layer(
     filter: ProcessInternalBridgeFilter,
     scale: CoordinateScale,
 ) -> Result<Vec<CandidateSurface>, ClipperError> {
+    if !current.regions.iter().any(|region| {
+        region
+            .fill_surfaces
+            .iter()
+            .any(|surface| surface.as_parts().0 == RegionSurfaceKind::InternalSolid)
+    }) {
+        return Ok(Vec::new());
+    }
+
     let spacing = current.solid_infill_spacing as f64;
     let spacing_f32 = spacing as f32;
     let scaled_epsilon = scale.scaled_delta(UNSCALED_EPSILON) as f32;
@@ -83,7 +92,19 @@ fn gather_layer(
         .flat_map(|region| region.fill_expolygons)
         .flat_map(expolygon_paths)
         .collect::<Vec<_>>();
+    if unsupported.is_empty() {
+        return Ok(empty_unsupported_candidates(layer_index, current, filter));
+    }
     let unsupported = close_paths(&unsupported, scaled_epsilon)?;
+    let unsupported = offset_paths(
+        &unsupported,
+        (-multiplier * spacing) as f32,
+        JoinType::Miter,
+        MITER_LIMIT,
+    )?;
+    if unsupported.is_empty() {
+        return Ok(empty_unsupported_candidates(layer_index, current, filter));
+    }
     let mut lower_solids = lower
         .into_iter()
         .flat_map(|lower| &lower.regions)
@@ -95,20 +116,19 @@ fn gather_layer(
         })
         .flat_map(surface_paths)
         .collect::<Vec<_>>();
-    lower_solids = offset_paths(&lower_solids, -spacing_f32, JoinType::Miter, MITER_LIMIT)?;
-    lower_solids = offset_paths(
-        &lower_solids,
-        ((1.0 + multiplier) * spacing) as f32,
-        JoinType::Miter,
-        MITER_LIMIT,
-    )?;
-    let unsupported = offset_paths(
-        &unsupported,
-        (-multiplier * spacing) as f32,
-        JoinType::Miter,
-        MITER_LIMIT,
-    )?;
+    if !lower_solids.is_empty() {
+        lower_solids = offset_paths(&lower_solids, -spacing_f32, JoinType::Miter, MITER_LIMIT)?;
+        lower_solids = offset_paths(
+            &lower_solids,
+            ((1.0 + multiplier) * spacing) as f32,
+            JoinType::Miter,
+            MITER_LIMIT,
+        )?;
+    }
     let unsupported = difference_polygons_paths(&unsupported, &lower_solids)?;
+    if unsupported.is_empty() {
+        return Ok(empty_unsupported_candidates(layer_index, current, filter));
+    }
 
     let mut candidates = Vec::new();
     for (region_index, surface_index, surface) in current.regions.iter().flat_map(|region| {
@@ -125,12 +145,18 @@ fn gather_layer(
         let source = expolygon_paths(expolygon);
         let surface_unsupported = intersection_polygons_paths(&source, &unsupported)?;
         let new_polygons = match filter {
-            ProcessInternalBridgeFilter::NoFilter => offset_paths(
-                &surface_unsupported,
-                (4.0 * spacing) as f32,
-                JoinType::Miter,
-                MITER_LIMIT,
-            )?,
+            ProcessInternalBridgeFilter::NoFilter => {
+                if surface_unsupported.is_empty() {
+                    Vec::new()
+                } else {
+                    offset_paths(
+                        &surface_unsupported,
+                        (4.0 * spacing) as f32,
+                        JoinType::Miter,
+                        MITER_LIMIT,
+                    )?
+                }
+            }
             ProcessInternalBridgeFilter::Disabled | ProcessInternalBridgeFilter::Limited => {
                 let unsupported_area = polygons_area(&surface_unsupported);
                 let partially_supported =
@@ -154,6 +180,39 @@ fn gather_layer(
         });
     }
     Ok(candidates)
+}
+
+fn empty_unsupported_candidates(
+    layer_index: usize,
+    current: &CandidateLayer<'_>,
+    filter: ProcessInternalBridgeFilter,
+) -> Vec<CandidateSurface> {
+    if filter != ProcessInternalBridgeFilter::NoFilter {
+        return Vec::new();
+    }
+    current
+        .regions
+        .iter()
+        .flat_map(|region| {
+            region
+                .fill_surfaces
+                .iter()
+                .enumerate()
+                .filter_map(move |(surface_index, surface)| {
+                    (surface.as_parts().0 == RegionSurfaceKind::InternalSolid).then_some(
+                        CandidateSurface {
+                            source: CandidateSource {
+                                layer_index,
+                                region_index: region.region_index,
+                                surface_index,
+                            },
+                            new_polygons: Vec::new(),
+                            bridge_angle: 0.0,
+                        },
+                    )
+                })
+        })
+        .collect()
 }
 
 fn filtered_candidate(

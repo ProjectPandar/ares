@@ -6,18 +6,26 @@ use super::{
 };
 use crate::geometry::fixed_gcc_sort_by;
 
-pub(super) fn sort_arcs(
-    arcs: &mut Vec<Arc>,
-    graph: &WorkingGraph,
-    spacing: f64,
-    limits: HookLimits,
-) {
+pub(super) fn sort_arcs(arcs: &mut [Arc], graph: &WorkingGraph, spacing: f64, limits: HookLimits) {
+    if arcs.is_empty() {
+        return;
+    }
     fixed_gcc_sort_by(arcs, |a, b| a.length < b.length);
     let join_length = super::join_length(limits.anchor, limits.anchor_max, spacing, limits.epsilon);
-    let mut best = count_joins(arcs, graph, &limits, join_length);
+    let mut consumed = Vec::with_capacity(graph.intersections.len());
+    let mut parent = Vec::with_capacity(graph.paths.len());
+    let mut best = count_joins(
+        arcs,
+        graph,
+        &limits,
+        join_length,
+        (&mut consumed, &mut parent),
+    );
     let bucket = 0.5 * spacing;
+    let mut candidate = Vec::with_capacity(arcs.len());
     for backwards in [false, true] {
-        let mut candidate = arcs.clone();
+        candidate.clear();
+        candidate.extend_from_slice(arcs);
         fixed_gcc_sort_by(&mut candidate, |a, b| {
             let ba = (a.length / bucket).round() as i64;
             let bb = (b.length / bucket).round() as i64;
@@ -33,10 +41,16 @@ pub(super) fn sort_arcs(
                 a.param < b.param
             }
         });
-        let joins = count_joins(&candidate, graph, &limits, join_length);
+        let joins = count_joins(
+            &candidate,
+            graph,
+            &limits,
+            join_length,
+            (&mut consumed, &mut parent),
+        );
         if joins > best {
             best = joins;
-            *arcs = candidate;
+            arcs.copy_from_slice(&candidate);
         }
     }
 }
@@ -47,13 +61,17 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
     }
     i
 }
-fn count_joins(arcs: &[Arc], graph: &WorkingGraph, limits: &HookLimits, join_length: f64) -> usize {
-    let mut consumed = graph
-        .intersections
-        .iter()
-        .map(|p| p.consumed)
-        .collect::<Vec<_>>();
-    let mut parent = (0..graph.paths.len()).collect::<Vec<_>>();
+fn count_joins(
+    arcs: &[Arc],
+    graph: &WorkingGraph,
+    limits: &HookLimits,
+    join_length: f64,
+    (consumed, parent): (&mut Vec<bool>, &mut Vec<usize>),
+) -> usize {
+    consumed.clear();
+    consumed.extend(graph.intersections.iter().map(|p| p.consumed));
+    parent.clear();
+    parent.extend(0..graph.paths.len());
     let mut joins = 0;
     for arc in arcs {
         let a = arc.intersection_index;
@@ -66,8 +84,8 @@ fn count_joins(arcs: &[Arc], graph: &WorkingGraph, limits: &HookLimits, join_len
         {
             continue;
         }
-        let ra = root(&mut parent, a / 2);
-        let rb = root(&mut parent, b / 2);
+        let ra = root(parent, a / 2);
+        let rb = root(parent, b / 2);
         if ra == rb {
             continue;
         }
@@ -113,8 +131,8 @@ fn count_joins(arcs: &[Arc], graph: &WorkingGraph, limits: &HookLimits, join_len
                 break;
             }
             let other = if l == lprev { prev } else { next };
-            let ra = root(&mut parent, e / 2);
-            let rb = root(&mut parent, other / 2);
+            let ra = root(parent, e / 2);
+            let rb = root(parent, other / 2);
             if ra == rb {
                 continue;
             }

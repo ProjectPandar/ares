@@ -24,15 +24,24 @@ pub(crate) fn rotate_point(point: Point, cosine: f64, sine: f64) -> Result<Point
     checked_point(cosine * x - sine * y, cosine * y + sine * x)
 }
 
+pub(super) fn rotate_points_in_place_with_trig(
+    points: &mut [Point],
+    cosine: f64,
+    sine: f64,
+) -> Result<(), ClipperError> {
+    for point in points {
+        *point = rotate_point(*point, cosine, sine)?;
+    }
+    Ok(())
+}
+
 pub(super) fn rotate_points_with_trig(
-    points: Vec<Point>,
+    mut points: Vec<Point>,
     cosine: f64,
     sine: f64,
 ) -> Result<Vec<Point>, ClipperError> {
-    points
-        .into_iter()
-        .map(|point| rotate_point(point, cosine, sine))
-        .collect()
+    rotate_points_in_place_with_trig(&mut points, cosine, sine)?;
+    Ok(points)
 }
 
 pub(crate) fn rotate_points(points: Vec<Point>, angle: f64) -> Result<Vec<Point>, ClipperError> {
