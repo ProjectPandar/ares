@@ -1,6 +1,6 @@
 //! Byte import and current-preset transport around the core archive entry.
 
-use super::{PlaterSession, ProfileSliceOptions, js_error};
+use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
 use ares_core::{ConfigOverrides, LoadStrategy, ProfileSliceRequest};
 use wasm_bindgen::prelude::*;
 
@@ -12,15 +12,14 @@ struct ImportOptions {
     current_catalog: Option<String>,
 }
 
-#[wasm_bindgen(js_name = importThreeMf)]
-pub async fn import_three_mf(
+async fn import_three_mf_inner(
     input: Vec<u8>,
     filename: String,
-    catalog_json: String,
-    selection_json: String,
-    options_json: String,
+    catalog_json: &str,
+    selection_json: &str,
+    options_json: &str,
 ) -> Result<PlaterSession, JsValue> {
-    let request: ImportOptions = serde_json::from_str(&options_json).map_err(js_error)?;
+    let request: ImportOptions = serde_json::from_str(options_json).map_err(js_error)?;
     let options = ProfileSliceOptions::parse(&request.options).map_err(js_error)?;
     let overrides = options.overrides();
     let imported = ares_core::import_three_mf(
@@ -28,8 +27,8 @@ pub async fn import_three_mf(
         LoadStrategy::from_bits_retain(request.strategy),
         ProfileSliceRequest {
             filename: &filename,
-            catalog_json: request.current_catalog.as_deref().unwrap_or(&catalog_json),
-            selection_json: &selection_json,
+            catalog_json: request.current_catalog.as_deref().unwrap_or(catalog_json),
+            selection_json,
             plate: options.plate,
             overrides: &overrides,
             placement: options.placement(),
@@ -38,9 +37,45 @@ pub async fn import_three_mf(
     .await
     .map_err(js_error)?;
     let session =
-        ares_core::PlaterSession::from_import_with_presets(imported, &filename, &catalog_json)
+        ares_core::PlaterSession::from_import_with_presets(imported, &filename, catalog_json)
             .map_err(js_error)?;
     Ok(PlaterSession { session, filename })
+}
+
+#[wasm_bindgen(js_name = importThreeMf)]
+pub async fn import_three_mf(
+    input: Vec<u8>,
+    filename: String,
+    catalog_json: String,
+    selection_json: String,
+    options_json: String,
+) -> Result<PlaterSession, JsValue> {
+    import_three_mf_inner(
+        input,
+        filename,
+        &catalog_json,
+        &selection_json,
+        &options_json,
+    )
+    .await
+}
+
+#[wasm_bindgen(js_name = importThreeMfWithCatalog)]
+pub fn import_three_mf_with_catalog(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    selection_json: String,
+    options_json: String,
+) -> Result<PlaterSession, JsValue> {
+    crate::poll_ready(import_three_mf_inner(
+        input,
+        filename,
+        catalog.catalog_json(),
+        &selection_json,
+        &options_json,
+    ))
+    .map_err(js_error)?
 }
 
 #[wasm_bindgen]

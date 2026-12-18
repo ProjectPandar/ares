@@ -7,10 +7,26 @@ import { build } from "vite";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const outDir = `${repositoryRoot}target/web-e2e/panic-probe`;
-const run = (command, args) => execFileSync(command, args, { cwd: repositoryRoot, stdio: "inherit" });
+const wasmEnv = {
+  ...process.env,
+  RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128"].filter(Boolean).join(" "),
+};
+const run = (command, args, env = process.env) =>
+  execFileSync(command, args, { cwd: repositoryRoot, stdio: "inherit", env });
 
-run("cargo", ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--release", "--features", "panic-probe"]);
-run("wasm-bindgen", ["--target", "web", "--omit-default-module-path", "--out-dir", outDir, "target/wasm32-unknown-unknown/release/ares_wasm.wasm"]);
+run(
+  "cargo",
+  ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--release", "--features", "panic-probe"],
+  wasmEnv,
+);
+run("wasm-bindgen", [
+  "--target",
+  "web",
+  "--omit-default-module-path",
+  "--out-dir",
+  outDir,
+  "target/wasm32-unknown-unknown/release/ares_wasm.wasm",
+]);
 await build({
   configFile: false,
   publicDir: false,
@@ -19,6 +35,10 @@ await build({
   build: {
     outDir,
     emptyOutDir: false,
-    lib: { entry: `${repositoryRoot}web/packages/ares-wasm-js/src/worker.ts`, formats: ["es"], fileName: () => "worker.js" },
+    lib: {
+      entry: `${repositoryRoot}web/packages/ares-wasm-js/src/worker.ts`,
+      formats: ["es"],
+      fileName: () => "worker.js",
+    },
   },
 });

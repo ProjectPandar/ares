@@ -8,6 +8,8 @@ export interface ViewerChannel {
 
 export class ViewerMethods {
   readonly #client: ViewerChannel;
+  #movesColorEpoch = "";
+  readonly #movesColors = new Map<string, { colors: Uint8Array<ArrayBuffer>; colorsProbe?: string }>();
 
   protected constructor(client: ViewerChannel) {
     this.#client = client;
@@ -75,7 +77,35 @@ export class ViewerMethods {
    * higher thumb is not at the last stop, and the tool marker once the view
    * ended before the last move since the slice.
    */
-  movesHigher(higher: number, viewType: string, visibleRoles: number, visibleOptions: number): Promise<MovesView> {
-    return this.#client.call({ kind: "movesHigher", higher, viewType, visibleRoles, visibleOptions });
+  async movesHigher(
+    higher: number,
+    viewType: string,
+    visibleRoles: number,
+    visibleOptions: number,
+  ): Promise<MovesView> {
+    const raw = await this.#client.call<
+      Omit<MovesView, "colors"> & { colorKey?: string; colors?: Uint8Array<ArrayBuffer> }
+    >({
+      kind: "movesHigher",
+      higher,
+      viewType,
+      visibleRoles,
+      visibleOptions,
+      cachedColors: true,
+    });
+    const { colorKey, colors, colorsProbe, ...rest } = raw;
+    if (colorKey !== undefined) {
+      const epoch = colorKey.slice(0, colorKey.indexOf(":"));
+      if (epoch !== this.#movesColorEpoch) {
+        this.#movesColors.clear();
+        this.#movesColorEpoch = epoch;
+      }
+      if (colors !== undefined) {
+        this.#movesColors.set(colorKey, { colors, colorsProbe });
+      }
+      const cached = this.#movesColors.get(colorKey)!;
+      return { ...rest, colors: cached.colors, colorsProbe: cached.colorsProbe };
+    }
+    return { ...rest, colors: colors!, colorsProbe };
   }
 }

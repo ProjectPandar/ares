@@ -4,7 +4,10 @@ use ares_core::{
         CustomGCodeItem, CustomGCodeType, EMoveType, GCodeProcessorResult, MoveVertex,
     },
 };
-use ares_vgcode::{DUMMY_COLOR, MoveType, convert::from_processor_result};
+use ares_vgcode::{
+    DUMMY_COLOR, GCodeExtrusionRole, GCodeInputData, MoveType, OptionType, PathVertex, ViewerImpl,
+    convert::{ProcessorConversion, from_processor_result, move_type_counts},
+};
 
 #[test]
 fn empty_and_dummy_results_have_no_vertices() {
@@ -137,4 +140,145 @@ fn palettes_follow_color_decode_and_minimum_brightness() {
     result.custom_gcode_per_print_z.clear();
     let data = from_processor_result(&result);
     assert_eq!(data.color_print_colors, data.tools_colors);
+}
+
+/// Failure inventory for O(1) layer jumps, batched `set_visibility`, and fused passes:
+/// 1. `ProcessorConversion::finish_with_counts` diverges from `move_type_counts` on `internal_only` or move 0.
+/// 2. Hidden/travel-only intermediate layers or out-of-bounds top layers misplace `full` or `enabled` ranges.
+/// 3. `spiral_vase_mode` single-layer `top_layer_start` misses the extra step back.
+/// 4. Non-monotonic synthetic `layer_id` sequences truncate trailing vertices of earlier layers.
+/// 5. Batched `ViewerImpl::set_visibility` clobbers `visible` range or diverges from option-toggle rules.
+#[test]
+fn fused_conversion_layer_jumps_and_batched_visibility_preserve_ranges_and_times() {
+    let moves = vec![
+        MoveVertex::default(),
+        MoveVertex {
+            move_type: EMoveType::Travel,
+            layer_id: 0,
+            position: [1.0, 0.0, 0.2],
+            time: 1.25,
+            ..MoveVertex::default()
+        },
+        MoveVertex {
+            move_type: EMoveType::Extrude,
+            extrusion_role: ExtrusionRole::Perimeter,
+            layer_id: 0,
+            position: [2.0, 0.0, 0.2],
+            time: 2.5,
+            ..MoveVertex::default()
+        },
+        MoveVertex {
+            move_type: EMoveType::Travel,
+            layer_id: 1,
+            position: [3.0, 0.0, 0.4],
+            time: 0.75,
+            internal_only: true,
+            ..MoveVertex::default()
+        },
+        MoveVertex {
+            move_type: EMoveType::Extrude,
+            extrusion_role: ExtrusionRole::ExternalPerimeter,
+            layer_id: 2,
+            position: [4.0, 0.0, 0.6],
+            time: 3.5,
+            ..MoveVertex::default()
+        },
+        MoveVertex {
+            move_type: EMoveType::Travel,
+            layer_id: 2,
+            position: [5.0, 0.0, 0.6],
+            time: 0.5,
+            ..MoveVertex::default()
+        },
+    ];
+    let result = GCodeProcessorResult {
+        moves: moves.into(),
+        spiral_vase_mode: true,
+        ..Default::default()
+    };
+    let expected_counts = move_type_counts(&result.moves);
+    let mut conversion = ProcessorConversion::new(&result);
+    for chunk in result.moves.chunks() {
+        conversion.extend(chunk);
+    }
+    let (data, counts) = conversion.finish_with_counts();
+    assert_eq!(counts, expected_counts);
+    let mut viewer = ViewerImpl::default();
+    viewer.load(data);
+    viewer.toggle_top_layer_only_view_range();
+
+    // Layer 1 has only a hidden travel; single-layer [1, 1] jumps into layer 2's extrusion predecessor,
+    // clamps full_range_end to `first`, and yields an empty full range `[0, 0]`.
+    viewer.set_layers_view_range(1, 1);
+    assert_eq!(viewer.get_view_full_range(), [0, 0]);
+
+    // Spiral vase single-layer [2, 2] steps back one extra vertex before layer 2's first visible vertex.
+    viewer.set_layers_view_range(2, 2);
+    let full_2 = viewer.get_view_full_range();
+    let enabled_2 = viewer.get_view_enabled_range();
+    assert!(enabled_2[0] < full_2[0]);
+    assert_eq!(enabled_2[1], full_2[1]);
+
+    // Batched visibility: swap visible role from Perimeter+ExternalPerimeter to ExternalPerimeter only
+    // and enable Travels simultaneously; visible range tracks enabled range when they matched.
+    viewer.set_layers_view_range(0, 2);
+    let mut roles = [false; GCodeExtrusionRole::COUNT];
+    roles[GCodeExtrusionRole::ExternalPerimeter.index()] = true;
+    let mut options = [false; OptionType::COUNT];
+    options[OptionType::Travels.index()] = true;
+    options[OptionType::Seams.index()] = true;
+    viewer.set_visibility(roles, options);
+    assert!(!viewer.is_extrusion_role_visible(GCodeExtrusionRole::Perimeter));
+    assert!(viewer.is_extrusion_role_visible(GCodeExtrusionRole::ExternalPerimeter));
+    assert!(viewer.is_option_visible(OptionType::Travels));
+    assert_eq!(
+        viewer.get_view_visible_range(),
+        viewer.get_view_enabled_range()
+    );
+    assert_eq!(viewer.get_view_full_range()[1], viewer.vertices().len() - 1);
+    assert!(!viewer.colors_top_layer_only());
+
+    // Prefix times match exact sequential f32 accumulation across all vertices.
+    let mut running = 0.0_f32;
+    for (idx, v) in viewer.vertices().iter().enumerate() {
+        running += v.times[0];
+        assert_eq!(
+            viewer.get_estimated_time_at(idx).to_bits(),
+            running.to_bits()
+        );
+    }
+
+    // Non-monotonic synthetic layer_ids (0, 1, 0) still include trailing layer-0 extrusions.
+    let non_monotonic = GCodeInputData {
+        vertices: vec![
+            PathVertex {
+                move_type: MoveType::Extrude,
+                role: GCodeExtrusionRole::Perimeter,
+                layer_id: 0,
+                position: [0.0, 0.0, 0.2],
+                ..Default::default()
+            },
+            PathVertex {
+                move_type: MoveType::Extrude,
+                role: GCodeExtrusionRole::Perimeter,
+                layer_id: 1,
+                position: [1.0, 0.0, 0.4],
+                ..Default::default()
+            },
+            PathVertex {
+                move_type: MoveType::Extrude,
+                role: GCodeExtrusionRole::Perimeter,
+                layer_id: 0,
+                position: [2.0, 0.0, 0.2],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut fresh_viewer = ViewerImpl::default();
+    fresh_viewer.load(non_monotonic);
+    fresh_viewer.set_layers_view_range(0, 0);
+    assert_eq!(fresh_viewer.get_view_full_range(), [0, 0]);
+    fresh_viewer.set_layers_view_range(0, 1);
+    assert_eq!(fresh_viewer.get_view_full_range(), [0, 2]);
 }

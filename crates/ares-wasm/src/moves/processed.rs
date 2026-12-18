@@ -1,22 +1,18 @@
 use super::{SliceOutput, VertexBuffers};
 use ares_core::ProcessedGCode;
-use ares_vgcode::{
-    ViewerImpl,
-    convert::{ProcessorConversion, move_type_counts},
-    filament_legend,
-};
+use ares_vgcode::{ViewerImpl, convert::ProcessorConversion, filament_legend};
 
 impl SliceOutput {
     /// Tool colors are the result's `extruder_colors`: the `filament_colour`
     /// GUI_Preview passes (`GUI_Preview.cpp:680`, `Plater.cpp:16889-16901`).
     pub fn from_processed(output: ProcessedGCode) -> Self {
         let result = &output.result;
-        let move_type_counts = move_type_counts(&result.moves).to_vec();
         let mut conversion = ProcessorConversion::new(result);
         for chunk in result.moves.chunks() {
             conversion.extend(chunk);
         }
-        let data = conversion.finish();
+        let (data, counts) = conversion.finish_with_counts();
+        let move_type_counts = counts.to_vec();
         let palettes = (
             data.spiral_vase_mode,
             data.tools_colors.as_flattened().to_vec(),

@@ -155,8 +155,19 @@ export function applyEnabled(mesh: THREE.Mesh, segments: Uint32Array, options: U
     attribute.addUpdateRange(0, segments.length);
     attribute.needsUpdate = true;
   }
-  const optionVertices = new Uint8Array(vertexCount);
-  for (const id of options) optionVertices[id] = 1;
+  const optLen = options.length;
+  let sorted = true;
+  for (let i = 1; i < optLen; i++) {
+    if (options[i] < options[i - 1]) {
+      sorted = false;
+      break;
+    }
+  }
+  let optionVertices: Uint8Array | null = null;
+  if (!sorted) {
+    optionVertices = new Uint8Array(vertexCount);
+    for (const id of options) optionVertices[id] = 1;
+  }
   for (const node of mesh.children) {
     if (!(node instanceof THREE.Mesh)) continue;
     const vertices = node.userData.vertices as Uint32Array;
@@ -164,7 +175,16 @@ export function applyEnabled(mesh: THREE.Mesh, segments: Uint32Array, options: U
       "aEnabled",
     ) as THREE.InstancedBufferAttribute;
     const enabled = flags.array as Uint8Array;
-    for (let n = 0; n < vertices.length; n++) enabled[n] = optionVertices[vertices[n]];
+    if (optionVertices) {
+      for (let n = 0; n < vertices.length; n++) enabled[n] = optionVertices[vertices[n]];
+    } else {
+      let j = 0;
+      for (let n = 0; n < vertices.length; n++) {
+        const v = vertices[n];
+        while (j < optLen && options[j] < v) j++;
+        enabled[n] = j < optLen && options[j] === v ? 1 : 0;
+      }
+    }
     flags.needsUpdate = true;
   }
 }

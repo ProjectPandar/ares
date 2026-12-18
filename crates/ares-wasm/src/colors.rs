@@ -69,6 +69,12 @@ impl VertexBuffers {
         Ok(self.viewer.texture_colors_range(range).into_flattened())
     }
 
+    /// Whether `vertexColorsRange` currently grays out vertices below the top layer.
+    #[wasm_bindgen(js_name = colorsTopLayerOnly)]
+    pub fn colors_top_layer_only(&self) -> bool {
+        self.viewer.colors_top_layer_only()
+    }
+
     /// JSON `{rangeType, range, values, palette}` of libvgcode
     /// `ViewerImpl::get_color_range(view_type)` after `prepareVertexColors`, or `null`
     /// for a view type without a range.

@@ -156,17 +156,22 @@ impl ViewerImpl {
         self.texture_colors_range(0..self.vertices.len())
     }
 
+    /// Whether `texture_colors_range` grays out vertices below the top layer
+    /// (`ViewerImpl::update_colors_texture`, `ViewerImpl.cpp:1227-1245`).
+    pub fn colors_top_layer_only(&self) -> bool {
+        self.settings.top_layer_only_view_range
+            && self.layers.get_view_range()[1] > 0
+            && self.view_range.get_full()[1] != self.view_range.get_visible()[1]
+    }
+
     pub fn texture_colors_range(&mut self, range: std::ops::Range<usize>) -> Vec<Color> {
         if self.settings.update_colors {
             self.update_colors();
         }
-        let top_layer_id = if self.settings.top_layer_only_view_range {
-            self.layers.get_view_range()[1]
-        } else {
-            0
-        };
-        let color_top_layer_only =
-            self.view_range.get_full()[1] != self.view_range.get_visible()[1];
+        if !self.colors_top_layer_only() {
+            return self.vertices_colors[range].to_vec();
+        }
+        let top_layer_id = self.layers.get_view_range()[1];
         let enabled_first = self.view_range.get_enabled()[0];
         let spiral_vase_mode = self.settings.spiral_vase_mode;
         range
@@ -177,9 +182,7 @@ impl ViewerImpl {
                     .zip(&self.vertices_colors[range]),
             )
             .map(|(i, (v, &color))| {
-                if color_top_layer_only
-                    && (v.layer_id as usize) < top_layer_id
-                    && (!spiral_vase_mode || i != enabled_first)
+                if (v.layer_id as usize) < top_layer_id && (!spiral_vase_mode || i != enabled_first)
                 {
                     DUMMY_COLOR
                 } else {
@@ -193,11 +196,11 @@ impl ViewerImpl {
     /// palette read as `DUMMY_COLOR` instead of padding it.
     fn update_colors(&mut self) {
         self.update_color_ranges();
-        self.vertices_colors = self
-            .vertices
-            .iter()
-            .map(|v| self.get_vertex_color(v))
-            .collect();
+        let mut colors = std::mem::take(&mut self.vertices_colors);
+        colors.clear();
+        colors.reserve(self.vertices.len());
+        colors.extend(self.vertices.iter().map(|v| self.get_vertex_color(v)));
+        self.vertices_colors = colors;
         self.settings.update_colors = false;
     }
 
@@ -315,10 +318,10 @@ impl ViewerImpl {
                 ranges.jerk.update(v.jerk);
             }
         }
-        for range in &mut ranges.layer_time {
-            for t in self.layers.get_times(settings.time_mode) {
-                range.update(t);
-            }
+        let [linear, log] = &mut ranges.layer_time;
+        for t in self.layers.iter_times(settings.time_mode) {
+            linear.update(t);
+            log.update(t);
         }
         self.settings_used_for_ranges = Some(self.settings.clone());
     }

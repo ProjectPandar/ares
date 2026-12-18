@@ -70,12 +70,18 @@ export function buildOptionMarkers(
   { values, ids, tags, options, optionTypes, colors, vertexCount }: Toolpaths,
   material: THREE.ShaderMaterial,
 ) {
-  const center = new Float32Array(vertexCount * 3);
-  const size = new Float32Array(vertexCount * 2);
-  const color = new Uint8Array(vertexCount * 3);
-  const layer = new Float32Array(vertexCount);
-  const option = new Uint8Array(vertexCount);
-  const vertex = new Uint32Array(vertexCount);
+  let markerCount = 0;
+  for (let i = 0; i < vertexCount; i++) {
+    const type = tags[4 * i + 1];
+    if (options[i] === NO_OPTION || type === TRAVEL || type === WIPE) continue;
+    markerCount++;
+  }
+  const center = new Float32Array(markerCount * 3);
+  const size = new Float32Array(markerCount * 2);
+  const color = new Uint8Array(markerCount * 3);
+  const layer = new Float32Array(markerCount);
+  const option = new Uint8Array(markerCount);
+  const vertex = new Uint32Array(markerCount);
   const counts: Record<string, number> = {};
   let count = 0;
   for (let i = 0; i < vertexCount; i++) {
@@ -83,10 +89,16 @@ export function buildOptionMarkers(
     if (options[i] === NO_OPTION || type === TRAVEL || type === WIPE) continue;
     const name = optionTypes[options[i]];
     const at = i * STRIDE;
-    center.set([values[at], values[at + 1], values[at + 2] - 0.5 * values[at + HEIGHT]], count * 3);
+    const c3 = count * 3;
+    center[c3] = values[at];
+    center[c3 + 1] = values[at + 1];
+    center[c3 + 2] = values[at + 2] - 0.5 * values[at + HEIGHT];
     size[count * 2] = SCALING * values[at + HEIGHT];
     size[count * 2 + 1] = SCALING * values[at + WIDTH];
-    color.set(colors.subarray(3 * i, 3 * i + 3), count * 3);
+    const col3 = 3 * i;
+    color[c3] = colors[col3];
+    color[c3 + 1] = colors[col3 + 1];
+    color[c3 + 2] = colors[col3 + 2];
     vertex[count] = i;
     layer[count] = ids[2 * i + 1];
     option[count] = options[i];
@@ -103,11 +115,11 @@ export function buildOptionMarkers(
   geometry.index = diamond.index;
   geometry.setAttribute("position", diamond.getAttribute("position"));
   geometry.setAttribute("normal", diamond.getAttribute("normal"));
-  geometry.setAttribute("aCenter", new THREE.InstancedBufferAttribute(center.subarray(0, count * 3), 3));
-  geometry.setAttribute("aSize", new THREE.InstancedBufferAttribute(size.subarray(0, count * 2), 2));
-  geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(color.subarray(0, count * 3), 3, true));
-  geometry.setAttribute("aLayer", new THREE.InstancedBufferAttribute(layer.subarray(0, count), 1));
-  geometry.setAttribute("aOption", new THREE.InstancedBufferAttribute(option.subarray(0, count), 1));
+  geometry.setAttribute("aCenter", new THREE.InstancedBufferAttribute(center, 3));
+  geometry.setAttribute("aSize", new THREE.InstancedBufferAttribute(size, 2));
+  geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(color, 3, true));
+  geometry.setAttribute("aLayer", new THREE.InstancedBufferAttribute(layer, 1));
+  geometry.setAttribute("aOption", new THREE.InstancedBufferAttribute(option, 1));
   geometry.setAttribute("aEnabled", new THREE.InstancedBufferAttribute(new Uint8Array(count).fill(1), 1));
   geometry.instanceCount = count;
 
@@ -115,6 +127,6 @@ export function buildOptionMarkers(
   material.uniforms.uOptions.value = 0;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
-  mesh.userData.vertices = vertex.subarray(0, count);
+  mesh.userData.vertices = vertex;
   return { mesh, counts };
 }

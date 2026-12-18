@@ -206,7 +206,7 @@ export type WorkerRequest =
       input: Uint8Array;
       filename: string;
       strategy: number;
-      catalog: string;
+      catalog: string | number;
       currentCatalog?: string;
       selection: string;
       options: string;
@@ -338,7 +338,15 @@ export type WorkerRequest =
       visibleOptions: number;
       higher?: number;
     }
-  | { id: number; kind: "movesHigher"; higher: number; viewType: string; visibleRoles: number; visibleOptions: number };
+  | {
+      id: number;
+      kind: "movesHigher";
+      higher: number;
+      viewType: string;
+      visibleRoles: number;
+      visibleOptions: number;
+      cachedColors?: boolean;
+    };
 
 /** A request before the client assigns its `id`. */
 export type RequestBody = WorkerRequest extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;

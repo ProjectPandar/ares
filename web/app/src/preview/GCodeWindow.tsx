@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { decodeGCodeLine, indexGCodeLines } from "./gcodeLines";
 
 const ROW_HEIGHT = 18;
 const PADDING = 8;
@@ -25,11 +26,7 @@ function splitLine(text: string) {
  * window without one (`curr_line_id == 0`).
  */
 export function GCodeWindow({ gcode, current }: { gcode: Uint8Array; current: number }) {
-  const lines = useMemo(() => {
-    const all = new TextDecoder().decode(gcode).split("\n");
-    if (all.at(-1) === "") all.pop();
-    return all;
-  }, [gcode]);
+  const lineEnds = useMemo(() => indexGCodeLines(gcode), [gcode]);
   const root = useRef<HTMLElement>(null);
   const [height, setHeight] = useState(0);
   useEffect(() => {
@@ -43,15 +40,15 @@ export function GCodeWindow({ gcode, current }: { gcode: Uint8Array; current: nu
   let start = current >= half ? current - half : 0;
   let end = start + count - 1;
   // Upstream clamps to `lines_ends.size() - 1`, so the last line is never shown.
-  if (end >= lines.length) {
-    end = lines.length - 1;
+  if (end >= lineEnds.length) {
+    end = lineEnds.length - 1;
     start = end - count + 1;
   }
   start = Math.max(1, start);
   const digits = String(end).length;
   const rows = [];
   for (let id = start; id <= end; id++) {
-    const { command, parameters, comment } = splitLine(lines[id - 1]);
+    const { command, parameters, comment } = splitLine(decodeGCodeLine(gcode, lineEnds, id - 1));
     rows.push(
       <div
         className={id === current ? "gcode-line current" : "gcode-line"}
