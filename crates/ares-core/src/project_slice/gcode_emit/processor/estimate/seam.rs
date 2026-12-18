@@ -33,6 +33,11 @@ impl SeamDetector {
         }
     }
 
+    /// Carries a rewritten extrusion endpoint Z into the next seam check.
+    pub(super) fn set_last_vertex_z(&mut self, z: f64) {
+        self.last_vertex[2] = z as f32;
+    }
+
     /// Returns the `Seam` vertex position `0.5f * (new_pos + first_vertex)`
     /// (`GCodeProcessor.cpp:4214-4216`) when the loop closes.
     pub(super) fn associate(&mut self, extruding: bool, end: [f64; 3]) -> Option<[f32; 3]> {

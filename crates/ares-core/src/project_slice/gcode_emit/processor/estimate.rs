@@ -332,9 +332,11 @@ impl Estimate {
             let base_id =
                 g1_line_id + usize::from(matches!(command, "G0" | "G1" | "G28" | "G2" | "G3"));
             let mut start = line_start;
+            let last_segment = motion_blocks.len().saturating_sub(1);
+            let mut rewritten = None;
             for (segment, motion) in motion_blocks.iter().enumerate() {
                 let vertex = recorder.next_vertex();
-                recorder.motion(RecordedMotion {
+                let motion_rewrite = recorder.motion(RecordedMotion {
                     source: index + 1,
                     start,
                     end: motion.end,
@@ -342,6 +344,9 @@ impl Estimate {
                     linear: !arc,
                     seam: seam_vertices.get(segment).copied().flatten(),
                 });
+                rewritten = (segment == last_segment)
+                    .then_some(motion_rewrite)
+                    .flatten();
                 recorder.queue_block(vertex);
                 let motion_id = motion.index * usize::from(arc);
                 timing.push(
@@ -356,6 +361,10 @@ impl Estimate {
                     recorder,
                 );
                 start = motion.end;
+            }
+            if let Some(z) = rewritten {
+                state.position[2] = z;
+                seams.set_last_vertex_z(z);
             }
             g1_line_id = base_id + if arc { arc_internal.unwrap_or(0) } else { 0 };
             saw_motion_command |= is_progress_motion(code);
