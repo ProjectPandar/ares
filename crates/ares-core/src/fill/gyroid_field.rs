@@ -115,19 +115,21 @@ pub(super) fn get_gyroid_polylines(field: &GyroidField, scale: CoordinateScale) 
             c: field.gsize,
         },
     );
-    rings
-        .into_iter()
-        .map(|ring| {
-            let mut pts: Vec<Point> = ring.iter().map(|&c| field.to_point(c)).collect();
-            if let Some(&first) = pts.first() {
-                pts.push(first);
-            }
-            Polyline::new(crate::geometry::simplification::douglas_peucker(
-                &pts,
-                super::tpms_fk::SPARSE_INFILL_RESOLUTION / scale.factor(),
-            ))
-        })
-        .collect()
+    let eps = super::tpms_fk::SPARSE_INFILL_RESOLUTION / scale.factor();
+    let mut out = Vec::with_capacity(rings.len());
+    let mut pts = Vec::new();
+    for ring in rings {
+        pts.clear();
+        pts.reserve(ring.len() + 1);
+        pts.extend(ring.iter().map(|&c| field.to_point(c)));
+        if let Some(&first) = pts.first() {
+            pts.push(first);
+        }
+        out.push(Polyline::new(
+            crate::geometry::simplification::douglas_peucker(&pts, eps),
+        ));
+    }
+    out
 }
 
 /// `compute_omega_factor` re-exported for the gyroid fill dispatch.

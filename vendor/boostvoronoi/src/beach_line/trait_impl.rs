@@ -1,19 +1,10 @@
 // SPDX-License-Identifier:BSL-1.0
 
-// Boost.Polygon library detail/voronoi_structures.hpp header file
-
-//          Copyright Andrii Sydorchuk 2010-2012.
-// Distributed under the Boost Software License, Version 1.0.
-//    (See accompanying file LICENSE_1_0.txt or copy at
-//          http://www.boost.org/LICENSE_1_0.txt)
-
-// See http://www.boost.org for updates, documentation, and revision history of C++ code.
-
-// Ported from C++ boost 1.76.0 to Rust in 2020/2021,2025 by Eadf (github.com/eadf)
-
 use crate::InputType;
-use crate::beach_line::{BeachLine, BeachLineNodeData, BeachLineNodeKey, BeachlineCursor};
-use cpp_map::prelude::*;
+use crate::beach_line::{
+    BeachLine, BeachLineNodeData, BeachLineNodeKey, BeachLineValueHandle, BeachlineCursor,
+    rbtree::{LessKey, RbTree},
+};
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::fmt;
@@ -32,21 +23,27 @@ impl fmt::Debug for BeachLineNodeData {
     }
 }
 
+impl<I: InputType> fmt::Debug for BeachLineValueHandle<I> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}", self.get())
+    }
+}
+
 impl<I: InputType> Default for BeachLine<I> {
     fn default() -> Self {
         Self {
-            beach_line_: Rc::from(RefCell::from(SkipList::default())),
+            beach_line_: Rc::new(RefCell::new(RbTree::default())),
         }
     }
 }
 
 impl<I: InputType> fmt::Debug for BeachLine<I> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f,)?;
+        writeln!(f)?;
         for (index, node) in self.beach_line_.borrow().iter().enumerate() {
             writeln!(f, "{index}: {node:?}")?;
         }
-        writeln!(f,)
+        writeln!(f)
     }
 }
 
@@ -57,7 +54,6 @@ impl<I: InputType> fmt::Debug for BeachLineNodeKey<I> {
 }
 
 impl<I: InputType> Ord for BeachLineNodeKey<I> {
-    // todo: move the content of node_comparison_predicate to here
     #[inline(always)]
     fn cmp(&self, other: &Self) -> Ordering {
         if crate::predicate::node_comparison_predicate::node_comparison::<I>(self, other) {
@@ -78,17 +74,15 @@ impl<I: InputType> PartialOrd for BeachLineNodeKey<I> {
 }
 
 impl<I: InputType> PartialEq for BeachLineNodeKey<I> {
-    // todo: node1.cmp(node2)==Ordering.Equal is not the same as node1 == node2, should it be?
     #[inline(always)]
     fn eq(&self, other: &Self) -> bool {
         self.left_site_ == other.left_site_ && self.right_site_ == other.right_site_
     }
 }
 
-impl<I: InputType> IsLessThan for BeachLineNodeKey<I> {
-    // todo: move the content of node_comparison_predicate to here
+impl<I: InputType> LessKey for BeachLineNodeKey<I> {
     #[inline(always)]
-    fn is_less_than(&self, other: &Self) -> bool {
+    fn is_less(&self, other: &Self) -> bool {
         crate::predicate::node_comparison_predicate::node_comparison::<I>(self, other)
     }
 }

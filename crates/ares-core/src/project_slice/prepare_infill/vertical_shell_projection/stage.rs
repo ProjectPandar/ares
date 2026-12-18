@@ -13,48 +13,43 @@ pub(super) fn project(
 ) -> Result<Vec<VerticalShellProjectionObject>, SliceError> {
     cancel.check()?;
     validate_alignment(prepared);
-    prepared
-        .objects
-        .iter()
-        .zip(&prepared.caches)
-        .zip(&prepared.predecessor.objects)
-        .map(|((object, cache_object), traversal)| {
-            let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
-            let input_object = &prelude.object;
-            let (compensated, inputs) = input_object.as_parts();
-            let (post_regions, lslices) = compensated.as_parts();
-            let (plan, _, _) = post_regions.as_parts();
-            let records =
-                par_range_map_ordered_try(object.records.len(), cancel, |index| {
-                    match (
-                        &object.records[index],
-                        &cache_object.records[index],
-                        &inputs[index],
-                    ) {
-                        (Some(_), Some(_), Some(input)) => gather::project_record(
-                            input.current.layer_index,
-                            gather::ProjectionInput {
-                                caches: &cache_object.records[input.current.region_index
-                                    * plan.layers.len()
-                                    ..(input.current.region_index + 1) * plan.layers.len()],
-                                physical: cache_object.physical.as_ref(),
-                                num_layers: cache_object.num_layers,
-                                layers: &plan.layers,
-                                lslices,
-                                options: input_object.region_options(input),
-                                external_spacing: input
-                                    .ext_perimeter_flow
-                                    .scaled_spacing(prepared.predecessor.scale),
-                            },
-                        )
-                        .map(Some),
-                        (None, None, None) => Ok(None),
-                        _ => unreachable!("validated O20 slots remain aligned"),
-                    }
-                })?;
-            Ok(VerticalShellProjectionObject { records })
-        })
-        .collect()
+    par_range_map_ordered_try(prepared.objects.len(), cancel, |object_index| {
+        let object = &prepared.objects[object_index];
+        let cache_object = &prepared.caches[object_index];
+        let traversal = &prepared.predecessor.objects[object_index];
+        let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+        let input_object = &prelude.object;
+        let (compensated, inputs) = input_object.as_parts();
+        let (post_regions, lslices) = compensated.as_parts();
+        let (plan, _, _) = post_regions.as_parts();
+        let records = par_range_map_ordered_try(object.records.len(), cancel, |index| {
+            match (
+                &object.records[index],
+                &cache_object.records[index],
+                &inputs[index],
+            ) {
+                (Some(_), Some(_), Some(input)) => gather::project_record(
+                    input.current.layer_index,
+                    gather::ProjectionInput {
+                        caches: &cache_object.records[input.current.region_index * plan.layers.len()
+                            ..(input.current.region_index + 1) * plan.layers.len()],
+                        physical: cache_object.physical.as_ref(),
+                        num_layers: cache_object.num_layers,
+                        layers: &plan.layers,
+                        lslices,
+                        options: input_object.region_options(input),
+                        external_spacing: input
+                            .ext_perimeter_flow
+                            .scaled_spacing(prepared.predecessor.scale),
+                    },
+                )
+                .map(Some),
+                (None, None, None) => Ok(None),
+                _ => unreachable!("validated O20 slots remain aligned"),
+            }
+        })?;
+        Ok(VerticalShellProjectionObject { records })
+    })
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellCache) {

@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use crate::arachne::skeletal::EdgeId;
 
 use super::super::super::SkeletalTrapezoidation;
@@ -50,7 +48,7 @@ impl SkeletalTrapezoidation<'_> {
                 .active_edges()
                 .filter(|&edge| self.graph.edge(edge).prev.is_none()),
         );
-        let mut passed_odd_edges = HashSet::new();
+        let mut passed_odd_edges = vec![false; unprocessed.positions.len()];
         while let Some(domain_start) = unprocessed.first() {
             self.connect_junction_domain(domain_start, &mut unprocessed, &mut passed_odd_edges);
         }
@@ -60,7 +58,7 @@ impl SkeletalTrapezoidation<'_> {
         &mut self,
         domain_start: EdgeId,
         unprocessed: &mut DenseEdgeSet,
-        passed_odd_edges: &mut HashSet<EdgeId>,
+        passed_odd_edges: &mut Vec<bool>,
     ) {
         let mut quad_start = domain_start;
         let mut force_new_path = true;

@@ -4,12 +4,10 @@ mod filtering;
 mod ribs;
 mod segments;
 
-use std::{cell::RefCell, rc::Rc};
-
 use crate::geometry::Point;
 
 use super::SkeletalTrapezoidation;
-use crate::arachne::skeletal::{EdgeId, TransitionMiddle};
+use crate::arachne::skeletal::{EdgeId, StorageId, TransitionMiddle};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct TransitionMidRef {
@@ -66,7 +64,7 @@ impl SkeletalTrapezoidation<'_> {
             }
             let edge_length =
                 point_distance(self.graph.node(from).point, self.graph.node(to).point);
-            let transitions = Rc::new(RefCell::new(Vec::new()));
+            let mut transitions = Vec::with_capacity((end_beads - start_beads) as usize);
             for lower_bead_count in start_beads..end_beads {
                 let transition_radius =
                     (self.beading_strategy.transition_thickness(lower_bead_count) / 2)
@@ -74,15 +72,16 @@ impl SkeletalTrapezoidation<'_> {
                 let position = i128::from(edge_length)
                     * i128::from(transition_radius - start_radius)
                     / i128::from(end_radius - start_radius);
-                transitions.borrow_mut().push(TransitionMiddle::new(
+                transitions.push(TransitionMiddle::new(
                     position as i64,
                     lower_bead_count as i32,
                     transition_radius,
                 ));
             }
-            if !transitions.borrow().is_empty() {
-                self.graph.edge_mut(edge).data.set_transitions(&transitions);
+            if !transitions.is_empty() {
+                let id = StorageId::from_index(self.transition_storage.len());
                 self.transition_storage.push(transitions);
+                self.graph.edge_mut(edge).data.set_transitions(id);
             }
         }
     }

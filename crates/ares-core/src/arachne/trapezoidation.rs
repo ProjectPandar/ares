@@ -35,11 +35,10 @@ pub(crate) struct SkeletalTrapezoidation<'a> {
     config: TrapezoidationConfig,
     vd_edge_to_he_edge: Vec<Option<EdgeId>>,
     vd_node_to_he_node: Vec<Option<NodeId>>,
-    transition_storage: Vec<super::skeletal::Shared<super::skeletal::TransitionMiddle>>,
-    transition_end_storage: Vec<super::skeletal::Shared<super::skeletal::TransitionEnd>>,
-    beading_storage: Vec<std::rc::Rc<std::cell::RefCell<super::skeletal::BeadingPropagation>>>,
-    extrusion_junction_storage:
-        Vec<super::skeletal::Shared<super::extrusion_line::ExtrusionJunction>>,
+    transition_storage: Vec<Vec<super::skeletal::TransitionMiddle>>,
+    transition_end_storage: Vec<Vec<super::skeletal::TransitionEnd>>,
+    beading_storage: Vec<super::skeletal::BeadingPropagation>,
+    extrusion_junction_storage: Vec<Vec<super::extrusion_line::ExtrusionJunction>>,
     generated_toolpaths: Vec<Vec<super::extrusion_line::ExtrusionLine>>,
 }
 

@@ -13,40 +13,36 @@ pub(super) fn trim(
 ) -> Result<Vec<VerticalShellTrimObject>, SliceError> {
     cancel.check()?;
     validate_alignment(prepared);
-    prepared
-        .objects
-        .iter()
-        .zip(&prepared.projections)
-        .zip(&prepared.caches)
-        .zip(&prepared.predecessor.objects)
-        .map(|(((object, projection_object), cache_object), traversal)| {
-            let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
-            let input_object = &prelude.object;
-            let (_, inputs) = input_object.as_parts();
-            let records =
-                par_range_map_ordered_try(object.records.len(), cancel, |index| {
-                    match (
-                        &object.records[index],
-                        &projection_object.records[index],
-                        &inputs[index],
-                    ) {
-                        (Some(record), Some(projection), Some(input)) => trim::trim_record(
-                            record,
-                            projection,
-                            input_object
-                                .region_options(input)
-                                .ensure_vertical_shell_thickness
-                                == ProcessEnsureVerticalShellThickness::EnsureAll
-                                && input.current.layer_index < cache_object.num_layers,
-                        )
-                        .map(Some),
-                        (None, None, None) => Ok(None),
-                        _ => unreachable!("validated O21 slots remain aligned"),
-                    }
-                })?;
-            Ok(VerticalShellTrimObject { records })
-        })
-        .collect()
+    par_range_map_ordered_try(prepared.objects.len(), cancel, |object_index| {
+        let object = &prepared.objects[object_index];
+        let projection_object = &prepared.projections[object_index];
+        let cache_object = &prepared.caches[object_index];
+        let traversal = &prepared.predecessor.objects[object_index];
+        let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+        let input_object = &prelude.object;
+        let (_, inputs) = input_object.as_parts();
+        let records = par_range_map_ordered_try(object.records.len(), cancel, |index| {
+            match (
+                &object.records[index],
+                &projection_object.records[index],
+                &inputs[index],
+            ) {
+                (Some(record), Some(projection), Some(input)) => trim::trim_record(
+                    record,
+                    projection,
+                    input_object
+                        .region_options(input)
+                        .ensure_vertical_shell_thickness
+                        == ProcessEnsureVerticalShellThickness::EnsureAll
+                        && input.current.layer_index < cache_object.num_layers,
+                )
+                .map(Some),
+                (None, None, None) => Ok(None),
+                _ => unreachable!("validated O21 slots remain aligned"),
+            }
+        })?;
+        Ok(VerticalShellTrimObject { records })
+    })
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellProjection) {

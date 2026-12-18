@@ -1,7 +1,7 @@
-use std::{cell::RefCell, cmp::Ordering, collections::BinaryHeap, rc::Rc};
+use std::{cmp::Ordering, collections::BinaryHeap};
 
 use crate::arachne::{
-    skeletal::{BeadingPropagation, EdgeId, NodeId},
+    skeletal::{BeadingPropagation, EdgeId, NodeId, StorageId},
     trapezoidation::SkeletalTrapezoidation,
 };
 
@@ -9,15 +9,15 @@ impl SkeletalTrapezoidation<'_> {
     pub(in crate::arachne::trapezoidation::transitions) fn get_or_create_beading(
         &mut self,
         node: NodeId,
-    ) -> Rc<RefCell<BeadingPropagation>> {
-        if let Some(storage) = self.graph.node(node).data.beading() {
-            return storage;
+    ) -> StorageId {
+        if let Some(id) = self.graph.node(node).data.beading() {
+            return id;
         }
         let mut bead_count = self.graph.node(node).data.bead_count;
         if bead_count == -1 {
             let nearby_distance = self.config.coordinate_scale.checked_scale(0.1).unwrap();
-            if let Some(storage) = self.nearest_beading(node, nearby_distance) {
-                return storage;
+            if let Some(id) = self.nearest_beading(node, nearby_distance) {
+                return id;
             }
             let mut distance = i64::MAX;
             for edge in self.outgoing_edges(node) {
@@ -36,17 +36,13 @@ impl SkeletalTrapezoidation<'_> {
         }
         let radius = self.graph.node(node).data.distance_to_boundary;
         let beading = self.beading_strategy.compute(radius * 2, bead_count);
-        let storage = Rc::new(RefCell::new(BeadingPropagation::new(beading)));
-        self.graph.node_mut(node).data.set_beading(&storage);
-        self.beading_storage.push(Rc::clone(&storage));
-        storage
+        let id = StorageId::from_index(self.beading_storage.len());
+        self.beading_storage.push(BeadingPropagation::new(beading));
+        self.graph.node_mut(node).data.set_beading(id);
+        id
     }
 
-    fn nearest_beading(
-        &self,
-        node: NodeId,
-        maximum_distance: i64,
-    ) -> Option<Rc<RefCell<BeadingPropagation>>> {
+    fn nearest_beading(&self, node: NodeId, maximum_distance: i64) -> Option<StorageId> {
         let mut edges = BinaryHeap::new();
         for edge in self.outgoing_edges(node) {
             edges.push(DistanceEdge {
@@ -60,8 +56,8 @@ impl SkeletalTrapezoidation<'_> {
                 return None;
             }
             let to = self.graph.edge(here.edge).to.unwrap();
-            if let Some(storage) = self.graph.node(to).data.beading() {
-                return Some(storage);
+            if let Some(id) = self.graph.node(to).data.beading() {
+                return Some(id);
             }
             let incoming = self.graph.edge(here.edge).twin.unwrap();
             for further in self

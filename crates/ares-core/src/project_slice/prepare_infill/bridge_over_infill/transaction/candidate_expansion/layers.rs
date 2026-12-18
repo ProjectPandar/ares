@@ -89,11 +89,12 @@ pub(super) fn prepare_infill_lines(
         )?;
         Ok((lower_layer, lines))
     };
-    if uses_random_template || candidates.lightning_generator.is_some() {
+    let lightning_generator = candidates.lightning_generator.as_deref();
+    if uses_random_template {
         return candidates
             .surfaces_by_layer
             .keys()
-            .map(|&key| prepare(key, candidates.lightning_generator.as_deref()))
+            .map(|&key| prepare(key, lightning_generator))
             .collect();
     }
     let layers = candidates
@@ -102,8 +103,9 @@ pub(super) fn prepare_infill_lines(
         .copied()
         .collect::<Vec<_>>();
     // PrintObject.cpp:3374–3385: each candidate's lower layer owns its anchor lines.
-    let lines =
-        par_range_map_ordered_try(layers.len(), cancel, |index| prepare(layers[index], None))?;
+    let lines = par_range_map_ordered_try(layers.len(), cancel, |index| {
+        prepare(layers[index], lightning_generator)
+    })?;
     Ok(lines.into_iter().collect())
 }
 

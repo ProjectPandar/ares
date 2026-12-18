@@ -74,6 +74,22 @@ pub(in crate::project_slice) fn polylines(
     adaptive_field: Option<&AdaptiveInfillField>,
     (scale, body_bounds): (CoordinateScale, LayerBodyBounds<'_>),
 ) -> Result<Vec<Polyline>, SliceError> {
+    polylines_for_expolygons(
+        &fill.expolygons,
+        fill,
+        (print_z, layer_height),
+        adaptive_field,
+        (scale, body_bounds),
+    )
+}
+
+fn polylines_for_expolygons(
+    expolygons: &[ExPolygon],
+    fill: &SurfaceFill,
+    (print_z, layer_height): (f64, f64),
+    adaptive_field: Option<&AdaptiveInfillField>,
+    (scale, body_bounds): (CoordinateScale, LayerBodyBounds<'_>),
+) -> Result<Vec<Polyline>, SliceError> {
     let density = (0.01_f64 * f64::from(fill.params.density)) as f32;
     let interior_density =
         (0.01_f64 * f64::from(fill.params.adaptive_infill_interior_density)) as f32;
@@ -105,7 +121,7 @@ pub(in crate::project_slice) fn polylines(
     let delta = ((fill.params.overlap - 0.5 * fill.params.spacing) / scale.factor()) as f32;
     let body_bounds = body_bounds.when_separated(fill.params.separated_infills);
     let mut polylines = Vec::new();
-    for expolygon in &fill.expolygons {
+    for expolygon in expolygons {
         super::origin_aligned::fill_surface(
             expolygon,
             body_bounds,
@@ -136,8 +152,13 @@ pub(super) fn append(
     let adaptive_field = adaptive_fields.get(fill.params.adaptive_infill_mode);
     let expolygons = std::mem::take(&mut fill.expolygons);
     for expolygon in expolygons {
-        fill.expolygons = vec![expolygon];
-        let polylines = polylines(&fill, (print_z, layer_height), adaptive_field, frame)?;
+        let polylines = polylines_for_expolygons(
+            std::slice::from_ref(&expolygon),
+            &fill,
+            (print_z, layer_height),
+            adaptive_field,
+            frame,
+        )?;
         if polylines.is_empty() {
             continue;
         }

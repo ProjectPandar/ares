@@ -6,7 +6,7 @@ use waves::{
     contour_bounds, make_one_period, make_wave, rotate_expolygon, rotate_polylines, translate,
 };
 
-use super::connect::{FillConnectionParams, connect_infill};
+use super::connect::{FillBoundary, FillConnectionParams, connect_infill_polygons};
 use crate::geometry::{
     BoundingBox, ClipperError, CoordinateScale, ExPolygon, Point, Polyline,
     intersection_open_polylines,
@@ -64,11 +64,12 @@ pub(crate) fn fill_component(
     let infill_angle = f64::from(infill_angle);
     let rotate = infill_angle.abs() >= EPSILON;
     let rotated = if rotate {
-        rotate_expolygon(surface, -infill_angle)?
+        Some(rotate_expolygon(surface, -infill_angle)?)
     } else {
-        surface.clone()
+        None
     };
-    let (minimum, maximum) = contour_bounds(rotated.contour());
+    let active_surface = rotated.as_ref().unwrap_or(surface);
+    let (minimum, maximum) = contour_bounds(active_surface.contour());
     let density =
         (f64::from(params.density) * DENSITY_ADJUST / f64::from(params.multiline)).max(0.0);
     let distance = (params.spacing / scale.factor() / density) as i64;
@@ -139,10 +140,15 @@ pub(crate) fn fill_component(
     };
     polylines = super::multiline_offset::apply(polylines, params.multiline, params.spacing, scale)?;
 
-    let (contour, holes) = rotated.clone().into_parts();
-    let mut clip = Vec::with_capacity(holes.len() + 1);
-    clip.push(contour);
-    clip.extend(holes);
+    let mut clip = Vec::with_capacity(active_surface.holes().len() + 1);
+    if let Some(rotated) = rotated {
+        let (contour, holes) = rotated.into_parts();
+        clip.push(contour);
+        clip.extend(holes);
+    } else {
+        clip.push(surface.contour().clone());
+        clip.extend(surface.holes().iter().cloned());
+    }
     polylines = intersection_open_polylines(&polylines, &clip)?;
     polylines = super::join_close_ends::join_close_ends(
         polylines,
@@ -155,9 +161,13 @@ pub(crate) fn fill_component(
     if polylines.is_empty() {
         return Ok(Vec::new());
     }
-    let mut connected = connect_infill(
+    let bbox = BoundingBox::new(minimum, maximum);
+    let mut connected = connect_infill_polygons(
         polylines,
-        &rotated,
+        FillBoundary {
+            polygons: &clip,
+            bbox,
+        },
         params.spacing,
         FillConnectionParams {
             anchor_length: params.anchor_length,
