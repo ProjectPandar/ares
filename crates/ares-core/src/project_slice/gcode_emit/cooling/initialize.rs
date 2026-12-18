@@ -1,3 +1,4 @@
+use super::super::close_fan::close_fan_layers;
 use super::{CoolingState, bridge_requests, feedrate};
 use crate::{
     options::{InternalBridgeFanSpeed, PartCoolingFanRamp, PartCoolingFanRampConfig},
@@ -41,8 +42,11 @@ impl CoolingState {
                     min_speed: percent_at(&filament.fan_min_speed.0, index),
                     max_speed: percent_at(&filament.fan_max_speed.0, index),
                     full_speed_layer: int_at(&filament.full_fan_speed_layer.0, index) as u32,
-                    close_fan_first_layers: int_at(&filament.close_fan_the_first_x_layers.0, index)
-                        as u32,
+                    close_fan_first_layers: close_fan_layers(
+                        &filament.close_fan_the_first_x_layers.0,
+                        index,
+                    )
+                    .max(0) as u32,
                     initial_layer_speed: filament
                         .initial_layer_fan_speed
                         .0
