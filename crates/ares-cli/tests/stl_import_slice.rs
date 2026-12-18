@@ -10,10 +10,7 @@ use ares_core::{
 };
 use serde_json::json;
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
-#[path = "support/orca_job_appdir.rs"]
-mod orca_job_appdir;
+use crate::{native_environment, orca_job_appdir};
 
 const MACHINE: &str = r#"{"type":"machine","name":"Acme A1 0.4 nozzle","from":"system","instantiation":"true","printer_model":"A1","printer_variant":"0.4","nozzle_diameter":["0.4"],"printable_area":["0x0","256x0","256x256","0x256"],"layer_change_gcode":"G92 E0"}"#;
 const PROCESS: &str = r#"{"type":"process","name":"0.20mm Standard @A1","from":"system","instantiation":"true","layer_height":"0.2","compatible_printers":["Acme A1 0.4 nozzle"]}"#;

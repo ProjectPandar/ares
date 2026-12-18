@@ -9,10 +9,8 @@
 //! project exercising the same origin path without the multi-filament
 //! bridge features of the base fixture.
 
-#[path = "../../../tests/support/slice_project_plate.rs"]
-mod direct_project;
+use crate::slice_project_plate_support::slice_project_plate;
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
-use direct_project::slice_project_plate;
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(format!(

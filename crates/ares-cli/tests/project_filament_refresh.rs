@@ -3,10 +3,7 @@ use std::{fs, path::PathBuf, process::Command};
 use ares_core::{ConfigOverrides, Placement, ProfileSliceRequest, profile_settings};
 use serde_json::{Value, json};
 
-#[path = "project_preset_selection/input.rs"]
-mod input;
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::{native_environment, project_preset_selection::input};
 #[path = "project_filament_refresh/variants.rs"]
 mod variants;
 

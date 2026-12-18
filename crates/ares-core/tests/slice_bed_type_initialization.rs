@@ -1,5 +1,4 @@
-#[path = "../../../tests/support/slice_project_plate_validated.rs"]
-mod direct_project;
+use crate::slice_project_plate_validated_support as direct_project;
 use ares_core::{ConfigOverrides, GenerationMetadata, SliceOptions, SlicerContext};
 use serde_json::json;
 

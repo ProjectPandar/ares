@@ -1,5 +1,4 @@
-#[path = "support/configdef_dump_cache.rs"]
-mod configdef_dump_cache;
+use crate::configdef_dump_cache;
 
 use std::fs;
 use std::path::Path;

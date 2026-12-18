@@ -1,5 +1,3 @@
-#![allow(clippy::duplicate_mod)]
-
 #[path = "actual_speed_profile.rs"]
 mod actual_speed_profile;
 #[path = "color_print.rs"]
@@ -22,3 +20,5 @@ mod filament_legend;
 mod heights_widths;
 #[path = "marker_time.rs"]
 pub mod marker_time;
+#[path = "../../../tests/support/native_environment.rs"]
+pub(crate) mod native_environment;

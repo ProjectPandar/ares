@@ -17,7 +17,7 @@ mod groups;
 #[path = "project_preset_selection/hotend_variants.rs"]
 mod hotend_variants;
 #[path = "project_preset_selection/input.rs"]
-mod input;
+pub(crate) mod input;
 #[path = "project_preset_selection/loaded_filament_sync.rs"]
 mod loaded_filament_sync;
 #[path = "project_preset_selection/local.rs"]
@@ -26,8 +26,7 @@ mod local;
 mod lookup;
 #[path = "project_preset_selection/metadata.rs"]
 mod metadata;
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::native_environment;
 #[path = "project_preset_selection/points_groups.rs"]
 mod points_groups;
 #[path = "project_preset_selection/secure_save.rs"]
