@@ -27,6 +27,10 @@ pub(in crate::project_slice) fn expand_merge_surfaces(
     let mut processed_expolygons_count = 0_u32;
     let mut expansions = Vec::<RegionExpansion>::new();
     for zone in &mut *expansion_zones {
+        if zone.expolygons.is_empty() {
+            zone.expanded_into = false;
+            continue;
+        }
         let mut zone_expansions =
             propagate_waves_from_sources(&src, &zone.expolygons, &zone.parameters, scale)?;
         zone.expanded_into = !zone_expansions.is_empty();

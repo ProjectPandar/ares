@@ -10,6 +10,12 @@ use crate::{
 
 use super::types::{BridgeCandidateObject, CandidateSource, CandidateSurface};
 
+mod aabb;
+use aabb::{
+    Aabb, ZoneSet, aabb_overlaps, append_clipped_expolygon, collect_local_unsupported,
+    collect_zone_sets, inflate_aabb, polygon_aabb, select_clip_zones, union_aabb,
+};
+
 const MITER_LIMIT: f64 = 3.0;
 const UNSCALED_EPSILON: f64 = 1.0e-4;
 
@@ -69,68 +75,70 @@ fn gather_layer(
     filter: ProcessInternalBridgeFilter,
     scale: CoordinateScale,
 ) -> Result<Vec<CandidateSurface>, ClipperError> {
-    if !current.regions.iter().any(|region| {
-        region
-            .fill_surfaces
-            .iter()
-            .any(|surface| surface.as_parts().0 == RegionSurfaceKind::InternalSolid)
-    }) {
+    let mut solid_boxes = Vec::new();
+    for region in &current.regions {
+        for surface in region.fill_surfaces {
+            let (kind, expolygon, ..) = surface.as_parts();
+            if kind == RegionSurfaceKind::InternalSolid
+                && let Some(bounds) = polygon_aabb(expolygon.contour())
+            {
+                solid_boxes.push(bounds);
+            }
+        }
+    }
+    if solid_boxes.is_empty() {
         return Ok(Vec::new());
     }
 
     let spacing = current.solid_infill_spacing as f64;
-    let spacing_f32 = spacing as f32;
-    let scaled_epsilon = scale.scaled_delta(UNSCALED_EPSILON) as f32;
+    let scaled_epsilon_f64 = scale.scaled_delta(UNSCALED_EPSILON);
+    let scaled_epsilon = scaled_epsilon_f64 as f32;
     let multiplier = match filter {
         ProcessInternalBridgeFilter::Disabled => 3.0,
         ProcessInternalBridgeFilter::Limited | ProcessInternalBridgeFilter::NoFilter => 1.0,
     };
-
-    let unsupported = lower
-        .into_iter()
-        .flat_map(|lower| &lower.regions)
-        .flat_map(|region| region.fill_expolygons)
-        .flat_map(expolygon_paths)
-        .collect::<Vec<_>>();
-    if unsupported.is_empty() {
-        return Ok(empty_unsupported_candidates(layer_index, current, filter));
-    }
-    let unsupported = close_paths(&unsupported, scaled_epsilon)?;
-    let unsupported = offset_paths(
-        &unsupported,
-        (-multiplier * spacing) as f32,
-        JoinType::Miter,
-        MITER_LIMIT,
-    )?;
-    if unsupported.is_empty() {
-        return Ok(empty_unsupported_candidates(layer_index, current, filter));
-    }
-    let mut lower_solids = lower
-        .into_iter()
-        .flat_map(|lower| &lower.regions)
-        .flat_map(|region| {
-            region.fill_surfaces.iter().filter(move |surface| {
-                surface.as_parts().0 != RegionSurfaceKind::Internal
-                    || region.sparse_infill_density_percent == 100.0
-            })
-        })
-        .flat_map(surface_paths)
-        .collect::<Vec<_>>();
-    if !lower_solids.is_empty() {
-        lower_solids = offset_paths(&lower_solids, -spacing_f32, JoinType::Miter, MITER_LIMIT)?;
-        lower_solids = offset_paths(
-            &lower_solids,
-            ((1.0 + multiplier) * spacing) as f32,
-            JoinType::Miter,
-            MITER_LIMIT,
-        )?;
-    }
-    let unsupported = difference_polygons_paths(&unsupported, &lower_solids)?;
-    if unsupported.is_empty() {
+    let margin = ((3.5 * (1.0 + multiplier) + 2.0) * spacing).ceil() as i64
+        + (scaled_epsilon_f64.ceil() as i64).saturating_mul(4)
+        + 32;
+    let padded_boxes: Vec<Aabb> = solid_boxes
+        .iter()
+        .map(|&bounds| inflate_aabb(bounds, margin))
+        .collect();
+    let overall_padded = padded_boxes
+        .iter()
+        .copied()
+        .reduce(union_aabb)
+        .expect("solid_boxes is nonempty");
+    let zones = select_clip_zones(padded_boxes, overall_padded);
+    let build_zone = |zone: Aabb| -> Result<Option<ZoneSet>, ClipperError> {
+        let unsupported =
+            compute_zone_unsupported(lower, zone, scaled_epsilon, spacing, multiplier)?;
+        if unsupported.is_empty() {
+            return Ok(None);
+        }
+        let boxes: Vec<Aabb> = unsupported
+            .iter()
+            .map(|polygon| polygon_aabb(polygon).unwrap_or([0, 0, -1, -1]))
+            .collect();
+        let overall = boxes
+            .iter()
+            .copied()
+            .reduce(union_aabb)
+            .expect("unsupported is nonempty");
+        Ok(Some(ZoneSet {
+            zone,
+            unsupported,
+            boxes,
+            overall,
+        }))
+    };
+    let zone_sets = collect_zone_sets(zones, build_zone)?;
+    if zone_sets.is_empty() {
         return Ok(empty_unsupported_candidates(layer_index, current, filter));
     }
 
     let mut candidates = Vec::new();
+    let mut local_unsupported = Vec::new();
     for (region_index, surface_index, surface) in current.regions.iter().flat_map(|region| {
         region
             .fill_surfaces
@@ -142,8 +150,38 @@ fn gather_layer(
         if kind != RegionSurfaceKind::InternalSolid {
             continue;
         }
+        let Some(src_box) = polygon_aabb(expolygon.contour()) else {
+            continue;
+        };
+        local_unsupported.clear();
+        if let Some(set) = zone_sets
+            .iter()
+            .find(|set| aabb_overlaps(src_box, set.zone))
+        {
+            collect_local_unsupported(
+                &mut local_unsupported,
+                src_box,
+                set.overall,
+                &set.unsupported,
+                &set.boxes,
+            );
+        }
+        if local_unsupported.is_empty() {
+            if filter == ProcessInternalBridgeFilter::NoFilter {
+                candidates.push(CandidateSurface {
+                    source: CandidateSource {
+                        layer_index,
+                        region_index,
+                        surface_index,
+                    },
+                    new_polygons: Vec::new(),
+                    bridge_angle: 0.0,
+                });
+            }
+            continue;
+        }
         let source = expolygon_paths(expolygon);
-        let surface_unsupported = intersection_polygons_paths(&source, &unsupported)?;
+        let surface_unsupported = intersection_polygons_paths(&source, &local_unsupported)?;
         let new_polygons = match filter {
             ProcessInternalBridgeFilter::NoFilter => {
                 if surface_unsupported.is_empty() {
@@ -180,6 +218,77 @@ fn gather_layer(
         });
     }
     Ok(candidates)
+}
+
+fn compute_zone_unsupported(
+    lower: Option<&CandidateLayer<'_>>,
+    zone: Aabb,
+    scaled_epsilon: f32,
+    spacing: f64,
+    multiplier: f64,
+) -> Result<Vec<Polygon>, ClipperError> {
+    let spacing_f32 = spacing as f32;
+    let mut unsupported_raw = Vec::new();
+    for expolygon in lower
+        .into_iter()
+        .flat_map(|lower| &lower.regions)
+        .flat_map(|region| region.fill_expolygons)
+    {
+        append_clipped_expolygon(&mut unsupported_raw, expolygon, zone);
+    }
+    if unsupported_raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut lower_solids_raw = Vec::new();
+    for surface in lower
+        .into_iter()
+        .flat_map(|lower| &lower.regions)
+        .flat_map(|region| {
+            let dense_sparse = region.sparse_infill_density_percent == 100.0;
+            region
+                .fill_surfaces
+                .iter()
+                .filter(move |s| dense_sparse || s.as_parts().0 != RegionSurfaceKind::Internal)
+        })
+    {
+        append_clipped_expolygon(&mut lower_solids_raw, surface.as_parts().1, zone);
+    }
+    let build_unsupported = || -> Result<Vec<Polygon>, ClipperError> {
+        let closed = close_paths(&unsupported_raw, scaled_epsilon)?;
+        offset_paths(
+            &closed,
+            (-multiplier * spacing) as f32,
+            JoinType::Miter,
+            MITER_LIMIT,
+        )
+    };
+    let build_solids = || -> Result<Vec<Polygon>, ClipperError> {
+        if lower_solids_raw.is_empty() {
+            return Ok(Vec::new());
+        }
+        let shrunk = offset_paths(
+            &lower_solids_raw,
+            -spacing_f32,
+            JoinType::Miter,
+            MITER_LIMIT,
+        )?;
+        offset_paths(
+            &shrunk,
+            ((1.0 + multiplier) * spacing) as f32,
+            JoinType::Miter,
+            MITER_LIMIT,
+        )
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    let (unsup_res, solids_res) = rayon::join(build_unsupported, build_solids);
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    let (unsup_res, solids_res) = (build_unsupported(), build_solids());
+    let unsupported = unsup_res?;
+    if unsupported.is_empty() {
+        return Ok(Vec::new());
+    }
+    let lower_solids = solids_res?;
+    difference_polygons_paths(&unsupported, &lower_solids)
 }
 
 fn empty_unsupported_candidates(
@@ -251,11 +360,6 @@ fn filtered_candidate(
 fn close_paths(paths: &[Polygon], delta: f32) -> Result<Vec<Polygon>, ClipperError> {
     let expanded = offset_paths(paths, delta, JoinType::Miter, MITER_LIMIT)?;
     offset_paths(&expanded, -delta, JoinType::Miter, MITER_LIMIT)
-}
-
-fn surface_paths(surface: &RegionSurface) -> impl Iterator<Item = Polygon> + '_ {
-    let expolygon = surface.as_parts().1;
-    std::iter::once(expolygon.contour().clone()).chain(expolygon.holes().iter().cloned())
 }
 
 fn expolygon_paths(expolygon: &ExPolygon) -> Vec<Polygon> {

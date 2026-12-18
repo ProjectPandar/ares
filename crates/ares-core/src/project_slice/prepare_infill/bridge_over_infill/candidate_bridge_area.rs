@@ -78,6 +78,13 @@ where
         }
     }
 
+    if area_to_be_bridge.is_empty() {
+        return Ok(CandidateBridgeArea {
+            area_to_be_bridge,
+            limiting_area: Vec::new(),
+        });
+    }
+
     let mut union_input = area_to_be_bridge.clone();
     union_input.extend(expansion_area.iter().cloned());
     let limiting_area = union(&union_input)?;

@@ -25,16 +25,17 @@ pub(super) fn apply(
     input_object: &PostPerimeterInputPrintObject,
     mode: ProcessExtraBridgeLayer,
     (scale, cancel): (CoordinateScale, &CancelToken),
-) -> Result<(), SliceError> {
+) -> Result<Option<Vec<bool>>, SliceError> {
     cancel.check()?;
     if !matches!(
         mode,
         ProcessExtraBridgeLayer::ExternalBridgeOnly | ProcessExtraBridgeLayer::ApplyToAll
     ) {
-        return Ok(());
+        return Ok(None);
     }
     let caches = collect(records, inputs, input_object, scale, cancel)?;
     let mut targets = (0..records.len()).map(|_| None).collect::<Vec<_>>();
+    let mut any_target = false;
     for (cache, input) in caches.iter().zip(inputs) {
         let (Some(cache), Some(input)) = (cache, input) else {
             continue;
@@ -43,14 +44,22 @@ pub(super) fn apply(
             continue;
         };
         let upper_index = input_object.region_layer_record_index(upper_same_region);
-        targets[upper_index] = Some(cache);
+        if records[upper_index].is_some() {
+            targets[upper_index] = Some(cache);
+            any_target = true;
+        }
     }
+    if !any_target {
+        return Ok(None);
+    }
+    let dirty: Vec<bool> = targets.iter().map(Option::is_some).collect();
     par_for_each_mut_try(records, cancel, |index, record| {
         if let (Some(upper), Some(cache)) = (record, targets[index]) {
             upper.slices = rewrite(std::mem::take(&mut upper.slices), cache)?;
         }
         Ok(())
-    })
+    })?;
+    Ok(Some(dirty))
 }
 
 fn collect(

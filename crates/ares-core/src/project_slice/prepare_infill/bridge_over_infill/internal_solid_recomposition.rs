@@ -36,8 +36,14 @@ where
         .map(|surface| surface.as_parts().1.clone())
         .collect::<Vec<_>>();
     solids.extend_from_slice(additional_ensuring);
+    if solids.is_empty() {
+        return Ok(Vec::new());
+    }
 
     let difference_result = difference(&solids, cut_from_infill)?;
+    if difference_result.is_empty() {
+        return Ok(Vec::new());
+    }
     let unioned = union(&difference_result)?;
     Ok(unioned
         .into_iter()

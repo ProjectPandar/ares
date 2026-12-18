@@ -68,6 +68,12 @@ where
         mut difference,
         mut intersection,
     } = operations;
+    if additional_ensuring_areas.is_empty() || fill_surfaces.is_empty() {
+        return Ok(RegionBridgeEnsuringAreas {
+            near_perimeters: Vec::new(),
+            additional_ensuring: Vec::new(),
+        });
+    }
     let fill_polygons = fill_surfaces
         .iter()
         .flat_map(|surface| {

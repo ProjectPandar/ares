@@ -60,11 +60,31 @@ pub(in crate::project_slice) fn gather_deep_sparse_infill_area(
         }
     }
 
+    if sparse.is_empty() {
+        return Ok(Vec::new());
+    }
     let scaled_epsilon = scale.scaled_delta(EPSILON) as f32;
-    let sparse = union_expolygons(&sparse, &[])?;
-    let sparse = closing_ex(&sparse, scaled_epsilon, JoinType::Miter, MITER_LIMIT)?;
-    let non_sparse = union_expolygons(&non_sparse, &[])?;
-    let non_sparse = closing_ex(&non_sparse, scaled_epsilon, JoinType::Miter, MITER_LIMIT)?;
+    let build_sparse = || -> Result<Vec<ExPolygon>, ClipperError> {
+        let s = union_expolygons(&sparse, &[])?;
+        closing_ex(&s, scaled_epsilon, JoinType::Miter, MITER_LIMIT)
+    };
+    if non_sparse.is_empty() {
+        let sparse = build_sparse()?;
+        return Ok(flatten_expolygons(&sparse));
+    }
+    let build_non_sparse = || -> Result<Vec<ExPolygon>, ClipperError> {
+        let ns = union_expolygons(&non_sparse, &[])?;
+        closing_ex(&ns, scaled_epsilon, JoinType::Miter, MITER_LIMIT)
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    let (sparse_res, non_sparse_res) = rayon::join(build_sparse, build_non_sparse);
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    let (sparse_res, non_sparse_res) = (build_sparse(), build_non_sparse());
+    let sparse = sparse_res?;
+    if sparse.is_empty() {
+        return Ok(Vec::new());
+    }
+    let non_sparse = non_sparse_res?;
     difference_polygons_paths(
         &flatten_expolygons(&sparse),
         &flatten_expolygons(&non_sparse),
