@@ -4,7 +4,7 @@ use super::printing_state::PrintingState;
 use super::sections::{distance, interpolate};
 use super::{BoundaryContext, ExtendedPoint};
 
-struct Subspan {
+pub(super) struct Subspan {
     start: f64,
     end: f64,
     d_start: f32,
@@ -15,27 +15,21 @@ struct Subspan {
 impl BoundaryContext<'_> {
     pub(super) fn add_interior_points(
         &self,
-        points: Vec<ExtendedPoint>,
+        (points, sampled_points): (&mut Vec<ExtendedPoint>, &mut Vec<ExtendedPoint>),
+        (interior, pending): (&mut Vec<(f64, f32)>, &mut Vec<Subspan>),
         minimum_slowdown_distance: f32,
         printing: &PrintingState<'_>,
-    ) -> Vec<ExtendedPoint> {
+    ) {
         if minimum_slowdown_distance <= 0.0 && printing.fan_threshold < 0.0 {
-            return points;
+            return;
         }
         let maximum_spacing = 2.0_f64.max(4.0 * self.minimum_spacing);
         let base_limit = printing.base_distance_limit();
-        let mut sampled_points = Vec::new();
-        let mut interior = Vec::new();
-        let mut pending = Vec::new();
+        sampled_points.clear();
         for (index, pair) in points.windows(2).enumerate() {
             let endpoints = [pair[0], pair[1]];
-            self.discover_samples(
-                endpoints,
-                (maximum_spacing, base_limit),
-                &mut interior,
-                &mut pending,
-            );
-            retain_samples(&mut interior, endpoints, printing);
+            self.discover_samples(endpoints, (maximum_spacing, base_limit), interior, pending);
+            retain_samples(interior, endpoints, printing);
             if !interior.is_empty() && sampled_points.is_empty() {
                 sampled_points.reserve(points.len() + 8);
                 sampled_points.extend_from_slice(&points[..=index]);
@@ -48,10 +42,8 @@ impl BoundaryContext<'_> {
                 sampled_points.push(endpoints[1]);
             }
         }
-        if sampled_points.is_empty() {
-            points
-        } else {
-            sampled_points
+        if !sampled_points.is_empty() {
+            std::mem::swap(points, sampled_points);
         }
     }
 

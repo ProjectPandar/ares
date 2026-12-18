@@ -157,21 +157,23 @@ impl<'a, 's> ExportLines<'a, 's> {
         Ok(())
     }
 
-    /// Fast-path direct write for an unmodified `\n`-terminated single line
-    /// when tool backtrace is disabled.
+    /// Records line-map accounting for an unmodified `\n`-terminated single
+    /// line whose bytes are coalesced and flushed via [`Self::write_direct_batch`].
     #[inline]
-    pub(super) fn write_direct_single_line(
-        &mut self,
-        original_with_lf: &str,
-        source: usize,
-    ) -> Result<(), SliceError> {
+    pub(super) fn record_direct_single_line(&mut self, source: usize) {
         if let Some(map) = &mut self.line_map {
             map.written += 1;
             if source != 0 {
                 map.lines[source] = map.written;
             }
         }
-        self.writer.push_bytes(original_with_lf.as_bytes())
+    }
+
+    /// Writes a contiguous batch of coalesced unmodified lines directly to the
+    /// chunk writer without re-updating `line_map`.
+    #[inline]
+    pub(super) fn write_direct_batch(&mut self, bytes: &[u8]) -> Result<(), SliceError> {
+        self.writer.push_bytes(bytes)
     }
 
     fn write_direct(&mut self, parts: &[&str], source: usize) -> Result<(), SliceError> {

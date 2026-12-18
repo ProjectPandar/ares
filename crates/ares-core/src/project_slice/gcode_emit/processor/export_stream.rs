@@ -50,14 +50,33 @@ pub(super) fn emit(
     let mut progress_cursor = ProgressElapsedCursor::default();
 
     let has_backtrace = result.has_backtrace();
+    let text_bytes = pass.text.as_bytes();
+    let mut pending_batch: Option<(usize, usize)> = None;
+    macro_rules! flush_batch {
+        () => {
+            if let Some((start, end)) = pending_batch.take() {
+                result.write_direct_batch(&text_bytes[start..end])?;
+            }
+        };
+    }
 
-    for (index, original) in pass.text.split_inclusive('\n').enumerate() {
-        let bytes = original.as_bytes();
+    let mut pos = 0usize;
+    let mut index = 0usize;
+    while pos < text_bytes.len() {
+        let line_start = pos;
+        let line_end = text_bytes[line_start..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(text_bytes.len(), |off| line_start + off + 1);
+        pos = line_end;
+        let source_line = index + 1;
+        index = source_line;
+        let bytes = &text_bytes[line_start..line_end];
         let is_fast_linear = bytes.len() >= 3
             && bytes[0] == b'G'
             && (bytes[1] == b'1' || bytes[1] == b'0')
             && (bytes[2] == b' ' || bytes[2] == b'\t')
-            && !bytes.contains(&b'@');
+            && !bytes[3..].contains(&b'@');
         let progress_snapshot = if is_fast_linear {
             let export_elapsed = has_backtrace
                 .then(|| export_cursor.step_linear(&pass.estimate.cache))
@@ -66,14 +85,22 @@ pub(super) fn emit(
                 .then(|| progress_cursor.step_linear(&pass.estimate.cache))
                 .flatten();
             if !has_backtrace && bytes.last() == Some(&b'\n') {
-                result.write_direct_single_line(original, index + 1)?;
+                result.record_direct_single_line(source_line);
+                match &mut pending_batch {
+                    Some((_, end)) => *end = line_end,
+                    None => pending_batch = Some((line_start, line_end)),
+                }
             } else {
+                flush_batch!();
+                let original = &pass.text[line_start..line_end];
                 let (raw_line, ending) = strip_line_ending(original);
                 result.begin_linear(export_elapsed)?;
-                result.append_parts(raw_line, ending, index + 1)?;
+                result.append_parts(raw_line, ending, source_line)?;
             }
             snapshot
         } else {
+            flush_batch!();
+            let original = &pass.text[line_start..line_end];
             let (raw_line, ending) = strip_line_ending(original);
             let export_elapsed = has_backtrace
                 .then(|| export_cursor.step(raw_line, &pass.estimate.cache))
@@ -96,7 +123,7 @@ pub(super) fn emit(
             }
             let tag = original.strip_suffix('\n').unwrap_or(original);
             if emit_reserved_tag(
-                (tag, index + 1),
+                (tag, source_line),
                 pass,
                 (emit_progress, limits.bbl_printer, total_minutes),
                 &mut result,
@@ -104,7 +131,7 @@ pub(super) fn emit(
             )? {
                 continue;
             }
-            result.append_parts(line, ending, index + 1)?;
+            result.append_parts(line, ending, source_line)?;
             if line == "; EXECUTABLE_BLOCK_END" {
                 result.flush_section()?;
             }
@@ -133,13 +160,16 @@ pub(super) fn emit(
             let remaining = minutes(pass.estimate.total - f64::from(elapsed));
             if last_progress != (percent, remaining) {
                 last_progress = (percent, remaining);
+                flush_batch!();
                 result.append(format!("M73 P{percent} R{remaining}\n"))?;
             }
         }
         if let Some(line) = stop_export.progress(elapsed, snapshot.next, emit_progress) {
+            flush_batch!();
             result.append(line)?;
         }
     }
+    flush_batch!();
     result.finish()
 }
 

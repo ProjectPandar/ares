@@ -156,3 +156,57 @@ pub(in crate::project_slice) fn push_processor_float(output: &mut Vec<u8>, value
         }
     }
 }
+
+const POW10: [f64; 16] = [
+    1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+];
+
+/// Exact IEEE-754 decimal `f64` parser for standard fixed-point G-code words
+/// (`<= 15` digits with optional `-` and `.`), falling back to `str::parse::<f64>()`
+/// for longer literals, scientific notation, or special values.
+#[inline]
+pub(super) fn parse_f64_fast(bytes: &[u8], allow_leading_plus: bool) -> Option<f64> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let (negative, rem) = match bytes[0] {
+        b'-' => (true, &bytes[1..]),
+        b'+' if !allow_leading_plus => return None,
+        b'+' => (false, &bytes[1..]),
+        _ => (false, bytes),
+    };
+    if let Ok(fast) = try_parse_fixed_u53(rem) {
+        return fast.map(|val| if negative { -val } else { val });
+    }
+    std::str::from_utf8(bytes).ok()?.parse::<f64>().ok()
+}
+
+#[inline]
+fn try_parse_fixed_u53(rem: &[u8]) -> Result<Option<f64>, ()> {
+    if rem.is_empty() || rem.len() > 16 {
+        return Err(());
+    }
+    let mut mantissa: u64 = 0;
+    let mut digits: usize = 0;
+    let mut seen_dot = false;
+    let mut frac: usize = 0;
+    for &b in rem {
+        let d = b.wrapping_sub(b'0');
+        if d < 10 {
+            mantissa = mantissa * 10 + u64::from(d);
+            digits += 1;
+            frac += usize::from(seen_dot);
+        } else if b == b'.' && !seen_dot {
+            seen_dot = true;
+        } else {
+            return Err(());
+        }
+    }
+    if digits == 0 {
+        return Ok(None);
+    }
+    if digits <= 15 {
+        return Ok(Some((mantissa as f64) / POW10[frac]));
+    }
+    Err(())
+}

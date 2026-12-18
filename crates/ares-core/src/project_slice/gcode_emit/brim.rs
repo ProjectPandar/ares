@@ -49,56 +49,42 @@ impl BrimPlan {
         let mut no_brim_area = Vec::new();
         let mut object_islands = Vec::new();
         let combine = traversal.resolved.views.full.process.print.combine_brims.0;
-        for index in owner::generation_order(traversal) {
-            if let Some((area, forbidden)) = Self::prepare_area(
+        let cancel = crate::CancelToken::new();
+        let first_layers: Vec<_> = (0..traversal.objects.len())
+            .map(&first_layer_regions)
+            .collect();
+        let order = owner::generation_order(traversal);
+        let prepared = crate::parallel::par_range_map_ordered_try(order.len(), &cancel, |pos| {
+            let index = order[pos];
+            let mut local_no_brim = Vec::new();
+            let mut local_islands = Vec::new();
+            let result = Self::prepare_area(
                 traversal,
                 support,
-                first_layer_regions(index),
+                first_layers[index],
                 index,
                 owner::PlateMasks {
-                    no_brim_area: &mut no_brim_area,
-                    object_islands: &mut object_islands,
+                    no_brim_area: &mut local_no_brim,
+                    object_islands: &mut local_islands,
                 },
-            )? {
+            )?;
+            Ok((index, local_no_brim, local_islands, result))
+        })?;
+        for (index, local_no_brim, local_islands, result) in prepared {
+            no_brim_area.extend(local_no_brim);
+            object_islands.extend(local_islands);
+            if let Some((area, forbidden)) = result {
                 no_brim_area.extend(forbidden);
                 areas[index] = Some(area);
             }
         }
-        // Brim.cpp:687-751,947-958: clipping and retention run for both
-        // modes. Only uncombined brims subtract earlier claims.
-        for area in areas.iter_mut().flatten() {
-            area.clip_entries(traversal, &no_brim_area, tower_exclusions)?;
-        }
-        owner::retain_contacts(&mut areas, &object_islands)?;
-        if !combine {
-            let mut claimed = Vec::new();
-            for entry in areas
-                .iter_mut()
-                .flatten()
-                .flat_map(|area| &mut area.entries)
-            {
-                let assigned = crate::geometry::difference_ex(&entry.area, &claimed)
-                    .map_err(brim_geometry_error)?;
-                claimed.extend(assigned.iter().cloned());
-                entry.area = assigned;
-            }
-        }
-        let owner_area_bounds = areas
-            .iter()
-            .map(|area| area.as_ref().and_then(owner::Area::bounds))
-            .collect();
-        let plans = areas
-            .into_iter()
-            .enumerate()
-            .map(|(index, area)| match area {
-                Some(area) => area.finish(traversal, index, &no_brim_area, tower_exclusions),
-                None => Ok(None),
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(GeneratedBrims {
-            plans,
-            owner_area_bounds,
-        })
+        owner::finalize_areas(
+            areas,
+            traversal,
+            (&no_brim_area, &object_islands, tower_exclusions),
+            combine,
+            &cancel,
+        )
     }
 
     fn prepare_area(

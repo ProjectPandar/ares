@@ -23,7 +23,7 @@ pub(super) struct SkirtEmission<'a, 'b> {
     pub(super) schedule: &'a mut super::skirt_schedule::SkirtSchedule,
     pub(super) entry_builder: &'a mut EntryBuilder<'b>,
     pub(super) timelapse_context: super::super::timelapse::Context<'a>,
-    pub(super) chunk_slices: &'a [ExPolygon],
+    pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
     pub(super) chunk_perimeter_spacing: f64,
 }
 
@@ -79,12 +79,13 @@ pub(super) fn emit(
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
+            let raft_polygons: std::rc::Rc<[ExPolygon]> = raft_polygons.into();
             EntryGeometry {
                 previous_curled: &[],
                 top_surfaces: Vec::new(),
                 lower_boundary: None,
                 nearest_penalties: None,
-                layer_slices: raft_polygons.clone().into(),
+                layer_slices: std::rc::Rc::clone(&raft_polygons),
                 internal_surfaces: Vec::new(),
                 chunk_slices: raft_polygons,
                 chunk_perimeter_spacing: 0.0,
@@ -102,7 +103,7 @@ pub(super) fn emit(
                 nearest_penalties: None,
                 layer_slices: layer.slices.clone().into(),
                 internal_surfaces: Vec::new(),
-                chunk_slices: chunk_slices.to_vec(),
+                chunk_slices: std::rc::Rc::clone(chunk_slices),
                 chunk_perimeter_spacing,
             }
         };

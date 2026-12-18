@@ -10,7 +10,7 @@ pub(super) fn speed_sections(
     reference_speed: f64,
     options: &MotionOptions,
     is_bridge_infill: bool,
-) -> Vec<(f32, f32)> {
+) -> [(f32, f32); 6] {
     let reference_speed_f32 = reference_speed as f32;
     let band_speeds = options.overhang_speed_bands.map(|value| {
         value
@@ -32,11 +32,32 @@ pub(super) fn speed_sections(
         band_speeds[3],
         severe_speed,
     ];
-    let mut sections = OVERLAPS
-        .into_iter()
-        .zip(speeds)
-        .map(|(overlap, speed)| ((f64::from(width) * (1.0 - overlap / 100.0)) as f32, speed))
-        .collect::<Vec<_>>();
+    let mut sections = [
+        (
+            (f64::from(width) * (1.0 - OVERLAPS[0] / 100.0)) as f32,
+            speeds[0],
+        ),
+        (
+            (f64::from(width) * (1.0 - OVERLAPS[1] / 100.0)) as f32,
+            speeds[1],
+        ),
+        (
+            (f64::from(width) * (1.0 - OVERLAPS[2] / 100.0)) as f32,
+            speeds[2],
+        ),
+        (
+            (f64::from(width) * (1.0 - OVERLAPS[3] / 100.0)) as f32,
+            speeds[3],
+        ),
+        (
+            (f64::from(width) * (1.0 - OVERLAPS[4] / 100.0)) as f32,
+            speeds[4],
+        ),
+        (
+            (f64::from(width) * (1.0 - OVERLAPS[5] / 100.0)) as f32,
+            speeds[5],
+        ),
+    ];
     sections.sort_by(|left, right| {
         left.0
             .total_cmp(&right.0)
@@ -55,8 +76,11 @@ impl BoundaryContext<'_> {
         &self,
         points: &[(f64, f64)],
         contour: Option<&[crate::project_slice::perimeters::classic::materialize::Point3]>,
-    ) -> Vec<ExtendedPoint> {
-        let mut result = Vec::with_capacity(points.len() * 2);
+        result: &mut Vec<ExtendedPoint>,
+        hits: &mut Vec<(f64, [f64; 2], u32)>,
+    ) {
+        result.clear();
+        result.reserve(points.len() * 2);
         result.push(self.extended(
             points[0],
             contour.map_or(0.0, |p| self.scale.unscale(p[0].z)),
@@ -67,15 +91,15 @@ impl BoundaryContext<'_> {
                 contour.map_or(0.0, |p| self.scale.unscale(p[index].z)),
             );
             let previous = *result.last().unwrap();
-            self.append_intersections(&mut result, previous, next);
+            self.append_intersections(result, hits, previous, next);
             result.push(next);
         }
-        result
     }
 
     fn append_intersections(
         &self,
         result: &mut Vec<ExtendedPoint>,
+        hits: &mut Vec<(f64, [f64; 2], u32)>,
         previous: ExtendedPoint,
         next: ExtendedPoint,
     ) {
@@ -90,7 +114,8 @@ impl BoundaryContext<'_> {
             return;
         }
         let line = [[previous.x, previous.y], [next.x, next.y]];
-        for intersection in self.tree.intersections_sorted_mm(line) {
+        self.tree.intersections_sorted_mm(line, hits);
+        for &(_, intersection, _) in &*hits {
             // Line.hpp:123-145 uses the XY intersection parameter for all XYZ axes.
             let delta = [next.x - previous.x, next.y - previous.y];
             let axis = usize::from(delta[1].abs() > delta[0].abs());

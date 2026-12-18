@@ -19,11 +19,20 @@ use crate::{
 };
 
 #[derive(Default)]
-struct RegionEntities {
+pub(super) struct RegionEntities {
     perimeters: Vec<IslandPrintEntity>,
     had_perimeters: bool,
     infills: Vec<IslandPrintEntity>,
     ironing: Vec<IslandPrintEntity>,
+}
+
+impl RegionEntities {
+    fn clear(&mut self) {
+        self.perimeters.clear();
+        self.had_perimeters = false;
+        self.infills.clear();
+        self.ironing.clear();
+    }
 }
 
 pub(in crate::project_slice::gcode_emit) fn emit_layer<F, D>(
@@ -55,46 +64,58 @@ where
             .last_position_defined
             .then(|| local_cursor(state, geometry)),
     );
-    for island_index in order {
-        let island = &mut layer.islands[island_index];
-        let entities = std::mem::take(&mut island.entities);
-        let has_infill = entities
-            .iter()
-            .any(|entity| !matches!(entity, IslandPrintEntity::Perimeter(_)));
-        let mut regions = std::collections::BTreeMap::<usize, RegionEntities>::new();
-        let mut region_ids = std::mem::take(&mut island.infill_regions).into_iter();
-        let mut perimeter_ids = std::mem::take(&mut island.perimeter_regions).into_iter();
-        for entity in entities {
-            if matches!(entity, IslandPrintEntity::Perimeter(_)) {
-                let region = perimeter_ids
-                    .next()
-                    .expect("perimeter retains its source region");
-                let region = regions.entry(region).or_default();
-                region.perimeters.push(entity);
-                region.had_perimeters = true;
-                continue;
-            }
-            let region = region_ids.next().expect("infill retains its source region");
-            let region = regions.entry(region).or_default();
-            if is_ironing_entity(&entity) {
-                region.ironing.push(entity);
-            } else {
-                region.infills.push(entity);
-            }
-        }
+    let mut regions = std::mem::take(&mut state.path_scratch.region_entities);
+    for region in &mut regions {
+        region.clear();
+    }
+    let result = emit_ordered_islands(
+        output,
+        (layer, &order, &mut regions),
+        (geometry, first_layer, &options_for_region),
+        state,
+        (&mut interlude_emitted, &mut before_first_infill),
+    );
+    state.path_scratch.region_entities = regions;
+    result?;
+    Ok(interlude_emitted)
+}
+
+fn emit_ordered_islands<F, D>(
+    output: &mut Vec<u8>,
+    (layer, order, regions): (
+        &mut OrderedExtrusionLayer,
+        &[usize],
+        &mut Vec<RegionEntities>,
+    ),
+    (geometry, first_layer, options_for_region): (LayerGeometry<'_>, bool, &D),
+    state: &mut EmitState,
+    (interlude_emitted, before_first_infill): (&mut bool, &mut F),
+) -> Result<(), SliceError>
+where
+    F: FnMut(&mut Vec<u8>, &mut EmitState) -> Result<bool, SliceError>,
+    D: Fn(
+        usize,
+        &mut MotionOptions,
+        &mut crate::FloatOrPercent,
+    ) -> (f64, bool, super::super::small_area::Gate),
+{
+    for &island_index in order {
+        let (has_infill, used_end) =
+            partition_island_entities(&mut layer.islands[island_index], regions);
+        let active_regions = &regions[..used_end];
         // GCode.cpp:7742-7755/8039-8053: ordinary walls, infill,
         // deferred walls, infill-first walls, then ironing.
         emit_perimeters(
             output,
-            &regions,
+            active_regions,
             (geometry, first_layer, false, false),
             state,
-            &options_for_region,
+            options_for_region,
         )?;
-        if !interlude_emitted && has_infill {
-            interlude_emitted = before_first_infill(output, state)?;
+        if !*interlude_emitted && has_infill {
+            *interlude_emitted = before_first_infill(output, state)?;
         }
-        for (&id, region) in &regions {
+        for (id, region) in active_regions.iter().enumerate() {
             if region.infills.is_empty() {
                 continue;
             }
@@ -105,19 +126,19 @@ where
         }
         emit_perimeters(
             output,
-            &regions,
+            active_regions,
             (geometry, first_layer, false, true),
             state,
-            &options_for_region,
+            options_for_region,
         )?;
         emit_perimeters(
             output,
-            &regions,
+            active_regions,
             (geometry, first_layer, true, false),
             state,
-            &options_for_region,
+            options_for_region,
         )?;
-        for (&id, region) in &regions {
+        for (id, region) in active_regions.iter().enumerate() {
             if region.ironing.is_empty() {
                 continue;
             }
@@ -126,13 +147,53 @@ where
             state.small_area_gate = gate;
             emit_infills(output, &region.ironing, geometry, state, density)?;
         }
+        for region in &mut regions[..used_end] {
+            region.clear();
+        }
     }
-    Ok(interlude_emitted)
+    Ok(())
+}
+
+fn partition_island_entities(
+    island: &mut crate::project_slice::island_print_order::OrderedExtrusionIsland,
+    regions: &mut Vec<RegionEntities>,
+) -> (bool, usize) {
+    let entities = std::mem::take(&mut island.entities);
+    let has_infill = entities
+        .iter()
+        .any(|entity| !matches!(entity, IslandPrintEntity::Perimeter(_)));
+    let mut used_end = 0usize;
+    let mut region_ids = std::mem::take(&mut island.infill_regions).into_iter();
+    let mut perimeter_ids = std::mem::take(&mut island.perimeter_regions).into_iter();
+    for entity in entities {
+        let is_perim = matches!(entity, IslandPrintEntity::Perimeter(_));
+        let id = if is_perim {
+            perimeter_ids
+                .next()
+                .expect("perimeter retains its source region")
+        } else {
+            region_ids.next().expect("infill retains its source region")
+        };
+        if id >= regions.len() {
+            regions.resize_with(id + 1, RegionEntities::default);
+        }
+        used_end = used_end.max(id + 1);
+        let region = &mut regions[id];
+        if is_perim {
+            region.perimeters.push(entity);
+            region.had_perimeters = true;
+        } else if is_ironing_entity(&entity) {
+            region.ironing.push(entity);
+        } else {
+            region.infills.push(entity);
+        }
+    }
+    (has_infill, used_end)
 }
 
 fn emit_perimeters<D>(
     output: &mut Vec<u8>,
-    regions: &std::collections::BTreeMap<usize, RegionEntities>,
+    regions: &[RegionEntities],
     (geometry, first_layer, is_infill_first, unsupported_loops_only): (
         LayerGeometry<'_>,
         bool,
@@ -150,7 +211,7 @@ where
     ) -> (f64, bool, super::super::small_area::Gate),
 {
     // GCode.cpp:8927-8967: support is local to this region and perimeter pass.
-    for (&id, region) in regions {
+    for (id, region) in regions.iter().enumerate() {
         if !region.had_perimeters {
             continue;
         }

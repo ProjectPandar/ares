@@ -16,16 +16,6 @@ pub(super) struct InstanceEntry {
     pub(super) area: Vec<ExPolygon>,
 }
 
-/// The generated collections: per-instance infills, the per-instance
-/// plate-frame areas (skirt grouping input, `Brim.cpp:984-996`), the
-/// merged-owner path set, and the masked areas (hull source).
-type AreaOutput = (
-    Vec<InstanceBrim>,
-    Vec<InstanceArea>,
-    Vec<Vec<crate::geometry::Point>>,
-    Vec<ExPolygon>,
-);
-
 pub(super) struct Area {
     pub(super) entries: Vec<InstanceEntry>,
     pub(super) flow: crate::project_slice::perimeters::types::Flow,
@@ -45,104 +35,138 @@ impl Area {
                 .flat_map(|polygon| polygon.contour().points().iter().copied()),
         )
     }
+}
 
-    pub(super) fn finish(
-        mut self,
-        traversal: &PreparedPostClassicTraversal,
-        object_index: usize,
-        no_brim_area: &[ExPolygon],
-        tower_exclusions: &[ExPolygon],
-    ) -> Result<Option<BrimPlan>, crate::SliceError> {
-        let (instances, instance_areas, merged_paths, area_all) =
-            self.finish_instances(traversal, object_index, no_brim_area, tower_exclusions)?;
-        if area_all.is_empty() || (instances.is_empty() && merged_paths.is_empty()) {
-            return Ok(None);
-        }
-        let covered_hull = crate::geometry::convex_hull(
-            &area_all
-                .iter()
-                .flat_map(|expolygon| expolygon.contour().points().iter().copied())
-                .collect::<Vec<_>>(),
-        );
-        Ok(Some(BrimPlan {
-            area: area_all,
-            instances,
-            instance_areas,
-            paths: merged_paths,
-            covered_hull,
-            width: self.flow.width,
-            spacing: self.flow.spacing,
-            height: self.flow.height,
-            mm3_per_mm: self.flow.mm3_per_mm,
-        }))
-    }
-
-    /// `Brim.cpp:715-721`: subtract the masks before testing contact.
-    pub(super) fn clip_entries(
-        &mut self,
-        traversal: &PreparedPostClassicTraversal,
-        no_brim_area: &[ExPolygon],
-        tower_exclusions: &[ExPolygon],
-    ) -> Result<(), crate::SliceError> {
-        for entry in &mut self.entries {
-            entry.area = bed_area::clip_plate(
-                traversal,
-                (self.logical_filament, self.collision_volumes),
-                (std::mem::take(&mut entry.area), no_brim_area.to_vec()),
-                tower_exclusions,
-                (self.flow, self.resolution),
-            )?;
-        }
-        Ok(())
-    }
-
-    /// `Brim.cpp:1004-1010`: per map entry — one `makeBrimInfill` per
-    /// entry's (already masked and claimed) area.
-    fn finish_instances(
-        &mut self,
-        traversal: &PreparedPostClassicTraversal,
-        _object_index: usize,
-        _no_brim_area: &[ExPolygon],
-        _tower_exclusions: &[ExPolygon],
-    ) -> Result<AreaOutput, crate::SliceError> {
-        let mut instances = Vec::new();
-        let mut instance_areas = Vec::new();
-        let mut area_all = Vec::new();
-        for entry in std::mem::take(&mut self.entries) {
-            if entry.area.is_empty() {
-                continue;
+pub(super) fn finalize_areas(
+    mut areas: Vec<Option<Area>>,
+    traversal: &PreparedPostClassicTraversal,
+    (no_brim_area, object_islands, tower_exclusions): (&[ExPolygon], &[ExPolygon], &[ExPolygon]),
+    combine: bool,
+    cancel: &crate::CancelToken,
+) -> Result<super::GeneratedBrims, crate::SliceError> {
+    // Brim.cpp:687-751,947-958: clipping and retention run for both
+    // modes. Only uncombined brims subtract earlier claims.
+    {
+        let mut clip_tasks = Vec::new();
+        for area in areas.iter_mut().flatten() {
+            let meta = (
+                area.logical_filament,
+                area.collision_volumes,
+                area.flow,
+                area.resolution,
+            );
+            for entry in &mut area.entries {
+                clip_tasks.push((entry, meta, Ok(Vec::new())));
             }
-            instance_areas.push(InstanceArea {
-                copy: entry.copy,
-                area: entry.area.clone(),
-            });
-            let paths = self.infill(&entry.area, traversal)?;
-            if paths.is_empty() {
-                continue;
-            }
-            instances.push(InstanceBrim {
-                copy: entry.copy,
-                paths,
-            });
-            area_all.extend(entry.area);
         }
-        Ok((instances, instance_areas, Vec::new(), area_all))
+        crate::parallel::par_for_each_mut_try(
+            &mut clip_tasks,
+            cancel,
+            |_, (entry, (logical_filament, collision_volumes, flow, resolution), out)| {
+                *out = bed_area::clip_plate(
+                    traversal,
+                    (*logical_filament, *collision_volumes),
+                    (std::mem::take(&mut entry.area), no_brim_area.to_vec()),
+                    tower_exclusions,
+                    (*flow, *resolution),
+                );
+                Ok(())
+            },
+        )?;
+        for (entry, _, out) in clip_tasks {
+            entry.area = out?;
+        }
     }
-
-    /// `makeBrimInfill` over one area; Brim.cpp:820 keeps the fractional
-    /// lattice resolution.
-    fn infill(
-        &self,
-        area: &[ExPolygon],
-        traversal: &PreparedPostClassicTraversal,
-    ) -> Result<Vec<Vec<crate::geometry::Point>>, crate::SliceError> {
-        crate::brims::ears::paths::from_area(
-            area.to_vec(),
-            self.spacing,
-            traversal.scale.scaled_delta(0.0125),
-            traversal.scale,
-        )
+    retain_contacts(&mut areas, object_islands)?;
+    if !combine {
+        let mut claimed = Vec::new();
+        for entry in areas
+            .iter_mut()
+            .flatten()
+            .flat_map(|area| &mut area.entries)
+        {
+            let assigned = crate::geometry::difference_ex(&entry.area, &claimed)
+                .map_err(super::brim_geometry_error)?;
+            claimed.extend(assigned.iter().cloned());
+            entry.area = assigned;
+        }
     }
+    let owner_area_bounds = areas
+        .iter()
+        .map(|area| area.as_ref().and_then(Area::bounds))
+        .collect();
+    let mut infill_tasks = Vec::new();
+    for area in areas.iter().flatten() {
+        for entry in &area.entries {
+            if !entry.area.is_empty() {
+                infill_tasks.push((area.spacing, &entry.area[..]));
+            }
+        }
+    }
+    let infill_paths =
+        crate::parallel::par_range_map_ordered_try(infill_tasks.len(), cancel, |idx| {
+            let (spacing, entry_area) = infill_tasks[idx];
+            crate::brims::ears::paths::from_area(
+                entry_area.to_vec(),
+                spacing,
+                traversal.scale.scaled_delta(0.0125),
+                traversal.scale,
+            )
+        })?;
+    let mut infill_iter = infill_paths.into_iter();
+    let plans = areas
+        .into_iter()
+        .map(|area| {
+            let mut area = area?;
+            let mut instances = Vec::new();
+            let mut instance_areas = Vec::new();
+            let mut area_all = Vec::new();
+            for entry in std::mem::take(&mut area.entries) {
+                if entry.area.is_empty() {
+                    continue;
+                }
+                let paths = infill_iter
+                    .next()
+                    .expect("each non-empty entry produced infill paths");
+                instance_areas.push(InstanceArea {
+                    copy: entry.copy,
+                    area: entry.area.clone(),
+                });
+                if paths.is_empty() {
+                    continue;
+                }
+                instances.push(InstanceBrim {
+                    copy: entry.copy,
+                    paths,
+                });
+                area_all.extend(entry.area);
+            }
+            if area_all.is_empty() || instances.is_empty() {
+                return None;
+            }
+            let covered_hull = crate::geometry::convex_hull(
+                &area_all
+                    .iter()
+                    .flat_map(|expolygon| expolygon.contour().points().iter().copied())
+                    .collect::<Vec<_>>(),
+            );
+            Some(BrimPlan {
+                area: area_all,
+                instances,
+                instance_areas,
+                paths: Vec::new(),
+                covered_hull,
+                width: area.flow.width,
+                spacing: area.flow.spacing,
+                height: area.flow.height,
+                mm3_per_mm: area.flow.mm3_per_mm,
+            })
+        })
+        .collect();
+    Ok(super::GeneratedBrims {
+        plans,
+        owner_area_bounds,
+    })
 }
 
 /// `Brim.cpp:725-751`: earlier entries have been retained, later ones only clipped.

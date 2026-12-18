@@ -16,9 +16,11 @@ impl BoundaryContext<'_> {
     pub(super) fn add_segmentation_points(
         &self,
         points: &[ExtendedPoint],
+        result: &mut Vec<ExtendedPoint>,
         printing: &PrintingState<'_>,
-    ) -> Vec<ExtendedPoint> {
-        let mut result = Vec::with_capacity(points.len() * 2);
+    ) {
+        result.clear();
+        result.reserve(points.len() * 2);
         result.push(points[0]);
         for pair in points.windows(2) {
             let [current, next] = [pair[0], pair[1]];
@@ -40,7 +42,6 @@ impl BoundaryContext<'_> {
             }
             result.push(next);
         }
-        result
     }
 
     fn segment_cuts(
