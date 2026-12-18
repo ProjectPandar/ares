@@ -1,6 +1,7 @@
 //! `BuildVolume` print-volume gate (`BuildVolume.cpp:12-65,377-430`,
 //! `BuildVolume.hpp:15-30,91-106`; `Model.cpp:692-702,2370-2379,3423-3469`).
 
+mod bounds;
 mod circle;
 mod convex;
 mod height;
@@ -10,6 +11,7 @@ use crate::{
     geometry::{CoordinateScale, convex_hull_3d},
     project::InstancePvs,
 };
+use bounds::{extents, overlaps_inflated_bounds};
 use circle::fit_circle;
 use convex::{convex_hull, is_axis_aligned_rectangle, point_in_convex};
 
@@ -33,12 +35,15 @@ pub(crate) struct Circle {
 
 /// `BuildVolume.cpp:15-21`: the bed's classified shape. `Rectangle` uses
 /// `volume_state_bbox`; `Circle` and `Convex` test per transformed mesh
-/// vertex (`BuildVolume.cpp:384-410 object_state`); `Unported` (non-convex
-/// Custom) bypasses the check as a known gap recorded in the ARD.
+/// vertex (`BuildVolume.cpp:384-410 object_state`); `Invalid` (fewer than
+/// three points) keeps the bed extents for the bounding-box overlap
+/// precheck; `Unported` (non-convex Custom) bypasses the check as a known
+/// gap recorded in the ARD.
 pub(crate) enum BedShape {
     Rectangle { min: [f64; 2], max: [f64; 2] },
     Circle(Circle),
     Convex { hull: Vec<[f64; 2]> },
+    Invalid { min: [f64; 2], max: [f64; 2] },
     Unported,
 }
 
@@ -96,16 +101,11 @@ impl PrintVolume {
             .collect::<Vec<_>>();
         let area = &translated;
         let shape = if area.len() == 4 && is_axis_aligned_rectangle(area) {
-            BedShape::Rectangle {
-                min: [
-                    area.iter().map(|p| p.x).fold(f64::INFINITY, f64::min),
-                    area.iter().map(|p| p.y).fold(f64::INFINITY, f64::min),
-                ],
-                max: [
-                    area.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max),
-                    area.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max),
-                ],
-            }
+            let (min, max) = extents(area);
+            BedShape::Rectangle { min, max }
+        } else if area.len() < 3 {
+            let (min, max) = extents(area);
+            BedShape::Invalid { min, max }
         } else if let Some(circle) = fit_circle(area) {
             BedShape::Circle(circle)
         } else {
@@ -128,6 +128,8 @@ impl PrintVolume {
             BedShape::Rectangle { min, max } => self.volume_state_bbox(vertices, *min, *max),
             BedShape::Circle(circle) => self.object_state_circle(vertices, circle),
             BedShape::Convex { hull } => self.object_state_convex(vertices, hull),
+            // `BuildVolume.cpp:423-425`: the upstream `Invalid` default is Inside.
+            BedShape::Invalid { .. } => ObjectState::Inside,
             BedShape::Unported => ObjectState::Inside,
         }
     }
@@ -357,7 +359,13 @@ fn calc_print_volume_state(
                 }
             })
             .collect();
-        match volume.object_state(&vertices) {
+        let state = match &volume.shape {
+            BedShape::Invalid { min, max } if !overlaps_inflated_bounds(*min, *max, &vertices) => {
+                ObjectState::Outside
+            }
+            _ => volume.object_state(&vertices),
+        };
+        match state {
             ObjectState::Inside => has_inside = true,
             ObjectState::Outside => has_outside = true,
             // Below does not prevent Inside (`Model.cpp:4021–4023`).

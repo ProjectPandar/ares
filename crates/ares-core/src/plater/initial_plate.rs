@@ -1,6 +1,6 @@
 use crate::Project;
 
-use super::session::{Model, PlaterSession};
+use super::session::{Model, PlaterSession, SessionInput};
 
 pub(crate) fn initialize_slice_plates(mut project: Project) -> Project {
     if !project.plates().is_empty() {
@@ -34,7 +34,27 @@ pub(crate) fn reload_slice_plate_membership(project: Project) -> Project {
     if project.plates().is_empty() {
         return initialize_slice_plates(project);
     }
-    let mut session = PlaterSession::with_project(Vec::new(), project);
+    reload_membership(PlaterSession::with_project(Vec::new(), project))
+}
+
+/// `PartPlateList::reload_all_objects` with an explicit plate grid and height.
+pub(crate) fn reload_plate_membership_with_grid(
+    project: Project,
+    size: (i32, i32),
+    height: i32,
+) -> Project {
+    if project.plates().is_empty() {
+        return initialize_slice_plates(project);
+    }
+    reload_membership(PlaterSession::from_source_with_grid(
+        SessionInput::Bytes(Vec::new()),
+        project,
+        size,
+        height,
+    ))
+}
+
+fn reload_membership(mut session: PlaterSession) -> Project {
     session
         .plates
         .reload_all_objects(&Model(&mut session.project));
