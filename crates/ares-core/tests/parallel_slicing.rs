@@ -159,7 +159,7 @@ async fn changing_thread_count_preserves_complete_gcode_bytes() {
         let child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "changing_thread_count_preserves_complete_gcode_bytes",
+                "parallel_slicing::changing_thread_count_preserves_complete_gcode_bytes",
             ])
             .env("RAYON_NUM_THREADS", threads.to_string())
             .env(CHILD_OUTPUT, &file)

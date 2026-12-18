@@ -1,8 +1,5 @@
 //! Runtime Orca MMU VD -> unchanged workspace backend; no Native goldens.
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
-
 #[path = "../../../tests/support/voronoi_native.rs"]
 mod native;
 

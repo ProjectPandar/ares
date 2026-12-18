@@ -1,4 +1,4 @@
-mod slice_gcode_support;
+use crate::slice_gcode_support;
 
 #[test]
 fn slice_stl_writes_output_with_stl_format() {

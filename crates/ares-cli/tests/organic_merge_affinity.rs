@@ -2,8 +2,6 @@
 //! (SPEC `docs/architecture/2026-10-14-organic-merge-single-worker-spec.md`):
 //! the same organic-support project must slice to byte-identical G-code
 //! regardless of how many CPUs the slicer process may use.
-#![cfg(target_os = "linux")]
-
 use std::{fs, path::Path, process::Command};
 
 fn first_allowed_cpu() -> String {

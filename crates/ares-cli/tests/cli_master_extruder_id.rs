@@ -1,8 +1,6 @@
 //! ToolOrdering.cpp:1150-1206; FilamentGroup.cpp:40-50; stock TPU is right-only.
 //! Failure inventory: overwritten mode/map, wrong TPU trigger, wrong base index,
 //! missing rejection, CLI channel mismatch, and footer-only false positive.
-#![cfg(target_os = "linux")]
-
 #[path = "orca_parity/runner/application/cli_command.rs"]
 mod cli_command;
 #[path = "stock_project_whole_file/golden.rs"]

@@ -14,7 +14,7 @@ use ares_wasm::slice_project_plate_processed_with_catalog_bytes;
 #[path = "../../../tests/support/native_environment.rs"]
 mod native_environment;
 
-const TEST: &str = "second_plate_rows_like_native";
+const TEST: &str = "custom_gcode_overview::second_plate_rows_like_native";
 const OVERVIEW: &str = "ARES_CUSTOM_GCODE_OVERVIEW_BIN";
 const PROBE: &str = "ARES_PLATE_CUSTOM_GCODES_BIN";
 
