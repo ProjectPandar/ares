@@ -18,6 +18,7 @@ mod mixed_slot;
 mod multipart;
 mod placement;
 mod repair;
+mod saved_convert_unit;
 mod shared_mesh;
 mod sharing;
 mod slot_colour;
