@@ -1,5 +1,6 @@
 //! GCode's pointwise first-layer and effective-layer queries.
 
+use super::super::close_fan::close_fan_layers;
 use super::EmitState;
 use crate::{geometry::CoordinateScale, project_slice::belt::BeltFloor};
 
@@ -15,10 +16,7 @@ pub(in crate::project_slice::gcode_emit) fn belt_fan_layers(
         .print
         .close_fan_the_first_x_layers
         .0;
-    values
-        .get(tool)
-        .or_else(|| values.first())
-        .map_or(0, |value| value.0.max(0) as usize)
+    close_fan_layers(values, tool).max(0) as usize
 }
 
 pub(super) const EPSILON: f64 = 1e-4;

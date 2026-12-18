@@ -46,7 +46,6 @@ pub(crate) fn connect_infill(
     debug_assert!(infill_ordered.iter().all(Polyline::is_valid));
     debug_assert!(!boundary.contour().points().is_empty());
     debug_assert!(spacing.is_finite() && spacing > 0.0);
-    debug_assert!(params.anchor_length >= 0.0);
     debug_assert!(params.multiline >= 1);
     // `anchor_length_max < 0.05` (`dont_connect`) is short-circuited inside
     // `connect_infill_polygons` — the `>= 0.01` invariant only holds on the
