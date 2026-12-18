@@ -56,6 +56,8 @@ mod stock_presets;
 mod stock_presets_ordered;
 #[path = "cli_slice_plates/triangle_limit.rs"]
 mod triangle_limit;
+#[path = "cli_slice_plates/validation_diagnostics.rs"]
+mod validation_diagnostics;
 #[path = "cli_slice_plates/value_edge_continuations.rs"]
 mod value_edge_continuations;
 #[cfg(target_os = "linux")]

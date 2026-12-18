@@ -33,7 +33,7 @@ struct FloatOrPercent {
 impl SliceOptions {
     pub fn validate_extrusion_width_options(&self) -> Result<BTreeMap<String, String>, SliceError> {
         let mut errors = BTreeMap::new();
-        let nozzle_diameters = self.nozzle_diameters()?;
+        let nozzle_diameters = self.numeric_vector_or_default("nozzle_diameter")?;
         let max_nozzle_diameter = nozzle_diameters.iter().fold(0.0_f64, |a, b| a.max(*b));
         let min_nozzle_diameter = nozzle_diameters
             .iter()
