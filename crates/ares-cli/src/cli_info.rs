@@ -111,12 +111,13 @@ pub(super) async fn dispatch_none(
     }
 }
 
-fn info_text(args: &mut DirectSliceArgs) -> Result<String, CliFailure> {
+fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let mut loaded = None;
     let mut text = String::new();
+    let mut upward_report = Vec::new();
     let input_paths = args.inputs.clone();
     for input_path in input_paths.iter().rev() {
         let input = fs::read(input_path).map_err(|error| {
@@ -160,6 +161,15 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<String, CliFailure> {
             Some("3mf") => {
                 let opened = ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file)
                     .map_err(load_error)?;
+                let source = opened.upward_source().map_err(|error| {
+                    slice_error_to_failure(
+                        error,
+                        &report,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                })?;
+                upward_report = crate::compatible_machine::export_upward(source, None)?;
                 for object in opened.project().unwrap().objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
@@ -205,11 +215,11 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<String, CliFailure> {
         .validate(&report)?;
     }
     crate::failure::technology_without_presets(args, &report)?;
-    Ok(text)
+    Ok((text, upward_report))
 }
 
 pub(super) fn print_info_only(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
-    let text = info_text(args)?;
+    let (text, _) = info_text(args)?;
     print_text(&text)
 }
 
@@ -222,7 +232,7 @@ pub(super) fn run_export_stl_with_info(args: &mut DirectSliceArgs) -> Result<(),
 }
 
 pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
-    let text = info_text(&mut args)?;
+    let (text, upward_report) = info_text(&mut args)?;
     print_text(&text)?;
     #[cfg(target_os = "linux")]
     {
@@ -232,9 +242,11 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
             &report,
             (0, "Success."),
             (0, args.strict),
-            &[],
+            &upward_report,
             &[],
         );
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = upward_report;
     Ok(())
 }
