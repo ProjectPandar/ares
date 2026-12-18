@@ -14,54 +14,48 @@ pub(super) fn filter(
     cancel.check()?;
     validate_alignment(prepared);
     let scale = prepared.predecessor.scale;
-    prepared
-        .objects
-        .iter()
-        .zip(&prepared.trims)
-        .zip(&prepared.regularizations)
-        .zip(&prepared.predecessor.objects)
-        .map(
-            |(((object, trim_object), regularization_object), traversal)| {
-                let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
-                let input_object = &prelude.object;
-                let (compensated, _) = input_object.as_parts();
-                let (_, lslices) = compensated.as_parts();
-                let records =
-                    par_range_map_ordered_try(object.records.len(), cancel, |index| {
-                        match (
-                            &object.records[index],
-                            &trim_object.records[index],
-                            &regularization_object.records[index],
-                            &input_object.records[index],
-                        ) {
-                            (Some(record), Some(trim), Some(regularization), Some(input)) => {
-                                filter::filter_record(
-                                    filter::RecordOperands {
-                                        trim,
-                                        regularization,
-                                        current: record,
-                                        previous_lslices: input
-                                            .current
-                                            .layer_index
-                                            .checked_sub(1)
-                                            .map(|previous| lslices[previous].as_slice()),
-                                        next_lslices: lslices
-                                            .get(input.current.layer_index + 1)
-                                            .map(Vec::as_slice),
-                                    },
-                                    input.solid_infill_flow.scaled_spacing(scale),
-                                    scale,
-                                )
-                                .map(Some)
-                            }
-                            (None, None, None, None) => Ok(None),
-                            _ => unreachable!("validated O23 slots remain aligned"),
-                        }
-                    })?;
-                Ok(VerticalShellTinyFilterObject { records })
-            },
-        )
-        .collect()
+    par_range_map_ordered_try(prepared.objects.len(), cancel, |object_index| {
+        let object = &prepared.objects[object_index];
+        let trim_object = &prepared.trims[object_index];
+        let regularization_object = &prepared.regularizations[object_index];
+        let traversal = &prepared.predecessor.objects[object_index];
+        let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+        let input_object = &prelude.object;
+        let (compensated, _) = input_object.as_parts();
+        let (_, lslices) = compensated.as_parts();
+        let records = par_range_map_ordered_try(object.records.len(), cancel, |index| {
+            match (
+                &object.records[index],
+                &trim_object.records[index],
+                &regularization_object.records[index],
+                &input_object.records[index],
+            ) {
+                (Some(record), Some(trim), Some(regularization), Some(input)) => {
+                    filter::filter_record(
+                        filter::RecordOperands {
+                            trim,
+                            regularization,
+                            current: record,
+                            previous_lslices: input
+                                .current
+                                .layer_index
+                                .checked_sub(1)
+                                .map(|previous| lslices[previous].as_slice()),
+                            next_lslices: lslices
+                                .get(input.current.layer_index + 1)
+                                .map(Vec::as_slice),
+                        },
+                        input.solid_infill_flow.scaled_spacing(scale),
+                        scale,
+                    )
+                    .map(Some)
+                }
+                (None, None, None, None) => Ok(None),
+                _ => unreachable!("validated O23 slots remain aligned"),
+            }
+        })?;
+        Ok(VerticalShellTinyFilterObject { records })
+    })
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellRegularization) {

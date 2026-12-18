@@ -9,18 +9,17 @@ impl SkeletalTrapezoidation<'_> {
     pub(super) fn generate_local_maxima_single_beads(&mut self) {
         let nodes = self.graph.active_nodes().collect::<Vec<_>>();
         for node in nodes {
-            let Some(beading_storage) = self.graph.node(node).data.beading() else {
+            let Some(beading_id) = self.graph.node(node).data.beading() else {
                 continue;
             };
-            let beading = beading_storage.borrow();
+            let beading = &self.beading_storage[beading_id.index()];
             let is_max = self.graph.node_is_local_maximum(node, true);
             let is_central = self.graph.node_is_central(node);
-            if beading.beading.bead_widths.len() % 2 == 0 || !is_max || is_central {
+            if beading.beading.bead_widths.len().is_multiple_of(2) || !is_max || is_central {
                 continue;
             }
             let inset_index = beading.beading.bead_widths.len() / 2;
             let width = beading.beading.bead_widths[inset_index];
-            drop(beading);
             if inset_index >= self.generated_toolpaths.len() {
                 self.generated_toolpaths
                     .resize_with(inset_index + 1, Vec::new);

@@ -328,9 +328,7 @@ impl DistanceField {
 
 fn boundary_distance_squared(expoly: &ExPolygon, sp: Point) -> f64 {
     let mut d2 = f64::MAX;
-    let mut polys: Vec<&Polygon> = vec![expoly.contour()];
-    polys.extend(expoly.holes().iter());
-    for contour in polys {
+    for contour in std::iter::once(expoly.contour()).chain(expoly.holes()) {
         let pts = contour.points();
         if pts.len() > 2 {
             let mut prev = *pts.last().unwrap();

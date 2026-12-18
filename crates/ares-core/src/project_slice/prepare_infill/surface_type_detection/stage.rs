@@ -49,12 +49,14 @@ pub(super) fn project(
     cancel.check()?;
     let classic = prepared.predecessor.as_classic();
     assert_eq!(prepared.objects.len(), classic.objects.len());
-    prepared
-        .objects
-        .iter()
-        .zip(&classic.objects)
-        .map(|(object, traversal)| stage_object(prepared, object, traversal, cancel))
-        .collect()
+    par_range_map_ordered_try(prepared.objects.len(), cancel, |index| {
+        stage_object(
+            prepared,
+            &prepared.objects[index],
+            &classic.objects[index],
+            cancel,
+        )
+    })
 }
 
 fn stage_object(

@@ -12,22 +12,25 @@ use crate::geometry::{
 
 use super::layer::Layer;
 use super::layer_geom::GroundingContext;
+use super::tree_geom::FrozenLayer;
 use super::tree_node::{Node, PropagationSettings};
 
 /// `to_polygons(ExPolygons)` — flatten each expolygon to contour+holes.
 fn to_polygons(expolys: &[ExPolygon]) -> Vec<Polygon> {
-    expolys
-        .iter()
-        .flat_map(|e| {
-            let mut v = vec![e.contour().clone()];
-            v.extend(e.holes().iter().cloned());
-            v
-        })
-        .collect()
+    let mut out = Vec::with_capacity(expolys.iter().map(|e| 1 + e.holes().len()).sum());
+    for e in expolys {
+        out.push(e.contour().clone());
+        out.extend(e.holes().iter().cloned());
+    }
+    out
 }
 
-/// `FillLightning::Generator`.
+/// `FillLightning::Generator` (`Send + Sync` frozen per-layer trees).
 pub(crate) struct Generator {
+    frozen_layers: Vec<FrozenLayer>,
+}
+
+struct TreeBuilder {
     supporting_radius: Coord,
     wall_supporting_radius: Coord,
     prune_length: Coord,
@@ -82,7 +85,7 @@ impl Generator {
         let growth_radius = (scale.scaled_delta(settings.layer_height)
             * std::f64::consts::FRAC_PI_4.tan()) as Coord;
         let locator_cell_size = super::layer::locator_cell_size(scale);
-        let mut generator = Self {
+        let mut builder = TreeBuilder {
             supporting_radius,
             wall_supporting_radius: growth_radius,
             prune_length: growth_radius,
@@ -93,8 +96,8 @@ impl Generator {
                 .collect(),
             locator_cell_size,
         };
-        generator.generate_trees(contours)?;
-        Ok(generator)
+        builder.generate_trees(contours)?;
+        Ok(builder.freeze())
     }
 
     /// `Generator::Generator` params (Generator.cpp:66-99): supporting radius
@@ -152,40 +155,80 @@ impl Generator {
             (layer_thickness * straightening_angle_deg.to_radians().tan()) as Coord;
 
         let n = layer_internal_outlines.len();
-        let mut generator = Self {
+        let overhang_per_layer =
+            generate_initial_internal_overhangs(&layer_internal_outlines, wall_supporting_radius)?;
+        let mut builder = TreeBuilder {
             supporting_radius,
             wall_supporting_radius,
             prune_length,
             straightening_max_distance,
-            overhang_per_layer: vec![Vec::new(); n],
+            overhang_per_layer,
             lightning_layers: (0..n).map(|_| Layer::new(locator_cell_size)).collect(),
             locator_cell_size,
         };
-        generator.generate_initial_internal_overhangs(&layer_internal_outlines)?;
-        generator.generate_trees(&layer_internal_outlines)?;
-        Ok(generator)
+        builder.generate_trees(&layer_internal_outlines)?;
+        Ok(builder.freeze())
     }
 
-    /// `generateInitialInternalOverhangs` (Generator.cpp:151): top-to-bottom,
-    /// `diff(offset(infill_here, -wall_radius), infill_above)`.
-    fn generate_initial_internal_overhangs(
-        &mut self,
-        layer_outlines: &[Vec<Polygon>],
-    ) -> Result<(), ClipperError> {
-        let mut infill_area_above: Vec<Polygon> = Vec::new();
-        for layer_nr in (0..layer_outlines.len()).rev() {
-            let infill_area_here = &layer_outlines[layer_nr];
-            let shrunk = offset_paths(
-                infill_area_here,
-                -self.wall_supporting_radius as f32,
-                JoinType::Miter,
-                3.0,
-            )?;
-            let overhang = to_polygons(&difference_polygons_ex(&shrunk, &infill_area_above)?);
-            self.overhang_per_layer[layer_nr] = overhang;
-            infill_area_above = infill_area_here.clone();
+    /// `getTreesForLayer` + `convertToLines`.
+    pub(crate) fn convert_to_lines(
+        &self,
+        layer_id: usize,
+        limit_to_outline: &[Polygon],
+        line_overlap: Coord,
+    ) -> Result<Vec<Polyline>, ClipperError> {
+        self.frozen_layers[layer_id].convert_to_lines(limit_to_outline, line_overlap)
+    }
+}
+
+/// `generateInitialInternalOverhangs` (Generator.cpp:151):
+/// `diff(offset(infill_here, -wall_radius), infill_above)` per layer.
+fn generate_initial_internal_overhangs(
+    layer_outlines: &[Vec<Polygon>],
+    wall_supporting_radius: Coord,
+) -> Result<Vec<Vec<Polygon>>, ClipperError> {
+    let compute = |layer_nr: usize| -> Result<Vec<Polygon>, ClipperError> {
+        let infill_area_here = &layer_outlines[layer_nr];
+        if infill_area_here.is_empty() {
+            return Ok(Vec::new());
         }
-        Ok(())
+        let shrunk = offset_paths(
+            infill_area_here,
+            -wall_supporting_radius as f32,
+            JoinType::Miter,
+            3.0,
+        )?;
+        if shrunk.is_empty() {
+            return Ok(Vec::new());
+        }
+        let infill_area_above = layer_outlines
+            .get(layer_nr + 1)
+            .map_or(&[][..], Vec::as_slice);
+        Ok(to_polygons(&difference_polygons_ex(
+            &shrunk,
+            infill_area_above,
+        )?))
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if layer_outlines.len() > 1 {
+        use rayon::prelude::*;
+        let results: Vec<Result<Vec<Polygon>, ClipperError>> = (0..layer_outlines.len())
+            .into_par_iter()
+            .map(compute)
+            .collect();
+        return results.into_iter().collect();
+    }
+    (0..layer_outlines.len()).map(compute).collect()
+}
+
+impl TreeBuilder {
+    fn freeze(self) -> Generator {
+        let frozen_layers = self
+            .lightning_layers
+            .into_iter()
+            .map(|layer| FrozenLayer::from_roots(&layer.tree_roots))
+            .collect();
+        Generator { frozen_layers }
     }
 
     /// `generateTrees` (Generator.cpp:179) — top-to-bottom grow/reconnect/propagate.
@@ -214,7 +257,7 @@ impl Generator {
             // COPY (`Generator.cpp:210`), NOT a move: the roots stay in
             // `tree_roots` so `std::find` inside `reconnectRoots` locates them.
             let to_be_reconnected = self.lightning_layers[layer_id].tree_roots.clone();
-            let overhang = self.overhang_per_layer[layer_id].clone();
+            let overhang = std::mem::take(&mut self.overhang_per_layer[layer_id]);
             let context = GroundingContext {
                 outlines: current_outlines,
                 bbox: current_bbox,
@@ -264,18 +307,6 @@ impl Generator {
             self.lightning_layers[layer_id - 1].tree_roots = lower_trees;
         }
         Ok(())
-    }
-
-    /// `getTreesForLayer` + `convertToLines`.
-    pub(crate) fn convert_to_lines(
-        &self,
-        layer_id: usize,
-        limit_to_outline: &[Polygon],
-        line_overlap: Coord,
-    ) -> Result<Vec<Polyline>, ClipperError> {
-        let lines =
-            self.lightning_layers[layer_id].convert_to_lines(limit_to_outline, line_overlap)?;
-        Ok(lines)
     }
 }
 

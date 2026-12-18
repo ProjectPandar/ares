@@ -1,3 +1,4 @@
+mod fx_hash;
 mod outline;
 mod postprocess;
 pub(crate) mod region_order;

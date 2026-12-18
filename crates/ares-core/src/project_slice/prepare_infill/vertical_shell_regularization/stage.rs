@@ -13,34 +13,30 @@ pub(super) fn regularize(
 ) -> Result<Vec<VerticalShellRegularizationObject>, SliceError> {
     cancel.check()?;
     validate_alignment(prepared);
-    prepared
-        .objects
-        .iter()
-        .zip(&prepared.trims)
-        .zip(&prepared.predecessor.objects)
-        .map(|((object, trim_object), traversal)| {
-            let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
-            let records =
-                par_range_map_ordered_try(object.records.len(), cancel, |index| {
-                    match (
-                        &object.records[index],
-                        &trim_object.records[index],
-                        &prelude.object.records[index],
-                    ) {
-                        (Some(_), Some(trim), Some(input)) => regularize::regularize_record(
-                            trim,
-                            input
-                                .solid_infill_flow
-                                .scaled_spacing(prepared.predecessor.scale),
-                        )
-                        .map(Some),
-                        (None, None, None) => Ok(None),
-                        _ => unreachable!("validated O22 slots remain aligned"),
-                    }
-                })?;
-            Ok(VerticalShellRegularizationObject { records })
-        })
-        .collect()
+    par_range_map_ordered_try(prepared.objects.len(), cancel, |object_index| {
+        let object = &prepared.objects[object_index];
+        let trim_object = &prepared.trims[object_index];
+        let traversal = &prepared.predecessor.objects[object_index];
+        let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+        let records = par_range_map_ordered_try(object.records.len(), cancel, |index| {
+            match (
+                &object.records[index],
+                &trim_object.records[index],
+                &prelude.object.records[index],
+            ) {
+                (Some(_), Some(trim), Some(input)) => regularize::regularize_record(
+                    trim,
+                    input
+                        .solid_infill_flow
+                        .scaled_spacing(prepared.predecessor.scale),
+                )
+                .map(Some),
+                (None, None, None) => Ok(None),
+                _ => unreachable!("validated O22 slots remain aligned"),
+            }
+        })?;
+        Ok(VerticalShellRegularizationObject { records })
+    })
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellTrim) {

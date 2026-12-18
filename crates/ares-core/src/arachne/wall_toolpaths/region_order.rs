@@ -1,8 +1,10 @@
 //! OrcaSlicer v2.5.0-beta `Arachne/WallToolPaths.cpp:810-899`, `getRegionOrder`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::arachne::extrusion_line::{ExtrusionJunction, ExtrusionLine};
+
+use super::fx_hash::{FxHashMap, fx_hash_map_with_capacity};
 
 /// Returns (before, after) indices into the distinct, flattened input paths.
 /// The set is not a traversal order; `process_arachne` chooses available paths.
@@ -24,7 +26,9 @@ pub(crate) fn get_region_order(
     // Preserve source float multiplication and SquareGrid's truncating division,
     // including its double-sized cell at the origin.
     let radius = (max_width as f32 * 1.9_f32) as i64;
-    let mut grid: HashMap<(i64, i64), Vec<(usize, &ExtrusionJunction)>> = HashMap::new();
+    let total_junctions: usize = input.iter().map(|line| line.junctions.len()).sum();
+    let mut grid: FxHashMap<(i64, i64), Vec<(usize, &ExtrusionJunction)>> =
+        fx_hash_map_with_capacity(total_junctions);
     for (index, line) in input.iter().enumerate() {
         for junction in &line.junctions {
             grid.entry((junction.point.x() / radius, junction.point.y() / radius))

@@ -1,5 +1,3 @@
-use std::{cell::RefCell, rc::Rc};
-
 use crate::arachne::skeletal::{EdgeId, TransitionEnd, TransitionMiddle};
 
 use super::{SkeletalTrapezoidation, point_distance};
@@ -25,11 +23,11 @@ impl SkeletalTrapezoidation<'_> {
     pub(super) fn generate_all_transition_ends(&mut self) {
         let edges = self.graph.active_edges().collect::<Vec<_>>();
         for edge in edges {
-            let Some(storage) = self.graph.edge(edge).data.transitions() else {
+            let Some(storage_id) = self.graph.edge(edge).data.transitions() else {
                 continue;
             };
-            let transitions = storage.borrow().clone();
-            if transitions.is_empty() {
+            let len = self.transition_storage[storage_id.index()].len();
+            if len == 0 {
                 continue;
             }
             let from = self.graph.edge(edge).from.unwrap();
@@ -38,7 +36,8 @@ impl SkeletalTrapezoidation<'_> {
                 self.graph.node(from).data.distance_to_boundary
                     <= self.graph.node(to).data.distance_to_boundary
             );
-            for transition in transitions {
+            for idx in 0..len {
+                let transition = self.transition_storage[storage_id.index()][idx];
                 self.generate_transition_ends(edge, transition);
             }
         }
@@ -102,20 +101,10 @@ impl SkeletalTrapezoidation<'_> {
                 edge_length - search.end_position,
             )
         };
-        let storage = if let Some(storage) = self.graph.edge(upward_edge).data.transition_ends() {
-            storage
-        } else {
-            let storage = Rc::new(RefCell::new(Vec::new()));
-            self.graph
-                .edge_mut(upward_edge)
-                .data
-                .set_transition_ends(&storage);
-            self.transition_end_storage.push(storage.clone());
-            storage
-        };
+        let storage_id = self.ensure_transition_end_storage(upward_edge);
         let transition_end =
             TransitionEnd::new(position, search.lower_bead_count, search.end_rest == 0.0);
-        let mut ends = storage.borrow_mut();
+        let ends = &mut self.transition_end_storage[storage_id.index()];
         if ends.first().is_some_and(|first| position < first.pos) {
             ends.insert(0, transition_end);
         } else {
@@ -213,7 +202,13 @@ impl SkeletalTrapezoidation<'_> {
             self.graph.edge(outgoing).twin.unwrap()
         };
         if self.graph.node(to).data.bead_count > search.lower_bead_count + 1 {
-            assert!(self.graph.edge(upward_edge).data.has_transitions(false));
+            assert!(
+                self.graph
+                    .edge(upward_edge)
+                    .data
+                    .transitions()
+                    .is_some_and(|id| !self.transition_storage[id.index()].is_empty())
+            );
             return false;
         }
 
@@ -263,10 +258,10 @@ impl SkeletalTrapezoidation<'_> {
         edge_length: i64,
         search: GoingDownSearch,
     ) -> bool {
-        let Some(storage) = self.graph.edge(upward_edge).data.transitions() else {
+        let Some(storage_id) = self.graph.edge(upward_edge).data.transitions() else {
             return false;
         };
-        let transition_mids = storage.borrow();
+        let transition_mids = &self.transition_storage[storage_id.index()];
         let middle = if is_upward {
             transition_mids.first()
         } else {

@@ -88,9 +88,23 @@ fn prepare_objects<const FINISH: bool>(
     cancel: &CancelToken,
 ) -> Result<Vec<Vec<LayerFillEntities>>, SliceError> {
     let external = &predecessor.predecessor.predecessor;
-    (0..external.predecessor.predecessor.objects.len())
-        .map(|index| prepare_object_layers::<FINISH>(predecessor, external, index, cancel))
-        .collect()
+    let traversal = &external.predecessor.predecessor;
+    let any_random = (0..traversal.objects.len()).any(|index| {
+        let (resolved, _) = traversal.print_object_config(index);
+        resolved.all_regions.iter().any(|region| {
+            region.sparse_infill_rotate_template.0.contains(['~', '^'])
+                || region.solid_infill_rotate_template.0.contains(['~', '^'])
+        })
+    });
+    if any_random {
+        (0..traversal.objects.len())
+            .map(|index| prepare_object_layers::<FINISH>(predecessor, external, index, cancel))
+            .collect()
+    } else {
+        crate::parallel::par_range_map_ordered_try(traversal.objects.len(), cancel, |index| {
+            prepare_object_layers::<FINISH>(predecessor, external, index, cancel)
+        })
+    }
 }
 
 fn prepare_object_layers<const FINISH: bool>(
@@ -148,6 +162,15 @@ fn prepare_object_layers<const FINISH: bool>(
         region.sparse_infill_rotate_template.0.contains(['~', '^'])
             || region.solid_infill_rotate_template.0.contains(['~', '^'])
     });
+    let is_bbl = if FINISH && !plan.layers.is_empty() {
+        crate::print::validate::project_is_bbl(
+            &traversal.resolved.views.full,
+            &traversal.project.documents().project_settings_raw,
+            None,
+        )?
+    } else {
+        false
+    };
     let generate = |layer_index, lightning| {
         let mut output = generate::generate_layer(
             external,
@@ -166,21 +189,21 @@ fn prepare_object_layers<const FINISH: bool>(
                 external,
                 (object_index, layer_index),
                 prelude,
-                &resolved.object,
+                (&resolved.object, is_bbl),
             )?;
         }
         Ok(output)
     };
-    if lightning_generator.is_none() && !uses_random_rotate_template {
-        crate::parallel::par_range_map_try(plan.layers.len(), cancel, |index| generate(index, None))
+    let lightning_ref = lightning_generator.map(std::sync::Arc::as_ref);
+    if !uses_random_rotate_template {
+        crate::parallel::par_range_map_try(plan.layers.len(), cancel, |index| {
+            generate(index, lightning_ref)
+        })
     } else {
         (0..plan.layers.len())
             .map(|layer_index| {
                 cancel.check()?;
-                generate(
-                    layer_index,
-                    lightning_generator.map(|generator| generator.as_ref()),
-                )
+                generate(layer_index, lightning_ref)
             })
             .collect()
     }

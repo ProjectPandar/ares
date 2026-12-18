@@ -8,9 +8,7 @@
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
-use crate::geometry::{
-    BoundingBox, ClipperError, Coord, Point, Polygon, Polyline, intersection_open_polylines,
-};
+use crate::geometry::{BoundingBox, ClipperError, Coord, Point, Polygon};
 
 use super::distance_field::DistanceField;
 use super::layer_geom::{GroundingContext, get_best_grounding_location};
@@ -154,21 +152,5 @@ impl Layer {
             distance_field.update(grounding.p(), unsupported_location);
         }
         Ok(())
-    }
-
-    /// `convertToLines` — emit the tree polylines clipped to the outline.
-    pub(super) fn convert_to_lines(
-        &self,
-        limit_to_outline: &[Polygon],
-        line_overlap: Coord,
-    ) -> Result<Vec<Polyline>, ClipperError> {
-        if self.tree_roots.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut result_lines = Vec::new();
-        for tree in &self.tree_roots {
-            result_lines.extend(Node::convert_to_polylines(tree, line_overlap));
-        }
-        intersection_open_polylines(&result_lines, limit_to_outline)
     }
 }

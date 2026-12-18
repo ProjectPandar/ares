@@ -51,6 +51,14 @@ pub(crate) fn connect_infill(
     // `connect_infill_polygons` — the `>= 0.01` invariant only holds on the
     // connection path, not this `chain_or_connect_infill` entry.
 
+    if params.anchor_length_max < 0.05 {
+        let mut polylines = infill_ordered;
+        if polylines.len() > 1 {
+            crate::project_slice::chain_polylines(&mut polylines, scale);
+        }
+        return Ok(polylines);
+    }
+
     let mut boundaries = Vec::with_capacity(boundary.holes().len() + 1);
     boundaries.push(boundary.contour().clone());
     boundaries.extend(boundary.holes().iter().cloned());

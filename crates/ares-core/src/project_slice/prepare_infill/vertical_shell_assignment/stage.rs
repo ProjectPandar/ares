@@ -48,24 +48,18 @@ fn stage_assignments(
     prepared: &PreparedPostVerticalShellFiltering,
     cancel: &CancelToken,
 ) -> Result<Vec<StagedObject>, SliceError> {
-    prepared
-        .objects
-        .iter()
-        .zip(&prepared.filters)
-        .map(|(object, filter_object)| {
-            let records =
-                par_range_map_ordered_try(object.records.len(), cancel, |index| {
-                    match (&object.records[index], &filter_object.records[index]) {
-                        (Some(record), Some(filter)) => {
-                            assign::stage_record(record, filter).map(Some)
-                        }
-                        (None, None) => Ok(None),
-                        _ => unreachable!("validated O24 slots remain aligned"),
-                    }
-                })?;
-            Ok(StagedObject { records })
-        })
-        .collect()
+    par_range_map_ordered_try(prepared.objects.len(), cancel, |object_index| {
+        let object = &prepared.objects[object_index];
+        let filter_object = &prepared.filters[object_index];
+        let records = par_range_map_ordered_try(object.records.len(), cancel, |index| {
+            match (&object.records[index], &filter_object.records[index]) {
+                (Some(record), Some(filter)) => assign::stage_record(record, filter).map(Some),
+                (None, None) => Ok(None),
+                _ => unreachable!("validated O24 slots remain aligned"),
+            }
+        })?;
+        Ok(StagedObject { records })
+    })
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellFiltering) {

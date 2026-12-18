@@ -11,9 +11,9 @@ pub(super) fn project(
 ) -> Result<Vec<VerticalShellCacheObject>, SliceError> {
     cancel.check()?;
     validate_alignment(prepared);
-    (0..prepared.objects.len())
-        .map(|object_index| project_object(prepared, object_index, cancel))
-        .collect()
+    par_range_map_ordered_try(prepared.objects.len(), cancel, |object_index| {
+        project_object(prepared, object_index, cancel)
+    })
 }
 
 fn project_object(

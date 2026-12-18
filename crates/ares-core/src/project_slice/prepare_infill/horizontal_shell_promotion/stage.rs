@@ -46,40 +46,33 @@ fn stage_decisions(
     prepared: &PreparedPostVerticalShellAssignment,
     cancel: &CancelToken,
 ) -> Result<Vec<StagedObject>, SliceError> {
-    prepared
-        .objects
-        .iter()
-        .zip(&prepared.predecessor.objects)
-        .map(|(object, traversal)| {
-            let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
-            let input_object = &prelude.object;
-            let (_, inputs) = input_object.as_parts();
-            let records = object
-                .records
-                .iter()
-                .zip(inputs)
-                .map(|(record, input)| {
-                    cancel.check()?;
-                    match (record, input) {
-                        (Some(_), Some(input)) => {
-                            let raw = input_object
-                                .region_options(input)
-                                .extra_solid_infills
-                                .0
-                                .as_str();
-                            Ok(Some(promote::stage_decision(
-                                raw,
-                                input.planned_layer_index,
-                            )))
-                        }
-                        (None, None) => Ok(None),
-                        _ => unreachable!("validated O25 slots remain aligned"),
-                    }
-                })
-                .collect::<Result<_, _>>()?;
-            Ok(StagedObject { records })
-        })
-        .collect()
+    crate::parallel::par_range_map_ordered_try(prepared.objects.len(), cancel, |object_index| {
+        let object = &prepared.objects[object_index];
+        let traversal = &prepared.predecessor.objects[object_index];
+        let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+        let input_object = &prelude.object;
+        let (_, inputs) = input_object.as_parts();
+        let records = crate::parallel::par_range_map_ordered_try(
+            object.records.len(),
+            cancel,
+            |index| match (&object.records[index], &inputs[index]) {
+                (Some(_), Some(input)) => {
+                    let raw = input_object
+                        .region_options(input)
+                        .extra_solid_infills
+                        .0
+                        .as_str();
+                    Ok(Some(promote::stage_decision(
+                        raw,
+                        input.planned_layer_index,
+                    )))
+                }
+                (None, None) => Ok(None),
+                _ => unreachable!("validated O25 slots remain aligned"),
+            },
+        )?;
+        Ok(StagedObject { records })
+    })
 }
 
 fn validate_alignment(prepared: &PreparedPostVerticalShellAssignment) {

@@ -12,7 +12,7 @@ use crate::geometry::{
     ClipperError, CoordinateScale, ExPolygon, Point, Polygon, Polyline, intersection_open_polylines,
 };
 
-use super::checked_rotate::{rotate_points, rotate_points_with_trig};
+use super::checked_rotate::{rotate_points, rotate_points_in_place_with_trig};
 use super::connect::{FillConnectionParams, connect_infill};
 
 const CORRECTION_ANGLE: f64 = (-45.0_f64 * 2.0 * std::f64::consts::PI) / 360.0;
@@ -178,7 +178,7 @@ fn wave_points(
     swap_uv: bool,
     scale_factor: f64,
 ) -> Vec<Point> {
-    let mut points = Vec::new();
+    let mut points = Vec::with_capacity(wave.len());
     for &(u, vv) in wave {
         let v = (if forward_root { vv } else { -vv }) + v_shift;
         let x = (u + v) / 2.0;
@@ -218,21 +218,16 @@ pub(crate) fn boundary_polygons(expolygon: &ExPolygon) -> Vec<Polygon> {
 
 fn translate(polylines: &mut [Polyline], offset: Point) -> Result<(), ClipperError> {
     for polyline in polylines {
-        let points = polyline
-            .points()
-            .iter()
-            .map(|p| {
-                Ok(Point::new(
-                    p.x()
-                        .checked_add(offset.x())
-                        .ok_or(ClipperError::CoordinateOutOfRange)?,
-                    p.y()
-                        .checked_add(offset.y())
-                        .ok_or(ClipperError::CoordinateOutOfRange)?,
-                ))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        *polyline = Polyline::new(points);
+        for p in polyline.points_mut() {
+            *p = Point::new(
+                p.x()
+                    .checked_add(offset.x())
+                    .ok_or(ClipperError::CoordinateOutOfRange)?,
+                p.y()
+                    .checked_add(offset.y())
+                    .ok_or(ClipperError::CoordinateOutOfRange)?,
+            );
+        }
     }
     Ok(())
 }
@@ -265,8 +260,7 @@ fn rotate_expolygon(expolygon: &ExPolygon, angle: f64) -> Result<ExPolygon, Clip
 fn rotate_polylines(polylines: &mut [Polyline], angle: f64) -> Result<(), ClipperError> {
     let (cosine, sine) = (angle.cos(), angle.sin());
     for polyline in polylines {
-        let points = std::mem::replace(polyline, Polyline::new(Vec::new())).into_points();
-        *polyline = Polyline::new(rotate_points_with_trig(points, cosine, sine)?);
+        rotate_points_in_place_with_trig(polyline.points_mut(), cosine, sine)?;
     }
     Ok(())
 }

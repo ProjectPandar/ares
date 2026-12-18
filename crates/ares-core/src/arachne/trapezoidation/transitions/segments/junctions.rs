@@ -1,10 +1,11 @@
 mod beading;
 mod domains;
 
-use std::{cell::RefCell, collections::HashSet, rc::Rc};
-
 use crate::{
-    arachne::{extrusion_line::ExtrusionJunction, skeletal::EdgeId},
+    arachne::{
+        extrusion_line::ExtrusionJunction,
+        skeletal::{EdgeId, StorageId},
+    },
     geometry::Point,
 };
 
@@ -23,12 +24,9 @@ impl SkeletalTrapezoidation<'_> {
             let Some(junctions) = self.junctions_for_edge(edge) else {
                 continue;
             };
-            let storage = Rc::new(RefCell::new(junctions));
-            self.graph
-                .edge_mut(edge)
-                .data
-                .set_extrusion_junctions(&storage);
-            self.extrusion_junction_storage.push(storage);
+            let id = StorageId::from_index(self.extrusion_junction_storage.len());
+            self.extrusion_junction_storage.push(junctions);
+            self.graph.edge_mut(edge).data.set_extrusion_junctions(id);
         }
     }
 
@@ -66,7 +64,7 @@ impl SkeletalTrapezoidation<'_> {
         &mut self,
         quad_start: EdgeId,
         force_new_path: bool,
-        passed_odd_edges: &mut HashSet<EdgeId>,
+        passed_odd_edges: &mut Vec<bool>,
     ) {
         let sides = self.quad_junction_sides(quad_start);
         assert!(sides.from.len().abs_diff(sides.to.len()) <= 1);
@@ -94,10 +92,18 @@ impl SkeletalTrapezoidation<'_> {
                 && innermost
                 && point_is_near(to.point, self.graph.node(to_node).point, tolerance);
             let is_odd = from_is_odd && to_is_odd;
-            if is_odd && passed_odd_edges.contains(&opposite_central_edge) {
+            if is_odd
+                && passed_odd_edges
+                    .get(opposite_central_edge.0)
+                    .copied()
+                    .unwrap_or(false)
+            {
                 continue;
             }
-            passed_odd_edges.insert(central_edge);
+            if central_edge.0 >= passed_odd_edges.len() {
+                passed_odd_edges.resize(central_edge.0 + 1, false);
+            }
+            passed_odd_edges[central_edge.0] = true;
             self.add_toolpath_segment(
                 from,
                 to,
@@ -140,22 +146,14 @@ impl SkeletalTrapezoidation<'_> {
         if self.graph.edge(edge).data.extrusion_junctions().is_some() {
             return;
         }
-        let storage = Rc::new(RefCell::new(Vec::new()));
-        self.graph
-            .edge_mut(edge)
-            .data
-            .set_extrusion_junctions(&storage);
-        self.extrusion_junction_storage.push(storage);
+        let id = StorageId::from_index(self.extrusion_junction_storage.len());
+        self.extrusion_junction_storage.push(Vec::new());
+        self.graph.edge_mut(edge).data.set_extrusion_junctions(id);
     }
 
     fn edge_junctions(&self, edge: EdgeId) -> Vec<ExtrusionJunction> {
-        self.graph
-            .edge(edge)
-            .data
-            .extrusion_junctions()
-            .unwrap()
-            .borrow()
-            .clone()
+        let id = self.graph.edge(edge).data.extrusion_junctions().unwrap();
+        self.extrusion_junction_storage[id.index()].clone()
     }
 
     fn junctions_for_edge(
@@ -173,8 +171,8 @@ impl SkeletalTrapezoidation<'_> {
         {
             return None;
         }
-        let beading_storage = self.get_or_create_beading(to);
-        let beading = beading_storage.borrow();
+        let beading_id = self.get_or_create_beading(to);
+        let beading = &self.beading_storage[beading_id.index()];
         assert!(beading.beading.total_thickness >= start_radius * 2);
         let mut junctions = Vec::new();
         let locations = &beading.beading.toolpath_locations;

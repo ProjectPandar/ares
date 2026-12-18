@@ -27,14 +27,18 @@ pub(super) fn prepare(
     let horizontal = &predecessor.predecessor;
     let traversal = &horizontal.predecessor;
     let nozzles = &traversal.resolved.views.full.project.print.nozzle_diameter;
-    for (index, candidates) in candidates.iter_mut().enumerate() {
-        cancel.check()?;
+    let random_flags: Vec<bool> = (0..candidates.len())
+        .map(|index| {
+            let (resolved, _) = traversal.print_object_config(index);
+            resolved.all_regions.iter().any(|region| {
+                region.sparse_infill_rotate_template.0.contains(['~', '^'])
+                    || region.solid_infill_rotate_template.0.contains(['~', '^'])
+            })
+        })
+        .collect();
+    let run_one = |index: usize, candidates: &mut BridgeCandidateObject| {
         let prelude = prelude(&traversal.objects[index]);
         let (resolved, _) = traversal.print_object_config(index);
-        let uses_random_template = resolved.all_regions.iter().any(|region| {
-            region.sparse_infill_rotate_template.0.contains(['~', '^'])
-                || region.solid_infill_rotate_template.0.contains(['~', '^'])
-        });
         prepare_object(
             predecessor,
             index,
@@ -47,10 +51,18 @@ pub(super) fn prepare(
                 object_options: &resolved.object,
                 default_region: &traversal.resolved.views.full.process.region,
             },
-            (uses_random_template, cancel),
-        )?;
+            (random_flags[index], cancel),
+        )
+    };
+    if random_flags.iter().any(|&flag| flag) {
+        for (index, candidates) in candidates.iter_mut().enumerate() {
+            cancel.check()?;
+            run_one(index, candidates)?;
+        }
+        Ok(())
+    } else {
+        crate::parallel::par_for_each_mut_try(candidates, cancel, run_one)
     }
-    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -276,7 +288,7 @@ pub(super) fn build_lightning_generator(
         object_options,
         scale,
     }: LightningConfiguration<'_>,
-) -> Result<Option<std::rc::Rc<crate::fill::lightning::generator::Generator>>, SliceError> {
+) -> Result<Option<std::sync::Arc<crate::fill::lightning::generator::Generator>>, SliceError> {
     use crate::project_slice::region_slices::RegionSurfaceKind;
     let (post_regions, _) = prelude.object.as_parts();
     let (plan, _, _) = post_regions.as_parts();
@@ -360,7 +372,7 @@ pub(super) fn build_lightning_generator(
             scale,
         },
     )
-    .map(|g| Some(std::rc::Rc::new(g)))
+    .map(|g| Some(std::sync::Arc::new(g)))
     .map_err(|e| SliceError::InvalidInput(format!("lightning generator: {e:?}")))
 }
 

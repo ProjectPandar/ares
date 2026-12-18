@@ -15,6 +15,11 @@ pub(super) fn observed_layers(
     context: &mut SlicerContext<'_>,
 ) -> Result<(), SliceError> {
     let traversal = &prepared.predecessor.predecessor;
+    let is_bbl = crate::print::validate::project_is_bbl(
+        &traversal.resolved.views.full,
+        &traversal.project.documents().project_settings_raw,
+        None,
+    )?;
     for (object_index, layers) in objects.iter_mut().enumerate() {
         let prelude = &traversal.objects[object_index]
             .predecessor
@@ -37,7 +42,7 @@ pub(super) fn observed_layers(
                         prepared,
                         (object_index, index),
                         prelude,
-                        &resolved.object,
+                        (&resolved.object, is_bbl),
                     )
                 },
             )?;
@@ -57,7 +62,7 @@ pub(super) fn observed_layers(
                         prepared,
                         (object_index, index),
                         prelude,
-                        &resolved.object,
+                        (&resolved.object, is_bbl),
                     )
                 },
             )?;
@@ -71,9 +76,9 @@ pub(super) fn layer(
     prepared: &PreparedPostExternalSurfaces,
     location: (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    object: &ObjectOptions,
+    (object, is_bbl): (&ObjectOptions, bool),
 ) -> Result<(), SliceError> {
-    append_ironing(output, prepared, location, prelude, object)?;
+    append_ironing(output, prepared, location, prelude, (object, is_bbl))?;
     simplify_layer(output, prepared);
     Ok(())
 }
@@ -83,7 +88,7 @@ fn append_ironing(
     prepared: &PreparedPostExternalSurfaces,
     (object_index, layer_index): (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    object: &ObjectOptions,
+    (object, is_bbl): (&ObjectOptions, bool),
 ) -> Result<(), SliceError> {
     let traversal = &prepared.predecessor.predecessor;
     let (post_regions, object_slices) = prelude.as_parts().0.as_parts();
@@ -102,11 +107,7 @@ fn append_ironing(
         default_region: &process.region,
         nozzles: &traversal.resolved.views.full.project.print.nozzle_diameter,
         filament_map: &traversal.resolved.applied_filament_map,
-        is_bbl: crate::print::validate::project_is_bbl(
-            &traversal.resolved.views.full,
-            &traversal.project.documents().project_settings_raw,
-            None,
-        )?,
+        is_bbl,
         scale: traversal.scale,
     })
 }
