@@ -1,11 +1,11 @@
 use std::{fs, io, path::Path};
 
-use ares_core::{SliceError, SlicedPlate};
+use ares_core::{SliceDataLoad, SliceError, SlicedPlate};
 
 use crate::failure::CliFailure;
 
 /// `OrcaSlicer.cpp:7093-7113`: a missing cache directory falls back to normal
-/// slicing; loading an existing cache payload is not ported and refuses loudly.
+/// slicing; direct STL inputs keep refusing an existing cache payload.
 pub(crate) fn check_load(path: Option<&Path>) -> Result<(), CliFailure> {
     let Some(path) = path else {
         return Ok(());
@@ -21,6 +21,40 @@ pub(crate) fn check_load(path: Option<&Path>) -> Result<(), CliFailure> {
         .into());
     }
     Ok(())
+}
+
+/// Reads `DIR/<plate>/obj_<id>.json` bytes without parsing; core validates them.
+pub(crate) fn load_payload(root: Option<&Path>) -> SliceDataLoad {
+    let Some(root) = root else {
+        return SliceDataLoad::new();
+    };
+    let mut load = SliceDataLoad::new();
+    let Ok(plates) = fs::read_dir(root) else {
+        return load;
+    };
+    for plate_entry in plates.flatten() {
+        let Ok(plate) = plate_entry.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        let Ok(files) = fs::read_dir(plate_entry.path()) else {
+            continue;
+        };
+        for file_entry in files.flatten() {
+            let name = file_entry.file_name();
+            let Some(id) = name
+                .to_string_lossy()
+                .strip_prefix("obj_")
+                .and_then(|name| name.strip_suffix(".json"))
+                .and_then(|id| id.parse::<u64>().ok())
+            else {
+                continue;
+            };
+            if let Ok(bytes) = fs::read(file_entry.path()) {
+                load.insert(plate, id, bytes);
+            }
+        }
+    }
+    load
 }
 
 pub(crate) type ExportPlate<'a> = (Option<&'a Path>, u32, &'a Path, &'a SlicedPlate, bool);

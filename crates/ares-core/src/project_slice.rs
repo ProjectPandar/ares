@@ -84,7 +84,7 @@ pub use cli_stl::{
     slice_stl_models_with_load_settings,
 };
 pub use streaming::{
-    slice_cli_project_plate_validated_to_sink,
+    probe_slicedata_load, slice_cli_project_plate_validated_to_sink,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_project_plate_processed_to_sink,
     slice_project_plate_to_sink, slice_project_plate_validated_to_sink,
 };
@@ -156,6 +156,7 @@ mod shared;
 mod simplification;
 mod slice_ordering;
 mod slicedata;
+pub use slicedata::{SliceDataError, SliceDataLoad};
 mod slicing_mode_intersections;
 mod source;
 mod state;
@@ -164,7 +165,6 @@ pub(crate) use source::{ProfileInput, ProjectInput, ProjectSource};
 pub(crate) use state::{BedShape, Circle, PrintVolume, instance_partly_outside};
 mod support_material;
 pub use support_material::{InstalledSupport, SupportLayerView, SupportPath};
-
 mod top_empty_layers;
 mod top_surfaces;
 mod volume_bounds;

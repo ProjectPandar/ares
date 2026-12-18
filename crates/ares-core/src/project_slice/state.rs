@@ -10,11 +10,15 @@ use crate::{
 mod manual_filament;
 mod placement;
 mod print_volume;
+mod probe;
 mod report;
+mod validation;
 pub(crate) use print_volume::{
     BedShape, Circle, PrintVolume, global_bed_points, instance_partly_outside,
 };
+pub(super) use probe::probe_project_source;
 use report::ReportConfig;
+pub(super) use validation::PlateValidation;
 
 use super::{
     looped_intersections::LoopedPrintObject,
@@ -37,6 +41,7 @@ pub(super) fn prepare_project_source(
     cli_manual_filament_check: bool,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
+    slicedata_load: Option<&crate::SliceDataLoad>,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {
@@ -60,7 +65,7 @@ pub(super) fn prepare_project_source(
         (loaded.plate, None),
         validation,
         Some((&loaded.preparation, overrides)),
-        (cancel, reuse_shared),
+        (cancel, reuse_shared, slicedata_load),
     )
 }
 
@@ -200,33 +205,23 @@ pub(super) fn load_project_source(
     })
 }
 
-#[derive(Default)]
-pub(super) struct PlateValidation {
-    pub(super) print: bool,
-    pub(super) cli: bool,
-    pub(super) max_triangle_count: i32,
-    pub(super) allow_mix_temp: bool,
-    pub(super) cli_manual_filament_check: bool,
-    pub(super) arranged_without_rotations: bool,
-    pub(super) fresh_plate_map_mode: bool,
-    pub(super) skip_fresh_stl: bool,
-    pub(super) skip_objects: Vec<i32>,
-    pub(super) sliced_count: Option<u32>,
-}
-
 pub(super) fn prepare_loaded_project_slice_with_validation(
     project: Project,
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
-    (cancel, reuse_shared): (&crate::CancelToken, bool),
+    (cancel, reuse_shared, slicedata_load): (
+        &crate::CancelToken,
+        bool,
+        Option<&crate::SliceDataLoad>,
+    ),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let project = crate::plater::initialize_slice_plates(project);
     let project = crate::plater::fit_slice_wipe_tower(project, plate)?;
     apply_plate(
         project.select_plate(plate)?,
-        selected_printer,
+        (selected_printer, slicedata_load),
         validation,
         preparation,
         |_| {},
@@ -243,7 +238,7 @@ pub(super) struct AppliedPlate {
 
 pub(super) fn apply_plate(
     mut project: Project,
-    selected_printer: Option<&str>,
+    (selected_printer, slicedata_load): (Option<&str>, Option<&crate::SliceDataLoad>),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
     after_volume_checks: impl FnOnce(&Project),
@@ -280,6 +275,7 @@ pub(super) fn apply_plate(
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,
     };
+    super::slicedata::probe_plate(&project, &resolved, slicedata_load)?;
     super::belt::admit(&project, &resolved)?;
     let validation_warnings = if validation.print {
         crate::print::validate::validate_applied_project(
