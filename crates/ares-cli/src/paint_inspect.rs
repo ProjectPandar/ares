@@ -13,24 +13,26 @@ use crate::{
 
 pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
     let output = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+    #[cfg(target_os = "linux")]
+    let report = output.join("result.json");
     if let Some(action) = incompatible_action(&args) {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            &report,
             format!("--inspect-paint cannot be combined with --{action}\n"),
         ));
     }
     if args.inputs.is_empty() {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            &report,
             "--inspect-paint needs an input file or --load-assemble-list\n".to_owned(),
         ));
     }
     if args.inputs.len() != 1 {
         return Err(CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
-            output,
+            &report,
             "--inspect-paint accepts one input file\n".to_owned(),
         ));
     }
@@ -56,7 +58,8 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
         None => "input.stl",
     };
     let extension = crate::input_extension(input_path);
-    let sources = [source_string(input_path.as_os_str())];
+    let resolved = crate::positional_warnings::resolve_input(input_path);
+    let sources = [source_string(resolved.as_os_str())];
     if extension.as_deref() == Some("3mf") {
         let admitted = CliPresetProject::open(&input, args.allow_newer_file).map_err(|error| {
             slice_error_to_failure(
@@ -92,7 +95,7 @@ pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
         .into());
     }
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(output, (0, "Success."), (0, args.strict), &[], &[]);
+    crate::result_json::write_action_result(&report, (0, "Success."), (0, args.strict), &[], &[]);
     Ok(())
 }
 

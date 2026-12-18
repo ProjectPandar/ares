@@ -131,10 +131,8 @@ mod seam_paint_extended_palette;
 mod seam_paint_nearest_rear;
 #[path = "seam_paint_random.rs"]
 mod seam_paint_random;
-
 #[path = "seam_paint_spiral.rs"]
 mod seam_paint_spiral;
-
 #[path = "seam_paint_split.rs"]
 mod seam_paint_split;
 
@@ -382,6 +380,8 @@ mod cli_downward_machine_result;
 
 #[path = "cli_downward_default_targets.rs"]
 mod cli_downward_default_targets;
+#[path = "cli_early_report_channel.rs"]
+mod cli_early_report_channel;
 #[path = "cli_min_save.rs"]
 mod cli_min_save;
 
