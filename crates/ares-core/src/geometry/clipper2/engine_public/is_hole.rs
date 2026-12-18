@@ -17,6 +17,25 @@ impl Clipper64 {
             base: ClipperBase::new(),
         }
     }
+
+    pub fn clear(&mut self) {
+        self.base.clear();
+    }
+
+    /// Run `f` with a thread-local scratch `Clipper64` whose internal arenas
+    /// retain capacity across calls. Re-entrant calls fall back to a fresh
+    /// instance safely via `Cell::take`.
+    pub fn with_tls<R>(f: impl FnOnce(&mut Self) -> R) -> R {
+        thread_local! {
+            static SCRATCH: std::cell::Cell<Option<Clipper64>> = const { std::cell::Cell::new(None) };
+        }
+        let mut clipper = SCRATCH.with(|cell| cell.take()).unwrap_or_default();
+        clipper.clear();
+        let result = f(&mut clipper);
+        clipper.clear();
+        SCRATCH.with(|cell| cell.set(Some(clipper)));
+        result
+    }
 }
 
 impl Clipper64 {

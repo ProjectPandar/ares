@@ -190,6 +190,26 @@ impl ClipperBase {
         self.actives = None;
         self.sel = None;
     }
+
+    /// Clear all input paths, arenas, callbacks, and configuration back to
+    /// initial state while retaining allocated arena capacities.
+    pub fn clear(&mut self) {
+        self.clean_up();
+        self.vertex_arena.clear();
+        self.minima_list.clear();
+        self.current_locmin_idx = 0;
+        self.minima_list_sorted = false;
+        self.has_open_paths = false;
+        self.cliptype = ClipType::NoClip;
+        self.fillrule = FillRule::EvenOdd;
+        self.preserve_collinear = true;
+        self.reverse_solution = false;
+        self.succeeded = true;
+        self.using_polytree = false;
+        self.bot_y = 0;
+        self.z_callback = None;
+        self.default_z = 0;
+    }
 }
 
 impl ClipperBase {

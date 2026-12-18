@@ -69,6 +69,7 @@ impl PresetCatalogHandle {
     /// Stores the `AppConfig` vendors section; the printer listings then follow
     /// `load_installed_printers`, and so does `load_installed_filaments`.
     pub fn set_installed_printers(&mut self, installed: InstalledPrinters) {
+        let _ = self.materialize_lazy();
         self.catalog.installed_printers = Some(installed);
     }
 
@@ -78,13 +79,14 @@ impl PresetCatalogHandle {
         if model.is_empty() {
             return None;
         }
-        self.catalog
+        let catalog = self.catalog();
+        catalog
             .printer_identities()
             .find(|(position, printer_model, printer_variant)| {
-                !self.catalog.is_user_scope(*position)
+                !catalog.is_user_scope(*position)
                     && printer_model == model
                     && (variant.is_empty() || printer_variant == variant)
             })
-            .map(|(position, ..)| self.catalog.document(position).name.clone())
+            .map(|(position, ..)| catalog.document(position).name.clone())
     }
 }

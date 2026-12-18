@@ -38,21 +38,77 @@ const COSINE: [f64; 5] = [
     f64::from_bits(0x3ef9_9343_027b_f8c3),
 ];
 
+const MAGNITUDE_TOP: u32 = 0x7ff0_0000;
+const TINY: u32 = 0x3980_0000; // 2^-12
+
+#[inline]
 pub(crate) fn sin(angle: f32) -> f32 {
     sample(angle, false)
 }
 
+#[inline]
 pub(crate) fn cos(angle: f32) -> f32 {
     sample(angle, true)
 }
 
+#[inline]
 pub(crate) fn sin_cos(angle: f32) -> (f32, f32) {
-    (sample(angle, false), sample(angle, true))
+    let bits = angle.to_bits();
+    let top = bits & MAGNITUDE_TOP;
+    if top < TINY {
+        return (angle, 1.0);
+    }
+
+    let x_in = f64::from(angle);
+    let (x, quadrant, sin_sq, cos_sq) = if top < FRAC_PI_4.to_bits() & MAGNITUDE_TOP {
+        (x_in, 0, 0, 0)
+    } else if top < 120.0_f32.to_bits() & MAGNITUDE_TOP {
+        // Arm reduce_fast's scaled conversion and a single rounded subtraction.
+        let quadrant = (((x_in * SCALED_INV_HALF_PI) as i32) + 0x80_0000) >> 24;
+        (
+            (-f64::from(quadrant)).mul_add(FRAC_PI_2, x_in),
+            quadrant,
+            quadrant,
+            quadrant,
+        )
+    } else {
+        let (x, quadrant) = reduce_large(bits);
+        // Large reduction ignores the input sign; restore it only for sine.
+        let sin_sign = (bits >> 31) as i32;
+        (x, quadrant, quadrant + sin_sign, quadrant)
+    };
+    let x2 = x * x;
+    if quadrant & 1 != 0 {
+        (eval_cosine_poly(x2, sin_sq), eval_sine_poly(x, x2, cos_sq))
+    } else {
+        (eval_sine_poly(x, x2, sin_sq), eval_cosine_poly(x2, cos_sq))
+    }
+}
+
+#[inline(always)]
+fn eval_cosine_poly(x2: f64, sign_quadrant: i32) -> f32 {
+    let sign = if sign_quadrant & 2 == 0 { 1.0 } else { -1.0 };
+    let [c0, c1, c2, c3, c4] = COSINE.map(|coefficient| sign * coefficient);
+    let x4 = x2 * x2;
+    let high = x2.mul_add(c4, c3);
+    let low = x2.mul_add(c1, c0);
+    let x6 = x4 * x2;
+    let base = x4.mul_add(c2, low);
+    x6.mul_add(high, base) as f32
+}
+
+#[inline(always)]
+fn eval_sine_poly(x_red: f64, x2: f64, sign_quadrant: i32) -> f32 {
+    let x = x_red * [1.0, -1.0, -1.0, 1.0][(sign_quadrant & 3) as usize];
+    let [s1, s2, s3] = SINE;
+    let x3 = x * x2;
+    let high = x2.mul_add(s3, s2);
+    let x5 = x3 * x2;
+    let base = x3.mul_add(s1, x);
+    x5.mul_add(high, base) as f32
 }
 
 fn sample(angle: f32, cosine: bool) -> f32 {
-    const MAGNITUDE_TOP: u32 = 0x7ff0_0000;
-    const TINY: u32 = 0x3980_0000; // 2^-12
     let bits = angle.to_bits();
     let top = bits & MAGNITUDE_TOP;
     if top < TINY {
@@ -77,24 +133,11 @@ fn sample(angle: f32, cosine: bool) -> f32 {
         (x, quadrant, quadrant + sign)
     };
     let x2 = x * x;
-    let x = x * [1.0, -1.0, -1.0, 1.0][(sign_quadrant & 3) as usize];
     let use_cosine = (quadrant & 1 != 0) ^ cosine;
     if use_cosine {
-        let sign = if sign_quadrant & 2 == 0 { 1.0 } else { -1.0 };
-        let [c0, c1, c2, c3, c4] = COSINE.map(|coefficient| sign * coefficient);
-        let x4 = x2 * x2;
-        let high = x2.mul_add(c4, c3);
-        let low = x2.mul_add(c1, c0);
-        let x6 = x4 * x2;
-        let base = x4.mul_add(c2, low);
-        x6.mul_add(high, base) as f32
+        eval_cosine_poly(x2, sign_quadrant)
     } else {
-        let [s1, s2, s3] = SINE;
-        let x3 = x * x2;
-        let high = x2.mul_add(s3, s2);
-        let x5 = x3 * x2;
-        let base = x3.mul_add(s1, x);
-        x5.mul_add(high, base) as f32
+        eval_sine_poly(x, x2, sign_quadrant)
     }
 }
 

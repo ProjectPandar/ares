@@ -11,12 +11,12 @@ use super::{CircleEvent, CircleEventIndex};
 #[cfg(feature = "console_debug")]
 use crate::tln;
 use crate::{BvError, GrowingVob, VobU32};
-use std::rc::Rc;
 
 pub(crate) struct CircleEventQueue {
-    /// Heap entries share ownership with `ce_by_id_`. Inactive entries stay in the heap until popped.
-    ce_by_order_: Vec<Rc<CircleEvent>>,
-    ce_by_id_: rustc_hash::FxHashMap<u32, Rc<CircleEvent>>,
+    /// Heap entries stored inline. Inactive entries stay in the heap until popped.
+    ce_by_order_: Vec<CircleEvent>,
+    #[cfg(any(debug_assertions, feature = "console_debug"))]
+    ce_by_id_: rustc_hash::FxHashMap<u32, CircleEvent>,
     c_list_next_free_index_: CircleEventIndex,
     inactive_circle_ids_: VobU32, // Circle events turned inactive
 }
@@ -25,6 +25,7 @@ impl Default for CircleEventQueue {
     fn default() -> CircleEventQueue {
         Self {
             ce_by_order_: Vec::new(),
+            #[cfg(any(debug_assertions, feature = "console_debug"))]
             ce_by_id_: rustc_hash::FxHashMap::default(),
             c_list_next_free_index_: CircleEventIndex(0),
             inactive_circle_ids_: VobU32::fill(128),
@@ -39,7 +40,7 @@ impl CircleEventQueue {
     }
 
     #[inline(always)]
-    pub(crate) fn peek(&self) -> Option<&Rc<CircleEvent>> {
+    pub(crate) fn peek(&self) -> Option<&CircleEvent> {
         self.ce_by_order_.first()
     }
 
@@ -80,7 +81,7 @@ impl CircleEventQueue {
         }
     }
 
-    fn pop_first(&mut self) -> Option<Rc<CircleEvent>> {
+    fn pop_first(&mut self) -> Option<CircleEvent> {
         if self.is_empty() {
             return None;
         }
@@ -116,17 +117,14 @@ impl CircleEventQueue {
             }
             break;
         }
-        debug_assert!({
-            // todo: remove this when stable
-            if self.ce_by_id_.len() != self.ce_by_order_.len() {
-                return Err(BvError::InternalError(format!(
-                    "The two circle event lists should always be of the same size. {}:{}",
-                    file!(),
-                    line!()
-                )));
-            };
-            true
-        });
+        #[cfg(debug_assertions)]
+        if self.ce_by_id_.len() != self.ce_by_order_.len() {
+            return Err(BvError::InternalError(format!(
+                "The two circle event lists should always be of the same size. {}:{}",
+                file!(),
+                line!()
+            )));
+        }
         Ok(())
     }
 
@@ -134,7 +132,10 @@ impl CircleEventQueue {
     pub(crate) fn pop_and_destroy(&mut self) -> Result<(), BvError> {
         if let Some(circle) = self.pop_first() {
             if let Some(circle_id) = circle.index_ {
-                let _ = self.ce_by_id_.remove(&circle_id.0);
+                #[cfg(any(debug_assertions, feature = "console_debug"))]
+                {
+                    let _ = self.ce_by_id_.remove(&circle_id.0);
+                }
                 self.inactive_circle_ids_.set_grow(circle_id.usize(), true);
             } else {
                 return Err(BvError::InternalError(format!(
@@ -145,23 +146,21 @@ impl CircleEventQueue {
                 )));
             }
         }
-        debug_assert!({
-            // todo: remove this when stable
-            if self.ce_by_id_.len() != self.ce_by_order_.len() {
-                return Err(BvError::InternalError(format!(
-                    "The two circle event lists should always be of the same size. {}:{}",
-                    file!(),
-                    line!()
-                )));
-            };
-            true
-        });
+        #[cfg(debug_assertions)]
+        if self.ce_by_id_.len() != self.ce_by_order_.len() {
+            return Err(BvError::InternalError(format!(
+                "The two circle event lists should always be of the same size. {}:{}",
+                file!(),
+                line!()
+            )));
+        }
         Ok(())
     }
 
     #[allow(dead_code)]
     pub(crate) fn clear(&mut self) {
         self.ce_by_order_.clear();
+        #[cfg(any(debug_assertions, feature = "console_debug"))]
         self.ce_by_id_.clear();
         self.inactive_circle_ids_ = {
             let mut cids = VobU32::fill(512);
@@ -177,10 +176,12 @@ impl CircleEventQueue {
         let circle_event_id = self.c_list_next_free_index_;
         // set the correct index on the circle event
         ce.set_index(circle_event_id);
-        let rc_ce = Rc::new(ce);
-        let _ = self.ce_by_id_.insert(circle_event_id.0, Rc::clone(&rc_ce));
+        #[cfg(any(debug_assertions, feature = "console_debug"))]
+        {
+            let _ = self.ce_by_id_.insert(circle_event_id.0, ce.clone());
+        }
 
-        self.ce_by_order_.push(rc_ce);
+        self.ce_by_order_.push(ce);
         self.sift_up(self.ce_by_order_.len() - 1);
         self.c_list_next_free_index_.increment();
         circle_event_id
@@ -211,7 +212,7 @@ impl CircleEventQueue {
         }
     }
 
-    pub(crate) fn top(&self) -> Result<Option<&Rc<CircleEvent>>, BvError> {
+    pub(crate) fn top(&self) -> Result<Option<&CircleEvent>, BvError> {
         let c = self.peek();
         if let Some(cc) = c {
             let id = cc.index_.unwrap();

@@ -59,7 +59,7 @@ pub(super) fn load_system_catalog(
         {
             catalog.select_system_vendor(&manifest, source, || load_local_vendor(root, id).ok());
         }
-        add_manifest(&mut catalog, &profiles_dir, manifest)?;
+        add_lazy_manifest(&mut catalog, &profiles_dir, manifest);
     }
     Ok(catalog)
 }
@@ -82,6 +82,15 @@ fn load_local_vendor(root: &Path, id: &str) -> io::Result<PresetCatalogHandle> {
     }
     load(id)?;
     Ok(catalog)
+}
+
+fn add_lazy_manifest(catalog: &mut PresetCatalogHandle, root: &Path, manifest: VendorManifest) {
+    let vendor_dir = root.join(manifest.id());
+    let id = manifest.id().to_owned();
+    catalog.add_lazy_vendor_manifest(manifest, move |sub_path| {
+        fs::read(vendor_dir.join(sub_path))
+            .map_err(|error| format!("cannot read vendor {id} profile ({sub_path}): {error}"))
+    });
 }
 
 fn add_manifest(

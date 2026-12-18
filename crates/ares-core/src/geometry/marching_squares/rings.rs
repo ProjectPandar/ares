@@ -1,7 +1,8 @@
 //! `marchsq` ring-scanning + edge interpolation (`MarchingSquares.hpp`),
 //! split from `marching_squares.rs` for the <400 LOC rule.
 
-use super::{Coord, Dir, Grid, step};
+use super::{Coord, Dir, Grid, NO_CANCEL, step};
+use crate::parallel::{par_chunks_mut_try, par_for_each_mut_try};
 
 impl<F: Fn(i64, i64) -> f32> Grid<F> {
     fn scan_rings(&mut self) -> Vec<Vec<Coord>> {
@@ -145,10 +146,38 @@ impl<F: Fn(i64, i64) -> f32> Grid<F> {
         *ecrd = ec;
     }
 
-    fn interpolate_rings(&self, rings: &mut [Vec<Coord>], isoval: f32) {
-        for ring in rings {
-            for e in ring {
-                self.interpolate_edge(e, isoval);
+    fn interpolate_slice(&self, slice: &mut [Coord], isoval: f32) {
+        for e in slice {
+            self.interpolate_edge(e, isoval);
+        }
+    }
+
+    fn interpolate_ring_par(&self, ring: &mut [Coord], isoval: f32)
+    where
+        F: Sync,
+    {
+        const EDGE_CHUNK: usize = 256;
+        let _ = par_chunks_mut_try(ring, EDGE_CHUNK, &NO_CANCEL, |_, chunk| {
+            self.interpolate_slice(chunk, isoval);
+            Ok(())
+        });
+    }
+
+    fn interpolate_rings(&self, rings: &mut [Vec<Coord>], isoval: f32)
+    where
+        F: Sync,
+    {
+        const MIN_PAR_EDGES: usize = 512;
+
+        let total_edges: usize = rings.iter().map(Vec::len).sum();
+        if total_edges >= MIN_PAR_EDGES {
+            let _ = par_for_each_mut_try(rings, &NO_CANCEL, |_, ring| {
+                self.interpolate_ring_par(ring, isoval);
+                Ok(())
+            });
+        } else {
+            for ring in rings {
+                self.interpolate_slice(ring, isoval);
             }
         }
     }
@@ -157,7 +186,7 @@ impl<F: Fn(i64, i64) -> f32> Grid<F> {
 /// `marchsq::execute` — returns rings of `{r: cell idx, c: Dir}` vertices.
 /// `field(row, col)` gives the raster value; `window` is the cell size in
 /// raster pixels.
-pub(crate) fn execute<F: Fn(i64, i64) -> f32>(
+pub(crate) fn execute<F: Fn(i64, i64) -> f32 + Sync>(
     field: F,
     rows: i64,
     cols: i64,

@@ -177,8 +177,7 @@ pub(crate) struct Group {
 impl Group {
     /// Construct a new Group, stripping duplicates and determining orientation.
     /// Direct port from ClipperOffset::Group constructor (clipper.offset.cpp line 139-162).
-    pub(crate) fn new(paths: &Paths64, join_type: JoinType, end_type: EndType) -> Self {
-        let mut paths_in = paths.clone();
+    pub(crate) fn new(mut paths_in: Paths64, join_type: JoinType, end_type: EndType) -> Self {
         let is_joined = end_type == EndType::Polygon || end_type == EndType::Joined;
 
         for p in paths_in.iter_mut() {

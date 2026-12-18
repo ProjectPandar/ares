@@ -52,8 +52,7 @@ pub(crate) fn project_for_3mf_export(
     // already runs.
     let catalog_refresh;
     let retained_refresh = if composed.is_none() && retained_refresh.is_none() && root_tagged {
-        catalog_refresh =
-            catalog.map(|handle| ProjectPresetRefresh::catalog_retained(handle.catalog()));
+        catalog_refresh = catalog.map(ProjectPresetRefresh::catalog_retained_handle);
         catalog_refresh
     } else {
         retained_refresh

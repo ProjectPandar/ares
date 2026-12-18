@@ -285,7 +285,7 @@ impl ClipperBase {
         } else {
             0
         };
-        let path = self.outrec_list[outrec_idx].path.clone();
+        let path = std::mem::take(&mut self.outrec_list[outrec_idx].path);
         let child = polytree.add_child(parent, path);
         self.outrec_list[outrec_idx].polypath = Some(child);
     }

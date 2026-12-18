@@ -29,11 +29,12 @@ impl super::PresetCatalogHandle {
     /// code points, matching `String`'s `Ord`. Same visibility rules as
     /// `printers()`.
     pub fn printer_models(&self) -> Vec<PrinterModel> {
-        self.catalog
+        let catalog = self.catalog();
+        catalog
             .printer_identities()
             .filter(|(position, model, variant)| {
-                !self.catalog.is_user_scope(*position)
-                    && self.catalog.is_visible_printer(*position, (model, variant))
+                !catalog.is_user_scope(*position)
+                    && catalog.is_visible_printer(*position, (model, variant))
             })
             .map(|(_, model, _)| model)
             .collect::<std::collections::BTreeSet<_>>()
@@ -57,10 +58,10 @@ impl super::PresetCatalogHandle {
         printer_variant: &str,
         current: CurrentPrinter<'_>,
     ) -> Option<String> {
-        let current_document = self
-            .catalog
+        let catalog = self.catalog();
+        let current_document = catalog
             .selectable_position(ProfileKind::Machine, current.name)
-            .map(|position| self.catalog.document(position));
+            .map(|position| catalog.document(position));
         // `:3751-3754`: an empty model falls back to the current preset's.
         let printer_model = if printer_model.is_empty() {
             &document_text(current_document?, "printer_model")
@@ -74,11 +75,11 @@ impl super::PresetCatalogHandle {
 
         // `:3758-3763`: candidates keyed by name (std::map ordering).
         let mut candidates = std::collections::BTreeMap::new();
-        for position in self.catalog.selectable_positions(ProfileKind::Machine) {
-            if printer_variant.is_empty() && self.catalog.is_user_scope(position) {
+        for position in catalog.selectable_positions(ProfileKind::Machine) {
+            if printer_variant.is_empty() && catalog.is_user_scope(position) {
                 continue;
             }
-            let document = self.catalog.document(position);
+            let document = catalog.document(position);
             if document_text(document, "printer_model") == *printer_model {
                 candidates.insert(document.name.clone(), document);
             }

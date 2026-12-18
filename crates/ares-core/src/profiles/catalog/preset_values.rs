@@ -58,15 +58,15 @@ impl super::PresetCatalogHandle {
         names: &[String],
         keys: &[&str],
     ) -> Result<PresetValues, SliceError> {
+        let catalog = self.catalog();
         names
             .iter()
             .map(|name| {
-                let position = self
-                    .catalog
+                let position = catalog
                     .selectable_position(kind, name)
-                    .filter(|position| self.catalog.missing_parent(*position).is_none())
+                    .filter(|position| catalog.missing_parent(*position).is_none())
                     .ok_or_else(|| invalid(format!("preset '{name}' is not in the catalog")))?;
-                self.catalog.resolved_values(position, keys)
+                catalog.resolved_values(position, keys)
             })
             .collect::<Result<_, _>>()
             .map(PresetValues)
