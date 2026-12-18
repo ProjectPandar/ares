@@ -231,12 +231,17 @@ impl ImportedStl {
         &mut self,
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
-        use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+        use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
         let (axis, degrees) = match transform {
             Scale(ratio) => return self.scale_cli_volume(ratio),
             RotateX(degrees) => (0, degrees),
             RotateY(degrees) => (1, degrees),
             RotateZ(degrees) => (2, degrees),
+            Ground(_) => {
+                return Err(SliceError::InvalidInput(
+                    "ground-face selection is applied by the saved project route".to_owned(),
+                ));
+            }
         };
         let delta = cli_rotation_delta(axis, degrees)?;
         rotate_volumes_and_recenter(std::slice::from_mut(&mut self.volume), delta);

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ares_core::CliSavedProjectTransform;
+use ares_core::{CliSavedProjectTransform, GroundFace};
 use clap::ArgMatches;
 
 use super::{Cli, DirectSliceArgs, print_options};
@@ -21,6 +21,8 @@ pub(crate) struct SavedTransformArgs {
     rotate_y: Vec<f64>,
     #[arg(skip)]
     ordered: Vec<CliSavedProjectTransform>,
+    #[arg(skip)]
+    ground_error: Option<String>,
 }
 
 impl SavedTransformArgs {
@@ -28,8 +30,16 @@ impl SavedTransformArgs {
         &self.ordered
     }
 
-    fn resolve_order(&mut self, matches: &ArgMatches) {
-        use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+    pub(crate) fn take_ground_error(&mut self) -> Option<String> {
+        self.ground_error.take()
+    }
+
+    fn resolve_order(
+        &mut self,
+        matches: &ArgMatches,
+        ground: Vec<(usize, Result<GroundFace, String>)>,
+    ) {
+        use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
         // Config.cpp:1865–1872,1910–1917 keeps the first key position and the last scalar.
         let mut indexed: Vec<_> = [
             ("scale", self.scale.last().copied().map(Scale)),
@@ -40,6 +50,12 @@ impl SavedTransformArgs {
         .into_iter()
         .filter_map(|(key, value)| value.zip(matches.index_of(key)))
         .collect();
+        for (position, entry) in ground {
+            match entry {
+                Ok(face) => indexed.push((Ground(face), position)),
+                Err(message) => self.ground_error = Some(message),
+            }
+        }
         indexed.sort_unstable_by_key(|&(_, position)| position);
         self.ordered = indexed
             .into_iter()
@@ -121,7 +137,7 @@ impl DirectSliceArgs {
 }
 
 pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
-    use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+    use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
     let args = &mut cli.direct;
     let saved_project_slice = supports_saved_slice(args);
     if args.ensure_on_bed.is_some()
@@ -145,7 +161,12 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
             .mut_arg("orient", |arg| arg.requires("model_export"))
             .get_matches();
     }
-    args.saved_transform.resolve_order(matches);
+    let ground = if saved_project_slice {
+        args.ground.saved_entries(matches)
+    } else {
+        Vec::new()
+    };
+    args.saved_transform.resolve_order(matches, ground);
     let transforms = args.saved_transform.ordered();
     let unsliced_stl_export = args.supports_unsliced_stl_export();
     let option = match transforms {
@@ -171,6 +192,17 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         {
             "--rotate and --scale"
         }
+        transforms
+            if saved_project_slice
+                && transforms.iter().all(|transform| {
+                    matches!(
+                        transform,
+                        Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Ground(_)
+                    )
+                }) =>
+        {
+            "--ground-face"
+        }
         _ => clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
             "--rotate-x and --rotate-y cannot be combined with another volume transform",
@@ -189,6 +221,10 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
 }
 
 impl DirectSliceArgs {
+    pub(crate) fn saved_project_slice(&self) -> bool {
+        supports_saved_slice(self)
+    }
+
     pub(crate) fn supports_single_loaded_stl_slice(&self) -> bool {
         self.selection == Some(0)
             && matches!(self.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))

@@ -95,6 +95,8 @@ pub enum SliceError {
     PartlyOutside(String),
     /// `CLI_NO_SUITABLE_OBJECTS_AFTER_SKIP` (`Utils.hpp:81`).
     NoPrintableObjectsAfterSkip,
+    /// The saved CLI point grounding selection matched no object instance.
+    GroundFacePointMiss,
     /// The pre-apply build-volume count was zero after arranging without rotations.
     EmptyVolumeAfterUnrotatedArrange {
         plate_index: u32,
@@ -252,6 +254,9 @@ impl fmt::Display for SliceError {
                 write!(f, "invalid plate id {selection}, total {total}")
             }
             Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
+            Self::GroundFacePointMiss => f.write_str(
+                "Invalid parameters: no face of any object contains the requested point",
+            ),
             Self::InvalidInput(message) => f.write_str(message),
             Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),
             Self::AssemblyArrangeFailed => {
