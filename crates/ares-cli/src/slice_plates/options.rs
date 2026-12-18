@@ -43,7 +43,6 @@ pub(crate) struct PlateOptions<'a> {
     pub export_settings: Option<&'a Path>,
     pub export_before_slice: bool,
     pub enable_timelapse: bool,
-    pub load_slicedata: Option<&'a Path>,
     pub export_slicedata: Option<&'a Path>,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
@@ -92,7 +91,6 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             export_settings: None,
             export_before_slice: false,
             enable_timelapse: false,
-            load_slicedata: args.load_slicedata.as_deref(),
             export_slicedata: args.export_slicedata.as_deref(),
             diagnostics: None,
             #[cfg(target_os = "linux")]

@@ -12,7 +12,7 @@ pub(super) fn extract(
                 .records
                 .iter()
                 .flatten()
-                .map(|record| record.layer_id + 1)
+                .map(|record| record.layer_index + 1)
                 .max()
                 .unwrap_or(0);
             let mut layers = vec![Vec::new(); layer_count];
@@ -20,7 +20,9 @@ pub(super) fn extract(
                 let (Some(record), Some(input)) = (record, input) else {
                     continue;
                 };
-                let layer = &mut layers[input.layer_id];
+                let Some(layer) = layers.get_mut(input.layer_index) else {
+                    continue;
+                };
                 layer.extend(
                     record
                         .fill_surfaces

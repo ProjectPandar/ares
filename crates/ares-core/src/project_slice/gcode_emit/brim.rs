@@ -10,6 +10,7 @@ use crate::{
     },
     project_slice::support_material::InstalledSupportLayer,
 };
+
 impl BrimPlan {
     pub(super) fn generate_all<'a>(
         traversal: &PreparedPostClassicTraversal,
@@ -156,7 +157,7 @@ impl BrimPlan {
         )?;
         let offset_value = scaled_f64(traversal.scale, 0.05)?;
         let volume_groups =
-            group_volume_slices(volume_slices, raw, grouping_resolution, offset_value)?;
+            groups::group_volume_slices(volume_slices, raw, grouping_resolution, offset_value)?;
 
         let full = &traversal.resolved.views.full;
         let print = &full.process.print;
@@ -308,7 +309,7 @@ impl BrimPlan {
             // ExPolygon before make_brim, so islands do not share a clamp.
             let mut area = Vec::new();
             let mut forbidden = Vec::new();
-            let volume_materials = volume_materials(
+            let volume_materials = groups::volume_materials(
                 traversal,
                 object_index,
                 &full.filament.gcode.filament_type.0,
@@ -373,7 +374,7 @@ pub(super) use geometry::{geometry_error as brim_geometry_error, scaled_f32, sca
 mod geometry;
 mod groups;
 mod types;
-use groups::{group_volume_slices, volume_materials};
+pub(in crate::project_slice) use groups::first_layer_groups;
 pub(super) use types::{BrimPlan, GeneratedBrims};
 mod auto;
 mod bed_area;

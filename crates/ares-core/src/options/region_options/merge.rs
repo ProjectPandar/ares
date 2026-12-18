@@ -63,6 +63,10 @@ pub(super) fn resolve(
 }
 
 fn select_ironing(options: &mut RegionOptions, filament: &FilamentRegionSourceOptions) {
+    options.filament_ironing_flow_source = filament.filament_ironing_flow.clone();
+    options.filament_ironing_spacing_source = filament.filament_ironing_spacing.clone();
+    options.filament_ironing_inset_source = filament.filament_ironing_inset.clone();
+    options.filament_ironing_speed_source = filament.filament_ironing_speed.clone();
     // `ConfigOptionVector::get_at` clamps out-of-range indices to the front
     // (`Config.hpp:623-626`): the project may carry fewer vector entries than
     // the extruder an object selects (e.g. a 1-entry nullable from the

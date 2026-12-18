@@ -101,6 +101,20 @@ pub(in crate::project_slice) struct RawBrimVolume {
 }
 
 impl PostCompensationPrintObject {
+    pub(super) fn from_loaded(
+        post_regions: PostRegionPrintObject,
+        volume_slices: Vec<RawBrimVolume>,
+        lslices: Vec<Vec<ExPolygon>>,
+        raw_slices: Vec<Vec<Vec<ExPolygon>>>,
+    ) -> Self {
+        Self {
+            post_regions,
+            volume_slices,
+            lslices,
+            raw_slices,
+        }
+    }
+
     pub(in crate::project_slice) fn set_identity(&mut self, source: usize, transform: usize) {
         self.post_regions.plan.source_object_index = source;
         self.post_regions.plan.transform_index = transform;
@@ -136,6 +150,7 @@ pub(super) struct PreparedPostCompensation {
     pub(super) objects: Vec<PostCompensationPrintObject>,
     pub(super) validation_warnings: Vec<&'static str>,
     pub(super) reuse_shared: bool,
+    pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
 }
 
 pub(super) fn prepare_post_compensation<'a>(
@@ -151,11 +166,26 @@ pub(super) fn prepare_post_compensation<'a>(
         objects,
         painting,
         validation_warnings,
+        loaded,
     } = prepare_post_interlocking(
         project.into_plate_input(),
         cancel,
         context.reuses_shared_clone_geometry(),
+        context.slicedata_load.as_ref(),
     )?;
+    if loaded.is_some() {
+        cancel.check()?;
+        return Ok(PreparedPostCompensation {
+            project,
+            resolved,
+            config_block,
+            scale,
+            objects: Vec::new(),
+            validation_warnings,
+            reuse_shared: context.reuses_shared_clone_geometry(),
+            loaded,
+        });
+    }
     if let Some(report) = context.cli_bed_reduction()
         && let Some((old, new)) = project.pending_bed_reduction.take()
     {
@@ -189,6 +219,7 @@ pub(super) fn prepare_post_compensation<'a>(
         objects,
         validation_warnings,
         reuse_shared: context.reuses_shared_clone_geometry(),
+        loaded: None,
     })
 }
 

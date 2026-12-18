@@ -384,17 +384,17 @@ mod cli_min_save;
 
 #[path = "cli_help.rs"]
 mod cli_help;
-
-#[path = "cli_top_level_slice_actions.rs"]
-mod cli_top_level_slice_actions;
-
 #[path = "cli_info_export_combinations.rs"]
 mod cli_info_export_combinations;
-
 #[path = "cli_info_saved_project.rs"]
 mod cli_info_saved_project;
-#[path = "cli_unknown_option.rs"]
-mod cli_unknown_option;
-
 #[path = "cli_option_value_errors.rs"]
 mod cli_option_value_errors;
+#[path = "cli_slicedata_export.rs"]
+mod cli_slicedata_export;
+#[path = "cli_slicedata_load.rs"]
+mod cli_slicedata_load;
+#[path = "cli_top_level_slice_actions.rs"]
+mod cli_top_level_slice_actions;
+#[path = "cli_unknown_option.rs"]
+mod cli_unknown_option;

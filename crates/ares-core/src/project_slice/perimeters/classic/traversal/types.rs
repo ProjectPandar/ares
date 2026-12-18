@@ -52,6 +52,7 @@ pub(in crate::project_slice) struct PostClassicTraversalPrintObject {
 #[derive(Clone, Debug)]
 pub(in crate::project_slice) struct ClassicTraversalRecord {
     pub(in crate::project_slice) surfaces: Vec<PreparedTraversalSurface>,
+    pub(in crate::project_slice) layer_index: usize,
     pub(in crate::project_slice) layer_id: usize,
     pub(in crate::project_slice) layer_height: f64,
     pub(in crate::project_slice) slice_z: f64,
@@ -131,10 +132,8 @@ impl PendingPathBranch {
         layer_id: usize,
         raft_layers: i32,
     ) -> Self {
-        if detect_overhang_wall
-            && i32::try_from(layer_id).expect("validated layer_id fits the source int")
-                > raft_layers
-        {
+        let above_raft = i32::try_from(layer_id).map_or(true, |id| id > raft_layers);
+        if detect_overhang_wall && above_raft {
             Self::OverhangClipping {
                 detect_overhang_wall,
                 layer_id,

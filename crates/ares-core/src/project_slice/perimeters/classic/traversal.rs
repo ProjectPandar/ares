@@ -110,6 +110,7 @@ fn prepare_object(
                     .collect();
                 Ok(Some(Record {
                     surfaces,
+                    layer_index: input.planned_layer_index,
                     layer_id: input.layer_id,
                     layer_height: input.layer_height,
                     slice_z: plan.layers[input.planned_layer_index].slice_z,

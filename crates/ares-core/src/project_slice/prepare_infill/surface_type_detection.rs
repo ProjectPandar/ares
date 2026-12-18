@@ -45,7 +45,7 @@ pub(in crate::project_slice) fn prepare(
         })
         .collect();
     Ok(PreparedPostSurfaceTypeDetection {
-        predecessor: predecessor.into_classic(),
+        predecessor,
         objects,
     })
 }
