@@ -11,7 +11,7 @@ pub(super) fn import_models(
     convert: bool,
     transforms: &[CliSavedProjectTransform],
 ) -> Result<Vec<ImportedStl>, ares_core::SliceError> {
-    inputs
+    let mut models: Vec<ImportedStl> = inputs
         .into_iter()
         .map(|(bytes, name)| {
             let mut model = ImportedStl::read(&bytes, name)
@@ -20,12 +20,11 @@ pub(super) fn import_models(
             if convert && let Some(unit) = model.infer_unit() {
                 model.convert_to_millimeters(unit);
             }
-            for &transform in transforms {
-                model.apply_cli_transform(transform)?;
-            }
             Ok(model.with_cli_source_offset(source_offset))
         })
-        .collect()
+        .collect::<Result<_, ares_core::SliceError>>()?;
+    crate::direct_stl::ground::apply_ordered(&mut models, transforms)?;
+    Ok(models)
 }
 
 pub(super) async fn export_stl(
