@@ -394,3 +394,6 @@ mod cli_help;
 
 #[path = "cli_top_level_slice_actions.rs"]
 mod cli_top_level_slice_actions;
+
+#[path = "cli_info_export_combinations.rs"]
+mod cli_info_export_combinations;
