@@ -38,8 +38,9 @@ impl SavedTransformArgs {
         &mut self,
         matches: &ArgMatches,
         ground: Vec<(usize, Result<GroundFace, String>)>,
+        convert_unit: bool,
     ) {
-        use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
+        use CliSavedProjectTransform::{ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale};
         // Config.cpp:1865–1872,1910–1917 keeps the first key position and the last scalar.
         let mut indexed: Vec<_> = [
             ("scale", self.scale.last().copied().map(Scale)),
@@ -55,6 +56,9 @@ impl SavedTransformArgs {
                 Ok(face) => indexed.push((Ground(face), position)),
                 Err(message) => self.ground_error = Some(message),
             }
+        }
+        if convert_unit && let Some(position) = matches.index_of("convert_unit") {
+            indexed.push((ConvertUnit, position));
         }
         indexed.sort_unstable_by_key(|&(_, position)| position);
         self.ordered = indexed
@@ -137,7 +141,7 @@ impl DirectSliceArgs {
 }
 
 pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
-    use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
+    use CliSavedProjectTransform::{ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale};
     let args = &mut cli.direct;
     let saved_project_slice = supports_saved_slice(args);
     if args.ensure_on_bed.is_some()
@@ -166,7 +170,8 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     } else {
         Vec::new()
     };
-    args.saved_transform.resolve_order(matches, ground);
+    args.saved_transform
+        .resolve_order(matches, ground, saved_project_slice && args.convert_unit);
     let transforms = args.saved_transform.ordered();
     let unsliced_stl_export = args.supports_unsliced_stl_export();
     let option = match transforms {
@@ -175,6 +180,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         [RotateZ(_)] => "--rotate",
         [RotateX(_)] => "--rotate-x",
         [RotateY(_)] => "--rotate-y",
+        [ConvertUnit] => "--convert-unit",
         transforms
             if unsliced_stl_export
                 && transforms.len() >= 2
@@ -197,7 +203,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
                 && transforms.iter().all(|transform| {
                     matches!(
                         transform,
-                        Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Ground(_)
+                        Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Ground(_) | ConvertUnit
                     )
                 }) =>
         {

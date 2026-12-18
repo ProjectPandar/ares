@@ -85,7 +85,7 @@ pub(super) async fn run(
                 String::new(),
             ));
         }
-        if args.convert_unit {
+        if args.convert_unit && !saved_slice {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "--convert-unit requires STL input",
