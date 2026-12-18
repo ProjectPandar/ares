@@ -36,16 +36,16 @@ fn visit<F: NativeFloat>(
 ) {
     let node = tree.nodes[index];
     match node.kind {
-        NodeKind::Unused => unreachable!("traversal reaches only valid native tree nodes"),
         NodeKind::Leaf(line_index) => {
+            let line_index = line_index as usize;
             if let Some(point) = segment_intersection(line, tree.lines[line_index]) {
                 hits.push((point, line_index));
             }
         }
-        NodeKind::Inner => {
+        NodeKind::Inner(right_child) => {
             // `Eigen::AlignedBox::intersects` is inclusive on every axis
             // (`min <= other.max && max >= other.min`).
-            for child in [index * 2 + 1, index * 2 + 2] {
+            for child in [index + 1, right_child as usize] {
                 if intersects(tree.nodes[child].bounds, line_bounds) {
                     visit(tree, child, line, line_bounds, hits);
                 }

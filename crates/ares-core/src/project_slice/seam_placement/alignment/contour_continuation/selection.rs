@@ -2,7 +2,7 @@
 // reverse certification and two-criterion dominance over immutable contours.
 use super::{
     Contour, Resolver, Result,
-    geometry::{box_distance, closest, dot, normals},
+    geometry::{box_distance, closest_compatible, dot, normals},
 };
 
 struct Witness {
@@ -25,14 +25,17 @@ impl Resolver {
         let bounds = source.nozzle * self.options.bounds_nozzle_factor;
         let noise = source.width * self.options.noise_width_factor;
         let reach = radius.max(bounds).max(noise);
-        if self.indices[layer].any_in_reach(point, reach, |i| !self.layers[layer][i].reliable) {
+        if !self.all_reliable[layer]
+            && self.indices[layer].any_in_reach(point, reach, |i| !self.layers[layer][i].reliable)
+        {
             return Result::Uncertain;
         }
         let candidates = self.indices[target].query(point, reach);
-        if candidates.iter().any(|&i| !next[i].reliable) {
+        if !self.all_reliable[target] && candidates.iter().any(|&i| !next[i].reliable) {
             return Result::Uncertain;
         }
-        let mut fast = Vec::new();
+        let mut fast_only: Option<usize> = None;
+        let mut fast_count = 0_usize;
         let mut nearby = Vec::new();
         for index in candidates {
             let candidate = &next[index];
@@ -43,34 +46,37 @@ impl Resolver {
                 nearby.push(index);
             }
             if candidate.hole == source.hole
-                && (0..2).all(|axis| (candidate.min[axis] - source.min[axis]).abs() <= bounds)
-                && (0..2).all(|axis| (candidate.max[axis] - source.max[axis]).abs() <= bounds)
+                && (candidate.min[0] - source.min[0]).abs() <= bounds
+                && (candidate.min[1] - source.min[1]).abs() <= bounds
+                && (candidate.max[0] - source.max[0]).abs() <= bounds
+                && (candidate.max[1] - source.max[1]).abs() <= bounds
             {
-                fast.push(index);
+                fast_count += 1;
+                fast_only = (fast_count == 1).then_some(index);
             }
         }
         let source_normals = normals(source, point);
+        let source_slice = source_normals.as_slice();
         let compatible_foot = |candidate: &Contour| {
-            closest(
+            closest_compatible(
                 candidate,
                 point,
-                -1.0,
-                (candidate.hole == source.hole).then_some(source_normals.as_slice()),
+                (candidate.hole == source.hole).then_some(source_slice),
                 self.options.normal_cosine,
             )
         };
         let normal_agreement = |candidate: &Contour, foot| {
             let target_normals = normals(candidate, foot);
-            source_normals
+            let target_slice = target_normals.as_slice();
+            source_slice
                 .iter()
-                .flat_map(|&a| target_normals.iter().map(move |&b| dot(a, b)))
+                .flat_map(|&a| target_slice.iter().map(move |&b| dot(a, b)))
                 .fold(-1.0_f64, f64::max)
         };
         let bounds_result = 'bounds: {
-            let [index] = fast.as_slice() else {
+            let Some(index) = fast_only else {
                 break 'bounds None;
             };
-            let index = *index;
             let foot = compatible_foot(&next[index]);
             if !(foot.distance <= noise
                 && normal_agreement(&next[index], foot.point) >= self.options.normal_cosine)

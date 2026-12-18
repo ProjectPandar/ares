@@ -16,28 +16,24 @@ pub(super) struct TriangleSamples {
 }
 
 pub(super) fn sample_uniform(mesh: &TriangleMesh, sample_count: usize) -> TriangleSamples {
-    let areas = mesh
+    let mut total_area = 0.0_f32;
+    let cumulative = mesh
         .triangles
         .iter()
-        .map(|triangle| triangle.area())
-        .collect::<Vec<_>>();
-    let mut total_area = 0.0_f32;
-    let cumulative = areas
-        .into_iter()
-        .map(|area| {
-            total_area += area;
+        .map(|triangle| {
+            total_area += triangle.area();
             total_area
         })
         .collect::<Vec<_>>();
 
     let mut random = Mt19937_64::new(SEED);
-    let random_samples = (0..sample_count)
-        .map(|_| [random.unit_f64(), random.unit_f64(), random.unit_f64()])
-        .collect::<Vec<_>>();
     let mut positions = Vec::with_capacity(sample_count);
     let mut normals = Vec::with_capacity(sample_count);
     let mut triangle_indices = Vec::with_capacity(sample_count);
-    for [triangle_sample, u, v] in random_samples {
+    for _ in 0..sample_count {
+        let triangle_sample = random.unit_f64();
+        let u = random.unit_f64();
+        let v = random.unit_f64();
         let target = triangle_sample * f64::from(total_area);
         let mut triangle_index = cumulative.partition_point(|&sum| f64::from(sum) <= target);
         // `TriangleSetSampling.cpp:26-31` accumulates into

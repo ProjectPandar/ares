@@ -54,17 +54,16 @@ fn visit_mm(
     } = query;
     let node = nodes[node_index];
     match node.kind {
-        NodeKind::Unused => unreachable!("tree traversal only reaches valid nodes"),
         NodeKind::Leaf(line_index) => {
             let (squared_distance, _) =
-                segment_distance_mm(lines[line_index], origin, scale_factor);
+                segment_distance_mm(lines[line_index as usize], origin, scale_factor);
             if squared_distance < best(*winner) {
                 *winner = Some(NearestMm { squared_distance });
             }
         }
-        NodeKind::Inner => {
-            let left_index = node_index * 2 + 1;
-            let right_index = left_index + 1;
+        NodeKind::Inner(right_child) => {
+            let left_index = node_index + 1;
+            let right_index = right_child as usize;
             let left = nodes[left_index];
             let right = nodes[right_index];
             let left_distance = exterior_mm(left.bounds, origin, scale_factor);

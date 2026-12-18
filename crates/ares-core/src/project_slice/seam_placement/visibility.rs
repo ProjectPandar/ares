@@ -19,7 +19,8 @@ struct VisibilitySample {
 }
 
 pub(super) struct GlobalVisibility {
-    samples: Vec<VisibilitySample>,
+    /// Stored in `sample_tree` pre-order so radius queries access samples sequentially.
+    ordered_samples: Vec<VisibilitySample>,
     sample_tree: PointKdTree,
     radius: f32,
 }
@@ -38,7 +39,7 @@ impl GlobalVisibility {
         let tree = TriangleBvh::new(&mesh);
         let directions = hemisphere_directions();
         let contains_negative = mesh.negative_start < mesh.triangles.len();
-        let mut values = vec![0.0; samples.positions.len()];
+        let mut values = vec![0.0_f32; samples.positions.len()];
         let chunk = VisibilityChunk {
             mesh: &mesh,
             tree: &tree,
@@ -58,19 +59,16 @@ impl GlobalVisibility {
         // SeamPlacer.cpp:685 promotes search_area through double PI before sqrt.
         let radius = (f64::from(search_area) / std::f64::consts::PI).sqrt() as f32;
         let sample_tree = PointKdTree::new(&samples.positions);
-        let packed = samples
-            .positions
-            .into_iter()
-            .zip(samples.normals)
-            .zip(values)
-            .map(|((position, normal), value)| VisibilitySample {
-                position,
-                normal,
-                value,
+        let ordered_samples = sample_tree
+            .preordered_indices()
+            .map(|idx| VisibilitySample {
+                position: samples.positions[idx],
+                normal: samples.normals[idx],
+                value: values[idx],
             })
             .collect();
         Ok(Self {
-            samples: packed,
+            ordered_samples,
             sample_tree,
             radius,
         })
@@ -81,9 +79,9 @@ impl GlobalVisibility {
         let mut total_weight = 0.0;
         let mut total_visibility = 0.0;
         self.sample_tree
-            .in_radius_for_each(&[], position, self.radius, |index| {
+            .in_radius_for_each_node(position, self.radius, |node_slot, _| {
                 found = true;
-                let entry = self.samples[index];
+                let entry = self.ordered_samples[node_slot];
                 let sample = entry.position;
                 let normal = entry.normal;
                 let plane_distance = (position - sample).dot(normal).abs();

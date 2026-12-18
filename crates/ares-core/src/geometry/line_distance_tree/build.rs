@@ -4,7 +4,7 @@ use super::{Bounds, Node, NodeKind};
 
 #[derive(Clone, Copy)]
 struct Input {
-    index: usize,
+    index: u32,
     bounds: Bounds,
     centroid: Point,
 }
@@ -13,49 +13,71 @@ pub(super) fn build(lines: &[Line]) -> Vec<Node> {
     if lines.is_empty() {
         return Vec::new();
     }
-    let mut input = lines
-        .iter()
-        .enumerate()
-        .map(|(index, line)| Input {
-            index,
-            bounds: line_bounds(*line),
-            centroid: line_centroid(*line),
-        })
-        .collect::<Vec<_>>();
-    let mut nodes = vec![Node::UNUSED; input.len().next_power_of_two() * 2 - 1];
+    assert!(lines.len() < (u32::MAX / 2) as usize);
+    let mut input = Vec::with_capacity(lines.len());
+    let first_bounds = line_bounds(lines[0]);
+    let mut min_x = first_bounds.min.x();
+    let mut min_y = first_bounds.min.y();
+    let mut max_x = first_bounds.max.x();
+    let mut max_y = first_bounds.max.y();
+    input.push(Input {
+        index: 0,
+        bounds: first_bounds,
+        centroid: line_centroid(lines[0]),
+    });
+    for (index, &line) in lines.iter().enumerate().skip(1) {
+        let bounds = line_bounds(line);
+        min_x = min_x.min(bounds.min.x());
+        min_y = min_y.min(bounds.min.y());
+        max_x = max_x.max(bounds.max.x());
+        max_y = max_y.max(bounds.max.y());
+        input.push(Input {
+            index: index as u32,
+            bounds,
+            centroid: line_centroid(line),
+        });
+    }
+    let root_bounds = Bounds {
+        min: Point::new(min_x, min_y),
+        max: Point::new(max_x, max_y),
+    };
+    let mut nodes = Vec::with_capacity(input.len() * 2 - 1);
     let right = input.len() - 1;
-    build_recursive(&mut input, &mut nodes, 0, 0, right);
+    build_recursive(&mut input, &mut nodes, 0, right, root_bounds);
     nodes
 }
 
 fn build_recursive(
     input: &mut [Input],
-    nodes: &mut [Node],
-    node_index: usize,
+    nodes: &mut Vec<Node>,
     left: usize,
     right: usize,
+    bounds: Bounds,
 ) {
     if left == right {
-        let item = input[left];
-        nodes[node_index] = Node {
-            kind: NodeKind::Leaf(item.index),
-            bounds: item.bounds,
-        };
+        nodes.push(Node {
+            kind: NodeKind::Leaf(input[left].index),
+            bounds,
+        });
         return;
     }
 
-    let bounds = range_bounds(input, left, right);
     let x_span = i128::from(bounds.max.x()) - i128::from(bounds.min.x());
     let y_span = i128::from(bounds.max.y()) - i128::from(bounds.min.y());
     let dimension = usize::from(y_span > x_span);
     let center = (left + right) / 2;
     partition_input(input, dimension, left, right, center);
-    nodes[node_index] = Node {
-        kind: NodeKind::Inner,
+    let node_index = nodes.len();
+    nodes.push(Node {
+        kind: NodeKind::Inner(0),
         bounds,
-    };
-    build_recursive(input, nodes, node_index * 2 + 1, left, center);
-    build_recursive(input, nodes, node_index * 2 + 2, center + 1, right);
+    });
+    let left_bounds = range_bounds(input, left, center);
+    build_recursive(input, nodes, left, center, left_bounds);
+    let right_child = nodes.len() as u32;
+    nodes[node_index].kind = NodeKind::Inner(right_child);
+    let right_bounds = range_bounds(input, center + 1, right);
+    build_recursive(input, nodes, center + 1, right, right_bounds);
 }
 
 fn partition_input(
@@ -116,18 +138,21 @@ fn partition_input(
 }
 
 fn range_bounds(input: &[Input], left: usize, right: usize) -> Bounds {
-    let mut bounds = input[left].bounds;
+    let first = input[left].bounds;
+    let mut min_x = first.min.x();
+    let mut min_y = first.min.y();
+    let mut max_x = first.max.x();
+    let mut max_y = first.max.y();
     for item in &input[left + 1..=right] {
-        bounds.min = Point::new(
-            bounds.min.x().min(item.bounds.min.x()),
-            bounds.min.y().min(item.bounds.min.y()),
-        );
-        bounds.max = Point::new(
-            bounds.max.x().max(item.bounds.max.x()),
-            bounds.max.y().max(item.bounds.max.y()),
-        );
+        min_x = min_x.min(item.bounds.min.x());
+        min_y = min_y.min(item.bounds.min.y());
+        max_x = max_x.max(item.bounds.max.x());
+        max_y = max_y.max(item.bounds.max.y());
     }
-    bounds
+    Bounds {
+        min: Point::new(min_x, min_y),
+        max: Point::new(max_x, max_y),
+    }
 }
 
 fn line_bounds(line: Line) -> Bounds {

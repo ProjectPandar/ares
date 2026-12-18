@@ -6,104 +6,87 @@ pub(super) struct Foot {
     pub(super) distance: f64,
 }
 
+pub(super) struct SmallNormals {
+    inline: [[f64; 2]; 4],
+    len: usize,
+    spill: Vec<[f64; 2]>,
+}
+
+impl SmallNormals {
+    pub(super) fn new() -> Self {
+        Self {
+            inline: [[0.0; 2]; 4],
+            len: 0,
+            spill: Vec::new(),
+        }
+    }
+
+    #[inline]
+    pub(super) fn push(&mut self, normal: [f64; 2]) {
+        if self.spill.is_empty() {
+            if self.len < 4 {
+                self.inline[self.len] = normal;
+                self.len += 1;
+                return;
+            }
+            self.spill.reserve(8);
+            self.spill.extend_from_slice(&self.inline);
+        }
+        self.spill.push(normal);
+    }
+
+    #[inline]
+    pub(super) fn as_slice(&self) -> &[[f64; 2]] {
+        if self.spill.is_empty() {
+            &self.inline[..self.len]
+        } else {
+            &self.spill
+        }
+    }
+}
+
+#[inline]
 pub(super) fn sub(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
     [a[0] - b[0], a[1] - b[1]]
 }
 
+#[inline]
 pub(super) fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
     a[0] * b[0] + a[1] * b[1]
 }
 
+#[inline]
 pub(super) fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
     let delta = sub(a, b);
     dot(delta, delta).sqrt()
 }
 
+#[inline]
 pub(super) fn box_distance(contour: &Contour, point: [f64; 2]) -> f64 {
-    let delta = std::array::from_fn(|axis| {
-        (contour.min[axis] - point[axis]).max(0.0) + (point[axis] - contour.max[axis]).max(0.0)
-    });
-    dot(delta, delta).sqrt()
+    let dx = (contour.min[0] - point[0])
+        .max(0.0)
+        .max(point[0] - contour.max[0]);
+    let dy = (contour.min[1] - point[1])
+        .max(0.0)
+        .max(point[1] - contour.max[1]);
+    (dx * dx + dy * dy).sqrt()
 }
 
-pub(super) fn closest(
+#[inline]
+pub(super) fn closest_compatible(
     contour: &Contour,
     point: [f64; 2],
-    stop: f64,
     source_normals: Option<&[[f64; 2]]>,
     normal_cosine: f64,
 ) -> Foot {
-    let mut result = Foot {
-        point: [0.0; 2],
-        distance: f64::INFINITY,
-    };
-    if stop >= 0.0 && source_normals.is_none() {
-        for &vertex in &contour.points {
-            let distance = distance(vertex, point);
-            if distance <= stop {
-                return Foot {
-                    point: vertex,
-                    distance,
-                };
-            }
-        }
-    }
-    for (index, &a) in contour.points.iter().enumerate() {
-        let delta = sub(contour.points[(index + 1) % contour.points.len()], a);
-        let length2 = dot(delta, delta);
-        if let Some(source_normals) = source_normals {
-            if length2 <= 1e-18 {
-                continue;
-            }
-            let sign = if contour.hole { -1.0 } else { 1.0 };
-            let normal = [
-                sign * delta[1] / length2.sqrt(),
-                sign * -delta[0] / length2.sqrt(),
-            ];
-            if !source_normals
-                .iter()
-                .any(|&n| dot(n, normal) >= normal_cosine)
-            {
-                continue;
-            }
-        }
-        let t = if length2 > 0.0 {
-            (dot(sub(point, a), delta) / length2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let foot = [a[0] + t * delta[0], a[1] + t * delta[1]];
-        let distance = distance(foot, point);
-        if distance < result.distance {
-            result = Foot {
-                point: foot,
-                distance,
-            };
-        }
-        if result.distance <= stop {
-            break;
-        }
-    }
-    result
+    contour
+        .edge_index
+        .closest_compatible(point, source_normals, normal_cosine)
 }
 
-pub(super) fn normals(contour: &Contour, point: [f64; 2]) -> Vec<[f64; 2]> {
-    let mut result = Vec::new();
-    for (index, &a) in contour.points.iter().enumerate() {
-        let delta = sub(contour.points[(index + 1) % contour.points.len()], a);
-        let length2 = dot(delta, delta);
-        if length2 <= 1e-18 {
-            continue;
-        }
-        let t = (dot(sub(point, a), delta) / length2).clamp(0.0, 1.0);
-        let foot = [a[0] + t * delta[0], a[1] + t * delta[1]];
-        if distance(foot, point) <= 1e-6 {
-            let sign = if contour.hole { -1.0 } else { 1.0 };
-            let length = length2.sqrt();
-            result.push([sign * (delta[1] / length), sign * (-delta[0] / length)]);
-        }
-    }
-    result
+#[inline]
+pub(super) fn normals(contour: &Contour, point: [f64; 2]) -> SmallNormals {
+    contour.edge_index.normals_at(point)
 }
 
 impl Resolver {
@@ -114,20 +97,14 @@ impl Resolver {
             if !contour.reliable {
                 return;
             }
-            if (0..2).any(|axis| point[axis] < contour.min[axis] || point[axis] > contour.max[axis])
+            if point[0] < contour.min[0]
+                || point[0] > contour.max[0]
+                || point[1] < contour.min[1]
+                || point[1] > contour.max[1]
             {
                 return;
             }
-            inside ^= contour
-                .points
-                .iter()
-                .enumerate()
-                .fold(false, |parity, (index, &a)| {
-                    let b = contour.points[(index + 1) % contour.points.len()];
-                    parity
-                        ^ ((a[1] > point[1]) != (b[1] > point[1])
-                            && point[0] < a[0] + (point[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]))
-                });
+            inside ^= contour.edge_index.ray_parity(point);
         });
         inside
     }
@@ -136,7 +113,7 @@ impl Resolver {
         self.indices[layer].any_in_reach(point, noise, |index| {
             let contour = &self.layers[layer][index];
             box_distance(contour, point) <= noise
-                && closest(contour, point, noise, None, 0.0).distance <= noise
+                && contour.edge_index.within_distance(point, noise)
         })
     }
 }

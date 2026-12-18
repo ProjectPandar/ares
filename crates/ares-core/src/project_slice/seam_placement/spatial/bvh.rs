@@ -93,10 +93,9 @@ struct Node {
 
 #[derive(Clone, Copy)]
 struct BvhTriangle {
-    a: [f64; 3],
-    edge_one: [f64; 3],
-    edge_two: [f64; 3],
+    vertices: [Vec3; 3],
     triangle: u32,
+    rank: u32,
 }
 
 pub(in crate::project_slice::seam_placement) struct TriangleBvh {
@@ -110,6 +109,7 @@ impl TriangleBvh {
         Self { nodes, triangles }
     }
 
+    #[inline]
     pub(in crate::project_slice::seam_placement) fn first_hit(
         &self,
         _mesh: &TriangleMesh,
@@ -121,7 +121,52 @@ impl TriangleBvh {
         }
         let ray = Ray::new(origin, direction);
         self.nodes[0].bounds.ray_near(&ray, f64::INFINITY)?;
-        first_hit_node(self, 0, &ray, f64::INFINITY).map(|hit| hit.triangle)
+        let mut state = FirstHitState::new();
+        let mut cur = 0_usize;
+        loop {
+            if let Some(child) = self.step_first_hit_node(cur, &ray, &mut state) {
+                cur = child;
+            } else if let Some(popped) = state.pop_next() {
+                cur = popped;
+            } else {
+                break;
+            }
+        }
+        (state.best_rank != u32::MAX).then_some(state.best_tri as usize)
+    }
+
+    #[inline]
+    fn step_first_hit_node(
+        &self,
+        cur: usize,
+        ray: &Ray,
+        state: &mut FirstHitState,
+    ) -> Option<usize> {
+        let node = &self.nodes[cur];
+        if node.count > 0 {
+            let start = node.offset as usize;
+            state.visit_leaf(&self.triangles[start..start + node.count as usize], ray);
+            return None;
+        }
+        let left_idx = cur + 1;
+        let right_idx = node.offset as usize;
+        let left_near = self.nodes[left_idx].bounds.ray_near(ray, state.prune_limit);
+        let right_near = self.nodes[right_idx]
+            .bounds
+            .ray_near(ray, state.prune_limit);
+        match (left_near, right_near) {
+            (Some(ln), Some(rn)) if ln <= rn => {
+                state.push(right_idx as u32, rn);
+                Some(left_idx)
+            }
+            (Some(ln), Some(_)) => {
+                state.push(left_idx as u32, ln);
+                Some(right_idx)
+            }
+            (Some(_), None) => Some(left_idx),
+            (None, Some(_)) => Some(right_idx),
+            (None, None) => None,
+        }
     }
 
     /// `AABBTreeIndirect.hpp:755-787`: reuse hits and traverse only intersected nodes.
@@ -173,64 +218,69 @@ impl Ray {
     }
 }
 
+struct FirstHitState {
+    best_dist: f32,
+    best_rank: u32,
+    best_tri: u32,
+    prune_limit: f64,
+    stack: [(u32, f64); 64],
+    stack_len: usize,
+}
+
+impl FirstHitState {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            best_dist: f32::INFINITY,
+            best_rank: u32::MAX,
+            best_tri: 0,
+            prune_limit: f64::INFINITY,
+            stack: [(0, 0.0); 64],
+            stack_len: 0,
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, idx: u32, near: f64) {
+        self.stack[self.stack_len] = (idx, near);
+        self.stack_len += 1;
+    }
+
+    #[inline]
+    fn pop_next(&mut self) -> Option<usize> {
+        while self.stack_len > 0 {
+            self.stack_len -= 1;
+            let (idx, near) = self.stack[self.stack_len];
+            if near < self.prune_limit {
+                return Some(idx as usize);
+            }
+        }
+        None
+    }
+
+    #[inline]
+    fn visit_leaf(&mut self, triangles: &[BvhTriangle], ray: &Ray) {
+        for tri in triangles {
+            if let Some(d) = triangle_hit_distance(tri, ray)
+                && (d < self.best_dist || (d == self.best_dist && tri.rank < self.best_rank))
+            {
+                self.best_dist = d;
+                self.best_rank = tri.rank;
+                self.best_tri = tri.triangle;
+                self.prune_limit = f64::from(d.next_up());
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(in crate::project_slice::seam_placement) struct Hit {
     pub(in crate::project_slice::seam_placement) triangle: usize,
     distance: f32,
 }
 
-fn first_hit_node(bvh: &TriangleBvh, node_index: usize, ray: &Ray, limit: f64) -> Option<Hit> {
-    let node = bvh.nodes[node_index];
-    if node.count > 0 {
-        let start = node.offset as usize;
-        let end = start + node.count as usize;
-        let mut best: Option<Hit> = None;
-        let mut cur_limit = limit;
-        for tri in &bvh.triangles[start..end] {
-            if let Some(hit) = triangle_hit(tri, ray)
-                && f64::from(hit.distance) < cur_limit
-            {
-                cur_limit = f64::from(hit.distance);
-                best = Some(hit);
-            }
-        }
-        return best;
-    }
-    let left_idx = node_index + 1;
-    let right_idx = node.offset as usize;
-    let left_near = bvh.nodes[left_idx].bounds.ray_near(ray, limit);
-    let right_near = bvh.nodes[right_idx].bounds.ray_near(ray, limit);
-    match (left_near, right_near) {
-        (Some(ln), Some(rn)) if ln <= rn => {
-            let left = first_hit_node(bvh, left_idx, ray, limit);
-            let next_limit = left.map_or(limit, |hit| f64::from(hit.distance));
-            if rn < next_limit {
-                first_hit_node(bvh, right_idx, ray, next_limit).or(left)
-            } else {
-                left
-            }
-        }
-        (Some(ln), Some(_)) => {
-            let right = first_hit_node(bvh, right_idx, ray, limit);
-            if let Some(rh) = right {
-                let tie_limit = f64::from(rh.distance.next_up()).min(limit);
-                if ln < tie_limit {
-                    first_hit_node(bvh, left_idx, ray, tie_limit).or(right)
-                } else {
-                    right
-                }
-            } else {
-                first_hit_node(bvh, left_idx, ray, limit)
-            }
-        }
-        (Some(_), None) => first_hit_node(bvh, left_idx, ray, limit),
-        (None, Some(_)) => first_hit_node(bvh, right_idx, ray, limit),
-        (None, None) => None,
-    }
-}
-
 fn all_hits_recursive(bvh: &TriangleBvh, node_index: usize, ray: &Ray, hits: &mut Vec<Hit>) {
-    let node = bvh.nodes[node_index];
+    let node = &bvh.nodes[node_index];
     if node.bounds.ray_near(ray, f64::INFINITY).is_none() {
         return;
     }
@@ -238,64 +288,65 @@ fn all_hits_recursive(bvh: &TriangleBvh, node_index: usize, ray: &Ray, hits: &mu
         let start = node.offset as usize;
         let end = start + node.count as usize;
         for tri in &bvh.triangles[start..end] {
-            if let Some(hit) = triangle_hit(tri, ray) {
-                hits.push(hit);
+            if let Some(distance) = triangle_hit_distance(tri, ray) {
+                hits.push(Hit {
+                    triangle: tri.triangle as usize,
+                    distance,
+                });
             }
         }
         return;
     }
+    let right = node.offset as usize;
     all_hits_recursive(bvh, node_index + 1, ray, hits);
-    all_hits_recursive(bvh, node.offset as usize, ray, hits);
+    all_hits_recursive(bvh, right, ray, hits);
 }
 
 #[inline]
-fn triangle_hit(tri: &BvhTriangle, ray: &Ray) -> Option<Hit> {
-    let p = cross(ray.direction_f64, tri.edge_two);
-    let determinant = dot(tri.edge_one, p);
+fn triangle_hit_distance(tri: &BvhTriangle, ray: &Ray) -> Option<f32> {
+    let a = to_f64(tri.vertices[0]);
+    let edge_one = sub(to_f64(tri.vertices[1]), a);
+    let edge_two = sub(to_f64(tri.vertices[2]), a);
+    let p = cross(ray.direction_f64, edge_two);
+    let determinant = dot(edge_one, p);
     if determinant > 0.000_001 {
-        let offset = sub(ray.origin_f64, tri.a);
+        let offset = sub(ray.origin_f64, a);
         let u = dot(offset, p);
         if u < 0.0 || u > determinant {
             return None;
         }
-        let q = cross(offset, tri.edge_one);
+        let q = cross(offset, edge_one);
         let v = dot(ray.direction_f64, q);
         if v < 0.0 || u + v > determinant {
             return None;
         }
-        let distance = dot(tri.edge_two, q) / determinant;
-        (distance > 0.0).then_some(Hit {
-            triangle: tri.triangle as usize,
-            distance: distance as f32,
-        })
+        let distance = dot(edge_two, q) / determinant;
+        (distance > 0.0).then_some(distance as f32)
     } else if determinant < -0.000_001 {
-        let offset = sub(ray.origin_f64, tri.a);
+        let offset = sub(ray.origin_f64, a);
         let u = dot(offset, p);
         if u > 0.0 || u < determinant {
             return None;
         }
-        let q = cross(offset, tri.edge_one);
+        let q = cross(offset, edge_one);
         let v = dot(ray.direction_f64, q);
         if v > 0.0 || u + v < determinant {
             return None;
         }
-        let distance = dot(tri.edge_two, q) / determinant;
-        (distance > 0.0).then_some(Hit {
-            triangle: tri.triangle as usize,
-            distance: distance as f32,
-        })
+        let distance = dot(edge_two, q) / determinant;
+        (distance > 0.0).then_some(distance as f32)
     } else {
         None
     }
 }
 
 #[inline]
-pub(super) fn to_f64(value: Vec3) -> [f64; 3] {
+fn to_f64(value: Vec3) -> [f64; 3] {
     [f64::from(value.x), f64::from(value.y), f64::from(value.z)]
 }
 
 #[inline]
-pub(super) fn sub(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
+fn sub(left: [f64; 3], right: [f64; 3]) -> [f64; 3] {
     [left[0] - right[0], left[1] - right[1], left[2] - right[2]]
 }
 

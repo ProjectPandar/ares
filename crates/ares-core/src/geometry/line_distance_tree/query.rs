@@ -43,8 +43,8 @@ fn visit(
 ) {
     let node = nodes[node_index];
     match node.kind {
-        NodeKind::Unused => unreachable!("tree traversal only reaches valid nodes"),
         NodeKind::Leaf(line_index) => {
+            let line_index = line_index as usize;
             let (squared_distance, nearest_point) = segment_distance(lines[line_index], rounded);
             if squared_distance < winner_distance(*winner) {
                 *winner = Some(Winner {
@@ -54,9 +54,9 @@ fn visit(
                 });
             }
         }
-        NodeKind::Inner => {
-            let left_index = node_index * 2 + 1;
-            let right_index = left_index + 1;
+        NodeKind::Inner(right_child) => {
+            let left_index = node_index + 1;
+            let right_index = right_child as usize;
             let left = nodes[left_index];
             let right = nodes[right_index];
             let mut looked_left = false;

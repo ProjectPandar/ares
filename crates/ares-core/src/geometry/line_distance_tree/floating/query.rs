@@ -41,15 +41,15 @@ fn radius_visit<F: NativeFloat>(
     found: &mut Vec<usize>,
 ) {
     match tree.nodes[index].kind {
-        NodeKind::Unused => unreachable!("radius traversal reaches valid tree nodes"),
         NodeKind::Leaf(line) => {
+            let line = line as usize;
             let [a, b] = tree.lines[line];
             if distance_squared(a, b, origin).0 < limit {
                 found.push(line);
             }
         }
-        NodeKind::Inner => {
-            for child in [index * 2 + 1, index * 2 + 2] {
+        NodeKind::Inner(right_child) => {
+            for child in [index + 1, right_child as usize] {
                 if exterior(tree.nodes[child].bounds, origin) < limit {
                     radius_visit(tree, origin, limit, child, found);
                 }
@@ -69,8 +69,8 @@ impl<F: NativeFloat> Query<'_, F> {
     fn visit(&mut self, index: usize) {
         let node = self.tree.nodes[index];
         match node.kind {
-            NodeKind::Unused => unreachable!("traversal reaches only valid native tree nodes"),
             NodeKind::Leaf(line) => {
+                let line = line as usize;
                 let [a, b] = self.tree.lines[line];
                 let (distance, point) = distance_squared(a, b, self.origin);
                 if distance < self.limit {
@@ -82,22 +82,27 @@ impl<F: NativeFloat> Query<'_, F> {
                     });
                 }
             }
-            NodeKind::Inner => self.visit_children(index),
+            NodeKind::Inner(right_child) => self.visit_children(index, right_child as usize),
         }
     }
 
-    fn visit_children(&mut self, index: usize) {
-        let left = index * 2 + 1;
-        let right = left + 1;
+    fn visit_children(&mut self, index: usize, right: usize) {
+        let left = index + 1;
         let left_bounds = self.tree.nodes[left].bounds;
         let right_bounds = self.tree.nodes[right].bounds;
         let looked_left = contains(left_bounds, self.origin);
         let looked_right = contains(right_bounds, self.origin);
         if looked_left {
             self.visit(left);
+            if self.limit <= F::ZERO {
+                return;
+            }
         }
         if looked_right {
             self.visit(right);
+            if self.limit <= F::ZERO {
+                return;
+            }
         }
         let left_distance = exterior(left_bounds, self.origin);
         let right_distance = exterior(right_bounds, self.origin);
@@ -120,21 +125,77 @@ impl<F: NativeFloat> Query<'_, F> {
     }
 }
 
-fn contains<F: NativeFloat>(bounds: Bounds<F>, origin: [F; 2]) -> bool {
-    (0..2).all(|axis| bounds.min[axis] <= origin[axis] && origin[axis] <= bounds.max[axis])
+pub(super) fn any_within_sqrt_le<F: NativeFloat>(
+    tree: &FloatLineDistanceTree<F>,
+    origin: [F; 2],
+    squared_limit: F,
+    max_distance: f64,
+) -> bool {
+    !tree.nodes.is_empty() && any_visit(tree, origin, squared_limit, max_distance, 0)
 }
 
-fn exterior<F: NativeFloat>(bounds: Bounds<F>, origin: [F; 2]) -> F {
-    let mut distance = F::ZERO;
-    for (axis, value) in origin.into_iter().enumerate() {
-        let delta = if value < bounds.min[axis] {
-            bounds.min[axis] - value
-        } else if value > bounds.max[axis] {
-            value - bounds.max[axis]
-        } else {
-            F::ZERO
-        };
-        distance = distance + delta * delta;
+fn any_visit<F: NativeFloat>(
+    tree: &FloatLineDistanceTree<F>,
+    origin: [F; 2],
+    squared_limit: F,
+    max_distance: f64,
+    index: usize,
+) -> bool {
+    match tree.nodes[index].kind {
+        NodeKind::Leaf(line) => {
+            let [a, b] = tree.lines[line as usize];
+            let distance_sq = distance_squared(a, b, origin).0;
+            distance_sq < squared_limit && distance_sq.sqrt().into() <= max_distance
+        }
+        NodeKind::Inner(right_child) => {
+            let left = index + 1;
+            let right = right_child as usize;
+            let left_bounds = tree.nodes[left].bounds;
+            let right_bounds = tree.nodes[right].bounds;
+            let left_in = contains(left_bounds, origin);
+            if left_in && any_visit(tree, origin, squared_limit, max_distance, left) {
+                return true;
+            }
+            let right_in = contains(right_bounds, origin);
+            if right_in && any_visit(tree, origin, squared_limit, max_distance, right) {
+                return true;
+            }
+            if !left_in
+                && exterior(left_bounds, origin) < squared_limit
+                && any_visit(tree, origin, squared_limit, max_distance, left)
+            {
+                return true;
+            }
+            !right_in
+                && exterior(right_bounds, origin) < squared_limit
+                && any_visit(tree, origin, squared_limit, max_distance, right)
+        }
     }
-    distance
+}
+
+#[inline]
+fn contains<F: NativeFloat>(bounds: Bounds<F>, origin: [F; 2]) -> bool {
+    bounds.min[0] <= origin[0]
+        && origin[0] <= bounds.max[0]
+        && bounds.min[1] <= origin[1]
+        && origin[1] <= bounds.max[1]
+}
+
+#[inline]
+fn exterior<F: NativeFloat>(bounds: Bounds<F>, origin: [F; 2]) -> F {
+    let dx = if origin[0] < bounds.min[0] {
+        bounds.min[0] - origin[0]
+    } else if origin[0] > bounds.max[0] {
+        origin[0] - bounds.max[0]
+    } else {
+        F::ZERO
+    };
+    let dy = if origin[1] < bounds.min[1] {
+        bounds.min[1] - origin[1]
+    } else if origin[1] > bounds.max[1] {
+        origin[1] - bounds.max[1]
+    } else {
+        F::ZERO
+    };
+    dx * dx + dy * dy
 }
