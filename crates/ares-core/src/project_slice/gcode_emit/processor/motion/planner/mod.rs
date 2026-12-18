@@ -54,11 +54,6 @@ pub(crate) struct RollingPlanner {
 }
 
 impl RollingPlanner {
-    #[allow(dead_code)]
-    pub(crate) fn new() -> Self {
-        Self::with_junction_deviation(true)
-    }
-
     pub(crate) fn with_junction_deviation(uses_junction_deviation: bool) -> Self {
         Self {
             blocks: Vec::with_capacity(260),
