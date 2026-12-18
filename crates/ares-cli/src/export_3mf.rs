@@ -187,26 +187,18 @@ pub(super) async fn run_direct(
         } else {
             None
         };
-        let ground =
-            if unsliced && (placement == ares_core::Placement::None || args.arrange.forced()) {
-                args.ground.selection(&version_report)?
-            } else {
-                None
-            };
+        if let Some(message) = args.saved_transform.take_ground_error() {
+            return Err(crate::direct_stl::ground::parse_failure_logged(
+                message,
+                &version_report,
+                &mut args.diagnostics,
+            ));
+        }
         let filename = models[0].1;
         let metadata = args.model_metadata();
         match stl::import_models(models, args.convert_unit, args.saved_transform.ordered()) {
-            Ok(mut imported) => {
+            Ok(imported) => {
                 technology?;
-                if let Some(face) = ground {
-                    let outcome = imported[0].apply_ground_face(face);
-                    crate::direct_stl::ground::admit_outcome(
-                        outcome == ares_core::GroundFaceOutcome::PointMiss,
-                        outcome == ares_core::GroundFaceOutcome::Laid,
-                        &version_report,
-                        Some(&mut args.diagnostics),
-                    )?;
-                }
                 stl::export_stl(
                     (filename, imported),
                     (presets, &overrides),
@@ -343,6 +335,10 @@ pub(super) async fn run_direct(
             {
                 CliFailure::project_export(&output, true, detail)
             }
+            SliceError::GroundFacePointMiss => crate::direct_stl::ground::point_miss_failure(
+                &version_report,
+                Some(&mut args.diagnostics),
+            ),
             other => import_error(other, &args.inputs),
         }
     })?;

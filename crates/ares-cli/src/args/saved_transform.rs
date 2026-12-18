@@ -169,7 +169,11 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
             .mut_arg("orient", |arg| arg.requires("model_export"))
             .get_matches();
     }
-    let ground = if saved_project_slice {
+    let ground = if saved_project_slice
+        || (cli.command.is_none()
+            && (args.supports_direct_stl_ground_route()
+                || args.supports_unsliced_stl_export_ground_route()))
+    {
         args.ground.saved_entries(matches)
     } else {
         Vec::new()
@@ -177,6 +181,12 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     args.saved_transform
         .resolve_order(matches, ground, saved_project_slice && args.convert_unit);
     let transforms = args.saved_transform.ordered();
+    if transforms
+        .iter()
+        .all(|transform| matches!(transform, Ground(_)))
+    {
+        return;
+    }
     let unsliced_stl_export = args.supports_unsliced_stl_export();
     let option = match transforms {
         [] => return,
@@ -188,9 +198,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         transforms
             if unsliced_stl_export
                 && transforms.len() >= 2
-                && transforms.iter().all(|transform| {
-                    matches!(transform, Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_))
-                }) =>
+                && transforms.iter().all(transform_or_ground) =>
         {
             "--rotate and --scale"
         }
@@ -198,7 +206,14 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
             if transforms.len() >= 2
                 && transforms
                     .iter()
-                    .all(|transform| matches!(transform, Scale(_) | RotateZ(_))) =>
+                    .all(|transform| matches!(transform, Scale(_) | RotateZ(_) | Ground(_))) =>
+        {
+            "--rotate and --scale"
+        }
+        transforms
+            if (unsliced_stl_export || args.supports_single_loaded_stl_slice())
+                && transforms.len() >= 2
+                && transforms.iter().all(transform_or_ground) =>
         {
             "--rotate and --scale"
         }
@@ -244,6 +259,32 @@ impl DirectSliceArgs {
             && self.export_settings.is_none()
     }
 
+    pub(crate) fn supports_direct_stl_ground_route(&self) -> bool {
+        self.export_3mf.is_none()
+            && !self.export_stl
+            && self.export_stls.is_none()
+            && !self.inspect_mesh
+            && self.inspect_paint.is_none()
+            && !(self.info && self.selection.is_none())
+            && self
+                .inputs
+                .iter()
+                .any(|path| crate::input_extension(path).as_deref() == Some("stl"))
+    }
+
+    fn supports_unsliced_stl_export_ground_route(&self) -> bool {
+        self.export_3mf.is_some()
+            && !self.info
+            && !self.export_stl
+            && self.export_stls.is_none()
+            && !self.inspect_mesh
+            && self.inspect_paint.is_none()
+            && matches!(self.inputs.as_slice(), [input]
+                if crate::input_extension(input).as_deref() == Some("stl"))
+            && (self.selection.is_none() || self.selection.is_some_and(|plate| plate > 1))
+            && (self.arrange.disabled() || self.arrange.forced())
+    }
+
     fn supports_unsliced_stl_export(&self) -> bool {
         self.selection.is_none()
             && matches!(self.inputs.as_slice(), [input] if crate::input_extension(input).as_deref() == Some("stl"))
@@ -253,26 +294,32 @@ impl DirectSliceArgs {
             && self.arrange.disabled()
             && !matches!(self.orient, Some(1))
             && !self.convert_unit
-            && !self.ground.requested()
             && !self.uptodate
             && self.export_settings.is_none()
     }
+}
+
+fn transform_or_ground(transform: &CliSavedProjectTransform) -> bool {
+    matches!(
+        transform,
+        CliSavedProjectTransform::RotateX(_)
+            | CliSavedProjectTransform::RotateY(_)
+            | CliSavedProjectTransform::RotateZ(_)
+            | CliSavedProjectTransform::Scale(_)
+            | CliSavedProjectTransform::Ground(_)
+    )
 }
 
 fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
     let direct_stl_slice = args.supports_single_loaded_stl_slice();
     let unsliced_shape = args.supports_unsliced_stl_export();
     let unsliced_stl_export = unsliced_shape
-        && args.saved_transform.ordered().iter().all(|transform| {
-            matches!(
-                transform,
-                CliSavedProjectTransform::RotateX(_)
-                    | CliSavedProjectTransform::RotateY(_)
-                    | CliSavedProjectTransform::RotateZ(_)
-                    | CliSavedProjectTransform::Scale(_)
-            )
-        });
-    (direct_stl_slice || unsliced_stl_export) && !args.convert_unit && !args.ground.requested()
+        && args
+            .saved_transform
+            .ordered()
+            .iter()
+            .all(transform_or_ground);
+    (direct_stl_slice || unsliced_stl_export) && !args.convert_unit
 }
 
 pub(crate) fn supports_saved_slice(args: &DirectSliceArgs) -> bool {

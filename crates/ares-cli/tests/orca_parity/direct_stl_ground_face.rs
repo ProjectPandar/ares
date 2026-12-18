@@ -134,7 +134,7 @@ fn arguments(settings: &str, filament: &str, input: &Path, option: Option<&str>)
     .collect()
 }
 
-fn rectangular_prism_stl() -> Vec<u8> {
+pub(super) fn rectangular_prism_stl() -> Vec<u8> {
     let vertices = [
         [0.0_f32, 0.0, 0.0],
         [20.0, 0.0, 0.0],

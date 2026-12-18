@@ -19,6 +19,8 @@ mod arrange_modifiers;
 mod arranged_pose;
 #[path = "stl_orient/ground.rs"]
 mod ground;
+#[path = "stl_orient/ground_transforms.rs"]
+mod ground_transforms;
 #[path = "stl_orient/multi_transform.rs"]
 mod multi_transform;
 #[path = "stl_orient/refresh.rs"]
