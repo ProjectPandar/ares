@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 #[path = "cli_project_plate_action_flags/saved_arrange_rotations.rs"]
 mod saved_arrange_rotations;
+#[path = "cli_project_plate_action_flags/saved_clone_skip.rs"]
+mod saved_clone_skip;
 #[path = "cli_project_plate_action_flags/saved_convert_unit.rs"]
 mod saved_convert_unit;
 #[path = "cli_project_plate_action_flags/saved_force_arrange.rs"]
