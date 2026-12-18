@@ -302,26 +302,23 @@ impl ViewerImpl {
         self.update_view_full_range();
     }
 
-    /// Sets all extrusion role and option visibility flags at once, updating
-    /// `view_range` in a single `update_view_full_range` pass when changed.
+    /// Sets all extrusion role and option visibility flags, applying the
+    /// per-toggle sequence so range clamping and visible-range syncing match
+    /// one-at-a-time legend toggles.
     pub fn set_visibility(
         &mut self,
         extrusion_roles: [bool; GCodeExtrusionRole::COUNT],
         options: [bool; OptionType::COUNT],
     ) {
-        let roles_changed = self.settings.extrusion_roles_visibility != extrusion_roles;
-        let options_changed = self.settings.options_visibility != options;
-        if !roles_changed && !options_changed {
-            return;
+        for role in GCodeExtrusionRole::ALL {
+            if self.is_extrusion_role_visible(role) != extrusion_roles[role.index()] {
+                self.toggle_extrusion_role_visibility(role);
+            }
         }
-        let old_enabled_range = self.view_range.get_enabled();
-        self.settings.extrusion_roles_visibility = extrusion_roles;
-        self.settings.options_visibility = options;
-        self.settings.update_colors = true;
-        self.settings.update_enabled_entities = true;
-        self.update_view_full_range();
-        if options_changed {
-            self.sync_visible_after_option_change(old_enabled_range);
+        for option in OptionType::ALL {
+            if self.is_option_visible(option) != options[option.index()] {
+                self.toggle_option_visibility(option);
+            }
         }
     }
 

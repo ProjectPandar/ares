@@ -22,3 +22,5 @@ mod heights_widths;
 pub mod marker_time;
 #[path = "../../../tests/support/native_environment.rs"]
 pub(crate) mod native_environment;
+#[path = "visibility_equivalence.rs"]
+mod visibility_equivalence;
