@@ -91,7 +91,7 @@ impl SavedCliBed {
                 enable_timelapse,
             );
         }
-        if same_exclusion {
+        if exclusion.is_empty() || same_exclusion {
             return Ok(project);
         }
         let exclude = exclusion_span_or_zero(exclusion);
