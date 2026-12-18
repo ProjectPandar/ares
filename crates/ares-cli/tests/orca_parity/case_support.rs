@@ -394,3 +394,6 @@ mod cli_top_level_slice_actions;
 
 #[path = "cli_info_export_combinations.rs"]
 mod cli_info_export_combinations;
+
+#[path = "cli_info_saved_project.rs"]
+mod cli_info_saved_project;
