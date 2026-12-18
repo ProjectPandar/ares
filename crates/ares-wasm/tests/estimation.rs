@@ -1,8 +1,6 @@
-#[path = "../../../tests/support/slice_project_plate_processed.rs"]
-mod direct_project;
+use crate::slice_project_plate_processed_support::slice_project_plate_processed;
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use ares_wasm::SliceOutput;
-use direct_project::slice_project_plate_processed;
 
 // Failure inventory: a total or time lost, swapped, or rounded on the way to
 // JSON (f32 times printed by their shortest f32 form). Values come from the

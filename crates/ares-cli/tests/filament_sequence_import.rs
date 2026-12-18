@@ -1,7 +1,4 @@
-#[path = "stock_project_whole_file/golden.rs"]
-mod golden;
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::{golden, native_environment};
 
 use ares_core::{
     ConfigOverrides, GenerationMetadata, SlicerContext, load_project, project_config_substitutions,

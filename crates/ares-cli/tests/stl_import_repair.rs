@@ -8,10 +8,7 @@ use ares_core::load_model;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
-#[path = "support/orca_job_appdir.rs"]
-mod orca_job_appdir;
+use crate::{native_environment, orca_job_appdir};
 
 type Facet = [[f32; 3]; 3];
 

@@ -1,14 +1,10 @@
 //! Real processed slice -> conversion -> public WASM adapter, stable native authority.
 //! Failure inventory: stale marker identity, extra phantom, G-code id drift,
 //! wrong duration bits, exclusive/visible-only prefixes, drained timing storage.
-#[path = "../../../tests/support/slice_project_plate_processed.rs"]
-mod direct_project;
+use crate::marker_time_native;
+use crate::slice_project_plate_processed_support::slice_project_plate_processed;
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use ares_wasm::SliceOutput;
-use direct_project::slice_project_plate_processed;
-
-#[path = "../../../tests/support/marker_time.rs"]
-pub mod marker_time_native;
 
 #[test]
 fn required_missing_tagged_producer_cannot_pass_from_frozen_authority() {

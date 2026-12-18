@@ -17,8 +17,7 @@ use ares_vgcode::{
     SequentialView, ViewerImpl,
 };
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::native_environment;
 
 const TEST: &str = "actual_speed_profile::native_profile_bits_for_every_marker_vertex";
 

@@ -1,5 +1,4 @@
-#[path = "direct_catalog.rs"]
-mod direct_catalog;
+use crate::direct_catalog;
 
 pub async fn slice_project_plate_validated(
     input: impl AsRef<[u8]>,

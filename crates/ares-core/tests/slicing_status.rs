@@ -5,11 +5,7 @@
 //! counts, tree drop percents, G-code layer numbers restarting per object); `RELOAD_SCENE` on the
 //! wrong status; a callback changing the G-code.
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
-
-#[path = "../../../tests/support/slice_project_plate.rs"]
-mod direct_project;
+use crate::{native_environment, slice_project_plate_support as direct_project};
 use std::{
     fs,
     io::{Cursor, Read, Write},

@@ -20,8 +20,7 @@ use std::{
 
 use ares_vgcode::{GCodeInputData, MoveType, PathVertex, ViewerImpl};
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::native_environment;
 
 const TEST: &str = "heights_widths::native_segment_heights_widths_bits";
 const FIXTURES: [&str; 3] = [

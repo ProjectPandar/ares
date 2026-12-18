@@ -1,9 +1,9 @@
 use std::{fs, path::Path};
 
 #[path = "processor_output_isolation/mod.rs"]
-mod processor_output_isolation;
+mod support;
 
-use processor_output_isolation::{DUMP_VARIABLES, assert_same_gcode, slice};
+use support::{DUMP_VARIABLES, assert_same_gcode, slice};
 
 const SENTINEL: &[u8] = b"; ARES_PARITY_EXTERNAL_SUBSTITUTION_SENTINEL\nG0 X987 Y654\n";
 

@@ -3,10 +3,7 @@
 //! missing rejection, CLI channel mismatch, and footer-only false positive.
 #[path = "orca_parity/runner/application/cli_command.rs"]
 mod cli_command;
-#[path = "stock_project_whole_file/golden.rs"]
-mod golden;
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::{golden, native_environment};
 #[path = "orca_parity/native_wall_clock.rs"]
 mod native_wall_clock;
 #[path = "support/project_preset_catalog.rs"]

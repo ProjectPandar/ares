@@ -1,7 +1,4 @@
-#[path = "../../../tests/support/direct_catalog.rs"]
-mod direct_catalog;
-#[path = "gcode_thumbnail_images/project.rs"]
-mod project;
+use crate::{direct_catalog, gcode_thumbnail_images::project};
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext, ThumbnailData};
 

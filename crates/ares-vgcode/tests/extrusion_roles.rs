@@ -13,8 +13,7 @@ use std::{
 
 use ares_vgcode::{GCodeExtrusionRole, GCodeInputData, MoveType, PathVertex, ViewerImpl};
 
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
+use crate::native_environment;
 
 const TEST: &str = "extrusion_roles::native_role_and_travel_time_bits";
 const FIXTURES: [&str; 4] = [
