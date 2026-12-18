@@ -21,7 +21,7 @@ pub(in crate::project_slice::perimeters) struct Region {
     pub(in crate::project_slice::perimeters) mask: Vec<ExPolygon>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(in crate::project_slice) struct Regions {
     pub(in crate::project_slice::perimeters) entries: Vec<Region>,
     pub(in crate::project_slice::perimeters) has_contour: bool,
