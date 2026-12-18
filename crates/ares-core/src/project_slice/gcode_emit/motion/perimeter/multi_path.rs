@@ -16,7 +16,7 @@ pub(super) fn emit(
         state.adaptive_pa_emitted = false;
     }
     for path in paths {
-        let _ = super::super::materialized::emit_subpath(
+        super::super::materialized::emit_subpath(
             output,
             state,
             super::super::materialized::Emission {
@@ -26,6 +26,7 @@ pub(super) fn emit(
                 geometry,
             },
             None,
+            super::super::path::WipeMode::Discard,
         )?;
         state.adaptive_pa_emitted = true;
     }

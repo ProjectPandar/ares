@@ -14,6 +14,8 @@ mod variable;
 pub(in crate::project_slice::gcode_emit) use avoid_crossing::Boundary;
 #[allow(unused_imports)]
 pub(super) use avoid_crossing::build_boundary;
+pub(super) use belt_split::WipeMode;
+use belt_split::{populate_gcode_points, record_wipe};
 pub(super) use retraction::can_skip_retraction;
 use retraction::inside_support_islands;
 
@@ -37,44 +39,52 @@ pub(super) fn emit(
 pub(super) fn emit_with_speed(
     output: &mut Vec<u8>,
     points: impl Iterator<Item = (i64, i64)>,
-    properties_and_speed: (PathProperties<'_>, Option<f64>),
+    (properties, speed): (PathProperties<'_>, Option<f64>),
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    if let Some(wipe_path) = emit_subpath(output, points, properties_and_speed, geometry, state)? {
-        state.wipe_path = wipe_path;
-    }
-    Ok(())
+    emit_subpath(
+        output,
+        points,
+        (properties, speed, WipeMode::ReplaceState),
+        geometry,
+        state,
+    )
 }
 
 pub(super) fn emit_subpath(
     output: &mut Vec<u8>,
     points: impl Iterator<Item = (i64, i64)>,
-    (properties, speed): (PathProperties<'_>, Option<f64>),
+    (properties, speed, wipe_mode): (PathProperties<'_>, Option<f64>, WipeMode),
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
-) -> Result<Option<Vec<arc::Point>>, crate::SliceError> {
-    if let Some(mut profile) = properties.explicit_z {
-        let points = contour::clipped(
-            profile.points,
-            properties.end_clip / geometry.scale.factor(),
-        );
-        profile.points = &points;
-        let properties = PathProperties {
-            explicit_z: Some(profile),
-            end_clip: 0.0,
-            ..properties
-        };
-        emit_inner(
+) -> Result<(), crate::SliceError> {
+    let Some(mut profile) = properties.explicit_z else {
+        return emit_inner(
             output,
-            points.iter().map(|p| (p.x, p.y)),
-            (properties, speed, false),
+            points,
+            (properties, speed, false, wipe_mode),
             geometry,
             state,
-        )
-    } else {
-        emit_inner(output, points, (properties, speed, false), geometry, state)
-    }
+        );
+    };
+    let clipped = contour::clipped(
+        profile.points,
+        properties.end_clip / geometry.scale.factor(),
+    );
+    profile.points = &clipped;
+    let properties = PathProperties {
+        explicit_z: Some(profile),
+        end_clip: 0.0,
+        ..properties
+    };
+    emit_inner(
+        output,
+        clipped.iter().map(|p| (p.x, p.y)),
+        (properties, speed, false, wipe_mode),
+        geometry,
+        state,
+    )
 }
 
 pub(super) fn emit_force_no_extrusion(
@@ -84,24 +94,25 @@ pub(super) fn emit_force_no_extrusion(
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    if let Some(wipe_path) = emit_inner(output, points, (properties, None, true), geometry, state)?
-    {
-        state.wipe_path = wipe_path;
-    }
-    Ok(())
+    emit_inner(
+        output,
+        points,
+        (properties, None, true, WipeMode::ReplaceState),
+        geometry,
+        state,
+    )
 }
 
 fn emit_inner(
     output: &mut Vec<u8>,
     points: impl Iterator<Item = (i64, i64)>,
-    (properties, requested_speed, force_no_extrusion): (PathProperties<'_>, Option<f64>, bool),
+    (properties, requested_speed, force_no_extrusion, wipe_mode): belt_split::PathRequest<'_>,
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
-) -> Result<Option<Vec<arc::Point>>, crate::SliceError> {
-    let mut scaled_points = points.collect::<Vec<_>>();
-    // Upstream clips the loop tail on `path.polyline`
-    // (`GCode.cpp:5804`); for the skirt the caller pre-clips on the
-    // plate-frame polyline (`emit_skirt_loop` `preclipped`).
+) -> Result<(), crate::SliceError> {
+    let mut scaled_points = std::mem::take(&mut state.path_scratch.scaled_points);
+    scaled_points.clear();
+    scaled_points.extend(points);
     clip::clip_end(
         &mut scaled_points,
         properties.end_clip / geometry.scale.factor(),
@@ -114,38 +125,49 @@ fn emit_inner(
         return belt_split::emit(
             output,
             scaled_points,
-            (properties, requested_speed, force_no_extrusion),
+            (properties, requested_speed, force_no_extrusion, wipe_mode),
             geometry,
             (bands, state),
         );
     }
-    emit_piece(
+    let result = emit_piece(
         output,
-        scaled_points,
-        (properties, requested_speed, force_no_extrusion, &[]),
+        &scaled_points,
+        (
+            properties,
+            requested_speed,
+            force_no_extrusion,
+            &[],
+            wipe_mode,
+        ),
         geometry,
         state,
-    )
+    );
+    scaled_points.clear();
+    state.path_scratch.scaled_points = scaled_points;
+    result
 }
 
 fn emit_piece(
     output: &mut Vec<u8>,
-    scaled_points: Vec<(i64, i64)>,
-    (properties, requested_speed, force_no_extrusion, uncut_lengths): belt_split::PieceEmission<'_>,
+    scaled_points: &[(i64, i64)],
+    (properties, requested_speed, force_no_extrusion, uncut_lengths, wipe_mode): belt_split::PieceEmission<'_>,
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
-) -> Result<Option<Vec<arc::Point>>, crate::SliceError> {
+) -> Result<(), crate::SliceError> {
     let role = role_id(properties.feature);
     let role_changed = state.last_extrusion_role != Some(role);
     let Some((&first_scaled, &last_scaled)) = scaled_points.first().zip(scaled_points.last())
     else {
-        return Ok(None);
+        return Ok(());
     };
-    let mut local_points = scaled_points
-        .iter()
-        .copied()
-        .map(|(x, y)| (geometry.scale.unscale(x), geometry.scale.unscale(y)))
-        .collect::<Vec<_>>();
+    let mut local_points = std::mem::take(&mut state.path_scratch.local_points);
+    local_points.clear();
+    local_points.extend(
+        scaled_points
+            .iter()
+            .map(|&(x, y)| (geometry.scale.unscale(x), geometry.scale.unscale(y))),
+    );
     // Upstream `clip_fitting_end` mutates `polyline.points.back()` to the
     // projected arc endpoint (`Polyline.cpp:714-718`) BEFORE
     // `extrude_path` stores `m_wipe.path = path.polyline.to_polyline()`
@@ -193,34 +215,14 @@ fn emit_piece(
     let processed = estimated
         .filter(|estimate| estimate.segmented)
         .map(|estimate| estimate.points);
-    let precision = state.precision();
-    let points = processed.as_ref().map_or_else(
-        || {
-            local_points
-                .iter()
-                .map(|&(x, y)| {
-                    (
-                        x + state.origin.0 - state.extruder_offset.0,
-                        y + state.origin.1 - state.extruder_offset.1,
-                    )
-                })
-                .collect::<Vec<_>>()
-        },
-        |points| {
-            points
-                .iter()
-                .map(|point| {
-                    (
-                        precision.quantize_xyz(point.x + state.origin.0 - state.extruder_offset.0),
-                        precision.quantize_xyz(point.y + state.origin.1 - state.extruder_offset.1),
-                    )
-                })
-                .collect::<Vec<_>>()
-        },
-    );
+    let mut points = populate_gcode_points(&local_points, processed.as_deref(), state);
     // Source travels to the raw path start before overhang processing quantizes its points.
     let Some(&(first_local_x, first_local_y)) = local_points.first() else {
-        return Ok(None);
+        local_points.clear();
+        state.path_scratch.local_points = local_points;
+        points.clear();
+        state.path_scratch.points = points;
+        return Ok(());
     };
     let (first_x, first_y) = (
         first_local_x + state.origin.0 - state.extruder_offset.0,
@@ -275,20 +277,13 @@ fn emit_piece(
     // `GCode.cpp:6782–6802`: tower markers bypass the live width/height cache.
     let last_was_tower = state.last_feature == Some("Prime tower");
     if state.last_feature != Some(properties.feature) {
-        output.extend_from_slice(state.tags.feature(properties.feature).as_bytes());
-        output.push(b'\n');
+        state.tags.push_feature_line(output, properties.feature);
         state.last_feature = Some(properties.feature);
     }
     if last_was_tower || state.last_width != Some(properties.width) {
-        output.extend_from_slice(
-            state
-                .tags
-                .width(&super::super::format_processor_float(f64::from(
-                    properties.width,
-                )))
-                .as_bytes(),
-        );
-        output.push(b'\n');
+        state
+            .tags
+            .push_width_line(output, f64::from(properties.width));
         state.last_width = Some(properties.width);
     }
     let effective_height = state
@@ -299,15 +294,9 @@ fn emit_piece(
             .last_height
             .is_none_or(|height| (height - effective_height).abs() > 0.000_1)
     {
-        output.extend_from_slice(
-            state
-                .tags
-                .height(&super::super::format_processor_float(f64::from(
-                    effective_height,
-                )))
-                .as_bytes(),
-        );
-        output.push(b'\n');
+        state
+            .tags
+            .push_height_line(output, f64::from(effective_height));
         state.last_height = Some(effective_height);
     }
     let evaluated = adaptive_pa::tag(output, state, properties, acceleration, role_changed);
@@ -381,7 +370,7 @@ fn emit_piece(
             local_points: &local_points,
             timelapse_context: geometry.timelapse_context,
             uncut_lengths,
-            scaled: (&scaled_points, geometry.scale),
+            scaled: (scaled_points, geometry.scale),
             fitting: &fitting,
             last_scaled,
             path_overhang_fan_active,
@@ -390,11 +379,10 @@ fn emit_piece(
             state,
         })?;
     }
-    Ok(Some(
-        local_points
-            .into_iter()
-            .rev()
-            .map(|(x, y)| arc::Point { x, y })
-            .collect(),
-    ))
+    record_wipe(&local_points, wipe_mode, state);
+    local_points.clear();
+    state.path_scratch.local_points = local_points;
+    points.clear();
+    state.path_scratch.points = points;
+    Ok(())
 }

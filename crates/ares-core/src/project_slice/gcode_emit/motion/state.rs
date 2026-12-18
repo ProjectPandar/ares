@@ -19,7 +19,18 @@ pub(in crate::project_slice::gcode_emit) enum LiftMode {
 use super::shared_reversals::SharedEntityReversals;
 
 #[derive(Default)]
+pub(in crate::project_slice::gcode_emit) struct PathScratch {
+    pub(in crate::project_slice::gcode_emit::motion) scaled_points: Vec<(i64, i64)>,
+    pub(in crate::project_slice::gcode_emit::motion) local_points: Vec<(f64, f64)>,
+    pub(in crate::project_slice::gcode_emit::motion) points: Vec<(f64, f64)>,
+    pub(in crate::project_slice::gcode_emit::motion) arc_points: Vec<arc::Point>,
+    pub(in crate::project_slice::gcode_emit::motion) segments: Vec<arc::Segment>,
+    pub(in crate::project_slice::gcode_emit::motion) loop_wipe: Vec<arc::Point>,
+}
+
+#[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct EmitState {
+    pub(in crate::project_slice::gcode_emit) path_scratch: PathScratch,
     pub(in crate::project_slice::gcode_emit) belt: Option<super::BeltWriter>,
     pub(in crate::project_slice::gcode_emit) belt_bands: Option<super::BeltBands>,
     pub(in crate::project_slice::gcode_emit) belt_piece: Option<(bool, usize)>,
@@ -279,7 +290,7 @@ pub(in crate::project_slice::gcode_emit) struct LayerGeometry<'a> {
     /// (`ExtrusionProcessor.hpp:296-308` `prepare_for_new_layer`).
     pub(in crate::project_slice::gcode_emit) previous_curled: &'a [super::CurledLine],
     pub(in crate::project_slice::gcode_emit) previous_layer_boundary:
-        Option<&'a crate::geometry::LineDistanceTree<'a>>,
+        Option<&'a super::LowerBoundaryIndex>,
     /// Current layer's merged slices plus the perimeter spacing and top
     /// surfaces — the avoid-crossing boundary inputs
     /// (`AvoidCrossingPerimeters.cpp:1099-1134`).

@@ -27,4 +27,14 @@ impl PrintingState<'_> {
         self.effective_speed(first) < self.effective_speed(second) - 1.0
             || (self.fan_on(first) && !self.fan_on(second))
     }
+
+    pub(super) fn base_distance_limit(&self) -> f32 {
+        let speed_limit = self.sections[0].0;
+        if self.fan_threshold >= 0.0 {
+            let fan_limit = (1.0_f32 - self.fan_threshold) / self.width_inverse - 1e-4_f32;
+            speed_limit.min(fan_limit)
+        } else {
+            speed_limit
+        }
+    }
 }

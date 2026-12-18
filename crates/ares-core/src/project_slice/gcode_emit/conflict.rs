@@ -153,6 +153,7 @@ fn check<'a>(
         }
     }
     let mut lines = Vec::new();
+    let mut grid = intersect::GridScratch::default();
     loop {
         // Source getCurLines already scans every bucket: find the queue minimum
         // in that same pass, without cloning object geometry for every copy.
@@ -167,7 +168,7 @@ fn check<'a>(
         if minimum == f32::MAX {
             break;
         }
-        if let Some((mut first, mut second)) = intersect::find(&lines, traversal.scale) {
+        if let Some((mut first, mut second)) = intersect::find(&lines, traversal.scale, &mut grid) {
             if schedule.tower.is_some() && second == 0 {
                 std::mem::swap(&mut first, &mut second);
             }
@@ -194,11 +195,11 @@ fn append_current(output: &mut Vec<intersect::OwnedLine>, bucket: &Bucket, layer
             let shift = |point: Point| {
                 Point::new(point.x() + bucket.shift.x(), point.y() + bucket.shift.y())
             };
-            output.push(intersect::OwnedLine {
-                line: Line::new(shift(line.a), shift(line.b)),
-                owner: bucket.owner,
+            output.push(intersect::OwnedLine::new(
+                Line::new(shift(line.a), shift(line.b)),
+                bucket.owner,
                 support,
-            });
+            ));
         }
     }
 }

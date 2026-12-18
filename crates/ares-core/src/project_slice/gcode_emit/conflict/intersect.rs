@@ -1,36 +1,176 @@
 //! `ConflictChecker.cpp::RasterizationImpl`, `find_inter_of_lines`,
 //! and `line_intersect`; `Line.cpp:73–92` owns collinear overlap.
 use crate::geometry::{CoordinateScale, Line};
-use std::collections::BTreeMap;
 
 pub(super) struct OwnedLine {
     pub(super) line: Line,
+    pub(super) min_x: i64,
+    pub(super) max_x: i64,
+    pub(super) min_y: i64,
+    pub(super) max_y: i64,
     pub(super) owner: usize,
     pub(super) support: bool,
 }
 
-pub(super) fn find(lines: &[OwnedLine], scale: CoordinateScale) -> Option<(usize, usize)> {
-    let mut grid: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
-    let mut cells = Vec::new();
+impl OwnedLine {
+    #[inline]
+    pub(super) fn new(line: Line, owner: usize, support: bool) -> Self {
+        let (ax, ay) = (line.a.x(), line.a.y());
+        let (bx, by) = (line.b.x(), line.b.y());
+        Self {
+            line,
+            min_x: ax.min(bx),
+            max_x: ax.max(bx),
+            min_y: ay.min(by),
+            max_y: ay.max(by),
+            owner,
+            support,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct BucketEntry {
+    generation: u32,
+    slot: u32,
+    key: (i64, i64),
+}
+
+#[derive(Default)]
+pub(super) struct GridScratch {
+    buckets: Vec<BucketEntry>,
+    cell_vecs: Vec<Vec<usize>>,
+    cells: Vec<(i64, i64)>,
+    used_cells: usize,
+    generation: u32,
+}
+
+impl GridScratch {
+    fn reset(&mut self, min_buckets: usize) {
+        let needed = (min_buckets * 2).max(256).next_power_of_two();
+        if self.buckets.len() < needed {
+            self.buckets.clear();
+            self.buckets.resize(needed, BucketEntry::default());
+            self.generation = 1;
+        } else if self.generation == u32::MAX {
+            self.buckets.fill(BucketEntry::default());
+            self.generation = 1;
+        } else {
+            self.generation += 1;
+        }
+        self.used_cells = 0;
+    }
+
+    #[inline]
+    fn alloc_slot(&mut self) -> usize {
+        let slot = self.used_cells;
+        self.used_cells += 1;
+        if slot == self.cell_vecs.len() {
+            self.cell_vecs.push(Vec::with_capacity(4));
+        } else {
+            self.cell_vecs[slot].clear();
+        }
+        slot
+    }
+
+    #[inline]
+    fn cell_mut(&mut self, key: (i64, i64)) -> &mut Vec<usize> {
+        if (self.used_cells + 1) * 2 > self.buckets.len() {
+            self.grow();
+        }
+        let mask = self.buckets.len() - 1;
+        let mut idx = hash_cell(key) & mask;
+        loop {
+            let entry = self.buckets[idx];
+            if entry.generation != self.generation {
+                let slot = self.alloc_slot();
+                self.buckets[idx] = BucketEntry {
+                    generation: self.generation,
+                    slot: slot as u32,
+                    key,
+                };
+                return &mut self.cell_vecs[slot];
+            }
+            if entry.key == key {
+                return &mut self.cell_vecs[entry.slot as usize];
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    #[cold]
+    fn grow(&mut self) {
+        let new_cap = (self.buckets.len() * 2).max(256);
+        let old = std::mem::replace(&mut self.buckets, vec![BucketEntry::default(); new_cap]);
+        let old_gen = self.generation;
+        self.generation = 1;
+        let mask = new_cap - 1;
+        for entry in old {
+            if entry.generation != old_gen {
+                continue;
+            }
+            let mut idx = hash_cell(entry.key) & mask;
+            while self.buckets[idx].generation == 1 {
+                idx = (idx + 1) & mask;
+            }
+            self.buckets[idx] = BucketEntry {
+                generation: 1,
+                slot: entry.slot,
+                key: entry.key,
+            };
+        }
+    }
+}
+
+#[inline]
+fn hash_cell((x, y): (i64, i64)) -> usize {
+    let mut h = (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (y as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 30;
+    h as usize
+}
+
+pub(super) fn find(
+    lines: &[OwnedLine],
+    scale: CoordinateScale,
+    grid: &mut GridScratch,
+) -> Option<(usize, usize)> {
+    if lines.len() < 2 {
+        return None;
+    }
+    grid.reset(lines.len());
+    let cell_size = (1.0 / scale.factor()) as i64;
+    let mut cells = std::mem::take(&mut grid.cells);
     for (index, line) in lines.iter().enumerate() {
-        rasterize(line.line, (1.0 / scale.factor()) as i64, &mut cells);
-        for cell in &cells {
-            let candidates = grid.entry(*cell).or_default();
+        rasterize(line.line, cell_size, &mut cells);
+        for &cell in &cells {
+            let candidates = grid.cell_mut(cell);
             if let Some(candidate) = candidates.iter().copied().find(|&candidate| {
                 let other = &lines[candidate];
                 line.owner != other.owner && intersects(line, other, scale)
             }) {
+                grid.cells = cells;
                 return Some((line.owner, lines[candidate].owner));
             }
             candidates.push(index);
         }
     }
+    grid.cells = cells;
     None
 }
 
+#[inline]
 fn intersects(first: &OwnedLine, second: &OwnedLine, scale: CoordinateScale) -> bool {
+    // Both X-projected overlap and segment intersection require overlapping X spans.
+    if first.min_x > second.max_x || first.max_x < second.min_x {
+        return false;
+    }
     if overlap(first.line, second.line, scale) > 0.01 / scale.factor() {
         return true;
+    }
+    // Segment intersection additionally requires overlapping Y spans.
+    if first.min_y > second.max_y || first.max_y < second.min_y {
+        return false;
     }
     let Some(point) = first.line.intersection(second.line) else {
         return false;

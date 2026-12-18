@@ -1,7 +1,7 @@
 mod smoothing;
 
 use crate::Point2;
-use smoothing::{SmoothRequest, smooth_line};
+use smoothing::{PreviousLayerIndex, SmoothRequest, smooth_line};
 
 const SOURCE_EPSILON_MM: f64 = 1e-4;
 const PART_FAN_MARKER: &str = ";__ARES_PART_FAN_STATE__";
@@ -85,6 +85,7 @@ impl ProjectSpiralVaseRunState {
         let minimum_segment_length = SOURCE_EPSILON_MM.max(2.0 * self.config.resolution);
         let transition_out = layer.final_layer && self.config.relative_e;
         let smooth = self.config.smooth_xy && self.config.max_xy_smoothing > 0.0;
+        let previous_index = smooth.then(|| PreviousLayerIndex::new(&self.previous_layer));
         let mut length = 0.0_f32;
         let mut current_layer = Vec::new();
         let mut last_emitted = self.previous_layer.last().copied();
@@ -143,13 +144,13 @@ impl ProjectSpiralVaseRunState {
             }
             let target_z = f64::from(base_z as f32 + progress as f32 * layer_height as f32);
             normal = set_word(&normal, 'Z', format_z(target_z));
-            if smooth {
+            if let Some(previous_layer) = previous_index.as_ref() {
                 normal = match smooth_line(
                     SmoothRequest {
                         normal,
                         movement,
                         progress,
-                        previous_layer: &self.previous_layer,
+                        previous_layer,
                         maximum_distance: self.config.max_xy_smoothing,
                         minimum_segment_length,
                     },

@@ -39,7 +39,7 @@ pub(super) fn emit(
     let geometry = EntryGeometry {
         previous_curled: &[],
         top_surfaces: Vec::new(),
-        lower_boundary_lines: Vec::new(),
+        lower_boundary: None,
         nearest_penalties: None,
         layer_slices: raft_polygons.clone().into(),
         internal_surfaces: Vec::new(),

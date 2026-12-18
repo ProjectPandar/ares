@@ -45,6 +45,7 @@ pub(super) use origin::{
     writer_xy_offset,
 };
 pub use overhang::CurledLine;
+pub(in crate::project_slice::gcode_emit) use overhang::LowerBoundaryIndex;
 pub(in crate::project_slice) use overhang::{CurlEstimate, ExternalEntityPoints, estimate_object};
 pub(super) use shared_reversals::{EmissionPhase, SharedLayerId};
 pub(super) use skirt_brim::{SkirtLoopParameters, emit_belt_brim, emit_brim_loop, emit_skirt_loop};

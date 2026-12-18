@@ -82,7 +82,7 @@ pub(super) fn emit(
             EntryGeometry {
                 previous_curled: &[],
                 top_surfaces: Vec::new(),
-                lower_boundary_lines: Vec::new(),
+                lower_boundary: None,
                 nearest_penalties: None,
                 layer_slices: raft_polygons.clone().into(),
                 internal_surfaces: Vec::new(),
@@ -98,7 +98,7 @@ pub(super) fn emit(
             EntryGeometry {
                 previous_curled: &[],
                 top_surfaces: Vec::new(),
-                lower_boundary_lines: Vec::new(),
+                lower_boundary: None,
                 nearest_penalties: None,
                 layer_slices: layer.slices.clone().into(),
                 internal_surfaces: Vec::new(),
@@ -106,15 +106,8 @@ pub(super) fn emit(
                 chunk_perimeter_spacing,
             }
         };
-        let lower_boundary = (!geometry.lower_boundary_lines.is_empty())
-            .then(|| crate::geometry::LineDistanceTree::new(&geometry.lower_boundary_lines));
         let motion_geometry = if entry.object_layer.is_some() {
-            geometry.view(
-                timelapse_context,
-                object,
-                skirt_layer,
-                lower_boundary.as_ref(),
-            )
+            geometry.view(timelapse_context, object, skirt_layer, false)
         } else {
             geometry.view_raft(timelapse_context)
         };

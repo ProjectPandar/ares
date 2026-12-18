@@ -29,20 +29,39 @@ impl Mesh {
     ) -> Self {
         let mirror = transform.linear_determinant().is_sign_negative();
         let normal_matrix = normal_matrix(transform, mirror);
-        let mut vertex_faces = vec![Vec::new(); local.len()];
+        let mut counts = vec![0_u32; local.len()];
         let base = indices
             .iter()
-            .enumerate()
-            .map(|(face, indices)| {
+            .map(|indices| {
                 let [a, b, c] = indices.map(|i| xyz(local[i as usize]));
                 let area_normal = cross(sub(b, a), sub(c, a));
                 let unit = normalized(area_normal)?;
                 for &vertex in indices {
-                    vertex_faces[vertex as usize].push(face);
+                    counts[vertex as usize] += 1;
                 }
                 Some((area_normal, unit))
             })
             .collect::<Vec<_>>();
+
+        let mut offsets = Vec::with_capacity(local.len() + 1);
+        offsets.push(0_u32);
+        let mut running = 0_u32;
+        for &count in &counts {
+            running += count;
+            offsets.push(running);
+        }
+        let mut cursor = offsets[..local.len()].to_vec();
+        let mut vertex_faces = vec![0_u32; running as usize];
+        for (face, indices) in indices.iter().enumerate() {
+            if base[face].is_none() {
+                continue;
+            }
+            for &vertex in indices {
+                let slot = &mut cursor[vertex as usize];
+                vertex_faces[*slot as usize] = face as u32;
+                *slot += 1;
+            }
+        }
 
         // GLModel.cpp:447-459 and TriangleMesh.cpp:1634-1718: preserve 5° creases and weight each corner by incident face area.
         // Summing neighbors in source order produces the same result regardless of worker count.
@@ -52,8 +71,11 @@ impl Mesh {
             .enumerate()
             .filter_map(|(face, mut vertices)| {
                 let (_, unit) = base[face]?;
-                let mut normals = vertices
-                    .map(|v| corner_normal(&base, &vertex_faces[v as usize], unit, normal_matrix));
+                let mut normals = vertices.map(|v| {
+                    let start = offsets[v as usize] as usize;
+                    let end = offsets[v as usize + 1] as usize;
+                    corner_normal(&base, &vertex_faces[start..end], unit, normal_matrix)
+                });
                 if mirror {
                     vertices.swap(1, 2);
                     normals.swap(1, 2);
@@ -94,13 +116,13 @@ impl Mesh {
 
 fn corner_normal(
     faces: &[Option<(Position, Position)>],
-    neighbors: &[usize],
+    neighbors: &[u32],
     unit: Position,
     matrix: [Position; 3],
 ) -> Vector {
     let mut normal = [0.0; 3];
     for &neighbor in neighbors {
-        let (area, adjacent) = faces[neighbor].unwrap();
+        let (area, adjacent) = faces[neighbor as usize].unwrap();
         if dot(unit, adjacent) > 0.996_194_698_091_745_5 {
             normal = std::array::from_fn(|axis| normal[axis] + area[axis]);
         }

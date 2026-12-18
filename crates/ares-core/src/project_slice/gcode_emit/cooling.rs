@@ -53,6 +53,7 @@ pub(super) struct CoolingState {
     /// The layer the equalizer is holding back.
     equalized_layer_result: Option<(usize, bool)>,
     buffered_gcode: Vec<u8>,
+    rewritten_scratch: Vec<u8>,
     /// Per-filament fan ramps; indexed by the buffered tool id
     /// (`CoolingBuffer.cpp:739` `EXTRUDER_CONFIG` reads
     /// `get_at(m_current_extruder)`).
@@ -100,8 +101,33 @@ impl CoolingState {
         // (`PressureEqualizer.cpp:174-200`), so the cooling buffer runs one
         // layer behind; `finish` drains the last layer.
         let layer_index = self.pending_layer_index.take().unwrap();
-        let layer = output.split_off(layer_start);
-        self.process_layer(output, layer, (layer_index, flush));
+        if let Some(pass) = self.equalizer.as_mut() {
+            let previous = pass.process_layer(&String::from_utf8_lossy(&output[layer_start..]));
+            output.truncate(layer_start);
+            let previous_result = self.equalized_layer_result.replace((layer_index, flush));
+            self.flush_equalized_previous(output, previous, previous_result);
+            return;
+        }
+        if self.buffered_gcode.is_empty() && flush && !self.belt_fan_off {
+            let entry_tool = self.feedrate.current_tool();
+            self.hybrid.fan(entry_tool);
+            let mut rewritten = std::mem::take(&mut self.rewritten_scratch);
+            rewritten.clear();
+            rewritten.reserve(output.len() - layer_start);
+            let layer_time =
+                feedrate::rewrite_layer(&output[layer_start..], &mut rewritten, &mut self.feedrate);
+            output.truncate(layer_start);
+            self.emit_cooled_layer(output, &rewritten, (layer_index, entry_tool, layer_time));
+            rewritten.clear();
+            self.rewritten_scratch = rewritten;
+            return;
+        }
+        self.buffered_gcode
+            .extend_from_slice(&output[layer_start..]);
+        output.truncate(layer_start);
+        if flush {
+            self.flush_buffered_layer(output, layer_index, false);
+        }
     }
 
     pub(super) fn empty_layer(
@@ -110,25 +136,32 @@ impl CoolingState {
         layer_index: usize,
         last_layer: bool,
     ) {
-        self.process_layer(output, Vec::new(), (layer_index, last_layer));
+        if let Some(pass) = self.equalizer.as_mut() {
+            let previous = pass.process_layer("");
+            let previous_result = self
+                .equalized_layer_result
+                .replace((layer_index, last_layer));
+            self.flush_equalized_previous(output, previous, previous_result);
+            return;
+        }
+        if last_layer {
+            self.flush_buffered_layer(output, layer_index, false);
+        }
     }
 
-    fn process_layer(&mut self, output: &mut Vec<u8>, layer: Vec<u8>, result: (usize, bool)) {
-        let Some(pass) = self.equalizer.as_mut() else {
-            self.cool_layer(output, layer, result, false);
+    fn flush_equalized_previous(
+        &mut self,
+        output: &mut Vec<u8>,
+        previous: Option<String>,
+        previous_result: Option<(usize, bool)>,
+    ) {
+        let (Some(previous), Some((previous_index, previous_flush))) = (previous, previous_result)
+        else {
             return;
         };
-        let previous = pass.process_layer(&String::from_utf8_lossy(&layer));
-        let previous_result = self.equalized_layer_result.replace(result);
-        if let (Some(previous), Some((previous_index, previous_flush))) =
-            (previous, previous_result)
-        {
-            self.cool_layer(
-                output,
-                previous.into_bytes(),
-                (previous_index, previous_flush),
-                true,
-            );
+        self.buffered_gcode.extend_from_slice(previous.as_bytes());
+        if previous_flush {
+            self.flush_buffered_layer(output, previous_index, true);
         }
     }
 
@@ -136,45 +169,45 @@ impl CoolingState {
     pub(super) fn finish(&mut self, output: &mut Vec<u8>) {
         if let Some(last) = self.equalizer.as_mut().and_then(|pass| pass.flush()) {
             let (layer_index, flush) = self.equalized_layer_result.take().unwrap();
-            self.cool_layer(output, last.into_bytes(), (layer_index, flush), true);
+            self.buffered_gcode.extend_from_slice(last.as_bytes());
+            if flush {
+                self.flush_buffered_layer(output, layer_index, true);
+            }
         }
     }
 
     /// `CoolingBuffer::process_layer` plus the fan resolution for one layer.
     /// The equalizer re-emits the `;_EXTRUDE_SET_SPEED`/`;_EXTRUDE_END`
     /// markers for the slowdown; they are stripped after the cooling.
-    fn cool_layer(
-        &mut self,
-        output: &mut Vec<u8>,
-        mut layer: Vec<u8>,
-        (layer_index, flush): (usize, bool),
-        equalized: bool,
-    ) {
-        if self.buffered_gcode.is_empty() {
-            self.buffered_gcode = layer;
-        } else {
-            self.buffered_gcode.append(&mut layer);
-        }
-        if !flush {
-            return;
-        }
+    fn flush_buffered_layer(&mut self, output: &mut Vec<u8>, layer_index: usize, equalized: bool) {
         let mut raw = std::mem::take(&mut self.buffered_gcode);
-        // `CoolingBuffer.cpp:824` calls `change_extruder_set_fan(true)`
-        // before iterating the layer's lines: the layer baseline uses
-        // `m_current_extruder` at layer entry (the previous layer's last
-        // tool), not the tool this layer's text ends on.
         let entry_tool = self.feedrate.current_tool();
         self.hybrid.fan(entry_tool);
         if self.belt_fan_off {
             role_fans::mark_belt_fan_carry(&mut raw);
         }
-        let mut layer = Vec::with_capacity(raw.len());
+        let mut layer = std::mem::take(&mut self.rewritten_scratch);
+        layer.clear();
+        layer.reserve(raw.len());
         let layer_time = feedrate::rewrite_layer(&raw, &mut layer, &mut self.feedrate);
-        drop(raw);
+        raw.clear();
+        self.buffered_gcode = raw;
         if equalized {
             let stripped = strip_pressure_markers(&String::from_utf8_lossy(&layer));
-            layer = stripped.into_bytes();
+            layer.clear();
+            layer.extend_from_slice(stripped.as_bytes());
         }
+        self.emit_cooled_layer(output, &layer, (layer_index, entry_tool, layer_time));
+        layer.clear();
+        self.rewritten_scratch = layer;
+    }
+
+    fn emit_cooled_layer(
+        &mut self,
+        output: &mut Vec<u8>,
+        layer: &[u8],
+        (layer_index, entry_tool, layer_time): (usize, usize, f32),
+    ) {
         let tool = entry_tool;
         let part_speed = self
             .ramp(tool)
@@ -224,7 +257,7 @@ impl CoolingState {
             output.extend_from_slice(&replacement);
         } else {
             self.stream_layer_with_fans(
-                &layer,
+                layer,
                 output,
                 &replacement,
                 role_fans::RoleFanContext {
