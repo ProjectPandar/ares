@@ -14,47 +14,29 @@ impl TriangleBvh {
     /// `AABBTreeIndirect.hpp:914-925`: any node box intersecting the query box.
     pub(in crate::project_slice::seam_placement) fn any_intersecting_box(
         &self,
-        mesh: &TriangleMesh,
         low: Vec3,
         high: Vec3,
     ) -> bool {
-        !self.nodes.is_empty() && intersects_box(self, mesh, 0, low, high)
+        !self.nodes.is_empty() && intersects_box(self, 0, low, high)
     }
 }
 
-fn intersects_box(
-    bvh: &TriangleBvh,
-    mesh: &TriangleMesh,
-    node_index: usize,
-    low: Vec3,
-    high: Vec3,
-) -> bool {
+fn intersects_box(bvh: &TriangleBvh, node_index: usize, low: Vec3, high: Vec3) -> bool {
     let node = bvh.nodes[node_index];
     let bounds = node.bounds;
-    if bounds.min.x > high.x
-        || bounds.max.x < low.x
-        || bounds.min.y > high.y
-        || bounds.max.y < low.y
-        || bounds.min.z > high.z
-        || bounds.max.z < low.z
-    {
+    if bounds.min.x > high.x || bounds.max.x < low.x {
+        return false;
+    }
+    if bounds.min.y > high.y || bounds.max.y < low.y {
+        return false;
+    }
+    if bounds.min.z > high.z || bounds.max.z < low.z {
         return false;
     }
     if node.count > 0 {
-        let start = node.offset as usize;
-        let end = start + node.count as usize;
-        return bvh.triangles[start..end].iter().any(|item| {
-            let (t_min, t_max) = mesh.triangles[item.triangle as usize].bounds();
-            t_min.x <= high.x
-                && t_max.x >= low.x
-                && t_min.y <= high.y
-                && t_max.y >= low.y
-                && t_min.z <= high.z
-                && t_max.z >= low.z
-        });
+        return true;
     }
-    intersects_box(bvh, mesh, node_index + 1, low, high)
-        || intersects_box(bvh, mesh, node.offset as usize, low, high)
+    intersects_box(bvh, node_index + 1, low, high) || intersects_box(bvh, node.offset, low, high)
 }
 
 fn in_radius(
@@ -73,14 +55,11 @@ fn in_radius(
         return false;
     }
     if node.count > 0 {
-        let start = node.offset as usize;
-        let end = start + node.count as usize;
-        return bvh.triangles[start..end]
-            .iter()
-            .any(|item| distance_squared(mesh.triangles[item.triangle as usize], point) < limit);
+        let triangle = bvh.triangles[node.offset].triangle;
+        return distance_squared(mesh.triangles[triangle], point) < limit;
     }
     in_radius(bvh, mesh, node_index + 1, point, limit)
-        || in_radius(bvh, mesh, node.offset as usize, point, limit)
+        || in_radius(bvh, mesh, node.offset, point, limit)
 }
 
 fn distance_squared(triangle: Triangle, p: Vec3) -> f32 {

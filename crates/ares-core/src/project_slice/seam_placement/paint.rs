@@ -168,6 +168,6 @@ impl PaintSurface {
     }
 
     fn intersects_box(&self, low: Vec3, high: Vec3) -> bool {
-        self.tree.any_intersecting_box(&self.mesh, low, high)
+        self.tree.any_intersecting_box(low, high)
     }
 }
