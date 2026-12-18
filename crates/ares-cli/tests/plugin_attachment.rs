@@ -8,6 +8,7 @@ const GUEST: &str = include_str!("../../ares-plugin-host/tests/fixtures/append_s
 const UUID: &str = "1c53a7e0-7ccf-4f59-9f05-3ee741486b16";
 const CAPABILITY: &str = "append-comment";
 const MODULE_FLAG: &str = "--ares-wasm-plugin";
+const JS_MODULE_FLAG: &str = "--ares-js-plugin";
 const DECLARATION_FLAG: &str = "--ares-plugin-declaration";
 
 fn selection(mode: i32) -> Value {
@@ -108,6 +109,14 @@ fn fails(command: &mut Command, diagnostic: &str) {
     );
 }
 
+fn fails_setup(command: &mut Command, flag: &str) {
+    let result = command.output().unwrap();
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    let expected = format!("Invalid option {flag}\n\nsetup params error\n");
+    assert_eq!(result.status.code(), Some(254), "{stderr}");
+    assert_eq!(stderr.as_ref(), expected.as_str());
+}
+
 #[test]
 fn attached_wasm_edits_final_gcode_using_scoped_project_and_cli_values() {
     let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugin-attachment");
@@ -197,10 +206,24 @@ fn attachment_flags_require_a_pair_and_a_single_plate_3mf_slice() {
     ] {
         fails(attach(cli(dir).args(args)), "single-plate 3MF");
     }
-    fails(
-        attach(cli(dir).args(["input.3mf", "--slice", "1", "--outputdir", "."])),
-        "unexpected argument",
-    );
+    let direct_flags: [(&[&str], &str); 5] = [
+        (
+            &[MODULE_FLAG, "guest.wasm", DECLARATION_FLAG, "guest.json"],
+            MODULE_FLAG,
+        ),
+        (&[MODULE_FLAG, "guest.wasm"], MODULE_FLAG),
+        (&[DECLARATION_FLAG, "guest.json"], DECLARATION_FLAG),
+        (&[JS_MODULE_FLAG, "guest.js"], JS_MODULE_FLAG),
+        (
+            &[JS_MODULE_FLAG, "guest.js", DECLARATION_FLAG, "guest.json"],
+            JS_MODULE_FLAG,
+        ),
+    ];
+    for (flags, flag) in direct_flags {
+        let mut command = cli(dir);
+        command.args(["input.3mf", "--slice", "1", "--outputdir", "."]);
+        fails_setup(command.args(flags), flag);
+    }
 }
 
 #[test]
