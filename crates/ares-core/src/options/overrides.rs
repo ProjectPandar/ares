@@ -147,8 +147,7 @@ impl ConfigOverrides {
                 (key.clone(), raw_value)
             })
             .collect();
-        super::validation::collect_cli_enum_errors(&raw, &mut errors)?;
-        super::validation::collect_cli_spiral_errors(&raw, &mut errors)?;
+        super::validation::collect_cli_validation_errors(&raw, &mut errors)?;
         super::validation::loaded::collect_range_errors(&raw, &mut errors)?;
         super::validation::collect_cli_mixed_errors(&raw, &mut errors);
         for (key, value) in &self.values {
