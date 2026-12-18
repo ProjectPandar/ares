@@ -14,7 +14,7 @@
 //! estimator consumes one layer later.
 
 use crate::{
-    ObjectOptions, OrcaFloats, SliceError,
+    CancelToken, OrcaFloats, SliceError,
     geometry::{CoordinateScale, LineDistanceTree},
     project_slice::{
         gcode_emit::motion::{CurlEstimate, CurledLine, ExternalEntityPoints, estimate_object},
@@ -27,7 +27,7 @@ use crate::{
                 materialize::{ExtrusionPath, ExtrusionRole},
             },
             flow::resolve_nominal_external_perimeter_flow,
-            types::{PostPerimeterInputPrintObject, RegionLayerIndex},
+            types::RegionLayerIndex,
         },
     },
 };
@@ -39,6 +39,7 @@ pub use plugin::{CurledExtrusions, CurledLayer};
 /// One entry per object: each physical layer's `Layer::curled_lines`.
 pub(in crate::project_slice) fn estimate(
     prepared: &PreparedPostIslandPrintOrder,
+    cancel: &CancelToken,
 ) -> Result<Vec<Vec<Vec<CurledLine>>>, SliceError> {
     let traversal = &prepared
         .predecessor
@@ -50,8 +51,9 @@ pub(in crate::project_slice) fn estimate(
         .predecessor;
     let scale = traversal.scale;
     let nozzle_diameters = &traversal.resolved.views.full.project.print.nozzle_diameter;
-    let mut objects = Vec::with_capacity(prepared.objects.len());
-    for (object_index, layers) in prepared.objects.iter().enumerate() {
+    let ordered_objects = &prepared.objects;
+    crate::parallel::par_range_map_ordered_try(ordered_objects.len(), cancel, |object_index| {
+        let layers = &ordered_objects[object_index];
         // `PrintObject.cpp:899-901`: any print region enabling overhang
         // speed runs the estimation for the whole object.
         let resolved = traversal.print_object_config(object_index).0;
@@ -60,8 +62,7 @@ pub(in crate::project_slice) fn estimate(
             .iter()
             .any(|region| region.enable_overhang_speed.any_enabled())
         {
-            objects.push(Vec::new());
-            continue;
+            return Ok(Vec::new());
         }
         let object = &traversal.objects[object_index];
         let input = &object
@@ -71,85 +72,91 @@ pub(in crate::project_slice) fn estimate(
             .predecessor
             .object;
         let heights = object.physical_layers();
-        let mut widths = NominalWidths::new(input, &resolved.object, nozzle_diameters);
-        // The boundary trees borrow the lower layers' merged lines, so
-        // both live for the whole object pass (`lower_layer->lslices`).
-        let lower_lines = layers
-            .iter()
-            .enumerate()
-            .map(|(layer_index, _)| {
-                object.lower_slices(layer_index).map(|slices| {
+        let widths = resolve_region_widths(input, &resolved.object, nozzle_diameters, layers)?;
+        let lower_lines =
+            crate::parallel::par_range_map_try(layers.len(), cancel, |layer_index| {
+                Ok(object.lower_slices(layer_index).map(|slices| {
                     slices
                         .iter()
                         .flat_map(crate::geometry::ExPolygon::lines)
                         .collect::<Vec<_>>()
-                })
-            })
-            .collect::<Vec<_>>();
-        let boundaries = lower_lines
-            .iter()
-            .map(|lines| lines.as_ref().map(|lines| LineDistanceTree::new(lines)))
-            .collect::<Vec<_>>();
-        let mut estimated = Vec::with_capacity(layers.len());
-        for (layer_index, layer) in layers.iter().enumerate() {
-            let entities = external_entities(layer, &mut widths, scale, layer_index)?;
-            estimated.push(CurlEstimate {
+                }))
+            })?;
+        let built = crate::parallel::par_range_map_try(layers.len(), cancel, |layer_index| {
+            let boundary = lower_lines[layer_index]
+                .as_ref()
+                .map(|lines| LineDistanceTree::new(lines));
+            let entities = external_entities(&layers[layer_index], &widths, scale);
+            Ok((boundary, entities))
+        })?;
+        let (boundaries, entity_lists): (Vec<_>, Vec<_>) = built.into_iter().unzip();
+        let estimated: Vec<_> = entity_lists
+            .into_iter()
+            .enumerate()
+            .map(|(layer_index, entities)| CurlEstimate {
                 entities,
                 height: heights[layer_index].height as f32,
                 lower_boundary: boundaries[layer_index].as_ref(),
-            });
-        }
-        objects.push(estimate_object(scale, &estimated));
-    }
-    Ok(objects)
+            })
+            .collect();
+        Ok(estimate_object(scale, &estimated))
+    })
 }
 
-/// Per-region cache of the nominal `frExternalPerimeter` flow width
-/// (`get_flow_width`, resolved once per region like upstream's per-layer
-/// `get_flow_width` on unchanged region config).
-struct NominalWidths<'a> {
-    input: &'a PostPerimeterInputPrintObject,
-    object: &'a ObjectOptions,
-    nozzle_diameters: &'a OrcaFloats,
-    widths: Vec<Option<f32>>,
-}
-
-impl NominalWidths<'_> {
-    fn new<'a>(
-        input: &'a PostPerimeterInputPrintObject,
-        object: &'a ObjectOptions,
-        nozzle_diameters: &'a OrcaFloats,
-    ) -> NominalWidths<'a> {
-        NominalWidths {
+fn resolve_region_widths(
+    input: &crate::project_slice::perimeters::types::PostPerimeterInputPrintObject,
+    object: &crate::ObjectOptions,
+    nozzle_diameters: &OrcaFloats,
+    layers: &[OrderedExtrusionLayer],
+) -> Result<Vec<Option<f32>>, SliceError> {
+    let mut widths = Vec::new();
+    let region_layers = layers.iter().enumerate().flat_map(|(layer_index, layer)| {
+        layer.islands.iter().flat_map(move |island| {
+            island
+                .perimeter_regions
+                .iter()
+                .map(move |&r| (r, layer_index))
+        })
+    });
+    for (region_index, layer_index) in region_layers {
+        ensure_region_width(
+            &mut widths,
+            (region_index, layer_index),
             input,
             object,
             nozzle_diameters,
-            widths: Vec::new(),
-        }
+        )?;
     }
+    Ok(widths)
+}
 
-    fn resolve(&mut self, region_index: usize, layer_index: usize) -> Result<f32, SliceError> {
-        if let Some(Some(width)) = self.widths.get(region_index) {
-            return Ok(*width);
-        }
-        let record = self.input.records[self.input.region_layer_record_index(RegionLayerIndex {
-            region_index,
-            layer_index,
-        })]
-        .as_ref()
-        .expect("a printed perimeter region has an input record");
-        let width = resolve_nominal_external_perimeter_flow(
-            self.object,
-            self.input.region_options(record),
-            self.nozzle_diameters,
-        )?
-        .width;
-        if self.widths.len() <= region_index {
-            self.widths.resize(region_index + 1, None);
-        }
-        self.widths[region_index] = Some(width);
-        Ok(width)
+fn ensure_region_width(
+    widths: &mut Vec<Option<f32>>,
+    (region_index, layer_index): (usize, usize),
+    input: &crate::project_slice::perimeters::types::PostPerimeterInputPrintObject,
+    object: &crate::ObjectOptions,
+    nozzle_diameters: &OrcaFloats,
+) -> Result<(), SliceError> {
+    if widths.get(region_index).and_then(|&w| w).is_some() {
+        return Ok(());
     }
+    let record = input.records[input.region_layer_record_index(RegionLayerIndex {
+        region_index,
+        layer_index,
+    })]
+    .as_ref()
+    .expect("a printed perimeter region has an input record");
+    let width = resolve_nominal_external_perimeter_flow(
+        object,
+        input.region_options(record),
+        nozzle_diameters,
+    )?
+    .width;
+    if widths.len() <= region_index {
+        widths.resize(region_index + 1, None);
+    }
+    widths[region_index] = Some(width);
+    Ok(())
 }
 
 /// The entity's concatenated sub-path polylines when it is an external
@@ -173,16 +180,11 @@ fn external_paths(item: &ExtrusionEntity) -> Option<&[ExtrusionPath]> {
 /// nominal `frExternalPerimeter` flow width.
 fn external_entities(
     layer: &OrderedExtrusionLayer,
-    widths: &mut NominalWidths<'_>,
+    widths: &[Option<f32>],
     scale: CoordinateScale,
-    layer_index: usize,
-) -> Result<Vec<ExternalEntityPoints>, SliceError> {
+) -> Vec<ExternalEntityPoints> {
     let mut collections = Vec::new();
     for island in &layer.islands {
-        // `perimeter_regions` is a queue aligned with the Perimeter
-        // entities in `entities` order (consumed like
-        // `emit_layer`'s `perimeter_ids.next()`), not a positional zip —
-        // `infill_first` layers place fills ahead of the walls.
         let mut regions = island.perimeter_regions.iter();
         for entity in &island.entities {
             if let IslandPrintEntity::Perimeter(collection) = entity {
@@ -195,10 +197,10 @@ fn external_entities(
     collections.sort_unstable_by_key(|(collection, _)| collection.source_order);
     let mut entities = Vec::new();
     for (collection, region_index) in collections {
-        let width = widths.resolve(region_index, layer_index)?;
+        let width = widths[region_index].expect("resolved nominal region width");
         push_entity_points(&collection.entities, width, scale, &mut entities);
     }
-    Ok(entities)
+    entities
 }
 
 /// Each external entity's concatenated points with its region's nominal

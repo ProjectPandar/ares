@@ -3,7 +3,7 @@
 
 pub(in crate::project_slice) mod coverage;
 mod entity;
-mod preflight;
+pub(super) mod preflight;
 
 mod types;
 pub(in crate::project_slice) mod variable_width;

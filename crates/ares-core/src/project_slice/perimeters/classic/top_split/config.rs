@@ -4,7 +4,7 @@ use super::super::types::PreparedPostClassicPrelude;
 use crate::project_slice::perimeters::types::Flow;
 
 #[derive(Clone, Copy)]
-pub(super) struct ValidatedTopSplitConfig {
+pub(in crate::project_slice::perimeters::classic) struct ValidatedTopSplitConfig {
     pub(super) wall_loops: i32,
     pub(super) only_one_wall_top: bool,
     pub(super) replace_inner_walls: bool,
@@ -15,7 +15,7 @@ pub(super) struct ValidatedTopSplitConfig {
     pub(super) has_gap_fill: bool,
 }
 
-pub(super) fn validate_project(
+pub(in crate::project_slice::perimeters::classic) fn validate_project(
     prepared: &PreparedPostClassicPrelude,
 ) -> Result<Vec<Vec<Option<ValidatedTopSplitConfig>>>, SliceError> {
     prepared

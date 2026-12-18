@@ -23,6 +23,7 @@ struct PristineExport {
     selection: (Box<ProjectSettings>, Option<RawConfigValue>),
     analysis: FinalAnalysis,
     output: ProcessedGCode,
+    had_moves: bool,
     custom_gcodes: Vec<CustomGCodeItem>,
 }
 
@@ -118,7 +119,7 @@ impl ResidentProjectSlice {
         {
             let (settings, manifest) = &checkpoint.selection;
             self.plugins.select(settings, manifest.as_ref())?;
-            return publish(checkpoint.output(&mut self.plugins, true)?);
+            return publish(checkpoint.reused_output(&mut self.plugins)?);
         }
 
         let mut capture = ExportCapture::default();
@@ -165,7 +166,10 @@ impl ResidentProjectSlice {
             }
         };
 
-        let candidate = PristineExport {
+        let mut output = output;
+        let moves = std::mem::take(&mut output.result.moves);
+        let had_moves = !moves.is_empty();
+        let mut candidate = PristineExport {
             overrides,
             selection: capture
                 .selection
@@ -174,14 +178,27 @@ impl ResidentProjectSlice {
                 .analysis
                 .expect("resident slice captures final analysis inputs"),
             output,
+            had_moves,
             custom_gcodes,
         };
         if candidate.output.gcode.len() <= self.max_export_bytes {
-            let result = publish(candidate.output(&mut self.plugins, false)?)?;
+            let published = if let Some(replaced) = candidate.replacement(&mut self.plugins)? {
+                replaced
+            } else {
+                let mut out = candidate.output.clone();
+                out.result.moves = moves;
+                out
+            };
+            let result = publish(ResidentProjectOutput {
+                output: published,
+                custom_gcodes: candidate.custom_gcodes.clone(),
+                reused_export: false,
+            })?;
             self.checkpoint = Some(candidate);
             Ok(result)
         } else {
             let replacement = candidate.replacement(&mut self.plugins)?;
+            candidate.output.result.moves = moves;
             let result = publish(ResidentProjectOutput {
                 output: replacement.unwrap_or(candidate.output),
                 custom_gcodes: candidate.custom_gcodes,
@@ -207,17 +224,26 @@ impl PristineExport {
         }))
     }
 
-    fn output(
+    fn reused_output(
         &self,
         plugins: &mut PluginSliceSession,
-        reused_export: bool,
     ) -> Result<ResidentProjectOutput, SliceError> {
+        let output = if let Some(replaced) = self.replacement(plugins)? {
+            replaced
+        } else if self.had_moves {
+            let text = String::from_utf8(self.output.gcode.clone())
+                .expect("pristine emitted G-code is valid UTF-8");
+            let rebuilt = self.analysis.process(text);
+            let mut out = self.output.clone();
+            out.result.moves = rebuilt.result.moves;
+            out
+        } else {
+            self.output.clone()
+        };
         Ok(ResidentProjectOutput {
-            output: self
-                .replacement(plugins)?
-                .unwrap_or_else(|| self.output.clone()),
+            output,
             custom_gcodes: self.custom_gcodes.clone(),
-            reused_export,
+            reused_export: true,
         })
     }
 }
