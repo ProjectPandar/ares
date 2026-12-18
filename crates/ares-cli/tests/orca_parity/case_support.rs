@@ -357,6 +357,9 @@ mod arachne_disconnected_loop;
 #[path = "arachne_ioi_proximity.rs"]
 mod arachne_ioi_proximity;
 
+#[path = "arachne_outline_collinear_cleanup.rs"]
+mod arachne_outline_collinear_cleanup;
+
 #[path = "overhang_wall_retract_wipe.rs"]
 mod overhang_wall_retract_wipe;
 
