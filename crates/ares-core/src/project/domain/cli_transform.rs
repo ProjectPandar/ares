@@ -1,6 +1,9 @@
 use crate::{
-    CliSavedProjectTransform, Project, SliceError,
-    plater::transformation::{scale_volume, volume_rotation_delta},
+    CliSavedProjectTransform, GroundFace, Project, SliceError,
+    plater::{
+        apply_ground_face_project,
+        transformation::{scale_volume, volume_rotation_delta},
+    },
 };
 
 impl Project {
@@ -9,11 +12,12 @@ impl Project {
         plate: Option<u32>,
         transforms: &[CliSavedProjectTransform],
     ) -> Result<(), SliceError> {
-        use CliSavedProjectTransform::{RotateX, RotateY, RotateZ, Scale};
+        use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
         if !self.documents().bbl_family_3mf {
             let option = match transforms {
                 [Scale(_)] => "--scale",
                 [RotateX(_) | RotateY(_) | RotateZ(_)] => "rotation",
+                [Ground(_)] => "ground-face selection",
                 _ => "saved volume transforms",
             };
             return Err(SliceError::InvalidInput(format!(
@@ -27,7 +31,17 @@ impl Project {
                 RotateX(degrees) => self.rotate_cli_volumes(0, degrees)?,
                 RotateY(degrees) => self.rotate_cli_volumes(1, degrees)?,
                 RotateZ(degrees) => self.rotate_cli_volumes(2, degrees)?,
+                Ground(selection) => self.apply_cli_ground_face(selection)?,
             }
+        }
+        Ok(())
+    }
+
+    fn apply_cli_ground_face(&mut self, selection: GroundFace) -> Result<(), SliceError> {
+        self.add_default_instances();
+        let outcome = apply_ground_face_project(self, selection);
+        if !outcome.laid && outcome.missed {
+            return Err(SliceError::GroundFacePointMiss);
         }
         Ok(())
     }

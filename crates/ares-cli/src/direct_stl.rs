@@ -39,7 +39,12 @@ pub(super) async fn run(
     let output = dir.join("plate_1.gcode");
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_direct(&args)?;
-    let ground_face = args.ground.selection(&output)?;
+    let saved_slice = args.saved_project_slice();
+    let ground_face = if saved_slice {
+        None
+    } else {
+        args.ground.selection(&output)?
+    };
     if args.no_check && args.strict {
         return Err(CliFailure::strict_no_check(
             #[cfg(target_os = "linux")]
@@ -72,6 +77,14 @@ pub(super) async fn run(
         .into());
     }
     if args.inputs.len() == 1 && args.inputs[0].extension().is_some_and(|ext| ext == "3mf") {
+        if saved_slice && let Some(message) = args.saved_transform.take_ground_error() {
+            args.diagnostics.error(format_args!("{message}"));
+            return Err(CliFailure::invalid_parameters(
+                #[cfg(target_os = "linux")]
+                &output,
+                String::new(),
+            ));
+        }
         if args.convert_unit {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

@@ -9,7 +9,7 @@ pub(crate) use cli_arrange::CliLoadPlacement;
 pub(crate) use rng::Mt19937;
 pub use status::SlicingStatus;
 
-use crate::{SliceError, ThumbnailData, plugin::PluginSliceSession};
+use crate::{GroundFace, SliceError, ThumbnailData, plugin::PluginSliceSession};
 
 #[derive(Clone, Copy)]
 pub(crate) enum PathConflictMode {
@@ -25,6 +25,7 @@ pub enum CliSavedProjectTransform {
     RotateX(f64),
     RotateY(f64),
     RotateZ(f64),
+    Ground(GroundFace),
 }
 
 /// Errors encountered while generating and processing saved project G-code.
