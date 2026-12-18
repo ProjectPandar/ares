@@ -6,10 +6,10 @@
 //!    (`top_contact_layers`, `SupportMaterial.cpp:2130-2145`).
 //! 2. `contact_polygons = expand(overhangs, raft_expansion)`
 //!    (`detect_contacts` layer_id==0, `SupportMaterial.cpp:1573-1577`).
-//! 3. `contacts->polygons = SupportGridPattern(contact).extract_support(
-//!    expansion_to_slice, fill_holes=true)`
-//!    (`fill_contact_layer` else-branch — `reduce_interfaces` is false
-//!    at layer 0, `SupportMaterial.cpp:1861-1887`).
+//! 3. `contacts->polygons = SupportPattern(contact).extract_support(
+//!    expansion_to_slice, fill_holes=true)`, dispatching Grid/Snug through
+//!    `SupportMaterial.cpp:923-936` (`fill_contact_layer` else-branch —
+//!    `reduce_interfaces` is false at layer 0, `SupportMaterial.cpp:1861-1887`).
 //! 4. `interface_polygons = expand(contacts, inflate_factor_fine,
 //!    jtSquare)` (`SupportCommon.cpp:295-331`); fine = 0.5mm when
 //!    `raft_layers > 1`, else EPSILON.
@@ -18,8 +18,11 @@
 //! 6. 1st layer polygons = `base`, further expanded by
 //!    `max(0, raft_first_layer_expansion - fine)` (`:279-281`, `:366-371`).
 
-use crate::geometry::support_grid::{SupportGridParams, SupportGridPattern};
-use crate::geometry::{ExPolygon, FillRule, JoinType, Polygon, offset_expolygons, union_ex};
+use crate::geometry::support_grid::SupportGridParams;
+use crate::geometry::{
+    CoordinateScale, ExPolygon, FillRule, JoinType, Polygon, offset_expolygons, union_ex,
+};
+use crate::project_slice::support_material::SupportPattern;
 
 /// Scaled millimeters (`scale_`).
 const INFLATE_FACTOR_FINE_MM: f64 = 0.5;
@@ -53,6 +56,7 @@ pub(crate) struct RaftPolygonParams {
     pub(crate) raft_layers: usize,
     pub(crate) grid: SupportGridParams,
     pub(crate) scale: RaftPolygonScale,
+    pub(crate) coordinate_scale: CoordinateScale,
 }
 
 pub(crate) fn raft_polygons(
@@ -87,8 +91,8 @@ pub(crate) fn raft_polygons(
         overhangs
     };
 
-    // 3) Grid stretching of the contact silhouette.
-    let pattern = SupportGridPattern::new(&contacts_input, &[], &params.grid)?;
+    // 3) Grid/Snug stretching of the contact silhouette.
+    let pattern = SupportPattern::new(&contacts_input, &[], &params.grid, params.coordinate_scale)?;
     let contact =
         pattern.extract_support(&contacts_input, &[], params.grid.expansion_to_slice, true);
 
