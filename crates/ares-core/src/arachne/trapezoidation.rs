@@ -5,10 +5,6 @@ mod index;
 mod transitions;
 mod voronoi;
 
-use std::collections::HashMap;
-
-use boostvoronoi::prelude::{EdgeIndex, VertexIndex};
-
 use crate::geometry::{CoordinateScale, Polygon};
 
 use super::{
@@ -37,8 +33,8 @@ pub(crate) struct SkeletalTrapezoidation<'a> {
     pub(crate) graph: SkeletalGraph,
     beading_strategy: &'a dyn BeadingStrategy,
     config: TrapezoidationConfig,
-    vd_edge_to_he_edge: HashMap<EdgeIndex, EdgeId>,
-    vd_node_to_he_node: HashMap<VertexIndex, NodeId>,
+    vd_edge_to_he_edge: Vec<Option<EdgeId>>,
+    vd_node_to_he_node: Vec<Option<NodeId>>,
     transition_storage: Vec<super::skeletal::Shared<super::skeletal::TransitionMiddle>>,
     transition_end_storage: Vec<super::skeletal::Shared<super::skeletal::TransitionEnd>>,
     beading_storage: Vec<std::rc::Rc<std::cell::RefCell<super::skeletal::BeadingPropagation>>>,
@@ -57,8 +53,8 @@ impl<'a> SkeletalTrapezoidation<'a> {
             graph: SkeletalGraph::default(),
             beading_strategy,
             config,
-            vd_edge_to_he_edge: HashMap::new(),
-            vd_node_to_he_node: HashMap::new(),
+            vd_edge_to_he_edge: Vec::new(),
+            vd_node_to_he_node: Vec::new(),
             transition_storage: Vec::new(),
             transition_end_storage: Vec::new(),
             beading_storage: Vec::new(),
@@ -74,7 +70,7 @@ impl<'a> SkeletalTrapezoidation<'a> {
         filter_outermost_central_edges: bool,
     ) -> Vec<Vec<super::extrusion_line::ExtrusionLine>> {
         self.update_is_central();
-        self.filter_central(self.config.coordinate_scale.checked_scale(0.02).unwrap());
+        self.filter_central();
         if filter_outermost_central_edges {
             self.filter_outer_central();
         }

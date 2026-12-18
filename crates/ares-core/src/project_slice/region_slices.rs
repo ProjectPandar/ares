@@ -214,7 +214,16 @@ pub(super) fn prepare_region_slices(
     let (plan, volumes, bounds) = bounded.into_parts();
     let mut working_slices = volumes.into_iter().map(convert::volume).collect::<Vec<_>>();
     working_slices.sort_by_key(|volume| volume.occurrence_id);
-    let volume_slices = working_slices.clone();
+    // Downstream only reads layer 0 (`RawBrimVolume::first_layer`).
+    let volume_slices = working_slices
+        .iter()
+        .map(|volume| VolumeSlices {
+            source_volume_index: volume.source_volume_index,
+            occurrence_id: volume.occurrence_id,
+            volume_type: volume.volume_type,
+            layers: volume.layers.first().cloned().into_iter().collect(),
+        })
+        .collect();
     let VolumeRegionGraph {
         all_regions,
         ranges: volume_regions,

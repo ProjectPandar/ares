@@ -1,4 +1,4 @@
-mod config;
+pub(super) mod config;
 mod first_outer;
 mod split;
 mod types;
@@ -77,6 +77,11 @@ fn prepare_record(
     config: ValidatedTopSplitConfig,
     scale: crate::geometry::CoordinateScale,
 ) -> Result<ClassicTopSplitRecord, SliceError> {
+    if record.surfaces.is_empty() {
+        return Ok(ClassicTopSplitRecord {
+            surfaces: Vec::new(),
+        });
+    }
     let upper = selected_upper(object, input, config.interface_shells);
     let lower = record.printable_lower_slices.as_deref();
     let surfaces = record

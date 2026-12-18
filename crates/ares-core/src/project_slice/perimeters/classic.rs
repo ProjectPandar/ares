@@ -175,3 +175,81 @@ pub(super) fn finish_classic_infill_boundary(
 ) -> Result<PreparedPostClassicInfillBoundary, SliceError> {
     infill_boundary::finish(prepared, cancel)
 }
+
+pub(super) fn finish_arachne_only_infill_boundary(
+    prepared: PreparedPostClassicPrelude,
+) -> Result<PreparedPostClassicInfillBoundary, SliceError> {
+    top_split::config::validate_project(&prepared)?;
+    for object in &prepared.objects {
+        for input in object.object.as_parts().1.iter().flatten() {
+            let region = object.object.region_options(input);
+            let density = region.sparse_infill_density.0;
+            if !density.is_finite() || !(0.0..=100.0).contains(&density) {
+                return Err(SliceError::InvalidInput(
+                    "invalid Orca option sparse_infill_density".to_owned(),
+                ));
+            }
+            gap_extrusion::preflight::validate_threshold(
+                region.filter_out_gap_fill.0,
+                prepared.scale,
+            )?;
+        }
+    }
+    let PreparedPostClassicPrelude {
+        project,
+        resolved,
+        config_block,
+        scale,
+        objects,
+    } = prepared;
+    let mut boundary_objects = Vec::with_capacity(objects.len());
+    let mut traversal_objects = Vec::with_capacity(objects.len());
+    for prelude_obj in objects {
+        let len = prelude_obj.records.len();
+        let boundary_records = prelude_obj
+            .records
+            .iter()
+            .map(|slot| {
+                slot.as_ref()
+                    .map(|_| infill_boundary::PreparedInfillBoundaryRecord {
+                        surfaces: Vec::new(),
+                        fill_surfaces: Vec::new(),
+                        fill_no_overlap: Vec::new(),
+                        overlap: Vec::new(),
+                    })
+            })
+            .collect();
+        boundary_objects.push(infill_boundary::PreparedInfillBoundaryObject {
+            records: boundary_records,
+        });
+        let top_split_obj = PostClassicTopSplitPrintObject {
+            predecessor: prelude_obj,
+            records: vec![None; len],
+        };
+        let onion_obj = onion::PostClassicOnionPrintObject {
+            predecessor: top_split_obj,
+            records: vec![None; len],
+        };
+        let hierarchy_obj = hierarchy::PostClassicHierarchyPrintObject {
+            predecessor: onion_obj,
+            records: vec![None; len],
+        };
+        traversal_objects.push(PostClassicTraversalPrintObject {
+            predecessor: hierarchy_obj,
+            records: vec![None; len],
+        });
+    }
+    Ok(PreparedPostClassicInfillBoundary {
+        predecessor: Box::new(PreparedPostClassicTraversal {
+            project,
+            resolved,
+            config_block,
+            scale,
+            objects: traversal_objects,
+            adaptive_octrees: crate::fill::adaptive::AdaptiveOctreeCache::new(),
+            placeholder_cache:
+                crate::project_slice::gcode_emit::placeholders::PlaceholderCache::default(),
+        }),
+        objects: boundary_objects,
+    })
+}

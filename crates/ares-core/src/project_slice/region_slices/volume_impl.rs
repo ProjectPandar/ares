@@ -5,8 +5,10 @@ impl VolumeSlices {
         self.source_volume_index
     }
 
-    pub(in crate::project_slice) fn first_layer(&self) -> &[crate::geometry::ExPolygon] {
-        self.layers.first().map_or(&[], Vec::as_slice)
+    pub(in crate::project_slice) fn into_first_layer(mut self) -> Vec<crate::geometry::ExPolygon> {
+        self.layers
+            .first_mut()
+            .map_or_else(Vec::new, std::mem::take)
     }
 
     pub(in crate::project_slice) fn volume_type(&self) -> crate::ProjectVolumeType {

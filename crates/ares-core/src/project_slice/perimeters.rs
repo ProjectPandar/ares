@@ -53,6 +53,19 @@ fn classic_infill_boundary(
     context: &mut crate::SlicerContext,
 ) -> Result<classic::PreparedPostClassicInfillBoundary, SliceError> {
     let cancel = context.cancel_token();
+    let has_classic = prelude.objects.iter().any(|object| {
+        object
+            .object
+            .as_parts()
+            .1
+            .iter()
+            .flatten()
+            .any(|record| record.dispatch == types::PerimeterDispatch::Classic)
+    });
+    if !has_classic {
+        cancel.check()?;
+        return classic::finish_arachne_only_infill_boundary(prelude);
+    }
     let top_split = classic::finish_classic_top_split(prelude, &cancel)?;
     let onion = classic::finish_classic_onion(top_split, &cancel)?;
     let hierarchy = classic::finish_classic_hierarchy(onion, &cancel)?;

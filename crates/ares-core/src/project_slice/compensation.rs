@@ -2,30 +2,27 @@ use std::mem;
 
 use crate::{
     FloatOrPercent, ObjectOptions, OrcaFloats, Project, SliceError, SlicerContext,
-    geometry::{CoordinateScale, ExPolygon, FillRule, union_ex},
+    geometry::{CoordinateScale, ExPolygon},
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
 use super::{
-    PreparedPostRegions, ProjectBytes,
-    elephant_foot::compensate_expolygons,
-    hole_to_polyhole,
+    PreparedPostRegions, ProjectBytes, hole_to_polyhole,
     load_stages::prepare_post_interlocking,
-    region_slices::{PostRegion, PostRegionPrintObject, RegionSurface},
-    slice_ordering::{make_slices, order_expolygons},
+    region_slices::{PostRegionPrintObject, RegionSurface},
 };
 
 mod multi_region;
 mod plugin;
 mod preflight;
 mod prepare;
+mod single_region;
 mod xy;
 
 pub(in crate::project_slice) use prepare::apply_project_compensation;
 
-use preflight::{
-    PreparedLayerCompensation, PreparedObjectCompensation, prepare_object_compensation,
-};
+use preflight::{PreparedObjectCompensation, prepare_object_compensation};
+use single_region::{apply_single_region_compensation, build_lslices};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::project_slice) struct ValidatedTask22mConfig {
@@ -210,34 +207,32 @@ fn apply_object_compensation(
         usize,
         &OrcaFloats,
         CoordinateScale,
-        &mut Option<f32>,
+        Option<f32>,
         &mut SlicerContext<'_>,
     ),
 ) -> Result<PostCompensationPrintObject, SliceError> {
-    let volume_slices = object
-        .as_parts()
-        .1
-        .iter()
+    let cancel = context.cancel_token();
+    let volume_slices = mem::take(&mut object.volume_slices)
+        .into_iter()
         .map(|volume| RawBrimVolume {
             source_volume_index: volume.source_volume_index(),
             volume_type: volume.volume_type(),
-            first_layer: volume.first_layer().to_vec(),
+            first_layer: volume.into_first_layer(),
         })
         .collect::<Vec<_>>();
     let backups = if object.regions.len() > 1 {
-        multi_region::apply(&mut object.regions, &prepared, scale, closing_epsilon)?
+        multi_region::apply(
+            &mut object.regions,
+            &prepared,
+            scale,
+            closing_epsilon,
+            &cancel,
+        )?
     } else {
-        apply_single_region_compensation(&mut object.regions, prepared, scale)?
+        apply_single_region_compensation(&mut object.regions, prepared, scale, &cancel)?
     };
 
-    let mut lslices = if object.plan.layers.is_empty() {
-        Vec::new()
-    } else {
-        make_slices(&mut object).map_err(|_| geometry_error())?
-    };
-    for (layer_index, raw) in backups.into_iter().enumerate() {
-        lslices[layer_index] = order_expolygons(raw);
-    }
+    let lslices = build_lslices(&object, backups, &cancel)?;
     // `PrintObjectSlice.cpp:847`: `_transform_hole_to_polyholes` runs
     // after `slice_volumes` (which includes this XY/EFC compensation,
     // `PrintObjectSlice.cpp:1250+`) and before `backup_untyped_slices`
@@ -245,7 +240,7 @@ fn apply_object_compensation(
     // sees the polyhole points, matching `Layer::backup_untyped_slices`.
     let mut wrapped = PostCompensationPrintObject {
         post_regions: object,
-        volume_slices: volume_slices.clone(),
+        volume_slices,
         lslices,
         raw_slices: Vec::new(),
     };
@@ -281,68 +276,6 @@ fn apply_object_compensation(
         lslices,
         raw_slices,
     })
-}
-
-fn apply_single_region_compensation(
-    regions: &mut [PostRegion],
-    prepared: PreparedObjectCompensation,
-    scale: CoordinateScale,
-) -> Result<Vec<Vec<ExPolygon>>, SliceError> {
-    let PreparedObjectCompensation {
-        backup_len,
-        xy_contour,
-        xy_hole,
-        layers,
-        closing_radius_mm: _,
-    } = prepared;
-    let mut backups = vec![Vec::new(); backup_len];
-    let [region] = regions else {
-        return Ok(backups);
-    };
-    for (layer_index, prepared_layer) in layers.into_iter().enumerate() {
-        if xy_contour == 0.0 && xy_hole == 0.0 && prepared_layer.is_none() {
-            continue;
-        }
-        let surfaces = mem::take(&mut region.layers[layer_index].surfaces);
-        let raw = surfaces
-            .into_iter()
-            .map(|surface| surface.into_parts().1)
-            .collect::<Vec<_>>();
-        let adjusted = xy::apply(&raw, xy_contour, xy_hole).map_err(|_| geometry_error())?;
-        let compensated = if let Some(prepared_layer) = prepared_layer {
-            backups[layer_index] = adjusted.clone();
-            apply_elephant_foot(&adjusted, prepared_layer, scale)?
-        } else {
-            adjusted
-        };
-        region.layers[layer_index].surfaces = compensated
-            .into_iter()
-            .map(RegionSurface::internal)
-            .collect();
-    }
-    Ok(backups)
-}
-
-fn apply_elephant_foot(
-    source: &[ExPolygon],
-    prepared: PreparedLayerCompensation,
-    scale: CoordinateScale,
-) -> Result<Vec<ExPolygon>, SliceError> {
-    let compensated = compensate_expolygons(
-        source,
-        prepared.minimum_width_mm,
-        prepared.compensation_mm,
-        scale,
-    )
-    .map_err(|_| geometry_error())?;
-    let paths = compensated
-        .into_iter()
-        .flat_map(|expolygon| {
-            let (contour, holes) = expolygon.into_parts();
-            std::iter::once(contour).chain(holes)
-        })
-        .collect::<Vec<_>>();
-    union_ex(&paths, FillRule::NonZero).map_err(|_| geometry_error())
 }
 
 fn geometry_error() -> SliceError {

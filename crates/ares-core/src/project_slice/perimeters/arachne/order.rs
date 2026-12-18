@@ -40,50 +40,27 @@ pub(in crate::project_slice) fn order_walls(
     }
 
     // Greedy candidate selection (`PerimeterGenerator.cpp:2301-2340`).
+    let meta: Vec<(Option<Point>, bool)> = all_extrusions
+        .iter()
+        .map(|line| (line.junctions.first().map(|j| j.point), line.is_closed))
+        .collect();
     let mut processed = vec![false; all_extrusions.len()];
-    let mut current_position = all_extrusions
+    let mut current_position = meta
         .first()
-        .and_then(|line| line.junctions.first())
-        .map_or_else(|| Point::new(0, 0), |junction| junction.point);
+        .and_then(|(point, _)| *point)
+        .unwrap_or_else(|| Point::new(0, 0));
     let mut ordered = Vec::with_capacity(all_extrusions.len());
+    let mut available = Vec::with_capacity(all_extrusions.len());
     while ordered.len() < all_extrusions.len() {
-        let mut best_candidate = 0;
-        let mut best_distance = f64::INFINITY;
-        let mut is_best_closed = false;
-
-        let mut available = (0..all_extrusions.len())
-            .filter(|candidate| !processed[*candidate] && blocked[*candidate] == 0)
-            .collect::<Vec<_>>();
+        let has_open_after_closed = collect_available(&mut available, &processed, &blocked, &meta);
         // Preserve the libstdc++ candidate permutation (`PerimeterGenerator.cpp:2952-2960`).
-        fixed_gcc_sort_by(&mut available, |&a, &b| {
-            !all_extrusions[a].is_closed && all_extrusions[b].is_closed
-        });
-
-        for candidate in available {
-            let path = &all_extrusions[candidate];
-            // No vertices: plan it in last (`:2318-2322`).
-            let empty = path.junctions.is_empty();
-            if empty && best_distance == f64::INFINITY {
-                best_candidate = candidate;
-                is_best_closed = path.is_closed;
-            }
-            if empty {
-                continue;
-            }
-            // `distance_sqr` is a plain distance upstream
-            // (`:2324-2327`, `.norm()` of the offset).
-            let dx = current_position.x() - path.junctions[0].point.x();
-            let dy = current_position.y() - path.junctions[0].point.y();
-            let distance = (dx as f64 * dx as f64 + dy as f64 * dy as f64).sqrt();
-            if distance >= best_distance {
-                continue;
-            }
-            if path.is_closed || best_distance != f64::INFINITY || !is_best_closed {
-                best_candidate = candidate;
-                best_distance = distance;
-                is_best_closed = path.is_closed;
-            }
+        // Below the insertion-sort threshold (<= 16), `fixed_gcc_sort_by` is stable and a no-op
+        // whenever no open candidate follows a closed candidate.
+        if available.len() > 16 || has_open_after_closed {
+            fixed_gcc_sort_by(&mut available, |&a, &b| !meta[a].1 && meta[b].1);
         }
+
+        let best_candidate = pick_best_candidate(&available, &meta, current_position);
 
         // `PerimeterGenerator.cpp:2342-2348`.
         let best_path = &all_extrusions[best_candidate];
@@ -105,4 +82,68 @@ pub(in crate::project_slice) fn order_walls(
         }
     }
     ordered
+}
+
+fn collect_available(
+    available: &mut Vec<usize>,
+    processed: &[bool],
+    blocked: &[usize],
+    meta: &[(Option<Point>, bool)],
+) -> bool {
+    available.clear();
+    let mut seen_closed = false;
+    let mut has_open_after_closed = false;
+    for candidate in 0..meta.len() {
+        if processed[candidate] || blocked[candidate] != 0 {
+            continue;
+        }
+        if meta[candidate].1 {
+            seen_closed = true;
+        } else if seen_closed {
+            has_open_after_closed = true;
+        }
+        available.push(candidate);
+    }
+    has_open_after_closed
+}
+
+fn pick_best_candidate(
+    available: &[usize],
+    meta: &[(Option<Point>, bool)],
+    current_position: Point,
+) -> usize {
+    let mut best_candidate = 0;
+    let mut best_dist_sq = f64::INFINITY;
+    let mut best_distance = f64::INFINITY;
+    let mut is_best_closed = false;
+
+    for &candidate in available {
+        let (first_point, is_closed) = meta[candidate];
+        // No vertices: plan it in last (`:2318-2322`).
+        let Some(point) = first_point else {
+            if best_distance == f64::INFINITY {
+                best_candidate = candidate;
+                is_best_closed = is_closed;
+            }
+            continue;
+        };
+        // `distance_sqr` is a plain distance upstream (`:2324-2327`, `.norm()` of the offset).
+        let dx = current_position.x() - point.x();
+        let dy = current_position.y() - point.y();
+        let dist_sq = dx as f64 * dx as f64 + dy as f64 * dy as f64;
+        if dist_sq >= best_dist_sq {
+            continue;
+        }
+        let distance = dist_sq.sqrt();
+        if distance >= best_distance {
+            continue;
+        }
+        if is_closed || best_distance != f64::INFINITY || !is_best_closed {
+            best_candidate = candidate;
+            best_dist_sq = dist_sq;
+            best_distance = distance;
+            is_best_closed = is_closed;
+        }
+    }
+    best_candidate
 }
