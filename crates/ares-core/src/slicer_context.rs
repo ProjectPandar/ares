@@ -1,6 +1,7 @@
 mod cancel;
 mod cli_arrange;
 mod plugin;
+mod probe_clone;
 pub use cancel::CancelToken;
 mod rng;
 mod status;
@@ -45,6 +46,7 @@ pub struct SlicerContext<'a> {
     plugin_session: Option<&'a mut PluginSliceSession>,
     pub(crate) export_capture: Option<&'a mut crate::project_slice::resident::ExportCapture>,
     pub(crate) capture_slicedata: bool,
+    pub(crate) slicedata_load: Option<crate::SliceDataLoad>,
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
@@ -86,6 +88,7 @@ impl<'a> SlicerContext<'a> {
             plugin_session: None,
             export_capture: None,
             capture_slicedata: false,
+            slicedata_load: None,
             status: None,
             include_warning_statuses: false,
             validation_warning: None,
@@ -130,6 +133,12 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_slicedata_capture(mut self, enabled: bool) -> Self {
         self.capture_slicedata = enabled;
+        self
+    }
+
+    #[must_use]
+    pub fn with_slicedata_load(mut self, load: crate::SliceDataLoad) -> Self {
+        self.slicedata_load = Some(load);
         self
     }
 

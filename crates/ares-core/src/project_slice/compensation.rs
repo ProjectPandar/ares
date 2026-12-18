@@ -155,6 +155,7 @@ pub(super) fn prepare_post_compensation<'a>(
         project.into_plate_input(),
         cancel,
         context.reuses_shared_clone_geometry(),
+        context.slicedata_load.as_ref(),
     )?;
     if let Some(report) = context.cli_bed_reduction()
         && let Some((old, new)) = project.pending_bed_reduction.take()

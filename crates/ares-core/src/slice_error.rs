@@ -214,6 +214,8 @@ pub enum SliceError {
     /// The CLI warning check rejected export; the warnings are in the plate report.
     SlicingWarningsRejected,
     UnsupportedProjectFeature(String),
+    /// A byte-only slicedata payload failed parsing or target validation.
+    SliceData(crate::project_slice::SliceDataError),
     ToolpathOutsidePrintableArea {
         error_code: u16,
         gcode: Vec<u8>,
@@ -346,6 +348,7 @@ impl fmt::Display for SliceError {
             Self::UnsupportedProjectFeature(feature) => {
                 write!(f, "unsupported project feature: {feature}")
             }
+            Self::SliceData(error) => write!(f, "slicedata load failed: {error}"),
             Self::ToolpathOutsidePrintableArea { .. } => f.write_str("Found G-code in unprintable area of multi-extruder printers after slicing. Please make sure the 3mf file can be successfully sliced in the latest Orca Slicer."),
         }
     }

@@ -232,7 +232,7 @@ fn precheck(
             *current = id;
             let state = state::apply_plate(
                 project.plate_view(id, false)?,
-                selected_printer,
+                (selected_printer, context.slicedata_load.as_ref()),
                 state::PlateValidation {
                     print: source.validate_print,
                     cli: true,

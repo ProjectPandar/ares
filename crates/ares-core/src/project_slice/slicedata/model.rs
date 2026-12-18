@@ -1,5 +1,7 @@
 //! Native slicedata payload model (`Print.cpp:5987-6915`).
 
+use std::collections::BTreeMap;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SliceDataPoint {
     pub x: i64,
@@ -114,4 +116,41 @@ pub struct SliceDataObject {
     pub layers: Vec<SliceDataLayer>,
     pub support_layers: Vec<SliceDataSupportLayer>,
     pub first_layer_groups: Vec<SliceDataFirstLayerGroup>,
+}
+
+/// Byte-only cache payload passed by the CLI adapter into core.
+#[derive(Clone, Debug, Default)]
+pub struct SliceDataLoad {
+    plates: BTreeMap<u32, BTreeMap<u64, Vec<u8>>>,
+}
+
+impl SliceDataLoad {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn insert(&mut self, plate: u32, identify_id: u64, bytes: Vec<u8>) {
+        self.plates
+            .entry(plate)
+            .or_default()
+            .insert(identify_id, bytes);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.plates.is_empty()
+    }
+
+    pub(crate) fn payload(&self, plate: u32, identify_id: u64) -> Option<&[u8]> {
+        self.plates
+            .get(&plate)?
+            .get(&identify_id)
+            .map(Vec::as_slice)
+    }
+}
+
+/// Resolved target object used for region-hash and volume-index validation.
+#[derive(Clone, Debug)]
+pub struct SliceDataTarget {
+    pub volume_ids: Vec<usize>,
+    pub region_hashes: Vec<u64>,
 }

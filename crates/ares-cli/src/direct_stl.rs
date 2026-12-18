@@ -37,7 +37,6 @@ pub(super) async fn run(
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
-    crate::slice_cache::check_load(args.load_slicedata.as_deref())?;
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_direct(args)?;
     let saved_slice = args.saved_project_slice();
@@ -99,6 +98,7 @@ pub(super) async fn run(
         }
         return crate::direct_project::run(args, export_before_slice, warnings).await;
     }
+    crate::slice_cache::check_load(args.load_slicedata.as_deref())?;
     let selection = match inputs::slice_selection(args, &output) {
         Ok(selection) => selection,
         Err((failure, selection)) => {

@@ -2,6 +2,29 @@
 
 use crate::Project;
 
+pub(crate) fn validate_profile_source(
+    source: &crate::project_slice::ProjectSource<'_>,
+    profile: crate::project_slice::ProfileInput<'_>,
+) -> Result<(), crate::SliceError> {
+    let project = super::load_with_profile(source, profile)?;
+    project
+        .settings()
+        .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+    crate::print::validate::validate_loaded_project(
+        project,
+        source.plate,
+        Some(
+            &profile
+                .composed
+                .settings()
+                .project
+                .preset
+                .printer_settings_id
+                .0,
+        ),
+    )
+}
+
 /// CLI loaded-settings input carrier: replacement bytes carrying the CLI
 /// arrange decision when the direct route marked load placement.
 pub(crate) fn cli_loaded_input<'a>(
