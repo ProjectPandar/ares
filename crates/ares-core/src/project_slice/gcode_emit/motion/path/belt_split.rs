@@ -47,19 +47,16 @@ pub(super) fn populate_gcode_points(
 }
 
 pub(super) fn record_wipe(local_points: &[(f64, f64)], wipe_mode: WipeMode, state: &mut EmitState) {
-    let wipe_active = state.options.wipe && state.options.wipe_distance > 1e-4;
     match wipe_mode {
         WipeMode::Discard => {}
         WipeMode::ReplaceState => {
             state.wipe_path.clear();
-            if wipe_active {
-                state
-                    .wipe_path
-                    .extend(local_points.iter().rev().map(|&(x, y)| arc::Point { x, y }));
-            }
+            state
+                .wipe_path
+                .extend(local_points.iter().rev().map(|&(x, y)| arc::Point { x, y }));
         }
         WipeMode::AppendLoop => {
-            if wipe_active && let Some(&(x, y)) = local_points.first() {
+            if let Some(&(x, y)) = local_points.first() {
                 let first = arc::Point { x, y };
                 let skip = usize::from(state.path_scratch.loop_wipe.last() == Some(&first));
                 state.path_scratch.loop_wipe.extend(
@@ -130,22 +127,19 @@ pub(super) fn emit(
         state.belt_piece = None;
         result?;
     }
-    let wipe_active = state.options.wipe && state.options.wipe_distance > 1e-4;
     match wipe_mode {
         WipeMode::Discard => {}
         WipeMode::ReplaceState => {
             state.wipe_path.clear();
-            if wipe_active {
-                state
-                    .wipe_path
-                    .extend(points.iter().rev().map(|&(x, y)| arc::Point {
-                        x: geometry.scale.unscale(x),
-                        y: geometry.scale.unscale(y),
-                    }));
-            }
+            state
+                .wipe_path
+                .extend(points.iter().rev().map(|&(x, y)| arc::Point {
+                    x: geometry.scale.unscale(x),
+                    y: geometry.scale.unscale(y),
+                }));
         }
         WipeMode::AppendLoop => {
-            if wipe_active && let Some(&(fx, fy)) = points.first() {
+            if let Some(&(fx, fy)) = points.first() {
                 let first = arc::Point {
                     x: geometry.scale.unscale(fx),
                     y: geometry.scale.unscale(fy),
