@@ -160,3 +160,55 @@ fn m205_zero_control() {
 fn m205_rrf_configuration_reset() {
     check("rrf-configuration-reset", "reprapfirmware", ["6", "12"], "");
 }
+
+const MK4_STOCK: &[u8] =
+    include_bytes!("../../../../tests/parity/adaptive-cubic-bodies/mk4-stock.3mf");
+const MK4_STOCK_SHA256: &str = "6f46e288bcfca5a18be1e44fab089ac2cbac70542c6ee173ad5492bc19084814";
+
+#[test]
+fn outer_wall_jerk_zero_short_travel_matches_native() {
+    compare_outer_wall_jerk("outer-wall-jerk-zero", "0");
+}
+
+#[test]
+fn outer_wall_jerk_empty_short_travel_matches_native() {
+    compare_outer_wall_jerk("outer-wall-jerk-empty", "");
+}
+
+fn compare_outer_wall_jerk(label: &str, value: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    assert_eq!(
+        crate::runner::native_api_cli::sha(MK4_STOCK),
+        MK4_STOCK_SHA256
+    );
+    let options = ["--outer-wall-jerk", value];
+    let case = crate::runner::native_api_cli::NativeCase::slice_live_with_args(
+        &runner,
+        MK4_STOCK,
+        &format!("{label}-"),
+        &options,
+    );
+    let output_dir = case.root.join("ares-out");
+    fs::create_dir(&output_dir).unwrap();
+    let cli = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+        .arg("--slice")
+        .arg("1")
+        .arg("--outputdir")
+        .arg(&output_dir)
+        .args(options)
+        .arg(case.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    fs::write(case.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
+    fs::write(case.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    assert!(
+        cli.status.success(),
+        "Ares {label} at {:?}: {cli:?}",
+        case.root
+    );
+    let ares = fs::read(output_dir.join("plate_1.gcode")).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(case.native.as_bytes(), &ares)
+        .unwrap_or_else(|error| panic!("{label}: {error}; {:?}", case.root));
+}
