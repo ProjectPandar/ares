@@ -125,10 +125,8 @@ mod cli_assemble;
 mod seam_paint;
 #[path = "seam_paint_aligned_back.rs"]
 mod seam_paint_aligned_back;
-
 #[path = "seam_paint_extended_palette.rs"]
 mod seam_paint_extended_palette;
-
 #[path = "seam_paint_nearest_rear.rs"]
 mod seam_paint_nearest_rear;
 #[path = "seam_paint_random.rs"]
@@ -396,5 +394,7 @@ mod cli_top_level_slice_actions;
 #[path = "cli_info_export_combinations.rs"]
 mod cli_info_export_combinations;
 
+#[path = "cli_info_saved_project.rs"]
+mod cli_info_saved_project;
 #[path = "cli_unknown_option.rs"]
 mod cli_unknown_option;
