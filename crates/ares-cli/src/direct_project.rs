@@ -32,21 +32,7 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let overrides = take_cli_config_overrides(&mut args)?;
-    if selection == 0
-        && let Some((_, flag)) = [
-            (args.strict, "--strict"),
-            (args.export_statistics, "--export-statistics"),
-        ]
-        .into_iter()
-        .find(|(present, _)| *present)
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{flag} is not supported with --slice 0 for a saved project"),
-        )
-        .into());
-    }
-    let input = &args.inputs[0];
+    errors::reject_slice_zero_flags(selection, (args.strict, args.export_statistics))?;
     let directory = args.outputdir.as_deref();
     let output = directory
         .unwrap_or_else(|| Path::new(""))
@@ -71,23 +57,30 @@ pub(super) async fn run(
                 .flatten()
                 .any(|label| !label.is_empty())
         });
-    let bytes = match fs::read(input) {
+    let bytes = match fs::read(&args.inputs[0]) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Err(CliFailure::missing_input(
-                input,
+                &args.inputs[0],
                 #[cfg(target_os = "linux")]
                 &output,
             ));
         }
         Err(error) => return Err(error.into()),
     };
+    errors::reject_saved_stl_flags(
+        (&args.clone_objects, &args.load_filament_ids),
+        &mut args.diagnostics,
+        &output,
+    )?;
+    let input = &args.inputs[0];
     let context = args
         .project_actions
         .context(SlicerContext::new(0))
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
-        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate);
+        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
+        .with_cli_skip_objects(&args.skip_objects);
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict);
     if selection == 0 {

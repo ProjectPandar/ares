@@ -63,6 +63,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_load_placement: bool,
     cli_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
+    pub(crate) cli_skip_objects: &'a [i32],
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
@@ -101,6 +102,7 @@ impl<'a> SlicerContext<'a> {
             cli_load_placement: false,
             cli_bed_reduction: None,
             cli_saved_transforms: &[],
+            cli_skip_objects: &[],
             cli_ensure_on_bed: false,
             enable_timelapse: false,
             custom_gcodes: None,
@@ -176,6 +178,13 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_enable_timelapse(mut self, enable_timelapse: bool) -> Self {
         self.enable_timelapse = enable_timelapse;
+        self
+    }
+
+    /// Skips saved-project instances whose saved identify ID appears in `ids`.
+    #[must_use]
+    pub fn with_cli_skip_objects(mut self, ids: &'a [i32]) -> Self {
+        self.cli_skip_objects = ids;
         self
     }
 

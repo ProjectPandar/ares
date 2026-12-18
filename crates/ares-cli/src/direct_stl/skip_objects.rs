@@ -2,10 +2,12 @@ use crate::args::DirectSliceArgs;
 
 pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     if !args.skip_objects.is_empty()
-        && args
-            .inputs
-            .iter()
-            .any(|input| crate::input_extension(input).as_deref() != Some("stl"))
+        && args.inputs.iter().any(|input| {
+            !matches!(
+                crate::input_extension(input).as_deref(),
+                Some("stl" | "3mf")
+            )
+        })
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,

@@ -263,6 +263,7 @@ pub(super) fn prepare_profile_slice(
             cli_manual_filament_check,
             fresh_plate_map_mode: project.uses_fresh_plate_map_mode(),
             skip_fresh_stl: project.input.skip_fresh_stl(),
+            skip_objects: project.input.skip_objects().to_vec(),
             arranged_without_rotations,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the

@@ -9,6 +9,7 @@ pub(crate) enum ProjectInput<'a> {
         allow_rotations: bool,
         align_to_y_axis: Option<bool>,
         plain_load: bool,
+        skip_objects: &'a [i32],
     },
     SavedCliBytes {
         bytes: &'a [u8],
@@ -19,6 +20,7 @@ pub(crate) enum ProjectInput<'a> {
         align_to_y_axis: Option<bool>,
         transforms: &'a [CliSavedProjectTransform],
         ensure_on_bed: bool,
+        skip_objects: &'a [i32],
     },
     Model(&'a crate::Project),
     SavedModel(&'a crate::Project, bool),

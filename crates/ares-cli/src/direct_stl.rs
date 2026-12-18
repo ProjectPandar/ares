@@ -67,8 +67,8 @@ pub(super) async fn run(
         export_settings::reject_stdout_conflicts(&destination, &args, &output)?;
     }
     args.diagnostics.startup_version();
-    clone_objects::admit(&args, &output)?;
-    let filament_ids = filament_ids::admit(&args, &output)?;
+    clone_objects::admit(&mut args, &output)?;
+    let filament_ids = filament_ids::admit(&mut args, &output)?;
     if args.export_settings.is_some() && !export_settings::admit_export_input(&args) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,

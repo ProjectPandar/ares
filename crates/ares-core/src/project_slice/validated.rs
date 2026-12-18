@@ -315,6 +315,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
             align_to_y_axis: context.cli_align_to_y_axis,
             transforms: context.cli_saved_transforms,
             ensure_on_bed: false,
+            skip_objects: context.cli_skip_objects,
         }
     } else {
         super::ProjectInput::Bytes(input)
