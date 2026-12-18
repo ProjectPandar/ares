@@ -1,4 +1,4 @@
-use clap::{ArgAction, ArgMatches, Command, CommandFactory};
+use clap::{Arg, ArgAction, ArgMatches, Command, CommandFactory};
 
 use super::{Cli, DirectSliceArgs};
 
@@ -8,10 +8,25 @@ const TARGETS: &str = "downward_settings";
 
 pub(super) fn command() -> Command {
     // Config.cpp:1864–1894 appends entries in argv order. Only change top-level flags.
-    [SETTINGS, FILAMENTS, TARGETS]
+    let command = [SETTINGS, FILAMENTS, TARGETS]
         .into_iter()
         .fold(Cli::command(), |command, id| {
             command.mut_arg(id, |arg| arg.action(ArgAction::Append).value_delimiter(';'))
+        });
+    // The top-level help flag is replaced by DirectSliceArgs::help, whose disable is a
+    // clap global setting; put the standard help flag back on the subcommands.
+    ["slice", "ares-slice-session"]
+        .into_iter()
+        .fold(command, |command, name| {
+            command.mut_subcommand(name, |subcommand| {
+                subcommand.arg(
+                    Arg::new("help")
+                        .short('h')
+                        .long("help")
+                        .action(ArgAction::Help)
+                        .help("Print help"),
+                )
+            })
         })
 }
 
