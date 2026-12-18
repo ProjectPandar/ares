@@ -3,22 +3,7 @@
 // `src/libvgcode/src/ViewerImpl.cpp`.
 
 use super::ViewerImpl;
-use crate::{MoveType, OptionType, PathVertex, move_type_to_option};
-
-/// `valid_lines_bitset` (`ViewerImpl.cpp:925-943`): the line `i -> i + 1` is
-/// drawn when the next vertex moved and has the same type, and `i` is no seam.
-pub(super) fn valid_lines(vertices: &[PathVertex]) -> Vec<bool> {
-    let mut valid: Vec<bool> = vertices
-        .windows(2)
-        .map(|pair| {
-            pair[1].position != pair[0].position
-                && pair[1].move_type == pair[0].move_type
-                && pair[0].move_type != MoveType::Seam
-        })
-        .collect();
-    valid.push(false);
-    valid
-}
+use crate::{OptionType, move_type_to_option};
 
 impl ViewerImpl {
     /// Vertex ids of the enabled segments (`i -> i + 1`), refreshed as

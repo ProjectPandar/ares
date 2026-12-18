@@ -41,6 +41,9 @@ pub struct ViewerImpl {
     // accumulates the vertices of one layer.
     layer_first_vertex: Vec<u32>,
     layer_start_times: Vec<[f32; TimeMode::COUNT]>,
+    /// True when vertex `layer_id`s are non-decreasing and `< layer_first_vertex.len()`,
+    /// enabling O(1) `layer_first_vertex` indexing in `update_view_full_range`.
+    monotonic_layers: bool,
     travels_time: [f32; TimeMode::COUNT],
     extrusion_roles: ExtrusionRoles,
     tool_colors: Palette,
@@ -75,11 +78,45 @@ impl ViewerImpl {
         self.total_time = [0.0; TimeMode::COUNT];
         self.layer_first_vertex.clear();
         self.layer_start_times.clear();
+        self.monotonic_layers = false;
         self.travels_time = [0.0; TimeMode::COUNT];
         self.extrusion_roles.reset();
+        let vertices_len = self.vertices.len();
+        self.valid_lines.clear();
+        self.valid_lines.reserve(vertices_len);
         let mut total_time = [0.0; TimeMode::COUNT];
-        for (i, v) in (0..).zip(&self.vertices) {
-            self.layers.update(v, i);
+        let mut monotonic_layers = true;
+        let mut prev_layer_id = 0u32;
+        let mut max_layer_id = 0usize;
+        for i in 0..vertices_len {
+            let v = &self.vertices[i];
+            let time_before_vertex = total_time;
+            self.layers.update(v, i as u32);
+            if i > 0 && v.layer_id < prev_layer_id {
+                monotonic_layers = false;
+            }
+            prev_layer_id = v.layer_id;
+            let layer_id = v.layer_id as usize;
+            max_layer_id = max_layer_id.max(layer_id);
+            if self.layer_first_vertex.len() < self.layers.count() {
+                let new_len = self.layers.count();
+                self.layer_first_vertex.resize(new_len, u32::MAX);
+                self.layer_start_times
+                    .resize(new_len, [0.0; TimeMode::COUNT]);
+            }
+            if layer_id < self.layer_first_vertex.len()
+                && self.layer_first_vertex[layer_id] == u32::MAX
+            {
+                self.layer_first_vertex[layer_id] = i as u32;
+                self.layer_start_times[layer_id] = time_before_vertex;
+            }
+            let valid_line = i + 1 < vertices_len && {
+                let next = &self.vertices[i + 1];
+                next.position != v.position
+                    && next.move_type == v.move_type
+                    && v.move_type != MoveType::Seam
+            };
+            self.valid_lines.push(valid_line);
             // ViewerImpl.cpp:1007-1026: timestamp includes this vertex.
             add_times(&mut total_time, v.times);
             if v.move_type == MoveType::Travel {
@@ -106,51 +143,41 @@ impl ViewerImpl {
             self.tool_colors.resize(len, DUMMY_COLOR);
         }
         self.total_time = total_time;
-        self.build_layer_time_caches();
+        self.finalize_layer_time_caches(vertices_len as u32, total_time);
+        self.monotonic_layers = monotonic_layers
+            && !self.layers.empty()
+            && max_layer_id < self.layer_first_vertex.len();
         if !self.layers.empty() {
             self.layers.set_view_range(0, self.layers.count() - 1);
         }
-        self.valid_lines = enabled::valid_lines(&self.vertices);
         self.update_view_full_range();
         self.view_range
             .set_visible_interval(self.view_range.get_enabled());
         self.settings.update_enabled_entities = true;
     }
 
-    /// `load` (ViewerImpl.cpp:1189-1213): index of the first vertex of each
-    /// layer, walked back to front so that a layer with no vertex of its own
-    /// inherits the next layer's index and the array stays non-decreasing;
-    /// then the running time at each layer's first vertex, summed in vertex
-    /// order so that `get_estimated_time_at` matches a full accumulation
-    /// exactly.
-    fn build_layer_time_caches(&mut self) {
-        if self.layers.empty() {
-            return;
-        }
-        let vertices_count = self.vertices.len() as u32;
-        self.layer_first_vertex = vec![vertices_count; self.layers.count()];
-        for i in (1..=vertices_count).rev() {
-            let layer_id = self.vertices[(i - 1) as usize].layer_id as usize;
-            if layer_id < self.layer_first_vertex.len() {
-                self.layer_first_vertex[layer_id] = i - 1;
+    /// `load` (ViewerImpl.cpp:1189-1213): fills any layer with no vertex of its
+    /// own and walks back to front so `layer_first_vertex` stays non-decreasing
+    /// and `layer_start_times` matches the ordered prefix sum at that index.
+    fn finalize_layer_time_caches(
+        &mut self,
+        vertices_count: u32,
+        total_time: [f32; TimeMode::COUNT],
+    ) {
+        for (first, start_time) in self
+            .layer_first_vertex
+            .iter_mut()
+            .zip(&mut self.layer_start_times)
+        {
+            if *first == u32::MAX {
+                *first = vertices_count;
+                *start_time = total_time;
             }
         }
         for i in (1..self.layer_first_vertex.len()).rev() {
-            self.layer_first_vertex[i - 1] =
-                self.layer_first_vertex[i - 1].min(self.layer_first_vertex[i]);
-        }
-        let mut running = [0.0; TimeMode::COUNT];
-        self.layer_start_times = vec![[0.0; TimeMode::COUNT]; self.layer_first_vertex.len()];
-        let mut layer = 0;
-        for i in 0..=self.vertices.len() {
-            while layer < self.layer_first_vertex.len()
-                && self.layer_first_vertex[layer] as usize == i
-            {
-                self.layer_start_times[layer] = running;
-                layer += 1;
-            }
-            if i < self.vertices.len() {
-                add_times(&mut running, self.vertices[i].times);
+            if self.layer_first_vertex[i] < self.layer_first_vertex[i - 1] {
+                self.layer_first_vertex[i - 1] = self.layer_first_vertex[i];
+                self.layer_start_times[i - 1] = self.layer_start_times[i];
             }
         }
     }
@@ -244,17 +271,21 @@ impl ViewerImpl {
         self.settings.update_enabled_entities = true;
         let old_enabled_range = self.view_range.get_enabled();
         self.update_view_full_range();
+        self.sync_visible_after_option_change(old_enabled_range);
+    }
+
+    fn sync_visible_after_option_change(&mut self, old_enabled_range: Interval) {
         let new_enabled_range = self.view_range.get_enabled();
-        if old_enabled_range != new_enabled_range {
-            let visible_range = self.view_range.get_visible();
-            if old_enabled_range == visible_range {
-                self.view_range.set_visible_interval(new_enabled_range);
-            } else if self.settings.top_layer_only_view_range
-                && new_enabled_range[0] < visible_range[0]
-            {
-                self.view_range
-                    .set_visible(new_enabled_range[0], visible_range[1]);
-            }
+        if old_enabled_range == new_enabled_range {
+            return;
+        }
+        let visible_range = self.view_range.get_visible();
+        if old_enabled_range == visible_range {
+            self.view_range.set_visible_interval(new_enabled_range);
+        } else if self.settings.top_layer_only_view_range && new_enabled_range[0] < visible_range[0]
+        {
+            self.view_range
+                .set_visible(new_enabled_range[0], visible_range[1]);
         }
     }
 
@@ -269,6 +300,29 @@ impl ViewerImpl {
         self.settings.update_colors = true;
         self.settings.update_enabled_entities = true;
         self.update_view_full_range();
+    }
+
+    /// Sets all extrusion role and option visibility flags at once, updating
+    /// `view_range` in a single `update_view_full_range` pass when changed.
+    pub fn set_visibility(
+        &mut self,
+        extrusion_roles: [bool; GCodeExtrusionRole::COUNT],
+        options: [bool; OptionType::COUNT],
+    ) {
+        let roles_changed = self.settings.extrusion_roles_visibility != extrusion_roles;
+        let options_changed = self.settings.options_visibility != options;
+        if !roles_changed && !options_changed {
+            return;
+        }
+        let old_enabled_range = self.view_range.get_enabled();
+        self.settings.extrusion_roles_visibility = extrusion_roles;
+        self.settings.options_visibility = options;
+        self.settings.update_colors = true;
+        self.settings.update_enabled_entities = true;
+        self.update_view_full_range();
+        if options_changed {
+            self.sync_visible_after_option_change(old_enabled_range);
+        }
     }
 
     pub fn is_top_layer_only_view_range(&self) -> bool {

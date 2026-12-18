@@ -4,8 +4,8 @@ import init, {
   type PlaterSession,
   type PresetCatalog,
   cadTriangleCount,
-  decodeConfigValue,
-  encodeConfigValue,
+  decodeConfigValuesJson,
+  encodeConfigValuesJson,
   exportPlateSlicedFile,
   guideModels,
   loadScene,
@@ -187,7 +187,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogFree":
       return handleCatalog(request, catalogs);
     case "importThreeMf":
-      return [await importArchive(request, sessions), []];
+      return [importArchive(request, sessions, catalogs), []];
     case "platerCurrentProfiles":
       return [currentProfiles(request, sessions), []];
     case "platerCreate":
@@ -334,28 +334,21 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       sessions.delete(request.sessionId);
       return [undefined, []];
     case "decodeConfigValues":
-      return [
-        request.entries.map(([key, serialized]) => {
-          try {
-            return JSON.parse(decodeConfigValue(key, serialized));
-          } catch (error) {
-            throw new Error(`${key} = ${JSON.stringify(serialized)}: ${String(error)}`, { cause: error });
-          }
-        }),
-        [],
-      ];
-    case "encodeConfigValues":
-      return [
-        request.entries.map(([key, value]) => {
-          const typed = JSON.stringify(value);
-          try {
-            return encodeConfigValue(key, typed);
-          } catch (error) {
-            throw new Error(`${key} = ${typed}: ${String(error)}`, { cause: error });
-          }
-        }),
-        [],
-      ];
+      try {
+        return [JSON.parse(decodeConfigValuesJson(JSON.stringify(request.entries))), []];
+      } catch (error) {
+        throw new Error(String(error), { cause: error });
+      }
+    case "encodeConfigValues": {
+      for (const [key, value] of request.entries) {
+        if (value === undefined) throw new Error(`${key} = undefined: expected a config value`);
+      }
+      try {
+        return [JSON.parse(encodeConfigValuesJson(JSON.stringify(request.entries))), []];
+      } catch (error) {
+        throw new Error(String(error), { cause: error });
+      }
+    }
     case "viewRange":
     case "viewColors":
     case "prepareViewerTextures":

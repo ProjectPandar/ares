@@ -29,8 +29,8 @@ pub use plater::{
     PlaterSession, PlaterSnapshot, choose_nozzle_count, create_plater_session_from_step,
     create_plater_session_from_step_with_profiles, create_plater_session_from_stl_files,
     create_plater_session_from_stl_files_with_profiles, create_plater_session_with_profiles,
-    import_three_mf, printer_nozzle_count, printer_purge_mode, process_extruder_switch,
-    recalculate_flushing_volumes,
+    import_three_mf, import_three_mf_with_catalog, printer_nozzle_count, printer_purge_mode,
+    process_extruder_switch, recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 
@@ -174,4 +174,61 @@ pub fn decode_config_value(key: &str, serialized: &str) -> Result<String, JsValu
 pub fn encode_config_value(key: &str, typed_json: &str) -> Result<String, JsValue> {
     ares_core::encode_config_value_by_key(key, typed_json)
         .map_err(|error| JsValue::from_str(&error))
+}
+
+#[derive(serde::Deserialize)]
+struct BorrowedDecodeEntry<'a>(
+    #[serde(borrow)] std::borrow::Cow<'a, str>,
+    #[serde(borrow)] std::borrow::Cow<'a, str>,
+);
+
+#[derive(serde::Deserialize)]
+struct BorrowedEncodeEntry<'a>(
+    #[serde(borrow)] std::borrow::Cow<'a, str>,
+    #[serde(borrow)] &'a serde_json::value::RawValue,
+);
+
+/// Decodes a JSON array of `[key, serialized]` pairs into a JSON array of typed values in one call.
+#[wasm_bindgen(js_name = decodeConfigValuesJson)]
+pub fn decode_config_values_json(entries_json: &str) -> Result<String, JsValue> {
+    decode_config_values_text(entries_json).map_err(|error| JsValue::from_str(&error))
+}
+
+pub fn decode_config_values_text(entries_json: &str) -> Result<String, String> {
+    let entries: Vec<BorrowedDecodeEntry<'_>> = serde_json::from_str(entries_json)
+        .map_err(|error| format!("invalid config decode entries JSON: {error}"))?;
+    let mut out = String::with_capacity(entries_json.len().max(2));
+    out.push('[');
+    for (index, BorrowedDecodeEntry(key, serialized)) in entries.into_iter().enumerate() {
+        let decoded =
+            ares_core::decode_config_value_by_key(&key, &serialized).map_err(|error| {
+                let quoted = serde_json::to_string(&*serialized).expect("string serializes");
+                format!("{key} = {quoted}: {error}")
+            })?;
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(&decoded);
+    }
+    out.push(']');
+    Ok(out)
+}
+
+/// Encodes a JSON array of `[key, typedValue]` pairs into a JSON array of `serialize()` strings in one call.
+#[wasm_bindgen(js_name = encodeConfigValuesJson)]
+pub fn encode_config_values_json(entries_json: &str) -> Result<String, JsValue> {
+    encode_config_values_text(entries_json).map_err(|error| JsValue::from_str(&error))
+}
+
+pub fn encode_config_values_text(entries_json: &str) -> Result<String, String> {
+    let entries: Vec<BorrowedEncodeEntry<'_>> = serde_json::from_str(entries_json)
+        .map_err(|error| format!("invalid config encode entries JSON: {error}"))?;
+    let mut encoded = Vec::with_capacity(entries.len());
+    for BorrowedEncodeEntry(key, typed) in entries {
+        let raw = typed.get();
+        let value = ares_core::encode_config_value_by_key(&key, raw)
+            .map_err(|error| format!("{key} = {raw}: {error}"))?;
+        encoded.push(value);
+    }
+    serde_json::to_string(&encoded).map_err(|error| error.to_string())
 }
