@@ -163,15 +163,29 @@ fn finish_record(
     } else {
         Vec::new()
     };
-    let nozzle_diameter = record.ext_perimeter_flow.nozzle_diameter;
-    let lower_polygons_series = lower_series(lower, record.perimeter_flow, nozzle_diameter, scale)?;
-    let external_lower_polygons_series = if external_width == perimeter_width {
-        lower_polygons_series.clone()
+    let (
+        lower_polygons_series,
+        external_lower_polygons_series,
+        smaller_external_lower_polygons_series,
+    ) = if record.dispatch == PerimeterDispatch::Classic {
+        let nozzle_diameter = record.ext_perimeter_flow.nozzle_diameter;
+        let lower_polygons_series =
+            lower_series(lower, record.perimeter_flow, nozzle_diameter, scale)?;
+        let external_lower_polygons_series = if external_width == perimeter_width {
+            lower_polygons_series.clone()
+        } else {
+            lower_series(lower, record.ext_perimeter_flow, nozzle_diameter, scale)?
+        };
+        let smaller_external_lower_polygons_series =
+            lower_series(lower, smaller_external_flow, nozzle_diameter, scale)?;
+        (
+            lower_polygons_series,
+            external_lower_polygons_series,
+            smaller_external_lower_polygons_series,
+        )
     } else {
-        lower_series(lower, record.ext_perimeter_flow, nozzle_diameter, scale)?
+        (Vec::new(), Vec::new(), Vec::new())
     };
-    let smaller_external_lower_polygons_series =
-        lower_series(lower, smaller_external_flow, nozzle_diameter, scale)?;
     let surfaces = prepare_surfaces(object, record, config)?;
     Ok(ClassicPreludeRecord {
         perimeter_width,

@@ -103,6 +103,10 @@ impl SkeletalGraph {
         self.edges[id.0].as_mut().expect("edge id must be active")
     }
 
+    pub(crate) fn node_capacity(&self) -> usize {
+        self.nodes.len()
+    }
+
     pub(crate) fn contains_node(&self, id: NodeId) -> bool {
         self.nodes.get(id.0).is_some_and(Option::is_some)
     }

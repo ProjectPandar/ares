@@ -61,29 +61,11 @@ impl GyroidField {
         }
     }
 
-    /// `get_scalar(x,y,z)` — all `float` arithmetic (`FillGyroid.cpp:56-62`).
-    fn get_scalar(&self, x: f64, y: f64, z: f64) -> f32 {
-        let a = self.fx * x as f32;
-        let b = self.fy * y as f32;
-        let c = self.fz * z as f32;
-        a.sin() * b.cos() + b.sin() * c.cos() + c.sin() * a.cos()
-    }
-
     fn to_point(&self, c: Coord) -> Point {
         Point::new(
             c.c * self.rsize + self.offs.x(),
             c.r * self.rsize + self.offs.y(),
         )
-    }
-
-    fn to_pointf(&self, c: Coord) -> (f64, f64) {
-        let p = self.to_point(c);
-        (self.scale.unscale(p.x()), self.scale.unscale(p.y()))
-    }
-
-    fn value_at(&self, row: i64, col: i64) -> f32 {
-        let (x, y) = self.to_pointf(Coord { r: row, c: col });
-        self.get_scalar(x, y, self.z)
     }
 
     fn rows(&self) -> i64 {
@@ -98,10 +80,35 @@ impl GyroidField {
 /// squares at `isoval=0`, close each ring, Douglas-Peucker simplify at
 /// `SCALED_SPARSE_INFILL_RESOLUTION`.
 pub(super) fn get_gyroid_polylines(field: &GyroidField, scale: CoordinateScale) -> Vec<Polyline> {
+    let rows = field.rows();
+    let cols = field.cols();
+    if rows <= 0 || cols <= 0 {
+        return Vec::new();
+    }
+    let c = field.fz * field.z as f32;
+    let (sin_c, cos_c) = (c.sin(), c.cos());
+    let lut_a: Vec<[f32; 2]> = (0..cols)
+        .map(|col| {
+            let x = field.scale.unscale(col * field.rsize + field.offs.x());
+            let a = field.fx * x as f32;
+            [a.sin(), sin_c * a.cos()]
+        })
+        .collect();
+    let lut_b: Vec<[f32; 2]> = (0..rows)
+        .map(|row| {
+            let y = field.scale.unscale(row * field.rsize + field.offs.y());
+            let b = field.fy * y as f32;
+            [b.cos(), b.sin() * cos_c]
+        })
+        .collect();
     let rings = marching_squares::execute(
-        |r, c| field.value_at(r, c),
-        field.rows(),
-        field.cols(),
+        |r, c| {
+            let [sin_a, sin_c_cos_a] = lut_a[c as usize];
+            let [cos_b, sin_b_cos_c] = lut_b[r as usize];
+            (sin_a * cos_b + sin_b_cos_c) + sin_c_cos_a
+        },
+        rows,
+        cols,
         0.0,
         Coord {
             r: field.gsize,

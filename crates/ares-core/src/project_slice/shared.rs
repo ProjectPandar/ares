@@ -168,6 +168,9 @@ pub(in crate::project_slice) fn expand_island_order(
     }
     let owners = layout.owners();
     expand(&mut prepared.objects, owners);
+    if !prepared.curled_lines.is_empty() {
+        expand(&mut prepared.curled_lines, owners);
+    }
     expand(&mut prepared.support_layers, owners);
     expand(&mut prepared.top_surfaces, owners);
     expand(&mut prepared.predecessor.objects, owners);

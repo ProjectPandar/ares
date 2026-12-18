@@ -17,6 +17,10 @@ impl SkeletalTrapezoidation<'_> {
     ) -> Result<(), TrapezoidationError> {
         let segments = collect_segments(polygons);
         let vd = voronoi::build(polygons, &segments)?;
+        self.vd_edge_to_he_edge.clear();
+        self.vd_edge_to_he_edge.resize(vd.num_edges(), None);
+        self.vd_node_to_he_node.clear();
+        self.vd_node_to_he_node.resize(vd.num_vertices(), None);
         for cell in vd.cells() {
             let Some(range) = voronoi::cell_range(&vd, cell.id(), polygons, &segments)? else {
                 continue;
@@ -40,9 +44,10 @@ impl SkeletalTrapezoidation<'_> {
                 .edge_get_vertex0(range.edge_begin)
                 .map_err(|_| TrapezoidationError::InvalidTopology)?
                 .ok_or(TrapezoidationError::InvalidTopology)?;
-            let first_node = *self
+            let first_node = self
                 .vd_node_to_he_node
-                .get(&first_vertex)
+                .get(first_vertex.usize())
+                .and_then(|&node| node)
                 .ok_or(TrapezoidationError::InvalidTopology)?;
             self.graph.node_mut(first_node).data.distance_to_boundary = 0;
 
@@ -100,6 +105,8 @@ impl SkeletalTrapezoidation<'_> {
                 .ok_or(TrapezoidationError::InvalidTopology)?;
             self.graph.node_mut(last_node).data.distance_to_boundary = 0;
         }
+        self.vd_edge_to_he_edge = Vec::new();
+        self.vd_node_to_he_node = Vec::new();
         self.separate_pointy_quad_end_nodes()?;
         self.graph.collapse_small_edges(5);
         let edges = self.graph.active_edges().collect::<Vec<_>>();
@@ -113,11 +120,15 @@ impl SkeletalTrapezoidation<'_> {
     }
 
     fn make_node(&mut self, vertex: VertexIndex, point: Point) -> crate::arachne::skeletal::NodeId {
-        if let Some(&node) = self.vd_node_to_he_node.get(&vertex) {
+        let idx = vertex.usize();
+        if let Some(Some(node)) = self.vd_node_to_he_node.get(idx).copied() {
             return node;
         }
         let node = self.graph.add_node_front(SkeletalJoint::default(), point);
-        self.vd_node_to_he_node.insert(vertex, node);
+        if idx >= self.vd_node_to_he_node.len() {
+            self.vd_node_to_he_node.resize(idx + 1, None);
+        }
+        self.vd_node_to_he_node[idx] = Some(node);
         node
     }
 
@@ -139,14 +150,19 @@ impl SkeletalTrapezoidation<'_> {
         segments: &[PolygonSegmentIndex],
     ) -> Result<(), TrapezoidationError> {
         let twin_vd = voronoi::twin(vd, vd_edge)?;
-        if let Some(&source_twin) = self.vd_edge_to_he_edge.get(&twin_vd) {
+        if let Some(source_twin) = self
+            .vd_edge_to_he_edge
+            .get(twin_vd.usize())
+            .and_then(|&edge| edge)
+        {
             let end_vertex = vd
                 .edge_get_vertex1(vd_edge)
                 .map_err(|_| TrapezoidationError::InvalidTopology)?
                 .ok_or(TrapezoidationError::InvalidTopology)?;
-            let end_node = *self
+            let end_node = self
                 .vd_node_to_he_node
-                .get(&end_vertex)
+                .get(end_vertex.usize())
+                .and_then(|&node| node)
                 .ok_or(TrapezoidationError::InvalidTopology)?;
             let mut twin = source_twin;
             loop {
@@ -218,12 +234,16 @@ impl SkeletalTrapezoidation<'_> {
                 *previous = Some(self.graph.make_rib(edge, source_start, source_end));
             }
         }
-        self.vd_edge_to_he_edge.insert(vd_edge, previous.unwrap());
+        let edge_idx = vd_edge.usize();
+        if edge_idx >= self.vd_edge_to_he_edge.len() {
+            self.vd_edge_to_he_edge.resize(edge_idx + 1, None);
+        }
+        self.vd_edge_to_he_edge[edge_idx] = *previous;
         Ok(())
     }
 
     pub(super) fn separate_pointy_quad_end_nodes(&mut self) -> Result<(), TrapezoidationError> {
-        let mut visited = std::collections::HashSet::new();
+        let mut visited = vec![false; self.graph.node_capacity()];
         let starts = self
             .graph
             .active_edges()
@@ -231,7 +251,8 @@ impl SkeletalTrapezoidation<'_> {
             .collect::<Vec<_>>();
         for start in starts {
             let old = self.graph.edge(start).from.unwrap();
-            if visited.insert(old) {
+            if !visited[old.0] {
+                visited[old.0] = true;
                 continue;
             }
             let data = self.graph.node(old).data.clone();

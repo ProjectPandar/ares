@@ -276,29 +276,67 @@ pub(super) fn classify_cantilevers(
 }
 
 fn nearest_vertex_distance(polygon: &Polygon, point: Point) -> f64 {
-    polygon
+    let min_sq = polygon
         .points()
         .iter()
         .map(|candidate| {
             let x = (candidate.x() - point.x()) as f64;
             let y = (candidate.y() - point.y()) as f64;
-            (x * x + y * y).sqrt()
+            x * x + y * y
         })
-        .fold(f64::MAX, f64::min)
+        .fold(f64::MAX, f64::min);
+    if min_sq == f64::MAX {
+        f64::MAX
+    } else {
+        min_sq.sqrt()
+    }
 }
 
 /// `ExPolygon.cpp::overlaps`: contour intersection plus containment.
 /// An area intersection is not equivalent for touching boundaries.
 pub(super) fn overlaps(left: &[ExPolygon], right: &[ExPolygon]) -> Result<bool, ClipperError> {
-    for left in left {
+    if left.is_empty() || right.is_empty() {
+        return Ok(false);
+    }
+    if left.len() == 1 {
+        let left = &left[0];
+        let Some(left_box) = BoundingBox::from_expolygon(left) else {
+            return Ok(false);
+        };
+        let mut left_polys = None;
         for right in right {
-            if left.contour().points().is_empty() || right.contour().points().is_empty() {
+            let Some(right_box) = BoundingBox::from_expolygon(right) else {
+                continue;
+            };
+            if !left_box.overlap(right_box) {
                 continue;
             }
-            let edges = intersection_pl(
-                &to_polygons(std::slice::from_ref(right)),
-                &to_polygons(std::slice::from_ref(left)),
-            )?;
+            let left_polys =
+                left_polys.get_or_insert_with(|| to_polygons(std::slice::from_ref(left)));
+            let edges = intersection_pl(&to_polygons(std::slice::from_ref(right)), left_polys)?;
+            if !edges.is_empty() || contains(right, left.contour().points()[0]) {
+                return Ok(true);
+            }
+        }
+        return Ok(false);
+    }
+    let right_bounds: Vec<Option<BoundingBox>> =
+        right.iter().map(BoundingBox::from_expolygon).collect();
+    for left in left {
+        let Some(left_box) = BoundingBox::from_expolygon(left) else {
+            continue;
+        };
+        let mut left_polys = None;
+        for (right, right_box) in right.iter().zip(&right_bounds) {
+            let Some(right_box) = right_box else {
+                continue;
+            };
+            if !left_box.overlap(*right_box) {
+                continue;
+            }
+            let left_polys =
+                left_polys.get_or_insert_with(|| to_polygons(std::slice::from_ref(left)));
+            let edges = intersection_pl(&to_polygons(std::slice::from_ref(right)), left_polys)?;
             if !edges.is_empty() || contains(right, left.contour().points()[0]) {
                 return Ok(true);
             }

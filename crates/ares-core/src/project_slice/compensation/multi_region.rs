@@ -1,5 +1,5 @@
 use crate::{
-    SliceError,
+    CancelToken, SliceError,
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, FillRule, JoinType, Polygon,
         difference_ex_polygons, intersection_ex, offset_expolygon_refs_paths, offset_expolygons,
@@ -20,61 +20,94 @@ pub(super) fn apply(
     regions: &mut [PostRegion],
     prepared: &PreparedObjectCompensation,
     scale: CoordinateScale,
-    closing_epsilon: &mut Option<f32>,
+    closing_epsilon: Option<f32>,
+    cancel: &CancelToken,
 ) -> Result<Vec<Vec<ExPolygon>>, SliceError> {
     let max_growth = prepared.xy_contour.max(prepared.xy_hole);
     let min_growth = prepared.xy_contour.min(prepared.xy_hole);
     let scaled_epsilon = scale.scaled_delta(0.0001) as f32;
+    let eps = closing_epsilon
+        .unwrap_or_else(|| (scale.scaled_delta(prepared.closing_radius_mm) * 1.5) as f32);
+    let active_regions: Vec<bool> = regions
+        .iter()
+        .map(|region| {
+            let options = &region.options;
+            options.bottom_shell_layers.0 > 0
+                || options.top_shell_layers.0 > 0
+                || options.sparse_infill_density.0 > 0.0
+                || options.wall_loops.0 > 0
+        })
+        .collect();
+    let layer_results =
+        crate::parallel::par_range_map_ordered_try(prepared.layers.len(), cancel, |layer_index| {
+            let compensation = prepared.layers[layer_index];
+            if !(max_growth > 0.0 || min_growth < 0.0 || compensation.is_some()) {
+                return Ok(None);
+            }
+            let mut region_slices: Vec<Vec<ExPolygon>> =
+                regions.iter().map(|r| slices(r, layer_index)).collect();
+            if max_growth > 0.0 {
+                grow_regions(
+                    &mut region_slices,
+                    &active_regions,
+                    prepared,
+                    scaled_epsilon,
+                )?;
+            }
+            let mut backup = None;
+            if min_growth < 0.0 || compensation.is_some() {
+                let mut trimming = if let Some(compensation) = compensation {
+                    let outline = merged(&region_slices, &active_regions, eps)
+                        .and_then(|outline| offset_expolygons(&outline, -eps, JoinType::Miter, 3.0))
+                        .map_err(|_| geometry_error())?;
+                    backup = Some(outline.clone());
+                    compensate_expolygons(
+                        &outline,
+                        compensation.minimum_width_mm,
+                        compensation.compensation_mm,
+                        scale,
+                    )
+                    .map_err(|_| geometry_error())?
+                } else {
+                    merged(&region_slices, &active_regions, scaled_epsilon)
+                        .map_err(|_| geometry_error())?
+                };
+                if min_growth < 0.0 {
+                    trimming = xy::apply(
+                        &trimming,
+                        prepared.xy_contour.min(0.0),
+                        prepared.xy_hole.min(0.0),
+                    )
+                    .map_err(|_| geometry_error())?;
+                }
+                for current in &mut region_slices {
+                    *current = intersection_ex(current, &trimming).map_err(|_| geometry_error())?;
+                }
+            }
+            Ok(Some((region_slices, backup)))
+        })?;
     let mut backups = vec![Vec::new(); prepared.backup_len];
-    for (layer_index, compensation) in prepared.layers.iter().enumerate() {
-        if max_growth > 0.0 {
-            grow_regions(regions, layer_index, prepared, scaled_epsilon)?;
+    for (layer_index, result) in layer_results.into_iter().enumerate() {
+        let Some((region_slices, backup)) = result else {
+            continue;
+        };
+        if let Some(backup) = backup {
+            backups[layer_index] = backup;
         }
-        if min_growth < 0.0 || compensation.is_some() {
-            // Native function-static eps initializes even for negative-growth-only calls.
-            let eps = *closing_epsilon.get_or_insert_with(|| {
-                (scale.scaled_delta(prepared.closing_radius_mm) * 1.5) as f32
-            });
-            let mut trimming = if let Some(compensation) = compensation {
-                let outline = merged(regions, layer_index, eps)
-                    .and_then(|outline| offset_expolygons(&outline, -eps, JoinType::Miter, 3.0))
-                    .map_err(|_| geometry_error())?;
-                backups[layer_index] = outline.clone();
-                compensate_expolygons(
-                    &outline,
-                    compensation.minimum_width_mm,
-                    compensation.compensation_mm,
-                    scale,
-                )
-                .map_err(|_| geometry_error())?
-            } else {
-                merged(regions, layer_index, scaled_epsilon).map_err(|_| geometry_error())?
-            };
-            if min_growth < 0.0 {
-                trimming = xy::apply(
-                    &trimming,
-                    prepared.xy_contour.min(0.0),
-                    prepared.xy_hole.min(0.0),
-                )
-                .map_err(|_| geometry_error())?;
-            }
-            for region in regions.iter_mut() {
-                let clipped = intersection_ex(&slices(region, layer_index), &trimming)
-                    .map_err(|_| geometry_error())?;
-                set_slices(region, layer_index, clipped);
-            }
+        for (region, slices) in regions.iter_mut().zip(region_slices) {
+            set_slices(region, layer_index, slices);
         }
     }
     Ok(backups)
 }
 
 fn grow_regions(
-    regions: &mut [PostRegion],
-    layer_index: usize,
+    region_slices: &mut [Vec<ExPolygon>],
+    active_regions: &[bool],
     prepared: &PreparedObjectCompensation,
     scaled_epsilon: f32,
 ) -> Result<(), SliceError> {
-    let outline = merged(regions, layer_index, scaled_epsilon)
+    let outline = merged(region_slices, active_regions, scaled_epsilon)
         .and_then(|outline| union_ex(&paths(&outline), FillRule::NonZero))
         .and_then(|outline| {
             xy::apply(
@@ -86,23 +119,18 @@ fn grow_regions(
         .map_err(|_| geometry_error())?;
     let max_growth = prepared.xy_contour.max(prepared.xy_hole);
     let mut processed = Vec::new();
-    let region_count = regions.len();
-    for (region_index, region) in regions.iter_mut().enumerate() {
-        let mut slices = offset_expolygons(
-            &slices(region, layer_index),
-            max_growth,
-            JoinType::Miter,
-            3.0,
-        )
-        .and_then(|grown| intersection_ex(&grown, &outline))
-        .map_err(|_| geometry_error())?;
+    let region_count = region_slices.len();
+    for (region_index, current) in region_slices.iter_mut().enumerate() {
+        let mut next = offset_expolygons(current, max_growth, JoinType::Miter, 3.0)
+            .and_then(|grown| intersection_ex(&grown, &outline))
+            .map_err(|_| geometry_error())?;
         if region_index > 0 {
-            slices = difference_ex_polygons(&slices, &processed).map_err(|_| geometry_error())?;
+            next = difference_ex_polygons(&next, &processed).map_err(|_| geometry_error())?;
         }
         if region_index + 1 < region_count {
-            processed.extend(paths(&slices));
+            processed.extend(paths(&next));
         }
-        set_slices(region, layer_index, slices);
+        *current = next;
     }
     Ok(())
 }
@@ -129,26 +157,17 @@ fn paths(slices: &[ExPolygon]) -> Vec<Polygon> {
 
 // Layer.cpp:119-138::merged excludes subtractor regions with no extrusion.
 fn merged(
-    regions: &[PostRegion],
-    layer_index: usize,
+    region_slices: &[Vec<ExPolygon>],
+    active_regions: &[bool],
     offset: f32,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     let delta = if offset == 0.0 { 0.0001_f32 } else { offset };
     let mut polygons = Vec::new();
-    for region in regions {
-        let options = &region.options;
-        if options.bottom_shell_layers.0 > 0
-            || options.top_shell_layers.0 > 0
-            || options.sparse_infill_density.0 > 0.0
-            || options.wall_loops.0 > 0
-        {
-            let slices = region.layers[layer_index]
-                .surfaces
-                .iter()
-                .map(|surface| surface.as_parts().1)
-                .collect::<Vec<_>>();
+    for (slices, &active) in region_slices.iter().zip(active_regions) {
+        if active {
+            let refs = slices.iter().collect::<Vec<_>>();
             polygons.extend(offset_expolygon_refs_paths(
-                &slices,
+                &refs,
                 delta,
                 JoinType::Miter,
                 3.0,

@@ -14,6 +14,15 @@ use crate::{
     },
 };
 
+#[derive(Default)]
+struct FirstPassLayerResult {
+    raw_overhangs: Vec<ExPolygon>,
+    sharp_tails: Vec<ExPolygon>,
+    cantilevers: Vec<ExPolygon>,
+    max_cantilever_distance: f64,
+    overhang_limit_exceeded: bool,
+}
+
 impl SmartOverhangs<'_> {
     pub(in super::super) fn detect_first_pass(
         &mut self,
@@ -23,42 +32,62 @@ impl SmartOverhangs<'_> {
         map_error: fn(ClipperError) -> SliceError,
     ) -> Result<(), SliceError> {
         cancel.check()?;
+        if self.layers.is_empty() {
+            return Ok(());
+        }
         let tilt_slope = tilt_slope
             .iter()
             .any(|slope| slope.abs() > EPSILON)
             .then_some(tilt_slope);
-        let start = web_time::Instant::now();
-        for layer in 0..self.layers.len() {
-            cancel.check()?;
-            self.detect_layer(
-                (layer, floor_at(layer), tilt_slope),
-                || start.elapsed().as_secs_f64(),
-                cancel,
-                map_error,
-            )?;
+        self.initial_sharp_tails();
+        if self.layers.len() <= 1 {
+            return cancel.check();
+        }
+        let floors: Vec<_> = (1..self.layers.len()).map(floor_at).collect();
+        let results = crate::parallel::par_range_map_ordered_try(floors.len(), cancel, |offset| {
+            self.detect_layer_readonly((offset + 1, floors[offset], tilt_slope), cancel, map_error)
+        })?;
+        let automatic = self.automatic;
+        for (offset, res) in results.into_iter().enumerate() {
+            let layer = &mut self.layers[offset + 1];
+            layer.raw_overhangs = res.raw_overhangs;
+            if res.overhang_limit_exceeded {
+                self.detect_sharp_tails = false;
+                self.remove_small_overhangs = false;
+                continue;
+            }
+            if automatic && self.detect_sharp_tails && !res.sharp_tails.is_empty() {
+                layer
+                    .sharp_tail_heights
+                    .extend(std::iter::repeat_n(0.0, res.sharp_tails.len()));
+                layer.sharp_tails.extend(res.sharp_tails);
+                self.has_sharp_tails = true;
+            }
+            if !res.cantilevers.is_empty() {
+                self.max_cantilever_distance = self
+                    .max_cantilever_distance
+                    .max(res.max_cantilever_distance);
+                layer.cantilevers.extend(res.cantilevers);
+                self.has_cantilever = true;
+            }
         }
         cancel.check()
     }
 
-    fn detect_layer(
-        &mut self,
+    fn detect_layer_readonly(
+        &self,
         (layer_index, floor, tilt_slope): (
             usize,
             Option<(BeltFloorContext, f64)>,
             Option<[f64; 2]>,
         ),
-        elapsed_seconds: impl FnOnce() -> f64,
         cancel: &CancelToken,
         map_error: fn(ClipperError) -> SliceError,
-    ) -> Result<(), SliceError> {
+    ) -> Result<FirstPassLayerResult, SliceError> {
         let automatic = self.automatic;
         let enforce_layers = self.object.enforce_support_layers.0 as usize;
         if !automatic && layer_index > enforce_layers {
-            return Ok(());
-        }
-        if layer_index == 0 {
-            self.initial_sharp_tails();
-            return Ok(());
+            return Ok(FirstPassLayerResult::default());
         }
         let previous = &self.layers[layer_index - 1];
         let lower_offset = if layer_index < enforce_layers {
@@ -88,15 +117,26 @@ impl SmartOverhangs<'_> {
             0.0,
         )
         .map_err(map_error)?;
-        self.layers[layer_index].raw_overhangs =
+        let raw_overhangs =
             difference_ex(&self.layers[layer_index].extrudable, &lower).map_err(map_error)?;
-        if elapsed_seconds() > 30.0 || self.layers[layer_index].raw_overhangs.len() > 100 {
-            self.detect_sharp_tails = false;
-            self.remove_small_overhangs = false;
-            return Ok(());
+        if raw_overhangs.len() > 100 {
+            return Ok(FirstPassLayerResult {
+                raw_overhangs,
+                overhang_limit_exceeded: true,
+                ..FirstPassLayerResult::default()
+            });
         }
-        if automatic && self.detect_sharp_tails {
-            self.floating_sharp_tails(layer_index, belt_lower.as_deref(), cancel, map_error)?;
+        let sharp_tails = if automatic {
+            self.floating_sharp_tails(layer_index, belt_lower.as_deref(), cancel, map_error)?
+        } else {
+            Vec::new()
+        };
+        if raw_overhangs.is_empty() {
+            return Ok(FirstPassLayerResult {
+                raw_overhangs,
+                sharp_tails,
+                ..FirstPassLayerResult::default()
+            });
         }
         let cantilever_base = offset_expolygons(
             &lower,
@@ -107,7 +147,15 @@ impl SmartOverhangs<'_> {
             3.0,
         )
         .map_err(map_error)?;
-        self.detect_cantilevers(layer_index, &cantilever_base, cancel, map_error)
+        let (cantilevers, max_cantilever_distance) =
+            self.detect_cantilevers(&raw_overhangs, &cantilever_base, cancel, map_error)?;
+        Ok(FirstPassLayerResult {
+            raw_overhangs,
+            sharp_tails,
+            cantilevers,
+            max_cantilever_distance,
+            overhang_limit_exceeded: false,
+        })
     }
 
     // TreeSupport.cpp:925–986 uses the belt at the current layer's bottom.
@@ -165,17 +213,16 @@ impl SmartOverhangs<'_> {
     }
 
     fn floating_sharp_tails(
-        &mut self,
+        &self,
         layer_index: usize,
         belt_lower: Option<&[ExPolygon]>,
         cancel: &CancelToken,
         map_error: fn(ClipperError) -> SliceError,
-    ) -> Result<(), SliceError> {
-        let (below, above) = self.layers.split_at_mut(layer_index);
-        let current = &mut above[0];
-        let extrudable = &current.extrudable;
-        let lower = belt_lower.unwrap_or(&below[layer_index - 1].extrudable);
+    ) -> Result<Vec<ExPolygon>, SliceError> {
+        let extrudable = &self.layers[layer_index].extrudable;
+        let lower = belt_lower.unwrap_or(&self.layers[layer_index - 1].extrudable);
         let distance = 0.1 * self.extrusion_width_scaled;
+        let mut tails = Vec::new();
         visit_polygons(
             extrudable.len(),
             cancel,
@@ -192,24 +239,23 @@ impl SmartOverhangs<'_> {
             },
             |index, is_tail| {
                 if is_tail {
-                    current.sharp_tails.push(extrudable[index].clone());
-                    current.sharp_tail_heights.push(0.0);
-                    self.has_sharp_tails = true;
+                    tails.push(extrudable[index].clone());
                 }
             },
-        )
+        )?;
+        Ok(tails)
     }
 
     fn detect_cantilevers(
-        &mut self,
-        layer_index: usize,
+        &self,
+        raw: &[ExPolygon],
         base: &[crate::geometry::ExPolygon],
         cancel: &CancelToken,
         map_error: fn(ClipperError) -> SliceError,
-    ) -> Result<(), SliceError> {
-        let layer = &mut self.layers[layer_index];
-        let raw = &layer.raw_overhangs;
+    ) -> Result<(Vec<ExPolygon>, f64), SliceError> {
         let threshold = self.scale.scaled_delta(3.0);
+        let mut cantilevers = Vec::new();
+        let mut max_distance = 0.0_f64;
         visit_polygons(
             raw.len(),
             cancel,
@@ -231,12 +277,12 @@ impl SmartOverhangs<'_> {
                 if let Some(maximum) = maximum
                     && maximum > threshold
                 {
-                    self.max_cantilever_distance = self.max_cantilever_distance.max(maximum);
-                    layer.cantilevers.push(raw[index].clone());
-                    self.has_cantilever = true;
+                    max_distance = max_distance.max(maximum);
+                    cantilevers.push(raw[index].clone());
                 }
             },
-        )
+        )?;
+        Ok((cantilevers, max_distance))
     }
 }
 
@@ -267,9 +313,8 @@ fn visit_polygons<T: Send>(
     check: impl Fn(usize) -> Result<T, SliceError> + Send + Sync,
     mut merge: impl FnMut(usize, T),
 ) -> Result<(), SliceError> {
-    // Tiny ranges and a single worker cannot amortize dispatch and collection.
     #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
-    if len >= 4 && rayon::current_num_threads() > 1 {
+    if len >= 4 && rayon::current_thread_index().is_none() && rayon::current_num_threads() > 1 {
         for (index, result) in crate::parallel::par_range_map_ordered_try(len, cancel, check)?
             .into_iter()
             .enumerate()
@@ -286,13 +331,18 @@ fn visit_polygons<T: Send>(
 }
 
 fn nearest_vertex_distance(point: Point, polygons: &[Polygon]) -> f64 {
-    polygons
+    let min_sq = polygons
         .iter()
         .flat_map(|polygon| polygon.points())
         .map(|vertex| {
             let dx = (vertex.x() - point.x()) as f64;
             let dy = (vertex.y() - point.y()) as f64;
-            (dx * dx + dy * dy).sqrt()
+            dx * dx + dy * dy
         })
-        .fold(f64::MAX, f64::min)
+        .fold(f64::MAX, f64::min);
+    if min_sq == f64::MAX {
+        f64::MAX
+    } else {
+        min_sq.sqrt()
+    }
 }

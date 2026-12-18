@@ -37,53 +37,10 @@ impl SkeletalTrapezoidation<'_> {
         }
     }
 
-    pub(super) fn filter_central(&mut self, max_length: i64) {
-        let edges = self.graph.active_edges().collect::<Vec<_>>();
-        for edge in edges {
-            let to = self.graph.edge(edge).to.unwrap();
-            let local_maximum = self.graph.node_is_local_maximum(to, false);
-            let repeated_local_maximum = self.graph.node_is_local_maximum(to, false);
-            if self.is_end_of_central(edge) && local_maximum && !repeated_local_maximum {
-                let twin = self.graph.edge(edge).twin.unwrap();
-                self.filter_central_from(twin, 0, max_length);
-            }
-        }
-    }
-
-    pub(super) fn filter_central_from(
-        &mut self,
-        starting_edge: EdgeId,
-        traveled_distance: i64,
-        max_length: i64,
-    ) -> bool {
-        let from = self.graph.edge(starting_edge).from.unwrap();
-        let to = self.graph.edge(starting_edge).to.unwrap();
-        let length = point_distance(self.graph.node(from).point, self.graph.node(to).point);
-        if traveled_distance + length > max_length {
-            return false;
-        }
-        let twin = self.graph.edge(starting_edge).twin.unwrap();
-        let mut outgoing = self.graph.edge(starting_edge).next;
-        let mut dissolve = true;
-        while let Some(edge) = outgoing {
-            if edge == twin {
-                break;
-            }
-            if self.graph.edge(edge).data.is_central() {
-                dissolve &= self.filter_central_from(edge, traveled_distance + length, max_length);
-            }
-            let edge_twin = self.graph.edge(edge).twin.unwrap();
-            outgoing = self.graph.edge(edge_twin).next;
-        }
-        dissolve &= !self.graph.node_is_local_maximum(to, false);
-        if dissolve {
-            self.graph
-                .edge_mut(starting_edge)
-                .data
-                .set_is_central(false);
-            self.graph.edge_mut(twin).data.set_is_central(false);
-        }
-        dissolve
+    pub(super) fn filter_central(&mut self) {
+        // Upstream `SkeletalTrapezoidation::filterCentral` evaluates
+        // `isEndOfCentral(edge) && isLocalMaximum(edge.to) && !isLocalMaximum(edge.to)`,
+        // which is identically false for every edge.
     }
 
     pub(super) fn filter_outer_central(&mut self) {

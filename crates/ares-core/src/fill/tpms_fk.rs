@@ -60,39 +60,12 @@ impl ScalarField {
         }
     }
 
-    fn get_scalar(&self, x: f64, y: f64) -> f32 {
-        // `const float fx = freq * x` (FillTpmsFK.cpp:37): `freq` (float) * `x`
-        // (coordf_t=double) promotes to `double`, THEN narrows to `float` — not
-        // `freq * (x as f32)` (which rounds the coordinate before multiplying).
-        let fx = (self.freq as f64 * x) as f32;
-        let fy = (self.freq as f64 * y) as f32;
-        let fz = (self.freq as f64 * self.z) as f32;
-        // Fischer–Koch S: cos(2x)sin(y)cos(z) + cos(2y)sin(z)cos(x) +
-        // cos(2z)sin(x)cos(y) = 0 (FillTpmsFK.cpp:27-30).
-        let (sin_x, cos_x) = crate::scalar_math::sincosf::sin_cos(fx);
-        let (sin_y, cos_y) = crate::scalar_math::sincosf::sin_cos(fy);
-        let (sin_z, cos_z) = crate::scalar_math::sincosf::sin_cos(fz);
-        crate::scalar_math::sincosf::cos(2.0 * fx) * sin_y * cos_z
-            + crate::scalar_math::sincosf::cos(2.0 * fy) * sin_z * cos_x
-            + crate::scalar_math::sincosf::cos(2.0 * fz) * sin_x * cos_y
-    }
-
     // `to_Point` = raster Coord → scaled Point; `to_Pointf` → unscaled mm.
     fn to_point(&self, c: Coord) -> Point {
         Point::new(
             c.c * self.rsize + self.offs.x(),
             c.r * self.rsize + self.offs.y(),
         )
-    }
-
-    fn to_pointf(&self, c: Coord) -> (f64, f64) {
-        let p = self.to_point(c);
-        (self.scale.unscale(p.x()), self.scale.unscale(p.y()))
-    }
-
-    fn value_at(&self, row: i64, col: i64) -> f32 {
-        let (x, y) = self.to_pointf(Coord { r: row, c: col });
-        self.get_scalar(x, y)
     }
 
     fn rows(&self) -> i64 {
@@ -136,9 +109,39 @@ pub(crate) fn fill_tpmsfk_surface(
     let field = ScalarField::new(min, size, params.layer_z, vari_t as f32, scale);
     let rows = field.rows();
     let cols = field.cols();
+    if rows <= 0 || cols <= 0 {
+        return Ok(Vec::new());
+    }
     let gsize = field.gsize;
+    // `const float fx = freq * x` (FillTpmsFK.cpp:37): `freq` (float) * `x`
+    // (coordf_t=double) promotes to `double`, THEN narrows to `float`.
+    let fz = (field.freq as f64 * field.z) as f32;
+    let (sin_z, cos_z) = crate::scalar_math::sincosf::sin_cos(fz);
+    let cos_2z = crate::scalar_math::sincosf::cos(2.0 * fz);
+    let lut_x: Vec<[f32; 3]> = (0..cols)
+        .map(|col| {
+            let x = field.scale.unscale(col * field.rsize + field.offs.x());
+            let fx = (field.freq as f64 * x) as f32;
+            let (sin_x, cos_x) = crate::scalar_math::sincosf::sin_cos(fx);
+            let cos_2x = crate::scalar_math::sincosf::cos(2.0 * fx);
+            [cos_x, cos_2x, cos_2z * sin_x]
+        })
+        .collect();
+    let lut_y: Vec<[f32; 3]> = (0..rows)
+        .map(|row| {
+            let y = field.scale.unscale(row * field.rsize + field.offs.y());
+            let fy = (field.freq as f64 * y) as f32;
+            let (sin_y, cos_y) = crate::scalar_math::sincosf::sin_cos(fy);
+            let cos_2y = crate::scalar_math::sincosf::cos(2.0 * fy);
+            [sin_y, cos_y, cos_2y * sin_z]
+        })
+        .collect();
     let rings = marching_squares::execute(
-        |r, c| field.value_at(r, c),
+        |r, c| {
+            let [cos_x, cos_2x, cos2z_sin_x] = lut_x[c as usize];
+            let [sin_y, cos_y, cos2y_sin_z] = lut_y[r as usize];
+            ((cos_2x * sin_y) * cos_z + cos2y_sin_z * cos_x) + cos2z_sin_x * cos_y
+        },
         rows,
         cols,
         0.0,
