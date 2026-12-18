@@ -27,6 +27,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) technology: Result<(), CliFailure>,
     pub(super) overrides: ConfigOverrides,
     pub(super) adopt_stl: bool,
+    pub(super) write_report: bool,
 }
 
 impl ExportPresets {
@@ -97,6 +98,15 @@ pub(super) fn write_success(report_path: &Path, upward_machines: &[String]) {
         warnings: &[],
     }
     .write(report_path);
+}
+
+pub(super) fn write_report(report_path: &Path, upward_machines: &[String], enabled: bool) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (report_path, upward_machines, enabled);
+    #[cfg(target_os = "linux")]
+    if enabled {
+        write_success(report_path, upward_machines);
+    }
 }
 
 pub(super) fn validate_raw_stages(

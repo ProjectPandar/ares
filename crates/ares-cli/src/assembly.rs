@@ -20,7 +20,7 @@ pub(super) fn requested(args: &SliceArgs) -> bool {
         || !args.load_filament_ids.is_empty()
 }
 
-fn validate(args: &SliceArgs, force_arrange: bool) -> Result<(), AssemblyError> {
+fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
     let invalid = |message: &str| AssemblyError::Invalid(message.into());
     let count = args.inputs.len();
     for (label, values) in [
@@ -100,7 +100,7 @@ fn validate(args: &SliceArgs, force_arrange: bool) -> Result<(), AssemblyError> 
                 "Invalid params: --assemble needs at least one input model.",
             ));
         }
-        if (!force_arrange && args.arrange != Some(0)) || args.orient.is_some() {
+        if args.orient.is_some() {
             return Err(invalid(
                 "positional assembly requires --arrange 0 and no other transforms",
             ));
@@ -164,7 +164,7 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
             destination,
         )
     };
-    validate(args, force_arrange).map_err(failure)?;
+    validate(args).map_err(failure)?;
     if let Some(directory) = directory.filter(|directory| !directory.exists()) {
         fs::create_dir(directory)?;
     }
@@ -234,7 +234,7 @@ pub(super) async fn slice(args: &SliceArgs) -> Result<(), CliFailure> {
     let mut progress = |status: &ares_core::SlicingStatus<'_>| {
         eprintln!("Percent {}: {}", status.percent, status.text)
     };
-    let mut context = ares_core::SlicerContext::new(0);
+    let mut context = ares_core::SlicerContext::new(0).with_allow_mix_temp(args.allow_mix_temp);
     if args.progress {
         context.set_status_callback(&mut progress);
     }
