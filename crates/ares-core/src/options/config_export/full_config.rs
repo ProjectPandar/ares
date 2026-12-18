@@ -10,6 +10,13 @@ use crate::options::{LegacyAction, find_explicit_rule, registry};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ProjectSettings, SliceError};
 
+fn enum_vector_is_nil(key: &str, token: &str) -> bool {
+    registry::option_definition(key).is_some_and(|definition| {
+        matches!(definition.kind, Kind::Enums | Kind::EnumsNullable)
+            && (token.is_empty() || token.split([';', ',']).all(|value| value == "nil"))
+    })
+}
+
 fn is_banned_key(key: &str) -> bool {
     matches!(
         key,
@@ -61,7 +68,7 @@ pub(super) fn write_entries(
     let entry_keys: HashSet<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
     let nil_entry_keys: HashSet<&str> = entries
         .iter()
-        .filter(|entry| entry.is_nil)
+        .filter(|entry| entry.is_nil || enum_vector_is_nil(&entry.key, &entry.token))
         .map(|entry| entry.key.as_str())
         .collect();
     let mut emitted_keys = HashSet::with_capacity(registry::option_definitions().len());
@@ -118,12 +125,13 @@ pub(super) fn write_entries(
             );
             continue;
         }
+        let is_nil = entry.is_nil || enum_vector_is_nil(&entry.key, &entry.token);
         emit(
             &mut lines,
             &mut emitted_keys,
             &entry.key,
             entry.token.clone(),
-            entry.is_nil,
+            is_nil,
         );
     }
     for entry in raw_settings.iter() {
@@ -169,8 +177,8 @@ pub(super) fn write_entries(
                 .map_err(|_| invalid(format!("invalid Orca option {key}: expected a float")))?,
             _ => rendered.to_owned(),
         };
-        let raw_is_nil =
-            crate::options::registry::option_definition(key).is_some_and(|definition| {
+        let raw_is_nil = enum_vector_is_nil(key, &rendered)
+            || crate::options::registry::option_definition(key).is_some_and(|definition| {
                 use crate::options::registry::OptionValueKind as Kind;
                 matches!(
                     definition.kind,
