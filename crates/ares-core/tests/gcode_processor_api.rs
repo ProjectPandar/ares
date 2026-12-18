@@ -26,7 +26,10 @@ fn public_processor_delegates_handwritten_relative_extrusion() {
     assert_eq!(extrusion.len(), 2);
     assert_eq!(extrusion[0].gcode_id, 2);
     assert_eq!(extrusion[1].gcode_id, 4);
-    assert_eq!(extrusion[1].position, [2.0, 0.0, 0.0]);
+    // `GCodeProcessor.cpp:84,5351-5365,4198`: the first extrusion ends at
+    // Z=0, is rewritten to `DEFAULT_TOOLPATH_HEIGHT` (0.2f), and becomes the
+    // next line's start Z, so the second extrusion stores [2, 0, 0.2].
+    assert_eq!(extrusion[1].position, [2.0, 0.0, 0.2]);
     assert_eq!(extrusion[1].delta_extruder, 10.0);
 }
 
