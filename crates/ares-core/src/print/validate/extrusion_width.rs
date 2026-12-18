@@ -3,7 +3,13 @@ use crate::project::effective_config::{
     types::{BoundedProjectUsage, BoundedResolvedProjectConfig},
     usage,
 };
-use crate::{FloatOrPercent, ObjectOptions, OrcaInts, ProjectSettings, RegionOptions, SliceError};
+use crate::project_slice::support_and_interface_widths;
+use crate::{
+    FloatOrPercent, ObjectOptions, OrcaInts, ProcessSupportStyle, ProcessSupportType,
+    ProjectSettings, RegionOptions, SliceError,
+};
+
+const ORGANIC_SUPPORT_DIAMETER_EPSILON: f64 = 1e-4;
 
 macro_rules! region_widths {
     ($region:expr) => {
@@ -31,6 +37,7 @@ pub(super) fn applied(resolved: &BoundedResolvedProjectConfig) -> Result<(), Sli
         .iter()
         .filter(|object| !object.print_objects.is_empty())
     {
+        check_organic_support(settings, &object.object)?;
         layer_heights(settings, &object.object, nozzles.0)?;
         object_widths(&object.object, nozzles)?;
         // Upstream iterates keys before regions, not regions before keys.
@@ -69,6 +76,7 @@ pub(super) fn flat(settings: &ProjectSettings) -> Result<BoundedProjectUsage, Sl
         &settings.project.gcode.filament_map,
         &used.supported_used_filaments,
     )?;
+    check_organic_support(settings, &object)?;
     layer_heights(settings, &object, nozzles.0)?;
     object_widths(&object, nozzles)?;
     for value in region_widths!(region) {
@@ -184,6 +192,49 @@ fn bridge_widths(
 
 fn has_support(object: &ObjectOptions) -> bool {
     object.enable_support.0 || object.enforce_support_layers.0 > 0 || object.raft_layers.0 > 0
+}
+
+fn check_organic_support(
+    settings: &ProjectSettings,
+    object: &ObjectOptions,
+) -> Result<(), SliceError> {
+    if !has_support(object) {
+        return Ok(());
+    }
+    let is_tree = matches!(
+        object.support_type,
+        ProcessSupportType::TreeAuto | ProcessSupportType::TreeManual
+    );
+    let organic = matches!(
+        object.support_style,
+        ProcessSupportStyle::Organic | ProcessSupportStyle::Default
+    );
+    if !is_tree || !organic {
+        return Ok(());
+    }
+    let (base, interface) = support_and_interface_widths(settings, object, object.layer_height.0)?;
+    let extrusion_width = f64::from(base.min(interface));
+    if object.tree_support_tip_diameter.0 < extrusion_width - ORGANIC_SUPPORT_DIAMETER_EPSILON {
+        return Err(SliceError::InvalidInput(
+            "Organic support tree tip diameter must not be smaller than support material extrusion width."
+                .to_owned(),
+        ));
+    }
+    if object.tree_support_branch_diameter_organic.0
+        < 2.0 * extrusion_width - ORGANIC_SUPPORT_DIAMETER_EPSILON
+    {
+        return Err(SliceError::InvalidInput(
+            "Organic support branch diameter must not be smaller than 2x support material extrusion width."
+                .to_owned(),
+        ));
+    }
+    if object.tree_support_branch_diameter_organic.0 < object.tree_support_tip_diameter.0 {
+        return Err(SliceError::InvalidInput(
+            "Organic support branch diameter must not be smaller than support tree tip diameter."
+                .to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn object_widths(object: &ObjectOptions, nozzles: (f64, f64)) -> Result<(), SliceError> {

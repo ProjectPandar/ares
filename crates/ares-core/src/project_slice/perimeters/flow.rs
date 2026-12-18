@@ -7,6 +7,7 @@ mod fill;
 mod spacing;
 mod support;
 pub(in crate::project_slice) use spacing::{rounded_spacing, with_spacing};
+pub(crate) use support::support_and_interface_widths;
 pub(in crate::project_slice) use support::{SupportFlows, resolve_support_flows};
 
 pub(in crate::project_slice) use fill::{
