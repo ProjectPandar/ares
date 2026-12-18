@@ -319,6 +319,12 @@ impl EmitState {
     }
 }
 
+/// Measured narrowing of the resolved first-layer travel acceleration:
+/// truncate toward zero, then reduce modulo 2^32 (`GCode.cpp:10523-10527`).
+fn first_layer_travel_acceleration(value: f64) -> u32 {
+    value.trunc().rem_euclid(4_294_967_296.0) as u32
+}
+
 pub(in crate::project_slice::gcode_emit) fn begin_path_travel(
     output: &mut Vec<u8>,
     state: &mut EmitState,
@@ -328,9 +334,8 @@ pub(in crate::project_slice::gcode_emit) fn begin_path_travel(
     let acceleration = if state.options.default_acceleration <= 0.0 {
         None
     } else if state.on_first_layer {
-        // `GCode.cpp:7371-7375`: truncate the unsigned local before its gate and rounding.
         let initial_layer_travel_acceleration =
-            state.options.initial_layer_travel_acceleration as u32;
+            first_layer_travel_acceleration(state.options.initial_layer_travel_acceleration);
         (initial_layer_travel_acceleration > 0)
             .then_some(f64::from(initial_layer_travel_acceleration))
     } else if travel_distance < state.options.short_travel_distance {
