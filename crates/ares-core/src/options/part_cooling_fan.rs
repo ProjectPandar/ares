@@ -59,9 +59,6 @@ impl PartCoolingFanRamp {
         if let Some(speed) = self.initial_layer_override(layer_index) {
             return Some(speed);
         }
-        if self.max_speed == 0.0 && self.initial_layer_speed.is_none() {
-            return None;
-        }
         let layer_id = u32::try_from(layer_index).unwrap_or(u32::MAX);
         if layer_id < self.close_fan_first_layers {
             return None;
