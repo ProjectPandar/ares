@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "input-only; no Native outputs committed",
+  "sha256": "803ea2d86b60ef44db35daf1f4e225d7ee204fad6099270e8fbbbeeb37e35cb5",
+  "upstream_commit": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "source": "Native-saved Prusa CORE One project with one PLA filament; geometry compound.stl",
+  "settings": "master_extruder_id 1; filament_map [1] with Auto For Flush; filament_printable [3]; nozzle_diameter [0.4]; nozzle_volume_type [Standard]; flush_multiplier [0.3]; saved flush_volumes_matrix [0]; enable_prime_tower 1",
+  "normalization": "none; saved project bytes retained",
+  "members": {
+    "[Content_Types].xml": "dce70dceec7ff9559eb460b5f2f80c3426c239442c98713eadbdbb924e8f7a91",
+    "3D/3dmodel.model": "3e7449ac60b84c1bb5c5c84b4578ac2839736f2cc793ec33756cd9dc1c8526a7",
+    "3D/_rels/3dmodel.model.rels": "c654ebd2ff2cc95c375d4f030591571074cad4a4da1d2524a17b5fe46cd4ea51",
+    "3D/Objects/compound.stl_1.model": "adb26d6e596b3bca597d07e61a7b2252f38ecde24197ab7ca198bf595a989b39",
+    "Metadata/project_settings.config": "a37888188e0bef29a48541809afbb888b07a5a3ed2aeb5e4980ea2df82dd6f0e",
+    "Metadata/model_settings.config": "b9cbe72d7fef815c8f67c2e742c7b4860ca4a809b9715f3daf1a12db668cee41",
+    "Metadata/slice_info.config": "17ac4e6c733ec35385b9d9582267f5fabb40616f706372c4c7506238ee0edaa6",
+    "Metadata/filament_sequence.json": "b22b4b14fba3081538bb78d2304ff061b72ccaf6b742d1edd5bf13ceb3242884",
+    "_rels/.rels": "d5d34bfb20159ba1ecb8ee92ffde78d08a2e80e77cd54b38b31657010d48005f"
+  }
+}
