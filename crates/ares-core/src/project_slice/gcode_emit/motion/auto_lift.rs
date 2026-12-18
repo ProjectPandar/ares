@@ -14,6 +14,41 @@ mod detect;
 mod plugin;
 pub use plugin::{DetectedOverhangs, LiftOverhangLayer};
 
+pub(in crate::project_slice) fn overhang_expolygons(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> Result<Vec<Vec<crate::geometry::ExPolygon>>, ClipperError> {
+    let scale = traversal.scale;
+    let nozzle = traversal
+        .resolved
+        .views
+        .full
+        .project
+        .print
+        .nozzle_diameter
+        .0[0]
+        .0;
+    let input = &traversal.objects[object_index]
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object;
+    let (regions, slices) = input.object.as_parts();
+    let (plan, _, _) = regions.as_parts();
+    let resolved = traversal
+        .resolved
+        .objects
+        .iter()
+        .find(|resolved| resolved.source_object_index == plan.source_object_index)
+        .unwrap();
+    let line_width = match resolved.object.line_width {
+        FloatOrPercent::Float(value) => value,
+        FloatOrPercent::Percent(value) => value.0 * nozzle / 100.0,
+    };
+    detect::expolygons(slices, plan, line_width, scale)
+}
+
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct AutoLift {
     objects: Vec<Object>,

@@ -155,6 +155,7 @@ mod seam_placement;
 mod shared;
 mod simplification;
 mod slice_ordering;
+mod slicedata;
 mod slicing_mode_intersections;
 mod source;
 mod state;
@@ -168,7 +169,6 @@ mod top_empty_layers;
 mod top_surfaces;
 mod volume_bounds;
 mod volume_regions;
-
 pub async fn slice_project(
     project: impl AsRef<[u8]>,
     metadata: GenerationMetadata,
@@ -195,7 +195,6 @@ pub async fn slice_project_plate(
 ) -> Result<Vec<u8>, SliceError> {
     slice_project_plate_with_catalog(project, metadata, (plate, overrides), None, context).await
 }
-
 pub async fn slice_project_plate_with_catalog(
     project: impl AsRef<[u8]>,
     metadata: GenerationMetadata,
@@ -343,6 +342,7 @@ fn slice_plate_to_sink(
     context.check_canceled()?;
     shared::expand_island_order(&mut ordered, context.reuses_shared_clone_geometry());
     curl_estimation::observe(&ordered, context)?;
+    slicedata::snapshot(&ordered, &mut sliced_plate, context)?;
     if let Some(custom_gcodes) = plate_custom_gcodes {
         *custom_gcodes = ordered.plate_custom_gcodes();
     }

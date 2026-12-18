@@ -1,6 +1,7 @@
 mod acceleration;
 mod arc;
 pub(super) mod auto_lift;
+pub(in crate::project_slice) use auto_lift::overhang_expolygons;
 pub use auto_lift::{DetectedOverhangs, LiftOverhangLayer};
 mod belt_bands;
 mod belt_writer;

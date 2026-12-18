@@ -166,7 +166,8 @@ pub(super) async fn run(
         SlicerContext::new(0)
             .with_max_triangle_count(args.mtcpp.unwrap_or_default())
             .with_no_check(args.no_check)
-            .with_allow_mix_temp(args.allow_mix_temp),
+            .with_allow_mix_temp(args.allow_mix_temp)
+            .with_slicedata_capture(args.export_slicedata.is_some()),
         args,
         &output,
     )?;
@@ -377,7 +378,13 @@ pub(super) async fn run(
         )?;
     }
     for (plate, report) in &completed {
-        crate::slice_cache::export(args.export_slicedata.as_deref(), *plate, &output, report)?;
+        crate::slice_cache::export(
+            args.export_slicedata.as_deref(),
+            *plate,
+            &output,
+            report,
+            args.diagnostics.debug_level() >= 4,
+        )?;
     }
     if !info_before_slice && let Some(text) = &info_text {
         crate::cli_info::print_text(text)?;

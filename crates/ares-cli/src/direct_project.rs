@@ -7,9 +7,10 @@ use crate::{
 };
 use ares_core::{
     CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, ProcessedGCode,
-    SliceError, SlicedPlate, SlicerContext, UpwardMachineInput,
+    SliceError, SlicedPlate, UpwardMachineInput,
 };
 use std::{cell::RefCell, fs, io, path::Path};
+mod context;
 mod errors;
 mod guards;
 mod presets;
@@ -71,17 +72,9 @@ pub(super) async fn run(
         &output,
     )?;
     let input = &args.inputs[0];
-    let context = args
-        .project_actions
-        .context(SlicerContext::new(0))
-        .with_allow_mix_temp(args.allow_mix_temp)
-        .with_max_triangle_count(args.mtcpp.unwrap_or_default())
-        .with_cli_arrange_rotations(args.arrange.allow_rotations)
-        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
+    let context = context::base(args)
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
-    #[cfg(target_os = "linux")]
-    let context = context.with_cli_warning_admission(args.strict);
     if selection == 0 {
         let output_name = std::cell::OnceCell::new();
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -375,6 +368,7 @@ pub(super) async fn run(
         plate,
         &output,
         &sliced_plate,
+        diagnostics.borrow().debug_level() >= 4,
     )?;
     #[cfg(target_os = "linux")]
     {

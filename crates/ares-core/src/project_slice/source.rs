@@ -85,6 +85,7 @@ pub struct SlicedPlate {
     pub sparse_infill_density: f64,
     /// Requested object bounding-box dimensions for the selected plate in millimetres.
     pub object_size: Option<[f64; 3]>,
+    pub(super) slicedata: Vec<super::slicedata::SliceDataObject>,
 }
 
 impl SlicedPlate {
