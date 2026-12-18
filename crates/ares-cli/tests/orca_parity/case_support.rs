@@ -234,13 +234,11 @@ mod preset_vector_scalar_export;
 mod mk4_tree_support_base_connect;
 #[path = "mk4_tree_support_default_seam_anchor.rs"]
 mod mk4_tree_support_default_seam_anchor;
-
 #[path = "tree_raft_without_support.rs"]
 mod tree_raft_without_support;
 
 #[path = "organic_support_first_layer.rs"]
 mod organic_support_first_layer;
-
 #[path = "tree_style_raft_footprint.rs"]
 mod tree_style_raft_footprint;
 
@@ -306,6 +304,8 @@ mod brim_auto_group_clamp;
 mod cyclic_toolchange_ordering;
 #[path = "empty_int_vector_operands.rs"]
 mod empty_int_vector_operands;
+#[path = "empty_int_vector_variant_fill.rs"]
+mod empty_int_vector_variant_fill;
 #[path = "empty_points_enum_vector_operands.rs"]
 mod empty_points_enum_vector_operands;
 #[path = "fan_mover_custom_fan_state.rs"]

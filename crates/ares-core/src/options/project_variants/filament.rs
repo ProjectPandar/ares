@@ -1,16 +1,26 @@
 use crate::options::ProjectSettings;
 
-use super::{filament_retract, filament_select::select_filament};
+use super::{filament_retract, filament_select::select_filament_default};
 
 macro_rules! select_wrapped_field {
-    ($field:expr, $source:expr, $indices:expr) => {
-        select_filament(&mut $field.0, &$source.0, $indices);
+    ($target:ident, $group:ident, $field:ident, $source:ident, $defaults:ident, $indices:expr) => {
+        select_filament_default(
+            &mut $target.filament.$group.$field.0,
+            &$source.filament.$group.$field.0,
+            $defaults.filament.$group.$field.0.first(),
+            $indices,
+        );
     };
 }
 
 macro_rules! select_vec_field {
-    ($field:expr, $source:expr, $indices:expr) => {
-        select_filament(&mut $field, &$source, $indices);
+    ($target:ident, $group:ident, $field:ident, $source:ident, $defaults:ident, $indices:expr) => {
+        select_filament_default(
+            &mut $target.filament.$group.$field,
+            &$source.filament.$group.$field,
+            $defaults.filament.$group.$field.first(),
+            $indices,
+        );
     };
 }
 
@@ -19,233 +29,345 @@ pub(super) fn materialize(
     source: &ProjectSettings,
     indices: &[usize],
 ) {
+    let defaults = ProjectSettings::default();
     select_wrapped_field!(
-        settings.filament.gcode.enable_pressure_advance,
-        source.filament.gcode.enable_pressure_advance,
+        settings,
+        gcode,
+        enable_pressure_advance,
+        source,
+        defaults,
+        indices
+    );
+    select_wrapped_field!(settings, gcode, pressure_advance, source, defaults, indices);
+    select_wrapped_field!(
+        settings,
+        gcode,
+        adaptive_pressure_advance,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.pressure_advance,
-        source.filament.gcode.pressure_advance,
+        settings,
+        gcode,
+        adaptive_pressure_advance_model,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.adaptive_pressure_advance,
-        source.filament.gcode.adaptive_pressure_advance,
+        settings,
+        gcode,
+        adaptive_pressure_advance_overhangs,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.adaptive_pressure_advance_model,
-        source.filament.gcode.adaptive_pressure_advance_model,
+        settings,
+        gcode,
+        adaptive_pressure_advance_bridges,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.adaptive_pressure_advance_overhangs,
-        source.filament.gcode.adaptive_pressure_advance_overhangs,
+        settings,
+        print,
+        activate_air_filtration,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.adaptive_pressure_advance_bridges,
-        source.filament.gcode.adaptive_pressure_advance_bridges,
+        settings,
+        print,
+        activate_air_filtration_during_print,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.print.activate_air_filtration,
-        source.filament.print.activate_air_filtration,
+        settings,
+        print,
+        activate_air_filtration_on_completion,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.print.activate_air_filtration_during_print,
-        source.filament.print.activate_air_filtration_during_print,
+        settings,
+        print,
+        complete_print_exhaust_fan_speed,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings
-            .filament
-            .print
-            .activate_air_filtration_on_completion,
-        source.filament.print.activate_air_filtration_on_completion,
-        indices
-    );
-    select_wrapped_field!(
-        settings.filament.print.complete_print_exhaust_fan_speed,
-        source.filament.print.complete_print_exhaust_fan_speed,
-        indices
-    );
-    select_wrapped_field!(
-        settings.filament.print.during_print_exhaust_fan_speed,
-        source.filament.print.during_print_exhaust_fan_speed,
+        settings,
+        print,
+        during_print_exhaust_fan_speed,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_adaptive_volumetric_speed,
-        source.filament.gcode.filament_adaptive_volumetric_speed,
+        settings,
+        gcode,
+        filament_adaptive_volumetric_speed,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_cooling_before_tower,
-        source.filament.gcode.filament_cooling_before_tower,
+        settings,
+        gcode,
+        filament_cooling_before_tower,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.filament_extruder_variant,
-        source.filament.gcode.filament_extruder_variant,
+        settings,
+        gcode,
+        filament_extruder_variant,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_flow_ratio,
-        source.filament.gcode.filament_flow_ratio,
+        settings,
+        gcode,
+        filament_flow_ratio,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_flush_temp,
-        source.filament.gcode.filament_flush_temp,
+        settings,
+        gcode,
+        filament_flush_temp,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_flush_temp_fast,
-        source.filament.gcode.filament_flush_temp_fast,
+        settings,
+        gcode,
+        filament_flush_temp_fast,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_flush_volumetric_speed,
-        source.filament.gcode.filament_flush_volumetric_speed,
+        settings,
+        gcode,
+        filament_flush_volumetric_speed,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.region.filament_ironing_flow,
-        source.filament.region.filament_ironing_flow,
+        settings,
+        region,
+        filament_ironing_flow,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.region.filament_ironing_inset,
-        source.filament.region.filament_ironing_inset,
+        settings,
+        region,
+        filament_ironing_inset,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.region.filament_ironing_spacing,
-        source.filament.region.filament_ironing_spacing,
+        settings,
+        region,
+        filament_ironing_spacing,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.region.filament_ironing_speed,
-        source.filament.region.filament_ironing_speed,
+        settings,
+        region,
+        filament_ironing_speed,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.filament_max_volumetric_speed,
-        source.filament.gcode.filament_max_volumetric_speed,
+        settings,
+        gcode,
+        filament_max_volumetric_speed,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.filament_minimal_purge_on_wipe_tower,
-        source.filament.gcode.filament_minimal_purge_on_wipe_tower,
+        settings,
+        gcode,
+        filament_minimal_purge_on_wipe_tower,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.filament_multitool_ramming,
-        source.filament.gcode.filament_multitool_ramming,
+        settings,
+        gcode,
+        filament_multitool_ramming,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.filament_multitool_ramming_volume,
-        source.filament.gcode.filament_multitool_ramming_volume,
+        settings,
+        gcode,
+        filament_multitool_ramming_volume,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.filament_multitool_ramming_flow,
-        source.filament.gcode.filament_multitool_ramming_flow,
+        settings,
+        gcode,
+        filament_multitool_ramming_flow,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_pre_cooling_temperature,
-        source.filament.gcode.filament_pre_cooling_temperature,
+        settings,
+        gcode,
+        filament_pre_cooling_temperature,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_pre_cooling_temperature_nc,
-        source.filament.gcode.filament_pre_cooling_temperature_nc,
+        settings,
+        gcode,
+        filament_pre_cooling_temperature_nc,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_preheat_temperature_delta,
-        source.filament.gcode.filament_preheat_temperature_delta,
+        settings,
+        gcode,
+        filament_preheat_temperature_delta,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_ramming_travel_time,
-        source.filament.gcode.filament_ramming_travel_time,
+        settings,
+        gcode,
+        filament_ramming_travel_time,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_ramming_travel_time_nc,
-        source.filament.gcode.filament_ramming_travel_time_nc,
+        settings,
+        gcode,
+        filament_ramming_travel_time_nc,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_ramming_volumetric_speed,
-        source.filament.gcode.filament_ramming_volumetric_speed,
+        settings,
+        gcode,
+        filament_ramming_volumetric_speed,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_ramming_volumetric_speed_nc,
-        source.filament.gcode.filament_ramming_volumetric_speed_nc,
+        settings,
+        gcode,
+        filament_ramming_volumetric_speed_nc,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.filament_retract_length_nc,
-        source.filament.gcode.filament_retract_length_nc,
+        settings,
+        gcode,
+        filament_retract_length_nc,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.long_retractions_when_ec,
-        source.filament.gcode.long_retractions_when_ec,
+        settings,
+        gcode,
+        long_retractions_when_ec,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.print.nozzle_temperature,
-        source.filament.print.nozzle_temperature,
+        settings,
+        print,
+        nozzle_temperature,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.print.nozzle_temperature_initial_layer,
-        source.filament.print.nozzle_temperature_initial_layer,
+        settings,
+        print,
+        nozzle_temperature_initial_layer,
+        source,
+        defaults,
         indices
     );
     select_vec_field!(
-        settings.filament.gcode.retraction_distances_when_ec,
-        source.filament.gcode.retraction_distances_when_ec,
+        settings,
+        gcode,
+        retraction_distances_when_ec,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.gcode.volumetric_speed_coefficients,
-        source.filament.gcode.volumetric_speed_coefficients,
+        settings,
+        gcode,
+        volumetric_speed_coefficients,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.print.additional_cooling_fan_speed,
-        source.filament.print.additional_cooling_fan_speed,
+        settings,
+        print,
+        additional_cooling_fan_speed,
+        source,
+        defaults,
+        indices
+    );
+    select_wrapped_field!(settings, print, fan_max_speed, source, defaults, indices);
+    select_wrapped_field!(settings, print, fan_min_speed, source, defaults, indices);
+    select_wrapped_field!(
+        settings,
+        print,
+        nozzle_temperature_range_high,
+        source,
+        defaults,
         indices
     );
     select_wrapped_field!(
-        settings.filament.print.fan_max_speed,
-        source.filament.print.fan_max_speed,
+        settings,
+        print,
+        nozzle_temperature_range_low,
+        source,
+        defaults,
         indices
     );
-    select_wrapped_field!(
-        settings.filament.print.fan_min_speed,
-        source.filament.print.fan_min_speed,
-        indices
-    );
-    select_wrapped_field!(
-        settings.filament.print.nozzle_temperature_range_high,
-        source.filament.print.nozzle_temperature_range_high,
-        indices
-    );
-    select_wrapped_field!(
-        settings.filament.print.nozzle_temperature_range_low,
-        source.filament.print.nozzle_temperature_range_low,
-        indices
-    );
-    filament_retract::materialize(settings, source, indices);
+    filament_retract::materialize(settings, source, &defaults, indices);
 }
