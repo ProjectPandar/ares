@@ -392,6 +392,8 @@ mod cli_info_saved_project;
 mod cli_option_value_errors;
 #[path = "cli_slicedata_export.rs"]
 mod cli_slicedata_export;
+#[path = "cli_slicedata_load.rs"]
+mod cli_slicedata_load;
 #[path = "cli_top_level_slice_actions.rs"]
 mod cli_top_level_slice_actions;
 #[path = "cli_unknown_option.rs"]
