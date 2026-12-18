@@ -9,6 +9,7 @@ pub(super) struct SplitParameters<'a> {
     pub(super) length: f32,
     pub(super) max_segment_length: f32,
     pub(super) use_relative_e_distances: bool,
+    pub(super) original_feedrate: f32,
     pub(super) comment: Option<&'a str>,
 }
 
@@ -21,13 +22,12 @@ pub(super) fn emit_accel_then_decel(
         length,
         max_segment_length,
         use_relative_e_distances,
+        original_feedrate,
         comment,
     } = parameters;
-    let original_feedrate = f64::from(line.pos_end[F] * line.volumetric_extrusion_rate)
-        / f64::from(line.volumetric_extrusion_rate_end.max(f32::EPSILON));
     // total extrusion amount of the original line
-    let original_extrusion =
-        f64::from(length) * f64::from(line.volumetric_extrusion_rate) / original_feedrate;
+    let original_extrusion = f64::from(length) * f64::from(line.volumetric_extrusion_rate)
+        / f64::from(original_feedrate);
     let min_steady_extrusion =
         original_extrusion * f64::from(max_segment_length) / f64::from(length);
     let max_sloped_extrusion = original_extrusion - min_steady_extrusion;
@@ -63,8 +63,8 @@ pub(super) fn emit_accel_then_decel(
         return false;
     }
 
-    let target_max_feedrate =
-        original_feedrate * target_max_extrusion_rate / f64::from(line.volumetric_extrusion_rate);
+    let target_max_feedrate = f64::from(original_feedrate) * target_max_extrusion_rate
+        / f64::from(line.volumetric_extrusion_rate);
     let t_acc = (target_max_extrusion_rate - f64::from(line.volumetric_extrusion_rate_start)) / sp;
     let l_acc = t_acc * (target_max_feedrate + f64::from(line.pos_start[F])) / 2.0;
     let t_dec = (target_max_extrusion_rate - f64::from(line.volumetric_extrusion_rate_end)) / sn;
@@ -147,6 +147,7 @@ pub(super) fn emit_single_slope(
         length,
         max_segment_length,
         use_relative_e_distances,
+        original_feedrate: _,
         comment,
     } = parameters;
     let accelerating = line.volumetric_extrusion_rate_start < line.volumetric_extrusion_rate_end;
