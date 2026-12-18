@@ -35,10 +35,11 @@ pub(super) fn make_one_period(context: WaveContext, flip: bool) -> Vec<(f64, f64
     points
 }
 
-pub(super) fn make_wave(
+pub(super) fn make_translated_wave(
     period_points: &[(f64, f64)],
     placement: WavePlacement,
     vertical: bool,
+    origin: Point,
 ) -> Result<Polyline, ClipperError> {
     let period = period_points.last().unwrap().0;
     let count = period_points.len() - 1;
@@ -47,21 +48,32 @@ pub(super) fn make_wave(
     while index + 1 < count && x0 + period_points[index + 1].0 <= placement.minimum {
         index += 1;
     }
+    let y_origin = if vertical { origin.x() } else { origin.y() };
+    let x_origin = if vertical { origin.y() } else { origin.x() };
+    let mut scaled_y = Vec::with_capacity(count);
+    for point in &period_points[..count] {
+        let raw_y = checked_coord((point.1 + placement.offset) * placement.scale_factor)?;
+        scaled_y.push(
+            raw_y
+                .checked_add(y_origin)
+                .ok_or(ClipperError::CoordinateOutOfRange)?,
+        );
+    }
     let mut points =
         Vec::with_capacity(((placement.maximum - x0) / period + 1.0) as usize * count + 1);
     loop {
-        let (mut x, mut y) = (
-            x0 + period_points[index].0,
-            period_points[index].1 + placement.offset,
-        );
+        let x = x0 + period_points[index].0;
         let last = x >= placement.maximum;
-        if vertical {
-            std::mem::swap(&mut x, &mut y);
-        }
-        points.push(checked_point(
-            x * placement.scale_factor,
-            y * placement.scale_factor,
-        )?);
+        let raw_x = checked_coord(x * placement.scale_factor)?;
+        let tx = raw_x
+            .checked_add(x_origin)
+            .ok_or(ClipperError::CoordinateOutOfRange)?;
+        let ty = scaled_y[index];
+        points.push(if vertical {
+            Point::new(ty, tx)
+        } else {
+            Point::new(tx, ty)
+        });
         if last {
             break;
         }
@@ -74,17 +86,12 @@ pub(super) fn make_wave(
     Ok(Polyline::new(points))
 }
 
-pub(super) fn checked_point(x: f64, y: f64) -> Result<Point, ClipperError> {
-    if !x.is_finite()
-        || !y.is_finite()
-        || x < i64::MIN as f64
-        || x >= -(i64::MIN as f64)
-        || y < i64::MIN as f64
-        || y >= -(i64::MIN as f64)
-    {
+#[inline]
+fn checked_coord(v: f64) -> Result<i64, ClipperError> {
+    if !v.is_finite() || v < i64::MIN as f64 || v >= -(i64::MIN as f64) {
         return Err(ClipperError::CoordinateOutOfRange);
     }
-    Ok(Point::new(x as i64, y as i64))
+    Ok(v as i64)
 }
 
 pub(super) fn contour_bounds(contour: &Polygon) -> (Point, Point) {
@@ -100,24 +107,6 @@ pub(super) fn contour_bounds(contour: &Polygon) -> (Point, Point) {
             )
         },
     )
-}
-
-pub(super) fn translate(polylines: &mut [Polyline], offset: Point) -> Result<(), ClipperError> {
-    for polyline in polylines {
-        for point in polyline.points_mut() {
-            *point = Point::new(
-                point
-                    .x()
-                    .checked_add(offset.x())
-                    .ok_or(ClipperError::CoordinateOutOfRange)?,
-                point
-                    .y()
-                    .checked_add(offset.y())
-                    .ok_or(ClipperError::CoordinateOutOfRange)?,
-            );
-        }
-    }
-    Ok(())
 }
 
 pub(super) fn rotate_expolygon(

@@ -37,16 +37,18 @@ pub(in crate::fill) fn build_working_graph(
         split_boundary_working_copy(boundary_source, &paths, &hits, &mut intersections);
 
     let scaled_spacing = scaled_f64(spacing, scale);
-    mark_boundary_segments_touching_infill(
-        &boundary,
-        &mut intersections,
-        &contour_intersections,
-        boundary_bbox,
-        &paths,
-        1.7 * scaled_spacing,
-        0.8 * scaled_spacing,
-        scale,
-    )?;
+    if !hits.is_empty() {
+        mark_boundary_segments_touching_infill(
+            &boundary,
+            &mut intersections,
+            &contour_intersections,
+            boundary_bbox,
+            &paths,
+            1.7 * scaled_spacing,
+            0.8 * scaled_spacing,
+            scale,
+        )?;
+    }
 
     Ok(WorkingGraph {
         boundary,
@@ -72,28 +74,66 @@ fn endpoint_hits(
         scaled_coord_f64(10.0, scale)?,
     )?;
     let search_radius = coord_from_completed(epsilon)?;
-    let mut hits = Vec::with_capacity(paths.len() * 2);
-    for (path_index, path) in paths.iter().enumerate() {
-        let path = path.as_ref().expect("a new working path must be present");
-        for endpoint_offset in 0..2 {
-            let point = if endpoint_offset == 0 {
-                *path.first().expect("an infill path must be nonempty")
-            } else {
-                *path.last().expect("an infill path must be nonempty")
-            };
-            if let Some(closest) = grid.closest_point_signed_distance(point, search_radius)? {
-                debug_assert!(closest.distance <= 3.0);
-                hits.push(EndpointHit {
-                    contour_index: closest.contour_index,
-                    segment_index: closest.segment_index,
-                    t: closest.t,
-                    endpoint_index: path_index * 2 + endpoint_offset,
-                });
+    let query_chunk =
+        |base: usize, chunk: &[Option<Vec<Point>>]| -> Result<Vec<EndpointHit>, ClipperError> {
+            let mut local = Vec::with_capacity(chunk.len() * 2);
+            for (offset, path) in chunk.iter().enumerate() {
+                query_path_endpoints(&grid, search_radius, base + offset, path, &mut local)?;
             }
-        }
-    }
+            Ok(local)
+        };
+    let mut hits = collect_endpoint_hits(paths, query_chunk)?;
     sort_endpoint_hits(&mut hits);
     Ok(hits)
+}
+
+fn collect_endpoint_hits(
+    paths: &[Option<Vec<Point>>],
+    query_chunk: impl Fn(usize, &[Option<Vec<Point>>]) -> Result<Vec<EndpointHit>, ClipperError> + Sync,
+) -> Result<Vec<EndpointHit>, ClipperError> {
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if paths.len() >= 512 {
+        use rayon::prelude::*;
+        let chunk_size = (paths.len() / 32).max(64);
+        let chunks: Vec<Result<Vec<EndpointHit>, ClipperError>> = paths
+            .par_chunks(chunk_size)
+            .enumerate()
+            .map(|(chunk_idx, chunk)| query_chunk(chunk_idx * chunk_size, chunk))
+            .collect();
+        let mut merged = Vec::with_capacity(paths.len() * 2);
+        for chunk in chunks {
+            merged.extend(chunk?);
+        }
+        return Ok(merged);
+    }
+    query_chunk(0, paths)
+}
+
+fn query_path_endpoints(
+    grid: &EdgeGrid,
+    search_radius: i64,
+    path_index: usize,
+    path: &Option<Vec<Point>>,
+    out: &mut Vec<EndpointHit>,
+) -> Result<(), ClipperError> {
+    let path = path.as_ref().expect("a new working path must be present");
+    for endpoint_offset in 0..2 {
+        let point = if endpoint_offset == 0 {
+            *path.first().expect("an infill path must be nonempty")
+        } else {
+            *path.last().expect("an infill path must be nonempty")
+        };
+        if let Some(closest) = grid.closest_point_signed_distance(point, search_radius)? {
+            debug_assert!(closest.distance <= 3.0);
+            out.push(EndpointHit {
+                contour_index: closest.contour_index,
+                segment_index: closest.segment_index,
+                t: closest.t,
+                endpoint_index: path_index * 2 + endpoint_offset,
+            });
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn sort_endpoint_hits(hits: &mut [EndpointHit]) {

@@ -148,24 +148,46 @@ fn clip_end(points: &[Point], mut distance: f64) -> Option<SegmentPoint> {
     None
 }
 
-pub(super) fn collision_interval_prefiltered(
+#[derive(Clone, Copy)]
+pub(super) struct ExpandedInfillBounds {
+    min_x: f64,
+    max_x: f64,
+    min_y: f64,
+    max_y: f64,
+}
+
+impl ExpandedInfillBounds {
+    #[inline]
+    pub(super) fn new(infill: F64Segment, delta: f64) -> Self {
+        Self {
+            min_x: cpp_min(infill.a.x, infill.b.x) - delta,
+            max_x: cpp_max(infill.a.x, infill.b.x) + delta,
+            min_y: cpp_min(infill.a.y, infill.b.y) - delta,
+            max_y: cpp_max(infill.a.y, infill.b.y) + delta,
+        }
+    }
+
+    #[inline]
+    pub(super) fn overlaps(self, boundary: F64Segment) -> bool {
+        !(self.max_x < cpp_min(boundary.a.x, boundary.b.x)
+            || self.min_x > cpp_max(boundary.a.x, boundary.b.x)
+            || self.max_y < cpp_min(boundary.a.y, boundary.b.y)
+            || self.min_y > cpp_max(boundary.a.y, boundary.b.y))
+    }
+}
+
+pub(super) fn collision_interval_with_bounds(
     boundary: F64Segment,
     infill: F64Segment,
+    bounds: ExpandedInfillBounds,
     radius: f64,
     scaled_epsilon: f64,
 ) -> Option<EuclideanInterval> {
-    if fractional_bounds_overlap(boundary, infill, radius + scaled_epsilon) {
+    if bounds.overlaps(boundary) {
         rounded_thick_segment_collision(boundary, infill, radius, scaled_epsilon)
     } else {
         None
     }
-}
-
-fn fractional_bounds_overlap(boundary: F64Segment, infill: F64Segment, delta: f64) -> bool {
-    !(cpp_max(infill.a.x, infill.b.x) + delta < cpp_min(boundary.a.x, boundary.b.x)
-        || cpp_min(infill.a.x, infill.b.x) - delta > cpp_max(boundary.a.x, boundary.b.x)
-        || cpp_max(infill.a.y, infill.b.y) + delta < cpp_min(boundary.a.y, boundary.b.y)
-        || cpp_min(infill.a.y, infill.b.y) - delta > cpp_max(boundary.a.y, boundary.b.y))
 }
 
 pub(in crate::fill) fn rounded_thick_segment_collision(
@@ -308,30 +330,28 @@ fn cpp_max(left: f64, right: f64) -> f64 {
     if left < right { right } else { left }
 }
 
-pub(super) fn thick_trace_line(
+pub(super) fn thick_trace_lines(
     infill: F64Segment,
     radius: f64,
-    negative_perpendicular: bool,
-) -> Result<(Point, Point), ClipperError> {
+) -> Result<[(Point, Point); 2], ClipperError> {
     let direction = infill.vector();
     let length = direction.norm();
     let extension = F64Point::new(direction.x / length * radius, direction.y / length * radius);
     let perpendicular = F64Point::new(-extension.y, extension.x);
-    let (start, end) = if negative_perpendicular {
+    let neg_start = infill.a.sub(extension).sub(perpendicular);
+    let neg_end = infill.b.add(extension).sub(perpendicular);
+    let pos_start = infill.a.sub(extension).add(perpendicular);
+    let pos_end = infill.b.add(extension).add(perpendicular);
+    Ok([
         (
-            infill.a.sub(extension).sub(perpendicular),
-            infill.b.add(extension).sub(perpendicular),
-        )
-    } else {
+            checked_truncating_point(neg_start)?,
+            checked_truncating_point(neg_end)?,
+        ),
         (
-            infill.a.sub(extension).add(perpendicular),
-            infill.b.add(extension).add(perpendicular),
-        )
-    };
-    Ok((
-        checked_truncating_point(start)?,
-        checked_truncating_point(end)?,
-    ))
+            checked_truncating_point(pos_start)?,
+            checked_truncating_point(pos_end)?,
+        ),
+    ])
 }
 
 fn checked_truncating_point(point: F64Point) -> Result<Point, ClipperError> {

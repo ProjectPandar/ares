@@ -34,12 +34,22 @@ pub(super) fn stage_record(
     let internal = collect_kind(record, RegionSurfaceKind::Internal);
     let internal_void = collect_kind(record, RegionSurfaceKind::InternalVoid);
 
-    let new_internal_solid = intersection_polygons_ex(&internal_paths, &filter.filtered_shell)
-        .map_err(|_| range_error())?;
-    let new_internal =
-        difference_ex(&internal, &filter.filtered_shell).map_err(|_| range_error())?;
-    let new_internal_void =
-        difference_ex(&internal_void, &filter.filtered_shell).map_err(|_| range_error())?;
+    let new_internal_solid = if internal_paths.is_empty() {
+        Vec::new()
+    } else {
+        intersection_polygons_ex(&internal_paths, &filter.filtered_shell)
+            .map_err(|_| range_error())?
+    };
+    let new_internal = if internal.is_empty() {
+        Vec::new()
+    } else {
+        difference_ex(&internal, &filter.filtered_shell).map_err(|_| range_error())?
+    };
+    let new_internal_void = if internal_void.is_empty() {
+        Vec::new()
+    } else {
+        difference_ex(&internal_void, &filter.filtered_shell).map_err(|_| range_error())?
+    };
 
     Ok(StagedAssignment::Replace {
         new_internal,

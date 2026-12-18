@@ -109,7 +109,7 @@ pub(super) fn append_areas(
     let width = (f64::from(nozzle as f32) + f64::from(height) * ROUNDED_RECTANGLE_FACTOR) as f32;
     let mm3_per_mm = nozzle * extrusion_height;
 
-    for area in ironing_areas {
+    let build_area = |area: &ExPolygon| -> Result<Option<FillExtrusionCollection>, SliceError> {
         let polylines = match input.region.ironing_pattern {
             // Fill.cpp:1634 creates FillConcentric for closed-loop ironing.
             ProcessInfillPattern::Concentric => {
@@ -122,7 +122,7 @@ pub(super) fn append_areas(
                 // clipped ironing area.
                 let domain_offset = (-0.5 * spacing / input.scale.factor()) as f32;
                 let generation_domains =
-                    offset_expolygon(&area, domain_offset, JoinType::Miter, 3.0)
+                    offset_expolygon(area, domain_offset, JoinType::Miter, 3.0)
                         .map_err(geometry_error)?;
                 let mut polylines = Vec::new();
                 for domain in generation_domains {
@@ -145,43 +145,24 @@ pub(super) fn append_areas(
                         .map_err(geometry_error)?,
                     );
                 }
-                if polylines.is_empty() {
-                    continue;
-                }
-                output.collections.push(FillExtrusionCollection {
-                    entities: polylines
-                        .into_iter()
-                        .map(|polyline| {
-                            FillExtrusionEntity::Path(FillExtrusionPath {
-                                polyline: Polyline3::from_xy(polyline, Vec::new()),
-                                z_contoured: false,
-                                role: ExtrusionRole::Ironing,
-                                mm3_per_mm,
-                                width,
-                                height,
-                            })
-                        })
-                        .collect(),
-                    no_sort: true,
-                });
-                continue;
+                polylines
             }
             ProcessInfillPattern::HilbertCurve => plane_path::polylines(
-                &area,
+                area,
                 PlanePathPattern::HilbertCurve,
                 spacing,
                 angle,
                 input.scale,
             )?,
             ProcessInfillPattern::ArchimedeanChords => plane_path::polylines(
-                &area,
+                area,
                 PlanePathPattern::ArchimedeanChords,
                 spacing,
                 angle,
                 input.scale,
             )?,
             ProcessInfillPattern::OctagramSpiral => plane_path::polylines(
-                &area,
+                area,
                 PlanePathPattern::OctagramSpiral,
                 spacing,
                 angle,
@@ -201,7 +182,7 @@ pub(super) fn append_areas(
             | ProcessInfillPattern::CrossZag
             | ProcessInfillPattern::LockedZag => {
                 fill_monotonic_surface(
-                    &area,
+                    area,
                     MonotonicFillParams {
                         // Fill.cpp:1631/1705-1723 -> FillBase.cpp:311-313.
                         dont_alternate_fill_direction: input.dont_alternate_fill_direction,
@@ -261,7 +242,7 @@ pub(super) fn append_areas(
             // ironing `FillParams` wiring.
             pattern => surface::polylines(&surface::IroningFillInput {
                 pattern,
-                area: &area,
+                area,
                 spacing,
                 angle,
                 fixed_angle,
@@ -277,9 +258,9 @@ pub(super) fn append_areas(
             })?,
         };
         if polylines.is_empty() {
-            continue;
+            return Ok(None);
         }
-        output.collections.push(FillExtrusionCollection {
+        Ok(Some(FillExtrusionCollection {
             entities: polylines
                 .into_iter()
                 .map(|polyline| {
@@ -294,7 +275,26 @@ pub(super) fn append_areas(
                 })
                 .collect(),
             no_sort: true,
-        });
+        }))
+    };
+
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if ironing_areas.len() > 1 {
+        use rayon::prelude::*;
+        let results: Vec<Result<Option<FillExtrusionCollection>, SliceError>> =
+            ironing_areas.par_iter().map(build_area).collect();
+        for item in results {
+            if let Some(collection) = item? {
+                output.collections.push(collection);
+            }
+        }
+        return Ok(());
+    }
+
+    for area in &ironing_areas {
+        if let Some(collection) = build_area(area)? {
+            output.collections.push(collection);
+        }
     }
     Ok(())
 }

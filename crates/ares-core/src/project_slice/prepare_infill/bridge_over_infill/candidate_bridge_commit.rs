@@ -11,7 +11,6 @@ pub(in crate::project_slice) fn append_postprocessed_candidate(
     postprocessed: PostprocessedCandidateBridge,
 ) -> Vec<Polygon> {
     let PostprocessedCandidateBridge {
-        boundary_polylines: _,
         bridging_area,
         bridging_angle,
         expansion_area,

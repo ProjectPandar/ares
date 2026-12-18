@@ -43,6 +43,11 @@ pub(super) fn regularize_record(
 
     let radii = radii(solid_infill_spacing);
     let united = union_ex(&trim.shell, FillRule::NonZero).map_err(|_| range_error())?;
+    if united.is_empty() {
+        return Ok(VerticalShellRegularization {
+            regularized_shell: Vec::new(),
+        });
+    }
 
     let opened_and_closed = offset2_ex(
         &united,
@@ -52,6 +57,11 @@ pub(super) fn regularize_record(
         DEFAULT_MITER_LIMIT,
     )
     .map_err(|_| range_error())?;
+    if opened_and_closed.is_empty() {
+        return Ok(VerticalShellRegularization {
+            regularized_shell: Vec::new(),
+        });
+    }
 
     let regularized_shell = offset_expolygons(
         &opened_and_closed,

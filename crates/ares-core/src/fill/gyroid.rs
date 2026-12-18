@@ -3,7 +3,7 @@
 mod waves;
 
 use waves::{
-    contour_bounds, make_one_period, make_wave, rotate_expolygon, rotate_polylines, translate,
+    contour_bounds, make_one_period, make_translated_wave, rotate_expolygon, rotate_polylines,
 };
 
 use super::connect::{FillBoundary, FillConnectionParams, connect_infill_polygons};
@@ -254,10 +254,13 @@ fn make_gyroid_waves(
         f_min = f_min.min(point.1);
         f_max = f_max.max(point.1);
     }
-    let mut output = Vec::new();
-    let mut index = ((lo.1 - f_max - lower) / std::f64::consts::PI).ceil() as i32;
-    while lower + f64::from(index) * std::f64::consts::PI + f_min <= hi.1 {
-        let mut wave = make_wave(
+    let first_index = ((lo.1 - f_max - lower) / std::f64::consts::PI).ceil() as i32;
+    let mut end_index = first_index;
+    while lower + f64::from(end_index) * std::f64::consts::PI + f_min <= hi.1 {
+        end_index += 1;
+    }
+    let build_one = |index: i32| {
+        make_translated_wave(
             if index % 2 == 0 { &odd } else { &even },
             WavePlacement {
                 minimum: lo.0,
@@ -266,10 +269,17 @@ fn make_gyroid_waves(
                 scale_factor,
             },
             context.vertical,
-        )?;
-        translate(std::slice::from_mut(&mut wave), origin)?;
-        output.push(wave);
-        index += 1;
+            origin,
+        )
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if end_index - first_index >= 32 {
+        use rayon::prelude::*;
+        let results: Vec<Result<Polyline, ClipperError>> = (first_index..end_index)
+            .into_par_iter()
+            .map(build_one)
+            .collect();
+        return results.into_iter().collect();
     }
-    Ok(output)
+    (first_index..end_index).map(build_one).collect()
 }

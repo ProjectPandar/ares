@@ -5,15 +5,14 @@ use super::BridgeSampling;
 pub(super) fn build_sections(
     bridged_area: &[Polygon],
     anchors: &[Line],
+    (area_bounds, (anchor_min_y, anchor_max_y)): ((Point, Point), (i64, i64)),
     sampling: BridgeSampling,
     anchor_overlap: i64,
 ) -> Vec<Vec<Line>> {
-    let area_bounds = polygon_bounds(bridged_area);
-    let anchor_bounds = line_bounds(anchors);
     let vertical_lines = vertical_lines(
         area_bounds.0.x(),
         area_bounds.1.x(),
-        anchor_bounds,
+        (anchor_min_y, anchor_max_y),
         sampling,
     );
     let area_lines = bridged_area
@@ -21,14 +20,14 @@ pub(super) fn build_sections(
         .flat_map(Polygon::lines)
         .collect::<Vec<_>>();
     let area_tree = LineDistanceTree::new(&area_lines);
-    let anchor_tree = LineDistanceTree::new(anchors);
+    let anchor_tree = (!anchors.is_empty()).then(|| LineDistanceTree::new(anchors));
 
     vertical_lines
         .into_iter()
         .map(|vertical| {
             prepare_sections(
                 &area_tree,
-                &anchor_tree,
+                anchor_tree.as_ref(),
                 vertical,
                 sampling.width,
                 anchor_overlap,
@@ -39,16 +38,20 @@ pub(super) fn build_sections(
 
 fn prepare_sections(
     area_tree: &LineDistanceTree<'_>,
-    anchor_tree: &LineDistanceTree<'_>,
+    anchor_tree: Option<&LineDistanceTree<'_>>,
     vertical: Line,
     width: i64,
     anchor_overlap: i64,
 ) -> Vec<Line> {
     let area_hits = area_tree.intersections_sorted(vertical);
     let mut sections = adjacent_sections(&area_hits, |point| area_tree.outside(point) < 0);
-    let anchor_hits = anchor_tree.intersections_sorted(vertical);
-    for section in &mut sections {
-        extend_to_anchors(section, &anchor_hits, width, anchor_overlap);
+    if !sections.is_empty()
+        && let Some(anchor_tree) = anchor_tree
+    {
+        let anchor_hits = anchor_tree.intersections_sorted(vertical);
+        for section in &mut sections {
+            extend_to_anchors(section, &anchor_hits, width, anchor_overlap);
+        }
     }
     order_sections(&mut sections);
     sections
@@ -133,7 +136,7 @@ fn segments_overlap(a_low: i64, a_high: i64, b_low: i64, b_high: i64) -> bool {
 fn vertical_lines(
     min_x: i64,
     max_x: i64,
-    anchor_bounds: (Point, Point),
+    (anchor_min_y, anchor_max_y): (i64, i64),
     sampling: BridgeSampling,
 ) -> Vec<Line> {
     let count = ((max_x - min_x + sampling.step - 1) / sampling.step) as usize;
@@ -141,23 +144,19 @@ fn vertical_lines(
         .map(|index| {
             let x = (min_x as f64 + (index as f64 + 0.5) * sampling.step as f64) as i64;
             Line::new(
-                Point::new(x, anchor_bounds.0.y() - sampling.spacing),
-                Point::new(x, anchor_bounds.1.y() + sampling.spacing),
+                Point::new(x, anchor_min_y - sampling.spacing),
+                Point::new(x, anchor_max_y + sampling.spacing),
             )
         })
         .collect()
 }
 
-fn polygon_bounds(polygons: &[Polygon]) -> (Point, Point) {
+pub(super) fn polygon_bounds(polygons: &[Polygon]) -> (Point, Point) {
     point_bounds(
         polygons
             .iter()
             .flat_map(|polygon| polygon.points().iter().copied()),
     )
-}
-
-fn line_bounds(lines: &[Line]) -> (Point, Point) {
-    point_bounds(lines.iter().flat_map(|line| [line.a, line.b]))
 }
 
 fn point_bounds(mut points: impl Iterator<Item = Point>) -> (Point, Point) {

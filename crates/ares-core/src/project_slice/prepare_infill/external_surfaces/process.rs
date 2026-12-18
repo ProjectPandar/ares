@@ -149,12 +149,14 @@ fn extract_and_union(
     kind: RegionSurfaceKind,
     layer_thickness: &mut f64,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
-    let mut extracted = Vec::with_capacity(
-        surfaces
-            .iter()
-            .filter(|surface| surface.as_parts().0 == kind)
-            .count(),
-    );
+    let count = surfaces
+        .iter()
+        .filter(|surface| surface.as_parts().0 == kind)
+        .count();
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let mut extracted = Vec::with_capacity(count);
     for surface in surfaces {
         if surface.as_parts().0 == kind {
             *layer_thickness = surface.as_parts().2;

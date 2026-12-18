@@ -3,51 +3,35 @@ use crate::geometry::{ClipperError, Coord, JoinType, Polygon, Polyline, offset_p
 
 const MITER_LIMIT: f64 = 3.0;
 
-struct CandidateBoundaryInput<'a> {
-    candidate_area: &'a CandidateBridgeArea,
-    total_fill_area: &'a [Polygon],
-    scaled_spacing: Coord,
-}
-
-pub(in crate::project_slice) fn prepare_candidate_boundary_polylines(
-    candidate_area: &CandidateBridgeArea,
+pub(in crate::project_slice) fn prepare_total_boundary_polylines(
     total_fill_area: &[Polygon],
     scaled_spacing: Coord,
-) -> Result<Option<Vec<Polyline>>, ClipperError> {
-    prepare_candidate_boundary_polylines_using(
-        CandidateBoundaryInput {
-            candidate_area,
-            total_fill_area,
-            scaled_spacing,
-        },
-        |paths, delta| offset_paths(paths, delta, JoinType::Miter, MITER_LIMIT),
-    )
+) -> Result<Vec<Polyline>, ClipperError> {
+    let total_delta = 1.3_f32 * scaled_spacing as f32;
+    debug_assert!(total_delta > 0.0);
+    let total_boundaries =
+        offset_paths(total_fill_area, total_delta, JoinType::Miter, MITER_LIMIT)?;
+    Ok(into_closed_polylines(total_boundaries))
 }
 
-fn prepare_candidate_boundary_polylines_using<Offset>(
-    input: CandidateBoundaryInput<'_>,
-    mut offset: Offset,
-) -> Result<Option<Vec<Polyline>>, ClipperError>
-where
-    Offset: FnMut(&[Polygon], f32) -> Result<Vec<Polygon>, ClipperError>,
-{
-    let CandidateBoundaryInput {
-        candidate_area,
-        total_fill_area,
-        scaled_spacing,
-    } = input;
+pub(in crate::project_slice) fn prepare_candidate_boundary_polylines_with_total(
+    candidate_area: &CandidateBridgeArea,
+    total_boundaries: &[Polyline],
+    scaled_spacing: Coord,
+) -> Result<Option<Vec<Polyline>>, ClipperError> {
     if candidate_area.area_to_be_bridge.is_empty() {
         return Ok(None);
     }
-
-    let total_delta = 1.3_f32 * scaled_spacing as f32;
-    debug_assert!(total_delta > 0.0);
-    let total_boundaries = offset(total_fill_area, total_delta)?;
-    let mut boundaries = into_closed_polylines(total_boundaries);
-
     let limiting_delta = 0.3_f32 * scaled_spacing as f32;
     debug_assert!(limiting_delta > 0.0);
-    let limiting_boundaries = offset(&candidate_area.limiting_area, limiting_delta)?;
+    let limiting_boundaries = offset_paths(
+        &candidate_area.limiting_area,
+        limiting_delta,
+        JoinType::Miter,
+        MITER_LIMIT,
+    )?;
+    let mut boundaries = Vec::with_capacity(total_boundaries.len() + limiting_boundaries.len());
+    boundaries.extend_from_slice(total_boundaries);
     boundaries.extend(into_closed_polylines(limiting_boundaries));
     Ok(Some(boundaries))
 }

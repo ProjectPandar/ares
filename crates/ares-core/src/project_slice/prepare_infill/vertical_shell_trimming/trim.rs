@@ -24,9 +24,15 @@ pub(super) fn trim_record(
         return Ok(VerticalShellTrim { shell: Vec::new() });
     }
     let polygons_internal = polygons_internal(record);
-    let mut shell =
+    if polygons_internal.is_empty() {
+        return Ok(VerticalShellTrim { shell: Vec::new() });
+    }
+    let mut shell = if projection.shell.is_empty() {
+        Vec::new()
+    } else {
         intersection_polygons_paths_with_safety_offset(&projection.shell, &polygons_internal)
-            .map_err(|_| range_error())?;
+            .map_err(|_| range_error())?
+    };
     shell.extend(
         difference_polygons_paths(&polygons_internal, &projection.holes)
             .map_err(|_| range_error())?,

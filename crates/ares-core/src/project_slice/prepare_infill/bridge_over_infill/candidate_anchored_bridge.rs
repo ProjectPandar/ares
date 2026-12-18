@@ -1,101 +1,63 @@
 use crate::geometry::{
-    ClipperError, CoordinateScale, Line, Polygon, Polyline, intersection_open_polylines,
-    intersection_polygons_paths,
+    ClipperError, CoordinateScale, JoinType, Line, Polygon, Polyline, intersection_open_polylines,
+    intersection_polygons_paths, offset_paths,
 };
 
 use super::anchored_polygon::{BridgeSampling, construct_anchored_polygon};
 
 #[derive(Debug, PartialEq)]
 pub(in crate::project_slice) struct CandidateAnchoredBridge {
-    pub(in crate::project_slice) boundary_polylines: Vec<Polyline>,
+    pub(in crate::project_slice) boundary_lines: Vec<Line>,
     pub(in crate::project_slice) bridging_area: Vec<Polygon>,
-}
-
-struct CandidateAnchoredBridgeInput<'a> {
-    area_to_be_bridge: &'a [Polygon],
-    boundary_polylines: Vec<Polyline>,
-    anchors: &'a [Polyline],
-    lightning_area: &'a [Polygon],
-    sampling: BridgeSampling,
-    bridging_angle: f64,
-    scale: CoordinateScale,
 }
 
 pub(in crate::project_slice) fn construct_candidate_anchored_bridge(
     area_to_be_bridge: &[Polygon],
-    boundary_polylines: Vec<Polyline>,
-    anchors: &[Polyline],
+    mut boundary_polylines: Vec<Polyline>,
+    (anchors, precomputed_anchor_lines): (&[Polyline], &[Line]),
     lightning_area: &[Polygon],
     (sampling, bridging_angle, scale): (BridgeSampling, f64, CoordinateScale),
 ) -> Result<CandidateAnchoredBridge, ClipperError> {
-    construct_candidate_anchored_bridge_using(
-        CandidateAnchoredBridgeInput {
-            area_to_be_bridge,
-            boundary_polylines,
-            anchors,
-            lightning_area,
-            sampling,
-            bridging_angle,
-            scale,
-        },
-        intersection_polygons_paths,
-        |paths, delta| {
-            crate::geometry::offset_paths(paths, delta, crate::geometry::JoinType::Miter, 3.0)
-        },
-        intersection_open_polylines,
-        construct_anchored_polygon,
-    )
-}
+    let lines = if !lightning_area.is_empty()
+        && !intersection_polygons_paths(area_to_be_bridge, lightning_area)?.is_empty()
+    {
+        boundary_polylines.extend_from_slice(anchors);
+        let delta = (10.0_f64 / scale.factor()) as f32;
+        let expanded_area = offset_paths(area_to_be_bridge, delta, JoinType::Miter, 3.0)?;
+        let clipped = intersection_open_polylines(&boundary_polylines, &expanded_area)?;
+        to_lines(&clipped)
+    } else {
+        let boundary_line_count: usize = boundary_polylines
+            .iter()
+            .filter(|polyline| polyline.points().len() > 1)
+            .map(|polyline| polyline.points().len() - 1)
+            .sum();
+        let mut lines = Vec::with_capacity(boundary_line_count + precomputed_anchor_lines.len());
+        append_lines(&mut lines, &boundary_polylines);
+        lines.extend_from_slice(precomputed_anchor_lines);
+        lines
+    };
 
-fn construct_candidate_anchored_bridge_using<Closed, Expand, Open, Construct>(
-    input: CandidateAnchoredBridgeInput<'_>,
-    closed_intersection: Closed,
-    expand: Expand,
-    open_intersection: Open,
-    construct: Construct,
-) -> Result<CandidateAnchoredBridge, ClipperError>
-where
-    Closed: FnOnce(&[Polygon], &[Polygon]) -> Result<Vec<Polygon>, ClipperError>,
-    Expand: FnOnce(&[Polygon], f32) -> Result<Vec<Polygon>, ClipperError>,
-    Open: FnOnce(&[Polyline], &[Polygon]) -> Result<Vec<Polyline>, ClipperError>,
-    Construct:
-        FnOnce(&[Polygon], &[Line], f64, BridgeSampling, i64) -> Result<Vec<Polygon>, ClipperError>,
-{
-    let CandidateAnchoredBridgeInput {
-        area_to_be_bridge,
-        mut boundary_polylines,
-        anchors,
-        lightning_area,
-        sampling,
-        bridging_angle,
-        scale,
-    } = input;
-    boundary_polylines.extend_from_slice(anchors);
-
-    if !lightning_area.is_empty() {
-        let overlap = closed_intersection(area_to_be_bridge, lightning_area)?;
-        if !overlap.is_empty() {
-            let delta = (10.0_f64 / scale.factor()) as f32;
-            let expanded_area = expand(area_to_be_bridge, delta)?;
-            boundary_polylines = open_intersection(&boundary_polylines, &expanded_area)?;
-        }
-    }
-
-    let lines = to_lines(&boundary_polylines);
-    let bridging_area = construct(area_to_be_bridge, &lines, bridging_angle, sampling, 0)?;
+    let bridging_area =
+        construct_anchored_polygon(area_to_be_bridge, &lines, bridging_angle, sampling, 0)?;
     Ok(CandidateAnchoredBridge {
-        boundary_polylines,
+        boundary_lines: lines,
         bridging_area,
     })
 }
 
-pub(super) fn to_lines(polylines: &[Polyline]) -> Vec<Line> {
+pub(in crate::project_slice) fn to_lines(polylines: &[Polyline]) -> Vec<Line> {
     let line_count = polylines
         .iter()
         .filter(|polyline| polyline.points().len() > 1)
         .map(|polyline| polyline.points().len() - 1)
         .sum();
     let mut lines = Vec::with_capacity(line_count);
+    append_lines(&mut lines, polylines);
+    lines
+}
+
+fn append_lines(lines: &mut Vec<Line>, polylines: &[Polyline]) {
     for polyline in polylines {
         lines.extend(
             polyline
@@ -104,5 +66,4 @@ pub(super) fn to_lines(polylines: &[Polyline]) -> Vec<Line> {
                 .map(|points| Line::new(points[0], points[1])),
         );
     }
-    lines
 }

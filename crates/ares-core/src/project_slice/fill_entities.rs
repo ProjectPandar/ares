@@ -195,7 +195,43 @@ fn prepare_object_layers<const FINISH: bool>(
         Ok(output)
     };
     let lightning_ref = lightning_generator.map(std::sync::Arc::as_ref);
-    if !uses_random_rotate_template {
+    let any_ironing = FINISH
+        && resolved
+            .all_regions
+            .iter()
+            .any(|region| region.ironing_type != crate::ProcessIroningType::NoIroning);
+    if !uses_random_rotate_template && any_ironing {
+        let layer_count = plan.layers.len();
+        let mut combined = crate::parallel::par_range_map_try(2 * layer_count, cancel, |task| {
+            if task < layer_count {
+                let mut output = generate::generate_layer(
+                    external,
+                    object_index,
+                    task,
+                    layer_options(
+                        external,
+                        object_index,
+                        (lightning_ref, adaptive_fields),
+                        grid_bounds,
+                    ),
+                )?;
+                finish::simplify_only(&mut output, external);
+                Ok(output)
+            } else {
+                finish::ironing_only(
+                    external,
+                    (object_index, task - layer_count),
+                    prelude,
+                    (&resolved.object, is_bbl),
+                )
+            }
+        })?;
+        let ironing_layers = combined.split_off(layer_count);
+        for (base, iron) in combined.iter_mut().zip(ironing_layers) {
+            merge_ironing_layer(base, iron);
+        }
+        Ok(combined)
+    } else if !uses_random_rotate_template {
         crate::parallel::par_range_map_try(plan.layers.len(), cancel, |index| {
             generate(index, lightning_ref)
         })
@@ -207,6 +243,19 @@ fn prepare_object_layers<const FINISH: bool>(
             })
             .collect()
     }
+}
+
+fn merge_ironing_layer(base: &mut LayerFillEntities, mut iron: LayerFillEntities) {
+    if iron.collections.is_empty() && iron.collection_ranges.is_empty() {
+        return;
+    }
+    let offset = base.collections.len();
+    base.collections.append(&mut iron.collections);
+    base.collection_ranges.extend(
+        iron.collection_ranges
+            .into_iter()
+            .map(|(region, range)| (region, (range.start + offset)..(range.end + offset))),
+    );
 }
 
 fn move_thin_fills(
