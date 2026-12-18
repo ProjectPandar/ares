@@ -53,15 +53,10 @@ impl Context {
         let total = settings.filament.gcode.filament_colour.0.len();
         let print = &settings.project.print;
         let heads = print.nozzle_diameter.0.len();
-        // prepare_flush_matrices partitions by physical head, not selected columns.
-        // With one head, get_flush_volumes_matrix returns the whole vector and each
-        // row slice consumes only the leading total * total entries.
+        // get_flush_volumes_matrix splits the supplied matrix into one block per
+        // physical head; each block must hold a complete total * total table.
         let matrix_len = print.flush_volumes_matrix.0.len();
-        let valid_matrix = if heads == 1 {
-            matrix_len >= total * total
-        } else {
-            matrix_len == 2 * total * total
-        };
+        let valid_matrix = matrix_len >= heads * total * total;
         if !valid_matrix {
             return Err(SliceError::InvalidInput(
                 "Flush volumes matrix do not match to the correct size!".to_owned(),
