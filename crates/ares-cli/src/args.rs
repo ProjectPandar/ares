@@ -10,8 +10,9 @@ mod strings;
 use clap::{
     ArgGroup, FromArgMatches, Parser, Subcommand,
     builder::{OsStringValueParser, TypedValueParser},
+    error::{ContextKind, ErrorKind},
 };
-use std::path::PathBuf;
+use std::{io::Write, path::PathBuf};
 
 pub(crate) use booleans::action_bool;
 use booleans::native_bool;
@@ -19,7 +20,7 @@ pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
 
 pub(crate) fn parse() -> (Cli, bool, bool) {
-    let matches = print_options::command().get_matches();
+    let matches = command_matches(print_options::command());
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     if cli.command.is_none() {
         cli.direct.datadir = cli
@@ -44,9 +45,9 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
         && cli.direct.needs_slice_destination()
     {
         // Keep clap's missing-argument diagnostic for the other direct slice routes.
-        print_options::command()
-            .mut_arg("selection", |arg| arg.requires("slice_destination"))
-            .get_matches();
+        command_matches(
+            print_options::command().mut_arg("selection", |arg| arg.requires("slice_destination")),
+        );
     }
     crate::direct_stl::time_limit::resolve_actions(&mut cli.direct, &matches);
     // OrcaSlicer.cpp:1393,6426–6427: the strict pair is global; slicing is ordered.
@@ -333,4 +334,50 @@ impl DirectSliceArgs {
 pub(crate) fn print_help() {
     let mut command = print_options::command();
     let _ = command.print_long_help();
+}
+
+fn command_matches(command: clap::Command) -> clap::ArgMatches {
+    let error = match command.try_get_matches() {
+        Ok(matches) => return matches,
+        Err(error) => error,
+    };
+    if let Some(token) = direct_unknown_option(&error) {
+        report_unknown_option(&token);
+    }
+    error.exit();
+}
+
+fn direct_unknown_option(error: &clap::Error) -> Option<String> {
+    if error.kind() != ErrorKind::UnknownArgument || subcommand_error(error) {
+        return None;
+    }
+    let raw = error
+        .get(ContextKind::InvalidArg)
+        .map(|value| value.to_string())?;
+    let token = raw
+        .strip_prefix("--")
+        .or_else(|| raw.strip_prefix('-'))
+        .unwrap_or(&raw);
+    let token = token.split('=').next().unwrap_or(token);
+    Some(token.to_owned())
+}
+
+fn subcommand_error(error: &clap::Error) -> bool {
+    let usage = error
+        .get(ContextKind::Usage)
+        .map(|value| value.to_string())
+        .unwrap_or_default();
+    usage.lines().any(|line| {
+        let line = line.trim_start();
+        line.starts_with("Usage: ares slice") || line.starts_with("Usage: ares ares-slice-session")
+    })
+}
+
+fn report_unknown_option(token: &str) -> ! {
+    eprintln!("Invalid option --{token}");
+    eprintln!();
+    eprintln!("setup params error");
+    print_help();
+    let _ = std::io::stdout().flush();
+    std::process::exit(254);
 }
