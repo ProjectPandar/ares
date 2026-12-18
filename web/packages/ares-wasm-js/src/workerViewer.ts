@@ -229,7 +229,6 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       const colors = reuseColors
         ? undefined
         : readRanges(new Uint8Array(3 * viewer.count), 3, (first, count) => viewer!.vertexColorsRange(first, count));
-      if (!reuseColors) sentMovesColors.add(colorKey);
       const value: WireMovesView = {
         range,
         thumbs: [lower, high],
@@ -245,6 +244,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         const [elapsedSeconds, vertexSeconds] = viewer.markerTime(windowVertex);
         value.marker = { vertex, windowVertex, time: { elapsedSeconds, vertexSeconds }, actualSpeed };
       }
+      if (!reuseColors) sentMovesColors.add(colorKey);
       return [value, [value.segments.buffer, value.options.buffer, ...(colors ? [colors.buffer] : [])]];
     }
   }
