@@ -8,8 +8,11 @@ archive and a loose G-code file in one invocation.
 --slice 1 --outputdir out --export-3mf exported.3mf resaved.3mf
 ```
 
-The archive name is a basename. The output directory receives `exported.3mf`,
-`plate_1.gcode` and, on Linux, `result.json`. The report identifies selector 1
+The archive destination is `outfile_dir + "/" + export_3mf_value` when
+`--outputdir` is non-empty, so a basename receives `out/exported.3mf` and a
+directory-qualified value such as `out/exported.3mf` receives
+`out/out/exported.3mf`. The output directory receives `plate_1.gcode` and, on
+Linux, `result.json`. The report identifies selector 1
 and the completed plate. It retains the saved printer's upward-compatible
 machines. Without `--outputdir` the archive and report stay in the working
 directory and the loose G-code stays temporary. Explicit settings and filament
@@ -40,5 +43,5 @@ Check the directory inventory, report, archive members and loose G-code for
 embedded presets, settings-only, filaments-only and combined replacements,
 with and without `--outputdir`, and retain the working-directory export,
 plain 3MF and STL route controls. Other selectors, multiple plates or inputs,
-refreshed presets, minimum saves, forced arrangement and archive names
-containing directories retain their existing behavior.
+refreshed presets, minimum saves and forced arrangement retain their existing
+behavior.

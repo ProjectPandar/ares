@@ -25,8 +25,9 @@ the shell status is 154, and `flush_and_exit` prints the return summary
 therefore leaves the log and report in the working directory and publishes
 no plate G-code there.
 
-For combined slicing and `--export-3mf`, Native prefixes a basename archive
-with `outfile_dir` at `OrcaSlicer.cpp` lines 7369–7371 and writes the archive
+For combined slicing and `--export-3mf`, Native prefixes the archive path
+with `outfile_dir` by string concatenation at `OrcaSlicer.cpp` lines 7369–7371
+and writes the archive
 only after the slicing loop, at lines 8061–8086. A retained G-code failure
 exits at line 7205 first, so no archive is published. When `outputdir` is
 non-empty, the retained G-code and report are still published there; when it

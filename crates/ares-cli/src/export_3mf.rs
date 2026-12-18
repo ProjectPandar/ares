@@ -24,7 +24,6 @@ pub(super) async fn run_direct(
     warnings: &mut crate::PositionalWarnings,
     export_before_slice: bool,
 ) -> Result<(), CliFailure> {
-    let basename = output.file_name() == Some(output.as_os_str());
     let output = archive::destination(output, args.outputdir.as_deref());
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let stl = args.inputs.iter().all(|path| {
@@ -44,10 +43,9 @@ pub(super) async fn run_direct(
     let stl_slice_route = single_stl && matches!(args.selection, Some(0 | 1));
     let publish_stl_gcode = (stl_slice_route || arranged_stl) && explicit_presets;
     let loose_gcode = stl::loose_gcode(args, publish_stl_gcode);
-    let plain_input = plain::candidate(args, basename);
-    let saved_zero = !stl && !plain_input && saved::admits_zero(args, basename);
-    let supports_min_save =
-        sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some() && basename));
+    let plain_input = plain::candidate(args);
+    let saved_zero = !stl && !plain_input && saved::admits_zero(args);
+    let supports_min_save = sliced && (!stl || (publish_stl_gcode && args.outputdir.is_some()));
     let placement = if args.arrange.disabled() {
         ares_core::Placement::None
     } else {
@@ -82,7 +80,7 @@ pub(super) async fn run_direct(
                 && args.outputdir.is_some()
                 && !(stl_slice_route || arranged_stl || (stl_selected && explicit_presets))
                 && !plain_input
-                && !saved::can_publish(args, basename),
+                && !saved::can_publish(args),
             "--outputdir",
         ),
         (
@@ -90,7 +88,7 @@ pub(super) async fn run_direct(
                 && !stl
                 && args.load_filaments.is_some()
                 && !plain_input
-                && !saved::can_replace(args, basename),
+                && !saved::can_replace(args),
             "--load-filaments",
         ),
         (
@@ -180,7 +178,7 @@ pub(super) async fn run_direct(
             (&bytes, &filename),
             presets,
             (&overrides, &mut sliced_plate),
-            &output,
+            &version_report,
         )?
     } else if stl {
         let catalog = if sliced && !stl_selected {

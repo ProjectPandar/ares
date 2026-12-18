@@ -3,8 +3,8 @@
 A single plain 3MF can supply the geometry for an all-plates slice and a
 sliced archive in the same invocation. The supported combination uses a
 machine and process from `--load-settings`, a filament from `--load-filaments`,
-`--slice 0`, explicit `--orient 0` or `--orient 1`, a named `--outputdir` and a
-basename for `--export-3mf`. The input has no saved project settings or plate
+`--slice 0`, explicit `--orient 0` or `--orient 1`, a named `--outputdir` and an
+`--export-3mf` path. The input has no saved project settings or plate
 records. The CLI keeps its saved-project and STL routes separate.
 
 ## Processing and output
@@ -29,7 +29,7 @@ exports as controls.
 Only the slice selector, output directory, loaded filaments and forced
 orientation checks admit this additional combination. Other selectors,
 missing preset kinds, an omitted orientation, missing output directories,
-archive paths with directories, multiple inputs and saved-project flag
+multiple inputs and saved-project flag
 combinations retain their existing behavior. This change does not extend
 support for explicit arrangement, unit conversion, minimum saves, default
 filament loading, timelapse, export statistics or unsliced exports.

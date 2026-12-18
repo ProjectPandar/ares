@@ -1,6 +1,6 @@
 # Minimum-save sliced 3MF from direct STL
 
-For one STL with explicit machine, process, and filament presets, `--slice 0`, an existing `--outputdir`, and an `--export-3mf` basename, `--min-save` publishes the minimum sliced archive alongside `plate_1.gcode` and `result.json`. The two action orders produce the same artifacts. The report records selector `0` and completed plate ID `1`. Loose G-code and the success report match a full save after the established producer and timing normalization. The G-code member contains the same bytes as the loose file, with a matching MD5 member.
+For one STL with explicit machine, process, and filament presets, `--slice 0`, an existing `--outputdir`, and an `--export-3mf` path, `--min-save` publishes the minimum sliced archive alongside `plate_1.gcode` and `result.json`. The two action orders produce the same artifacts. The report records selector `0` and completed plate ID `1`. Loose G-code and the success report match a full save after the established producer and timing normalization. The G-code member contains the same bytes as the loose file, with a matching MD5 member.
 
 ## Native writer
 
