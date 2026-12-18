@@ -5,7 +5,12 @@ use super::action_bool;
 #[derive(clap::Args)]
 pub(crate) struct ProjectActionArgs {
     /// Replace saved layer G-code events with those from a JSON file.
-    #[arg(long, value_name = "FILE", requires = "selection")]
+    #[arg(
+        long,
+        allow_hyphen_values = true,
+        value_name = "FILE",
+        requires = "selection"
+    )]
     pub(crate) load_custom_gcodes: Option<PathBuf>,
     /// Skip custom G-code edits in a saved project.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
@@ -18,7 +23,7 @@ pub(crate) struct ProjectActionArgs {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true",
         default_value_t = false, action = clap::ArgAction::Set, value_parser = action_bool)]
     pub(crate) downward_check: bool,
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) downward_settings: Option<String>,
 }
 

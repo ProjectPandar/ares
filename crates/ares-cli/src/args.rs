@@ -1,4 +1,5 @@
 mod booleans;
+pub(crate) mod parse_errors;
 mod points_groups;
 mod preset_lists;
 mod print_options;
@@ -10,9 +11,8 @@ mod strings;
 use clap::{
     ArgGroup, FromArgMatches, Parser, Subcommand,
     builder::{OsStringValueParser, TypedValueParser},
-    error::{ContextKind, ErrorKind},
 };
-use std::{io::Write, path::PathBuf};
+use std::path::PathBuf;
 
 pub(crate) use booleans::action_bool;
 use booleans::native_bool;
@@ -146,11 +146,11 @@ pub(crate) struct DirectSliceArgs {
     #[arg(
         long = "slice",
         required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info", "help"],
-        allow_negative_numbers = true
+        allow_hyphen_values = true
     )]
     pub(crate) selection: Option<i32>,
     /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
-    #[arg(long, allow_negative_numbers = true, overrides_with = "repetitions",
+    #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions",
         requires = "selection", conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) repetitions: Option<i32>,
     /// Skip direct STL instances matching these loaded object IDs.
@@ -162,35 +162,35 @@ pub(crate) struct DirectSliceArgs {
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) clone_objects: Vec<i32>,
     /// Data directory for slicing and export preset lookup.
-    #[arg(long, value_parser = OsStringValueParser::new().map(PathBuf::from))]
+    #[arg(long, allow_hyphen_values = true, value_parser = OsStringValueParser::new().map(PathBuf::from))]
     pub(crate) datadir: Option<PathBuf>,
     /// Export effective settings to FILE, or to stdout with '-'.
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
     pub(crate) export_settings: Option<PathBuf>,
     /// Export a 3MF project, including completed plates when --slice is used.
-    #[arg(long, value_name = "3MF")]
+    #[arg(long, allow_hyphen_values = true, value_name = "3MF")]
     pub(crate) export_3mf: Option<PathBuf>,
     /// Export positional STLs as binary STLs without slicing.
     #[arg(long, conflicts_with_all = ["export_settings", "export_stls"])]
     pub(crate) export_stl: bool,
     /// Directory to export per-plate slicing cache data after the G-code is written.
-    #[arg(long, value_name = "DIRECTORY")]
+    #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
     pub(crate) export_slicedata: Option<PathBuf>,
     /// Directory to load per-plate slicing cache data from before slicing.
-    #[arg(long, value_name = "DIRECTORY")]
+    #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
     pub(crate) load_slicedata: Option<PathBuf>,
     /// Collect positional models into a single assembly.
     #[arg(long)]
     pub(crate) assemble: bool,
     /// Load assembly plates from a JSON manifest.
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
     pub(crate) load_assemble_list: Option<PathBuf>,
     /// Allow filaments with incompatible nozzle temperatures to be printed together.
     #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true,
         default_value = "false", default_missing_value = "true", value_parser = clap::builder::BoolishValueParser::new())]
     pub(crate) allow_mix_temp: bool,
     /// Export each loaded object as a binary STL under the given directory.
-    #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["selection", "export_settings"])]
+    #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY", conflicts_with_all = ["selection", "export_settings"])]
     pub(crate) export_stls: Option<PathBuf>,
     /// Load a saved 3MF whose producer version is newer than this CLI.
     #[arg(
@@ -207,13 +207,13 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long)]
     pub(crate) uptodate: bool,
     /// Flattened machine/process refresh files, `;` separated.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) uptodate_settings: Option<String>,
     /// Flattened refresh files in project filament slot order, `;` separated.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) uptodate_filaments: Option<String>,
     /// Disable (0) or force (1) Auto Orient; other integers keep the initial decision for a direct STL.
-    #[arg(long, allow_negative_numbers = true, value_parser = crate::direct_stl::orient::parse_mode)]
+    #[arg(long, allow_hyphen_values = true, value_parser = crate::direct_stl::orient::parse_mode)]
     pub(crate) orient: Option<u8>,
     /// Place a direct STL on the bed after transforms and arrangement.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "1",
@@ -223,18 +223,18 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long)]
     pub(crate) min_save: bool,
     /// Per-plate triangle limit for direct STL or saved project --slice 0 (0 means unlimited).
-    #[arg(long, allow_negative_numbers = true)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) mtcpp: Option<i32>,
     /// Maximum slicing time in seconds per direct STL plate (0 means unlimited).
-    #[arg(long, allow_negative_numbers = true, requires = "selection",
+    #[arg(long, allow_hyphen_values = true, requires = "selection",
         conflicts_with_all = ["export_3mf", "export_stl"])]
     pub(crate) mstpp: Vec<i32>,
     /// Directory for plate_<n>.gcode and the slice result.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) outputdir: Option<PathBuf>,
     /// Write slice progress as newline-delimited JSON to a Linux FIFO.
     #[cfg(target_os = "linux")]
-    #[arg(long, requires = "selection", conflicts_with_all = ["inspect_mesh", "inspect_paint", "export_3mf", "export_settings", "export_stl"])]
+    #[arg(long, allow_hyphen_values = true, requires = "selection", conflicts_with_all = ["inspect_mesh", "inspect_paint", "export_3mf", "export_settings", "export_stl"])]
     pub(crate) pipe: Option<PathBuf>,
     /// Write a statistics JSON sidecar for each sliced plate.
     #[arg(long)]
@@ -265,9 +265,9 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
     pub(crate) repair: Option<bool>,
     // Config.cpp:1864–1894 appends the decoded list from each occurrence.
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
     pub(crate) load_settings: Option<Vec<String>>,
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
     pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
@@ -277,13 +277,13 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) filament_map: Option<Vec<i32>>,
     /// Nozzle group labels in filament order.
-    #[arg(long, value_delimiter = ',')]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) filament_nozzle_map: Option<Vec<i32>>,
     /// Nozzle volume types in filament order.
-    #[arg(long, value_delimiter = ',')]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) filament_volume_map: Option<Vec<i32>>,
     /// Comma-separated nozzle volume types in physical head order for project slicing.
-    #[arg(long)]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) nozzle_volume_type: Option<String>,
     #[command(flatten)]
     pub(crate) project_actions: ProjectActionArgs,
@@ -291,10 +291,10 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long)]
     pub(crate) load_defaultfila: bool,
     /// Model metadata names added into the exported 3MF (`OrcaSlicer.cpp:8070-8079`).
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
     pub(crate) metadata_name: Vec<String>,
     /// Model metadata values added into the exported 3MF, paired with `--metadata-name`.
-    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';')]
+    #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
     pub(crate) metadata_value: Vec<String>,
     /// MakerLab name recorded into the exported sliced 3MF (`OrcaSlicer.cpp:8062-8067`).
     #[arg(long, allow_hyphen_values = true, overrides_with = "makerlab_name")]
@@ -337,47 +337,8 @@ pub(crate) fn print_help() {
 }
 
 fn command_matches(command: clap::Command) -> clap::ArgMatches {
-    let error = match command.try_get_matches() {
-        Ok(matches) => return matches,
-        Err(error) => error,
-    };
-    if let Some(token) = direct_unknown_option(&error) {
-        report_unknown_option(&token);
+    match command.try_get_matches() {
+        Ok(matches) => matches,
+        Err(error) => parse_errors::exit(error),
     }
-    error.exit();
-}
-
-fn direct_unknown_option(error: &clap::Error) -> Option<String> {
-    if error.kind() != ErrorKind::UnknownArgument || subcommand_error(error) {
-        return None;
-    }
-    let raw = error
-        .get(ContextKind::InvalidArg)
-        .map(|value| value.to_string())?;
-    let token = raw
-        .strip_prefix("--")
-        .or_else(|| raw.strip_prefix('-'))
-        .unwrap_or(&raw);
-    let token = token.split('=').next().unwrap_or(token);
-    Some(token.to_owned())
-}
-
-fn subcommand_error(error: &clap::Error) -> bool {
-    let usage = error
-        .get(ContextKind::Usage)
-        .map(|value| value.to_string())
-        .unwrap_or_default();
-    usage.lines().any(|line| {
-        let line = line.trim_start();
-        line.starts_with("Usage: ares slice") || line.starts_with("Usage: ares ares-slice-session")
-    })
-}
-
-fn report_unknown_option(token: &str) -> ! {
-    eprintln!("Invalid option --{token}");
-    eprintln!();
-    eprintln!("setup params error");
-    print_help();
-    let _ = std::io::stdout().flush();
-    std::process::exit(254);
 }

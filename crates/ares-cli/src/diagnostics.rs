@@ -13,12 +13,12 @@ pub(crate) struct DiagnosticLog {
     #[arg(
         long,
         default_value_t = 1,
-        allow_negative_numbers = true,
+        allow_hyphen_values = true,
         value_name = "LEVEL"
     )]
     debug: i32,
     /// Write diagnostics to FILE instead of 00000.log in the working directory.
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
     logfile: Option<OsString>,
     #[arg(skip)]
     file: Option<fs::File>,

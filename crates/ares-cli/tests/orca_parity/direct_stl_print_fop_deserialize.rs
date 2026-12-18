@@ -1,4 +1,4 @@
-use super::direct_stl_print_vectors::{compare_footer, rejects};
+use super::direct_stl_print_vectors::{compare_footer, rejects_before_native};
 
 #[test]
 fn numeric_prefix() {
@@ -121,17 +121,14 @@ fn singleton_perimeter_nil() {
 
 #[test]
 fn empty_perimeter_vector_is_rejected() {
-    rejects_ub(
-        &["--small-perimeter-speed", ""],
-        "float-or-percent vector override must contain at least one element",
-    );
+    rejects_ub(&["--small-perimeter-speed", ""], "small-perimeter-speed");
 }
 
 #[test]
 fn empty_travel_vector_is_rejected() {
     rejects_ub(
         &["--initial-layer-travel-speed", ""],
-        "float-or-percent vector override must contain at least one element",
+        "initial-layer-travel-speed",
     );
 }
 
@@ -139,7 +136,7 @@ fn empty_travel_vector_is_rejected() {
 fn leading_empty_element_is_rejected() {
     rejects_ub(
         &["--initial-layer-travel-speed=,35%"],
-        "empty Orca float-or-percent vector element",
+        "initial-layer-travel-speed",
     );
 }
 
@@ -147,7 +144,7 @@ fn leading_empty_element_is_rejected() {
 fn interior_empty_element_is_rejected() {
     rejects_ub(
         &["--small-perimeter-speed=35%, ,25"],
-        "empty Orca float-or-percent vector element",
+        "small-perimeter-speed",
     );
 }
 
@@ -171,11 +168,11 @@ fn compare_perimeter(actions: &[&str], value: Option<&str>) {
     );
 }
 
-fn rejects_ub(actions: &[&str], diagnostic: &str) {
+fn rejects_ub(actions: &[&str], token: &str) {
     let argv = ["--slice", "0", "--datadir", "untouched"]
         .into_iter()
         .chain(actions.iter().copied())
         .chain(["missing.stl"])
         .collect::<Vec<_>>();
-    rejects(&argv, Some(diagnostic));
+    rejects_before_native(&argv, token);
 }

@@ -20,25 +20,15 @@ pub(super) fn parse_scalar_percent_operand(operand: &str) -> Result<String, Stri
 }
 
 pub(super) fn parse_scalar_float_or_percent_operand(operand: &str) -> Result<String, String> {
-    // Config.hpp:1371-1392: serialize appends `%` only for percent values;
-    // deserialize streams the number and flags percent from a trailing `%`.
-    let token = operand.trim();
-    let (number, percent) = match token.strip_suffix('%') {
-        Some(number) => (number.trim_end(), true),
-        None => (token, false),
-    };
-    number
-        .parse::<f64>()
-        .ok()
-        .filter(|value| value.is_finite())
-        .map(|_| {
-            if percent {
-                format!("{number}%")
-            } else {
-                number.to_owned()
-            }
-        })
-        .ok_or_else(|| "expected a single finite number or percentage".to_owned())
+    // Config.hpp:1371-1392: deserialize streams the numeric prefix and marks
+    // the value as percent when `%` appears anywhere in the operand.
+    let number = ares_core::scalar_float_prefix(operand)
+        .ok_or_else(|| "expected a single finite number or percentage".to_owned())?;
+    if operand.contains('%') {
+        Ok(format!("{number}%"))
+    } else {
+        Ok(number)
+    }
 }
 
 pub(super) fn parse_scalar_bool_operand(operand: &str) -> Result<String, String> {
@@ -83,15 +73,31 @@ pub(super) fn parse_int_operand(operand: &str, nullable: bool) -> Result<String,
     // Config.hpp:1083,1143–1150: INT_MAX is reserved for nil.
     let suffix = if nullable { " or nil" } else { "" };
     parse_nullable_vector_operand(operand, nullable, |token| {
-        token
-            .parse::<i32>()
-            .is_ok_and(|value| value != i32::MAX)
-            .then(|| token.to_owned())
-            .ok_or_else(|| {
-                format!(
-                    "expected a comma-separated list of signed 32-bit integers (excluding INT_MAX){suffix}"
-                )
-            })
+        if token.is_empty() {
+            return Err("empty Orca integer vector element".to_owned());
+        }
+        if token == "nil" {
+            return Err("nil in a non-nullable Orca integer vector".to_owned());
+        }
+        let bytes = token.as_bytes();
+        let start = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+        let has_digits = bytes
+            .get(start..)
+            .is_some_and(|rest| rest.first().is_some_and(|byte| byte.is_ascii_digit()));
+        if !has_digits {
+            // Config.hpp:1127-1131: failed int extraction writes and pushes zero.
+            return Ok("0".to_owned());
+        }
+        let invalid = || {
+            format!(
+                "expected a comma-separated list of signed 32-bit integers (excluding INT_MAX){suffix}"
+            )
+        };
+        let prefix = ares_core::scalar_int_prefix(token).ok_or_else(invalid)?;
+        if prefix.parse::<i32>().ok() == Some(i32::MAX) {
+            return Err(invalid());
+        }
+        Ok(prefix)
     })
 }
 
