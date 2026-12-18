@@ -1,7 +1,7 @@
 use crate::SliceError;
 
 /// `GCode/ThumbnailData.hpp::ThumbnailData`: bottom-up, unpremultiplied RGBA8.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ThumbnailData {
     width: u32,
     height: u32,

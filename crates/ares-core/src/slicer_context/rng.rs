@@ -1,7 +1,7 @@
 const SIZE: usize = 624;
 const MIDDLE: usize = 397;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Mt19937 {
     state: [u32; SIZE],
     index: usize,

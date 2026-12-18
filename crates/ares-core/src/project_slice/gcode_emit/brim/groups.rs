@@ -8,9 +8,42 @@ use crate::{
     },
 };
 
-use super::brim_geometry_error;
+use super::{brim_geometry_error, scaled_f64};
+
+pub(in crate::project_slice) type FirstLayerGroup = (u64, Vec<usize>, Vec<geometry::ExPolygon>);
+
+pub(in crate::project_slice) fn first_layer_groups(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+) -> Result<Vec<FirstLayerGroup>, SliceError> {
+    let object = &traversal.objects[object_index]
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .object;
+    let (compensated, _) = object.as_parts();
+    let (_, slices) = compensated.as_parts();
+    let first = slices.first().map_or(&[][..], Vec::as_slice);
+    let resolution = scaled_f64(
+        traversal.scale,
+        traversal.resolved.views.full.process.print.resolution.0,
+    )?;
+    let offset = scaled_f64(traversal.scale, 0.05)?;
+    let groups = group_volume_slices(
+        compensated.volume_slices().to_vec(),
+        first,
+        resolution,
+        offset,
+    )?;
+    Ok(groups
+        .into_iter()
+        .map(|group| (group.group_id as u64, group.volume_ids, group.slices))
+        .collect())
+}
 
 pub(super) struct BrimVolumeGroup {
+    pub(super) group_id: usize,
     pub(super) volume_ids: Vec<usize>,
     pub(super) slices: Vec<geometry::ExPolygon>,
 }
@@ -194,6 +227,7 @@ pub(super) fn group_volume_slices(
         } else {
             let index = groups.len();
             groups.push(BrimVolumeGroup {
+                group_id: r,
                 volume_ids: Vec::new(),
                 slices: Vec::new(),
             });
@@ -238,6 +272,7 @@ pub(super) fn group_volume_slices(
     let mut assigned = groups
         .iter()
         .map(|group| BrimVolumeGroup {
+            group_id: group.group_id,
             volume_ids: group.volume_ids.clone(),
             slices: Vec::new(),
         })

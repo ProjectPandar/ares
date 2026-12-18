@@ -7,13 +7,16 @@ use crate::{
 };
 use ares_core::{
     CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, ProcessedGCode,
-    SliceError, SlicedPlate, SlicerContext, UpwardMachineInput,
+    SliceError, SlicedPlate, UpwardMachineInput,
 };
 use std::{cell::RefCell, fs, io, path::Path};
+
+mod context;
 mod errors;
 mod guards;
 mod presets;
 mod replacement;
+mod slicedata;
 mod time_limit;
 use presets::ProjectPresets;
 pub(super) async fn run(
@@ -71,17 +74,9 @@ pub(super) async fn run(
         &output,
     )?;
     let input = &args.inputs[0];
-    let context = args
-        .project_actions
-        .context(SlicerContext::new(0))
-        .with_allow_mix_temp(args.allow_mix_temp)
-        .with_max_triangle_count(args.mtcpp.unwrap_or_default())
-        .with_cli_arrange_rotations(args.arrange.allow_rotations)
-        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
+    let context = context::base(args)
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
-    #[cfg(target_os = "linux")]
-    let context = context.with_cli_warning_admission(args.strict);
     if selection == 0 {
         let output_name = std::cell::OnceCell::new();
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -109,7 +104,6 @@ pub(super) async fn run(
                 export_settings: args.export_settings.as_deref(),
                 export_before_slice,
                 enable_timelapse: args.enable_timelapse,
-                load_slicedata: args.load_slicedata.as_deref(),
                 export_slicedata: args.export_slicedata.as_deref(),
                 diagnostics: Some(&mut args.diagnostics),
                 #[cfg(target_os = "linux")]
@@ -134,7 +128,6 @@ pub(super) async fn run(
             ),
         );
     }
-    crate::slice_cache::check_load(args.load_slicedata.as_deref())?;
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
     let mut project = CliPresetProject::open_3mf(&bytes, args.allow_newer_file).map_err(map_err)?;
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
@@ -190,16 +183,25 @@ pub(super) async fn run(
         #[cfg(target_os = "linux")]
         &output,
     )?;
+    let context = context
+        .with_cli_manual_filament_check()
+        .with_cli_saved_transforms(args.saved_transform.ordered())
+        .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
+        .with_no_check(args.no_check)
+        .with_cli_path_conflict_check()
+        .with_enable_timelapse(args.enable_timelapse)
+        .with_cli_arrange_mode(args.arrange.core_mode())
+        .with_cli_load_placement(true);
+    let probe = slicedata::ProbeArgs {
+        overrides: &overrides,
+        context: &context,
+    };
+    let load = slicedata::resolve(args, &bytes, plate, &presets, probe);
     let mut downward_machines = Vec::new();
     let targets = presets.downward_targets(&project, (args, &output))?;
     let context = crate::custom_gcodes::load(
         context
-            .with_cli_manual_filament_check()
-            .with_cli_saved_transforms(args.saved_transform.ordered())
-            .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
-            .with_no_check(args.no_check)
-            .with_cli_path_conflict_check()
-            .with_enable_timelapse(args.enable_timelapse)
+            .with_slicedata_load(load)
             .with_downward_check(&targets, &mut downward_machines),
         args.project_actions.load_custom_gcodes.as_deref(),
         &output,
@@ -253,9 +255,7 @@ pub(super) async fn run(
                     refresh_settings: replacement_refresh_settings,
                     orient,
                 },
-                context
-                    .with_cli_arrange_mode(args.arrange.core_mode())
-                    .with_cli_load_placement(true),
+                context,
                 &mut sliced_plate,
                 args.export_statistics,
             )?;
@@ -306,9 +306,7 @@ pub(super) async fn run(
                     GenerationMetadata::default(),
                     (catalog.as_deref(), refresh.as_deref()),
                 ),
-                context
-                    .with_cli_arrange_mode(args.arrange.core_mode())
-                    .with_cli_load_placement(true),
+                context,
                 &mut sink,
             );
             if let Some(error) = sink.take_error() {
@@ -375,6 +373,7 @@ pub(super) async fn run(
         plate,
         &output,
         &sliced_plate,
+        diagnostics.borrow().debug_level() >= 4,
     )?;
     #[cfg(target_os = "linux")]
     {

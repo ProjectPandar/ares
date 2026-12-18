@@ -29,6 +29,7 @@ pub(super) struct PreparedPostPerimeterInputs {
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostPerimeterInputPrintObject>,
     pub(super) validation_warnings: Vec<&'static str>,
+    pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
 }
 
 pub(super) fn prepare_post_perimeter_inputs<'a>(
@@ -36,16 +37,6 @@ pub(super) fn prepare_post_perimeter_inputs<'a>(
     context: &mut crate::SlicerContext,
 ) -> Result<PreparedPostPerimeterInputs, SliceError> {
     finish_post_perimeter_inputs(prepare_post_compensation(project, context)?)
-}
-
-pub(super) fn prepare_post_classic_prelude<'a>(
-    project: impl ProjectBytes<'a>,
-    context: &mut crate::SlicerContext,
-) -> Result<(classic::PreparedPostClassicPrelude, Vec<&'static str>), SliceError> {
-    let mut inputs = prepare_post_perimeter_inputs(project, context)?;
-    let validation_warnings = std::mem::take(&mut inputs.validation_warnings);
-    let prelude = classic::finish_classic_prelude(inputs, context.cancel_ref())?;
-    Ok((prelude, validation_warnings))
 }
 
 fn classic_infill_boundary(
@@ -83,7 +74,7 @@ fn classic_infill_boundary(
 pub(super) fn prepare_post_layer_region_perimeters<'a>(
     project: impl ProjectBytes<'a>,
     context: &mut crate::SlicerContext,
-) -> Result<layer_region::PreparedPostLayerRegionPerimeters, SliceError> {
+) -> Result<layer_region::PreparedPostPerimeters, SliceError> {
     // `LayerRegion::make_perimeters` dispatches `process_arachne` per region
     // (`LayerRegion.cpp:104-115`); the classic chain remains the shared
     // context spine and arachne records materialize through
@@ -97,7 +88,22 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
     {
         *cli_manual_filament_check = context.cli_manual_filament_check;
     }
-    let (prelude, validation_warnings) = prepare_post_classic_prelude(input, context)?;
+    let mut inputs = prepare_post_perimeter_inputs(input, context)?;
+    if let Some(loaded) = inputs.loaded.take() {
+        context.report_validation_warnings(&inputs.validation_warnings);
+        let state = super::slicedata::load::LoadedPlateState {
+            project: inputs.project,
+            resolved: inputs.resolved,
+            config_block: inputs.config_block,
+            scale: inputs.scale,
+            validation_warnings: inputs.validation_warnings,
+            planned_objects: loaded.planned_objects,
+            object: loaded.object,
+        };
+        return Ok(layer_region::PreparedPostPerimeters::loaded(state));
+    }
+    let validation_warnings = std::mem::take(&mut inputs.validation_warnings);
+    let prelude = classic::finish_classic_prelude(inputs, context.cancel_ref())?;
     context.report_validation_warnings(&validation_warnings);
     // `Print.cpp:3420-3448` slices every object (`PrintObjectSlice.cpp:889`), then makes the
     // walls of every object (`PrintObject.cpp:528`).
@@ -125,7 +131,6 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
         layer_region::finish_with_arachne(infill_boundary, has_arachne.then_some(arachne));
     for (source, output) in prepared
         .predecessor
-        .as_classic()
         .objects
         .iter()
         .zip(&mut prepared.objects)
@@ -142,28 +147,12 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
     for object_index in 0..prepared.objects.len() {
         super::perimeter_plugin::run(context, &mut prepared, object_index)?;
     }
-    Ok(prepared)
+    Ok(layer_region::PreparedPostPerimeters::Classic(prepared))
 }
 
 pub(super) fn finish_post_perimeter_inputs(
     prepared: PreparedPostCompensation,
 ) -> Result<PreparedPostPerimeterInputs, SliceError> {
-    let initial_layer_width = prepared
-        .resolved
-        .views
-        .full
-        .process
-        .print
-        .initial_layer_line_width;
-    let nozzle_diameters = &prepared.resolved.views.full.project.print.nozzle_diameter;
-    let spiral_mode = prepared.resolved.views.full.process.print.spiral_mode.0;
-    let flows = preflight_perimeter_flows(
-        &prepared.objects,
-        &prepared.resolved.objects,
-        initial_layer_width,
-        nozzle_diameters,
-        prepared.reuse_shared,
-    )?;
     let PreparedPostCompensation {
         project,
         resolved,
@@ -172,7 +161,29 @@ pub(super) fn finish_post_perimeter_inputs(
         objects,
         validation_warnings,
         reuse_shared,
+        loaded,
     } = prepared;
+    if loaded.is_some() {
+        return Ok(PreparedPostPerimeterInputs {
+            project,
+            resolved,
+            config_block,
+            scale,
+            objects: Vec::new(),
+            validation_warnings,
+            loaded,
+        });
+    }
+    let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
+    let nozzle_diameters = &resolved.views.full.project.print.nozzle_diameter;
+    let spiral_mode = resolved.views.full.process.print.spiral_mode.0;
+    let flows = preflight_perimeter_flows(
+        &objects,
+        &resolved.objects,
+        initial_layer_width,
+        nozzle_diameters,
+        reuse_shared,
+    )?;
     let objects = prepare_perimeter_contexts(
         objects,
         flows,
@@ -187,5 +198,6 @@ pub(super) fn finish_post_perimeter_inputs(
         scale,
         objects,
         validation_warnings,
+        loaded,
     })
 }

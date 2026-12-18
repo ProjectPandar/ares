@@ -16,30 +16,8 @@ use crate::{
 pub(super) use load_helpers::cli_loaded_input;
 pub(crate) use load_helpers::{
     bed_center, center_profile_project, load_and_place, load_and_place_with_arrange_options,
+    validate_profile_source,
 };
-
-pub(crate) fn validate_profile_source(
-    source: &ProjectSource<'_>,
-    profile: ProfileInput<'_>,
-) -> Result<(), SliceError> {
-    let project = load_with_profile(source, profile)?;
-    project
-        .settings()
-        .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-    crate::print::validate::validate_loaded_project(
-        project,
-        source.plate,
-        Some(
-            &profile
-                .composed
-                .settings()
-                .project
-                .preset
-                .printer_settings_id
-                .0,
-        ),
-    )
-}
 
 /// Loads the model with the selected profiles applied: `.3mf` inputs load
 /// model and embedded config; other inputs stay on the STL import path.
@@ -227,7 +205,11 @@ pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
-    (cli_manual_filament_check, reuse_shared): (bool, bool),
+    (cli_manual_filament_check, reuse_shared, slicedata_load): (
+        bool,
+        bool,
+        Option<&crate::SliceDataLoad>,
+    ),
     cancel: &crate::CancelToken,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
@@ -259,7 +241,7 @@ pub(super) fn prepare_profile_slice(
             .full_fff_config
             .is_none()
             .then_some((&preparation, project.overrides)),
-        (cancel, reuse_shared),
+        (cancel, reuse_shared, slicedata_load),
     )
 }
 

@@ -15,17 +15,17 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
-const MK4: &str = "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf";
-const X1C: &str = "tests/parity/adaptive-cubic-bodies/x1c-stock.3mf";
+pub(super) const MK4: &str = "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf";
+pub(super) const X1C: &str = "tests/parity/adaptive-cubic-bodies/x1c-stock.3mf";
 
-struct Case<'a> {
-    name: &'a str,
-    fixture: &'a str,
-    args: &'a [&'a str],
-    ares_prefix: &'a [&'a str],
-    exit: i32,
-    stderr: bool,
-    prepare: &'a [&'a str],
+pub(super) struct Case<'a> {
+    pub(super) name: &'a str,
+    pub(super) fixture: &'a str,
+    pub(super) args: &'a [&'a str],
+    pub(super) ares_prefix: &'a [&'a str],
+    pub(super) exit: i32,
+    pub(super) stderr: bool,
+    pub(super) prepare: &'a [&'a str],
 }
 
 fn case_root(name: &str) -> PathBuf {
@@ -78,15 +78,29 @@ fn files(dir: &Path) -> BTreeSet<String> {
     out
 }
 
-fn compare_case(runner: &OrcaRunner, case: &Case) {
+pub(super) fn compare_case(runner: &OrcaRunner, case: &Case) {
     let root = case_root(case.name);
     let saved = save_project(runner, &root, case.fixture);
+    run_compare(runner, case, root, Some(&saved));
+}
+
+pub(super) fn compare_direct_case(runner: &OrcaRunner, case: &Case) {
+    let root = case_root(case.name);
+    run_compare(runner, case, root, None);
+}
+
+fn run_compare(runner: &OrcaRunner, case: &Case, root: PathBuf, saved: Option<&[u8]>) {
     for side in ["native", "ares"] {
         let cwd = root.join(side);
         for dir in case.prepare {
             fs::create_dir_all(cwd.join(dir)).unwrap();
         }
-        fs::write(cwd.join("saved.3mf"), &saved).unwrap();
+        match saved {
+            Some(bytes) => fs::write(cwd.join("saved.3mf"), bytes).unwrap(),
+            None => {
+                fs::copy(repo_root().join(case.fixture), cwd.join("saved.3mf")).unwrap();
+            }
+        }
     }
     let run = |bin: &Path, side: &str, prefix: &[&str]| {
         let output = Command::new(bin)

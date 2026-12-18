@@ -14,10 +14,12 @@ mod capabilities;
 mod closing;
 pub(crate) mod compatibility;
 mod compensation;
+mod consume;
 pub(crate) use archive_plate::{
     ArchivePlate, ArchiveSource, SavedArchiveConfig, slice_source, slice_source_to_sink,
     slice_source_with_archive, slice_source_with_custom_gcodes,
 };
+pub(in crate::project_slice) use consume::slice_plate;
 mod conical_overhang;
 mod contour_z;
 pub use contour_z::{ContouredPath, ContouredPaths};
@@ -84,7 +86,7 @@ pub use cli_stl::{
     slice_stl_models_with_load_settings,
 };
 pub use streaming::{
-    slice_cli_project_plate_validated_to_sink,
+    probe_slicedata_load, slice_cli_project_plate_validated_to_sink,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_project_plate_processed_to_sink,
     slice_project_plate_to_sink, slice_project_plate_validated_to_sink,
 };
@@ -155,6 +157,8 @@ mod seam_placement;
 mod shared;
 mod simplification;
 mod slice_ordering;
+mod slicedata;
+pub use slicedata::{SliceDataError, SliceDataLoad};
 mod slicing_mode_intersections;
 mod source;
 mod state;
@@ -163,12 +167,10 @@ pub(crate) use source::{ProfileInput, ProjectInput, ProjectSource};
 pub(crate) use state::{BedShape, Circle, PrintVolume, instance_partly_outside};
 mod support_material;
 pub use support_material::{InstalledSupport, SupportLayerView, SupportPath};
-
 mod top_empty_layers;
 mod top_surfaces;
 mod volume_bounds;
 mod volume_regions;
-
 pub async fn slice_project(
     project: impl AsRef<[u8]>,
     metadata: GenerationMetadata,
@@ -195,7 +197,6 @@ pub async fn slice_project_plate(
 ) -> Result<Vec<u8>, SliceError> {
     slice_project_plate_with_catalog(project, metadata, (plate, overrides), None, context).await
 }
-
 pub async fn slice_project_plate_with_catalog(
     project: impl AsRef<[u8]>,
     metadata: GenerationMetadata,
@@ -253,28 +254,6 @@ pub async fn slice_project_plate_processed_with_catalog(
     Ok(streamed.into_processed(gcode))
 }
 
-fn slice_plate(
-    generation: (GenerationMetadata, bool),
-    context: &mut crate::SlicerContext<'_>,
-    outputs: (
-        Option<&mut SlicedPlate>,
-        Option<&mut Vec<crate::gcode_processor::CustomGCodeItem>>,
-    ),
-    archive: Option<ArchiveSource>,
-    prepare: impl FnOnce(
-        Option<&mut SlicedPlate>,
-        &mut crate::SlicerContext<'_>,
-    ) -> Result<
-        perimeters::layer_region::PreparedPostLayerRegionPerimeters,
-        SliceError,
-    >,
-) -> Result<ProcessedGCode, SliceError> {
-    let mut gcode = Vec::new();
-    let streamed =
-        slice_plate_to_sink(generation, (context, &mut gcode), outputs, archive, prepare)?;
-    Ok(streamed.into_processed(gcode))
-}
-
 fn slice_plate_to_sink(
     generation: (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext<'_>, &mut dyn crate::GCodeSink),
@@ -286,10 +265,7 @@ fn slice_plate_to_sink(
     prepare: impl FnOnce(
         Option<&mut SlicedPlate>,
         &mut crate::SlicerContext<'_>,
-    ) -> Result<
-        perimeters::layer_region::PreparedPostLayerRegionPerimeters,
-        SliceError,
-    >,
+    ) -> Result<perimeters::layer_region::PreparedPostPerimeters, SliceError>,
 ) -> Result<crate::StreamedGCode, SliceError> {
     // Fresh-process equivalence for the `~`/`^` rotate_template joints
     // (`Fill.cpp:199-200`).
@@ -304,6 +280,18 @@ fn slice_plate_to_sink(
             "GCodePostProcess with sliced 3MF export".to_owned(),
         ));
     }
+    let walls = match walls {
+        perimeters::layer_region::PreparedPostPerimeters::Loaded(state) => {
+            return consume::emit_loaded(
+                *state,
+                generation,
+                (context, sink),
+                (sliced_plate, plate_custom_gcodes),
+                archive,
+            );
+        }
+        perimeters::layer_region::PreparedPostPerimeters::Classic(walls) => walls,
+    };
     // `Print.cpp:3461-3481` prepares and fills each object in turn (`PrintObject.cpp:631,819`);
     // Ares prepares the infill of every object, then fills every object.
     for _ in &walls.objects {
@@ -343,10 +331,11 @@ fn slice_plate_to_sink(
     context.check_canceled()?;
     shared::expand_island_order(&mut ordered, context.reuses_shared_clone_geometry());
     curl_estimation::observe(&ordered, context)?;
+    slicedata::snapshot(&ordered, &mut sliced_plate, context)?;
     if let Some(custom_gcodes) = plate_custom_gcodes {
         *custom_gcodes = ordered.plate_custom_gcodes();
     }
-    let output = consume_post_island_print_order(
+    let output = consume::consume_post_island_print_order(
         ordered,
         generation,
         (context, sink),
@@ -361,25 +350,6 @@ fn slice_plate_to_sink(
     Ok(output)
 }
 
-#[inline(never)]
-fn consume_post_island_print_order(
-    mut prepared: island_print_order::PreparedPostIslandPrintOrder,
-    generation: (GenerationMetadata, bool),
-    (context, sink): (&mut crate::SlicerContext, &mut dyn crate::GCodeSink),
-    warnings: &mut Vec<crate::PrintWarning>,
-    archive: Option<ArchiveSource>,
-) -> Result<crate::StreamedGCode, SliceError> {
-    let mut output = gcode_emit::emit_to_sink(
-        &mut prepared,
-        generation,
-        (context, sink),
-        warnings,
-        archive,
-    )?;
-    output.result.apply_filament_config(prepared.filament());
-    Ok(output)
-}
-
 struct PreparedPostClosing {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
@@ -387,6 +357,7 @@ struct PreparedPostClosing {
     scale: CoordinateScale,
     objects: Vec<closing::PostClosingPrintObject>,
     validation_warnings: Vec<&'static str>,
+    loaded: Option<slicedata::load::LoadedSlice>,
 }
 
 struct PreparedPostRegions {
@@ -397,4 +368,5 @@ struct PreparedPostRegions {
     objects: Vec<region_slices::PostRegionPrintObject>,
     painting: Vec<region_slices::painted::ObjectRegions>,
     validation_warnings: Vec<&'static str>,
+    loaded: Option<slicedata::load::LoadedSlice>,
 }

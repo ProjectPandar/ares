@@ -16,6 +16,17 @@ pub(in crate::project_slice) struct PreparedPostExternalSurfaces {
 }
 
 impl PreparedPostExternalSurfaces {
+    pub(in crate::project_slice) fn from_loaded(
+        predecessor: PreparedPostHorizontalShellPropagation,
+        object_spacings: Vec<crate::project_slice::fill_entities::adaptive::ObjectSpacing>,
+    ) -> Self {
+        Self {
+            predecessor,
+            object_spacings,
+            body_bounds: Vec::new(),
+        }
+    }
+
     pub(in crate::project_slice) fn body_bounds(
         &self,
         object: usize,

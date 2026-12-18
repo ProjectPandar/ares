@@ -23,7 +23,7 @@ pub(super) fn run(
     if !context.uses_plugin_step(STEP) {
         return Ok(());
     }
-    let traversal = prepared.predecessor.as_classic();
+    let traversal = &prepared.predecessor;
     let scale = traversal.scale;
     let layer_z = {
         let input_object = &traversal.objects[object_index]
@@ -69,7 +69,7 @@ fn project(
     let mut paths = Vec::new();
     let mut locations = Vec::new();
     let object = &prepared.objects[object_index];
-    let traversal = prepared.predecessor.as_classic();
+    let traversal = &prepared.predecessor;
     let input_object = &traversal.objects[object_index]
         .predecessor
         .predecessor

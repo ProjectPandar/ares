@@ -37,7 +37,6 @@ pub(super) async fn run(
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
-    crate::slice_cache::check_load(args.load_slicedata.as_deref())?;
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_direct(args)?;
     let saved_slice = args.saved_project_slice();
@@ -99,6 +98,7 @@ pub(super) async fn run(
         }
         return crate::direct_project::run(args, export_before_slice, warnings).await;
     }
+    crate::slice_cache::check_load(args.load_slicedata.as_deref())?;
     let selection = match inputs::slice_selection(args, &output) {
         Ok(selection) => selection,
         Err((failure, selection)) => {
@@ -166,7 +166,8 @@ pub(super) async fn run(
         SlicerContext::new(0)
             .with_max_triangle_count(args.mtcpp.unwrap_or_default())
             .with_no_check(args.no_check)
-            .with_allow_mix_temp(args.allow_mix_temp),
+            .with_allow_mix_temp(args.allow_mix_temp)
+            .with_slicedata_capture(args.export_slicedata.is_some()),
         args,
         &output,
     )?;
@@ -377,7 +378,13 @@ pub(super) async fn run(
         )?;
     }
     for (plate, report) in &completed {
-        crate::slice_cache::export(args.export_slicedata.as_deref(), *plate, &output, report)?;
+        crate::slice_cache::export(
+            args.export_slicedata.as_deref(),
+            *plate,
+            &output,
+            report,
+            args.diagnostics.debug_level() >= 4,
+        )?;
     }
     if !info_before_slice && let Some(text) = &info_text {
         crate::cli_info::print_text(text)?;

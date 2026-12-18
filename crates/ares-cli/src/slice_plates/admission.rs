@@ -12,7 +12,6 @@ pub(super) fn admit<'a>(
     overrides: &ConfigOverrides,
     context: &SlicerContext<'_>,
 ) -> Result<CliPresetProject<'a>, CliFailure> {
-    crate::slice_cache::check_load(args.load_slicedata)?;
     let map_err = |error| {
         CliFailure::positional_project_load_error(
             error,
