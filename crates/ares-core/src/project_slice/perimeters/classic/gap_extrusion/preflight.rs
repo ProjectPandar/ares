@@ -47,7 +47,7 @@ pub(super) fn validate(
 }
 
 pub(super) fn validate_threshold(value: f64, scale: CoordinateScale) -> Result<f64, SliceError> {
-    if !value.is_finite() || value < 0.0 {
+    if !value.is_finite() {
         return Err(SliceError::InvalidInput(
             "invalid Orca option filter_out_gap_fill".to_owned(),
         ));
