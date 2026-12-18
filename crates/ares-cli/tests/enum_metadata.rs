@@ -1,8 +1,10 @@
-use std::fs::{self, File};
-use std::path::Path;
-use std::process::{Command, Stdio};
+#[path = "support/configdef_dump_cache.rs"]
+mod configdef_dump_cache;
 
-use serde_json::{Value, json};
+use std::fs;
+use std::path::Path;
+
+use serde_json::json;
 
 fn compare_metadata(key: &str) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -10,30 +12,7 @@ fn compare_metadata(key: &str) {
         .expect("set ARES_ENUM_ARTIFACTS to a fresh directory");
     let work = Path::new(&root).join(key);
     fs::create_dir_all(&work).unwrap();
-    let source = Command::new("git")
-        .arg("-C")
-        .arg(repo.join("OrcaSlicer"))
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .unwrap();
-    assert!(source.status.success());
-    assert_eq!(
-        String::from_utf8(source.stdout).unwrap().trim(),
-        "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"
-    );
-    let output = work.join("generated-configdef.json");
-    let result = Command::new("node")
-        .arg(repo.join("scripts/gen-configdef.mjs"))
-        .arg("--dump")
-        .stdout(Stdio::from(File::create(&output).unwrap()))
-        .output()
-        .unwrap();
-    fs::write(work.join("generator-stderr.log"), &result.stderr).unwrap();
-    assert!(result.status.success());
-    let generated: Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
-    let public = ares_core::print_config_def_json();
-    fs::write(work.join("public-metadata.json"), public).unwrap();
-    let actual: Value = serde_json::from_slice(public).unwrap();
+    let (generated, actual) = configdef_dump_cache::load_configdef_and_public(&repo, &work);
     let source = generated["options"]
         .as_array()
         .unwrap()

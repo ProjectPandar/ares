@@ -17,35 +17,50 @@ import json, subprocess, sys
 selected = sys.argv[1]
 want = None if selected == "all" else set(selected.split())
 meta = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version", "1"], text=True))
-other_pkgs = []
-cli_args = ["-p", "ares-cli"]
+pkgs = []
+include_cli = False
+has_lib = False
+has_bin = False
+tests = []
+seen_tests = set()
 for pkg in meta["packages"]:
     name = pkg["name"]
     if want is not None and name not in want:
         continue
-    if name != "ares-cli":
-        other_pkgs.extend(["-p", name])
-    else:
-        kinds = {k for t in pkg["targets"] for k in t["kind"]}
-        if "lib" in kinds:
-            cli_args.append("--lib")
+    pkgs.extend(["-p", name])
+    if name == "ares-cli":
+        include_cli = True
+    for target in pkg["targets"]:
+        kinds = set(target["kind"])
+        if kinds & {"lib", "rlib", "cdylib", "proc-macro"}:
+            has_lib = True
         if "bin" in kinds:
-            cli_args.append("--bins")
-        for target in pkg["targets"]:
-            if "test" in target["kind"] and target["name"] != "orca_parity":
-                cli_args.extend(["--test", target["name"]])
-if other_pkgs:
-    subprocess.check_call(["cargo", "nextest", "run", "--no-fail-fast", *other_pkgs])
-if len(cli_args) > 2:
-    subprocess.check_call(["cargo", "nextest", "run", "--no-fail-fast", *cli_args])
+            has_bin = True
+        if "test" in kinds and target["name"] != "orca_parity":
+            if target["name"] not in seen_tests:
+                seen_tests.add(target["name"])
+                tests.extend(["--test", target["name"]])
+if pkgs:
+    args = ["cargo", "nextest", "run", "--no-fail-fast", *pkgs]
+    if include_cli:
+        if has_lib:
+            args.append("--lib")
+        if has_bin:
+            args.append("--bins")
+        args.extend(tests)
+    if not include_cli or has_lib or has_bin or tests:
+        subprocess.check_call(args)
 PYEOF
 
-# The standalone samples are outside the workspace.
+# The standalone samples are outside the workspace; isolate their target dir so
+# [profile.dev] plugin builds do not thrash or bloat the main workspace cache.
 rustup component add rustfmt clippy
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
-for sample in staggered-perimeters subdivided-outer-walls rust-starter; do
-    manifest="plugins/$sample/Cargo.toml"
-    cargo fmt --manifest-path "$manifest" --check
-    cargo clippy --manifest-path "$manifest" --locked --all-targets -- -D warnings
-    cargo nextest run --manifest-path "$manifest" --locked
-done
+(
+    export CARGO_TARGET_DIR="$PWD/target/plugin-samples"
+    for sample in staggered-perimeters subdivided-outer-walls rust-starter; do
+        manifest="plugins/$sample/Cargo.toml"
+        cargo fmt --manifest-path "$manifest" --check
+        cargo clippy --manifest-path "$manifest" --locked --all-targets -- -D warnings
+        cargo nextest run --manifest-path "$manifest" --locked
+    done
+)
