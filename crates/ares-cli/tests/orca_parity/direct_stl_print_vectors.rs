@@ -257,15 +257,71 @@ pub(super) fn rejects(actions: &[&str], diagnostic: Option<&str>) {
     .map(OsString::from)
     .collect::<Vec<_>>();
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+    let native = run(runner.bin(), root, "native", &argv);
     let result = run(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
-    assert_eq!(result.status.code(), Some(2), "setup rejection at {root:?}");
-    assert!(inventory(&root.join("ares/cwd/out")).is_empty(), "{root:?}");
-    assert!(!root.join("ares/cwd/untouched").exists(), "{root:?}");
-    if let Some(diagnostic) = diagnostic {
-        let stderr = String::from_utf8_lossy(&result.stderr);
+    let native_stderr = String::from_utf8_lossy(&native.stderr).replace("\r\n", "\n");
+    let read_cli_error = native.status.code() == Some(if cfg!(unix) { 254 } else { -2 })
+        && (native_stderr.starts_with("Need values for option --")
+            || native_stderr.starts_with("Invalid value for option --")
+            || native_stderr.starts_with("Invalid option --"));
+    if read_cli_error {
+        assert_eq!(
+            result.status.code(),
+            native.status.code(),
+            "setup rejection at {root:?}"
+        );
+        assert_eq!(result.stderr, native.stderr, "stderr at {root:?}");
+        assert!(!native.stdout.is_empty(), "Native stdout at {root:?}");
+        assert!(!result.stdout.is_empty(), "Ares stdout at {root:?}");
         assert!(
-            stderr.contains(diagnostic),
-            "expected {diagnostic:?}, got {stderr:?} at {root:?}"
+            inventory(&root.join("native/cwd/out")).is_empty(),
+            "{root:?}"
+        );
+    } else if diagnostic == Some("print options require one STL") {
+        assert_eq!(result.status.code(), Some(2), "setup rejection at {root:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("print options require one STL"),
+            "route rejection at {root:?}"
+        );
+    } else {
+        panic!(
+            "unexpected Native outcome at {root:?}: status {:?}, stderr {native_stderr:?}",
+            native.status.code()
         );
     }
+    assert!(inventory(&root.join("ares/cwd/out")).is_empty(), "{root:?}");
+    assert!(!root.join("ares/cwd/untouched").exists(), "{root:?}");
+}
+
+pub(super) fn rejects_before_native(actions: &[&str], token: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let argv = [
+        "--outputdir",
+        "out",
+        "--arrange",
+        "0",
+        "--load-settings",
+        "machine.json;process.json",
+        "--load-filaments",
+        "filament.json",
+    ]
+    .into_iter()
+    .chain(actions.iter().copied())
+    .map(OsString::from)
+    .collect::<Vec<_>>();
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+    let result = run(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", &argv);
+    let expected_exit = Some(if cfg!(unix) { 254 } else { -2 });
+    assert_eq!(result.status.code(), expected_exit, "refusal at {root:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stderr).replace("\r\n", "\n"),
+        format!("Invalid value for option --{token}\n\nsetup params error\n"),
+        "rejection at {root:?}"
+    );
+    assert!(!result.stdout.is_empty(), "Ares stdout at {root:?}");
+    assert!(inventory(&root.join("ares/cwd/out")).is_empty(), "{root:?}");
+    assert!(!root.join("ares/cwd/untouched").exists(), "{root:?}");
 }

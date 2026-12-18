@@ -360,11 +360,7 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
         .iter()
         .find(|(key, values)| values.is_empty() && !allows_empty_vector(key))
     {
-        Error::raw(
-            ErrorKind::ValueValidation,
-            format!("{key}: float-or-percent vector override must contain at least one element"),
-        )
-        .exit();
+        super::parse_errors::report_invalid_value(&super::parse_errors::option_token(key));
     }
 
     let technology_only = cli.command.is_none()
