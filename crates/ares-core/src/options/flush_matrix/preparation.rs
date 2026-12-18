@@ -192,6 +192,9 @@ pub(crate) fn rebuild_matrix(
             "filament diameter count is shorter than the flush palette".to_owned(),
         ));
     }
+    if overrides.contains_key("flush_volumes_matrix") {
+        return Ok(());
+    }
     let colors: Vec<_> = colors.iter().map(|color| rgba(color)).collect();
     let count = colors.len();
     let matrix = &mut settings.project.print.flush_volumes_matrix.0;
