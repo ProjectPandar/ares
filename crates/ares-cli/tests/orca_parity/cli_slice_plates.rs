@@ -62,6 +62,8 @@ mod thumbnails_override;
 mod triangle_limit;
 #[path = "cli_slice_plates/validation_diagnostics.rs"]
 mod validation_diagnostics;
+#[path = "cli_slice_plates/value_domain_guards.rs"]
+mod value_domain_guards;
 #[path = "cli_slice_plates/value_edge_continuations.rs"]
 mod value_edge_continuations;
 #[cfg(target_os = "linux")]

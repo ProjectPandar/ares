@@ -174,6 +174,10 @@ fn recenter_shrunk_bed(
     exclusion: [f64; 2],
     enable_timelapse: bool,
 ) -> Result<Project, SliceError> {
+    // `PartPlateList::load_from_3mf_structure` reloads membership under the
+    // refreshed shape before `check_plate_wipe_tower` and `translate_models`.
+    let project =
+        crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
     let object_bounds: Vec<_> = project
         .plates
         .iter()
@@ -203,7 +207,13 @@ fn recenter_shrunk_bed(
         shifts.into_iter().map(|(_, anchor)| anchor),
         true,
     );
-    Ok(project)
+    // Native resets to the current grid and reloads membership again.
+    let height = project.settings().printer.remaining.printable_height.0 as i32;
+    Ok(crate::plater::reload_plate_membership_with_grid(
+        project,
+        (bed[0], bed[1]),
+        height,
+    ))
 }
 
 fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: [f64; 2]) {
