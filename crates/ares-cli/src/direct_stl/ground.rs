@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use ares_core::GroundFace;
+use clap::ArgMatches;
 
 use crate::{diagnostics::DiagnosticLog, failure::CliFailure};
 
@@ -22,6 +23,35 @@ impl DirectGroundArgs {
         self.ground_largest_face
             || self.ground_face_normal.is_some()
             || self.ground_face_point.is_some()
+    }
+
+    pub(crate) fn saved_entries(
+        &self,
+        matches: &ArgMatches,
+    ) -> Vec<(usize, Result<GroundFace, String>)> {
+        let mut entries = Vec::new();
+        if self.ground_largest_face
+            && let Some(position) = matches.index_of("ground_largest_face")
+        {
+            entries.push((position, Ok(GroundFace::Largest)));
+        }
+        if let Some(value) = self.ground_face_normal.as_deref()
+            && let Some(position) = matches.index_of("ground_face_normal")
+        {
+            entries.push((
+                position,
+                parse_ground_values("ground_face_normal", value).map(GroundFace::Normal),
+            ));
+        }
+        if let Some(value) = self.ground_face_point.as_deref()
+            && let Some(position) = matches.index_of("ground_face_point")
+        {
+            entries.push((
+                position,
+                parse_ground_values("ground_face_point", value).map(GroundFace::Point),
+            ));
+        }
+        entries
     }
 
     pub(crate) fn selection(&self, output: &Path) -> Result<Option<GroundFace>, CliFailure> {
@@ -78,6 +108,16 @@ pub(crate) fn admit_outcome(
 fn parse_ground_vector(name: &str, value: &str, output: &Path) -> Result<[f64; 3], CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
+    parse_ground_values(name, value).map_err(|message| {
+        CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            output,
+            format!("{message}\n"),
+        )
+    })
+}
+
+fn parse_ground_values(name: &str, value: &str) -> Result<[f64; 3], String> {
     let mut values = value.split(',');
     let parsed = [0, 1, 2].map(|_| values.next().and_then(|part| part.parse::<f64>().ok()));
     let valid = values.next().is_none()
@@ -85,12 +125,8 @@ fn parse_ground_vector(name: &str, value: &str, output: &Path) -> Result<[f64; 3
         && parsed.iter().flatten().all(|value| value.is_finite());
     let vector = parsed.map(|value| value.unwrap_or_default());
     if !valid || (name == "ground_face_normal" && vector == [0.; 3]) {
-        return Err(CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            output,
-            format!(
-                "Invalid params: {name} expects three comma-separated numbers, got \"{value}\"\n"
-            ),
+        return Err(format!(
+            "Invalid params: {name} expects three comma-separated numbers, got \"{value}\""
         ));
     }
     Ok(vector)
