@@ -187,7 +187,11 @@ pub(in crate::project_slice) fn emit_to_sink(
         tail_layer_count,
     })?;
     state.auto_lift.observe(traversal, context)?;
-    let mut output = Vec::new();
+    let mut output = Vec::with_capacity(
+        sliced_layer_count
+            .saturating_mul(24_576)
+            .clamp(4096, 64 << 20),
+    );
     let start = file_start::FileStart {
         traversal,
         metadata,
@@ -333,44 +337,13 @@ pub(in crate::project_slice) fn emit_to_sink(
     );
     output.push(b'\n');
     // Initial preamble bypasses FanMover (`GCode.cpp:4495,5192–5220`).
-    let run_adaptive_pa = !traversal.resolved.views.full.process.print.spiral_mode.0
-        && state
-            .extruders
-            .ids()
-            .iter()
-            .any(|&tool| adaptive_pa::enabled(&traversal.resolved.views.full, tool));
-    match (fan_mover_handle.as_mut(), run_adaptive_pa) {
-        (None, false) => {}
-        (Some(mover), false) => {
-            let mut rebuilt = Vec::with_capacity(output.len());
-            rebuilt.extend_from_slice(&output[..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut rebuilt);
-            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
-            output = rebuilt;
-        }
-        (None, true) => {
-            let mut rebuilt = Vec::with_capacity(output.len());
-            rebuilt.extend_from_slice(&output[..filtered_layers_start]);
-            adaptive_pa::process_into(
-                &output[filtered_layers_start..fan_chunks.end],
-                traversal,
-                &state,
-                &mut rebuilt,
-            );
-            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
-            output = rebuilt;
-        }
-        (Some(mover), true) => {
-            let mut fan_layers = Vec::with_capacity(fan_chunks.end - filtered_layers_start);
-            fan_layers.extend_from_slice(&output[filtered_layers_start..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut fan_layers);
-            let mut rebuilt = Vec::with_capacity(output.len());
-            rebuilt.extend_from_slice(&output[..filtered_layers_start]);
-            adaptive_pa::process_into(&fan_layers, traversal, &state, &mut rebuilt);
-            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
-            output = rebuilt;
-        }
-    }
+    output = state::apply_post_filters(
+        output,
+        (filtered_layers_start, &fan_chunks),
+        fan_mover_handle.as_mut(),
+        traversal,
+        &state,
+    );
     let mut result = super::orchestration_finish::finish_to_sink(
         output,
         &state,

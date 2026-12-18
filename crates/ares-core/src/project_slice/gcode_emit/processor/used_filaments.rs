@@ -62,6 +62,10 @@ impl<'a> UsedFilaments<'a> {
         let Some((_, comment)) = line.split_once(';') else {
             return;
         };
+        self.comment_tags(comment, filament);
+    }
+
+    pub(super) fn comment_tags(&mut self, comment: &str, filament: usize) {
         if let Some(role) = comment
             .strip_prefix("TYPE:")
             .or_else(|| comment.strip_prefix(" FEATURE: "))

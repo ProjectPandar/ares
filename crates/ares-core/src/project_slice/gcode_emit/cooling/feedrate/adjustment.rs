@@ -25,6 +25,15 @@ impl Adjustment {
         }
     }
 
+    pub(super) fn reset(&mut self) {
+        self.lines.clear();
+        self.adjustable = 0;
+        self.total = 0.0;
+        self.maximum = 0.0;
+        self.begin = 0;
+        self.end = 0;
+    }
+
     pub(super) fn elapsed(&self) -> f32 {
         self.lines
             .iter()

@@ -69,20 +69,25 @@ pub(super) fn emit(output: &mut Vec<u8>, role: u32, state: &mut EmitState) {
         ("process_change_extrusion_role_gcode", 2usize),
     ];
     for (name, slot) in templates {
+        let is_empty = match slot {
+            0 => state.options.role_change_machine.is_empty(),
+            1 => state.options.role_change_filament.is_empty(),
+            _ => state.options.role_change_process.is_empty(),
+        };
+        if is_empty {
+            continue;
+        }
+        refresh_writer_state(&mut config, state);
+        let active_id = state.extruders.active_id();
         let template_source = match slot {
             0 => state.options.role_change_machine.as_str(),
             1 => state.options.role_change_filament.as_str(),
             _ => state.options.role_change_process.as_str(),
         };
-        if template_source.is_empty() {
-            continue;
-        }
-        let template_source = template_source.to_owned();
-        refresh_writer_state(&mut config, state);
         match template::render_for_filament(
-            &template_source,
+            template_source,
             &mut config,
-            state.extruders.active_id(),
+            active_id,
             &mut state.template_context,
         ) {
             Ok(rendered) => {

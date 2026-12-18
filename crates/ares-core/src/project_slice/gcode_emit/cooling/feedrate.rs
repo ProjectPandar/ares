@@ -34,7 +34,8 @@ pub(super) struct Config {
 }
 
 pub(super) struct State {
-    configs: Vec<Config>,
+    adjustments: Vec<Adjustment>,
+    sorted_lines: Vec<CoolingLine>,
     tool_map: Vec<usize>,
     current_tool: usize,
     toolchange_prefix: &'static str,
@@ -55,7 +56,11 @@ impl State {
             tool_map[*tool] = index;
         }
         Self {
-            configs: configs.into_iter().map(|(_, config)| config).collect(),
+            adjustments: configs
+                .into_iter()
+                .map(|(_, config)| Adjustment::new(config))
+                .collect(),
+            sorted_lines: Vec::new(),
             tool_map,
             current_tool,
             toolchange_prefix,
@@ -126,13 +131,36 @@ impl CoolingLine {
 }
 
 pub(super) fn rewrite_layer(layer: &[u8], output: &mut Vec<u8>, state: &mut State) -> f32 {
-    let (mut adjustments, current_tool) = parse::layer(layer, state);
-    let layer_time = slowdown::apply(&mut adjustments);
-    let mut lines = adjustments
-        .iter()
-        .flat_map(|adjustment| &adjustment.lines)
-        .collect::<Vec<_>>();
-    rewrite::append(output, layer, &mut lines, state.configs[0].keep_markers);
+    let current_tool = parse::layer(layer, state);
+    let layer_time = slowdown::apply(&mut state.adjustments);
+    let keep_markers = state.adjustments[0].config.keep_markers;
+    let mut non_empty = None;
+    let mut multiple_non_empty = false;
+    for (idx, adj) in state.adjustments.iter().enumerate() {
+        if !adj.lines.is_empty() {
+            if non_empty.is_some() {
+                multiple_non_empty = true;
+                break;
+            }
+            non_empty = Some(idx);
+        }
+    }
+    match (multiple_non_empty, non_empty) {
+        (false, None) => rewrite::append(output, layer, &[], keep_markers),
+        (false, Some(idx)) if state.adjustments[idx].lines.is_sorted_by_key(|l| l.start) => {
+            rewrite::append(output, layer, &state.adjustments[idx].lines, keep_markers);
+        }
+        _ => {
+            state.sorted_lines.clear();
+            for adj in &state.adjustments {
+                state.sorted_lines.extend_from_slice(&adj.lines);
+            }
+            if !state.sorted_lines.is_sorted_by_key(|line| line.start) {
+                state.sorted_lines.sort_unstable_by_key(|line| line.start);
+            }
+            rewrite::append(output, layer, &state.sorted_lines, keep_markers);
+        }
+    }
     state.current_tool = current_tool;
     layer_time
 }

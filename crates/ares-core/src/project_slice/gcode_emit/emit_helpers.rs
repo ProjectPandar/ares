@@ -131,19 +131,28 @@ pub(super) fn append_layer_end_timelapse(
 /// `GCodeWriter`/`GCodeProcessor` float formatting for emitted motion and
 /// time values: up to 5 significant decimals, trailing zeros trimmed.
 pub(in crate::project_slice) fn format_processor_float(value: f64) -> String {
+    let mut out = Vec::with_capacity(16);
+    push_processor_float(&mut out, value);
+    // SAFETY: `push_processor_float` only emits ASCII digits, '-', and '.'.
+    String::from_utf8(out).expect("processor float is ASCII")
+}
+
+#[inline]
+pub(in crate::project_slice) fn push_processor_float(output: &mut Vec<u8>, value: f64) {
     if value == 0.0 {
-        return "0".to_owned();
+        output.push(b'0');
+        return;
     }
     let magnitude = value.abs().log10().floor() as i32;
     let precision = (5 - magnitude).max(0) as usize;
-    let mut formatted = format!("{value:.precision$}");
-    if formatted.contains('.') {
-        while formatted.ends_with('0') {
-            formatted.pop();
+    let start = output.len();
+    let _ = std::io::Write::write_fmt(output, format_args!("{value:.precision$}"));
+    if output[start..].contains(&b'.') {
+        while output.len() > start && output.last() == Some(&b'0') {
+            output.pop();
         }
-        if formatted.ends_with('.') {
-            formatted.pop();
+        if output.len() > start && output.last() == Some(&b'.') {
+            output.pop();
         }
     }
-    formatted
 }

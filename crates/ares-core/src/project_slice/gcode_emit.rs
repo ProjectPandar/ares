@@ -70,7 +70,7 @@ pub(crate) use wipe_tower::{
     estimate as wipe_tower_estimate, sparse_layers_skipped as wipe_tower_sparse_layers_skipped,
 };
 
-pub(in crate::project_slice) use emit_helpers::format_processor_float;
+pub(in crate::project_slice) use emit_helpers::{format_processor_float, push_processor_float};
 
 fn slicing_error(traversal: &PreparedPostClassicTraversal, message: String) -> SliceError {
     let process = &traversal.resolved.views.full.process;

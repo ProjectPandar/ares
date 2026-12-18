@@ -86,14 +86,22 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
         return Ok(());
     }
 
-    let arc_points = points
-        .iter()
-        .map(|&(x, y)| arc::Point { x, y })
-        .collect::<Vec<_>>();
+    let mut arc_points = std::mem::take(&mut state.path_scratch.arc_points);
+    arc_points.clear();
+    arc_points.extend(points.iter().map(|&(x, y)| arc::Point { x, y }));
     // Upstream replays the precomputed fitting result at export time
     // (`GCode.cpp:6992`); paths with no fitting (brim, skirt, clipped
     // tails) emit straight segments and are never fitted here.
-    let segments = arc::from_fitting(&arc_points, fitting, state.origin, state.extruder_offset);
+    let mut segments = std::mem::take(&mut state.path_scratch.segments);
+    arc::from_fitting_into(
+        &arc_points,
+        fitting,
+        state.origin,
+        state.extruder_offset,
+        &mut segments,
+    );
+    arc_points.clear();
+    state.path_scratch.arc_points = arc_points;
     let endpoints = fitting.iter().flat_map(|fitted| {
         let first = if fitted.arc.is_some() {
             fitted.end
@@ -102,7 +110,7 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
         };
         first..=fitted.end
     });
-    for (segment, endpoint) in segments.into_iter().zip(endpoints) {
+    for (&segment, endpoint) in segments.iter().zip(endpoints) {
         match segment {
             arc::Segment::Line { end, length } if length >= SOURCE_EPSILON_MM => {
                 if force_no_extrusion {
@@ -179,6 +187,8 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
             arc::Segment::Arc(_) => {}
         }
     }
+    segments.clear();
+    state.path_scratch.segments = segments;
     output.extend_from_slice(b";_EXTRUDE_END\n");
 
     state.last_scaled_position = last_scaled;

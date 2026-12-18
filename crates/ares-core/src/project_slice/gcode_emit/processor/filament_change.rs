@@ -35,6 +35,13 @@ impl<'a> FilamentChange<'a> {
         self.physical.and_then(|id| self.current[id]).unwrap_or(0)
     }
 
+    #[inline]
+    pub(super) fn observe_non_tool_line(&mut self, line: &str) {
+        if let Some(diagnostics) = &mut self.tools.diagnostics {
+            diagnostics.line(line);
+        }
+    }
+
     /// Returns the selected filament and the change's extra time.
     pub(super) fn command(&mut self, code: &str, line: &str) -> Option<(usize, f32)> {
         let command = self.tools.command(code, line)?;

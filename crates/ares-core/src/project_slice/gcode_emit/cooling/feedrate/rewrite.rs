@@ -9,10 +9,9 @@ const WIPE: &[u8] = b";_WIPE";
 pub(super) fn append(
     output: &mut Vec<u8>,
     gcode: &[u8],
-    lines: &mut [&CoolingLine],
+    lines: &[CoolingLine],
     keep_markers: bool,
 ) {
-    lines.sort_unstable_by_key(|line| line.start);
     let mut position = 0;
     let mut current_feedrate = 0;
 
@@ -70,7 +69,7 @@ pub(super) fn append(
             output.extend_from_slice(&command[value_end..]);
         } else if line.slowed {
             output.extend_from_slice(&command[..value_start]);
-            output.extend_from_slice(new_feedrate.to_string().as_bytes());
+            let _ = std::io::Write::write_fmt(output, format_args!("{new_feedrate}"));
             output.extend_from_slice(&command[value_end..]);
             current_feedrate = new_feedrate;
         } else {

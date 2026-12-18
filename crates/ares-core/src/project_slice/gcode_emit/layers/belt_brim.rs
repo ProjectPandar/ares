@@ -216,7 +216,7 @@ fn emit(
                 chunk_perimeter_spacing: 0.0,
             },
         },
-        |([object, index], geometry)| geometry.view(timelapse_context, object, index, None),
+        |([object, index], geometry)| geometry.view(timelapse_context, object, index, false),
     );
     motion::set_origin(state, (scale.unscale(shift.x()), scale.unscale(shift.y())));
     motion::emit_belt_brim(output, &band.paths, geometry, state)

@@ -1,7 +1,8 @@
 use super::{
-    EmitState, LayerGeometry, arc,
+    EmitState, LayerGeometry,
     features::{PathProperties, ZProfile},
-    path, scarf,
+    path::{self, WipeMode},
+    scarf,
 };
 use crate::project_slice::perimeters::classic::materialize::{ExtrusionPath, ExtrusionRole};
 
@@ -17,10 +18,7 @@ pub(super) fn emit(
     state: &mut EmitState,
     emission: Emission<'_>,
 ) -> Result<(), crate::SliceError> {
-    if let Some(wipe_path) = emit_subpath(output, state, emission, None)? {
-        state.wipe_path = wipe_path;
-    }
-    Ok(())
+    emit_subpath(output, state, emission, None, WipeMode::ReplaceState)
 }
 
 // GCode.cpp:8733–8768: the completed loop publishes its wipe path, not _extrude.
@@ -29,7 +27,8 @@ pub(super) fn emit_subpath(
     state: &mut EmitState,
     emission: Emission<'_>,
     requested_speed: Option<f64>,
-) -> Result<Option<Vec<arc::Point>>, crate::SliceError> {
+    wipe_mode: WipeMode,
+) -> Result<(), crate::SliceError> {
     let Emission {
         path,
         end_clip,
@@ -70,6 +69,7 @@ pub(super) fn emit_subpath(
                 slope,
             },
             requested_speed,
+            wipe_mode,
         ),
         geometry,
         state,

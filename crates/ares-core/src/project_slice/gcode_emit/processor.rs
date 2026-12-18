@@ -200,17 +200,9 @@ pub(super) fn process_to_sink(
     let record_moves = config.record_moves || config.pre_heating;
     let (bytes_written, processor_result, estimate, print_statistics) = {
         let text = std::str::from_utf8(&output).expect("generated G-code is UTF-8");
-        let mut line_count = 0usize;
-        let mut has_custom_tag = false;
-        for line in text.lines() {
-            if !record_moves && !has_custom_tag && line.starts_with(';') {
-                has_custom_tag = moves::tags::has_custom_tag(line, limits.bbl_printer);
-            }
-            line_count += 1;
-        }
         let record_mode = if record_moves {
             RecordMode::Full
-        } else if has_custom_tag {
+        } else if moves::tags::text_has_custom_tag(text, limits.bbl_printer) {
             RecordMode::CacheOnly
         } else {
             RecordMode::StatsOnly
@@ -222,6 +214,7 @@ pub(super) fn process_to_sink(
             config,
             &mut recorder,
         );
+        let line_count = estimate.line_count;
         let print_statistics = summarize_estimate(&mut estimate, config.settings, |id| {
             config.writer_extruders.contains(&id)
         });

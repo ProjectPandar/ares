@@ -90,7 +90,7 @@ impl BoundaryContext<'_> {
             return;
         }
         let line = [[previous.x, previous.y], [next.x, next.y]];
-        for (intersection, _) in self.tree.intersections_sorted_mm(line, self.scale.factor()) {
+        for intersection in self.tree.intersections_sorted_mm(line) {
             // Line.hpp:123-145 uses the XY intersection parameter for all XYZ axes.
             let delta = [next.x - previous.x, next.y - previous.y];
             let axis = usize::from(delta[1].abs() > delta[0].abs());
@@ -129,19 +129,15 @@ impl BoundaryContext<'_> {
         // boundary lines are unscaled f64 — the distance is measured in
         // f64 millimetres, then signed by the inside/outside winding
         // (negative inside).
-        let Some(nearest) = self
-            .tree
-            .nearest_mm([point.0, point.1], self.scale.factor())
-        else {
+        let Some(squared_distance) = self.tree.nearest_squared_mm([point.0, point.1]) else {
             // ExtrusionProcessor::or_empty and AABBTreeLines::distance_from_lines_extra.
             return f64::INFINITY;
         };
-        self.tree
-            .outside_mm([point.0, point.1], self.scale.factor()) as f64
+        self.tree.outside_mm([point.0, point.1]) as f64
             * if z == 0.0 {
-                nearest.squared_distance.sqrt()
+                squared_distance.sqrt()
             } else {
-                (nearest.squared_distance + z * z).sqrt()
+                (squared_distance + z * z).sqrt()
             }
     }
 }

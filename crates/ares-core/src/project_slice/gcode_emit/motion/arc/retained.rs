@@ -5,13 +5,15 @@ use crate::{
 
 use super::{ArcSegment, Point, Segment, append_line};
 
-pub(in crate::project_slice::gcode_emit::motion) fn from_fitting(
+pub(in crate::project_slice::gcode_emit::motion) fn from_fitting_into(
     points: &[Point],
     fitting: &[FittedMove],
     origin: (f64, f64),
     extruder_offset: (f64, f64),
-) -> Vec<Segment> {
-    let mut segments = Vec::with_capacity(points.len());
+    segments: &mut Vec<Segment>,
+) {
+    segments.clear();
+    segments.reserve(points.len());
     for fitted in fitting {
         if let Some(arc) = fitted.arc {
             segments.push(Segment::Arc(ArcSegment {
@@ -29,11 +31,10 @@ pub(in crate::project_slice::gcode_emit::motion) fn from_fitting(
             }))
         } else {
             for pair in points[fitted.start..=fitted.end].windows(2) {
-                append_line(&mut segments, pair[0], pair[1]);
+                append_line(segments, pair[0], pair[1]);
             }
         }
     }
-    segments
 }
 
 pub(in crate::project_slice::gcode_emit::motion) fn clip_end(

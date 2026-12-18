@@ -66,17 +66,10 @@ pub(super) fn emit(
         let geometry = input
             .builder
             .geometry(input.object, object_layer, input.spacing);
-        let lower = (!geometry.lower_boundary_lines.is_empty())
-            .then(|| crate::geometry::LineDistanceTree::new(&geometry.lower_boundary_lines));
         plan.emit_group(
             output,
             (group, layer),
-            geometry.view(
-                input.timelapse_context,
-                input.object,
-                object_layer,
-                lower.as_ref(),
-            ),
+            geometry.view(input.timelapse_context, input.object, object_layer, false),
             state,
         )?;
     } else if let Some(raft_index) = input.raft_layer {
@@ -94,7 +87,7 @@ pub(super) fn emit(
         let geometry = EntryGeometry {
             previous_curled: &[],
             top_surfaces: Vec::new(),
-            lower_boundary_lines: Vec::new(),
+            lower_boundary: None,
             nearest_penalties: None,
             layer_slices: raft_polygons.clone().into(),
             internal_surfaces: Vec::new(),
@@ -117,7 +110,7 @@ pub(super) fn emit(
         let geometry = EntryGeometry {
             previous_curled: &[],
             top_surfaces: Vec::new(),
-            lower_boundary_lines: Vec::new(),
+            lower_boundary: None,
             nearest_penalties: None,
             layer_slices: support.slices.clone().into(),
             internal_surfaces: Vec::new(),

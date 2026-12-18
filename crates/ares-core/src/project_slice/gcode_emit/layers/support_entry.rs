@@ -39,7 +39,7 @@ pub(super) fn emit(
         EntryGeometry {
             previous_curled: &[],
             top_surfaces: Vec::new(),
-            lower_boundary_lines: Vec::new(),
+            lower_boundary: None,
             nearest_penalties: None,
             layer_slices: layer.slices.clone().into(),
             internal_surfaces: Vec::new(),
@@ -47,15 +47,8 @@ pub(super) fn emit(
             chunk_perimeter_spacing,
         }
     };
-    let lower_boundary = (!geometry.lower_boundary_lines.is_empty())
-        .then(|| crate::geometry::LineDistanceTree::new(&geometry.lower_boundary_lines));
     let mut motion_geometry = if let Some(index) = object_layer {
-        geometry.view(
-            timelapse_context,
-            object_index,
-            index,
-            lower_boundary.as_ref(),
-        )
+        geometry.view(timelapse_context, object_index, index, false)
     } else {
         geometry.view_raft(timelapse_context)
     };

@@ -2,10 +2,12 @@
 //! `layers::append`, hoisted into a struct so the borrow set can be passed
 //! to the group emit helpers as one `&mut` argument.
 
+use std::sync::Arc;
+
 use super::{entry::EntryGeometry, schedule::LayerToPrint};
 use crate::geometry::ExPolygon;
 use crate::project_slice::extrusion_islands::PreparedPostExtrusionIslands;
-use crate::project_slice::gcode_emit::motion::CurledLine;
+use crate::project_slice::gcode_emit::motion::{CurledLine, LowerBoundaryIndex};
 use crate::project_slice::island_print_order::{self, NearestSeamLayer, OrderedExtrusionLayer};
 use crate::project_slice::perimeters::classic::traversal::types::PreparedPostClassicTraversal;
 
@@ -22,6 +24,8 @@ pub(super) struct EntryBuilder<'a> {
     curled_lines: &'a [Vec<Vec<CurledLine>>],
     island_predecessor: &'a PreparedPostExtrusionIslands,
     estimator_history: Vec<EstimatorHistory>,
+    lower_boundaries: Vec<Vec<Arc<LowerBoundaryIndex>>>,
+    empty_boundary: Arc<LowerBoundaryIndex>,
     layer_boundary_cache: std::collections::HashMap<(usize, usize), std::rc::Rc<[ExPolygon]>>,
     /// The chunk's EXTERNAL-boundary slices, instance-translated
     /// (`get_boundary_external`, `AvoidCrossingPerimeters.cpp:1172-1177`),
@@ -37,6 +41,8 @@ impl<'a> EntryBuilder<'a> {
         nearest_seam_plans: &'a [Vec<NearestSeamLayer>],
         island_predecessor: &'a PreparedPostExtrusionIslands,
     ) -> Self {
+        let empty_boundary = Arc::new(LowerBoundaryIndex::empty());
+        let lower_boundaries = build_lower_boundaries(traversal, &empty_boundary);
         Self {
             traversal,
             top_surfaces,
@@ -44,6 +50,8 @@ impl<'a> EntryBuilder<'a> {
             nearest_seam_plans,
             island_predecessor,
             estimator_history: vec![EstimatorHistory::default(); traversal.objects.len()],
+            lower_boundaries,
+            empty_boundary,
             layer_boundary_cache: std::collections::HashMap::new(),
             boundary_slices: Vec::new(),
         }
@@ -113,18 +121,18 @@ impl<'a> EntryBuilder<'a> {
         chunk_perimeter_spacing: f64,
     ) -> EntryGeometry<'a> {
         let previous = self.estimator_history[object_index].previous;
-        let lower_boundary_lines = previous
-            .and_then(|layer| self.traversal.objects[object_index].slices(layer))
-            .into_iter()
-            .flatten()
-            .flat_map(ExPolygon::lines)
-            .collect::<Vec<_>>();
+        let lower_boundary = Some(
+            previous
+                .and_then(|layer| self.lower_boundaries[object_index].get(layer))
+                .cloned()
+                .unwrap_or_else(|| Arc::clone(&self.empty_boundary)),
+        );
         EntryGeometry {
             top_surfaces: self.top_surfaces[object_index]
                 .get(layer_index)
                 .map(|expolygons| expolygons.iter().collect::<Vec<_>>())
                 .unwrap_or_default(),
-            lower_boundary_lines,
+            lower_boundary,
             nearest_penalties: self
                 .nearest_seam_plans
                 .get(object_index)
@@ -149,4 +157,69 @@ impl<'a> EntryBuilder<'a> {
             chunk_perimeter_spacing,
         }
     }
+}
+
+fn build_lower_boundaries(
+    traversal: &PreparedPostClassicTraversal,
+    empty_boundary: &Arc<LowerBoundaryIndex>,
+) -> Vec<Vec<Arc<LowerBoundaryIndex>>> {
+    let overhang_fan = traversal
+        .resolved
+        .views
+        .full
+        .filament
+        .print
+        .enable_overhang_bridge_fan
+        .0
+        .iter()
+        .any(|enabled| enabled.0);
+    let scale_factor = traversal.scale.factor();
+    let mut tasks = Vec::new();
+    let mut out: Vec<Vec<Arc<LowerBoundaryIndex>>> = traversal
+        .objects
+        .iter()
+        .map(|obj| vec![Arc::clone(empty_boundary); obj.physical_layers().len()])
+        .collect();
+    for (obj_idx, obj) in traversal.objects.iter().enumerate() {
+        let regions = obj
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .object
+            .as_parts()
+            .0
+            .as_parts()
+            .0
+            .as_parts()
+            .2;
+        let needs_overhang = overhang_fan
+            || regions.iter().any(|r| {
+                let len = r.options.enable_overhang_speed.0.len().max(1);
+                (0..len).any(|nozzle| r.options.enable_overhang_speed.get_at(nozzle))
+            });
+        if !needs_overhang {
+            continue;
+        }
+        for layer_idx in 0..obj.physical_layers().len() {
+            if let Some(slices) = obj.slices(layer_idx)
+                && !slices.is_empty()
+            {
+                tasks.push((obj_idx, layer_idx, slices));
+            }
+        }
+    }
+    let cancel = crate::CancelToken::new();
+    let built = crate::parallel::par_range_map_try(tasks.len(), &cancel, |idx| {
+        let (_, _, slices) = tasks[idx];
+        Ok(Arc::new(LowerBoundaryIndex::from_slices(
+            slices,
+            scale_factor,
+        )))
+    })
+    .expect("uncanceled LowerBoundaryIndex build cannot fail");
+    for ((obj_idx, layer_idx, _), tree) in tasks.into_iter().zip(built) {
+        out[obj_idx][layer_idx] = tree;
+    }
+    out
 }

@@ -47,7 +47,7 @@ pub(super) fn emit(
         append_wipe_before_external(output, (loop_, 0.0), geometry, state, region_perimeters)?;
         begin_adaptive_loop(state, paths, 0.0, geometry);
         for path in &scarf.paths {
-            let _ = super::materialized::emit_subpath(
+            super::materialized::emit_subpath(
                 output,
                 state,
                 super::materialized::Emission {
@@ -57,6 +57,7 @@ pub(super) fn emit(
                     geometry,
                 },
                 speed_for_path(&path.path),
+                super::path::WipeMode::Discard,
             )?;
         }
         state.adaptive_pa_flow = None;
@@ -113,14 +114,14 @@ pub(super) fn emit(
         },
         geometry,
     );
-    let mut emitted_loop_path = Vec::new();
+    state.path_scratch.loop_wipe.clear();
     for (index, path) in paths[..path_count].iter().enumerate() {
         let end_clip = if index + 1 == path_count {
             remaining_clip
         } else {
             0.0
         };
-        let Some(wipe_path) = super::materialized::emit_subpath(
+        super::materialized::emit_subpath(
             output,
             state,
             super::materialized::Emission {
@@ -130,24 +131,13 @@ pub(super) fn emit(
                 geometry,
             },
             speed_for_path(path),
-        )?
-        else {
-            continue;
-        };
-        // `GCode.cpp:5979-5990`: upstream appends each emitted path's
-        // polyline to `m_wipe.path`, dropping the join point ONLY when
-        // it duplicates the previous last point — adjacent sub-paths
-        // whose endpoints differ by a scaled unit keep both vertices.
-        let reversed = wipe_path.iter().rev().copied();
-        let skip_first = emitted_loop_path
-            .last()
-            .zip(wipe_path.last())
-            .is_some_and(|(tail, next)| *tail == *next);
-        emitted_loop_path.extend(reversed.skip(usize::from(skip_first)));
+            super::path::WipeMode::AppendLoop,
+        )?;
     }
     state.adaptive_pa_flow = None;
     state.adaptive_pa_emitted = false;
-    state.wipe_path = emitted_loop_path;
+    state.wipe_path.clear();
+    std::mem::swap(&mut state.wipe_path, &mut state.path_scratch.loop_wipe);
     wipe_inward::finish_loop(
         output,
         (

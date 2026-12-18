@@ -3,6 +3,45 @@ use super::super::motion::{KlipperConfig, MotionBlock, MotionKind};
 use super::{IndexedMotion, SeamDetector, word};
 use crate::GCodeFlavor;
 
+pub(super) fn bed_temperature_too_high(
+    highest_bed_temperature: i32,
+    total_volumes_per_extruder: &[f64],
+    settings: &crate::ProjectSettings,
+) -> bool {
+    // GCodeProcessor.cpp:8256–8270 checks only the filaments with recorded use.
+    let temperatures = &settings.filament.gcode.temperature_vitrification.0;
+    highest_bed_temperature != 0
+        && total_volumes_per_extruder
+            .iter()
+            .enumerate()
+            .any(|(id, volume)| {
+                *volume != 0.0
+                    && temperatures
+                        .get(id)
+                        // GCodeProcessor.cpp:3210 uses Config.hpp:676–680 get_at.
+                        .or_else(|| temperatures.first())
+                        .is_some_and(|t| t.0 != 0 && highest_bed_temperature >= t.0)
+            })
+}
+
+/// `GCode.cpp:2987-2997`: timelapse warning bits over the effective settings.
+pub(super) fn timelapse_warning_code(settings: &crate::ProjectSettings) -> u8 {
+    let i3 = settings.printer.gcode.printer_structure == crate::PrinterStructure::I3;
+    let mut code = 0u8;
+    if i3 && settings.process.print.spiral_mode.0 {
+        code += 1;
+    }
+    if i3 && settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject {
+        code += 2;
+    }
+    if settings.process.print.timelapse_type == crate::ProcessTimelapseType::Smooth
+        && !settings.process.print.enable_prime_tower.0
+    {
+        code += 4;
+    }
+    code
+}
+
 pub(super) fn tool_change_block(klipper: KlipperConfig) -> MotionBlock {
     MotionBlock {
         klipper,

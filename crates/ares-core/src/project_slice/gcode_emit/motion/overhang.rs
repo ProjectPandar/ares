@@ -1,9 +1,11 @@
+mod boundary_index;
 mod curl;
 mod interior;
 mod printing_state;
 mod sampling;
 mod sections;
 
+pub(in crate::project_slice::gcode_emit) use boundary_index::LowerBoundaryIndex;
 pub use curl::CurledLine;
 pub(in crate::project_slice) use curl::{CurlEstimate, ExternalEntityPoints, estimate_object};
 use printing_state::PrintingState;
@@ -53,7 +55,7 @@ pub(super) struct ExtendedPoint {
 }
 
 pub(super) struct BoundaryContext<'a> {
-    pub(super) tree: &'a crate::geometry::LineDistanceTree<'a>,
+    pub(super) tree: &'a LowerBoundaryIndex,
     pub(super) scale: crate::geometry::CoordinateScale,
     pub(super) offset: f32,
     pub(super) minimum_spacing: f64,

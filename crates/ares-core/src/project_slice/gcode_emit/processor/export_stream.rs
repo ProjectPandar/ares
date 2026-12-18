@@ -49,87 +49,70 @@ pub(super) fn emit(
     let mut export_cursor = ExportElapsedCursor::default();
     let mut progress_cursor = ProgressElapsedCursor::default();
 
+    let has_backtrace = result.has_backtrace();
+
     for (index, original) in pass.text.split_inclusive('\n').enumerate() {
-        // GCodeProcessor.cpp:1794-1803 retains CR/LF for every ordinary line;
-        // ExportLines (:1027-1040,1105-1133) and GCodeFileWriter (:867-881) keep them.
-        let (raw_line, ending) = if let Some(line) = original.strip_suffix("\r\n") {
-            (line, "\r\n")
-        } else if let Some(line) = original.strip_suffix('\n') {
-            (line, "\n")
-        } else {
-            (original, "\n")
-        };
-        let export_elapsed = result
-            .has_backtrace()
-            .then(|| export_cursor.step(raw_line, &pass.estimate.cache))
-            .flatten();
-        let progress_snapshot = track_progress
-            .then(|| progress_cursor.step(raw_line, &pass.estimate.cache))
-            .flatten();
-        let material = pass.materials.process(raw_line);
-        // GCodeProcessor.cpp:1348–1359 rebuilds matched material lines with LF.
-        let (line, ending) = material
-            .as_deref()
-            .map_or((raw_line, ending), |line| (line, "\n"));
-        let expanded = stats::expand(line, pass.deferred);
-        let line = expanded.as_ref();
-        result.begin(line, export_elapsed)?;
-        if line == "; EXECUTABLE_BLOCK_START" {
-            result.flush_section()?;
-        }
-        // The reserved-tag matcher removes LF only (GCodeProcessor.cpp:1276).
-        let tag = original.strip_suffix('\n').unwrap_or(original);
-        if tag == FIRST_M73_TAG {
-            if emit_progress {
-                result.append(format!("M73 P0 R{total_minutes}\n"))?;
-            }
-            if pass.post_process
-                && let Some(line) = stop_export.initial(emit_progress)
-            {
-                result.append(line)?;
-            }
-            continue;
-        }
-        if tag == LAST_M73_TAG {
-            if emit_progress {
-                result.append_parts("M73 P100 R0", "\n", index + 1)?;
-            }
-            continue;
-        }
-        if tag == ESTIMATED_PRINTING_TIME_TAG {
-            if limits.bbl_printer {
-                result.append(format!(
-                    "; model printing time: {}; total estimated time: {}\n",
-                    duration(pass.model_time),
-                    duration(pass.estimate.total),
-                ))?;
+        let bytes = original.as_bytes();
+        let is_fast_linear = bytes.len() >= 3
+            && bytes[0] == b'G'
+            && (bytes[1] == b'1' || bytes[1] == b'0')
+            && (bytes[2] == b' ' || bytes[2] == b'\t')
+            && !bytes.contains(&b'@');
+        let progress_snapshot = if is_fast_linear {
+            let export_elapsed = has_backtrace
+                .then(|| export_cursor.step_linear(&pass.estimate.cache))
+                .flatten();
+            let snapshot = track_progress
+                .then(|| progress_cursor.step_linear(&pass.estimate.cache))
+                .flatten();
+            if !has_backtrace && bytes.last() == Some(&b'\n') {
+                result.write_direct_single_line(original, index + 1)?;
             } else {
-                result.append(format!(
-                    "; estimated printing time (normal mode) = {}\n",
-                    duration(pass.estimate.total),
-                ))?;
+                let (raw_line, ending) = strip_line_ending(original);
+                result.begin_linear(export_elapsed)?;
+                result.append_parts(raw_line, ending, index + 1)?;
             }
-            result.append(format!(
-                "; estimated first layer printing time (normal mode) = {}\n",
-                duration(pass.prepare_time),
-            ))?;
-            continue;
-        }
-        if tag == TOTAL_LAYER_NUMBER_TAG {
-            result.append_parts(
-                &format!("; total layer number: {}", pass.layer_count),
-                "\n",
-                index + 1,
-            )?;
-            continue;
-        }
-        result.append_parts(line, ending, index + 1)?;
-        if line == "; EXECUTABLE_BLOCK_END" {
-            result.flush_section()?;
-        }
-        if !is_progress_motion(line) {
-            continue;
-        }
+            snapshot
+        } else {
+            let (raw_line, ending) = strip_line_ending(original);
+            let export_elapsed = has_backtrace
+                .then(|| export_cursor.step(raw_line, &pass.estimate.cache))
+                .flatten();
+            let snapshot = track_progress
+                .then(|| progress_cursor.step(raw_line, &pass.estimate.cache))
+                .flatten();
+            let material = raw_line
+                .starts_with(';')
+                .then(|| pass.materials.process(raw_line))
+                .flatten();
+            let (line, ending) = material
+                .as_deref()
+                .map_or((raw_line, ending), |line| (line, "\n"));
+            let expanded = stats::expand(line, pass.deferred);
+            let line = expanded.as_ref();
+            result.begin(line, export_elapsed)?;
+            if line == "; EXECUTABLE_BLOCK_START" {
+                result.flush_section()?;
+            }
+            let tag = original.strip_suffix('\n').unwrap_or(original);
+            if emit_reserved_tag(
+                (tag, index + 1),
+                pass,
+                (emit_progress, limits.bbl_printer, total_minutes),
+                &mut result,
+                &mut stop_export,
+            )? {
+                continue;
+            }
+            result.append_parts(line, ending, index + 1)?;
+            if line == "; EXECUTABLE_BLOCK_END" {
+                result.flush_section()?;
+            }
+            if !is_progress_motion(line) {
+                continue;
+            }
+            snapshot
+        };
         let Some(snapshot) = progress_snapshot else {
             continue;
         };
@@ -158,4 +141,70 @@ pub(super) fn emit(
         }
     }
     result.finish()
+}
+
+#[inline]
+fn strip_line_ending(original: &str) -> (&str, &'static str) {
+    if let Some(line) = original.strip_suffix("\r\n") {
+        (line, "\r\n")
+    } else if let Some(line) = original.strip_suffix('\n') {
+        (line, "\n")
+    } else {
+        (original, "\n")
+    }
+}
+
+fn emit_reserved_tag(
+    (tag, source_line): (&str, usize),
+    pass: &StreamPass<'_>,
+    (emit_progress, bbl_printer, total_minutes): (bool, bool, u64),
+    result: &mut ExportLines<'_, '_>,
+    stop_export: &mut super::stop_times::StopExport<'_>,
+) -> Result<bool, SliceError> {
+    if tag == FIRST_M73_TAG {
+        if emit_progress {
+            result.append(format!("M73 P0 R{total_minutes}\n"))?;
+        }
+        if pass.post_process
+            && let Some(line) = stop_export.initial(emit_progress)
+        {
+            result.append(line)?;
+        }
+        return Ok(true);
+    }
+    if tag == LAST_M73_TAG {
+        if emit_progress {
+            result.append_parts("M73 P100 R0", "\n", source_line)?;
+        }
+        return Ok(true);
+    }
+    if tag == ESTIMATED_PRINTING_TIME_TAG {
+        let header = if bbl_printer {
+            format!(
+                "; model printing time: {}; total estimated time: {}\n",
+                duration(pass.model_time),
+                duration(pass.estimate.total),
+            )
+        } else {
+            format!(
+                "; estimated printing time (normal mode) = {}\n",
+                duration(pass.estimate.total),
+            )
+        };
+        result.append(header)?;
+        result.append(format!(
+            "; estimated first layer printing time (normal mode) = {}\n",
+            duration(pass.prepare_time),
+        ))?;
+        return Ok(true);
+    }
+    if tag == TOTAL_LAYER_NUMBER_TAG {
+        result.append_parts(
+            &format!("; total layer number: {}", pass.layer_count),
+            "\n",
+            source_line,
+        )?;
+        return Ok(true);
+    }
+    Ok(false)
 }

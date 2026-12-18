@@ -2,7 +2,7 @@
 use super::{MotionBlock, MotionKind, MotionState, arc, firmware, homing};
 use crate::GCodeFlavor;
 use crate::project_slice::gcode_emit::processor::motion_util::{
-    MMMIN_TO_MMSEC, norm, precise_word, word,
+    LinearWords, MMMIN_TO_MMSEC, norm, precise_word, scan_linear_code, word,
 };
 use std::f64::consts::PI;
 
@@ -51,38 +51,23 @@ impl MotionState {
         if command == "G28" {
             return self.motion(&homing::homing_g1(code));
         }
-        if !matches!(command, "G0" | "G1" | "G2" | "G3") {
+        if matches!(command, "G0" | "G1") {
+            let precise = self.gcode_flavor == GCodeFlavor::Klipper;
+            let words = scan_linear_code(code, precise);
+            return self.linear_motion(words);
+        }
+        if !matches!(command, "G2" | "G3") {
             return None;
         }
-        let precise = self.gcode_flavor == GCodeFlavor::Klipper && matches!(command, "G0" | "G1");
-        let read = |letter| {
-            if precise {
-                precise_word(code, letter)
-            } else {
-                word(code, letter)
-            }
-        };
-        if let Some(value) = read('F') {
-            self.feedrate = if precise {
-                f64::from((value * f64::from(MMMIN_TO_MMSEC)) as f32)
-            } else {
-                f64::from(value as f32 * MMMIN_TO_MMSEC)
-            };
+        if let Some(value) = word(code, 'F') {
+            self.feedrate = f64::from(value as f32 * MMMIN_TO_MMSEC);
         }
         let old = self.position;
         let mut next = old;
         // An arc end position is precise_value in every flavor (cpp:6077, :8180).
-        // A linear move keeps the GCodeReader float word (cpp:5190), except on
-        // Klipper (cpp:5195-5202). The arc feedrate stays a float (cpp:6154).
-        let read_position = |letter| {
-            if precise || matches!(command, "G2" | "G3") {
-                precise_word(code, letter)
-            } else {
-                word(code, letter)
-            }
-        };
+        // The arc feedrate stays a float (cpp:6154).
         for (axis, letter) in ['X', 'Y', 'Z'].into_iter().enumerate() {
-            let Some(value) = read_position(letter) else {
+            let Some(value) = precise_word(code, letter) else {
                 continue;
             };
             let value = value * f64::from(self.units);
@@ -92,7 +77,7 @@ impl MotionState {
             };
         }
         let old_e = self.e_position;
-        let next_e = match read_position('E').map(|value| value * f64::from(self.units)) {
+        let next_e = match precise_word(code, 'E').map(|value| value * f64::from(self.units)) {
             Some(value) if self.relative || self.e_relative => old_e + value,
             Some(value) => self.origin[3] + value,
             None => old_e,
@@ -100,14 +85,6 @@ impl MotionState {
         let e_delta = next_e - old_e;
         self.e_position = next_e;
         self.position = next;
-        // Upstream always tracks the position; a non-positive feedrate only
-        // Upstream always tracks the position and creates the TimeBlock for
-        // any displaced move; `Trapezoid::cruise_time()` returns 0 when
-        // `cruise_feedrate == 0` (`GCodeProcessor.hpp:439`), so blocks with
-        // zero feedrate contribute zero time but still occupy a
-        // g1_times_cache entry — the M73 lookup depends on it.
-        // The block's `speed` field carries the (possibly zero) feedrate;
-        // the schedule treats zero-speed blocks as zero-time.
         let mut delta = [
             next[0] - old[0],
             next[1] - old[1],
@@ -116,20 +93,8 @@ impl MotionState {
         ];
         let xyz_distance = norm([delta[0], delta[1], delta[2], 0.0]);
         let e_only = xyz_distance <= f64::EPSILON;
-        // `move_length` (`GCodeProcessor.cpp:3963-3968`): the squared
-        // components sum in f64 but the SUM STORES TO FLOAT before the
-        // sqrt — `float sq_xyz_length = sqr(dx)+sqr(dy)+sqr(dz)`.
-        // Skipping the intermediate f32 rounding shifts single-axis Z
-        // moves by ~1 f32 ulp, which flips the following junction's
-        // per-axis jerk comparison (the wipe→travel junction 3.5355 vs
-        // the oracle's 2.0).
-        let sum_squared = delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2];
-        let mut distance = if sum_squared > 0.0 {
-            f64::from((sum_squared as f32).sqrt())
-        } else {
-            f64::from(delta[3].abs() as f32)
-        };
-        if matches!(command, "G2" | "G3") {
+        let distance;
+        {
             // R fitting takes precedence (`GCodeProcessor.cpp:4557-4592`):
             // the center/radius come from `ArcWelder::arc_center`.
             let (i, j, radius) = match word(code, 'R').filter(|r| *r != 0.0) {
@@ -176,6 +141,72 @@ impl MotionState {
             delta[1] = sweep.sin() * radius;
         }
         self.position = next;
+        self.finish_motion_block(distance, delta, e_delta, e_only)
+    }
+
+    #[inline]
+    pub(in crate::project_slice::gcode_emit::processor) fn linear_motion(
+        &mut self,
+        words: LinearWords,
+    ) -> Option<MotionBlock> {
+        let precise = self.gcode_flavor == GCodeFlavor::Klipper;
+        if let Some(value) = words.f {
+            self.feedrate = if precise {
+                f64::from((value * f64::from(MMMIN_TO_MMSEC)) as f32)
+            } else {
+                f64::from(value as f32 * MMMIN_TO_MMSEC)
+            };
+        }
+        let old = self.position;
+        let mut next = old;
+        let units = f64::from(self.units);
+        for (axis, word_val) in [words.x, words.y, words.z].into_iter().enumerate() {
+            let Some(value) = word_val else {
+                continue;
+            };
+            let value = value * units;
+            next[axis] = if self.relative {
+                old[axis] + value
+            } else {
+                self.origin[axis] + value
+            };
+        }
+        let old_e = self.e_position;
+        let next_e = match words.e.map(|value| value * units) {
+            Some(value) if self.relative || self.e_relative => old_e + value,
+            Some(value) => self.origin[3] + value,
+            None => old_e,
+        };
+        let e_delta = next_e - old_e;
+        self.e_position = next_e;
+        self.position = next;
+        let delta = [
+            next[0] - old[0],
+            next[1] - old[1],
+            next[2] - old[2],
+            e_delta,
+        ];
+        let sum_squared = delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2];
+        let xyz_distance = sum_squared.sqrt();
+        let e_only = xyz_distance <= f64::EPSILON;
+        // `move_length` (`GCodeProcessor.cpp:3963-3968`): squared components sum
+        // in f64, then narrow to f32 before sqrt.
+        let distance = if sum_squared > 0.0 {
+            f64::from((sum_squared as f32).sqrt())
+        } else {
+            f64::from(delta[3].abs() as f32)
+        };
+        self.finish_motion_block(distance, delta, e_delta, e_only)
+    }
+
+    #[inline]
+    fn finish_motion_block(
+        &self,
+        distance: f64,
+        delta: [f64; 4],
+        e_delta: f64,
+        e_only: bool,
+    ) -> Option<MotionBlock> {
         if distance <= f64::EPSILON {
             return None;
         }

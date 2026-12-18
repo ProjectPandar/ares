@@ -1,5 +1,87 @@
 //! G-code word parsing and kinematic clamp helpers shared by motion planning.
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct LinearWords {
+    pub(super) x: Option<f64>,
+    pub(super) y: Option<f64>,
+    pub(super) z: Option<f64>,
+    pub(super) e: Option<f64>,
+    pub(super) f: Option<f64>,
+}
+
+/// Single-pass byte scanner for `G0`/`G1` lines starting with `"G0 "`/`"G1 "`
+/// (or tab), extracting `(X, Y, Z, E, F)` and any trailing `;` comment slice.
+#[inline]
+pub(super) fn scan_linear_line(line: &str, precise: bool) -> (LinearWords, Option<&str>) {
+    let bytes = line.as_bytes();
+    let len = bytes.len();
+    let mut i = 3;
+    let mut words = LinearWords::default();
+    let mut comment = None;
+    while i < len {
+        let b = bytes[i];
+        if b == b' ' || b == b'\t' {
+            i += 1;
+            continue;
+        }
+        if b == b';' {
+            comment = Some(&line[i + 1..]);
+            break;
+        }
+        if b == b'\r' || b == b'\n' || b == b'\0' {
+            comment = line[i + 1..].split_once(';').map(|(_, rest)| rest);
+            break;
+        }
+        let val_start = i + 1;
+        i += 1;
+        while i < len {
+            let c = bytes[i];
+            if c == b' ' || c == b'\t' || c == b';' || c == b'\r' || c == b'\n' || c == b'\0' {
+                break;
+            }
+            i += 1;
+        }
+        if matches!(b, b'X' | b'Y' | b'Z' | b'E' | b'F')
+            && let Some(mut v) = parse_numeric_word(&line[val_start..i])
+        {
+            if !precise {
+                v = f64::from(v as f32);
+            }
+            match b {
+                b'X' => words.x = Some(v),
+                b'Y' => words.y = Some(v),
+                b'Z' => words.z = Some(v),
+                b'E' => words.e = Some(v),
+                _ => words.f = Some(v),
+            }
+        }
+    }
+    (words, comment)
+}
+
+/// Single-pass scanner for an already comment-stripped `G0`/`G1` code slice.
+pub(super) fn scan_linear_code(code: &str, precise: bool) -> LinearWords {
+    let mut words = LinearWords::default();
+    for token in argument_words(code) {
+        let axis = token.as_bytes()[0];
+        if matches!(axis, b'X' | b'Y' | b'Z' | b'E' | b'F')
+            && let Some(mut v) = parse_numeric_word(&token[1..])
+        {
+            if !precise {
+                v = f64::from(v as f32);
+            }
+            match axis {
+                b'X' => words.x = Some(v),
+                b'Y' => words.y = Some(v),
+                b'Z' => words.z = Some(v),
+                b'E' => words.e = Some(v),
+                _ => words.f = Some(v),
+            }
+        }
+    }
+    words
+}
+
 /// Parse a complete argument word like `GCodeReader.cpp:29-84`.
 /// A leading `+` carries no value: `fast_float::from_chars` rejects it.
 pub(super) fn word(code: &str, letter: char) -> Option<f64> {

@@ -1,10 +1,12 @@
+use std::rc::Rc;
+
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 use super::{
     expression::{ParsePath, evaluate_condition, evaluate_path},
     value::{Config, variables::Variables},
 };
-use parser::{Arm, Node, parse};
+use parser::{Arm, Condition, Node, parse};
 
 mod error;
 mod imex;
@@ -12,10 +14,34 @@ pub(super) use imex::Mode as ImexMode;
 mod macro_block;
 mod parser;
 
+enum CompiledNode {
+    Text { segments: Vec<TextSegment> },
+    Branch { arms: Vec<CompiledArm> },
+}
+
+struct CompiledArm {
+    condition: Option<Condition>,
+    nodes: Vec<CompiledNode>,
+}
+
+enum TextSegment {
+    Literal(String),
+    Placeholder {
+        expression: String,
+        start: usize,
+        path: ParsePath,
+        is_block: bool,
+    },
+    Unclosed(String),
+}
+
+type CachedTemplate = (String, Result<Rc<[CompiledNode]>, String>);
+
 #[derive(Default)]
 pub(super) struct ExportContext {
     globals: Variables,
     mode: imex::Mode,
+    parsed_cache: Vec<CachedTemplate>,
 }
 
 impl ExportContext {
@@ -33,6 +59,86 @@ impl ExportContext {
     pub(super) fn mode_script(&self) -> &str {
         &self.mode.script
     }
+
+    fn compiled(&mut self, template: &str) -> Result<Rc<[CompiledNode]>, String> {
+        if let Some((_, cached)) = self.parsed_cache.iter().find(|(key, _)| key == template) {
+            return cached.clone();
+        }
+        let compiled = parse(template).map(|nodes| {
+            nodes
+                .into_iter()
+                .map(compile_node)
+                .collect::<Vec<_>>()
+                .into()
+        });
+        if self.parsed_cache.len() >= 32 {
+            self.parsed_cache.clear();
+        }
+        self.parsed_cache
+            .push((template.to_owned(), compiled.clone()));
+        compiled
+    }
+}
+
+fn compile_node(node: Node) -> CompiledNode {
+    match node {
+        Node::Text { text, offset } => CompiledNode::Text {
+            segments: compile_text(&text, offset),
+        },
+        Node::Branch { arms } => CompiledNode::Branch {
+            arms: arms
+                .into_iter()
+                .map(|Arm { condition, nodes }| CompiledArm {
+                    condition,
+                    nodes: nodes.into_iter().map(compile_node).collect(),
+                })
+                .collect(),
+        },
+    }
+}
+
+fn compile_text(text: &str, text_offset: usize) -> Vec<TextSegment> {
+    let mut segments = Vec::new();
+    let mut index = 0;
+    while index < text.len() {
+        let remaining = &text[index..];
+        let next_square = remaining.find('[');
+        let next_brace = remaining.find('{');
+        let Some((offset, delimiter)) = [
+            next_square.map(|offset| (offset, '[')),
+            next_brace.map(|offset| (offset, '{')),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|(offset, _)| *offset) else {
+            segments.push(TextSegment::Literal(remaining.to_owned()));
+            break;
+        };
+        if offset > 0 {
+            segments.push(TextSegment::Literal(remaining[..offset].to_owned()));
+        }
+        index += offset;
+        let expression_start = index + 1;
+        let Some(relative_end) = placeholder_end(text, expression_start, delimiter) else {
+            segments.push(TextSegment::Unclosed(text.to_owned()));
+            break;
+        };
+        let expression = &text[expression_start..expression_start + relative_end];
+        let path = match delimiter {
+            '{' => ParsePath::Brace,
+            _ => ParsePath::Legacy,
+        };
+        let is_block = (delimiter == '{' && macro_block::is_macro_body(expression))
+            || assignment_parts(expression).is_some();
+        segments.push(TextSegment::Placeholder {
+            expression: expression.to_owned(),
+            start: text_offset + expression_start,
+            path,
+            is_block,
+        });
+        index = expression_start + relative_end + 1;
+    }
+    segments
 }
 
 pub(super) fn render(
@@ -56,7 +162,7 @@ pub(super) fn render_for_filament(
     // leading space), while parse positions — and the error line/caret
     // report (`process_error_message` `:1731-1770`) — stay relative to the
     // untrimmed template, so a skipped blank line still counts.
-    let nodes = parse(template)?;
+    let nodes = context.compiled(template)?;
     context.mode.insert(config);
     // One ContextData dictionary per export, but fresh config_local per call.
     // GCode.cpp:3581-3588,5385-5389; PlaceholderParser.cpp:2688-2699.
@@ -79,22 +185,31 @@ struct Renderer<'a> {
 }
 
 impl Renderer<'_> {
-    fn render_nodes(&mut self, nodes: &[Node]) -> Result<String, String> {
+    fn render_nodes(&mut self, nodes: &[CompiledNode]) -> Result<String, String> {
         let mut output = String::new();
+        self.render_nodes_into(nodes, &mut output)?;
+        Ok(output)
+    }
+
+    fn render_nodes_into(
+        &mut self,
+        nodes: &[CompiledNode],
+        output: &mut String,
+    ) -> Result<(), String> {
         for node in nodes {
             match node {
-                Node::Text { text, offset } => output.push_str(&self.render_text(text, *offset)?),
-                Node::Branch { arms } => output.push_str(&self.render_branch(arms)?),
+                CompiledNode::Text { segments } => self.render_segments(segments, output)?,
+                CompiledNode::Branch { arms } => self.render_branch(arms, output)?,
             }
         }
-        Ok(output)
+        Ok(())
     }
 
     /// `if_else_output` (`PlaceholderParser.cpp:2341-2349`): every condition is evaluated in
     /// order, also after an arm was taken (`:2345`), and the first true arm renders when its
     /// condition is reached.
-    fn render_branch(&mut self, arms: &[Arm]) -> Result<String, String> {
-        let mut output = None;
+    fn render_branch(&mut self, arms: &[CompiledArm], out: &mut String) -> Result<(), String> {
+        let mut chosen = None;
         for arm in arms {
             let holds = match &arm.condition {
                 None => true,
@@ -104,81 +219,65 @@ impl Renderer<'_> {
                         error::describe(self.template, error, condition.offset)
                     })?,
             };
-            if holds && output.is_none() {
-                output = Some(self.render_nodes(&arm.nodes)?);
+            if holds && chosen.is_none() {
+                chosen = Some(self.render_nodes(&arm.nodes)?);
             }
         }
-        Ok(output.unwrap_or_default())
+        if let Some(branch_out) = chosen {
+            out.push_str(&branch_out);
+        }
+        Ok(())
     }
 
-    fn render_text(&mut self, text: &str, text_offset: usize) -> Result<String, String> {
-        let mut output = String::new();
-        let mut index = 0;
-        while index < text.len() {
-            let remaining = &text[index..];
-            let next_square = remaining.find('[');
-            let next_brace = remaining.find('{');
-            let Some((offset, delimiter)) = [
-                next_square.map(|offset| (offset, '[')),
-                next_brace.map(|offset| (offset, '{')),
-            ]
-            .into_iter()
-            .flatten()
-            .min_by_key(|(offset, _)| *offset) else {
-                output.push_str(remaining);
-                break;
-            };
-            output.push_str(&remaining[..offset]);
-            index += offset;
-            let expression_start = index + 1;
-            let Some(relative_end) = placeholder_end(text, expression_start, delimiter) else {
-                return Err(format!("unclosed placeholder in {text:?}"));
-            };
-            let expression = &text[expression_start..expression_start + relative_end];
-            // The placeholder spelling selects the upstream parse path: brace
-            // placeholders resolve symbols via resolve_variable
-            // (`PlaceholderParser.cpp:988-1000`), bracket placeholders expand
-            // via legacy_variable_expansion (`:918-932`); each path reports
-            // unknown symbols with its own message.
-            let path = match delimiter {
-                '{' => ParsePath::Brace,
-                _ => ParsePath::Legacy,
-            };
-            // Statement lists inside one brace block (`macros`,
-            // `PlaceholderParser.cpp:2162-2174`): `;`-separated statements,
-            // `local`/`global` and inline `if/then/elsif/else/endif`.
-            let start = text_offset + expression_start;
-            let template = self.template;
-            // Assignments are statements of their own (`assignment_statement`, `:2435-2448`).
-            if (delimiter == '{' && macro_block::is_macro_body(expression))
-                || assignment_parts(expression).is_some()
-            {
-                let rendered = macro_block::evaluate_block(expression, self.config, self.filament)
-                    .map_err(|error| error::describe(template, error, start))?;
-                output.push_str(&rendered);
-                index = expression_start + relative_end + 1;
-                continue;
+    fn render_segments(
+        &mut self,
+        segments: &[TextSegment],
+        output: &mut String,
+    ) -> Result<(), String> {
+        for segment in segments {
+            match segment {
+                TextSegment::Literal(lit) => output.push_str(lit),
+                TextSegment::Unclosed(text) => {
+                    return Err(format!("unclosed placeholder in {text:?}"));
+                }
+                TextSegment::Placeholder {
+                    expression,
+                    start,
+                    path,
+                    is_block,
+                } => self.render_placeholder(expression, (*start, *path, *is_block), output)?,
             }
-            let value =
-                evaluate_path(expression, self.config, path, self.filament).map_err(|error| {
-                    error::describe(template, error.in_expression(expression), start)
-                })?;
-            // `PlaceholderParser.cpp:915`: legacy vectors use the process call's
-            // logical filament context, not a template's physical extruder ID.
-            let vector_index = match path {
-                ParsePath::Legacy => self.filament,
-                ParsePath::Brace => 0,
-            };
-            let value = value.index(vector_index).unwrap_or(&value);
-            value.ensure_defined()?;
-            let rendered = match path {
-                ParsePath::Legacy => value.as_legacy_string(),
-                ParsePath::Brace => super::expression::to_string(value),
-            };
-            output.push_str(&rendered);
-            index = expression_start + relative_end + 1;
         }
-        Ok(output)
+        Ok(())
+    }
+
+    fn render_placeholder(
+        &mut self,
+        expression: &str,
+        (start, path, is_block): (usize, ParsePath, bool),
+        output: &mut String,
+    ) -> Result<(), String> {
+        let template = self.template;
+        if is_block {
+            let rendered = macro_block::evaluate_block(expression, self.config, self.filament)
+                .map_err(|error| error::describe(template, error, start))?;
+            output.push_str(&rendered);
+            return Ok(());
+        }
+        let value = evaluate_path(expression, self.config, path, self.filament)
+            .map_err(|error| error::describe(template, error.in_expression(expression), start))?;
+        let vector_index = match path {
+            ParsePath::Legacy => self.filament,
+            ParsePath::Brace => 0,
+        };
+        let value = value.index(vector_index).unwrap_or(&value);
+        value.ensure_defined()?;
+        let rendered = match path {
+            ParsePath::Legacy => value.as_legacy_string(),
+            ParsePath::Brace => super::expression::to_string(value),
+        };
+        output.push_str(&rendered);
+        Ok(())
     }
 }
 
@@ -190,20 +289,20 @@ fn offset_in(whole: &str, part: &str) -> usize {
 /// Splits `name[index] = rhs` assignment statements; returns the variable
 /// name, the optional index expression and the right-hand side.
 fn assignment_parts(expression: &str) -> Option<(&str, Option<&str>, &str)> {
-    let chars: Vec<char> = expression.chars().collect();
+    let bytes = expression.as_bytes();
     let mut depth = 0_i32;
-    for (position, character) in chars.iter().enumerate() {
-        match character {
-            '[' => depth += 1,
-            ']' => depth -= 1,
-            '=' if depth == 0 => {
+    for (position, &byte) in bytes.iter().enumerate() {
+        match byte {
+            b'[' => depth += 1,
+            b']' => depth -= 1,
+            b'=' if depth == 0 => {
                 let previous = if position > 0 {
-                    chars[position - 1]
+                    bytes[position - 1]
                 } else {
-                    ' '
+                    b' '
                 };
-                let next = chars.get(position + 1).copied().unwrap_or(' ');
-                if matches!(previous, '=' | '<' | '>' | '!' | '~') || next == '=' {
+                let next = bytes.get(position + 1).copied().unwrap_or(b' ');
+                if matches!(previous, b'=' | b'<' | b'>' | b'!' | b'~') || next == b'=' {
                     return None;
                 }
                 let lhs = expression[..position].trim();
@@ -214,11 +313,13 @@ fn assignment_parts(expression: &str) -> Option<(&str, Option<&str>, &str)> {
                     }
                     _ => (lhs, None),
                 };
-                let valid_name =
-                    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                let valid_name = !name.is_empty()
+                    && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
                 let valid_index = index.is_none_or(|index| {
                     !index.is_empty()
-                        && index.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        && index
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 });
                 if valid_name && valid_index {
                     return Some((name, index, rhs));

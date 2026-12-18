@@ -15,6 +15,22 @@ pub(in crate::project_slice::gcode_emit::processor) struct ExportElapsedCursor {
 }
 
 impl ExportElapsedCursor {
+    #[inline]
+    pub(in crate::project_slice::gcode_emit::processor) fn step_linear(
+        &mut self,
+        cache: &[Entry],
+    ) -> Option<f32> {
+        let lookup = self.counter + 1;
+        while self.cache_index < cache.len() && cache[self.cache_index].id < lookup {
+            self.cache_index += 1;
+        }
+        self.counter = lookup;
+        cache
+            .get(self.cache_index)
+            .filter(|entry| entry.id == lookup)
+            .map(|entry| entry.elapsed)
+    }
+
     pub(in crate::project_slice::gcode_emit::processor) fn step(
         &mut self,
         line: &str,
