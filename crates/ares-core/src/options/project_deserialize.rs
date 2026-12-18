@@ -116,7 +116,11 @@ impl<'de> Visitor<'de> for ProjectSettingsVisitor<'_> {
             map.next_value::<serde::de::IgnoredAny>()?;
         }
 
-        if self.apply_thumbnail {
+        if self.apply_thumbnail
+            && !self
+                .overrides
+                .is_some_and(|overrides| overrides.contains_key("thumbnails"))
+        {
             builder.apply_thumbnail_composite::<A::Error>()?;
         }
         Ok(builder)

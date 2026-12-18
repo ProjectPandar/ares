@@ -299,7 +299,7 @@ impl ProjectSettingsRaw {
         // uses `min_nozzle_diameter`; the rest `5*max`) — same map, carried
         // via `SliceOptions`' typed readers rather than the raw element loop.
         let normalized =
-            SliceOptions::deserialize(self.clone().into_object()).map_err(|error| {
+            SliceOptions::deserialize_loaded(self.clone().into_object()).map_err(|error| {
                 SliceError::InvalidInput(format!("invalid project settings: {error}"))
             })?;
         // `PrintConfig.cpp:3904-3920`: known flavor tokens must also be allowed.
