@@ -31,10 +31,20 @@ pub(super) struct EstimateRequest<'a> {
     pub(super) volumetric_speed_limit: f64,
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Estimate {
-    pub(super) points: Vec<ProcessedPoint>,
     pub(super) segmented: bool,
     pub(super) fan_active: bool,
+}
+
+#[derive(Default)]
+pub(super) struct OverhangScratch {
+    extended_a: Vec<ExtendedPoint>,
+    extended_b: Vec<ExtendedPoint>,
+    hits: Vec<(f64, [f64; 2], u32)>,
+    interior: Vec<(f64, f32)>,
+    pending: Vec<interior::Subspan>,
+    pub(super) processed: Vec<ProcessedPoint>,
 }
 
 #[derive(Clone, Copy)]
@@ -61,7 +71,10 @@ pub(super) struct BoundaryContext<'a> {
     pub(super) minimum_spacing: f64,
 }
 
-pub(super) fn estimate(request: EstimateRequest<'_>) -> Option<Estimate> {
+pub(super) fn estimate(
+    request: EstimateRequest<'_>,
+    scratch: &mut OverhangScratch,
+) -> Option<Estimate> {
     let boundary = request.geometry.previous_layer_boundary?;
     if !request.original_speed.is_finite()
         || !(request.options.enable_overhang_speed || request.options.enable_overhang_bridge_fan)
@@ -107,13 +120,27 @@ pub(super) fn estimate(request: EstimateRequest<'_>) -> Option<Estimate> {
         width_inverse: 1.0_f32 / request.properties.width,
         fan_threshold,
     };
-    let extended = context.add_boundary_intersections(
+    context.add_boundary_intersections(
         request.points,
         request.properties.explicit_z.map(|profile| profile.points),
+        &mut scratch.extended_a,
+        &mut scratch.hits,
     );
-    let extended = context.add_interior_points(extended, minimum_slowdown_distance, &printing);
-    let extended = context.add_segmentation_points(&extended, &printing);
-    let points = process_points(&request, &context, &extended, &sections);
+    context.add_interior_points(
+        (&mut scratch.extended_a, &mut scratch.extended_b),
+        (&mut scratch.interior, &mut scratch.pending),
+        minimum_slowdown_distance,
+        &printing,
+    );
+    context.add_segmentation_points(&scratch.extended_a, &mut scratch.extended_b, &printing);
+    process_points(
+        &request,
+        &context,
+        &scratch.extended_b,
+        &sections,
+        &mut scratch.processed,
+    );
+    let points = &scratch.processed;
     let speed_changes = points
         .iter()
         .any(|point| (point.speed - request.original_speed).abs() > 1.0);
@@ -124,7 +151,6 @@ pub(super) fn estimate(request: EstimateRequest<'_>) -> Option<Estimate> {
             .windows(2)
             .any(|pair| (pair[0].overlap <= threshold) != (pair[1].overlap <= threshold));
     Some(Estimate {
-        points,
         segmented: speed_changes || fan_changes,
         fan_active,
     })
@@ -162,14 +188,16 @@ fn process_points(
     context: &BoundaryContext<'_>,
     extended: &[ExtendedPoint],
     sections: &[(f32, f32)],
-) -> Vec<ProcessedPoint> {
+    processed: &mut Vec<ProcessedPoint>,
+) {
     let original_speed = request.original_speed as f32;
     let curled_lines = request
         .options
         .slowdown_for_curled_perimeters
         .then_some(request.geometry.previous_curled)
         .filter(|lines| !lines.is_empty());
-    let mut processed = Vec::with_capacity(extended.len());
+    processed.clear();
+    processed.reserve(extended.len());
     for index in 0..extended.len() {
         let current = extended[index];
         let next = extended.get(index + 1).copied().unwrap_or(current);
@@ -203,5 +231,4 @@ fn process_points(
             ),
         });
     }
-    processed
 }

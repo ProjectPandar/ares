@@ -152,13 +152,15 @@ impl LowerBoundaryIndex {
         counts
     }
 
-    pub(super) fn intersections_sorted_mm(&self, line: [[f64; 2]; 2]) -> Vec<[f64; 2]> {
+    pub(super) fn intersections_sorted_mm(
+        &self,
+        line: [[f64; 2]; 2],
+        hits: &mut Vec<(f64, [f64; 2], u32)>,
+    ) {
+        hits.clear();
         if self.nodes.is_empty() {
-            return crate::geometry::LineDistanceTree::new(&[])
-                .intersections_sorted_mm(line, 1.0)
-                .into_iter()
-                .map(|(pt, _)| pt)
-                .collect();
+            let _ = crate::geometry::LineDistanceTree::new(&[]).intersections_sorted_mm(line, 1.0);
+            return;
         }
         let q_bounds = [
             line[0][0].min(line[1][0]),
@@ -166,10 +168,8 @@ impl LowerBoundaryIndex {
             line[0][0].max(line[1][0]),
             line[0][1].max(line[1][1]),
         ];
-        let mut hits = Vec::new();
-        self.collect_intersections(0, line, q_bounds, &mut hits);
+        self.collect_intersections(0, line, q_bounds, hits);
         hits.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
-        hits.into_iter().map(|hit| hit.1).collect()
     }
 
     fn collect_intersections(

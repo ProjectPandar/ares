@@ -31,7 +31,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) last_layer: bool,
     pub(super) last_object_copy: &'a mut Option<(usize, usize)>,
     pub(super) entry_builder: &'a mut EntryBuilder<'b>,
-    pub(super) chunk_slices: &'a [ExPolygon],
+    pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
     pub(super) chunk_perimeter_spacing: f64,
     pub(super) brim: &'a [Option<BrimPlan>],
     pub(super) belt_band: Option<&'a crate::project_slice::belt::brim::Band>,

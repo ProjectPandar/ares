@@ -2,18 +2,61 @@ pub(super) fn uses_sloped_lift(z_hop_type: crate::ZHopType) -> bool {
     z_hop_type != crate::ZHopType::Normal
 }
 
-pub(in crate::project_slice::gcode_emit::motion) fn can_skip_retraction(
-    reduce_infill_retraction: bool,
-    has_sparse_infill: bool,
-    previous_feature: Option<&str>,
-    current_is_perimeter: bool,
-    inside_internal_surface: bool,
+/// Evaluates retraction-skip exemptions lazily once `routed_length >= scaled_min`
+/// (`GCode.cpp:7424-7425`, `:7528-7632`, `RetractWhenCrossingPerimeters.cpp:9-51`),
+/// reusing `state.path_scratch.travel_points` without heap allocation.
+pub(super) fn should_skip_retraction(
+    state: &mut super::super::EmitState,
+    geometry: super::super::LayerGeometry<'_>,
+    (feature, current_is_perimeter): (&str, bool),
+    [cursor, destination]: [crate::geometry::Point; 2],
+    route: &[super::super::arc::Point],
 ) -> bool {
-    reduce_infill_retraction
-        && has_sparse_infill
-        && !matches!(previous_feature, Some("Outer wall" | "Overhang wall"))
+    if matches!(state.last_feature, Some("Outer wall" | "Overhang wall")) {
+        return false;
+    }
+    let skip_infill = state.options.reduce_infill_retraction
+        && state.options.has_sparse_infill
         && !current_is_perimeter
-        && inside_internal_surface
+        && !geometry.internal_surfaces.is_empty()
+        && {
+            let mut pts = std::mem::take(&mut state.path_scratch.travel_points);
+            fill_routed_travel(
+                &mut pts,
+                [cursor, destination],
+                route,
+                (geometry.scale, state.offset),
+            );
+            let travel_polyline = crate::geometry::Polyline::new(pts);
+            let inside = super::super::travel::inside_internal_surfaces(
+                geometry.internal_surfaces.iter().copied(),
+                &travel_polyline,
+            );
+            let mut pts = travel_polyline.into_points();
+            pts.clear();
+            state.path_scratch.travel_points = pts;
+            inside
+        };
+    if skip_infill {
+        return true;
+    }
+    matches!(feature, "Support" | "Support transition")
+        && geometry.support_islands.is_some_and(|islands| {
+            if islands.islands.is_empty() && islands.tree_base.is_none_or(<[_]>::is_empty) {
+                return false;
+            }
+            let mut pts = std::mem::take(&mut state.path_scratch.travel_points);
+            let inside = inside_support_islands(
+                &mut pts,
+                islands,
+                [cursor, destination],
+                route,
+                (geometry.scale, state.offset),
+            );
+            pts.clear();
+            state.path_scratch.travel_points = pts;
+            inside
+        })
 }
 
 /// The routed travel polyline in coord_t (`GCode.cpp:7421-7424`): the detour
@@ -21,52 +64,61 @@ pub(in crate::project_slice::gcode_emit::motion) fn can_skip_retraction(
 /// destination itself. Detour vertices originate as integers and round-trip
 /// through mm, so they recover via `checked_scale_rounded` the same way
 /// `polyline_length_scaled` does (`start_travel/route.rs`).
-pub(in crate::project_slice::gcode_emit::motion) fn routed_travel(
-    origin: crate::geometry::Point,
+fn fill_routed_travel(
+    points: &mut Vec<crate::geometry::Point>,
+    [origin, destination]: [crate::geometry::Point; 2],
     route: &[super::super::arc::Point],
-    destination: crate::geometry::Point,
-    scale: crate::geometry::CoordinateScale,
-    offset: (f64, f64),
-) -> crate::geometry::Polyline {
-    let mut points = Vec::with_capacity(route.len() + 1);
-    points.push(origin);
-    points.extend(route[..route.len() - 1].iter().map(|point| {
-        crate::geometry::Point::new(
-            scale
-                .checked_scale_rounded(point.x - offset.0)
-                .expect("avoid-crossing detour vertex stays in coord_t range"),
-            scale
-                .checked_scale_rounded(point.y - offset.1)
-                .expect("avoid-crossing detour vertex stays in coord_t range"),
-        )
-    }));
-    points.push(destination);
-    crate::geometry::Polyline::new(points)
+    (scale, offset): (crate::geometry::CoordinateScale, (f64, f64)),
+) {
+    points.clear();
+    if route.len() > 1 {
+        points.reserve(route.len() + 1);
+        points.push(origin);
+        points.extend(route[..route.len() - 1].iter().map(|point| {
+            crate::geometry::Point::new(
+                scale
+                    .checked_scale_rounded(point.x - offset.0)
+                    .expect("avoid-crossing detour vertex stays in coord_t range"),
+                scale
+                    .checked_scale_rounded(point.y - offset.1)
+                    .expect("avoid-crossing detour vertex stays in coord_t range"),
+            )
+        }));
+        points.push(destination);
+    } else {
+        points.reserve(2);
+        points.push(origin);
+        points.push(destination);
+    }
 }
 
 /// `GCode.cpp:7618-7632`: one support island or Tree base must contain the entire travel.
-pub(in crate::project_slice::gcode_emit::motion) fn inside_support_islands(
+fn inside_support_islands(
+    pts: &mut Vec<crate::geometry::Point>,
     areas: super::super::support::LayerAreas<'_>,
     [start, destination]: [crate::geometry::Point; 2],
     route: &[super::super::arc::Point],
-    geometry: super::super::LayerGeometry<'_>,
-    offset: (f64, f64),
+    (scale, offset): (crate::geometry::CoordinateScale, (f64, f64)),
 ) -> bool {
     let point = |point: super::super::arc::Point| {
         crate::geometry::Point::new(
-            ((point.x - offset.0) / geometry.scale.factor()).round() as i64,
-            ((point.y - offset.1) / geometry.scale.factor()).round() as i64,
+            ((point.x - offset.0) / scale.factor()).round() as i64,
+            ((point.y - offset.1) / scale.factor()).round() as i64,
         )
     };
-    let travel = crate::geometry::Polyline::new(
-        std::iter::once(start)
-            .chain(route[..route.len() - 1].iter().copied().map(point))
-            .chain(std::iter::once(destination))
-            .collect(),
-    );
-    areas
+    pts.clear();
+    pts.reserve(route.len().max(1) + 1);
+    pts.push(start);
+    if route.len() > 1 {
+        pts.extend(route[..route.len() - 1].iter().copied().map(point));
+    }
+    pts.push(destination);
+    let travel = crate::geometry::Polyline::new(std::mem::take(pts));
+    let inside = areas
         .islands
         .iter()
         .chain(areas.tree_base.into_iter().flatten())
-        .any(|island| crate::geometry::open_polyline_inside_expolygon(&travel, island).unwrap())
+        .any(|island| crate::geometry::open_polyline_inside_expolygon(&travel, island).unwrap());
+    *pts = travel.into_points();
+    inside
 }

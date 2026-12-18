@@ -21,7 +21,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) layer: Option<usize>,
     pub(super) builder: &'a mut EntryBuilder<'b>,
     pub(super) traversal: &'a PreparedPostClassicTraversal,
-    pub(super) slices: &'a [ExPolygon],
+    pub(super) slices: &'a std::rc::Rc<[ExPolygon]>,
     pub(super) spacing: f64,
     pub(super) support_layers: &'a [Vec<InstalledSupportLayer>],
     pub(super) raft: &'a Option<RaftSchedule>,
@@ -79,17 +79,18 @@ pub(super) fn emit(
         // support-layer footprint path (`Print.cpp:2669-2696`).
         let raft = input.raft.as_ref().unwrap();
         let raft_plan = &raft.plans[input.object][raft_index];
-        let raft_polygons = raft_plan
+        let raft_polygons: std::rc::Rc<[ExPolygon]> = raft_plan
             .polygons
             .iter()
             .map(|polygon| ExPolygon::new(polygon.clone(), Vec::new()))
-            .collect::<Vec<_>>();
+            .collect::<Vec<_>>()
+            .into();
         let geometry = EntryGeometry {
             previous_curled: &[],
             top_surfaces: Vec::new(),
             lower_boundary: None,
             nearest_penalties: None,
-            layer_slices: raft_polygons.clone().into(),
+            layer_slices: std::rc::Rc::clone(&raft_polygons),
             internal_surfaces: Vec::new(),
             chunk_slices: raft_polygons,
             chunk_perimeter_spacing: 0.0,
@@ -114,7 +115,7 @@ pub(super) fn emit(
             nearest_penalties: None,
             layer_slices: support.slices.clone().into(),
             internal_surfaces: Vec::new(),
-            chunk_slices: input.slices.to_vec(),
+            chunk_slices: std::rc::Rc::clone(input.slices),
             chunk_perimeter_spacing: input.spacing,
         };
         plan.emit_group(

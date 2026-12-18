@@ -121,23 +121,11 @@ pub(super) fn emit(
         || slope_needs_z_travel;
     let travel_distance = (first_x - state.x).hypot(first_y - state.y);
     let (travel_set_layer_z, restate_if_undefined, consumed_change_layer_flag) = if needs_travel {
-        let comment = if state.options.gcode_comments {
-            let bridge = if features::is_bridge_feature(properties.feature) {
-                " (bridge)"
-            } else {
-                ""
-            };
-            format!(
-                " ; move to first {}{bridge} point",
-                if force_no_extrusion {
-                    "move inwards before retraction/seam"
-                } else {
-                    features::feature_description(properties.feature)
-                }
-            )
-        } else {
-            String::new()
-        };
+        let comment = first_travel_comment(
+            state.options.gcode_comments,
+            force_no_extrusion,
+            properties.feature,
+        );
         approach::emit_needs_travel(
             output,
             state,
@@ -147,7 +135,7 @@ pub(super) fn emit(
                 first_y,
                 feature: properties.feature,
                 is_perimeter: properties.is_perimeter,
-                comment: &comment,
+                comment,
                 geometry,
                 first_position,
                 layer_change_travel,
@@ -183,4 +171,36 @@ pub(super) fn emit(
     // restatement check.
     state.layer_change_travel_pending = false;
     Ok(())
+}
+
+fn first_travel_comment(
+    gcode_comments: bool,
+    force_no_extrusion: bool,
+    feature: &str,
+) -> &'static str {
+    if !gcode_comments {
+        return "";
+    }
+    let bridge = features::is_bridge_feature(feature);
+    if force_no_extrusion {
+        if bridge {
+            " ; move to first move inwards before retraction/seam (bridge) point"
+        } else {
+            " ; move to first move inwards before retraction/seam point"
+        }
+    } else {
+        match (features::feature_description(feature), bridge) {
+            ("skirt", false) => " ; move to first skirt point",
+            ("brim", false) => " ; move to first brim point",
+            ("perimeter", false) => " ; move to first perimeter point",
+            ("perimeter", true) => " ; move to first perimeter (bridge) point",
+            ("ironing", false) => " ; move to first ironing point",
+            ("support material", false) => " ; move to first support material point",
+            ("support material interface", false) => {
+                " ; move to first support material interface point"
+            }
+            ("infill", true) => " ; move to first infill (bridge) point",
+            _ => " ; move to first infill point",
+        }
+    }
 }
