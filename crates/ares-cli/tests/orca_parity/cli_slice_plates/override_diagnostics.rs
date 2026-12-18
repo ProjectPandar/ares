@@ -222,7 +222,7 @@ fn argv(input: &Path, options: &[&str]) -> Vec<OsString> {
     argv
 }
 
-fn run_engine(
+pub(super) fn run_engine(
     bin: &Path,
     root: &Path,
     engine: &str,
