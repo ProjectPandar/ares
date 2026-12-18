@@ -25,13 +25,11 @@ impl Resolver {
         let bounds = source.nozzle * self.options.bounds_nozzle_factor;
         let noise = source.width * self.options.noise_width_factor;
         let reach = radius.max(bounds).max(noise);
+        if self.indices[layer].any_in_reach(point, reach, |i| !self.layers[layer][i].reliable) {
+            return Result::Uncertain;
+        }
         let candidates = self.indices[target].query(point, reach);
-        if self.indices[layer]
-            .query(point, reach)
-            .into_iter()
-            .any(|i| !self.layers[layer][i].reliable)
-            || candidates.iter().any(|&i| !next[i].reliable)
-        {
+        if candidates.iter().any(|&i| !next[i].reliable) {
             return Result::Uncertain;
         }
         let mut fast = Vec::new();

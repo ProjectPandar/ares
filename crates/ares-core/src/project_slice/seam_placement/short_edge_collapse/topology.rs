@@ -8,17 +8,31 @@ use crate::project_slice::seam_placement::mesh::Vec3;
 /// face sharing the oppositely-oriented edge wins.
 pub(super) fn face_neighbors(mesh: &IndexedMesh) -> Vec<[i64; 3]> {
     let no_value: i64 = -1;
-    let mut vertex_triangles: Vec<Vec<u32>> = vec![Vec::new(); mesh.vertices.len()];
+    let vertex_count = mesh.vertices.len();
+    let mut offsets = vec![0_u32; vertex_count + 1];
+    for face in &mesh.indices {
+        for &corner in face {
+            offsets[corner as usize + 1] += 1;
+        }
+    }
+    for i in 1..=vertex_count {
+        offsets[i] += offsets[i - 1];
+    }
+    let mut write_pos = offsets[..vertex_count].to_vec();
+    let mut flat_faces = vec![0_u32; offsets[vertex_count] as usize];
     for (face_idx, face) in mesh.indices.iter().enumerate() {
-        for corner in face {
-            vertex_triangles[*corner as usize].push(face_idx as u32);
+        for &corner in face {
+            let pos = write_pos[corner as usize] as usize;
+            flat_faces[pos] = face_idx as u32;
+            write_pos[corner as usize] += 1;
         }
     }
     let mut neighbors = vec![[no_value; 3]; mesh.indices.len()];
     {
         let mut search = EdgeNeighborSearch {
             mesh,
-            vertex_triangles: &vertex_triangles,
+            offsets: &offsets,
+            flat_faces: &flat_faces,
             neighbors: &mut neighbors,
         };
         for face_idx in 0..mesh.indices.len() {
@@ -36,7 +50,8 @@ pub(super) fn face_neighbors(mesh: &IndexedMesh) -> Vec<[i64; 3]> {
 /// edge vertex, oriented backwards, claims the edge.
 struct EdgeNeighborSearch<'a> {
     mesh: &'a IndexedMesh,
-    vertex_triangles: &'a [Vec<u32>],
+    offsets: &'a [u32],
+    flat_faces: &'a [u32],
     neighbors: &'a mut Vec<[i64; 3]>,
 }
 
@@ -50,7 +65,9 @@ impl EdgeNeighborSearch<'_> {
         }
         let edge_first = triangle_indices[edge_index];
         let edge_second = triangle_indices[(edge_index + 1) % 3];
-        for other_face in self.vertex_triangles[edge_first as usize].iter().copied() {
+        let start = self.offsets[edge_first as usize] as usize;
+        let end = self.offsets[edge_first as usize + 1] as usize;
+        for &other_face in &self.flat_faces[start..end] {
             if other_face as usize <= face_idx {
                 continue;
             }

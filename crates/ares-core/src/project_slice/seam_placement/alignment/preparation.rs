@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use crate::{
     CancelToken, ProcessSeamPosition, SliceError,
     geometry::CoordinateScale,
@@ -75,98 +73,97 @@ pub(in crate::project_slice::seam_placement) fn prepare(
         .iter()
         .map(|value| value.0)
         .fold(0.0_f64, f64::max);
-    // SeamPlacer.cpp:1635-1665 gathers candidates; its independent loop is :1641.
-    let mut plans = crate::parallel::par_range_map_try(layers.len(), cancel, |index| {
+    let (post_region, layer_slices) = input.object.as_parts();
+    let (planned_object, _, _) = post_region.as_parts();
+    let compute_embedding = embedding_layers(layers);
+    assert_eq!(layers.len(), compute_embedding.len());
+    assert_eq!(layers.len(), layer_slices.len());
+    // SeamPlacer.cpp:1635-1734,2181-2194: candidate gathering, visibility scoring,
+    // layer context (embedding/unsupported/overhang), and initial per-layer choices
+    // are all per-layer independent; fuse them into a single parallel pass.
+    crate::parallel::par_range_map_try(layers.len(), cancel, |index| {
         let regions = layer_regions(&layers[index], input, index);
-        prepare_layer(
+        let mut plan = prepare_layer(
             &regions,
             layer_zs[index],
             traversal.scale,
             (nozzle_diameter, max_nozzle_diameter),
             LayerPreparation {
                 placement,
+                visibility,
                 paint,
                 precise,
                 weak,
                 layer_id: index,
+                cancel,
             },
-        )
-    })?;
-    // SeamPlacer.cpp:1668-1680 scores candidate visibility; its independent loop is :1672.
-    crate::parallel::par_for_each_mut_try(&mut plans, cancel, |_, plan| {
-        for (score, candidate) in plan.scores.iter_mut().zip(&plan.candidates.points) {
-            cancel.check()?;
-            *score = candidate_penalty(candidate, visibility, placement);
-        }
-        Ok(())
-    })?;
-    let (post_region, layer_slices) = input.object.as_parts();
-    let (planned_object, _, _) = post_region.as_parts();
-    context::populate(
-        &mut plans,
-        context::PopulationInput {
-            compute_embedding: &embedding_layers(layers),
-            layer_slices,
-            planned_layers: &planned_object.layers,
-            scale: traversal.scale,
-            cancel,
-        },
-    )?;
-    if placement != ProcessSeamPosition::Nearest {
-        // SeamPlacer.cpp:2181-2194 performs the independent initial per-layer choice.
-        crate::parallel::par_for_each_mut_try(&mut plans, cancel, |_, plan| {
+        )?;
+        context::populate_layer(
+            &mut plan,
+            index,
+            context::LayerPopulationInput {
+                compute_embedding: compute_embedding[index],
+                layer_slices,
+                planned_layers: &planned_object.layers,
+                scale: traversal.scale,
+            },
+        );
+        if placement != ProcessSeamPosition::Nearest {
             plan.choices = Vec::with_capacity(plan.candidates.perimeters.len());
             for perimeter in &plan.candidates.perimeters {
                 cancel.check()?;
                 plan.choices.push(PerimeterChoice {
-                    seam_index: best_candidate(perimeter, plan),
+                    seam_index: best_candidate(perimeter, &plan),
                     final_position: None,
                     finalized: false,
                 });
             }
-            Ok(())
-        })?;
-    }
-    Ok(plans)
+        }
+        Ok(plan)
+    })
 }
 
 // SeamPlacer.cpp:1915-1929: immutable geometry, independent of choices.
 pub(super) fn contours(layers: &[LayerPlan]) -> Layers {
-    layers
-        .iter()
-        .map(|layer| {
-            layer
-                .candidates
-                .perimeters
-                .iter()
-                .map(|perimeter| Contour {
-                    points: layer.positions[perimeter.start_index..perimeter.end_index]
-                        .iter()
-                        .map(|point| [f64::from(point.x), f64::from(point.y)])
-                        .collect(),
-                    hole: perimeter.is_hole,
-                    reliable: perimeter.contour_reliable,
-                    width: f64::from(perimeter.flow_width),
-                    nozzle: layer.max_nozzle_diameter,
-                    min: [0.0; 2],
-                    max: [0.0; 2],
-                })
-                .collect()
-        })
-        .collect()
+    let build_layer = |layer: &LayerPlan| -> Vec<Contour> {
+        layer
+            .candidates
+            .perimeters
+            .iter()
+            .map(|perimeter| Contour {
+                points: layer.positions[perimeter.start_index..perimeter.end_index]
+                    .iter()
+                    .map(|point| [f64::from(point.x), f64::from(point.y)])
+                    .collect(),
+                hole: perimeter.is_hole,
+                reliable: perimeter.contour_reliable,
+                width: f64::from(perimeter.flow_width),
+                nozzle: layer.max_nozzle_diameter,
+                min: [0.0; 2],
+                max: [0.0; 2],
+            })
+            .collect()
+    };
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if layers.len() > 1 {
+        use rayon::prelude::*;
+        return layers.par_iter().map(build_layer).collect();
+    }
+    layers.iter().map(build_layer).collect()
 }
 
 fn embedding_layers(layers: &[OrderedExtrusionLayer]) -> Vec<bool> {
     layers
         .iter()
         .map(|layer| {
-            layer
+            let mut regions = layer
                 .islands
                 .iter()
-                .flat_map(|island| island.perimeter_regions.iter().copied())
-                .collect::<BTreeSet<_>>()
-                .len()
-                > 1
+                .flat_map(|island| island.perimeter_regions.iter().copied());
+            let Some(first) = regions.next() else {
+                return false;
+            };
+            regions.any(|region| region != first)
         })
         .collect()
 }
@@ -209,10 +206,12 @@ fn layer_regions<'a>(
 
 struct LayerPreparation<'a> {
     placement: ProcessSeamPosition,
+    visibility: Option<&'a visibility::GlobalVisibility>,
     paint: Option<&'a SeamPaint>,
     precise: &'a [StrongModifier],
     weak: &'a [WeakModifier],
     layer_id: usize,
+    cancel: &'a CancelToken,
 }
 
 fn prepare_layer(
@@ -224,10 +223,12 @@ fn prepare_layer(
 ) -> Result<LayerPlan, SliceError> {
     let LayerPreparation {
         placement,
+        visibility,
         paint,
         precise,
         weak,
         layer_id,
+        cancel,
     } = preparation;
     let collections = regions
         .iter()
@@ -255,7 +256,11 @@ fn prepare_layer(
         },
     )?;
     let candidate_count = candidates.points.len();
-    let scores = vec![0.0; candidate_count];
+    let mut scores = Vec::with_capacity(candidate_count);
+    for candidate in &candidates.points {
+        cancel.check()?;
+        scores.push(candidate_penalty(candidate, visibility, placement));
+    }
     let positions = candidates
         .points
         .iter()

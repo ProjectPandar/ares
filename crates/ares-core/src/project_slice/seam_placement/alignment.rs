@@ -261,7 +261,6 @@ fn find_next_in_layer(
         if layer_index > previous.0 { 1 } else { -1 },
         f64::from(max_distance),
     );
-    let continuation = continuation.contours();
     let layer = &layers[layer_index];
     let mut selected = None;
     layer
@@ -272,7 +271,8 @@ fn find_next_in_layer(
             if !continuation.is_empty() && !continuation.contains(&perimeter_index) {
                 return;
             }
-            let (best, nearest) = selected.get_or_insert((index, index));
+            let d2 = distance_squared(layer, index, projected);
+            let (best, nearest, nearest_d2) = selected.get_or_insert((index, index, d2));
             if layer.choices[perimeter_index].finalized {
                 return;
             }
@@ -281,14 +281,14 @@ fn find_next_in_layer(
             {
                 *best = index;
             }
-            if distance_squared(layer, index, projected)
-                < distance_squared(layer, *nearest, projected)
+            if d2 < *nearest_d2
                 || layer.choices[layer.candidates.points[*nearest].perimeter_index].finalized
             {
                 *nearest = index;
+                *nearest_d2 = d2;
             }
         });
-    let (best, nearest) = selected?;
+    let (best, nearest, _) = selected?;
     if layer.choices[layer.candidates.points[nearest].perimeter_index].finalized {
         return None;
     }
@@ -306,9 +306,9 @@ fn find_next_in_layer(
     is_not_much_worse(layer, best, selected).then_some((layer_index, best))
 }
 
+#[inline]
 fn distance_squared(layer: &LayerPlan, index: usize, point: Vec3) -> f32 {
-    let candidate = layer.candidates.points[index].position;
-    (Vec3::new(candidate.x, candidate.y, candidate.z) - point).norm_squared()
+    (layer.positions[index] - point).norm_squared()
 }
 
 fn candidate_position(layers: &[LayerPlan], point: (usize, usize)) -> Vec3 {

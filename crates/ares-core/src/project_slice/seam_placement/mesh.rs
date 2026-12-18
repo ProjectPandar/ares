@@ -145,7 +145,19 @@ impl Triangle {
 #[derive(Debug, PartialEq)]
 pub(super) struct TriangleMesh {
     pub(super) triangles: Vec<Triangle>,
+    pub(super) normals: Vec<Vec3>,
     pub(super) negative_start: usize,
+}
+
+impl TriangleMesh {
+    pub(super) fn new(triangles: Vec<Triangle>, negative_start: usize) -> Self {
+        let normals = triangles.iter().map(|triangle| triangle.normal()).collect();
+        Self {
+            triangles,
+            normals,
+            negative_start,
+        }
+    }
 }
 
 /// `PrintObject::trafo_centered()`: the object transform without the instance XY shift.
@@ -257,10 +269,7 @@ impl TriangleMesh {
                 triangle.vertices.swap(0, 1);
             }
         }
-        Self {
-            triangles,
-            negative_start,
-        }
+        Self::new(triangles, negative_start)
     }
 }
 
