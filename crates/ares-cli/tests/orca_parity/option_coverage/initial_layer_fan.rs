@@ -3,6 +3,7 @@ use crate::runner::{CaseInputs, native_api_cli::NativeCase};
 use ares_core::GenerationMetadata;
 use serde_json::json;
 use std::collections::BTreeSet;
+use std::fs;
 
 #[test]
 fn first_layer_part_fan_matches_native_and_resumes_layer_cooling() {
@@ -77,6 +78,66 @@ fn first_layer_part_fan_matches_native_and_resumes_layer_cooling() {
         );
         sliced.compare(metadata);
     }
+}
+
+const X1C_STOCK: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/adaptive-cubic-bodies/x1c-stock.3mf"
+));
+const X1C_STOCK_SHA256: &str = "8c7a15c59f621035d65d6b513df0248c7ea669f5bb5aa524a7ddda7a4df15fe2";
+
+#[test]
+fn fan_max_speed_zero_layer_time_interpolation_matches_native() {
+    compare_fan_max_speed("zero", "0");
+}
+
+#[test]
+fn fan_max_speed_empty_layer_time_interpolation_matches_native() {
+    compare_fan_max_speed("empty", "");
+}
+
+#[test]
+fn fan_max_speed_two_values_zero_layer_time_interpolation_matches_native() {
+    compare_fan_max_speed("zero-first-of-two", "0,100");
+}
+
+#[test]
+fn fan_max_speed_three_values_zero_layer_time_interpolation_matches_native() {
+    compare_fan_max_speed("zero-first-of-three", "0,100,3");
+}
+
+fn compare_fan_max_speed(label: &str, value: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    assert_eq!(
+        crate::runner::native_api_cli::sha(X1C_STOCK),
+        X1C_STOCK_SHA256
+    );
+    let options = ["--fan-max-speed", value];
+    let case = NativeCase::slice_live_with_args(
+        &runner,
+        X1C_STOCK,
+        &format!("fan-max-speed-{label}-"),
+        &options,
+    );
+    let output_dir = case.root.join("ares-out");
+    fs::create_dir(&output_dir).unwrap();
+    let cli = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+        .arg("--slice")
+        .arg("1")
+        .arg("--outputdir")
+        .arg(&output_dir)
+        .args(options)
+        .arg(case.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    fs::write(case.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
+    fs::write(case.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    assert!(cli.status.success(), "Ares {label}: {cli:?}");
+    let ares = fs::read(output_dir.join("plate_1.gcode")).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(case.native.as_bytes(), &ares)
+        .unwrap_or_else(|error| panic!("{label}: {error}; {:?}", case.root));
 }
 
 fn first_four_part_fan_speeds(gcode: &str) -> [BTreeSet<u8>; 4] {
