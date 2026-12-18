@@ -30,6 +30,46 @@ pub(crate) fn open_polyline_inside_expolygon(
     subject: &Polyline,
     clip: &ExPolygon,
 ) -> Result<bool, ClipperError> {
+    let sub_pts = subject.points();
+    let Some(&first_sub) = sub_pts.first() else {
+        return Ok(true);
+    };
+    let (mut s_min_x, mut s_max_x) = (first_sub.x(), first_sub.x());
+    let (mut s_min_y, mut s_max_y) = (first_sub.y(), first_sub.y());
+    for pt in &sub_pts[1..] {
+        let (x, y) = (pt.x(), pt.y());
+        s_min_x = s_min_x.min(x);
+        s_max_x = s_max_x.max(x);
+        s_min_y = s_min_y.min(y);
+        s_max_y = s_max_y.max(y);
+    }
+    if s_min_x == s_max_x && s_min_y == s_max_y {
+        return Ok(true);
+    }
+    let clip_pts = clip.contour().points();
+    let Some(&first_clip) = clip_pts.first() else {
+        if clip.holes().is_empty() {
+            return Ok(false);
+        }
+        return Ok(backend::clip_open(
+            std::slice::from_ref(subject),
+            std::slice::from_ref(clip),
+            ClipOperation::Difference,
+        )?
+        .is_empty());
+    };
+    let (mut c_min_x, mut c_max_x) = (first_clip.x(), first_clip.x());
+    let (mut c_min_y, mut c_max_y) = (first_clip.y(), first_clip.y());
+    for pt in &clip_pts[1..] {
+        let (x, y) = (pt.x(), pt.y());
+        c_min_x = c_min_x.min(x);
+        c_max_x = c_max_x.max(x);
+        c_min_y = c_min_y.min(y);
+        c_max_y = c_max_y.max(y);
+    }
+    if s_min_x < c_min_x || s_max_x > c_max_x || s_min_y < c_min_y || s_max_y > c_max_y {
+        return Ok(false);
+    }
     Ok(backend::clip_open(
         std::slice::from_ref(subject),
         std::slice::from_ref(clip),

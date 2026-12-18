@@ -42,7 +42,7 @@ pub(super) fn scan_linear_line(line: &str, precise: bool) -> (LinearWords, Optio
             i += 1;
         }
         if matches!(b, b'X' | b'Y' | b'Z' | b'E' | b'F')
-            && let Some(mut v) = parse_numeric_word(&line[val_start..i])
+            && let Some(mut v) = parse_numeric_word_bytes(&bytes[val_start..i])
         {
             if !precise {
                 v = f64::from(v as f32);
@@ -118,11 +118,14 @@ fn argument_words(code: &str) -> impl Iterator<Item = &str> {
         .skip(1)
 }
 
+#[inline]
+fn parse_numeric_word_bytes(bytes: &[u8]) -> Option<f64> {
+    crate::project_slice::gcode_emit::emit_helpers::parse_f64_fast(bytes, false)
+}
+
+#[inline]
 fn parse_numeric_word(value: &str) -> Option<f64> {
-    if value.starts_with('+') {
-        return None;
-    }
-    value.parse().ok()
+    parse_numeric_word_bytes(value.as_bytes())
 }
 
 fn has_nan_payload(value: &str) -> bool {

@@ -15,7 +15,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) entry: &'a LayerToPrint,
     pub(super) builder: &'a mut EntryBuilder<'b>,
     pub(super) support: Option<&'a InstalledSupportLayer>,
-    pub(super) chunk_slices: &'a [ExPolygon],
+    pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
     pub(super) spacing: f64,
 }
 
@@ -43,7 +43,7 @@ pub(super) fn emit(
                 .support
                 .map_or_else(|| Vec::new().into(), |layer| layer.slices.clone().into()),
             internal_surfaces: Vec::new(),
-            chunk_slices: input.chunk_slices.to_vec(),
+            chunk_slices: std::rc::Rc::clone(input.chunk_slices),
             chunk_perimeter_spacing: input.spacing,
         }
     };

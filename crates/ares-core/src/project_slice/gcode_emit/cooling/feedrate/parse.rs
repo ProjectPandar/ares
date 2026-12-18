@@ -161,8 +161,10 @@ fn parse_position(
             i += 1;
         }
         if matches!(axis, b'X' | b'Y' | b'Z' | b'E' | b'F' | b'I' | b'J')
-            && let Ok(value) = std::str::from_utf8(&text[val_start..i])
-            && let Ok(value) = value.parse::<f64>()
+            && let Some(value) = crate::project_slice::gcode_emit::emit_helpers::parse_f64_fast(
+                &text[val_start..i],
+                true,
+            )
         {
             let value = value as f32;
             match axis {
@@ -308,10 +310,7 @@ fn word_value(line: &[u8], word: u8) -> Option<f32> {
             let (&first, value) = token.split_first()?;
             (first == word)
                 .then(|| {
-                    std::str::from_utf8(value)
-                        .ok()?
-                        .parse::<f64>()
-                        .ok()
+                    crate::project_slice::gcode_emit::emit_helpers::parse_f64_fast(value, true)
                         .map(|value| value as f32)
                 })
                 .flatten()

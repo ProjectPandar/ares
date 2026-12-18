@@ -25,7 +25,7 @@ pub(super) fn emit(
     timelapse_context: timelapse_core::Context<'_>,
     is_group_end: bool,
 ) -> Result<(), SliceError> {
-    let raft_polygons = raft
+    let raft_polygons: std::rc::Rc<[crate::geometry::ExPolygon]> = raft
         .as_ref()
         .and_then(|raft| raft.plans.get(object_index))
         .and_then(|plans| plans.get(raft_index))
@@ -35,13 +35,14 @@ pub(super) fn emit(
                 .map(|polygon| crate::geometry::ExPolygon::new(polygon.clone(), Vec::new()))
                 .collect::<Vec<_>>()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into();
     let geometry = EntryGeometry {
         previous_curled: &[],
         top_surfaces: Vec::new(),
         lower_boundary: None,
         nearest_penalties: None,
-        layer_slices: raft_polygons.clone().into(),
+        layer_slices: std::rc::Rc::clone(&raft_polygons),
         internal_surfaces: Vec::new(),
         chunk_slices: raft_polygons,
         chunk_perimeter_spacing: 0.0,

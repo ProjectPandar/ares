@@ -24,7 +24,7 @@ pub(super) fn emit(
     object_index: usize,
     object_layer: Option<usize>,
     entry_builder: &mut EntryBuilder<'_>,
-    chunk_slices: &[crate::geometry::ExPolygon],
+    chunk_slices: &std::rc::Rc<[crate::geometry::ExPolygon]>,
     chunk_perimeter_spacing: f64,
     labels: Option<&ObjectLabels>,
     emit_labels: bool,
@@ -43,7 +43,7 @@ pub(super) fn emit(
             nearest_penalties: None,
             layer_slices: layer.slices.clone().into(),
             internal_surfaces: Vec::new(),
-            chunk_slices: chunk_slices.to_vec(),
+            chunk_slices: std::rc::Rc::clone(chunk_slices),
             chunk_perimeter_spacing,
         }
     };

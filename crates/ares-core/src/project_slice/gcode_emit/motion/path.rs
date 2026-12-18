@@ -16,8 +16,6 @@ pub(in crate::project_slice::gcode_emit) use avoid_crossing::Boundary;
 pub(super) use avoid_crossing::build_boundary;
 pub(super) use belt_split::WipeMode;
 use belt_split::{populate_gcode_points, record_wipe};
-pub(super) use retraction::can_skip_retraction;
-use retraction::inside_support_islands;
 
 use super::{
     EmitState, LayerGeometry, arc, clip, extrusion, fan, features::PathProperties,
@@ -199,25 +197,31 @@ fn emit_piece(
         configured_speed
     };
     let original_speed = properties.resonance_avoided(&state.options, capped_speed);
-    let estimated = overhang::estimate(overhang::EstimateRequest {
-        points: &local_points,
-        properties,
-        geometry,
-        options: &state.options,
-        on_first_layer: state.path_on_first_layer(),
-        object_layer_over_raft: state.object_layer_over_raft,
-        original_speed,
-        volumetric_speed_limit,
-    });
-    let path_overhang_fan_active = estimated
-        .as_ref()
-        .is_some_and(|estimate| estimate.fan_active);
+    let path_on_first_layer = state.path_on_first_layer();
+    let estimated = overhang::estimate(
+        overhang::EstimateRequest {
+            points: &local_points,
+            properties,
+            geometry,
+            options: &state.options,
+            on_first_layer: path_on_first_layer,
+            object_layer_over_raft: state.object_layer_over_raft,
+            original_speed,
+            volumetric_speed_limit,
+        },
+        &mut state.path_scratch.overhang,
+    );
+    let path_overhang_fan_active = estimated.is_some_and(|estimate| estimate.fan_active);
     let processed = estimated
         .filter(|estimate| estimate.segmented)
-        .map(|estimate| estimate.points);
+        .map(|_| std::mem::take(&mut state.path_scratch.overhang.processed));
     let mut points = populate_gcode_points(&local_points, processed.as_deref(), state);
     // Source travels to the raw path start before overhang processing quantizes its points.
     let Some(&(first_local_x, first_local_y)) = local_points.first() else {
+        if let Some(mut processed) = processed {
+            processed.clear();
+            state.path_scratch.overhang.processed = processed;
+        }
         local_points.clear();
         state.path_scratch.local_points = local_points;
         points.clear();
@@ -319,7 +323,7 @@ fn emit_piece(
     // `sloped` flag only changes the per-segment emission to
     // `extrude_to_xyz` (`GCode.cpp:7242-7248`), the delta-60
     // `set_speed`/`last_set_speed` tracking is identical.
-    if let Some(processed) = processed {
+    if let Some(mut processed) = processed {
         variable::emit(variable::Emission {
             output,
             points: &points,
@@ -332,6 +336,8 @@ fn emit_piece(
             timelapse_context: geometry.timelapse_context,
             state,
         })?;
+        processed.clear();
+        state.path_scratch.overhang.processed = processed;
         state.last_scaled_position = last_scaled;
         state.last_position_defined = true;
         if properties.explicit_z.is_none() {

@@ -30,7 +30,7 @@ pub(super) struct EntryBuilder<'a> {
     /// The chunk's EXTERNAL-boundary slices, instance-translated
     /// (`get_boundary_external`, `AvoidCrossingPerimeters.cpp:1172-1177`),
     /// installed once per chunk by `layers/drive.rs`.
-    pub(super) boundary_slices: Vec<ExPolygon>,
+    pub(super) boundary_slices: std::rc::Rc<[ExPolygon]>,
 }
 
 impl<'a> EntryBuilder<'a> {
@@ -53,7 +53,7 @@ impl<'a> EntryBuilder<'a> {
             lower_boundaries,
             empty_boundary,
             layer_boundary_cache: std::collections::HashMap::new(),
-            boundary_slices: Vec::new(),
+            boundary_slices: std::rc::Rc::from([]),
         }
     }
 
@@ -153,7 +153,7 @@ impl<'a> EntryBuilder<'a> {
                 object_index,
                 layer_index,
             ),
-            chunk_slices: self.boundary_slices.clone(),
+            chunk_slices: std::rc::Rc::clone(&self.boundary_slices),
             chunk_perimeter_spacing,
         }
     }

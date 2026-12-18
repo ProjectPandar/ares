@@ -15,7 +15,7 @@ pub(super) struct EntryGeometry<'a> {
     pub(super) internal_surfaces: Vec<&'a crate::project_slice::region_slices::RegionSurface>,
     /// The chunk-wide slice list and cross-object average spacing for the
     /// external motion planner (`get_boundary_external`).
-    pub(super) chunk_slices: Vec<ExPolygon>,
+    pub(super) chunk_slices: std::rc::Rc<[ExPolygon]>,
     pub(super) chunk_perimeter_spacing: f64,
 }
 

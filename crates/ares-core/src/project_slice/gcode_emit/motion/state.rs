@@ -26,6 +26,10 @@ pub(in crate::project_slice::gcode_emit) struct PathScratch {
     pub(in crate::project_slice::gcode_emit::motion) arc_points: Vec<arc::Point>,
     pub(in crate::project_slice::gcode_emit::motion) segments: Vec<arc::Segment>,
     pub(in crate::project_slice::gcode_emit::motion) loop_wipe: Vec<arc::Point>,
+    pub(in crate::project_slice::gcode_emit::motion) travel_points: Vec<crate::geometry::Point>,
+    pub(in crate::project_slice::gcode_emit::motion) region_entities:
+        Vec<super::layer::RegionEntities>,
+    pub(in crate::project_slice::gcode_emit::motion) overhang: super::overhang::OverhangScratch,
 }
 
 #[derive(Default)]

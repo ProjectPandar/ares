@@ -75,69 +75,34 @@ pub(super) fn emit_needs_travel(
     // therefore routes with the disable already cleared.
     state.avoid_crossing_disabled_once = false;
     state.use_external_mp_once = false;
-    let inside_internal_surface = {
-        // `GCode.cpp:7424`: `travel_inside_internal_regions(travel)`. Once
-        // avoid-crossing routing has replaced `travel` with the detour, the
-        // predicate sees every detour vertex; with no detour the straight
-        // `Polyline(m_last_pos, destination)` pair stands, in coord_t either
-        // way (`RetractWhenCrossingPerimeters.cpp:9-51`).
-        let travel_polyline = if route.len() > 1 {
-            super::super::retraction::routed_travel(
-                cursor,
-                &route,
-                destination,
-                geometry.scale,
-                state.offset,
-            )
-        } else {
-            crate::geometry::Polyline::new(vec![cursor, destination])
-        };
-        travel::inside_internal_surfaces(
-            geometry.internal_surfaces.iter().copied(),
-            &travel_polyline,
-        )
-    };
-    let skip_retraction = super::super::can_skip_retraction(
-        state.options.reduce_infill_retraction,
-        state.options.has_sparse_infill,
-        state.last_feature,
-        is_perimeter,
-        inside_internal_surface,
-    );
-    let skip_retraction = skip_retraction
-        || (!matches!(state.last_feature, Some("Outer wall" | "Overhang wall"))
-            && matches!(feature, "Support" | "Support transition")
-            && geometry.support_islands.is_some_and(|islands| {
-                super::super::inside_support_islands(
-                    islands,
-                    [cursor, destination],
-                    &route,
-                    geometry,
-                    state.offset,
-                )
-            }));
     // `GCode.cpp:7528-7533`: the routed length gate runs in coord_t —
     // upstream `Polyline::length()` sums scaled hypots and compares
-    // against `scale_(retraction_minimum_travel)`.
+    // against `scale_(retraction_minimum_travel)`. Every consumer of
+    // `skip_retraction` below is gated on `route_reaches_minimum`, so
+    // short stepover travels skip all Clipper containment checks.
     let scaled_min = geometry
         .scale
         .scaled_delta(state.options.retraction_minimum_travel);
-    let routed_length = polyline_length_scaled(
-        cursor,
-        crate::geometry::Point::new(first_scaled.0, first_scaled.1),
-        &route,
-        geometry.scale,
-        state.offset,
-    );
+    let routed_length =
+        polyline_length_scaled(cursor, destination, &route, geometry.scale, state.offset);
+    let route_reaches_minimum = routed_length >= scaled_min;
+    let skip_retraction = route_reaches_minimum
+        && super::super::retraction::should_skip_retraction(
+            state,
+            geometry,
+            (feature, is_perimeter),
+            [cursor, destination],
+            &route,
+        );
     let lift_mode = if state.options.z_hop_type == crate::ZHopType::Auto
-        && routed_length >= scaled_min
+        && route_reaches_minimum
         && !skip_retraction
         && state.auto_lift.crosses_overhang(
             state,
             [
                 cursor,
                 if route.len() == 1 {
-                    crate::geometry::Point::new(first_scaled.0, first_scaled.1)
+                    destination
                 } else {
                     // Detour coordinates originate as integers; recover them
                     // before clipping rather than truncating the added origin.
@@ -160,7 +125,7 @@ pub(super) fn emit_needs_travel(
     // (`Extruder.cpp:75-84`) — a template-assigned PARTIAL retract tops
     // up rather than skipping.
     let retract = state.extruder.retracted_amount < travel::effective_retraction_length(state)
-        && routed_length >= scaled_min
+        && route_reaches_minimum
         && !skip_retraction;
     {
         let geometry_ref = geometry;
@@ -169,7 +134,7 @@ pub(super) fn emit_needs_travel(
             state,
             retract::RetractContext {
                 retract,
-                route_reaches_minimum: routed_length >= scaled_min,
+                route_reaches_minimum,
                 skip_retraction,
                 destination_feature: feature,
             },
@@ -239,7 +204,7 @@ pub(super) fn emit_needs_travel(
         // `needs_lift` (`GCode.cpp:7678-7681`): zero retraction length
         // (no firmware retraction) never schedules a deferred hop.
         if !skip_retraction
-            && routed_length >= scaled_min
+            && route_reaches_minimum
             && state.pending_lift.is_none()
             && state.options.z_hop > 0.0
             && (state.options.retraction_length > 0.0 || state.options.use_firmware_retraction)
@@ -295,9 +260,13 @@ pub(super) fn emit_needs_travel(
     );
     state.x = travel_x;
     state.y = travel_y;
-    let route_comment = first_travel_comment.to_string();
-    let detour_set_layer_z =
-        waypoints::emit_detour_waypoints(output, state, &route, slope_start_z, &route_comment);
+    let detour_set_layer_z = waypoints::emit_detour_waypoints(
+        output,
+        state,
+        &route,
+        slope_start_z,
+        first_travel_comment,
+    );
     let travel_set_layer_z = move_outcome.travel_set_layer_z || detour_set_layer_z;
     state.last_scaled_position = first_scaled;
     state.last_position_defined = true;
