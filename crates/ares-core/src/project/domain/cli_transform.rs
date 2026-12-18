@@ -1,3 +1,5 @@
+mod convert_unit;
+
 use crate::{
     CliSavedProjectTransform, GroundFace, Project, SliceError,
     plater::{
@@ -12,12 +14,13 @@ impl Project {
         plate: Option<u32>,
         transforms: &[CliSavedProjectTransform],
     ) -> Result<(), SliceError> {
-        use CliSavedProjectTransform::{Ground, RotateX, RotateY, RotateZ, Scale};
+        use CliSavedProjectTransform::{ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale};
         if !self.documents().bbl_family_3mf {
             let option = match transforms {
                 [Scale(_)] => "--scale",
                 [RotateX(_) | RotateY(_) | RotateZ(_)] => "rotation",
                 [Ground(_)] => "ground-face selection",
+                [ConvertUnit] => "--convert-unit",
                 _ => "saved volume transforms",
             };
             return Err(SliceError::InvalidInput(format!(
@@ -32,6 +35,7 @@ impl Project {
                 RotateY(degrees) => self.rotate_cli_volumes(1, degrees)?,
                 RotateZ(degrees) => self.rotate_cli_volumes(2, degrees)?,
                 Ground(selection) => self.apply_cli_ground_face(selection)?,
+                ConvertUnit => self.convert_cli_saved_units(),
             }
         }
         Ok(())
