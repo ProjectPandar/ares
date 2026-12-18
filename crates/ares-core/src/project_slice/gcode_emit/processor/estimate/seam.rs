@@ -35,6 +35,7 @@ impl SeamDetector {
 
     /// Returns the `Seam` vertex position `0.5f * (new_pos + first_vertex)`
     /// (`GCodeProcessor.cpp:4214-4216`) when the loop closes.
+    #[inline]
     pub(super) fn associate(&mut self, extruding: bool, end: [f64; 3]) -> Option<[f32; 3]> {
         // `GCodeProcessor.cpp:4199-4204`: refresh only an existing first vertex.
         if self.active

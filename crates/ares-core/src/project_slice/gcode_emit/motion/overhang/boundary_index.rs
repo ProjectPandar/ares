@@ -3,11 +3,18 @@
 //! `outside_mm`, and `intersections_sorted_mm`) while avoiding per-visit rebuilds
 //! and 2D X-split branching on 1D ray-crossing classification.
 
+mod build;
+mod geom;
 mod slab;
 
+use build::{build_bvh, push_polygon_segments};
+use geom::{
+    append_hit, box_dist_sq, box_outside_corridor, boxes_overlap, can_improve, seg_seg_within_sq,
+    segment_distance_sq_mm,
+};
 use slab::SlabIndex;
 
-use crate::geometry::{ExPolygon, Polygon};
+use crate::geometry::ExPolygon;
 
 const LEAF_SIZE: usize = 8;
 
@@ -89,22 +96,26 @@ impl LowerBoundaryIndex {
     }
 
     #[inline]
-    pub(super) fn nearest_squared_mm(&self, origin: [f64; 2]) -> Option<f64> {
+    pub(super) fn nearest_squared_mm_hinted(
+        &self,
+        origin: [f64; 2],
+        hint_seg: &mut u32,
+    ) -> Option<f64> {
         if self.nodes.is_empty() {
             return None;
         }
-        let mut best = f64::INFINITY;
-        self.visit_nearest(0, origin, &mut best);
+        let hint_idx = (*hint_seg as usize).min(self.segments.len() - 1);
+        let mut best = segment_distance_sq_mm(&self.segments[hint_idx], origin);
+        let mut best_seg = hint_idx as u32;
+        self.visit_nearest(0, origin, &mut best, &mut best_seg);
+        *hint_seg = best_seg;
         best.is_finite().then_some(best)
     }
 
-    fn visit_nearest(&self, node_idx: usize, origin: [f64; 2], best: &mut f64) {
+    fn visit_nearest(&self, node_idx: usize, origin: [f64; 2], best: &mut f64, best_seg: &mut u32) {
         let node = self.nodes[node_idx];
         if node.count > 0 {
-            let start = node.offset as usize;
-            for seg in &self.segments[start..start + node.count as usize] {
-                *best = (*best).min(segment_distance_sq_mm(seg, origin));
-            }
+            self.visit_nearest_leaf(node, origin, best, best_seg);
             return;
         }
         let left = node_idx + 1;
@@ -117,10 +128,31 @@ impl LowerBoundaryIndex {
             (right, dr, left, dl)
         };
         if can_improve(d_first, *best) {
-            self.visit_nearest(first, origin, best);
+            self.visit_nearest(first, origin, best, best_seg);
         }
         if can_improve(d_second, *best) {
-            self.visit_nearest(second, origin, best);
+            self.visit_nearest(second, origin, best, best_seg);
+        }
+    }
+
+    #[inline]
+    fn visit_nearest_leaf(
+        &self,
+        node: BvhNode,
+        origin: [f64; 2],
+        best: &mut f64,
+        best_seg: &mut u32,
+    ) {
+        let start = node.offset as usize;
+        for (rel, seg) in self.segments[start..start + node.count as usize]
+            .iter()
+            .enumerate()
+        {
+            let d = segment_distance_sq_mm(seg, origin);
+            if d < *best {
+                *best = d;
+                *best_seg = (start + rel) as u32;
+            }
         }
     }
 
@@ -195,67 +227,61 @@ impl LowerBoundaryIndex {
         self.collect_intersections(left, line, q_bounds, hits);
         self.collect_intersections(right, line, q_bounds, hits);
     }
+
+    /// Returns `true` if any boundary segment lies within squared distance `limit_sq`
+    /// of segment `a -> b` (conservative: never returns `false` when within `limit_sq`).
+    #[inline]
+    pub(super) fn any_segment_within_sq(&self, a: [f64; 2], b: [f64; 2], limit_sq: f64) -> bool {
+        if self.nodes.is_empty() {
+            return false;
+        }
+        let limit = limit_sq.sqrt() * (1.0 + 1e-9);
+        let limit_sq_hi = limit * limit;
+        let q_bounds = [
+            a[0].min(b[0]) - limit,
+            a[1].min(b[1]) - limit,
+            a[0].max(b[0]) + limit,
+            a[1].max(b[1]) + limit,
+        ];
+        let normal = [-(b[1] - a[1]), b[0] - a[0]];
+        let sep_limit_sq = limit_sq_hi * (normal[0] * normal[0] + normal[1] * normal[1]);
+        let query = SegmentCorridorQuery {
+            a,
+            b,
+            q_bounds,
+            normal,
+            sep_limit_sq,
+            limit_sq_hi,
+        };
+        self.visit_segment_within(0, &query)
+    }
+
+    fn visit_segment_within(&self, node_idx: usize, query: &SegmentCorridorQuery) -> bool {
+        let node = self.nodes[node_idx];
+        if !boxes_overlap(node.bounds, query.q_bounds)
+            || box_outside_corridor(node.bounds, query.a, query.normal, query.sep_limit_sq)
+        {
+            return false;
+        }
+        if node.count > 0 {
+            let start = node.offset as usize;
+            return self.segments[start..start + node.count as usize]
+                .iter()
+                .any(|seg| seg_seg_within_sq(query.a, query.b, seg, query.limit_sq_hi));
+        }
+        let left = node_idx + 1;
+        let right = node.offset as usize;
+        self.visit_segment_within(left, query) || self.visit_segment_within(right, query)
+    }
 }
 
-fn push_polygon_segments(polygon: &Polygon, scale_factor: f64, out: &mut Vec<MmSeg>) {
-    let pts = polygon.points();
-    if pts.len() < 3 {
-        return;
-    }
-    for pair in pts.windows(2) {
-        let orig_index = out.len() as u32;
-        out.push(MmSeg {
-            ax: pair[0].x() as f64 * scale_factor,
-            ay: pair[0].y() as f64 * scale_factor,
-            bx: pair[1].x() as f64 * scale_factor,
-            by: pair[1].y() as f64 * scale_factor,
-            orig_index,
-        });
-    }
-    let first = pts[0];
-    let last = pts[pts.len() - 1];
-    let orig_index = out.len() as u32;
-    out.push(MmSeg {
-        ax: last.x() as f64 * scale_factor,
-        ay: last.y() as f64 * scale_factor,
-        bx: first.x() as f64 * scale_factor,
-        by: first.y() as f64 * scale_factor,
-        orig_index,
-    });
-}
-
-fn build_bvh(nodes: &mut Vec<BvhNode>, out: &mut Vec<MmSeg>, slice: &mut [MmSeg]) {
-    let bounds = slice[1..]
-        .iter()
-        .fold(slice[0].bounds(), |acc, s| union_bounds(acc, s.bounds()));
-    if slice.len() <= LEAF_SIZE {
-        let offset = out.len() as u32;
-        out.extend_from_slice(slice);
-        nodes.push(BvhNode {
-            bounds,
-            offset,
-            count: slice.len() as u32,
-        });
-        return;
-    }
-    let use_y = (bounds[3] - bounds[1]) > (bounds[2] - bounds[0]);
-    let mid = slice.len() / 2;
-    slice.select_nth_unstable_by(mid, |a, b| {
-        let ca = if use_y { a.ay + a.by } else { a.ax + a.bx };
-        let cb = if use_y { b.ay + b.by } else { b.ax + b.bx };
-        ca.total_cmp(&cb)
-            .then_with(|| a.orig_index.cmp(&b.orig_index))
-    });
-    let idx = nodes.len();
-    nodes.push(BvhNode {
-        bounds,
-        offset: 0,
-        count: 0,
-    });
-    let (left, right) = slice.split_at_mut(mid);
-    build_bvh(nodes, out, left);
-    nodes[idx].offset = nodes.len() as u32;
-    build_bvh(nodes, out, right);
+struct SegmentCorridorQuery {
+    a: [f64; 2],
+    b: [f64; 2],
+    q_bounds: [f64; 4],
+    normal: [f64; 2],
+    sep_limit_sq: f64,
+    limit_sq_hi: f64,
 }
 
 #[inline]
@@ -266,59 +292,6 @@ fn union_bounds(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
         a[2].max(b[2]),
         a[3].max(b[3]),
     ]
-}
-
-#[inline]
-fn boxes_overlap(a: [f64; 4], b: [f64; 4]) -> bool {
-    a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
-}
-
-#[inline]
-fn box_dist_sq(bounds: [f64; 4], origin: [f64; 2]) -> f64 {
-    let dx = if bounds[0] > origin[0] {
-        bounds[0] - origin[0]
-    } else if bounds[2] < origin[0] {
-        origin[0] - bounds[2]
-    } else {
-        0.0
-    };
-    let dy = if bounds[1] > origin[1] {
-        bounds[1] - origin[1]
-    } else if bounds[3] < origin[1] {
-        origin[1] - bounds[3]
-    } else {
-        0.0
-    };
-    dx * dx + dy * dy
-}
-
-#[inline]
-fn can_improve(lower_sq: f64, best_sq: f64) -> bool {
-    !best_sq.is_finite() || lower_sq <= best_sq * (1.0 + 4.0 * f64::EPSILON)
-}
-
-#[inline]
-fn segment_distance_sq_mm(seg: &MmSeg, origin: [f64; 2]) -> f64 {
-    let vx = seg.bx - seg.ax;
-    let vy = seg.by - seg.ay;
-    let vax = origin[0] - seg.ax;
-    let vay = origin[1] - seg.ay;
-    let length_squared = vx * vx + vy * vy;
-    if length_squared == 0.0 {
-        return vax * vax + vay * vay;
-    }
-    let t = (vax * vx + vay * vy) / length_squared;
-    if t <= 0.0 {
-        vax * vax + vay * vay
-    } else if t >= 1.0 {
-        let vbx = origin[0] - seg.bx;
-        let vby = origin[1] - seg.by;
-        vbx * vbx + vby * vby
-    } else {
-        let dx = t * vx - vax;
-        let dy = t * vy - vay;
-        dx * dx + dy * dy
-    }
 }
 
 #[inline]
@@ -362,33 +335,5 @@ fn leaf_counts_mm(seg: &MmSeg, point: [f64; 2], coordinate: usize) -> (i32, i32)
         (0, 1)
     } else {
         (-1, -1)
-    }
-}
-
-#[inline]
-fn append_hit(line: [[f64; 2]; 2], seg: &MmSeg, hits: &mut Vec<(f64, [f64; 2], u32)>) {
-    if let Some(pt) = segment_intersection(line, [[seg.ax, seg.ay], [seg.bx, seg.by]]) {
-        let dx = pt[0] - line[0][0];
-        let dy = pt[1] - line[0][1];
-        hits.push((dx * dx + dy * dy, pt, seg.orig_index));
-    }
-}
-
-#[inline]
-fn segment_intersection(first: [[f64; 2]; 2], second: [[f64; 2]; 2]) -> Option<[f64; 2]> {
-    let v1 = [first[1][0] - first[0][0], first[1][1] - first[0][1]];
-    let v2 = [second[1][0] - second[0][0], second[1][1] - second[0][1]];
-    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
-    let denominator = cross(v1, v2);
-    if denominator.abs() < 1e-4 {
-        return None;
-    }
-    let v12 = [first[0][0] - second[0][0], first[0][1] - second[0][1]];
-    let t1 = cross(v2, v12) / denominator;
-    let t2 = cross(v1, v12) / denominator;
-    if (0.0..=1.0).contains(&t1) && (0.0..=1.0).contains(&t2) {
-        Some([first[0][0] + t1 * v1[0], first[0][1] + t1 * v1[1]])
-    } else {
-        None
     }
 }

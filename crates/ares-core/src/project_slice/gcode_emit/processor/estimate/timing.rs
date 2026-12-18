@@ -48,6 +48,7 @@ impl Timing {
         }
     }
 
+    #[inline]
     pub(super) fn push(
         &mut self,
         block: &MotionBlock,
@@ -57,7 +58,9 @@ impl Timing {
         self.pending.push_back(metadata);
         self.batch.clear();
         self.machine.push(block, &mut self.batch);
-        self.commit(recorder, true);
+        if !self.batch.is_empty() {
+            self.commit(recorder, true);
+        }
     }
 
     pub(super) fn flush(

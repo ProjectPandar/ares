@@ -10,9 +10,19 @@ use crate::{
 pub(in crate::project_slice::gcode_emit) struct FeedrateFormatter(Cell<bool>);
 
 impl FeedrateFormatter {
+    #[inline]
     pub(super) fn push(&self, output: &mut Vec<u8>, value: f64) {
         if self.accepts(value) {
             push_fixed(output, value, 3);
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn write_at(&self, buf: &mut [u8], pos: usize, value: f64) -> usize {
+        if self.accepts(value) {
+            format_fixed_at(buf, pos, value, 3)
+        } else {
+            pos
         }
     }
 
@@ -58,10 +68,12 @@ impl FeedrateFormatter {
 pub(in crate::project_slice::gcode_emit) struct Precision(pub(super) bool);
 
 impl Precision {
+    #[inline(always)]
     fn axis_digits(self) -> usize {
         if self.0 { 4 } else { 3 }
     }
 
+    #[inline(always)]
     fn e_digits(self) -> usize {
         if self.0 { 6 } else { 5 }
     }
@@ -70,18 +82,26 @@ impl Precision {
         fixed_string(value, self.axis_digits())
     }
 
+    #[inline]
     pub(super) fn push_axis(self, output: &mut Vec<u8>, value: f64) {
         push_fixed(output, value, self.axis_digits());
+    }
+
+    #[inline(always)]
+    pub(super) fn write_axis_at(self, buf: &mut [u8], pos: usize, value: f64) -> usize {
+        format_fixed_at(buf, pos, value, self.axis_digits())
     }
 
     pub(super) fn extrusion(self, value: f64) -> String {
         fixed_string(value, self.e_digits())
     }
 
-    pub(super) fn push_extrusion(self, output: &mut Vec<u8>, value: f64) {
-        push_fixed(output, value, self.e_digits());
+    #[inline(always)]
+    pub(super) fn write_extrusion_at(self, buf: &mut [u8], pos: usize, value: f64) -> usize {
+        format_fixed_at(buf, pos, value, self.e_digits())
     }
 
+    #[inline(always)]
     pub(super) fn quantize_xyz(self, value: f64) -> f64 {
         if self.0 {
             (value * 10_000.0).round() * 0.0001
@@ -91,9 +111,15 @@ impl Precision {
     }
 }
 
+const DEC_DIGITS: [u8; 200] = *b"0001020304050607080910111213141516171819\
+2021222324252627282930313233343536373839\
+4041424344454647484950515253545556575859\
+6061626364656667686970717273747576777879\
+8081828384858687888990919293949596979899";
+
 fn fixed_string(value: f64, precision: usize) -> String {
     let mut buf = [0_u8; 32];
-    let len = format_fixed_buf(value, precision, &mut buf);
+    let len = format_fixed_at(&mut buf, 0, value, precision);
     std::str::from_utf8(&buf[..len])
         .expect("fixed formatter produces ASCII")
         .to_owned()
@@ -102,7 +128,7 @@ fn fixed_string(value: f64, precision: usize) -> String {
 #[inline]
 fn push_fixed(output: &mut Vec<u8>, value: f64, precision: usize) {
     let mut buf = [0_u8; 32];
-    let len = format_fixed_buf(value, precision, &mut buf);
+    let len = format_fixed_at(&mut buf, 0, value, precision);
     output.extend_from_slice(&buf[..len]);
 }
 
@@ -110,7 +136,8 @@ fn push_fixed(output: &mut Vec<u8>, value: f64, precision: usize) {
 /// `v_int = int64_t(std::round(v * pow_10[digits]))` — round-half-away
 /// in the scaled integer domain, strip trailing zeros and leading zero
 /// before the decimal point (e.g. `0.5` → `.5`, `-0.5` → `-.5`).
-fn format_fixed_buf(value: f64, precision: usize, buf: &mut [u8; 32]) -> usize {
+#[inline(always)]
+fn format_fixed_at(buf: &mut [u8], mut pos: usize, value: f64, precision: usize) -> usize {
     let (scale, scale_u64) = match precision {
         3 => (1_000.0, 1_000_u64),
         4 => (10_000.0, 10_000_u64),
@@ -121,42 +148,131 @@ fn format_fixed_buf(value: f64, precision: usize, buf: &mut [u8; 32]) -> usize {
     let scaled = (value * scale).round();
     let abs_int = (scaled.abs() as i64) as u64;
     if abs_int == 0 {
-        buf[0] = b'0';
-        return 1;
+        buf[pos] = b'0';
+        return pos + 1;
     }
-    let mut len = 0;
     if scaled < 0.0 {
-        buf[len] = b'-';
-        len += 1;
+        buf[pos] = b'-';
+        pos += 1;
     }
     let int_part = abs_int / scale_u64;
     let frac_part = abs_int % scale_u64;
     if int_part > 0 {
-        let start = len;
-        let mut n = int_part;
-        while n > 0 {
-            buf[len] = b'0' + (n % 10) as u8;
-            len += 1;
-            n /= 10;
-        }
-        buf[start..len].reverse();
+        pos = write_u64_at(buf, pos, int_part);
     }
-    if precision > 0 && frac_part > 0 {
-        buf[len] = b'.';
-        len += 1;
-        let start = len;
-        let mut n = frac_part;
-        for i in (0..precision).rev() {
-            buf[start + i] = b'0' + (n % 10) as u8;
-            n /= 10;
-        }
-        let mut end = start + precision;
-        while end > start && buf[end - 1] == b'0' {
+    if frac_part > 0 {
+        buf[pos] = b'.';
+        pos += 1;
+        let mut end = match precision {
+            3 => {
+                let d0 = (frac_part / 100) as u8;
+                let r = ((frac_part % 100) as usize) * 2;
+                buf[pos] = b'0' + d0;
+                buf[pos + 1] = DEC_DIGITS[r];
+                buf[pos + 2] = DEC_DIGITS[r + 1];
+                pos + 3
+            }
+            4 => {
+                let hi = ((frac_part / 100) as usize) * 2;
+                let lo = ((frac_part % 100) as usize) * 2;
+                buf[pos] = DEC_DIGITS[hi];
+                buf[pos + 1] = DEC_DIGITS[hi + 1];
+                buf[pos + 2] = DEC_DIGITS[lo];
+                buf[pos + 3] = DEC_DIGITS[lo + 1];
+                pos + 4
+            }
+            5 => {
+                let d0 = (frac_part / 10_000) as u8;
+                let rem = frac_part % 10_000;
+                let hi = ((rem / 100) as usize) * 2;
+                let lo = ((rem % 100) as usize) * 2;
+                buf[pos] = b'0' + d0;
+                buf[pos + 1] = DEC_DIGITS[hi];
+                buf[pos + 2] = DEC_DIGITS[hi + 1];
+                buf[pos + 3] = DEC_DIGITS[lo];
+                buf[pos + 4] = DEC_DIGITS[lo + 1];
+                pos + 5
+            }
+            6 => {
+                let hi = ((frac_part / 10_000) as usize) * 2;
+                let rem = frac_part % 10_000;
+                let mid = ((rem / 100) as usize) * 2;
+                let lo = ((rem % 100) as usize) * 2;
+                buf[pos] = DEC_DIGITS[hi];
+                buf[pos + 1] = DEC_DIGITS[hi + 1];
+                buf[pos + 2] = DEC_DIGITS[mid];
+                buf[pos + 3] = DEC_DIGITS[mid + 1];
+                buf[pos + 4] = DEC_DIGITS[lo];
+                buf[pos + 5] = DEC_DIGITS[lo + 1];
+                pos + 6
+            }
+            _ => unreachable!(),
+        };
+        while buf[end - 1] == b'0' {
             end -= 1;
         }
-        len = end;
+        pos = end;
     }
-    len
+    pos
+}
+
+#[inline(always)]
+fn write_u64_at(buf: &mut [u8], pos: usize, val: u64) -> usize {
+    if val < 100 {
+        if val < 10 {
+            buf[pos] = b'0' + val as u8;
+            pos + 1
+        } else {
+            let i = (val as usize) * 2;
+            buf[pos] = DEC_DIGITS[i];
+            buf[pos + 1] = DEC_DIGITS[i + 1];
+            pos + 2
+        }
+    } else if val < 10_000 {
+        let hi = val / 100;
+        let lo = ((val % 100) as usize) * 2;
+        if hi < 10 {
+            buf[pos] = b'0' + hi as u8;
+            buf[pos + 1] = DEC_DIGITS[lo];
+            buf[pos + 2] = DEC_DIGITS[lo + 1];
+            pos + 3
+        } else {
+            let hi = (hi as usize) * 2;
+            buf[pos] = DEC_DIGITS[hi];
+            buf[pos + 1] = DEC_DIGITS[hi + 1];
+            buf[pos + 2] = DEC_DIGITS[lo];
+            buf[pos + 3] = DEC_DIGITS[lo + 1];
+            pos + 4
+        }
+    } else {
+        write_u64_large(buf, pos, val)
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn write_u64_large(buf: &mut [u8], pos: usize, mut n: u64) -> usize {
+    let mut tmp = [0_u8; 20];
+    let mut idx = 20;
+    while n >= 100 {
+        let rem = ((n % 100) as usize) * 2;
+        n /= 100;
+        idx -= 2;
+        tmp[idx] = DEC_DIGITS[rem];
+        tmp[idx + 1] = DEC_DIGITS[rem + 1];
+    }
+    if n >= 10 {
+        let rem = (n as usize) * 2;
+        idx -= 2;
+        tmp[idx] = DEC_DIGITS[rem];
+        tmp[idx + 1] = DEC_DIGITS[rem + 1];
+    } else {
+        idx -= 1;
+        tmp[idx] = b'0' + n as u8;
+    }
+    let count = 20 - idx;
+    buf[pos..pos + count].copy_from_slice(&tmp[idx..20]);
+    pos + count
 }
 
 /// C++ ostream default `operator<<` for a double: 6 significant digits

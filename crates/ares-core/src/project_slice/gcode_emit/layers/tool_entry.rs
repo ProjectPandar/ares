@@ -182,6 +182,7 @@ pub(super) fn emit(
     // `instance_to_print`, `GCode.cpp:5343-5345`); drop the cached
     // boundary so each entry rebuilds it from its own slices.
     state.avoid_boundary = None;
+    state.path_scratch.containment_cache.clear();
     let object_copy = (object_index, bucket.instance.copy);
     let new_object_copy = *last_object_copy != Some(object_copy);
     if new_object_copy {

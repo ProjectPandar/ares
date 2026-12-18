@@ -58,13 +58,27 @@ impl BoundaryContext<'_> {
         let length = distance(endpoints[0], endpoints[1]);
         let planar = endpoints[0].z == 0.0 && endpoints[1].z == 0.0;
         if length >= maximum_spacing {
-            pending.push(Subspan {
+            let root = Subspan {
                 start: 0.0,
                 end: 1.0,
                 d_start: endpoints[0].distance,
                 d_end: endpoints[1].distance,
                 depth: 10,
-            });
+            };
+            let req = f64::from(self.offset - base_limit) + 1e-3;
+            let whole_segment_in_base = planar
+                && endpoints[0].distance <= base_limit - 1e-3
+                && endpoints[1].distance <= base_limit - 1e-3
+                && (self.subspan_stays_in_base(&root, length, base_limit)
+                    || (req > 0.0
+                        && !self.tree.any_segment_within_sq(
+                            [endpoints[0].x, endpoints[0].y],
+                            [endpoints[1].x, endpoints[1].y],
+                            req * req,
+                        )));
+            if !whole_segment_in_base {
+                pending.push(root);
+            }
         }
         while let Some(span) = pending.pop() {
             let sub_len = (span.end - span.start) * length;

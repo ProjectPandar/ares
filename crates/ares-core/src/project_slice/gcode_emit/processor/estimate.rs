@@ -3,8 +3,10 @@
 mod commands;
 mod custom_time;
 pub(super) mod elapsed;
-use commands::{arc_seams, synchronizes_planner};
+use commands::{classify_motion_seams, synchronizes_planner};
 pub(super) mod export_cache;
+mod fast_arc;
+mod fast_comment;
 mod fast_linear;
 pub(super) mod options_z;
 mod seam;
@@ -16,7 +18,7 @@ use super::arc_accounting::arc_internal_g1_lines;
 use super::delays::command_delay;
 use super::elegoo;
 use super::filament_change::FilamentChange;
-use super::motion::{IndexedMotion, MotionState};
+use super::motion::MotionState;
 use super::motion_util::word;
 use super::moves::tags::ParsedLine;
 use super::moves::{MoveRecorder, RecordedMotion};
@@ -80,12 +82,39 @@ impl Estimate {
         let mut cache_eligible = Vec::new();
         let mut highest_bed_temperature = 0;
         let mut line_count = 0usize;
+        let allow_pa_fast_bounds = !config.settings.printer.remaining.belt_printer.0;
+        let manual_filament_change = config.settings.printer.gcode.manual_filament_change.0;
+        let mut pa_bounds = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
         for (index, line) in lines.into_iter().enumerate() {
             line_count = index + 1;
-            if fast_linear::try_record(
+            let mut fast_ctx = fast_linear::FastLinearContext {
+                state: &mut state,
+                recorder,
+                timing: &mut timing,
+                seams: &mut seams,
+                used_filaments: &mut used_filaments,
+                printable_area: &mut printable_area,
+                filaments: &mut filaments,
+                g1_line_id: &mut g1_line_id,
+                saw_motion_command: &mut saw_motion_command,
+                prepare_stage,
+                allow_pa_fast_bounds,
+                pa_bounds: &mut pa_bounds,
+            };
+            if fast_linear::try_record(index, line, &mut fast_ctx)
+                || fast_arc::try_record(index, line, &mut fast_ctx)
+            {
+                continue;
+            }
+            if fast_comment::try_record(
                 index,
                 line,
-                &mut fast_linear::FastLinearContext {
+                &mut fast_comment::FastNonMotionContext {
                     state: &mut state,
                     recorder,
                     timing: &mut timing,
@@ -93,13 +122,23 @@ impl Estimate {
                     used_filaments: &mut used_filaments,
                     printable_area: &mut printable_area,
                     filaments: &mut filaments,
-                    g1_line_id: &mut g1_line_id,
-                    saw_motion_command: &mut saw_motion_command,
-                    prepare_stage,
+                    g1_line_id,
+                    saw_motion_command,
+                    bbl_printer: limits.bbl_printer,
+                    manual_filament_change,
+                    prepare_stage: &mut prepare_stage,
+                    skip_end_gcode_delays: &mut skip_end_gcode_delays,
+                    pa_bounds: &mut pa_bounds,
                 },
             ) {
                 continue;
             }
+            pa_bounds = [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ];
             seams.role(line);
             used_filaments.tags(line, filaments.selection().1);
             printable_area.tag(line, limits.bbl_printer);
@@ -264,61 +303,13 @@ impl Estimate {
                     filaments.selection().1,
                 );
             }
-            seam_vertices.clear();
-            cache_eligible.clear();
-            // Linear commands produce at most one block; only arcs subdivide.
-            // `GCodeProcessor::process_G10/G11` calls `process_G1` after
-            // `--m_g1_line_id` (`GCodeProcessor.cpp:4873-4893`), so the
-            // fake firmware retract/unretract delta runs the same seam
-            // lifecycle (`:4192-4234`) and can close a pending Outer wall
-            // seam before the following travel.
-            if matches!(command, "G0" | "G1" | "G28" | "G10" | "G11")
-                && let Some(IndexedMotion { block, .. }) = motion_blocks.first()
-            {
-                let extruding = !state.wiping
-                    && block.delta[3] > 0.0
-                    && (block.delta[0] != 0.0 || block.delta[1] != 0.0);
-                let seam_vertex =
-                    commands::associate_linear_seam(&mut seams, extruding, &mut state.position);
-                // `g1_times_cache` is only populated for blocks whose
-                // `result.moves[block.move_id]` vertex is Extrude/Travel/
-                // Wipe — the Normal-mode vertex filter ahead of the push
-                // (`GCodeProcessor.cpp:656-662`). The seam lifecycle feeds
-                // that filter: when a loop closes, `:5702-5704` stores an
-                // EXTRA `EMoveType::Seam` vertex AFTER this block's enqueue
-                // stamped `move_id` and BEFORE the move's own vertex, so the
-                // closing move's block reads the Seam vertex (`:658`:
-                // Seam ∉ {Extrude,Travel,Wipe}) and is cache-excluded —
-                // exactly one block per closed seam. Upstream's
-                // `move_type` (:4259-4277): `m_wiping` forces Wipe for ANY
-                // delta (an E-only retract inside a wipe IS cached); without
-                // wiping an E-only block is Retract/Unretract — never
-                // cached. `wiping || !e_only` plus the seam-closing
-                // exclusion reproduce the eligibility set; the `G1 E4`/
-                // `G1 E-2.8` standalone retracts and the G10/G11 fake
-                // blocks stay out.
-                cache_eligible.push((!block.e_only || state.wiping) && seam_vertex.is_none());
-                seam_vertices.push(seam_vertex);
-            } else if matches!(command, "G2" | "G3") && !motion_blocks.is_empty() {
-                // `G2`/`G3` arc: every discretized internal segment is a
-                // `process_G1` → `store_move_vertex`, so the seam lifecycle
-                // runs PER SEGMENT (`GCodeProcessor.cpp:4194-4225`), not once
-                // at the arc level. A segment whose start returns to
-                // `first_vertex` while terminating the loop associates a
-                // `Seam` vertex with its block → cache-excluded: the segment
-                // stores the extra `EMoveType::Seam` vertex (`:5704`) after
-                // its block's enqueue, so the vertex filter (`:658`) drops
-                // it, collapsing the `remaining` chain `ExportLines::update`
-                // walks (:790-800). `arc_start` is the position before
-                // `motions` advanced `state.position` to the arc end.
-                arc_seams(
-                    &mut seams,
-                    &motion_blocks,
-                    arc_start,
-                    state.wiping,
-                    (&mut seam_vertices, &mut cache_eligible),
-                );
-            }
+            classify_motion_seams(
+                (command, arc_start),
+                &mut seams,
+                &motion_blocks,
+                &mut state,
+                (&mut seam_vertices, &mut cache_eligible),
+            );
             let arc = matches!(command, "G2" | "G3");
             if matches!(command, "G10" | "G11") || word(code, 'F').is_some() {
                 recorder.set_feedrate(state.feedrate, arc);

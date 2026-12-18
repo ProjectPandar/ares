@@ -33,11 +33,14 @@ impl TimeMachine {
 
     /// The flavor-specific planner flushes its committed prefix and keeps
     /// only the upstream look-ahead queue (`GCodeProcessor.cpp:5685-5692`).
+    #[inline]
     pub(super) fn push(&mut self, block: &MotionBlock, out: &mut Vec<(f64, Trapezoid)>) {
         self.kinds.push_back(block.kind);
         let start = out.len();
         self.planner.push(block, out);
-        self.attribute(&mut out[start..]);
+        if out.len() > start {
+            self.attribute(&mut out[start..]);
+        }
     }
 
     pub(super) fn flush(

@@ -108,6 +108,7 @@ pub(super) fn emit(
     state.object_layer_over_raft = false;
     state.spiral_vase_layer = false;
     state.avoid_boundary = None;
+    state.path_scratch.containment_cache.clear();
     if let Some(labels) = labels {
         labels.queue_start(output, state, emit_labels);
     }

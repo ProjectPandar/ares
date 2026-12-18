@@ -116,16 +116,34 @@ pub(in crate::project_slice::gcode_emit::processor) fn text_has_custom_tag(
     text: &str,
     bbl: bool,
 ) -> bool {
-    let maybe_has = if bbl {
-        text.contains("; COLOR_CHANGE")
-            || text.contains("; PAUSE_PRINTING")
-            || text.contains("; CUSTOM_GCODE")
-    } else {
-        text.contains(";COLOR_CHANGE")
-            || text.contains(";PAUSE_PRINT")
-            || text.contains(";CUSTOM_GCODE")
-    };
-    maybe_has && text.lines().any(|line| has_custom_tag(line, bbl))
+    let (off1, off2) = if bbl { (7, 8) } else { (6, 7) };
+    let mut search = 0;
+    while let Some(rel) = text[search..].find('_') {
+        let u = search + rel;
+        if line_at_underscore_has_custom_tag(text, u, off1, bbl)
+            || line_at_underscore_has_custom_tag(text, u, off2, bbl)
+        {
+            return true;
+        }
+        search = u + 1;
+    }
+    false
+}
+
+fn line_at_underscore_has_custom_tag(text: &str, u: usize, off: usize, bbl: bool) -> bool {
+    let bytes = text.as_bytes();
+    if u < off || bytes[u - off] != b';' {
+        return false;
+    }
+    let line_start = u - off;
+    if line_start > 0 && bytes[line_start - 1] != b'\n' {
+        return false;
+    }
+    let mut line_end = text[u + 1..].find('\n').map_or(bytes.len(), |o| u + 1 + o);
+    if line_end > line_start && bytes[line_end - 1] == b'\r' {
+        line_end -= 1;
+    }
+    has_custom_tag(&text[line_start..line_end], bbl)
 }
 
 fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {

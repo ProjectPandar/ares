@@ -34,38 +34,12 @@ impl MotionState {
 
     /// `GCodeProcessor.cpp:3987–3989,4347–4349,5726–5740`: zero E delta
     /// selects the travel floor; retracts and E-only moves use extrusion.
+    #[inline]
     pub(super) fn block_feedrate(&self, e_delta: f64) -> f64 {
         self.feedrate.max(if e_delta == 0.0 {
             self.min_travel_rate
         } else {
             self.min_extruding_rate
-        })
-    }
-
-    /// `get_axis_max_jerk` (`GCodeProcessor.cpp:5798-5804`): for Marlin
-    /// firmware with a positive `machine_max_junction_deviation`, the f32
-    /// `get_axis_max_jerk_with_jd(mode, axis, get_acceleration(mode))`
-    /// (`:5771-5791`); classic M205 jerks apply otherwise.
-    pub(super) fn effective_jerk(&self) -> [f64; 4] {
-        let jd = self.junction_deviation as f32;
-        if self.gcode_flavor != GCodeFlavor::MarlinFirmware || jd <= 0.0 {
-            return self.jerk;
-        }
-        // The `<= 0` fallback to `get_acceleration(mode)` re-reads the same
-        // machine acceleration on this path.
-        let acceleration = self.acceleration as f32;
-        self.max_acceleration.map(|axis_max| {
-            let axis_max = axis_max as f32;
-            let effective = match (axis_max > 0.0, acceleration > 0.0) {
-                (true, true) => acceleration.min(axis_max),
-                (true, false) => axis_max,
-                (false, _) => acceleration,
-            };
-            if effective <= 0.0 {
-                0.0
-            } else {
-                f64::from((jd * effective * 2.5).sqrt())
-            }
         })
     }
 

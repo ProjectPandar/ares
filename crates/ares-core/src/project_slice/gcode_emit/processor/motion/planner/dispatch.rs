@@ -14,10 +14,13 @@ impl Planner {
         if flavor == GCodeFlavor::Klipper {
             Self::Klipper(KlipperPlanner::new())
         } else {
-            Self::Marlin(RollingPlanner::new())
+            Self::Marlin(RollingPlanner::with_junction_deviation(
+                flavor == GCodeFlavor::MarlinFirmware,
+            ))
         }
     }
 
+    #[inline]
     pub(in crate::project_slice::gcode_emit::processor) fn push(
         &mut self,
         block: &MotionBlock,

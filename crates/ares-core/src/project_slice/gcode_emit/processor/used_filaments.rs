@@ -62,7 +62,17 @@ impl<'a> UsedFilaments<'a> {
         let Some((_, comment)) = line.split_once(';') else {
             return;
         };
-        self.comment_tags(comment, filament);
+        if Self::comment_may_have_tag(comment) {
+            self.comment_tags(comment, filament);
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn comment_may_have_tag(comment: &str) -> bool {
+        matches!(
+            comment.as_bytes(),
+            [b'T', b'Y', ..] | [b' ', b'F' | b'W' | b'V', ..]
+        )
     }
 
     pub(super) fn comment_tags(&mut self, comment: &str, filament: usize) {
