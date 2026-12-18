@@ -19,7 +19,10 @@ contributes the default point box `[0, 0]` to `[0, 0]`
 (`:4408-4409`); each stays zero when the count check does not hold.
 
 At `:4414-4443`, `shrink_to_new_bed` is 1 for XY growth and 2 for a reduced
-width, depth, or height, or a changed `bed_exclude_area`.
+width, depth, or height. When the saved and current XY sizes match, shrink 2
+is set only when the loaded `bed_exclude_area` (`:4351`) is non-empty and
+differs from the saved `bed_exclude_area` (`:1900`) (`:4432-4437`); an empty
+loaded area is left unchanged even when the saved area is non-empty.
 
 At `:4640-4698`, shrink 1 translates around the bed center and does not use the
 shared center. Shrink 2 starts from the exclusion/bed center (`:4656-4663`) and
@@ -56,8 +59,10 @@ place of the exclusion/bed center.
 
 Remove the early return in `direct.rs:102-106`. Remove the
 `extruder_printable_area` term from `rectangle_at_origin` and the early return
-in `SavedCliBed::recenter`. A non-rectangular or offset saved `printable_area`
-still keeps `rectangle_at_origin` false.
+in `SavedCliBed::recenter`. The equal-size exclusion route still requires a
+non-empty loaded exclusion that differs from the saved one, matching
+`:4432-4437`. A non-rectangular or offset saved `printable_area` still keeps
+`rectangle_at_origin` false.
 
 ## Scope
 
