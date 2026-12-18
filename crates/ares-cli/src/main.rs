@@ -1,5 +1,6 @@
 mod args;
 mod assembly;
+mod cli_actions;
 mod cli_info;
 mod compatible_machine;
 mod custom_gcodes;
@@ -30,6 +31,7 @@ mod resident_slice;
 #[cfg(target_os = "linux")]
 mod result_json;
 mod settings_export;
+mod slice_cache;
 mod slice_plates;
 mod statistics;
 use std::{fs, io};
@@ -58,18 +60,16 @@ async fn main() {
         Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(&args) => {
             Err(plugin::unsupported_route().into())
         }
-        Some(Commands::Slice(args)) => {
-            if let Err(error) = hub_ams::validate(&args) {
-                Err(error)
-            } else if export_stl::requested(&args) {
-                // The slice subcommand has no diagnostic options, matching its plate path.
-                let mut diagnostics = diagnostics::DiagnosticLog::silent();
-                export_stl::run(&args, &mut diagnostics)
-            } else {
-                run_slice(*args, &mut warnings).await
-            }
-        }
+        Some(Commands::Slice(args)) => cli_actions::run_slice_command(&args, &mut warnings).await,
         Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
+        None if cli.direct.export_stl && cli.direct.selection.is_some() => {
+            cli_actions::run_direct_export_stl_slice(
+                &mut cli.direct,
+                (export_before_slice, info_before_slice),
+                &mut warnings,
+            )
+            .await
+        }
         None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
             export_stl::run_direct(&mut cli.direct)
         }
@@ -94,9 +94,9 @@ async fn main() {
     }
 }
 
-async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result<(), CliFailure> {
-    if assembly::requested(&args) {
-        return assembly::slice(&args).await;
+async fn run_slice(args: &SliceArgs, warnings: &mut PositionalWarnings) -> Result<(), CliFailure> {
+    if assembly::requested(args) {
+        return assembly::slice(args).await;
     }
     require_single_input(&args.inputs);
     ensure_supported_input(args.input())?;
@@ -153,13 +153,13 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
             return Err(CliFailure::missing_input(
                 args.input(),
                 #[cfg(target_os = "linux")]
-                &slice_plates::output_directory(&args)
+                &slice_plates::output_directory(args)
                     .map_or_else(|| args.output().to_owned(), |dir| dir.join("plate_1.gcode")),
             ));
         }
         Err(error) => return Err(error.into()),
     };
-    let hub = hub_ams::load(&args, &input)?;
+    let hub = hub_ams::load(args, &input)?;
     let mut print_status = |status: &ares_core::SlicingStatus<'_>| {
         eprintln!("Percent {}: {}", status.percent, status.text);
     };
@@ -177,7 +177,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
     }
     if let Some(selection) = args.selection {
         let output_name = std::cell::OnceCell::new();
-        let output = slice_plates::output_directory(&args)
+        let output = slice_plates::output_directory(args)
             .unwrap_or_else(|| std::path::Path::new("."))
             .join("plate_1.gcode");
         let input_file = args
@@ -188,7 +188,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         let context =
             crate::gcode_file_sink::with_output(context, (input_file, &output), &output_name);
         return slice_plates::run(
-            (&args).into(),
+            args.into(),
             selection,
             &input,
             &overrides,
@@ -224,7 +224,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
             && args.load_settings.is_none()
         {
             return project_presets::slice(
-                &args,
+                args,
                 project_presets::Entry::Catalog(catalog),
                 admitted,
                 &overrides,
@@ -233,7 +233,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         }
         if !load_settings.is_empty() || !load_filaments.is_empty() {
             return load_settings::slice(
-                &args,
+                args,
                 admitted,
                 &overrides,
                 (&load_settings, &load_filaments),
@@ -241,11 +241,11 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
             )
             .await;
         }
-        if native_refresh::requested(&args)
-            && let Some(refresh) = native_refresh::load_admitted(&args, &admitted, &load_filaments)?
+        if native_refresh::requested(args)
+            && let Some(refresh) = native_refresh::load_admitted(args, &admitted, &load_filaments)?
         {
             return project_presets::slice(
-                &args,
+                args,
                 project_presets::Entry::Native(&refresh),
                 admitted,
                 &overrides,
@@ -254,7 +254,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
         }
         let resources = installed_resources::resolve(args.resources_dir.as_deref())?;
         return project_presets::slice_embedded(
-            &args,
+            args,
             admitted,
             &resources,
             &overrides,
@@ -287,7 +287,7 @@ async fn run_slice(args: SliceArgs, warnings: &mut PositionalWarnings) -> Result
             )
         })?;
         return load_settings::slice(
-            &args,
+            args,
             admitted,
             &overrides,
             (&load_settings, &load_filaments),

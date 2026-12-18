@@ -11,11 +11,6 @@ use super::booleans::native_bool;
         .args(["selection", "export_stl", "export_stls"])
         .multiple(true)
 ))]
-#[command(group(
-    ArgGroup::new("export_action")
-        .args(["export_stl", "export_stls"])
-        .multiple(true)
-))]
 pub(crate) struct SliceArgs {
     #[command(flatten)]
     pub(crate) plugin: crate::plugin::PluginArgs,
@@ -142,10 +137,12 @@ pub(crate) struct SliceArgs {
     pub(crate) outputdir: Option<PathBuf>,
     #[arg(long)]
     pub(crate) min_save: Option<u32>,
-    #[arg(long, requires = "export_action")]
+    #[arg(long)]
     pub(crate) load_slicedata: Option<PathBuf>,
-    #[arg(long, requires = "export_action")]
+    #[arg(long)]
     pub(crate) export_slicedata: Option<PathBuf>,
+    #[arg(skip)]
+    pub(crate) export_stl_before_slice: bool,
     #[arg(value_name = "INPUT")]
     pub(crate) inputs: Vec<PathBuf>,
 }
@@ -159,5 +156,55 @@ impl SliceArgs {
         self.output
             .as_deref()
             .unwrap_or_else(|| std::path::Path::new(""))
+    }
+}
+
+impl super::DirectSliceArgs {
+    pub(crate) fn into_slice_args(self) -> SliceArgs {
+        SliceArgs {
+            plugin: crate::plugin::PluginArgs::default(),
+            datadir: self.datadir,
+            project_preset_catalog: None,
+            uptodate: self.uptodate,
+            uptodate_settings: self.uptodate_settings,
+            uptodate_filaments: self.uptodate_filaments,
+            options: None,
+            plate: None,
+            orient: self.orient.map(i32::from),
+            assemble: self.assemble,
+            load_assemble_list: self.load_assemble_list,
+            assemble_list: None,
+            arrange: self.arrange.cli_value(),
+            allow_rotations: self.arrange.allow_rotations,
+            align_to_y_axis: self.arrange.align_to_y_axis,
+            allow_multicolor_oneplate: self.arrange.allow_multicolor_oneplate,
+            avoid_extrusion_cali_region: self.arrange.avoid_extrusion_cali_region,
+            clone_objects: self.clone_objects,
+            load_filament_ids: self.load_filament_ids,
+            resources_dir: None,
+            dump_moves: None,
+            overrides: None,
+            load_settings: self.load_settings.map(|list| list.join(";")),
+            load_filaments: self.load_filaments.map(|list| list.join(";")),
+            load_hub_ams: None,
+            progress: false,
+            allow_mix_temp: self.allow_mix_temp,
+            project_actions: self.project_actions,
+            allow_newer_file: self.allow_newer_file,
+            output: self
+                .outputdir
+                .as_ref()
+                .map(|directory| directory.join("plate_1.gcode")),
+            selection: self.selection,
+            export_stl: self.export_stl.then_some(true),
+            export_stls: self.export_stls,
+            repair: self.repair,
+            outputdir: self.outputdir,
+            min_save: self.min_save.then_some(1),
+            load_slicedata: self.load_slicedata,
+            export_slicedata: self.export_slicedata,
+            export_stl_before_slice: self.export_stl_before_slice,
+            inputs: self.inputs,
+        }
     }
 }

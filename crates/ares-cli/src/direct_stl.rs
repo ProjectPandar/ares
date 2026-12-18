@@ -30,15 +30,16 @@ pub(crate) mod time_limit;
 pub(crate) use ground::DirectGroundArgs;
 
 pub(super) async fn run(
-    mut args: DirectSliceArgs,
+    args: &mut DirectSliceArgs,
     export_before_slice: bool,
     info_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
+    crate::slice_cache::check_load(args.load_slicedata.as_deref())?;
     #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_direct(&args)?;
+    let pipe = crate::progress_pipe::ProgressPipe::start_direct(args)?;
     let ground_face = args.ground.selection(&output)?;
     if args.no_check && args.strict {
         return Err(CliFailure::strict_no_check(
@@ -56,15 +57,15 @@ pub(super) async fn run(
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         {
             args.diagnostics.startup_version();
-            let overrides = crate::preset_sources::take_cli_config_overrides(&mut args)?;
-            return settings_export::run(input, &destination, &mut args, &overrides, warnings);
+            let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
+            return settings_export::run(input, &destination, args, &overrides, warnings);
         }
-        export_settings::reject_stdout_conflicts(&destination, &args, &output)?;
+        export_settings::reject_stdout_conflicts(&destination, args, &output)?;
     }
     args.diagnostics.startup_version();
-    clone_objects::admit(&args, &output)?;
-    let filament_ids = filament_ids::admit(&args, &output)?;
-    if args.export_settings.is_some() && !export_settings::admit_export_input(&args) {
+    clone_objects::admit(args, &output)?;
+    let filament_ids = filament_ids::admit(args, &output)?;
+    if args.export_settings.is_some() && !export_settings::admit_export_input(args) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "--export-settings requires a saved 3MF project or STL input",
@@ -81,7 +82,7 @@ pub(super) async fn run(
         }
         return crate::direct_project::run(args, export_before_slice, warnings).await;
     }
-    let selection = match inputs::slice_selection(&args, &output) {
+    let selection = match inputs::slice_selection(args, &output) {
         Ok(selection) => selection,
         Err((failure, selection)) => {
             if let Some(selection) = selection {
@@ -93,11 +94,11 @@ pub(super) async fn run(
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
-    let single_loaded_stl_slice = has_loaded_presets && inputs::selects_single_stl(&args);
+    let single_loaded_stl_slice = has_loaded_presets && inputs::selects_single_stl(args);
     let plate_batch = multiple
         || selection > 1
         || (single_loaded_stl_slice && !args.arrange.disabled())
-        || clone_objects::active(&args);
+        || clone_objects::active(args);
     let orient = args.orient == Some(1);
     let inputs::LoadedModels {
         obj,
@@ -107,11 +108,11 @@ pub(super) async fn run(
         ground_point_missed,
         single_input,
         filename,
-    } = inputs::load_models(&mut args, &output, ground_face, plate_batch, &filament_ids)?;
+    } = inputs::load_models(args, &output, ground_face, plate_batch, &filament_ids)?;
     let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
-    crate::failure::technology_without_presets(&args, &output)?;
+    crate::failure::technology_without_presets(args, &output)?;
     repetitions::admit(args.repetitions, &output)?;
     if args.repair == Some(true) {
         let repair_error = |error| {
@@ -150,8 +151,9 @@ pub(super) async fn run(
     let context = crate::custom_gcodes::load_direct_stl(
         SlicerContext::new(0)
             .with_max_triangle_count(args.mtcpp.unwrap_or_default())
-            .with_no_check(args.no_check),
-        &args,
+            .with_no_check(args.no_check)
+            .with_allow_mix_temp(args.allow_mix_temp),
+        args,
         &output,
     )?;
     let mut export_after = None;
@@ -209,7 +211,7 @@ pub(super) async fn run(
             }]
         }
     } else {
-        let (settings_files, filament_files) = read_stl_preset_files(&mut args, &output)?;
+        let (settings_files, filament_files) = read_stl_preset_files(args, &output)?;
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
         if args.load_defaultfila && !filaments.is_empty() {
@@ -243,9 +245,7 @@ pub(super) async fn run(
                     overrides: &args.print_overrides,
                 },
             )
-            .map_err(|error| {
-                export_settings::settings_failure(error, &mut args, &output, &destination)
-            });
+            .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
             if args.selection.is_none() {
                 settings_export::write(&destination, &json?)?;
                 #[cfg(target_os = "linux")]
@@ -337,7 +337,7 @@ pub(super) async fn run(
                         .align_to_y_axis
                         .filter(|_| multiple && has_complete_presets),
                 );
-            let system_catalog = plates::saved_catalog(&args, &models, has_loaded_presets)?;
+            let system_catalog = plates::saved_catalog(args, &models, has_loaded_presets)?;
             plates::slice_arranged(
                 (&args.inputs[0], &output),
                 (
@@ -361,6 +361,9 @@ pub(super) async fn run(
             (args.export_statistics, timer),
             &mut completed,
         )?;
+    }
+    for (plate, report) in &completed {
+        crate::slice_cache::export(args.export_slicedata.as_deref(), *plate, &output, report)?;
     }
     if !info_before_slice && let Some(text) = &info_text {
         crate::cli_info::print_text(text)?;
