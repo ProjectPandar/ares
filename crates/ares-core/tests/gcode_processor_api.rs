@@ -34,6 +34,18 @@ fn public_processor_delegates_handwritten_relative_extrusion() {
 }
 
 #[test]
+fn public_processor_fast_arc_matches_general_path_drop_and_signed_zero() {
+    let settings = ProjectSettings::default();
+    let malformed = "G1 X0 Y0 F1200\nG2 X-1 Y0 I1 J0 F1200\n";
+    let dropped = gcode_processor::process_gcode(malformed, &settings, false, false);
+    assert_eq!(dropped.result.moves.len(), 1);
+
+    let negative_zero = "G1 X0 Y0 F1200\nG2 X-0 Y1 I1 J0 F1200\n";
+    let output = gcode_processor::process_gcode(negative_zero, &settings, false, false);
+    let last = output.result.moves.last().expect("arc emits moves");
+    assert_eq!(last.position[0].to_bits(), 0.0_f32.to_bits());
+}
+#[test]
 fn public_processor_matches_native_marlin_junction_deviation_start() {
     let mut settings = ProjectSettings::default();
     settings.printer.gcode.gcode_flavor = GCodeFlavor::MarlinFirmware;
