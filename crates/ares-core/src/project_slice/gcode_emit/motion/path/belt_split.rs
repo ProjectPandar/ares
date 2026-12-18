@@ -5,21 +5,81 @@ use super::{EmitState, LayerGeometry, PathProperties, arc, emit_piece};
 use crate::geometry::CoordinateScale;
 
 type Point = (i64, i64);
-type PathRequest<'a> = (PathProperties<'a>, Option<f64>, bool);
-pub(super) type PieceEmission<'a> = (PathProperties<'a>, Option<f64>, bool, &'a [f64]);
+pub(super) type PathRequest<'a> = (PathProperties<'a>, Option<f64>, bool, WipeMode);
+pub(super) type PieceEmission<'a> = (PathProperties<'a>, Option<f64>, bool, &'a [f64], WipeMode);
 
 struct Piece {
     points: Vec<Point>,
     uncut_lengths: Vec<f64>,
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(in crate::project_slice::gcode_emit::motion) enum WipeMode {
+    Discard,
+    ReplaceState,
+    AppendLoop,
+}
+
+pub(super) fn populate_gcode_points(
+    local_points: &[(f64, f64)],
+    processed: Option<&[super::super::overhang::ProcessedPoint]>,
+    state: &mut EmitState,
+) -> Vec<(f64, f64)> {
+    let precision = state.precision();
+    let mut points = std::mem::take(&mut state.path_scratch.points);
+    points.clear();
+    if let Some(proc_points) = processed {
+        points.extend(proc_points.iter().map(|point| {
+            (
+                precision.quantize_xyz(point.x + state.origin.0 - state.extruder_offset.0),
+                precision.quantize_xyz(point.y + state.origin.1 - state.extruder_offset.1),
+            )
+        }));
+    } else {
+        points.extend(local_points.iter().map(|&(x, y)| {
+            (
+                x + state.origin.0 - state.extruder_offset.0,
+                y + state.origin.1 - state.extruder_offset.1,
+            )
+        }));
+    }
+    points
+}
+
+pub(super) fn record_wipe(local_points: &[(f64, f64)], wipe_mode: WipeMode, state: &mut EmitState) {
+    let wipe_active = state.options.wipe && state.options.wipe_distance > 1e-4;
+    match wipe_mode {
+        WipeMode::Discard => {}
+        WipeMode::ReplaceState => {
+            state.wipe_path.clear();
+            if wipe_active {
+                state
+                    .wipe_path
+                    .extend(local_points.iter().rev().map(|&(x, y)| arc::Point { x, y }));
+            }
+        }
+        WipeMode::AppendLoop => {
+            if wipe_active && let Some(&(x, y)) = local_points.first() {
+                let first = arc::Point { x, y };
+                let skip = usize::from(state.path_scratch.loop_wipe.last() == Some(&first));
+                state.path_scratch.loop_wipe.extend(
+                    local_points
+                        .iter()
+                        .skip(skip)
+                        .map(|&(x, y)| arc::Point { x, y }),
+                );
+            }
+        }
+    }
+}
+
 pub(super) fn emit(
     output: &mut Vec<u8>,
-    points: Vec<Point>,
-    (properties, speed, no_extrusion): PathRequest<'_>,
+    mut points: Vec<Point>,
+    (properties, speed, no_extrusion, wipe_mode): PathRequest<'_>,
     geometry: LayerGeometry<'_>,
     (bands, state): (BeltBands, &mut EmitState),
-) -> Result<Option<Vec<arc::Point>>, crate::SliceError> {
+) -> Result<(), crate::SliceError> {
     let pieces = split(
         &points,
         bands,
@@ -30,12 +90,14 @@ pub(super) fn emit(
         state.belt_piece = Some(classify(&points, bands, (geometry.scale, properties.width)));
         let result = emit_piece(
             output,
-            points,
-            (properties, speed, no_extrusion, &[]),
+            &points,
+            (properties, speed, no_extrusion, &[], wipe_mode),
             geometry,
             state,
         );
         state.belt_piece = None;
+        points.clear();
+        state.path_scratch.scaled_points = points;
         return result;
     }
     let properties = PathProperties {
@@ -43,31 +105,65 @@ pub(super) fn emit(
         ..properties
     };
     for Piece {
-        points,
+        points: piece_points,
         uncut_lengths,
     } in pieces
     {
-        state.belt_piece = Some(classify(&points, bands, (geometry.scale, properties.width)));
+        state.belt_piece = Some(classify(
+            &piece_points,
+            bands,
+            (geometry.scale, properties.width),
+        ));
         let result = emit_piece(
             output,
-            points,
-            (properties, speed, no_extrusion, &uncut_lengths),
+            &piece_points,
+            (
+                properties,
+                speed,
+                no_extrusion,
+                &uncut_lengths,
+                WipeMode::Discard,
+            ),
             geometry,
             state,
         );
         state.belt_piece = None;
         result?;
     }
-    Ok(Some(
-        points
-            .into_iter()
-            .rev()
-            .map(|(x, y)| arc::Point {
-                x: geometry.scale.unscale(x),
-                y: geometry.scale.unscale(y),
-            })
-            .collect(),
-    ))
+    let wipe_active = state.options.wipe && state.options.wipe_distance > 1e-4;
+    match wipe_mode {
+        WipeMode::Discard => {}
+        WipeMode::ReplaceState => {
+            state.wipe_path.clear();
+            if wipe_active {
+                state
+                    .wipe_path
+                    .extend(points.iter().rev().map(|&(x, y)| arc::Point {
+                        x: geometry.scale.unscale(x),
+                        y: geometry.scale.unscale(y),
+                    }));
+            }
+        }
+        WipeMode::AppendLoop => {
+            if wipe_active && let Some(&(fx, fy)) = points.first() {
+                let first = arc::Point {
+                    x: geometry.scale.unscale(fx),
+                    y: geometry.scale.unscale(fy),
+                };
+                let skip = usize::from(state.path_scratch.loop_wipe.last() == Some(&first));
+                state
+                    .path_scratch
+                    .loop_wipe
+                    .extend(points.iter().skip(skip).map(|&(x, y)| arc::Point {
+                        x: geometry.scale.unscale(x),
+                        y: geometry.scale.unscale(y),
+                    }));
+            }
+        }
+    }
+    points.clear();
+    state.path_scratch.scaled_points = points;
+    Ok(())
 }
 
 fn classify(

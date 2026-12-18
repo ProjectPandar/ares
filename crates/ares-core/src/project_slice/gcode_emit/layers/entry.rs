@@ -5,7 +5,7 @@ use crate::geometry::ExPolygon;
 
 pub(super) struct EntryGeometry<'a> {
     pub(super) top_surfaces: Vec<&'a ExPolygon>,
-    pub(super) lower_boundary_lines: Vec<crate::geometry::Line>,
+    pub(super) lower_boundary: Option<std::sync::Arc<motion::LowerBoundaryIndex>>,
     pub(super) nearest_penalties:
         Option<&'a crate::project_slice::island_print_order::NearestSeamLayer>,
     /// The previous prepared object layer's `Layer::curled_lines`
@@ -54,9 +54,14 @@ impl EntryGeometry<'_> {
         timelapse_context: super::super::timelapse::Context<'a>,
         object_index: usize,
         layer_index: usize,
-        previous_layer_boundary: Option<&'a crate::geometry::LineDistanceTree<'a>>,
+        include_empty_boundary: bool,
     ) -> motion::LayerGeometry<'a> {
         let traversal = timelapse_context.traversal;
+        let previous_layer_boundary = if include_empty_boundary {
+            self.lower_boundary.as_deref()
+        } else {
+            self.lower_boundary.as_deref().filter(|b| !b.is_empty())
+        };
         motion::LayerGeometry {
             timelapse_context,
             nearest_seam_penalties: self.nearest_penalties,

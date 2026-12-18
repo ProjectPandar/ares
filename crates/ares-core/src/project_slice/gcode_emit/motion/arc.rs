@@ -1,7 +1,7 @@
 mod retained;
 mod simplify;
 
-pub(super) use retained::{clip_end as clip_fitting_end, from_fitting};
+pub(super) use retained::{clip_end as clip_fitting_end, from_fitting_into};
 pub(in crate::project_slice) use simplify::{simplify_linear_points, simplify_points};
 
 #[derive(Clone, Copy, Debug, PartialEq)]

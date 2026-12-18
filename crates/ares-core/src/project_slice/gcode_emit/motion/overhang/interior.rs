@@ -7,6 +7,8 @@ use super::{BoundaryContext, ExtendedPoint};
 struct Subspan {
     start: f64,
     end: f64,
+    d_start: f32,
+    d_end: f32,
     depth: i32,
 }
 
@@ -21,12 +23,18 @@ impl BoundaryContext<'_> {
             return points;
         }
         let maximum_spacing = 2.0_f64.max(4.0 * self.minimum_spacing);
+        let base_limit = printing.base_distance_limit();
         let mut sampled_points = Vec::new();
         let mut interior = Vec::new();
         let mut pending = Vec::new();
         for (index, pair) in points.windows(2).enumerate() {
             let endpoints = [pair[0], pair[1]];
-            self.discover_samples(endpoints, maximum_spacing, &mut interior, &mut pending);
+            self.discover_samples(
+                endpoints,
+                (maximum_spacing, base_limit),
+                &mut interior,
+                &mut pending,
+            );
             retain_samples(&mut interior, endpoints, printing);
             if !interior.is_empty() && sampled_points.is_empty() {
                 sampled_points.reserve(points.len() + 8);
@@ -50,21 +58,28 @@ impl BoundaryContext<'_> {
     fn discover_samples(
         &self,
         endpoints: [ExtendedPoint; 2],
-        maximum_spacing: f64,
+        (maximum_spacing, base_limit): (f64, f32),
         interior: &mut Vec<(f64, f32)>,
         pending: &mut Vec<Subspan>,
     ) {
         interior.clear();
         let length = distance(endpoints[0], endpoints[1]);
+        let planar = endpoints[0].z == 0.0 && endpoints[1].z == 0.0;
         if length >= maximum_spacing {
             pending.push(Subspan {
                 start: 0.0,
                 end: 1.0,
+                d_start: endpoints[0].distance,
+                d_end: endpoints[1].distance,
                 depth: 10,
             });
         }
         while let Some(span) = pending.pop() {
-            if span.depth <= 0 || (span.end - span.start) * length < maximum_spacing {
+            let sub_len = (span.end - span.start) * length;
+            if span.depth <= 0 || sub_len < maximum_spacing {
+                continue;
+            }
+            if planar && self.subspan_stays_in_base(&span, sub_len, base_limit) {
                 continue;
             }
             let middle = 0.5 * (span.start + span.end);
@@ -73,15 +88,33 @@ impl BoundaryContext<'_> {
             pending.push(Subspan {
                 start: span.start,
                 end: middle,
+                d_start: span.d_start,
+                d_end: point.distance,
                 depth: span.depth - 1,
             });
             pending.push(Subspan {
                 start: middle,
                 end: span.end,
+                d_start: point.distance,
+                d_end: span.d_end,
                 depth: span.depth - 1,
             });
         }
         interior.sort_unstable_by(|left, right| left.0.total_cmp(&right.0));
+    }
+
+    #[inline]
+    fn subspan_stays_in_base(&self, span: &Subspan, sub_len: f64, base_limit: f32) -> bool {
+        if span.d_start > base_limit || span.d_end > base_limit {
+            return false;
+        }
+        let r0 = f64::from(self.offset - span.d_start) - 1e-4;
+        let r1 = f64::from(self.offset - span.d_end) - 1e-4;
+        if r0 <= 0.0 || r1 <= 0.0 {
+            return false;
+        }
+        let min_clear = 0.5 * (r0 + r1 - sub_len);
+        min_clear > 0.0 && (f64::from(self.offset) - min_clear) as f32 + 1e-4 <= base_limit
     }
 }
 

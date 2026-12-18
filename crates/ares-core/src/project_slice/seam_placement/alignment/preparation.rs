@@ -96,7 +96,7 @@ pub(in crate::project_slice::seam_placement) fn prepare(
     crate::parallel::par_for_each_mut_try(&mut plans, cancel, |_, plan| {
         for (score, candidate) in plan.scores.iter_mut().zip(&plan.candidates.points) {
             cancel.check()?;
-            *score = candidate_penalty(candidate, visibility);
+            *score = candidate_penalty(candidate, visibility, placement);
         }
         Ok(())
     })?;
@@ -112,19 +112,21 @@ pub(in crate::project_slice::seam_placement) fn prepare(
             cancel,
         },
     )?;
-    // SeamPlacer.cpp:2181-2194 performs the independent initial per-layer choice.
-    crate::parallel::par_for_each_mut_try(&mut plans, cancel, |_, plan| {
-        plan.choices = Vec::with_capacity(plan.candidates.perimeters.len());
-        for perimeter in &plan.candidates.perimeters {
-            cancel.check()?;
-            plan.choices.push(PerimeterChoice {
-                seam_index: best_candidate(perimeter, plan),
-                final_position: None,
-                finalized: false,
-            });
-        }
-        Ok(())
-    })?;
+    if placement != ProcessSeamPosition::Nearest {
+        // SeamPlacer.cpp:2181-2194 performs the independent initial per-layer choice.
+        crate::parallel::par_for_each_mut_try(&mut plans, cancel, |_, plan| {
+            plan.choices = Vec::with_capacity(plan.candidates.perimeters.len());
+            for perimeter in &plan.candidates.perimeters {
+                cancel.check()?;
+                plan.choices.push(PerimeterChoice {
+                    seam_index: best_candidate(perimeter, plan),
+                    final_position: None,
+                    finalized: false,
+                });
+            }
+            Ok(())
+        })?;
+    }
     Ok(plans)
 }
 

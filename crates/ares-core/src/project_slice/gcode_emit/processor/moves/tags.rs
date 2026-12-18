@@ -112,6 +112,22 @@ pub(in crate::project_slice::gcode_emit::processor) fn has_custom_tag(
     parse_custom_tag(line, bbl).is_some()
 }
 
+pub(in crate::project_slice::gcode_emit::processor) fn text_has_custom_tag(
+    text: &str,
+    bbl: bool,
+) -> bool {
+    let maybe_has = if bbl {
+        text.contains("; COLOR_CHANGE")
+            || text.contains("; PAUSE_PRINTING")
+            || text.contains("; CUSTOM_GCODE")
+    } else {
+        text.contains(";COLOR_CHANGE")
+            || text.contains(";PAUSE_PRINT")
+            || text.contains(";CUSTOM_GCODE")
+    };
+    maybe_has && text.lines().any(|line| has_custom_tag(line, bbl))
+}
+
 fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {
     let comment = line.strip_prefix(';')?;
     let tags = if bbl { &BBL_TAGS } else { &COMPATIBLE_TAGS };

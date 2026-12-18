@@ -13,7 +13,7 @@ mod spline;
 mod split;
 mod visibility;
 
-use std::{collections::BTreeMap, rc::Rc};
+use std::{collections::BTreeMap, sync::Arc};
 
 use crate::{
     CancelToken, ProcessSeamPosition, SliceError,
@@ -70,8 +70,9 @@ pub(in crate::project_slice) fn apply(
 
     // `SeamPlacer.cpp::compute_global_occlusion` uses each PrintObject's
     // `trafo_sliced`, including its belt rotation and lift.
-    let mut visibilities = Vec::with_capacity(placements.len());
-    let mut visibility_cache = BTreeMap::new();
+    let mut visibility_slots = Vec::with_capacity(placements.len());
+    let mut unique_keys = BTreeMap::new();
+    let mut unique_jobs = Vec::new();
     for (object_index, placement) in placements.iter().enumerate() {
         cancel.check()?;
         // SeamPlacer.cpp:2149–2167 leaves rear/random visibility at zero.
@@ -83,39 +84,43 @@ pub(in crate::project_slice) fn apply(
                     | ProcessSeamPosition::AlignedBack
             )
         ) {
-            visibilities.push(None);
+            visibility_slots.push(None);
             continue;
         }
-        let (source, group) = traversal.print_object_config(object_index);
+        let (_, group) = traversal.print_object_config(object_index);
         let front_bias =
             placement.is_some_and(|mode| mode == crate::ProcessSeamPosition::AlignedBack);
-        // Print.cpp:3136-3157 shares toolpaths across equal geometry and
-        // transforms, while SeamPlacer.cpp:2151 recomputes the global
-        // occlusion field per PrintObject; it depends only on that mesh and
-        // the front bias.
         let key = (group.representative, front_bias);
-        if let Some(visibility) = visibility_cache.get(&key) {
-            visibilities.push(Some(Rc::clone(visibility)));
-            continue;
-        }
-        let object = &traversal.project.objects()[source.source_object_index];
-        let transform = traversal.objects[object_index]
-            .belt_slice_transform()
-            .unwrap_or_else(|| mesh::centered_transform(object, group, traversal.scale));
-        let mesh = mesh::TriangleMesh::from_object(object, transform);
-        if mesh.triangles.is_empty() {
-            visibilities.push(None);
-        } else {
-            let visibility = Rc::new(visibility::GlobalVisibility::from_mesh(
-                mesh,
-                VISIBILITY_SAMPLE_COUNT,
-                front_bias,
-                cancel,
-            )?);
-            visibilities.push(Some(Rc::clone(&visibility)));
-            visibility_cache.insert(key, visibility);
-        }
+        let job_idx = *unique_keys.entry(key).or_insert_with(|| {
+            let idx = unique_jobs.len();
+            unique_jobs.push((object_index, front_bias));
+            idx
+        });
+        visibility_slots.push(Some(job_idx));
     }
+    let built_visibilities =
+        crate::parallel::par_map_try(unique_jobs, cancel, |(object_index, front_bias)| {
+            let (source, group) = traversal.print_object_config(object_index);
+            let object = &traversal.project.objects()[source.source_object_index];
+            let transform = traversal.objects[object_index]
+                .belt_slice_transform()
+                .unwrap_or_else(|| mesh::centered_transform(object, group, traversal.scale));
+            let mesh = mesh::TriangleMesh::from_object(object, transform);
+            if mesh.triangles.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(Arc::new(visibility::GlobalVisibility::from_mesh(
+                    mesh,
+                    VISIBILITY_SAMPLE_COUNT,
+                    front_bias,
+                    cancel,
+                )?)))
+            }
+        })?;
+    let visibilities = visibility_slots
+        .into_iter()
+        .map(|slot| slot.and_then(|idx| built_visibilities[idx].as_ref().map(Arc::clone)))
+        .collect::<Vec<_>>();
     let nozzle_diameter = traversal
         .resolved
         .views
@@ -146,7 +151,7 @@ pub(in crate::project_slice) fn apply(
 /// Inputs from `SeamPlacer.cpp::SeamPlacer::init object choices and visibility`.
 struct SeamObjectSettings<'a> {
     placements: &'a [Option<ProcessSeamPosition>],
-    visibilities: &'a [Option<Rc<visibility::GlobalVisibility>>],
+    visibilities: &'a [Option<Arc<visibility::GlobalVisibility>>],
     nozzle_diameter: f32,
     cancel: &'a CancelToken,
 }
@@ -162,98 +167,94 @@ fn apply_objects(
     }: SeamObjectSettings<'_>,
     nearest_plans: &mut [Vec<NearestSeamLayer>],
 ) -> Result<(), SliceError> {
-    for (object_index, layers) in objects.iter_mut().enumerate() {
-        cancel.check()?;
-        let Some(placement) = placements[object_index] else {
-            continue;
-        };
-        let visibility = visibilities[object_index].as_deref();
-        if visibility.is_none()
-            && !matches!(
-                placement,
-                ProcessSeamPosition::Back | ProcessSeamPosition::Random
-            )
-        {
-            continue;
-        }
-        // SeamPlacer.cpp:1024-1032 consumes each physical Layer::slice_z.
-        let layer_zs = traversal.objects[object_index]
-            .physical_layers()
-            .iter()
-            .map(|layer| layer.slice_z as f32)
-            .collect::<Vec<_>>();
-        let (source, group) = traversal.print_object_config(object_index);
-        let paint = paint::SeamPaint::from_object(
-            &traversal.project.objects()[source.source_object_index],
-            group,
-            traversal.scale,
-        )?;
-        // Precise seam modifier slices (`SeamPlacer.cpp:2138-2141`): sliced
-        // once per object in the same centered frame as the occlusion mesh
-        // above (belt transforms included, so precise helpers slice in
-        // the belt frame on belt printers).
-        let precise_transform = traversal.objects[object_index]
-            .belt_slice_transform()
-            .unwrap_or_else(|| {
-                mesh::centered_transform(
-                    &traversal.project.objects()[source.source_object_index],
-                    group,
-                    traversal.scale,
+    let mut pairs = objects
+        .iter_mut()
+        .zip(nearest_plans.iter_mut())
+        .collect::<Vec<_>>();
+    crate::parallel::par_for_each_mut_try(
+        &mut pairs,
+        cancel,
+        |object_index, (layers, nearest_plan)| {
+            let Some(placement) = placements[object_index] else {
+                return Ok(());
+            };
+            let visibility = visibilities[object_index].as_deref();
+            if visibility.is_none()
+                && !matches!(
+                    placement,
+                    ProcessSeamPosition::Back | ProcessSeamPosition::Random
                 )
-            });
-        let (precise_slices, weak_slices) = precise_seam::modifier_slices(
-            &traversal.project.objects()[source.source_object_index],
-            precise_transform,
-            traversal.scale,
-            &layer_zs,
-            cancel,
-        )?;
-        let mut plans = alignment::prepare(
-            (layers, &layer_zs),
-            traversal,
-            object_index,
-            nozzle_diameter,
-            alignment::PreparationInput {
-                visibility,
-                paint: paint.as_ref(),
-                precise: &precise_slices,
-                weak: &weak_slices,
+            {
+                return Ok(());
+            }
+            // SeamPlacer.cpp:1024-1032 consumes each physical Layer::slice_z.
+            let layer_zs = traversal.objects[object_index]
+                .physical_layers()
+                .iter()
+                .map(|layer| layer.slice_z as f32)
+                .collect::<Vec<_>>();
+            let (source, group) = traversal.print_object_config(object_index);
+            let paint = paint::SeamPaint::from_object(
+                &traversal.project.objects()[source.source_object_index],
+                group,
+                traversal.scale,
+            )?;
+            let precise_transform = traversal.objects[object_index]
+                .belt_slice_transform()
+                .unwrap_or_else(|| {
+                    mesh::centered_transform(
+                        &traversal.project.objects()[source.source_object_index],
+                        group,
+                        traversal.scale,
+                    )
+                });
+            let (precise_slices, weak_slices) = precise_seam::modifier_slices(
+                &traversal.project.objects()[source.source_object_index],
+                precise_transform,
+                traversal.scale,
+                &layer_zs,
                 cancel,
-            },
-        )?;
-        match placement {
-            ProcessSeamPosition::Aligned
-            | ProcessSeamPosition::AlignedBack
-            | ProcessSeamPosition::Back => {
-                cancel.check()?;
-                alignment::align(&mut plans);
-                cancel.check()?;
+            )?;
+            let mut plans = alignment::prepare(
+                (layers, &layer_zs),
+                traversal,
+                object_index,
+                nozzle_diameter,
+                alignment::PreparationInput {
+                    visibility,
+                    paint: paint.as_ref(),
+                    precise: &precise_slices,
+                    weak: &weak_slices,
+                    cancel,
+                },
+            )?;
+            match placement {
+                ProcessSeamPosition::Aligned
+                | ProcessSeamPosition::AlignedBack
+                | ProcessSeamPosition::Back => {
+                    cancel.check()?;
+                    alignment::align(&mut plans);
+                    cancel.check()?;
+                }
+                ProcessSeamPosition::Random => alignment::randomize(&mut plans, cancel)?,
+                ProcessSeamPosition::Nearest => {
+                    **nearest_plan = nearest_seam_data(plans);
+                    return Ok(());
+                }
             }
-            ProcessSeamPosition::Random => alignment::randomize(&mut plans, cancel)?,
-            ProcessSeamPosition::Nearest => {
-                // `SeamPlacer.cpp:1465` skips `pick_seam_point` for spNearest —
-                // the seam is picked at emit with actual nozzle position
-                // (`place_seam` cpp:1500-1560 via
-                // `pick_nearest_seam_point_index` cpp:930-940). Store the
-                // penalty data for the emit-time selection; no loop splitting
-                // here.
-                nearest_plans[object_index] = nearest_seam_data(&plans, visibility.unwrap());
-                continue;
-            }
-        }
-        restore_precise_seam(&mut plans);
-        let staggered = traversal
-            .print_object_config(object_index)
-            .0
-            .object
-            .staggered_inner_seams
-            .0;
-        for (layer, plan) in layers.iter_mut().zip(&plans) {
-            cancel.check()?;
-            placement::place_layer(layer, plan, staggered, traversal.scale);
-        }
-    }
-    Ok(())
+            restore_precise_seam(&mut plans);
+            let staggered = traversal
+                .print_object_config(object_index)
+                .0
+                .object
+                .staggered_inner_seams
+                .0;
+            crate::parallel::par_for_each_mut_try(layers, cancel, |layer_idx, layer| {
+                placement::place_layer(layer, &plans[layer_idx], staggered, traversal.scale);
+                Ok(())
+            })
+        },
+    )
 }
 
 /// `PreciseSeam::restore_precise_seam_positions`
@@ -283,33 +284,11 @@ fn restore_precise_seam(plans: &mut [alignment::LayerPlan]) {
     }
 }
 
-fn nearest_seam_data(
-    plans: &[alignment::LayerPlan],
-    visibility: &visibility::GlobalVisibility,
-) -> Vec<NearestSeamLayer> {
-    plans
-        .iter()
-        .map(|plan| {
-            let scores = plan
-                .candidates
-                .points
-                .iter()
-                .map(|candidate| {
-                    let position = mesh::Vec3::new(
-                        candidate.position.x,
-                        candidate.position.y,
-                        candidate.position.z,
-                    );
-                    visibility.at(position)
-                        + ANGLE_IMPORTANCE_NEAREST * angle_penalty(candidate.local_ccw_angle)
-                })
-                .collect();
-            nearest_seam_layer(plan, scores)
-        })
-        .collect()
+fn nearest_seam_data(plans: Vec<alignment::LayerPlan>) -> Vec<NearestSeamLayer> {
+    plans.into_iter().map(nearest_seam_layer).collect()
 }
 
-fn nearest_seam_layer(plan: &alignment::LayerPlan, scores: Vec<f32>) -> NearestSeamLayer {
+fn nearest_seam_layer(plan: alignment::LayerPlan) -> NearestSeamLayer {
     NearestSeamLayer {
         positions: plan
             .candidates
@@ -323,16 +302,16 @@ fn nearest_seam_layer(plan: &alignment::LayerPlan, scores: Vec<f32>) -> NearestS
                 )
             })
             .collect(),
-        scores,
+        scores: plan.scores,
         paint_states: plan
             .candidates
             .points
             .iter()
             .map(|candidate| candidate.paint)
             .collect(),
-        overhangs: plan.overhangs.clone(),
-        unsupported_distances: plan.unsupported_distances.clone(),
-        embedded: plan.embedded_distances.clone(),
+        overhangs: plan.overhangs,
+        unsupported_distances: plan.unsupported_distances,
+        embedded: plan.embedded_distances,
         perimeter_ranges: plan
             .candidates
             .perimeters
@@ -358,6 +337,7 @@ fn nearest_seam_layer(plan: &alignment::LayerPlan, scores: Vec<f32>) -> NearestS
 fn candidate_penalty(
     candidate: &SeamCandidate,
     visibility: Option<&visibility::GlobalVisibility>,
+    placement: ProcessSeamPosition,
 ) -> f32 {
     let visibility = visibility.map_or(0.0, |visibility| {
         let position = mesh::Vec3::new(
@@ -367,7 +347,12 @@ fn candidate_penalty(
         );
         visibility.at(position)
     });
-    visibility + ANGLE_IMPORTANCE_ALIGNED * angle_penalty(candidate.local_ccw_angle)
+    let angle_weight = if placement == ProcessSeamPosition::Nearest {
+        ANGLE_IMPORTANCE_NEAREST
+    } else {
+        ANGLE_IMPORTANCE_ALIGNED
+    };
+    visibility + angle_weight * angle_penalty(candidate.local_ccw_angle)
 }
 
 fn angle_penalty(angle: f32) -> f32 {

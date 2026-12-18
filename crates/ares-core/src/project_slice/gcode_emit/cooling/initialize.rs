@@ -102,6 +102,7 @@ impl CoolingState {
             pending_layer_index: None,
             equalized_layer_result: None,
             buffered_gcode: Vec::new(),
+            rewritten_scratch: Vec::new(),
             part_fan_ramp,
             bridge_fan: (0..filament_count)
                 .map(|index| bridge_requests::Config {

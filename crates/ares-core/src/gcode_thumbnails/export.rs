@@ -12,6 +12,16 @@ fn definitions(value: &str) -> Result<Vec<GCodeThumbnailDefinition>, SliceError>
     })
 }
 
+enum EncodedThumbnail {
+    Base64 {
+        width: u32,
+        height: u32,
+        tag: &'static str,
+        compressed: Vec<u8>,
+    },
+    Raw(ThumbnailData, GCodeThumbnailFormat),
+}
+
 /// `Thumbnails.hpp:60-64`: render one callback result per configured definition.
 pub(crate) fn append_rendered(
     output: &mut Vec<u8>,
@@ -26,18 +36,60 @@ pub(crate) fn append_rendered(
     let Some(scene) = render::Scene::prepare(project, settings, cancel)? else {
         return Ok(());
     };
-    let mut first_colpic = true;
-    for (position, definition) in definitions.iter().enumerate() {
+    let rendered = crate::parallel::par_range_map_try(definitions.len(), cancel, |position| {
+        let definition = &definitions[position];
         let width = definition.width.round() as u32;
         let height = definition.height.round() as u32;
-        if let Some(image) = scene.image([width, height], cancel)? {
-            append_image(
-                output,
-                &image,
-                definition.format,
-                position + 1 == definitions.len(),
-                &mut first_colpic,
-            )?;
+        let Some(image) = scene.image([width, height], cancel)? else {
+            return Ok(None);
+        };
+        let encoded = match definition.format {
+            GCodeThumbnailFormat::Png => EncodedThumbnail::Base64 {
+                width: image.width(),
+                height: image.height(),
+                tag: "thumbnail",
+                compressed: super::png::encode(&image),
+            },
+            GCodeThumbnailFormat::Jpg => EncodedThumbnail::Base64 {
+                width: image.width(),
+                height: image.height(),
+                tag: "thumbnail_JPG",
+                compressed: super::jpg::encode(&image),
+            },
+            GCodeThumbnailFormat::Qoi => EncodedThumbnail::Base64 {
+                width: image.width(),
+                height: image.height(),
+                tag: "thumbnail_QOI",
+                compressed: super::qoi::encode(&image),
+            },
+            format @ (GCodeThumbnailFormat::BttTft | GCodeThumbnailFormat::ColPic) => {
+                EncodedThumbnail::Raw(image, format)
+            }
+        };
+        Ok(Some(encoded))
+    })?;
+    let total = definitions.len();
+    let mut first_colpic = true;
+    for (position, item) in rendered.into_iter().enumerate() {
+        let Some(item) = item else {
+            continue;
+        };
+        match item {
+            EncodedThumbnail::Base64 {
+                width,
+                height,
+                tag,
+                compressed,
+            } => append_base64_dims(output, (width, height), tag, &compressed),
+            EncodedThumbnail::Raw(image, format) => {
+                append_image(
+                    output,
+                    &image,
+                    format,
+                    position + 1 == total,
+                    &mut first_colpic,
+                )?;
+            }
         }
     }
     Ok(())
@@ -98,6 +150,15 @@ fn append_image(
 }
 
 fn append_base64(output: &mut Vec<u8>, image: &ThumbnailData, tag: &str, compressed: &[u8]) {
+    append_base64_dims(output, (image.width(), image.height()), tag, compressed);
+}
+
+fn append_base64_dims(
+    output: &mut Vec<u8>,
+    (width, height): (u32, u32),
+    tag: &str,
+    compressed: &[u8],
+) {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut encoded = Vec::with_capacity(compressed.len().div_ceil(3) * 4);
     for chunk in compressed.chunks(3) {
@@ -118,19 +179,17 @@ fn append_base64(output: &mut Vec<u8>, image: &ThumbnailData, tag: &str, compres
         });
     }
     output.extend_from_slice(b"; THUMBNAIL_BLOCK_START\n");
-    output.extend_from_slice(
-        format!(
-            "\n;\n; {tag} begin {}x{} {}\n",
-            image.width(),
-            image.height(),
-            encoded.len()
-        )
-        .as_bytes(),
+    let _ = std::io::Write::write_fmt(
+        output,
+        format_args!("\n;\n; {tag} begin {width}x{height} {}\n", encoded.len()),
     );
     for row in encoded.chunks(78) {
         output.extend_from_slice(b"; ");
         output.extend_from_slice(row);
         output.push(b'\n');
     }
-    output.extend_from_slice(format!("; {tag} end\n; THUMBNAIL_BLOCK_END\n\n").as_bytes());
+    let _ = std::io::Write::write_fmt(
+        output,
+        format_args!("; {tag} end\n; THUMBNAIL_BLOCK_END\n\n"),
+    );
 }

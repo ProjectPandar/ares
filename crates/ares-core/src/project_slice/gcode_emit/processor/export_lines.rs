@@ -89,6 +89,18 @@ impl<'a, 's> ExportLines<'a, 's> {
         self.backtrace.is_some()
     }
 
+    #[inline]
+    pub(super) fn begin_linear(&mut self, elapsed: Option<f32>) -> Result<(), SliceError> {
+        if self.backtrace.is_none() {
+            return Ok(());
+        }
+        self.write()?;
+        if let Some(elapsed) = elapsed {
+            self.time = elapsed;
+        }
+        Ok(())
+    }
+
     pub(super) fn begin(&mut self, line: &str, elapsed: Option<f32>) -> Result<(), SliceError> {
         let Some(backtrace) = &self.backtrace else {
             return Ok(());
@@ -143,6 +155,23 @@ impl<'a, 's> ExportLines<'a, 's> {
         owned.push_str(ending);
         self.append_from(owned, source);
         Ok(())
+    }
+
+    /// Fast-path direct write for an unmodified `\n`-terminated single line
+    /// when tool backtrace is disabled.
+    #[inline]
+    pub(super) fn write_direct_single_line(
+        &mut self,
+        original_with_lf: &str,
+        source: usize,
+    ) -> Result<(), SliceError> {
+        if let Some(map) = &mut self.line_map {
+            map.written += 1;
+            if source != 0 {
+                map.lines[source] = map.written;
+            }
+        }
+        self.writer.push_bytes(original_with_lf.as_bytes())
     }
 
     fn write_direct(&mut self, parts: &[&str], source: usize) -> Result<(), SliceError> {

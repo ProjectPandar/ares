@@ -83,50 +83,238 @@ fn populate_overhang(
     }
 }
 
-fn signed_distance_to_slices(
-    slices: &[ExPolygon],
-    point: (f32, f32),
-    scale: CoordinateScale,
-) -> f32 {
-    let scaled = Point::new(
-        scale
-            .checked_scale(f64::from(point.0))
-            .expect("candidate X is scalable"),
-        scale
-            .checked_scale(f64::from(point.1))
-            .expect("candidate Y is scalable"),
-    );
-    let inside = slices.iter().any(|slice| {
-        slice.contour().contains(&scaled)
-            && !slice.holes().iter().any(|hole| hole.contains(&scaled))
-    });
-    let distance = slices
-        .iter()
-        .flat_map(|slice| std::iter::once(slice.contour()).chain(slice.holes()))
-        .map(|polygon| polygon_distance(polygon, point, scale))
-        .reduce(f32::min)
-        .unwrap_or(f32::INFINITY);
-    if inside { -distance } else { distance }
+#[derive(Clone, Copy)]
+struct IntBox {
+    min_x: i64,
+    min_y: i64,
+    max_x: i64,
+    max_y: i64,
 }
 
-fn polygon_distance(polygon: &Polygon, point: (f32, f32), scale: CoordinateScale) -> f32 {
-    let points = polygon.points();
-    points
+impl IntBox {
+    fn from_polygon(polygon: &Polygon) -> Option<Self> {
+        let first = polygon.points().first()?;
+        let mut b = Self {
+            min_x: first.x(),
+            min_y: first.y(),
+            max_x: first.x(),
+            max_y: first.y(),
+        };
+        for p in &polygon.points()[1..] {
+            b.min_x = b.min_x.min(p.x());
+            b.min_y = b.min_y.min(p.y());
+            b.max_x = b.max_x.max(p.x());
+            b.max_y = b.max_y.max(p.y());
+        }
+        Some(b)
+    }
+
+    #[inline]
+    fn contains(self, point: Point) -> bool {
+        point.x() >= self.min_x
+            && point.x() <= self.max_x
+            && point.y() >= self.min_y
+            && point.y() <= self.max_y
+    }
+}
+
+struct SliceBoxes {
+    contour: Option<IntBox>,
+    holes: Vec<Option<IntBox>>,
+}
+
+#[derive(Clone, Copy)]
+struct FloatSeg {
+    start: (f32, f32),
+    end: (f32, f32),
+    bounds: [f32; 4],
+}
+
+#[derive(Clone, Copy)]
+struct SegNode {
+    bounds: [f32; 4],
+    offset: u32,
+    count: u32,
+}
+
+struct SliceDistanceIndex<'a> {
+    slices: &'a [ExPolygon],
+    boxes: Vec<SliceBoxes>,
+    nodes: Vec<SegNode>,
+    segments: Vec<FloatSeg>,
+}
+
+impl<'a> SliceDistanceIndex<'a> {
+    fn new(slices: &'a [ExPolygon], scale: CoordinateScale) -> Self {
+        let mut boxes = Vec::with_capacity(slices.len());
+        let mut raw_segments = Vec::new();
+        for slice in slices {
+            boxes.push(SliceBoxes {
+                contour: IntBox::from_polygon(slice.contour()),
+                holes: slice.holes().iter().map(IntBox::from_polygon).collect(),
+            });
+            for polygon in std::iter::once(slice.contour()).chain(slice.holes()) {
+                collect_polygon_segments(polygon, scale, &mut raw_segments);
+            }
+        }
+        let mut nodes = Vec::with_capacity(raw_segments.len());
+        let mut segments = Vec::with_capacity(raw_segments.len());
+        if !raw_segments.is_empty() {
+            build_seg_bvh(&mut nodes, &mut segments, &mut raw_segments);
+        }
+        Self {
+            slices,
+            boxes,
+            nodes,
+            segments,
+        }
+    }
+
+    fn signed_distance(&self, point: (f32, f32), scale: CoordinateScale) -> f32 {
+        let scaled = Point::new(
+            scale
+                .checked_scale(f64::from(point.0))
+                .expect("candidate X is scalable"),
+            scale
+                .checked_scale(f64::from(point.1))
+                .expect("candidate Y is scalable"),
+        );
+        let inside = self.slices.iter().zip(&self.boxes).any(|(slice, sbox)| {
+            sbox.contour.is_some_and(|b| b.contains(scaled))
+                && slice.contour().contains(&scaled)
+                && !slice.holes().iter().zip(&sbox.holes).any(|(hole, hbox)| {
+                    hbox.is_some_and(|b| b.contains(scaled)) && hole.contains(&scaled)
+                })
+        });
+        let distance = if self.nodes.is_empty() {
+            f32::INFINITY
+        } else {
+            let mut best = f32::INFINITY;
+            query_seg_bvh(&self.nodes, &self.segments, 0, point, &mut best);
+            best
+        };
+        if inside { -distance } else { distance }
+    }
+}
+
+fn collect_polygon_segments(polygon: &Polygon, scale: CoordinateScale, out: &mut Vec<FloatSeg>) {
+    let pts = polygon.points();
+    if pts.is_empty() {
+        return;
+    }
+    for i in 0..pts.len() {
+        let s = pts[i];
+        let e = pts[(i + 1) % pts.len()];
+        let start = (scale.unscale(s.x()) as f32, scale.unscale(s.y()) as f32);
+        let end = (scale.unscale(e.x()) as f32, scale.unscale(e.y()) as f32);
+        out.push(FloatSeg {
+            start,
+            end,
+            bounds: [
+                start.0.min(end.0),
+                start.1.min(end.1),
+                start.0.max(end.0),
+                start.1.max(end.1),
+            ],
+        });
+    }
+}
+
+fn union_bounds(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
+        a[0].min(b[0]),
+        a[1].min(b[1]),
+        a[2].max(b[2]),
+        a[3].max(b[3]),
+    ]
+}
+
+fn build_seg_bvh(nodes: &mut Vec<SegNode>, out: &mut Vec<FloatSeg>, slice: &mut [FloatSeg]) {
+    let bounds = slice[1..]
         .iter()
-        .zip(points.iter().cycle().skip(1))
-        .take(points.len())
-        .map(|(start, end)| {
-            point_segment_distance(
-                point,
-                (
-                    scale.unscale(start.x()) as f32,
-                    scale.unscale(start.y()) as f32,
-                ),
-                (scale.unscale(end.x()) as f32, scale.unscale(end.y()) as f32),
-            )
-        })
-        .reduce(f32::min)
-        .unwrap_or(f32::INFINITY)
+        .fold(slice[0].bounds, |acc, s| union_bounds(acc, s.bounds));
+    if slice.len() <= 4 {
+        let offset = out.len() as u32;
+        out.extend_from_slice(slice);
+        nodes.push(SegNode {
+            bounds,
+            offset,
+            count: slice.len() as u32,
+        });
+        return;
+    }
+    let axis = usize::from((bounds[3] - bounds[1]) > (bounds[2] - bounds[0]));
+    let mid = slice.len() / 2;
+    slice.select_nth_unstable_by(mid, |a, b| {
+        let ca = if axis == 0 {
+            a.start.0 + a.end.0
+        } else {
+            a.start.1 + a.end.1
+        };
+        let cb = if axis == 0 {
+            b.start.0 + b.end.0
+        } else {
+            b.start.1 + b.end.1
+        };
+        ca.total_cmp(&cb)
+    });
+    let idx = nodes.len();
+    nodes.push(SegNode {
+        bounds,
+        offset: 0,
+        count: 0,
+    });
+    let (left, right) = slice.split_at_mut(mid);
+    build_seg_bvh(nodes, out, left);
+    nodes[idx].offset = nodes.len() as u32;
+    build_seg_bvh(nodes, out, right);
+}
+
+#[inline]
+fn box_lower_dist(bounds: [f32; 4], point: (f32, f32)) -> f32 {
+    let dx = (bounds[0] - point.0).max(point.0 - bounds[2]).max(0.0);
+    let dy = (bounds[1] - point.1).max(point.1 - bounds[3]).max(0.0);
+    dx.hypot(dy)
+}
+
+#[inline]
+fn can_improve(lower: f32, best: f32) -> bool {
+    !best.is_finite() || lower <= best * (1.0 + 4.0 * f32::EPSILON) + 1e-6
+}
+
+fn query_seg_bvh(
+    nodes: &[SegNode],
+    segments: &[FloatSeg],
+    node_idx: usize,
+    point: (f32, f32),
+    best: &mut f32,
+) {
+    let node = nodes[node_idx];
+    if node.count > 0 {
+        let start = node.offset as usize;
+        for seg in &segments[start..start + node.count as usize] {
+            let d = point_segment_distance(point, seg.start, seg.end);
+            if d < *best {
+                *best = d;
+            }
+        }
+        return;
+    }
+    let left = node_idx + 1;
+    let right = node.offset as usize;
+    let dl = box_lower_dist(nodes[left].bounds, point);
+    let dr = box_lower_dist(nodes[right].bounds, point);
+    let (first, d_first, second, d_second) = if dl <= dr {
+        (left, dl, right, dr)
+    } else {
+        (right, dr, left, dl)
+    };
+    if can_improve(d_first, *best) {
+        query_seg_bvh(nodes, segments, first, point, best);
+    }
+    if can_improve(d_second, *best) {
+        query_seg_bvh(nodes, segments, second, point, best);
+    }
 }
 
 fn populate_embedded_distance(
@@ -134,9 +322,14 @@ fn populate_embedded_distance(
     layer_slices: &[ExPolygon],
     scale: CoordinateScale,
 ) {
-    for index in 0..layer.candidates.points.len() {
-        let distance = signed_distance_to_slices(layer_slices, position(layer, index), scale);
-        layer.embedded_distances[index] = distance + 0.65 * flow_width(layer, index);
+    if layer.candidates.points.is_empty() {
+        return;
+    }
+    let index = SliceDistanceIndex::new(layer_slices, scale);
+    for candidate_index in 0..layer.candidates.points.len() {
+        let distance = index.signed_distance(position(layer, candidate_index), scale);
+        layer.embedded_distances[candidate_index] =
+            distance + 0.65 * flow_width(layer, candidate_index);
     }
 }
 

@@ -81,37 +81,40 @@ pub(in crate::project_slice) fn place_nearest_penalized(
         scale.unscale(cursor.y) as f32,
     );
     // SeamPlacer.cpp:1176–1222: paint outranks geometric context and distance.
-    let is_first_better = |a: usize, b: usize| -> bool {
-        if layer.paint_states[a] != layer.paint_states[b] {
-            return layer.paint_states[a] > layer.paint_states[b];
-        }
-        let overhang_a = layer.overhangs[a];
-        let overhang_b = layer.overhangs[b];
-        if overhang_a > 0.0 || overhang_b > 0.0 {
-            return overhang_a < overhang_b;
-        }
-        if layer.embedded[a] < -0.5 && layer.embedded[b] > -0.5 {
-            return true;
-        }
-        if layer.embedded[b] < -0.5 && layer.embedded[a] > -0.5 {
-            return false;
-        }
-        let (ax, ay, _) = layer.positions[a];
-        let (bx, by, _) = layer.positions[b];
-        let dist_a = ((ax - cursor.0) * (ax - cursor.0) + (ay - cursor.1) * (ay - cursor.1)).sqrt();
-        let dist_b = ((bx - cursor.0) * (bx - cursor.0) + (by - cursor.1) * (by - cursor.1)).sqrt();
-        let distance_penalty_a =
-            1.0 - crate::project_slice::seam_placement::gauss_penalty(dist_a, 0.005);
-        let distance_penalty_b =
-            1.0 - crate::project_slice::seam_placement::gauss_penalty(dist_b, 0.005);
-        let penalty_a = overhang_a + layer.scores[a] + distance_penalty_a;
-        let penalty_b = overhang_b + layer.scores[b] + distance_penalty_b;
-        penalty_a < penalty_b
+    let total_penalty = |idx: usize| -> f32 {
+        let (px, py, _) = layer.positions[idx];
+        let dist = ((px - cursor.0) * (px - cursor.0) + (py - cursor.1) * (py - cursor.1)).sqrt();
+        let distance_penalty =
+            1.0 - crate::project_slice::seam_placement::gauss_penalty(dist, 0.005);
+        layer.overhangs[idx] + layer.scores[idx] + distance_penalty
     };
     let mut best = usize::MAX;
+    let mut best_penalty: Option<f32> = None;
     for index in start..end {
-        if best == usize::MAX || is_first_better(index, best) {
+        if best == usize::MAX {
             best = index;
+            continue;
+        }
+        let better = if layer.paint_states[index] != layer.paint_states[best] {
+            layer.paint_states[index] > layer.paint_states[best]
+        } else if layer.overhangs[index] > 0.0 || layer.overhangs[best] > 0.0 {
+            layer.overhangs[index] < layer.overhangs[best]
+        } else if layer.embedded[index] < -0.5 && layer.embedded[best] > -0.5 {
+            true
+        } else if layer.embedded[best] < -0.5 && layer.embedded[index] > -0.5 {
+            false
+        } else {
+            let penalty_a = total_penalty(index);
+            let penalty_b = *best_penalty.get_or_insert_with(|| total_penalty(best));
+            if penalty_a < penalty_b {
+                best = index;
+                best_penalty = Some(penalty_a);
+            }
+            false
+        };
+        if better {
+            best = index;
+            best_penalty = None;
         }
     }
     let unsupported_distance = layer

@@ -1,4 +1,4 @@
-use super::{Node, NodeKind, TriangleBvh, TriangleMesh, Vec3};
+use super::{TriangleBvh, TriangleMesh, Vec3};
 use crate::project_slice::seam_placement::mesh::Triangle;
 
 impl TriangleBvh {
@@ -8,60 +8,79 @@ impl TriangleBvh {
         point: Vec3,
         radius: f32,
     ) -> bool {
-        in_radius(&self.nodes, mesh, 0, point, radius * radius)
+        !self.nodes.is_empty() && in_radius(self, mesh, 0, point, radius * radius)
     }
 
     /// `AABBTreeIndirect.hpp:914-925`: any node box intersecting the query box.
     pub(in crate::project_slice::seam_placement) fn any_intersecting_box(
         &self,
+        mesh: &TriangleMesh,
         low: Vec3,
         high: Vec3,
     ) -> bool {
-        !self.nodes.is_empty() && intersects_box(&self.nodes, 0, low, high)
+        !self.nodes.is_empty() && intersects_box(self, mesh, 0, low, high)
     }
 }
 
-fn intersects_box(nodes: &[Node], node: usize, low: Vec3, high: Vec3) -> bool {
-    let Some(bounds) = nodes[node].bounds else {
-        return false;
-    };
-    if bounds.min.x > high.x || bounds.max.x < low.x {
+fn intersects_box(
+    bvh: &TriangleBvh,
+    mesh: &TriangleMesh,
+    node_index: usize,
+    low: Vec3,
+    high: Vec3,
+) -> bool {
+    let node = bvh.nodes[node_index];
+    let bounds = node.bounds;
+    if bounds.min.x > high.x
+        || bounds.max.x < low.x
+        || bounds.min.y > high.y
+        || bounds.max.y < low.y
+        || bounds.min.z > high.z
+        || bounds.max.z < low.z
+    {
         return false;
     }
-    if bounds.min.y > high.y || bounds.max.y < low.y {
-        return false;
+    if node.count > 0 {
+        let start = node.offset as usize;
+        let end = start + node.count as usize;
+        return bvh.triangles[start..end].iter().any(|&tri_idx| {
+            let (t_min, t_max) = mesh.triangles[tri_idx as usize].bounds();
+            t_min.x <= high.x
+                && t_max.x >= low.x
+                && t_min.y <= high.y
+                && t_max.y >= low.y
+                && t_min.z <= high.z
+                && t_max.z >= low.z
+        });
     }
-    if bounds.min.z > high.z || bounds.max.z < low.z {
-        return false;
-    }
-    match nodes[node].kind {
-        NodeKind::Empty => false,
-        NodeKind::Leaf(_) => true,
-        NodeKind::Branch => {
-            intersects_box(nodes, node * 2 + 1, low, high)
-                || intersects_box(nodes, node * 2 + 2, low, high)
-        }
-    }
+    intersects_box(bvh, mesh, node_index + 1, low, high)
+        || intersects_box(bvh, mesh, node.offset as usize, low, high)
 }
 
-fn in_radius(nodes: &[Node], mesh: &TriangleMesh, node: usize, point: Vec3, limit: f32) -> bool {
-    let Some(bounds) = nodes[node].bounds else {
-        return false;
-    };
+fn in_radius(
+    bvh: &TriangleBvh,
+    mesh: &TriangleMesh,
+    node_index: usize,
+    point: Vec3,
+    limit: f32,
+) -> bool {
+    let node = bvh.nodes[node_index];
+    let bounds = node.bounds;
     let offset = (bounds.min - point)
         .max(point - bounds.max)
         .max(Vec3::default());
     if offset.norm_squared() > limit {
         return false;
     }
-    match nodes[node].kind {
-        NodeKind::Empty => false,
-        NodeKind::Leaf(index) => distance_squared(mesh.triangles[index], point) < limit,
-        NodeKind::Branch => {
-            in_radius(nodes, mesh, node * 2 + 1, point, limit)
-                || in_radius(nodes, mesh, node * 2 + 2, point, limit)
-        }
+    if node.count > 0 {
+        let start = node.offset as usize;
+        let end = start + node.count as usize;
+        return bvh.triangles[start..end]
+            .iter()
+            .any(|&index| distance_squared(mesh.triangles[index as usize], point) < limit);
     }
+    in_radius(bvh, mesh, node_index + 1, point, limit)
+        || in_radius(bvh, mesh, node.offset as usize, point, limit)
 }
 
 fn distance_squared(triangle: Triangle, p: Vec3) -> f32 {

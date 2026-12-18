@@ -30,31 +30,35 @@ pub(super) fn emit_perimeter(
     if !collection.entities.iter().any(selected) {
         return Ok(());
     }
-    // Keep the complete original collection for the existing touching-lines
-    // gate, independent of which entities this pass emits.
-    let region_perimeters: Vec<Vec<(i64, i64)>> = collection
-        .entities
-        .iter()
-        .map(|entity| match entity {
-            ExtrusionEntity::Loop(loop_) => loop_
-                .extrusion_loop
-                .paths
-                .iter()
-                .flat_map(|path| path.polyline.points.iter().map(|point| (point.x, point.y)))
-                .collect(),
-            ExtrusionEntity::Path(path) => path
-                .polyline
-                .points
-                .iter()
-                .map(|point| (point.x, point.y))
-                .collect(),
-            ExtrusionEntity::MultiPath(multi_path) => multi_path
-                .paths
-                .iter()
-                .flat_map(|path| path.polyline.points.iter().map(|point| (point.x, point.y)))
-                .collect(),
-        })
-        .collect();
+    let region_perimeters: Vec<Vec<(i64, i64)>> = if state.options.wipe_before_external_loop
+        && collection.entities.len() > 1
+    {
+        collection
+            .entities
+            .iter()
+            .map(|entity| match entity {
+                ExtrusionEntity::Loop(loop_) => loop_
+                    .extrusion_loop
+                    .paths
+                    .iter()
+                    .flat_map(|path| path.polyline.points.iter().map(|point| (point.x, point.y)))
+                    .collect(),
+                ExtrusionEntity::Path(path) => path
+                    .polyline
+                    .points
+                    .iter()
+                    .map(|point| (point.x, point.y))
+                    .collect(),
+                ExtrusionEntity::MultiPath(multi_path) => multi_path
+                    .paths
+                    .iter()
+                    .flat_map(|path| path.polyline.points.iter().map(|point| (point.x, point.y)))
+                    .collect(),
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     for entity in collection.entities.iter().filter(|entity| selected(entity)) {
         emit_entity(
             output,
@@ -95,7 +99,7 @@ fn emit_entity(
     region_perimeters: &[Vec<(i64, i64)>],
 ) -> Result<(), crate::SliceError> {
     let mut loop_ = match entity {
-        ExtrusionEntity::Loop(loop_) => loop_.clone(),
+        ExtrusionEntity::Loop(loop_) => std::borrow::Cow::Borrowed(loop_),
         ExtrusionEntity::Path(path) => {
             return super::materialized::emit(
                 output,
@@ -114,7 +118,7 @@ fn emit_entity(
     };
     if state.spiral_vase {
         crate::project_slice::seam_placement::place_nearest_projection(
-            &mut loop_.extrusion_loop,
+            &mut loop_.to_mut().extrusion_loop,
             crate::project_slice::perimeters::classic::materialize::Point3 {
                 x: local_cursor(state, geometry).x(),
                 y: local_cursor(state, geometry).y(),
@@ -128,10 +132,11 @@ fn emit_entity(
             y: local_cursor(state, geometry).y(),
             z: 0,
         };
+        let loop_mut = loop_.to_mut();
         if let Some(layer) = geometry.nearest_seam_penalties {
-            loop_.unsupported_distance =
+            loop_mut.unsupported_distance =
                 crate::project_slice::seam_placement::place_nearest_penalized(
-                    &mut loop_.extrusion_loop,
+                    &mut loop_mut.extrusion_loop,
                     cursor,
                     layer,
                     geometry.staggered_inner,
@@ -139,7 +144,7 @@ fn emit_entity(
                 );
         } else {
             crate::project_slice::seam_placement::place_nearest(
-                &mut loop_.extrusion_loop,
+                &mut loop_mut.extrusion_loop,
                 cursor,
                 geometry.scale,
             );

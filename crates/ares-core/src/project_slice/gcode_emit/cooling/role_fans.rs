@@ -75,12 +75,28 @@ impl CoolingState {
         let mut part_fan_replacement = Some(part_fan_replacement);
         output.reserve(layer.len() + part_fan_replacement.map_or(0, <[u8]>::len));
 
-        for line in layer.split_inclusive(|&byte| byte == b'\n') {
+        let mut plain_start = 0;
+        let mut cursor = 0;
+        while cursor < layer.len() {
+            let line_start = cursor;
+            let line_end = layer[cursor..]
+                .iter()
+                .position(|&byte| byte == b'\n')
+                .map_or(layer.len(), |offset| cursor + offset + 1);
+            cursor = line_end;
+            let line = &layer[line_start..line_end];
+
             if line == PART_FAN_MARKER {
+                flush_plain(output, layer, plain_start, line_start);
                 output.extend_from_slice(part_fan_replacement.take().unwrap_or_default());
+                plain_start = line_end;
                 continue;
             }
-            if let Some(new_tool) = match_set_tool(line, prefix, tool, tool_bound) {
+            if !prefix.is_empty()
+                && line.first() == prefix.first()
+                && let Some(new_tool) = match_set_tool(line, prefix, tool, tool_bound)
+            {
+                flush_plain(output, layer, plain_start, line_start);
                 tool = new_tool;
                 self.hybrid.fan(tool);
                 layer_open = layer_index >= self.ramp(tool).close_fan_first_layers() as usize;
@@ -102,13 +118,16 @@ impl CoolingState {
                 output.extend_from_slice(&replacement);
                 output.extend_from_slice(line);
                 self.reapply_belt_fan(output);
+                plain_start = line_end;
                 continue;
             }
             let Some(marker_pos) = find_marker_start(line) else {
-                output.extend_from_slice(line);
                 continue;
             };
-            output.extend_from_slice(&line[..marker_pos]);
+            if plain_start < line_start + marker_pos {
+                output.extend_from_slice(&layer[plain_start..line_start + marker_pos]);
+            }
+            plain_start = line_end;
             let marker_bytes = &line[marker_pos..];
             if marker_bytes == PART_FAN_MARKER {
                 output.extend_from_slice(part_fan_replacement.take().unwrap_or_default());
@@ -174,6 +193,16 @@ impl CoolingState {
                 output.extend_from_slice(&self.set_gated_part_fan(target));
             }
         }
+        if plain_start < layer.len() {
+            output.extend_from_slice(&layer[plain_start..]);
+        }
+    }
+}
+
+#[inline]
+fn flush_plain(output: &mut Vec<u8>, layer: &[u8], plain_start: usize, end: usize) {
+    if plain_start < end {
+        output.extend_from_slice(&layer[plain_start..end]);
     }
 }
 

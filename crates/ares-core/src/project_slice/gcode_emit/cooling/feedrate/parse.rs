@@ -7,13 +7,10 @@ const SET_SPEED: &[u8] = b";_EXTRUDE_SET_SPEED";
 const EXTERNAL_PERIMETER: &[u8] = b";_EXTERNAL_PERIMETER";
 const WIPE: &[u8] = b";_WIPE";
 
-pub(super) fn layer(gcode: &[u8], state: &mut State) -> (Vec<Adjustment>, usize) {
-    let mut adjustments = state
-        .configs
-        .iter()
-        .copied()
-        .map(Adjustment::new)
-        .collect::<Vec<_>>();
+pub(super) fn layer(gcode: &[u8], state: &mut State) -> usize {
+    for adjustment in &mut state.adjustments {
+        adjustment.reset();
+    }
     let mut current_tool = state.current_tool;
     let mut active_speed_modifier = None;
     let mut layer_had_extrusion = false;
@@ -34,23 +31,22 @@ pub(super) fn layer(gcode: &[u8], state: &mut State) -> (Vec<Adjustment>, usize)
 
         let mut line = CoolingLine::new(command_type(text), start, end);
         let index = state.tool_map[current_tool];
-        let config = adjustments[index].config;
+        let config = state.adjustments[index].config;
         if line.kind != 0 {
-            let comment_start = text.iter().position(|&byte| byte == b';');
-            let command = comment_start.map_or(text, |index| &text[..index]);
             let mut new_position = state.position;
-            parse_position(command, state.position, &mut new_position, &mut line.kind);
+            let comment_start =
+                parse_position(text, state.position, &mut new_position, &mut line.kind);
 
             let (external_perimeter, wipe, set_speed) = match comment_start {
-                Some(index) => {
-                    let comment = &text[index..];
+                Some(c_idx) if text[c_idx..].contains(&b'_') => {
+                    let comment = &text[c_idx..];
                     (
                         contains(comment, EXTERNAL_PERIMETER),
                         contains(comment, WIPE),
                         contains(comment, SET_SPEED),
                     )
                 }
-                None => (false, false, false),
+                _ => (false, false, false),
             };
             if external_perimeter {
                 line.kind |= TYPE_EXTERNAL_PERIMETER;
@@ -64,15 +60,15 @@ pub(super) fn layer(gcode: &[u8], state: &mut State) -> (Vec<Adjustment>, usize)
             }
             if set_speed && !wipe && !(config.keep_outer_wall_speed && external_perimeter) {
                 line.kind |= TYPE_ADJUSTABLE;
-                active_speed_modifier = Some(adjustments[index].lines.len());
+                active_speed_modifier = Some(state.adjustments[index].lines.len());
             }
 
             measure_and_aggregate(
                 &mut line,
-                state,
+                &mut state.position,
                 new_position,
                 active_speed_modifier,
-                &mut adjustments[index],
+                &mut state.adjustments[index],
             );
             state.position = new_position;
         } else if text.starts_with(b";_EXTRUDE_END") {
@@ -96,12 +92,14 @@ pub(super) fn layer(gcode: &[u8], state: &mut State) -> (Vec<Adjustment>, usize)
             line.maximum_time = 0.0;
         }
         if line.kind != 0 {
-            adjustments[state.tool_map[current_tool]].lines.push(line);
+            state.adjustments[state.tool_map[current_tool]]
+                .lines
+                .push(line);
         }
         start = end;
     }
 
-    (adjustments, current_tool)
+    current_tool
 }
 
 fn tool_id(line: &[u8], prefix: &[u8]) -> Option<usize> {
@@ -118,68 +116,77 @@ fn tool_id(line: &[u8], prefix: &[u8]) -> Option<usize> {
     })
 }
 
+#[inline]
 fn command_type(line: &[u8]) -> u32 {
-    if line.starts_with(b"G0 ") {
-        TYPE_G0
-    } else if line.starts_with(b"G1 ") {
-        TYPE_G1
-    } else if line.starts_with(b"G92 ") {
-        TYPE_G92
-    } else if line.starts_with(b"G2 ") {
-        TYPE_G2
-    } else if line.starts_with(b"G3 ") {
-        TYPE_G3
-    } else {
-        0
+    if line.len() < 3 || line[0] != b'G' {
+        return 0;
+    }
+    match (line[1], line[2]) {
+        (b'1', b' ') => TYPE_G1,
+        (b'0', b' ') => TYPE_G0,
+        (b'2', b' ') => TYPE_G2,
+        (b'3', b' ') => TYPE_G3,
+        (b'9', b'2') if line.get(3) == Some(&b' ') => TYPE_G92,
+        _ => 0,
     }
 }
 
+#[inline]
 fn parse_position(
-    command: &[u8],
+    text: &[u8],
     current_position: [f32; 7],
     position: &mut [f32; 7],
     kind: &mut u32,
-) {
-    for token in command[3.min(command.len())..]
-        .split(|byte| byte.is_ascii_whitespace())
-        .filter(|token| !token.is_empty())
-    {
-        let Some((&axis, value)) = token.split_first() else {
+) -> Option<usize> {
+    let len = text.len();
+    let mut i = 3.min(len);
+    let mut comment_start = None;
+    while i < len {
+        let axis = text[i];
+        if axis.is_ascii_whitespace() {
+            i += 1;
             continue;
-        };
-        let Ok(value) = std::str::from_utf8(value) else {
-            continue;
-        };
-        let Ok(value) = value.parse::<f64>() else {
-            continue;
-        };
-        let value = value as f32;
-        match axis {
-            b'X' => position[0] = value,
-            b'Y' => position[1] = value,
-            b'Z' => position[2] = value,
-            b'E' => position[3] = value,
-            b'F' => {
-                // `CoolingBuffer.cpp:408-412`: `new_pos[4] = float(atof(...));
-                // ... new_pos[4] /= 60.f;` — the value parses to f32 FIRST,
-                // then the division rounds in f32 (a single-precision
-                // divide; an f64 divide would double-round and shift the
-                // cooling feedrates by 1 ulp — the slowdown knife).
-                position[4] = value / 60.0_f32;
-                if *kind & TYPE_G92 == 0 {
-                    *kind |= TYPE_HAS_F;
-                }
+        }
+        if axis == b';' {
+            comment_start = Some(i);
+            break;
+        }
+        let val_start = i + 1;
+        i += 1;
+        while i < len {
+            let c = text[i];
+            if c.is_ascii_whitespace() || c == b';' {
+                break;
             }
-            b'I' => position[5] = value + current_position[0],
-            b'J' => position[6] = value + current_position[1],
-            _ => {}
+            i += 1;
+        }
+        if matches!(axis, b'X' | b'Y' | b'Z' | b'E' | b'F' | b'I' | b'J')
+            && let Ok(value) = std::str::from_utf8(&text[val_start..i])
+            && let Ok(value) = value.parse::<f64>()
+        {
+            let value = value as f32;
+            match axis {
+                b'X' => position[0] = value,
+                b'Y' => position[1] = value,
+                b'Z' => position[2] = value,
+                b'E' => position[3] = value,
+                b'F' => {
+                    // `CoolingBuffer.cpp:408-412`: `new_pos[4] = float(atof(...));
+                    // ... new_pos[4] /= 60.f;` — single-precision divide.
+                    position[4] = value / 60.0_f32;
+                    *kind |= TYPE_HAS_F * u32::from(*kind & TYPE_G92 == 0);
+                }
+                b'I' => position[5] = value + current_position[0],
+                _ => position[6] = value + current_position[1],
+            }
         }
     }
+    comment_start
 }
 
 fn measure_and_aggregate(
     line: &mut CoolingLine,
-    state: &mut State,
+    state_position: &mut [f32; 7],
     new_position: [f32; 7],
     active_speed_modifier: Option<usize>,
     adjustment: &mut Adjustment,
@@ -190,12 +197,12 @@ fn measure_and_aggregate(
         return;
     }
     if config.relative_e {
-        state.position[3] = 0.0;
+        state_position[3] = 0.0;
     }
     let adjustable_block = line.kind & TYPE_ADJUSTABLE != 0 || active_speed_modifier.is_some();
     measure_movement(
         line,
-        &state.position,
+        state_position,
         new_position,
         config.minimum_speed,
         adjustable_block,

@@ -37,7 +37,7 @@ pub(super) fn emit(
         EntryGeometry {
             previous_curled: &[],
             top_surfaces: Vec::new(),
-            lower_boundary_lines: Vec::new(),
+            lower_boundary: None,
             nearest_penalties: None,
             layer_slices: input
                 .support
@@ -47,10 +47,8 @@ pub(super) fn emit(
             chunk_perimeter_spacing: input.spacing,
         }
     };
-    let boundary = (!geometry.lower_boundary_lines.is_empty())
-        .then(|| crate::geometry::LineDistanceTree::new(&geometry.lower_boundary_lines));
     let mut view = if let Some(layer) = entry.object_layer {
-        geometry.view(input.context, entry.object_index, layer, boundary.as_ref())
+        geometry.view(input.context, entry.object_index, layer, false)
     } else {
         geometry.view_raft(input.context)
     };

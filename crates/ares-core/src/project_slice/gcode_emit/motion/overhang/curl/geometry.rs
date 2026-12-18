@@ -63,15 +63,29 @@ pub(crate) fn artificial_distance(
     let scaled_middle = (scale_trunc(middle.0, scale), scale_trunc(middle.1, scale));
     let scaled_radius = scale_trunc(dist_limit, scale);
     let length = (next.0 - current.0).hypot(next.1 - current.1);
-    // `all_lines_in_radius` filters on squared segment distance in the
-    // scaled-int domain (`AABBTreeLines.hpp:222-236`).
-    let in_range: Vec<&CurledLine> = curled
-        .iter()
-        .filter(|line| {
-            segment_distance_scaled(scaled_middle, (line.x0, line.y0), (line.x1, line.y1))
-                <= scaled_radius as f64 * scaled_radius as f64
-        })
-        .collect();
+    let r_sq = scaled_radius as f64 * scaled_radius as f64;
+    let (min_qx, max_qx) = (
+        scaled_middle.0 - scaled_radius,
+        scaled_middle.0 + scaled_radius,
+    );
+    let (min_qy, max_qy) = (
+        scaled_middle.1 - scaled_radius,
+        scaled_middle.1 + scaled_radius,
+    );
+    let mut in_range: Vec<(&CurledLine, f64)> = Vec::new();
+    for line in curled {
+        if line.x0.max(line.x1) < min_qx
+            || line.x0.min(line.x1) > max_qx
+            || line.y0.max(line.y1) < min_qy
+            || line.y0.min(line.y1) > max_qy
+        {
+            continue;
+        }
+        let d_sq = segment_distance_scaled(scaled_middle, (line.x0, line.y0), (line.x1, line.y1));
+        if d_sq <= r_sq {
+            in_range.push((line, d_sq));
+        }
+    }
     if in_range.is_empty() {
         return 0.0;
     }
@@ -82,13 +96,10 @@ pub(crate) fn artificial_distance(
     }
     in_range
         .iter()
-        .map(|line| {
+        .map(|&(line, d_sq)| {
             // `float distance_from_curled = unscaled(distance_to(...))`:
             // int-domain distance, unscaled, stored float.
-            let distance_from_curled =
-                (segment_distance_scaled(scaled_middle, (line.x0, line.y0), (line.x1, line.y1))
-                    .sqrt()
-                    * scale.factor()) as f32;
+            let distance_from_curled = (d_sq.sqrt() * scale.factor()) as f32;
             // `path.width * (1 - d/limit)^2 * (h/(height*10))` —
             // `d/dist_limit` promotes to double, so the product is f64
             // before the float store (`ExtrusionProcessor.hpp:416-419`).
@@ -121,7 +132,7 @@ fn segment_distance_scaled(point: (i64, i64), a: (i64, i64), b: (i64, i64)) -> f
 /// inside the perpendicular influence box (`intersection_ln` +
 /// `projected_length`, `ExtrusionProcessor.hpp:396-413`).
 fn projected_length_sum(
-    lines: &[&CurledLine],
+    lines: &[(&CurledLine, f64)],
     current: (f64, f64),
     next: (f64, f64),
     dist_limit: f64,
@@ -137,7 +148,7 @@ fn projected_length_sum(
     let right = (-dir.1, dir.0);
     let factor = scale.factor();
     let mut sum = 0.0;
-    for line in lines {
+    for &(line, _) in lines {
         // Clip the curled segment to the local-frame box
         // u ∈ [0, length], v ∈ [-dist_limit, dist_limit]. The curled
         // endpoints are scaled ints; unscale back to mm first.

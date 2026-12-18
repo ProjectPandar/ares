@@ -5,6 +5,7 @@ mod custom_time;
 pub(super) mod elapsed;
 use commands::{arc_seams, synchronizes_planner};
 pub(super) mod export_cache;
+mod fast_linear;
 pub(super) mod options_z;
 mod seam;
 mod timing;
@@ -26,6 +27,7 @@ use super::{ProcessorConfig, is_progress_motion};
 use crate::gcode_processor::printable_area::PrintableAreaTracker;
 
 pub(super) struct Estimate {
+    pub(super) line_count: usize,
     pub(super) total: f64,
     pub(super) prepare: f64,
     pub(super) initial_layer_time: f32,
@@ -38,43 +40,15 @@ pub(super) struct Estimate {
 }
 impl Estimate {
     pub(super) fn bed_temperature_too_high(&self, settings: &crate::ProjectSettings) -> bool {
-        // GCodeProcessor.cpp:8256–8270 checks only the filaments with recorded use.
-        let temperatures = &settings.filament.gcode.temperature_vitrification.0;
-        self.highest_bed_temperature != 0
-            && self
-                .print_statistics
-                .total_volumes_per_extruder
-                .iter()
-                .enumerate()
-                .any(|(id, volume)| {
-                    *volume != 0.0
-                        && temperatures
-                            .get(id)
-                            // GCodeProcessor.cpp:3210 uses Config.hpp:676–680 get_at.
-                            .or_else(|| temperatures.first())
-                            .is_some_and(|t| t.0 != 0 && self.highest_bed_temperature >= t.0)
-                })
+        commands::bed_temperature_too_high(
+            self.highest_bed_temperature,
+            &self.print_statistics.total_volumes_per_extruder,
+            settings,
+        )
     }
 
-    /// `GCode.cpp:2987-2997`: timelapse warning bits over the effective
-    /// settings (bit 0 spiral vase, bit 1 by-object printing, bit 2
-    /// smooth timelapse without a prime tower). The slice-info writer
-    /// maps them per `GCodeProcessor.cpp:8325-8338`.
     pub(super) fn timelapse_warning_code(&self, settings: &crate::ProjectSettings) -> u8 {
-        let i3 = settings.printer.gcode.printer_structure == crate::PrinterStructure::I3;
-        let mut code = 0u8;
-        if i3 && settings.process.print.spiral_mode.0 {
-            code += 1;
-        }
-        if i3 && settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject {
-            code += 2;
-        }
-        if settings.process.print.timelapse_type == crate::ProcessTimelapseType::Smooth
-            && !settings.process.print.enable_prime_tower.0
-        {
-            code += 4;
-        }
-        code
+        commands::timelapse_warning_code(settings)
     }
 
     /// Runs the time estimate and feeds `recorder` in the same pass.
@@ -105,7 +79,27 @@ impl Estimate {
         let mut seam_vertices = Vec::new();
         let mut cache_eligible = Vec::new();
         let mut highest_bed_temperature = 0;
+        let mut line_count = 0usize;
         for (index, line) in lines.into_iter().enumerate() {
+            line_count = index + 1;
+            if fast_linear::try_record(
+                index,
+                line,
+                &mut fast_linear::FastLinearContext {
+                    state: &mut state,
+                    recorder,
+                    timing: &mut timing,
+                    seams: &mut seams,
+                    used_filaments: &mut used_filaments,
+                    printable_area: &mut printable_area,
+                    filaments: &mut filaments,
+                    g1_line_id: &mut g1_line_id,
+                    saw_motion_command: &mut saw_motion_command,
+                    prepare_stage,
+                },
+            ) {
+                continue;
+            }
             seams.role(line);
             used_filaments.tags(line, filaments.selection().1);
             printable_area.tag(line, limits.bbl_printer);
@@ -371,6 +365,7 @@ impl Estimate {
         }
         timing.finish(recorder);
         Self {
+            line_count,
             total: timing.total,
             custom_gcode_times: timing.custom_gcode_times,
             stop_times: timing.stop_times,
