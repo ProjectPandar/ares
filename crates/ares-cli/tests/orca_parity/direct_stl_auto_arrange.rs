@@ -17,6 +17,8 @@ mod arrange_modes;
 mod direct_stl_brim;
 #[path = "direct_stl_ground_face.rs"]
 mod direct_stl_ground_face;
+#[path = "direct_stl_ground_transforms.rs"]
+mod direct_stl_ground_transforms;
 #[path = "direct_stl_orient.rs"]
 mod direct_stl_orient;
 #[path = "direct_stl_scale.rs"]
