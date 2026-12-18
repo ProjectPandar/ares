@@ -41,11 +41,15 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_direct(args)?;
     let saved_slice = args.saved_project_slice();
-    let ground_face = if saved_slice {
-        None
-    } else {
-        args.ground.selection(&output)?
-    };
+    if !saved_slice {
+        if args.supports_direct_stl_ground_route() {
+            if let Some(message) = args.saved_transform.take_ground_error() {
+                return Err(ground::parse_failure(message, &output));
+            }
+        } else {
+            let _ = args.ground.selection(&output)?;
+        }
+    }
     if args.no_check && args.strict {
         return Err(CliFailure::strict_no_check(
             #[cfg(target_os = "linux")]
@@ -117,11 +121,9 @@ pub(super) async fn run(
         obj,
         mut models,
         mut imported,
-        laid,
-        ground_point_missed,
         single_input,
         filename,
-    } = inputs::load_models(args, &output, ground_face, plate_batch, &filament_ids)?;
+    } = inputs::load_models(args, &output, plate_batch, &filament_ids)?;
     let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
@@ -145,7 +147,6 @@ pub(super) async fn run(
             imported.repair_volume().map_err(repair_error)?;
         }
     }
-    ground::admit_outcome(ground_point_missed, laid, &output, None)?;
     let info_text = if args.info {
         Some(info_text(
             &output,
