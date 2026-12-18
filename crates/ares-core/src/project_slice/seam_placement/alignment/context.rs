@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod tests;
 mod unsupported;
 use crate::geometry::{CoordinateScale, ExPolygon, Point, Polygon};
 use crate::project_slice::layers::PlannedLayer;
