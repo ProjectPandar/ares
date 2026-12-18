@@ -4,8 +4,8 @@
 mod types;
 
 pub(in crate::project_slice) use types::{
-    PostPerimeterPredecessor, PreparedLayerRegionPerimeterObject,
-    PreparedLayerRegionPerimeterRecord, PreparedPostLayerRegionPerimeters,
+    PreparedLayerRegionPerimeterObject, PreparedLayerRegionPerimeterRecord,
+    PreparedPostLayerRegionPerimeters, PreparedPostPerimeters,
 };
 
 use super::classic::{
@@ -37,7 +37,7 @@ pub(in crate::project_slice) fn finish_with_arachne(
         .map(|(source, arachne)| materialize_object(source, arachne.records))
         .collect();
     PreparedPostLayerRegionPerimeters {
-        predecessor: PostPerimeterPredecessor::Classic(predecessor),
+        predecessor,
         objects,
     }
 }

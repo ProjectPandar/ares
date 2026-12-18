@@ -5,8 +5,8 @@ mod config_hash;
 mod config_hash_fields;
 mod error;
 mod json;
+pub(in crate::project_slice) mod load;
 mod model;
-mod probe;
 mod read;
 mod to_chars;
 mod write;
@@ -14,7 +14,6 @@ mod write;
 pub(in crate::project_slice) use capture::capture;
 pub use error::{SliceDataError, SliceDataFormat};
 pub use model::{SliceDataLoad, SliceDataObject};
-pub(in crate::project_slice) use probe::probe_plate;
 pub use write::export_slicedata;
 
 impl super::source::SlicedPlate {

@@ -31,6 +31,16 @@ pub(in crate::project_slice) struct Regions {
 }
 
 impl Regions {
+    pub(in crate::project_slice) fn empty() -> Self {
+        Self {
+            entries: Vec::new(),
+            has_contour: false,
+            has_hole: false,
+            supported: None,
+            open_mask_offset: 0,
+        }
+    }
+
     pub(in crate::project_slice::perimeters) fn prepare(
         object: &PostPerimeterInputPrintObject,
         input: &PerimeterInputRecord,

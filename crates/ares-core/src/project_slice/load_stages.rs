@@ -23,6 +23,7 @@ pub(super) fn prepare_post_closing(
         scale,
         mut looped_objects,
         validation_warnings,
+        loaded,
         ..
     } = match input {
         PlateInput::Applied(plate) => plate.prepare(cancel, reuse_shared)?,
@@ -61,6 +62,17 @@ pub(super) fn prepare_post_closing(
         }
     };
     cancel.check()?;
+    if loaded.is_some() {
+        return Ok(PreparedPostClosing {
+            project,
+            resolved,
+            config_block,
+            scale,
+            objects: Vec::new(),
+            validation_warnings,
+            loaded,
+        });
+    }
     let mut extracted = Vec::with_capacity(looped_objects.len());
     for object in &mut looped_objects {
         let mut volumes = Vec::with_capacity(object.volumes.len());
@@ -117,6 +129,7 @@ pub(super) fn prepare_post_closing(
         scale,
         objects,
         validation_warnings,
+        loaded: None,
     })
 }
 
@@ -128,6 +141,9 @@ pub(super) fn prepare_post_largest_contours(
 ) -> Result<PreparedPostClosing, SliceError> {
     let mut prepared = prepare_post_closing(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
+    if prepared.loaded.is_some() {
+        return Ok(prepared);
+    }
     let has_largest_mode = prepared
         .objects
         .iter_mut()
@@ -162,6 +178,9 @@ pub(super) fn prepare_post_simplification(
     let mut prepared =
         prepare_post_largest_contours(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
+    if prepared.loaded.is_some() {
+        return Ok(prepared);
+    }
     let resolution = prepared.resolved.views.full.process.print.resolution.0;
     let Some(tolerance) = simplification::simplification_tolerance(resolution, prepared.scale)
     else {
@@ -197,8 +216,21 @@ pub(super) fn prepare_post_regions(
         scale,
         objects,
         validation_warnings,
+        loaded,
     } = prepare_post_simplification(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
+    if loaded.is_some() {
+        return Ok(PreparedPostRegions {
+            painting: Vec::new(),
+            project,
+            resolved,
+            config_block,
+            scale,
+            objects: Vec::new(),
+            validation_warnings,
+            loaded,
+        });
+    }
     let mut painting = Vec::new();
     let layout = super::shared::SharedLayout::new(&resolved.objects, reuse_shared);
     let objects = {
@@ -265,6 +297,7 @@ pub(super) fn prepare_post_regions(
         scale,
         objects,
         validation_warnings,
+        loaded: None,
     })
 }
 
@@ -276,6 +309,9 @@ pub(super) fn prepare_post_top_empty_layers(
 ) -> Result<PreparedPostRegions, SliceError> {
     let mut prepared = prepare_post_regions(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
+    if prepared.loaded.is_some() {
+        return Ok(prepared);
+    }
     top_empty_layers::remove_project_top_empty_layers(&mut prepared.objects);
     // PrintObjectSlice.cpp:958–960 rejects an empty sliced object before perimeters.
     if prepared
@@ -305,6 +341,9 @@ pub(super) fn prepare_post_conical_overhang(
     let mut prepared =
         prepare_post_top_empty_layers(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
+    if prepared.loaded.is_some() {
+        return Ok(prepared);
+    }
     conical_overhang::apply_project_conical_overhang(
         &mut prepared.objects,
         &prepared.resolved.objects,
@@ -322,6 +361,9 @@ pub(super) fn prepare_post_interlocking(
 ) -> Result<PreparedPostRegions, SliceError> {
     let mut prepared = prepare_post_painted(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
+    if prepared.loaded.is_some() {
+        return Ok(prepared);
+    }
     let layout = super::shared::SharedLayout::new(&prepared.resolved.objects, reuse_shared);
     let contexts = prepared.resolved.objects.iter().flat_map(|resolved| {
         resolved

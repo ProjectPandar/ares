@@ -62,6 +62,9 @@ pub(super) fn prepare_post_painted(
     let mut prepared =
         super::prepare_post_conical_overhang(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
+    if prepared.loaded.is_some() {
+        return Ok(prepared);
+    }
     region_slices::painted::apply_project(&mut prepared, cancel)?;
     region_slices::painted::apply_fuzzy_project(&mut prepared, cancel)?;
     Ok(prepared)

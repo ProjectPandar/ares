@@ -232,6 +232,7 @@ pub(super) fn finish_arachne_only_infill_boundary(
                 }));
                 traversal_records.push(Some(traversal::ClassicTraversalRecord {
                     surfaces: Vec::new(),
+                    layer_index: input.planned_layer_index,
                     layer_id: input.layer_id,
                     layer_height: input.layer_height,
                     slice_z: plan.layers[input.planned_layer_index].slice_z,
