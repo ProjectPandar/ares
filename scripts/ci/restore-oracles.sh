@@ -56,7 +56,8 @@ lib_cache="${RUNNER_TEMP:-${TMPDIR:-$repo/target}}/orca-parity-libs.cache"
 mkdir -p "$(dirname "$lib_cache")"
 
 python3 - "$manifest" "$root_prefix" "$repo" "$mode" "$appdir" "$job_appdir" "$lib_cache" "$ORCA_REF" <<'PYEOF' > "${env_file:-/dev/stdout}"
-import hashlib, json, os, sys
+from concurrent.futures import ThreadPoolExecutor
+import hashlib, json, os, sys, threading
 from pathlib import Path
 
 manifest_path, root_prefix, repo, mode, appdir, job_appdir, lib_cache, expected_ref = sys.argv[1:9]
@@ -68,23 +69,53 @@ assert data.get("orca_ref") == expected_ref, f"orca_ref mismatch: {data.get('orc
 def resolve(p: str) -> Path:
     return Path(root_prefix + p) if root_prefix else Path(p)
 
+_tls = threading.local()
+
 def sha256_file(path: Path) -> str:
+    buf = getattr(_tls, "buf", None)
+    if buf is None:
+        buf = bytearray(4 << 20)
+        _tls.buf = buf
+        _tls.mv = memoryview(buf)
+    mv = _tls.mv
     h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
+    with path.open("rb", buffering=0) as fh:
+        while n := fh.readinto(buf):
+            h.update(mv[:n])
     return h.hexdigest()
 
-# Fail-closed verification of every checksum recorded in manifest.json.
-checksums = data.get("sha256", {})
-assert checksums, "manifest contains no checksums"
-for target, expected in sorted(checksums.items()):
-    actual_path = resolve(target)
+def verify_entry(target: str, expected: str, actual_path: Path) -> str | None:
     if not actual_path.is_file():
-        raise SystemExit(f"missing verified oracle file: {actual_path}")
+        return f"missing verified oracle file: {actual_path}"
     actual = sha256_file(actual_path)
     if actual != expected:
-        raise SystemExit(f"SHA-256 mismatch for {target}: expected {expected}, got {actual}")
+        return f"SHA-256 mismatch for {target}: expected {expected}, got {actual}"
+    return None
+
+# Fail-closed parallel verification of every checksum recorded in manifest.json.
+checksums = data.get("sha256", {})
+assert checksums, "manifest contains no checksums"
+items = [(target, expected, resolve(target)) for target, expected in sorted(checksums.items())]
+by_size = sorted(
+    items,
+    key=lambda entry: entry[2].stat().st_size if entry[2].is_file() else 0,
+    reverse=True,
+)
+workers = min(len(by_size), os.cpu_count() or 4, 8)
+pool = ThreadPoolExecutor(max_workers=workers)
+failed = False
+try:
+    futures = {
+        target: pool.submit(verify_entry, target, expected, actual_path)
+        for target, expected, actual_path in by_size
+    }
+    for target, _, _ in items:
+        error = futures[target].result()
+        if error is not None:
+            failed = True
+            raise SystemExit(error)
+finally:
+    pool.shutdown(wait=not failed, cancel_futures=failed)
 
 official_libs = data["official_libs"]
 if root_prefix:

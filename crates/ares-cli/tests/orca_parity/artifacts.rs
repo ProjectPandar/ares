@@ -62,7 +62,81 @@ pub(super) fn overwrite(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = Vec::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(HEX[(byte >> 4) as usize]);
+        out.push(HEX[(byte & 0x0f) as usize]);
+    }
+    String::from_utf8(out).unwrap()
+}
+
+fn hash_file(file: &mut fs::File) -> Result<String, String> {
+    let mut hasher = Sha256::new();
+    let mut buffer = [0; 65536];
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+#[cfg(unix)]
+fn executable_sha256(executable: &Path) -> Result<String, String> {
+    use std::os::unix::fs::MetadataExt;
+
+    let meta = fs::metadata(executable).map_err(|e| e.to_string())?;
+    let key = (
+        meta.dev(),
+        meta.ino(),
+        meta.size(),
+        meta.mtime(),
+        meta.mtime_nsec(),
+    );
+    let cache_dir = std::env::temp_dir().join("ares-test-exe-sha256");
+    let cache_path = cache_dir.join(format!(
+        "{}-{}-{}-{}-{}.sha256",
+        key.0, key.1, key.2, key.3, key.4
+    ));
+    if let Ok(cached) = fs::read_to_string(&cache_path)
+        && cached.len() == 64
+        && cached
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Ok(cached);
+    }
+
+    let mut file = fs::File::open(executable).map_err(|e| e.to_string())?;
+    let file_meta = file.metadata().map_err(|e| e.to_string())?;
+    let digest = hash_file(&mut file)?;
+    let file_key = (
+        file_meta.dev(),
+        file_meta.ino(),
+        file_meta.size(),
+        file_meta.mtime(),
+        file_meta.mtime_nsec(),
+    );
+    if file_key == key
+        && fs::create_dir_all(&cache_dir).is_ok()
+        && let Ok(mut tmp) = tempfile::NamedTempFile::new_in(&cache_dir)
+        && tmp.write_all(digest.as_bytes()).is_ok()
+    {
+        let tmp_path = tmp.into_temp_path();
+        if fs::rename(&tmp_path, &cache_path).is_ok() {
+            let _ = tmp_path.keep();
+        }
+    }
+    Ok(digest)
+}
+
+#[cfg(not(unix))]
+fn executable_sha256(executable: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(executable).map_err(|e| e.to_string())?;
+    hash_file(&mut file)
 }
 
 fn build_identity() -> Result<Value, String> {
@@ -70,19 +144,10 @@ fn build_identity() -> Result<Value, String> {
     IDENTITY
         .get_or_init(|| {
             let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-            let mut file = fs::File::open(&executable).map_err(|e| e.to_string())?;
-            let mut hasher = Sha256::new();
-            let mut buffer = [0; 65536];
-            loop {
-                let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
-                if count == 0 {
-                    break;
-                }
-                hasher.update(&buffer[..count]);
-            }
+            let digest = executable_sha256(&executable)?;
             Ok(json!({
                 "executable": executable,
-                "executable_sha256": hex(&hasher.finalize()),
+                "executable_sha256": digest,
                 "revision": option_env!("ARES_PARITY_BUILD_REVISION").unwrap_or("unknown"),
                 "revision_provenance": if option_env!("ARES_PARITY_BUILD_REVISION").is_some() {
                     "compile_time_environment_claim"

@@ -29,7 +29,7 @@ md-5 = { workspace = true }
 assert_cmd = { workspace = true }
 predicates = { workspace = true }
 quick-xml = { workspace = true }
-regex = { workspace = true, features = ["unicode-perl"] }
+regex = { workspace = true }
 sha2 = { workspace = true }
 wat = "=1.263.0"
 zip = { workspace = true }
