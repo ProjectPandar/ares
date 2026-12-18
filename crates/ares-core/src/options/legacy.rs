@@ -58,6 +58,17 @@ impl<'de> Deserialize<'de> for SliceOptions {
     }
 }
 
+impl SliceOptions {
+    pub(crate) fn deserialize_loaded<'de, D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let values = BTreeMap::<String, Value>::deserialize(deserializer)?;
+        let values = normalize_legacy_options(values);
+        Ok(Self { values })
+    }
+}
+
 fn normalize_legacy_options(values: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
     let mut normalized = BTreeMap::new();
     let mut derived = Vec::new();
