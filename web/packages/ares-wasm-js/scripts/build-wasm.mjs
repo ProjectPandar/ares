@@ -4,10 +4,15 @@ import { fileURLToPath } from "node:url";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const outDir = fileURLToPath(new URL("../src/wasm/", import.meta.url));
-const run = (command, args) => execFileSync(command, args, { cwd: repositoryRoot, stdio: "inherit" });
+const wasmEnv = {
+  ...process.env,
+  RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128"].filter(Boolean).join(" "),
+};
+const run = (command, args, env = process.env) =>
+  execFileSync(command, args, { cwd: repositoryRoot, stdio: "inherit", env });
 
 run("bash", ["scripts/gen-fixtures"]);
-run("cargo", ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--release"]);
+run("cargo", ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--release"], wasmEnv);
 run("wasm-bindgen", [
   "--target",
   "web",

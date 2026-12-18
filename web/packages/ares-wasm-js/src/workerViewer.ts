@@ -28,8 +28,13 @@ export const owned = (bytes: Uint8Array) => bytes as Uint8Array<ArrayBuffer>;
 let viewer: VertexBuffers | undefined;
 /** The latest sliced vertices of each plater session plate (`PartPlate::m_gcode_result`), by `sessionId:plate`. */
 const plateViewers = new Map<string, VertexBuffers>();
+/** Incremented whenever the active viewer, texture probe flag, or layer range changes, scoping `movesHigher` color reuse. */
+let viewerColorEpoch = 0;
+let sentColorsEpoch = -1;
+const sentMovesColors = new Set<string>();
 
 export function replaceViewer(next?: VertexBuffers) {
+  viewerColorEpoch++;
   if (viewer && ![...plateViewers.values()].includes(viewer)) viewer.free();
   viewer = next;
 }
@@ -167,10 +172,16 @@ export type ViewerRequest = Extract<
   { kind: "viewRange" | "viewColors" | "prepareViewerTextures" | "movesSlider" | "movesHigher" }
 >;
 
+export interface WireMovesView extends Omit<MovesView, "colors"> {
+  colorKey?: string;
+  colors?: Uint8Array<ArrayBuffer>;
+}
+
 export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] {
   switch (request.kind) {
     case "viewRange": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
+      viewerColorEpoch++;
       const { layers, visibleRoles, visibleOptions } = request;
       return [[...viewer.viewRange(layers[0], layers[1], visibleRoles, visibleOptions)], []];
     }
@@ -186,6 +197,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       return [value, [colors.buffer]];
     }
     case "prepareViewerTextures":
+      viewerColorEpoch++;
       prepareViewerTextures(request.maxTextureSize, {
         probes: request.probes,
         includeRawArrays: request.includeRawArrays,
@@ -193,6 +205,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       return [undefined, []];
     case "movesSlider": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
+      viewerColorEpoch++;
       const { layers, visibleRoles, visibleOptions, higher } = request;
       if (higher !== undefined) viewer.setMovesHigher(higher);
       const [lower, high, count] = viewer.movesSlider(layers[0], layers[1], visibleRoles, visibleOptions);
@@ -202,17 +215,29 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     }
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
-      const { higher, viewType, visibleRoles, visibleOptions } = request;
+      const { higher, viewType, visibleRoles, visibleOptions, cachedColors } = request;
       const [lower, high] = viewer.setMovesHigher(higher);
       const range = [...viewer.setMovesRange()] as ViewRange;
-      const value: MovesView = {
+      viewer.prepareVertexColors(viewType, visibleRoles, visibleOptions);
+      const grayed = viewer.colorsTopLayerOnly();
+      if (sentColorsEpoch !== viewerColorEpoch) {
+        sentColorsEpoch = viewerColorEpoch;
+        sentMovesColors.clear();
+      }
+      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}`;
+      const reuseColors = cachedColors === true && sentMovesColors.has(colorKey);
+      const colors = reuseColors
+        ? undefined
+        : readRanges(new Uint8Array(3 * viewer.count), 3, (first, count) => viewer!.vertexColorsRange(first, count));
+      if (!reuseColors) sentMovesColors.add(colorKey);
+      const value: WireMovesView = {
         range,
         thumbs: [lower, high],
         ...readEnabled(viewer),
-        colors: readColors(viewer, viewType, visibleRoles, visibleOptions),
+        ...(cachedColors === true ? { colorKey } : {}),
+        ...(colors ? { colors, colorsProbe: colorsProbe(viewer, colors) } : {}),
         marker: null,
       };
-      value.colorsProbe = colorsProbe(viewer, value.colors);
       const [vertex, windowVertex] = viewer.toolMarker();
       // Runs on every range change, as update_sequential_view_current does, shown or not.
       const actualSpeed = JSON.parse(viewer.actualSpeedProfile()) as ActualSpeedProfile;
@@ -220,7 +245,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         const [elapsedSeconds, vertexSeconds] = viewer.markerTime(windowVertex);
         value.marker = { vertex, windowVertex, time: { elapsedSeconds, vertexSeconds }, actualSpeed };
       }
-      return [value, [value.segments.buffer, value.options.buffer, value.colors.buffer]];
+      return [value, [value.segments.buffer, value.options.buffer, ...(colors ? [colors.buffer] : [])]];
     }
   }
 }

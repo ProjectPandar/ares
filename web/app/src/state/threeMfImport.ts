@@ -1,4 +1,5 @@
 import type { ImportedPreset, ProfileSelection, ThreeMfImportInfo } from "@ares-slicer/wasm";
+import { presetCatalog } from "./presetCatalog";
 import { overrideTokens } from "./presetSlice";
 import { FILAMENT_LIBRARY } from "./presets";
 import { slicer } from "./slicer";
@@ -76,13 +77,10 @@ function withExternalName(profile: ImportedPreset, name: string): ImportedPreset
 
 export async function importThreeMf(bytes: Uint8Array, filename: string, strategy: number) {
   const state = useApp.getState();
-  const { loadVendor } = await import("@ares-slicer/profiles");
-  const vendors = await Promise.all([FILAMENT_LIBRARY, ...state.vendors].map(loadVendor));
-  const catalog = { vendors, imports: state.presetImports };
   let currentCatalog: string | undefined;
   let selection: ProfileSelection | null = null;
   const current = state.presetSelection;
-  const overrides = await overrideTokens(state.overrides);
+  const [catalogHandle, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
   if (current?.process && current.filaments.length > 0 && current.filaments.every(Boolean)) {
     selection = { machine: current.printer, process: current.process, filaments: current.filaments };
   } else if (!current && state.plater && state.file) {
@@ -91,6 +89,9 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
     const process = bundle.profiles.find(({ type }) => type === "process")!;
     const filaments = bundle.profiles.filter(({ type }) => type === "filament");
     if (machine.name && process.name && filaments.length > 0 && filaments.every(({ name }) => name)) {
+      const { loadVendor } = await import("@ares-slicer/profiles");
+      const vendors = await Promise.all([FILAMENT_LIBRARY, ...state.vendors].map(loadVendor));
+      const catalog = { vendors, imports: state.presetImports };
       const occupied = new Map<string, ImportedPreset>();
       for (const profile of [
         ...vendors.flatMap((vendor) => Object.values(vendor.files)),
@@ -134,7 +135,7 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
     bytes,
     filename,
     strategy,
-    JSON.stringify(catalog),
+    catalogHandle,
     selection,
     { seed: 0, overrides, placement: "none" },
     currentCatalog,

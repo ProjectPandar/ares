@@ -25,6 +25,7 @@ pub struct ProcessorConversion {
     data: GCodeInputData,
     previous: Option<MoveVertex>,
     move_id: usize,
+    counts: [u32; MoveType::COUNT],
 }
 
 impl ProcessorConversion {
@@ -46,12 +47,19 @@ impl ProcessorConversion {
             color_print_colors.push([128; 3]);
         }
         let moves = &result.moves;
-        let vertex_count = moves.len().saturating_sub(1)
-            + moves
-                .pairs()
-                .enumerate()
-                .filter(|(index, pair)| starts_path(pair[0], pair[1], *index == 0))
-                .count();
+        let mut path_starts = 0usize;
+        let mut prev_move: Option<&MoveVertex> = None;
+        let mut first_pair = true;
+        for curr in moves {
+            let Some(prev) = prev_move.replace(curr) else {
+                continue;
+            };
+            if starts_path(prev, curr, move_type(curr.move_type), first_pair) {
+                path_starts += 1;
+            }
+            first_pair = false;
+        }
+        let vertex_count = moves.len().saturating_sub(1) + path_starts;
         Self {
             data: GCodeInputData {
                 spiral_vase_mode: result.spiral_vase_mode,
@@ -61,16 +69,20 @@ impl ProcessorConversion {
             },
             previous: None,
             move_id: 0,
+            counts: [0; MoveType::COUNT],
         }
     }
 
     pub fn extend(&mut self, moves: &[MoveVertex]) {
         for curr in moves {
+            let move_type = move_type(curr.move_type);
+            if !curr.internal_only {
+                self.counts[move_type.index()] += 1;
+            }
             let previous = self.previous.replace(*curr);
             self.move_id += 1;
             let Some(prev) = previous else { continue };
-            let move_type = move_type(curr.move_type);
-            if starts_path(&prev, curr, self.move_id == 2) {
+            if starts_path(&prev, curr, move_type, self.move_id == 2) {
                 // Phantom vertex at the preceding position; its times stay zero.
                 self.data.vertices.push(PathVertex {
                     position: prev.position,
@@ -86,11 +98,16 @@ impl ProcessorConversion {
     pub fn finish(self) -> GCodeInputData {
         self.data
     }
+
+    /// Returns the converted input data alongside `move_type_counts` accumulated in the same pass.
+    pub fn finish_with_counts(self) -> (GCodeInputData, [u32; MoveType::COUNT]) {
+        (self.data, self.counts)
+    }
 }
 
-fn starts_path(prev: &MoveVertex, curr: &MoveVertex, first: bool) -> bool {
+fn starts_path(prev: &MoveVertex, curr: &MoveVertex, curr_type: MoveType, first: bool) -> bool {
     matches!(
-        move_type_to_option(move_type(curr.move_type)),
+        move_type_to_option(curr_type),
         None | Some(OptionType::Travels | OptionType::Wipes)
     ) && (first
         || prev.move_type != curr.move_type
@@ -131,8 +148,10 @@ pub fn move_type_counts(
     moves: &ares_core::gcode_processor::ChunkedMoves,
 ) -> [u32; MoveType::COUNT] {
     let mut counts = [0; MoveType::COUNT];
-    for m in moves.iter().filter(|m| !m.internal_only) {
-        counts[move_type(m.move_type).index()] += 1;
+    for m in moves {
+        if !m.internal_only {
+            counts[move_type(m.move_type).index()] += 1;
+        }
     }
     counts
 }

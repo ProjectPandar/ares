@@ -24,8 +24,17 @@ pub fn custom_gcode_overview(
     items: &[CustomGCodeItem],
     layers: &Layers,
 ) -> Vec<CustomGCodeOverviewRow> {
-    let zs: Vec<f64> = layers.get_zs().into_iter().map(f64::from).collect();
-    let times = layers.get_times(TimeMode::Normal);
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let zs: Vec<f64> = layers.iter_zs().map(f64::from).collect();
+    let mut prefix_times = Vec::with_capacity(layers.count() + 1);
+    let mut sum = 0.0_f32;
+    prefix_times.push(sum);
+    for time in layers.iter_times(TimeMode::Normal) {
+        sum += time;
+        prefix_times.push(sum);
+    }
     items
         .iter()
         .map(|item| {
@@ -39,10 +48,8 @@ pub fn custom_gcode_overview(
             };
             let layer = find_close_layer_idx(&zs, item.print_z, EPSILON);
             // Sequential f32 sum of the layers before `layer` (none for 0 or -1).
-            let time = times
-                .iter()
-                .take(layer.max(0) as usize)
-                .fold(0.0_f32, |sum, time| sum + time);
+            let before = (layer.max(0) as usize).min(layers.count());
+            let time = prefix_times[before];
             CustomGCodeOverviewRow {
                 label,
                 layer: layer + 1,

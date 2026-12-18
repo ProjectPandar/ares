@@ -1,8 +1,7 @@
 use crate::MoveBuffers;
 use ares_core::gcode_processor::{ChunkedMoves, PathConflict, PrintEstimatedStatistics};
 use ares_vgcode::{
-    CustomGCodeOverviewRow, FilamentLegend, GCodeExtrusionRole, MovesSlider, OptionType,
-    SequentialView, ViewerImpl,
+    CustomGCodeOverviewRow, FilamentLegend, MovesSlider, OptionType, SequentialView, ViewerImpl,
 };
 use wasm_bindgen::prelude::*;
 
@@ -116,17 +115,9 @@ impl VertexBuffers {
     /// (`EGCodeExtrusionRole` order) and the options with bit `i` of
     /// `visible_options` set (`EOptionType` order), as GCodeViewer toggles the legend.
     pub(crate) fn set_visibility(&mut self, visible_roles: u32, visible_options: u16) {
-        let viewer = &mut self.viewer;
-        for role in GCodeExtrusionRole::ALL {
-            if viewer.is_extrusion_role_visible(role) != (visible_roles >> role.index() & 1 == 1) {
-                viewer.toggle_extrusion_role_visibility(role);
-            }
-        }
-        for option in OptionType::ALL {
-            if viewer.is_option_visible(option) != (visible_options >> option.index() & 1 == 1) {
-                viewer.toggle_option_visibility(option);
-            }
-        }
+        let roles = std::array::from_fn(|i| (visible_roles >> i) & 1 == 1);
+        let options = std::array::from_fn(|i| (visible_options >> i) & 1 == 1);
+        self.viewer.set_visibility(roles, options);
     }
 }
 

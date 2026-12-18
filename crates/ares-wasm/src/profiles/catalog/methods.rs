@@ -1,13 +1,115 @@
-use std::sync::OnceLock;
+use serde::Deserialize;
+use serde_json::value::RawValue;
 
 use super::PresetCatalog;
 
-fn push_comma_separated(out: &mut String, items: &[String]) {
-    for (index, item) in items.iter().enumerate() {
-        if index > 0 {
-            out.push(',');
+const EMPTY_CATALOG: &str = r#"{"vendors":[],"imports":[]}"#;
+const VENDORS_PREFIX_LEN: usize = r#"{"vendors":["#.len();
+const EMPTY_IMPORTS_SUFFIX: &str = r#"],"imports":[]}"#;
+
+/// Single-buffer `{"vendors":[...],"imports":[...]}` builder that avoids keeping
+/// duplicate multi-MB vendor strings alongside a second concatenated cache string.
+pub(super) struct CatalogJson {
+    buf: String,
+    vendors_end: Option<usize>,
+    has_vendors: bool,
+    has_imports: bool,
+}
+
+#[derive(Deserialize)]
+struct RawCatalogEnvelope<'a> {
+    #[serde(borrow, default)]
+    vendors: Vec<&'a RawValue>,
+    #[serde(borrow, default)]
+    imports: Vec<&'a RawValue>,
+}
+
+impl CatalogJson {
+    pub(super) fn new() -> Self {
+        Self {
+            buf: String::from(EMPTY_CATALOG),
+            vendors_end: Some(VENDORS_PREFIX_LEN),
+            has_vendors: false,
+            has_imports: false,
         }
-        out.push_str(item);
+    }
+
+    fn from_raw(buf: String) -> Self {
+        Self {
+            buf,
+            vendors_end: None,
+            has_vendors: false,
+            has_imports: false,
+        }
+    }
+
+    fn as_str(&self) -> &str {
+        &self.buf
+    }
+
+    fn ensure_structured(&mut self) {
+        if self.vendors_end.is_some() {
+            return;
+        }
+        let parsed: RawCatalogEnvelope<'_> =
+            serde_json::from_str(&self.buf).expect("validated catalog JSON");
+        let mut rebuilt = String::with_capacity(self.buf.len() + 27);
+        rebuilt.push_str(r#"{"vendors":["#);
+        for (i, vendor) in parsed.vendors.iter().enumerate() {
+            if i > 0 {
+                rebuilt.push(',');
+            }
+            rebuilt.push_str(vendor.get());
+        }
+        let vendors_end = rebuilt.len();
+        rebuilt.push_str(r#"],"imports":["#);
+        for (i, import) in parsed.imports.iter().enumerate() {
+            if i > 0 {
+                rebuilt.push(',');
+            }
+            rebuilt.push_str(import.get());
+        }
+        rebuilt.push_str("]}");
+        self.has_vendors = !parsed.vendors.is_empty();
+        self.has_imports = !parsed.imports.is_empty();
+        self.buf = rebuilt;
+        self.vendors_end = Some(vendors_end);
+    }
+
+    fn push_vendor(&mut self, vendor: &str) {
+        self.ensure_structured();
+        let end = self.vendors_end.expect("structured catalog buffer");
+        if !self.has_imports {
+            self.buf.truncate(end);
+            if self.has_vendors {
+                self.buf.push(',');
+            }
+            self.buf.push_str(vendor);
+            let new_end = self.buf.len();
+            self.buf.push_str(EMPTY_IMPORTS_SUFFIX);
+            self.vendors_end = Some(new_end);
+        } else {
+            let tail = self.buf[end..].to_owned();
+            self.buf.truncate(end);
+            if self.has_vendors {
+                self.buf.push(',');
+            }
+            self.buf.push_str(vendor);
+            self.vendors_end = Some(self.buf.len());
+            self.buf.push_str(&tail);
+        }
+        self.has_vendors = true;
+    }
+
+    fn push_import(&mut self, import: &str) {
+        self.ensure_structured();
+        self.buf.truncate(self.buf.len() - 2);
+        if self.has_imports {
+            self.buf.push(',');
+        }
+        self.buf.push_str(import);
+        self.buf.push_str("]}");
+        self.has_imports = true;
     }
 }
 
@@ -17,26 +119,12 @@ impl PresetCatalog {
             .map_err(|error| error.to_string())?;
         Ok(Self {
             handle,
-            vendors_json: Vec::new(),
-            imports_json: Vec::new(),
-            cached_json: OnceLock::from(catalog_json),
+            json: CatalogJson::from_raw(catalog_json),
         })
     }
 
     pub(crate) fn catalog_json(&self) -> &str {
-        self.cached_json.get_or_init(|| {
-            let vendors_len: usize = self.vendors_json.iter().map(String::len).sum();
-            let imports_len: usize = self.imports_json.iter().map(String::len).sum();
-            let mut json = String::with_capacity(
-                24 + vendors_len + self.vendors_json.len() + imports_len + self.imports_json.len(),
-            );
-            json.push_str(r#"{"vendors":["#);
-            push_comma_separated(&mut json, &self.vendors_json);
-            json.push_str(r#"],"imports":["#);
-            push_comma_separated(&mut json, &self.imports_json);
-            json.push_str("]}");
-            json
-        })
+        self.json.as_str()
     }
 
     pub fn load_preset_bundle_json(&self) -> Result<(), String> {
@@ -191,8 +279,7 @@ impl PresetCatalog {
             .unwrap_or(vendor_json);
         let text = std::str::from_utf8(trimmed)
             .map_err(|error| format!("invalid vendor profile UTF-8: {error}"))?;
-        self.vendors_json.push(text.to_owned());
-        self.cached_json.take();
+        self.json.push_vendor(text);
         Ok(())
     }
 
@@ -203,8 +290,7 @@ impl PresetCatalog {
         self.handle
             .add_import(input, filename)
             .map_err(|e| e.to_string())?;
-        self.imports_json.push(serialized);
-        self.cached_json.take();
+        self.json.push_import(&serialized);
         Ok(())
     }
 

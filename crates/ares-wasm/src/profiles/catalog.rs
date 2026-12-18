@@ -1,17 +1,14 @@
 mod methods;
 
-use std::sync::OnceLock;
 use wasm_bindgen::prelude::*;
 
 /// Stateful preset catalog (`PresetBundle` holding semantics): vendor data is
 /// parsed once per `addVendor` / `fromJson` and reused across filtering,
-/// profile slicing, and plater session operations.
+/// profile slicing, and plater session operations without duplicating vendor JSON.
 #[wasm_bindgen]
 pub struct PresetCatalog {
     pub(crate) handle: ares_core::PresetCatalogHandle,
-    vendors_json: Vec<String>,
-    imports_json: Vec<String>,
-    cached_json: OnceLock<String>,
+    json: methods::CatalogJson,
 }
 
 impl Default for PresetCatalog {
@@ -26,9 +23,7 @@ impl PresetCatalog {
     pub fn new() -> Self {
         Self {
             handle: ares_core::PresetCatalogHandle::new(),
-            vendors_json: Vec::new(),
-            imports_json: Vec::new(),
-            cached_json: OnceLock::new(),
+            json: methods::CatalogJson::new(),
         }
     }
 

@@ -47,14 +47,20 @@ impl Layers {
     }
 
     pub fn get_times(&self, mode: TimeMode) -> Vec<f32> {
-        self.items
-            .iter()
-            .map(|item| item.times[mode.index()])
-            .collect()
+        self.iter_times(mode).collect()
+    }
+
+    pub fn iter_times(&self, mode: TimeMode) -> impl Iterator<Item = f32> + '_ {
+        let index = mode.index();
+        self.items.iter().map(move |item| item.times[index])
     }
 
     pub fn get_zs(&self) -> Vec<f32> {
-        self.items.iter().map(|item| item.z).collect()
+        self.iter_zs().collect()
+    }
+
+    pub fn iter_zs(&self) -> impl Iterator<Item = f32> + '_ {
+        self.items.iter().map(|item| item.z)
     }
 
     pub fn get_layer_time(&self, mode: TimeMode, layer_id: usize) -> f32 {
