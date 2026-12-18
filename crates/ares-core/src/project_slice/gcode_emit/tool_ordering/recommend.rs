@@ -8,7 +8,7 @@ mod geometry;
 mod manual_nozzle;
 use crate::project_slice::gcode_emit::wipe_tower::estimate::config::DynamicPrintConfig;
 use crate::{
-    ProcessPrintSequence, ProjectFilamentMapMode, SliceError,
+    ProcessPrintSequence, ProjectFilamentMapMode, ProjectSettings, SliceError,
     options::{
         filament_map_recommend, refresh_filament_map, update_static_filament_maps,
         write_config_block,
@@ -71,6 +71,39 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             traversal.objects.len(),
             multiple_nozzles,
         )?;
+    let master = current.printer.gcode.master_extruder_id.0;
+    let head_count = current.project.print.nozzle_diameter.0.len();
+    let master_in_range = master >= 1 && usize::try_from(master).is_ok_and(|id| id <= head_count);
+    if !master_in_range {
+        let plate_index = traversal.project.first_plate_id();
+        if !is_bbl && head_count == 1 {
+            return Err(super::print_sequence::slicing_failure(
+                current,
+                plate_index,
+                "master_extruder_id out of range",
+            ));
+        }
+        if is_bbl
+            && manual_group.is_none()
+            && !automatic
+            && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual
+            && let Err((filament_id, filament_type, extruder)) =
+                filament_map_recommend::check_filament_printable_with_extruders(
+                    current,
+                    &used,
+                    is_bbl,
+                    |_| -1,
+                )
+        {
+            return Err(grouping_error(
+                current,
+                plate_index,
+                filament_id,
+                filament_type.to_owned(),
+                extruder,
+            ));
+        }
+    }
     let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
     let sequential_layers = (automatic && sequential && traversal.objects.len() > 1)
         .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
@@ -186,18 +219,13 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         if let Err((filament_id, filament_type, extruder)) =
             filament_map_recommend::check_filament_printable_after_group(settings, &used, is_bbl)
         {
-            return Err(SliceError::FilamentHeadGrouping {
+            return Err(grouping_error(
+                settings,
+                traversal.project.first_plate_id(),
                 filament_id,
-                filament_type: filament_type.to_owned(),
+                filament_type.to_owned(),
                 extruder,
-                mode: settings.project.gcode.filament_map_mode,
-                plate_index: traversal.project.first_plate_id(),
-                layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-                wall_loops: settings.process.region.wall_loops.0,
-                sparse_infill_density: f64::from(
-                    settings.process.region.sparse_infill_density.0 as f32,
-                ),
-            });
+            ));
         }
     }
     let mut ordering = finish_layers(traversal, collected, (false, false))?;
@@ -230,6 +258,25 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     });
     ordering.grouped_filaments = used;
     Ok(ordering)
+}
+
+fn grouping_error(
+    settings: &ProjectSettings,
+    plate_index: u32,
+    filament_id: usize,
+    filament_type: String,
+    extruder: i32,
+) -> SliceError {
+    SliceError::FilamentHeadGrouping {
+        filament_id,
+        filament_type,
+        extruder,
+        mode: settings.project.gcode.filament_map_mode,
+        plate_index,
+        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+        wall_loops: settings.process.region.wall_loops.0,
+        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+    }
 }
 
 fn used_filaments(layers: &[LayerTools]) -> Vec<usize> {

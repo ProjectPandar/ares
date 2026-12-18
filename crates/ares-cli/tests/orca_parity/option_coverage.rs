@@ -26,6 +26,9 @@ mod initial_bed_temperature;
 mod initial_layer_fan;
 #[path = "option_coverage/mass_aware_y_acceleration.rs"]
 mod mass_aware_y_acceleration;
+#[cfg(target_os = "linux")]
+#[path = "option_coverage/master_extruder_id.rs"]
+mod master_extruder_id;
 #[path = "option_coverage/multitool_ramming_footer.rs"]
 pub(crate) mod multitool_ramming_footer;
 #[path = "option_coverage/nozzle_temperature_footer.rs"]
