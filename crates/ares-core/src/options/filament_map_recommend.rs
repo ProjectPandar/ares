@@ -72,12 +72,25 @@ pub(crate) fn check_filament_printable_after_group<'a>(
     used: &[usize],
     is_bbl: bool,
 ) -> Result<(), (usize, &'a str, i32)> {
+    check_filament_printable_with_extruders(settings, used, is_bbl, |id| {
+        settings.project.gcode.filament_map.0[id].0 - 1
+    })
+}
+
+/// Same check on a derived grouping map. An invalid nozzle id maps to
+/// extruder `-1` (ToolOrdering.cpp:3094) and cannot match any printable bit.
+pub(crate) fn check_filament_printable_with_extruders<'a>(
+    settings: &'a ProjectSettings,
+    used: &[usize],
+    is_bbl: bool,
+    extruder_of: impl Fn(usize) -> i32,
+) -> Result<(), (usize, &'a str, i32)> {
     if !is_bbl {
         return Ok(());
     }
     let filament = &settings.filament.gcode;
     for &id in used {
-        let nozzle = settings.project.gcode.filament_map.0[id].0 - 1;
+        let nozzle = extruder_of(id);
         // ConfigOptionVector::get_at falls back to the first value beyond its vector.
         let status = filament
             .filament_printable
@@ -85,7 +98,11 @@ pub(crate) fn check_filament_printable_after_group<'a>(
             .get(id)
             .unwrap_or(&filament.filament_printable.0[0])
             .0;
-        if status >> nozzle & 1 == 0 {
+        let printable = u32::try_from(nozzle)
+            .ok()
+            .filter(|&bit| bit < 32)
+            .is_some_and(|bit| status >> bit & 1 != 0);
+        if !printable {
             let kind = filament
                 .filament_type
                 .0

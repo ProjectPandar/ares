@@ -28,13 +28,13 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
     let mut memory = Memory::default();
     let mut best_score = f64::MAX;
     let mut best_preference = 0;
-    let mut primary = vec![context.master; context.total];
+    let mut primary = vec![context.master_seed(); context.total];
     for mask in 0..total {
         let mut num = mask;
         let mut labels = Vec::with_capacity(context.used.len());
         let mut occupancy = vec![0; k];
         let mut bits = vec![0_u64; k];
-        let mut full = vec![context.master; context.total];
+        let mut full = vec![context.master_seed(); context.total];
         let mut placeable = 0;
         for (index, &id) in context.used.iter().enumerate() {
             let nozzle = num % k;
@@ -62,7 +62,11 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
         // Manual dispatch removes capacity limits; source usage is ModelOnly/BestCost.
         let preference = placeable * 10000 + 5000;
         let mut score = sequence::score_multi_nozzle(context, &full);
-        if occupancy[context.master] < context.used.len().div_ceil(2) {
+        if context.master.is_some_and(|master| {
+            occupancy
+                .get(master)
+                .is_some_and(|&count| count < context.used.len().div_ceil(2))
+        }) {
             score += 10.0;
         }
         if preference > best_preference || (preference == best_preference && score < best_score) {

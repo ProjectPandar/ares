@@ -28,7 +28,7 @@ pub(super) fn solve(context: &Context, unplaceable: &[BTreeSet<usize>]) -> Vec<u
         one_change_budget: calc_one_change_budget(context),
     };
     let labels = clustering.run();
-    let mut map = vec![context.master; context.total];
+    let mut map = vec![context.master_seed(); context.total];
     for (index, &id) in context.used.iter().enumerate() {
         map[id] = labels[index];
     }
@@ -149,7 +149,7 @@ struct Clustering<'a> {
 impl Clustering<'_> {
     fn run(&mut self) -> Vec<usize> {
         let n = self.context.used.len();
-        let mut best_labels = vec![self.context.master; n];
+        let mut best_labels = vec![self.context.master_seed(); n];
         let mut best_cost = f64::MAX;
         for seed in 0..MAX_RESTARTS {
             let mut centers = self.init_centers(seed);
@@ -225,7 +225,7 @@ impl Clustering<'_> {
     }
 
     fn evaluate(&self, labels: &[usize]) -> f64 {
-        let mut map = vec![self.context.master; self.context.total];
+        let mut map = vec![self.context.master_seed(); self.context.total];
         for (index, &id) in self.context.used.iter().enumerate() {
             map[id] = labels[index];
         }
@@ -301,11 +301,11 @@ impl Clustering<'_> {
 
     fn fallback(&self, idx: usize) -> usize {
         if self.unplaceable[idx].is_empty() {
-            return self.context.master;
+            return self.context.master_seed();
         }
         (0..self.context.nozzle_groups.len())
             .find(|nid| !self.unplaceable[idx].contains(nid))
-            .unwrap_or(self.context.master)
+            .unwrap_or(self.context.master_seed())
     }
 
     fn assign(&self, centers: &[i32]) -> Vec<usize> {
