@@ -7,12 +7,14 @@ use crate::{
     },
 };
 
+mod entry;
 mod manual_filament;
 mod placement;
 mod print_volume;
 mod probe;
 mod report;
 mod validation;
+pub(super) use entry::prepare_project_source;
 pub(crate) use print_volume::{
     BedShape, Circle, PrintVolume, global_bed_points, instance_partly_outside,
 };
@@ -33,40 +35,8 @@ pub(super) struct ProjectSliceState {
     pub(super) scale: CoordinateScale,
     pub(super) looped_objects: Vec<LoopedPrintObject>,
     pub(super) validation_warnings: Vec<&'static str>,
+    pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
     report_config: ReportConfig,
-}
-
-pub(super) fn prepare_project_source(
-    source: super::ProjectSource<'_>,
-    cli_manual_filament_check: bool,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
-) -> Result<ProjectSliceState, SliceError> {
-    cancel.check()?;
-    let mut validation = PlateValidation {
-        print: source.validate_print,
-        max_triangle_count: source.max_triangle_count,
-        allow_mix_temp: source.allow_mix_temp,
-        cli: source.cli,
-        cli_manual_filament_check,
-        fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
-        skip_fresh_stl: source.input.skip_fresh_stl(),
-        skip_objects: source.input.skip_objects().to_vec(),
-        sliced_count: source.input.sliced_count(),
-        ..Default::default()
-    };
-    let overrides = source.overrides;
-    let loaded = load_project_source(source)?;
-    cancel.check()?;
-    validation.arranged_without_rotations = loaded.arranged_without_rotations;
-    prepare_loaded_project_slice_with_validation(
-        loaded.project,
-        (loaded.plate, None),
-        validation,
-        Some((&loaded.preparation, overrides)),
-        (cancel, reuse_shared, slicedata_load),
-    )
 }
 
 type Preparation = crate::options::flush_matrix::PreparationContext;
@@ -233,6 +203,7 @@ pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<&'static str>,
+    loaded_object: Option<super::slicedata::SliceDataObject>,
     report_config: ReportConfig,
 }
 
@@ -275,7 +246,7 @@ pub(super) fn apply_plate(
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,
     };
-    super::slicedata::probe_plate(&project, &resolved, slicedata_load)?;
+    let loaded_object = super::slicedata::load::resolve(&project, &resolved, slicedata_load)?;
     super::belt::admit(&project, &resolved)?;
     let validation_warnings = if validation.print {
         crate::print::validate::validate_applied_project(
@@ -309,6 +280,7 @@ pub(super) fn apply_plate(
         project,
         resolved,
         validation_warnings,
+        loaded_object,
         report_config,
     })
 }
@@ -328,6 +300,7 @@ impl AppliedPlate {
             project,
             resolved,
             validation_warnings,
+            loaded_object,
             report_config,
         } = self;
         // OrcaSlicer writes the config block into every sliced G-code and uses it
@@ -357,6 +330,21 @@ impl AppliedPlate {
             .enumerate()
             .filter_map(|(index, plan)| layout.keeps_full(index).then_some(plan))
             .collect();
+        if let Some(object) = loaded_object {
+            return Ok(ProjectSliceState {
+                project,
+                resolved,
+                config_block,
+                scale,
+                looped_objects: Vec::new(),
+                validation_warnings,
+                loaded: Some(super::slicedata::load::LoadedSlice {
+                    planned_objects,
+                    object,
+                }),
+                report_config,
+            });
+        }
         let projected_objects =
             prepare_projected_objects(project.objects(), &resolved.objects, planned_objects)?;
         let mut looped_objects = slice_projected_objects(
@@ -378,6 +366,7 @@ impl AppliedPlate {
             scale,
             looped_objects,
             validation_warnings,
+            loaded: None,
             report_config,
         })
     }

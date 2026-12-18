@@ -51,7 +51,7 @@ fn read_layer(
     let print_z = float_field(obj, "print_z")?;
     let height = float_field(obj, "height")?;
     let slice_z = float_field(obj, "slice_z")?;
-    let layer_id = usize_field(obj, "layer_id")?;
+    let layer_id = layer_id_field(obj, "layer_id")?;
     let sliced_polygons = expolygon_array(obj, "sliced_polygons")?;
     let sliced_bboxes = bbox_array(obj, "sliced_bboxes")?;
     let overhang_polygons = expolygon_array(obj, "overhang_polygons")?;
@@ -225,9 +225,10 @@ fn read_points(value: &Value, field_name: &str) -> Result<Vec<SliceDataPoint>, S
     let values = array(value, field_name)?;
     let mut points = Vec::with_capacity(values.len() / 2);
     for pair in values.as_chunks::<2>().0 {
+        let [x, y] = pair;
         points.push(SliceDataPoint {
-            x: int(pair.first().unwrap(), field_name)?,
-            y: int(pair.get(1).unwrap(), field_name)?,
+            x: int(x, field_name)?,
+            y: int(y, field_name)?,
         });
     }
     Ok(points)
@@ -352,8 +353,11 @@ fn u64_field(obj: &Obj, key: &str) -> Result<u64, SliceDataError> {
     u64_value(field(obj, key)?, key)
 }
 
-fn usize_field(obj: &Obj, key: &str) -> Result<usize, SliceDataError> {
-    usize_value(field(obj, key)?, key)
+fn layer_id_field(obj: &Obj, key: &str) -> Result<usize, SliceDataError> {
+    let value = u64_field(obj, key)?;
+    let value = usize::try_from(value).map_err(|_| wrong(key, "signed 32-bit integer"))?;
+    i32::try_from(value).map_err(|_| wrong(key, "signed 32-bit integer"))?;
+    Ok(value)
 }
 
 fn u8_field(obj: &Obj, key: &str) -> Result<u8, SliceDataError> {

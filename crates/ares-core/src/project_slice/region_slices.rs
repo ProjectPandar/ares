@@ -94,6 +94,14 @@ pub(super) struct RegionSurface {
     extra_perimeters: u16,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct SurfaceLoad {
+    pub(super) thickness: f64,
+    pub(super) thickness_layers: u16,
+    pub(super) bridge_angle: f64,
+    pub(super) extra_perimeters: u16,
+}
+
 impl RegionSurface {
     pub(super) fn new(kind: RegionSurfaceKind, expolygon: ExPolygon) -> Self {
         Self {
@@ -103,6 +111,21 @@ impl RegionSurface {
             thickness_layers: 1,
             bridge_angle: -1.0,
             extra_perimeters: 0,
+        }
+    }
+
+    pub(super) fn from_loaded(
+        kind: RegionSurfaceKind,
+        expolygon: ExPolygon,
+        load: SurfaceLoad,
+    ) -> Self {
+        Self {
+            kind,
+            expolygon,
+            thickness: load.thickness,
+            thickness_layers: load.thickness_layers,
+            bridge_angle: load.bridge_angle,
+            extra_perimeters: load.extra_perimeters,
         }
     }
 

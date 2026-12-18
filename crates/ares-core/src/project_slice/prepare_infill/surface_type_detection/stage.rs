@@ -47,7 +47,7 @@ pub(super) fn project(
     cancel: &CancelToken,
 ) -> Result<Vec<StagedObject>, SliceError> {
     cancel.check()?;
-    let classic = prepared.predecessor.as_classic();
+    let classic = &prepared.predecessor;
     assert_eq!(prepared.objects.len(), classic.objects.len());
     prepared
         .objects
@@ -69,7 +69,6 @@ fn stage_object(
     let source_index = input_object.identity().0;
     let options = &prepared
         .predecessor
-        .as_classic()
         .resolved
         .objects
         .iter()
@@ -79,7 +78,6 @@ fn stage_object(
     let bottom_kind = preflight::bottom_kind(options);
     let spiral_mode = prepared
         .predecessor
-        .as_classic()
         .resolved
         .views
         .full
@@ -87,7 +85,7 @@ fn stage_object(
         .print
         .spiral_mode
         .0;
-    let classic = prepared.predecessor.as_classic();
+    let classic = &prepared.predecessor;
     let full = &classic.resolved.views.full;
     let (compensated, _) = input_object.as_parts();
     let (post_region, _) = compensated.as_parts();
@@ -131,7 +129,7 @@ fn stage_object(
                     StageRecordContext {
                         external_width: input
                             .ext_perimeter_flow
-                            .scaled_width(prepared.predecessor.as_classic().scale),
+                            .scaled_width(prepared.predecessor.scale),
                         bottom_kind,
                         bottom_shell_layers,
                         layer_count,
@@ -151,7 +149,7 @@ fn stage_object(
         &input_object.records,
         input_object,
         options.enable_extra_bridge_layer,
-        (prepared.predecessor.as_classic().scale, cancel),
+        (prepared.predecessor.scale, cancel),
     )?;
     par_for_each_mut_try(&mut records, cancel, |index, staged| {
         match (staged.as_mut(), object.records[index].as_ref()) {
