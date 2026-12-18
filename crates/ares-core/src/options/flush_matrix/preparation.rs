@@ -146,12 +146,18 @@ pub(crate) fn rebuild_matrix(
             (0..colors.len()).any(|to| from != to && !support.get(to).unwrap_or(first).0)
         })
     });
-    settings
-        .project
-        .print
-        .flush_multiplier
-        .0
-        .resize(nozzle_count, OrcaFloat(1.0));
+    // CLI `flush_multiplier` is already materialized into typed settings;
+    // upstream applies `m_extra_config` after the rebuild
+    // (`OrcaSlicer.cpp:4168`), so do not extend a present override with
+    // per-nozzle defaults (`:3944-3949`).
+    if !overrides.contains_key("flush_multiplier") {
+        settings
+            .project
+            .print
+            .flush_multiplier
+            .0
+            .resize(nozzle_count, OrcaFloat(1.0));
+    }
     // A short stored type vector with a malformed supplied matrix is the
     // scalar UB shape (`o8-x2d-scalar-flush-context`): decline reconstruction
     // and let the downstream matrix-size authority reject the preserved
