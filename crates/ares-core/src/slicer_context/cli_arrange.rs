@@ -83,6 +83,10 @@ impl<'a> SlicerContext<'a> {
         })
     }
 
+    pub(crate) fn cli_bed_reduction(&self) -> Option<&'a dyn Fn([i32; 3], [i32; 3])> {
+        self.cli_bed_reduction
+    }
+
     /// Transforms imported volumes in argv order before packing and final plate selection.
     #[must_use]
     pub fn with_cli_saved_transforms(mut self, transforms: &'a [CliSavedProjectTransform]) -> Self {

@@ -1,8 +1,11 @@
 //! Retained CLI bed placement (`OrcaSlicer.cpp:4426–4436,4539–4713`).
 
 mod direct;
+mod shared;
 
 use std::collections::BTreeMap;
+
+use shared::SharedCenter;
 
 use super::super::plate_selection::{compute_colum_count, plate_origin_at};
 use super::{
@@ -33,9 +36,8 @@ impl Project {
             .map_or_else(Vec::new, point_pairs);
         let printer = &self.settings().printer.remaining;
         let area = &printer.printable_area.0;
-        let rectangle_at_origin = printer.extruder_printable_area.0.is_empty()
-            && rectangle_span(area).is_some()
-            && (area[0].x, area[0].y) == (0.0, 0.0);
+        let rectangle_at_origin =
+            rectangle_span(area).is_some() && (area[0].x, area[0].y) == (0.0, 0.0);
         Some(SavedCliBed {
             size,
             exclusion,
@@ -62,9 +64,6 @@ impl SavedCliBed {
             depth as i32,
             printer.printable_height.0 as i32,
         ];
-        if !printer.extruder_printable_area.0.is_empty() {
-            return Ok(project);
-        }
         let mut old = self.size;
         for (saved, current) in old.iter_mut().zip(dimensions) {
             if *saved == 0 {
@@ -100,7 +99,8 @@ impl SavedCliBed {
         if project.plates.len() == 1 {
             let (mut project, bounds) = cli_recenter_bounds(project)?;
             if let Some(bounds) = bounds {
-                let center = exclusion_center(bed, exclude, bounds);
+                let shared = SharedCenter::from_project(&project, bed);
+                let center = exclusion_center(bed, exclude, bounds, &shared);
                 translate_plate(&mut project, bed_center_offset(center, bounds));
             }
             return Ok(project);
@@ -141,6 +141,7 @@ fn recenter_changed_bed(
     let [old_width, old_depth, old_height] = old;
     let [width, depth, height] = new;
     if old_width > width || old_depth > depth || old_height > height {
+        project.pending_bed_reduction = Some((old, new));
         if !frame_compatible {
             return Ok(project);
         }
@@ -156,8 +157,12 @@ fn exclusion_center(
     bed: [i32; 2],
     exclusion: [f64; 2],
     (min, max): ([f64; 3], [f64; 3]),
+    shared: &SharedCenter,
 ) -> [f64; 2] {
     std::array::from_fn(|axis| {
+        if let Some(center) = shared.axis(axis) {
+            return center;
+        }
         let extent = f64::from(bed[axis]);
         if exclusion[axis] > 0.0 && max[axis] - min[axis] > extent - exclusion[axis] {
             extent / 2.0
@@ -183,6 +188,7 @@ fn recenter_shrunk_bed(
         .iter()
         .map(|plate| project.imported_plate_bbox(plate, None))
         .collect();
+    let shared = SharedCenter::from_project(&project, bed);
     let (mut project, tower_bounds) =
         cli_shrink_tower_bounds(project, old, &object_bounds, enable_timelapse)?;
     let cols = compute_colum_count(project.plates.len());
@@ -194,7 +200,7 @@ fn recenter_shrunk_bed(
             let bounds = tower.or(objects).unwrap_or_default();
             let (old_x, old_y) = plate_origin_at(index, cols, (old[0], old[1]));
             let (new_x, new_y) = plate_origin_at(index, cols, (bed[0], bed[1]));
-            let [x, y] = exclusion_center(bed, exclusion, bounds);
+            let [x, y] = exclusion_center(bed, exclusion, bounds, &shared);
             let offset = bed_center_offset([new_x + x, new_y + y], bounds);
             // The tower anchor is plate-local; the instances are in the world grid.
             let anchor = [offset[0] + old_x - new_x, offset[1] + old_y - new_y];
@@ -217,6 +223,7 @@ fn recenter_shrunk_bed(
 }
 
 fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: [f64; 2]) {
+    let shared = SharedCenter::from_project(project, bed);
     let cols = compute_colum_count(project.plates.len());
     // Equal-size beds keep their grid, so the local anchor shift is also the world shift.
     let offsets: Vec<_> = project
@@ -227,7 +234,7 @@ fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: 
             // The selected import can leave original plate slots without loaded geometry.
             let bounds = project.imported_plate_bbox(plate, None).unwrap_or_default();
             let (x, y) = plate_origin_at(index, cols, (bed[0], bed[1]));
-            let [center_x, center_y] = exclusion_center(bed, exclusion, bounds);
+            let [center_x, center_y] = exclusion_center(bed, exclusion, bounds, &shared);
             bed_center_offset([x + center_x, y + center_y], bounds)
         })
         .collect();
