@@ -21,7 +21,11 @@ pub(crate) fn requested(args: &SliceArgs) -> bool {
     args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some()
 }
 
-pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(), CliFailure> {
+pub(super) fn run(
+    args: &SliceArgs,
+    diagnostics: &mut DiagnosticLog,
+    write_report: bool,
+) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let unsupported = [
         (
@@ -32,10 +36,7 @@ pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(
             args.export_stl.is_some() && args.export_stls.is_some(),
             "--export-stl with --export-stls",
         ),
-        (args.selection.is_some(), "--slice"),
         (args.min_save.is_some(), "--min-save"),
-        (args.load_slicedata.is_some(), "--load-slicedata"),
-        (args.export_slicedata.is_some(), "--export-slicedata"),
         (args.arrange.is_some_and(|value| value != 0), "--arrange"),
         (args.orient.is_some_and(|value| value != 0), "--orient"),
         (args.plate.is_some(), "--plate"),
@@ -76,10 +77,18 @@ pub(super) fn run(args: &SliceArgs, diagnostics: &mut DiagnosticLog) -> Result<(
         technology: Ok(()),
         overrides: ConfigOverrides::default(),
         adopt_stl: false,
+        write_report,
     })
 }
 
 pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
+    run_direct_with_report(args, true)
+}
+
+pub(super) fn run_direct_with_report(
+    args: &mut DirectSliceArgs,
+    write_report: bool,
+) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let plural = args.export_stls.is_some();
     let raw = args.arrange.disabled(); // OrcaSlicer.cpp:5051-5066: `--arrange 0` keeps raw placement.
@@ -195,6 +204,7 @@ pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
         technology,
         overrides,
         adopt_stl: all_stl,
+        write_report,
     })
 }
 
@@ -383,7 +393,6 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         file.write_all(&artifact.bytes)
             .map_err(|err| write_failed(&path, err))?;
     }
-    #[cfg(target_os = "linux")]
-    validate::write_success(&report_path, &upward_machines);
+    validate::write_report(&report_path, &upward_machines, args.write_report);
     Ok(())
 }

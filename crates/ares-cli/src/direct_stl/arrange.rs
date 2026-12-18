@@ -89,6 +89,14 @@ impl DirectArrangeArgs {
         self.arrange.is_some()
     }
 
+    pub(crate) fn cli_value(&self) -> Option<i32> {
+        self.arrange.map(|mode| match mode {
+            ArrangeMode::Disable => 0,
+            ArrangeMode::Force => 1,
+            ArrangeMode::Auto => 2,
+        })
+    }
+
     pub(crate) fn disabled(&self) -> bool {
         self.arrange == Some(ArrangeMode::Disable)
     }

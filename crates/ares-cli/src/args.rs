@@ -71,6 +71,20 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
         .index_of("export_3mf")
         .zip(matches.index_of("selection"))
         .is_some_and(|(export, slice)| export < slice);
+    if cli.command.is_none() {
+        cli.direct.export_stl_before_slice = matches
+            .index_of("export_stl")
+            .zip(matches.index_of("selection"))
+            .is_some_and(|(export, slice)| export < slice);
+    }
+    if let Some(Commands::Slice(args)) = &mut cli.command
+        && let Some(("slice", sub)) = matches.subcommand()
+    {
+        args.export_stl_before_slice = sub
+            .index_of("export_stl")
+            .zip(sub.index_of("selection"))
+            .is_some_and(|(export, slice)| export < slice);
+    }
     (cli, export_before_slice, info_before_slice)
 }
 
@@ -156,8 +170,24 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, value_name = "3MF")]
     pub(crate) export_3mf: Option<PathBuf>,
     /// Export positional STLs as binary STLs without slicing.
-    #[arg(long, conflicts_with_all = ["selection", "export_settings", "export_stls"])]
+    #[arg(long, conflicts_with_all = ["export_settings", "export_stls"])]
     pub(crate) export_stl: bool,
+    /// Directory to export per-plate slicing cache data after the G-code is written.
+    #[arg(long, value_name = "DIRECTORY")]
+    pub(crate) export_slicedata: Option<PathBuf>,
+    /// Directory to load per-plate slicing cache data from before slicing.
+    #[arg(long, value_name = "DIRECTORY")]
+    pub(crate) load_slicedata: Option<PathBuf>,
+    /// Collect positional models into a single assembly.
+    #[arg(long)]
+    pub(crate) assemble: bool,
+    /// Load assembly plates from a JSON manifest.
+    #[arg(long, value_name = "FILE")]
+    pub(crate) load_assemble_list: Option<PathBuf>,
+    /// Allow filaments with incompatible nozzle temperatures to be printed together.
+    #[arg(long, action = clap::ArgAction::Set, num_args = 0..=1, require_equals = true,
+        default_value = "false", default_missing_value = "true", value_parser = clap::builder::BoolishValueParser::new())]
+    pub(crate) allow_mix_temp: bool,
     /// Export each loaded object as a binary STL under the given directory.
     #[arg(long, value_name = "DIRECTORY", conflicts_with_all = ["selection", "export_settings"])]
     pub(crate) export_stls: Option<PathBuf>,
@@ -279,6 +309,8 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) print_overrides: ares_core::ConfigOverrides,
     #[arg(skip)]
     pub(crate) export_3mf_before_slice: bool,
+    #[arg(skip)]
+    pub(crate) export_stl_before_slice: bool,
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help"])]
     #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls", "help"])]
     pub(crate) inputs: Vec<PathBuf>,

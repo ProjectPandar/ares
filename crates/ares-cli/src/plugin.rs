@@ -11,7 +11,7 @@ use ares_plugin_host::{
     PluginDeclaration, load_gcode_plugin, load_js_plugin,
 };
 
-#[derive(clap::Args)]
+#[derive(clap::Args, Default)]
 pub(crate) struct PluginArgs {
     /// Attach a binary WASM final G-code plugin to this 3MF slice.
     #[arg(

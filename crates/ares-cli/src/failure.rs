@@ -2,6 +2,7 @@
 use std::path::PathBuf;
 use std::{error::Error, io, path::Path};
 
+mod cache;
 mod export;
 mod time_limit;
 pub(super) use export::StlExportFailure;

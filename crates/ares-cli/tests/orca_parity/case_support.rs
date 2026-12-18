@@ -388,3 +388,6 @@ mod cli_min_save;
 
 #[path = "cli_help.rs"]
 mod cli_help;
+
+#[path = "cli_top_level_slice_actions.rs"]
+mod cli_top_level_slice_actions;
