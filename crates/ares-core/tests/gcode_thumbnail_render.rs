@@ -1,5 +1,3 @@
-#![cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
-
 #[path = "../../../tests/support/direct_catalog.rs"]
 mod direct_catalog;
 #[path = "gcode_thumbnail_images/project.rs"]

@@ -3,6 +3,7 @@ name = "ares-vgcode"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
+autotests = false
 
 [features]
 default = []
@@ -16,17 +17,5 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [[test]]
-name = "convert"
-required-features = ["ares-core-convert"]
-
-[[test]]
-name = "filament_legend"
-required-features = ["ares-core-convert"]
-
-[[test]]
-name = "color_print_legend"
-required-features = ["ares-core-convert"]
-
-[[test]]
-name = "custom_gcode_overview"
-required-features = ["ares-core-convert"]
+name = "vgcode_integration"
+path = "tests/vgcode_integration.rs"

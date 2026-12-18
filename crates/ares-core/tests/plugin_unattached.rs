@@ -1,4 +1,4 @@
-mod plugin_project;
+use crate::plugin_project;
 
 use ares_core::{
     ConfigOverrides, DirectProjectSliceRequest, GenerationMetadata, SlicerContext,

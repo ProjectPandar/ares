@@ -3,6 +3,7 @@ name = "ares-cli"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
+autotests = false
 
 [dependencies]
 ares-core = { path = "../ares-core" }
@@ -40,3 +41,19 @@ libc = "0.2"
 [[bin]]
 name = "ares"
 path = "src/main.rs"
+
+[[test]]
+name = "cli_integration"
+path = "tests/cli_integration.rs"
+
+[[test]]
+name = "orca_parity"
+path = "tests/orca_parity.rs"
+
+[[test]]
+name = "gcode_moves_oracle"
+path = "tests/gcode_moves_oracle.rs"
+
+[[test]]
+name = "stock_project_whole_file"
+path = "tests/stock_project_whole_file.rs"

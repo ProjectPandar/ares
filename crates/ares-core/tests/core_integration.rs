@@ -1,0 +1,174 @@
+#![allow(clippy::duplicate_mod)]
+
+#[path = "../../../tests/support/native_environment.rs"]
+pub(crate) mod native_environment;
+pub(crate) mod plugin_perimeter_copies;
+pub(crate) mod plugin_project;
+
+#[path = "adaptive_isolation.rs"]
+mod adaptive_isolation;
+#[path = "adaptive_layer_height.rs"]
+mod adaptive_layer_height;
+#[path = "arachne_default_prisms.rs"]
+mod arachne_default_prisms;
+#[path = "auto_orientation.rs"]
+mod auto_orientation;
+#[path = "auto_orientation_core_appearance.rs"]
+mod auto_orientation_core_appearance;
+#[path = "auto_orientation_geometry.rs"]
+mod auto_orientation_geometry;
+#[path = "auto_orientation_instance.rs"]
+mod auto_orientation_instance;
+#[path = "bed_exclusion.rs"]
+mod bed_exclusion;
+#[path = "cad_step_import.rs"]
+mod cad_step_import;
+#[path = "cancel_slice.rs"]
+mod cancel_slice;
+#[path = "compatible_print.rs"]
+mod compatible_print;
+#[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
+mod cubicon_empty_filament_colour_loads_empty_vector;
+#[path = "default_bed_type_resolution.rs"]
+mod default_bed_type_resolution;
+#[path = "embedded_config_order.rs"]
+mod embedded_config_order;
+#[path = "fixed_filament_slots.rs"]
+mod fixed_filament_slots;
+#[path = "gcode_processor_api.rs"]
+mod gcode_processor_api;
+#[path = "gcode_processor_end_gcode_delays.rs"]
+mod gcode_processor_end_gcode_delays;
+#[path = "gcode_streaming_sink.rs"]
+mod gcode_streaming_sink;
+#[path = "gcode_thumbnail_image_free.rs"]
+mod gcode_thumbnail_image_free;
+#[path = "gcode_thumbnail_images.rs"]
+mod gcode_thumbnail_images;
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+#[path = "gcode_thumbnail_render.rs"]
+mod gcode_thumbnail_render;
+#[path = "glu_tessellation_native_oracle.rs"]
+mod glu_tessellation_native_oracle;
+#[path = "installed_printers.rs"]
+mod installed_printers;
+#[path = "k2_legacy_alias.rs"]
+mod k2_legacy_alias;
+#[path = "lay_on_face.rs"]
+mod lay_on_face;
+#[path = "layer_height_brush.rs"]
+mod layer_height_brush;
+#[path = "layer_height_reset.rs"]
+mod layer_height_reset;
+#[path = "layer_height_texture.rs"]
+mod layer_height_texture;
+#[path = "legacy_export_guard.rs"]
+mod legacy_export_guard;
+#[path = "multi_plate_instances_keep_global_coordinates.rs"]
+mod multi_plate_instances_keep_global_coordinates;
+#[path = "multipart_stl_import.rs"]
+mod multipart_stl_import;
+#[path = "parallel_slicing.rs"]
+mod parallel_slicing;
+#[path = "placement_scene.rs"]
+mod placement_scene;
+#[path = "planar_cut_snap_mesh.rs"]
+mod planar_cut_snap_mesh;
+#[path = "plateless_instances_hit_no_suitable_objects_gate.rs"]
+mod plateless_instances_hit_no_suitable_objects_gate;
+#[path = "plater_filament_device_vectors.rs"]
+mod plater_filament_device_vectors;
+#[path = "plater_filament_slot_colour.rs"]
+mod plater_filament_slot_colour;
+#[path = "plater_flush_recalculation.rs"]
+mod plater_flush_recalculation;
+#[path = "plater_flushing_volumes.rs"]
+mod plater_flushing_volumes;
+#[path = "plater_inline_filament.rs"]
+mod plater_inline_filament;
+#[path = "plater_physical_filament_slots.rs"]
+mod plater_physical_filament_slots;
+#[path = "plater_selected_preset_slot_edits.rs"]
+mod plater_selected_preset_slot_edits;
+#[path = "plater_selection_flush_recalculation.rs"]
+mod plater_selection_flush_recalculation;
+#[path = "plugin_contouring.rs"]
+mod plugin_contouring;
+#[path = "plugin_curl_estimation.rs"]
+mod plugin_curl_estimation;
+#[path = "plugin_gcode_post_process.rs"]
+mod plugin_gcode_post_process;
+#[path = "plugin_infill.rs"]
+mod plugin_infill;
+#[path = "plugin_ironing.rs"]
+mod plugin_ironing;
+#[path = "plugin_observation.rs"]
+mod plugin_observation;
+#[path = "plugin_options.rs"]
+mod plugin_options;
+#[path = "plugin_overhangs_for_lift.rs"]
+mod plugin_overhangs_for_lift;
+#[path = "plugin_perimeters.rs"]
+mod plugin_perimeters;
+#[path = "plugin_perimeters_runtime.rs"]
+mod plugin_perimeters_runtime;
+#[path = "plugin_prepare_infill.rs"]
+mod plugin_prepare_infill;
+#[path = "plugin_simplify_path.rs"]
+mod plugin_simplify_path;
+#[path = "plugin_skirt_brim.rs"]
+mod plugin_skirt_brim;
+#[path = "plugin_support_material.rs"]
+mod plugin_support_material;
+#[path = "plugin_unattached.rs"]
+mod plugin_unattached;
+#[path = "plugin_wipe_tower.rs"]
+mod plugin_wipe_tower;
+#[path = "post_process_rejection.rs"]
+mod post_process_rejection;
+#[path = "preset_catalog_defaults.rs"]
+mod preset_catalog_defaults;
+#[path = "preset_catalog_handle.rs"]
+mod preset_catalog_handle;
+#[path = "preset_catalog_printers.rs"]
+mod preset_catalog_printers;
+#[path = "preset_source_admission.rs"]
+mod preset_source_admission;
+#[path = "printer_models.rs"]
+mod printer_models;
+#[path = "process_float_wire.rs"]
+mod process_float_wire;
+#[path = "process_preset_editor.rs"]
+mod process_preset_editor;
+#[path = "processed_filament_config.rs"]
+mod processed_filament_config;
+#[path = "profile_bundle_compat.rs"]
+mod profile_bundle_compat;
+#[path = "profile_entry_overrides.rs"]
+mod profile_entry_overrides;
+#[path = "profile_entry_processed.rs"]
+mod profile_entry_processed;
+#[path = "profile_filament_self_index.rs"]
+mod profile_filament_self_index;
+#[path = "profile_json_bom.rs"]
+mod profile_json_bom;
+#[path = "profile_public_api.rs"]
+mod profile_public_api;
+#[path = "profile_settings.rs"]
+mod profile_settings;
+#[path = "qhull_qt_facet_repair.rs"]
+mod qhull_qt_facet_repair;
+#[path = "slice_bed_type_default.rs"]
+mod slice_bed_type_default;
+#[path = "slice_bed_type_initialization.rs"]
+mod slice_bed_type_initialization;
+#[path = "slicing_status.rs"]
+mod slicing_status;
+#[path = "template_errors_surface_upstream_format.rs"]
+mod template_errors_surface_upstream_format;
+#[path = "three_mf_import.rs"]
+mod three_mf_import;
+#[path = "vendor_nameless_include.rs"]
+mod vendor_nameless_include;
+#[path = "version_identity.rs"]
+mod version_identity;

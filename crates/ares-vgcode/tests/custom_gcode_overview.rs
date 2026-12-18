@@ -23,7 +23,7 @@ use ares_vgcode::{
 #[path = "../../../tests/support/native_environment.rs"]
 mod native_environment;
 
-const TEST: &str = "native_rows_for_every_layer_match_case";
+const TEST: &str = "custom_gcode_overview::native_rows_for_every_layer_match_case";
 const OVERVIEW: &str = "ARES_CUSTOM_GCODE_OVERVIEW_BIN";
 const PROBE: &str = "ARES_PLATE_CUSTOM_GCODES_BIN";
 const EPSILON: f64 = 0.0011;

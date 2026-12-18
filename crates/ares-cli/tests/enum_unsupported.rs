@@ -2,7 +2,7 @@ use ares_core::{GenerationMetadata, SlicerContext};
 use serde_json::json;
 use std::io::{Cursor, Read, Write};
 
-mod enum_declarations_support;
+use crate::enum_declarations_support;
 
 #[tokio::test]
 async fn project_nozzle_manual_is_retained_but_does_not_replace_the_plate_default() {
