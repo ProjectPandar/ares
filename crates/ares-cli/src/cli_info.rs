@@ -111,6 +111,7 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let mut loaded = None;
     let mut text = String::new();
+    let mut upward_report = Vec::new();
     let input_paths = args.inputs.clone();
     for input_path in input_paths.iter().rev() {
         let input = fs::read(input_path).map_err(|error| {
@@ -154,6 +155,15 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
             Some("3mf") => {
                 let opened = ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file)
                     .map_err(load_error)?;
+                let source = opened.upward_source().map_err(|error| {
+                    slice_error_to_failure(
+                        error,
+                        &report,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                })?;
+                upward_report = crate::compatible_machine::export_upward(source, None)?;
                 for object in opened.project().unwrap().objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
@@ -201,6 +211,14 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
     crate::failure::technology_without_presets(&args, &report)?;
     print_text(&text)?;
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(&report, (0, "Success."), (0, args.strict), &[], &[]);
+    crate::result_json::write_action_result(
+        &report,
+        (0, "Success."),
+        (0, args.strict),
+        &upward_report,
+        &[],
+    );
+    #[cfg(not(target_os = "linux"))]
+    let _ = upward_report;
     Ok(())
 }
