@@ -206,19 +206,50 @@ pub(super) fn finish_arachne_only_infill_boundary(
     let mut traversal_objects = Vec::with_capacity(objects.len());
     for prelude_obj in objects {
         let len = prelude_obj.records.len();
-        let boundary_records = prelude_obj
-            .records
+        let (source_object_index, _) = prelude_obj.object.identity();
+        let raft_layers = resolved
+            .objects
             .iter()
-            .map(|slot| {
-                slot.as_ref()
-                    .map(|_| infill_boundary::PreparedInfillBoundaryRecord {
-                        surfaces: Vec::new(),
-                        fill_surfaces: Vec::new(),
-                        fill_no_overlap: Vec::new(),
-                        overlap: Vec::new(),
-                    })
-            })
-            .collect();
+            .find(|object| object.source_object_index == source_object_index)
+            .expect("O5 object retains its resolved source")
+            .object
+            .raft_layers
+            .0;
+        let input_object = &prelude_obj.object;
+        let (post_regions, _) = input_object.object.as_parts();
+        let (plan, _, _) = post_regions.as_parts();
+        let inputs = input_object.as_parts().1;
+        let mut boundary_records = Vec::with_capacity(len);
+        let mut traversal_records = Vec::with_capacity(len);
+        for (slot, input) in prelude_obj.records.iter().zip(inputs) {
+            if let (Some(_), Some(input)) = (slot, input) {
+                let region = input_object.region_options(input);
+                boundary_records.push(Some(infill_boundary::PreparedInfillBoundaryRecord {
+                    surfaces: Vec::new(),
+                    fill_surfaces: Vec::new(),
+                    fill_no_overlap: Vec::new(),
+                    overlap: Vec::new(),
+                }));
+                traversal_records.push(Some(traversal::ClassicTraversalRecord {
+                    surfaces: Vec::new(),
+                    layer_id: input.layer_id,
+                    layer_height: input.layer_height,
+                    slice_z: plan.layers[input.planned_layer_index].slice_z,
+                    fuzzy_skin: super::arachne::fuzzy::Regions::default(),
+                    overhang_flow: input.overhang_flow,
+                    ext_perimeter_flow: input.ext_perimeter_flow,
+                    scale,
+                    branch: traversal::PendingPathBranch::from_operands(
+                        region.detect_overhang_wall.0,
+                        input.layer_id,
+                        raft_layers,
+                    ),
+                }));
+            } else {
+                boundary_records.push(None);
+                traversal_records.push(None);
+            }
+        }
         boundary_objects.push(infill_boundary::PreparedInfillBoundaryObject {
             records: boundary_records,
         });
@@ -236,7 +267,7 @@ pub(super) fn finish_arachne_only_infill_boundary(
         };
         traversal_objects.push(PostClassicTraversalPrintObject {
             predecessor: hierarchy_obj,
-            records: vec![None; len],
+            records: traversal_records,
         });
     }
     Ok(PreparedPostClassicInfillBoundary {
