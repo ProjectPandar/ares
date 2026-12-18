@@ -71,7 +71,7 @@ async fn main() {
             .await
         }
         None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
-            export_stl::run_direct(&mut cli.direct)
+            cli_info::run_export_stl_with_info(&mut cli.direct)
         }
         None if cli.direct.inspect_mesh => mesh_inspect::run(cli.direct),
         None if cli.direct.inspect_paint.is_some() => paint_inspect::run(cli.direct),
