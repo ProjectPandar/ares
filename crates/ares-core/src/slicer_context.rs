@@ -64,6 +64,7 @@ pub struct SlicerContext<'a> {
     cli_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) cli_skip_objects: &'a [i32],
+    pub(crate) cli_repetitions: i32,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
@@ -103,6 +104,7 @@ impl<'a> SlicerContext<'a> {
             cli_bed_reduction: None,
             cli_saved_transforms: &[],
             cli_skip_objects: &[],
+            cli_repetitions: 1,
             cli_ensure_on_bed: false,
             enable_timelapse: false,
             custom_gcodes: None,
@@ -186,6 +188,17 @@ impl<'a> SlicerContext<'a> {
     pub fn with_cli_skip_objects(mut self, ids: &'a [i32]) -> Self {
         self.cli_skip_objects = ids;
         self
+    }
+
+    /// Sets the CLI repetition count (`OrcaSlicer.cpp:4936-4958`).
+    #[must_use]
+    pub fn with_cli_repetitions(mut self, repetitions: i32) -> Self {
+        self.cli_repetitions = repetitions;
+        self
+    }
+
+    pub fn cli_repetitions(&self) -> i32 {
+        self.cli_repetitions
     }
 
     /// Replaces model layer events with the supplied events for one zero-based plate.

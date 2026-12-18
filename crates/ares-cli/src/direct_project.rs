@@ -29,6 +29,7 @@ pub(super) async fn run(
         .selection
         .expect("--slice is required without a subcommand");
     let selected_plate = u32::try_from(selection).unwrap_or(0);
+    let repetitions = args.repetitions.unwrap_or(1);
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let overrides = take_cli_config_overrides(&mut args)?;
@@ -80,7 +81,8 @@ pub(super) async fn run(
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
-        .with_cli_skip_objects(&args.skip_objects);
+        .with_cli_skip_objects(&args.skip_objects)
+        .with_cli_repetitions(repetitions);
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict);
     if selection == 0 {
@@ -167,7 +169,11 @@ pub(super) async fn run(
                         #[cfg(target_os = "linux")]
                         &output,
                     )?;
-                    presets.invalid_plate(&mut args.diagnostics, (*selection, *total), &output)?
+                    presets.invalid_plate(
+                        &mut args.diagnostics,
+                        ((*selection, *total), repetitions > 1),
+                        &output,
+                    )?
                 } else {
                     Vec::new()
                 };

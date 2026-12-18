@@ -31,3 +31,37 @@ pub(super) fn admit<'a>(
     crate::failure::reject_technology_mismatch(&admitted, overrides, args.input, result_path)?;
     Ok(admitted)
 }
+
+pub(super) fn plate_vendors(
+    (args, settings, repetitions): (
+        &mut PlateOptions<'_>,
+        &ares_core::CliPlatesSettings<'_>,
+        i32,
+    ),
+    (source, admitted, output): (
+        Option<&ares_core::UpwardMachineSource>,
+        &CliPresetProject<'_>,
+        &Path,
+    ),
+) -> Result<(), CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    let original = source.or_else(|| admitted.upward_source().ok().flatten());
+    let resources = args.resources_dir;
+    if let Some(log) = args.diagnostics.as_deref_mut() {
+        log.plate_vendors(original, settings, resources);
+        if repetitions > 1 {
+            log.error(format_args!(
+                "Invalid params: can not set repetitions when slice all."
+            ));
+        }
+    }
+    if repetitions > 1 {
+        return Err(CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            output,
+            String::new(),
+        ));
+    }
+    Ok(())
+}

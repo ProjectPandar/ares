@@ -14,7 +14,9 @@ use crate::{
     project::{SelectedProfile, assembly::AssemblyArrangeOptions},
 };
 pub(super) use load_helpers::cli_loaded_input;
-pub(crate) use load_helpers::{bed_center, center_profile_project};
+pub(crate) use load_helpers::{
+    bed_center, center_profile_project, load_and_place, load_and_place_with_arrange_options,
+};
 
 pub(crate) fn validate_profile_source(
     source: &ProjectSource<'_>,
@@ -170,23 +172,7 @@ fn load_with_profile_preparation(
 
 /// Loads with profiles and applies placement without slicing — the exact
 /// load+placement prefix of `prepare_profile_slice`.
-pub(crate) fn load_and_place(
-    project: &ProjectSource<'_>,
-    profile: ProfileInput<'_>,
-) -> Result<Project, SliceError> {
-    load_and_place_with_arrange_options(project, profile, (false, None, false, None))
-}
-
-pub(crate) fn load_and_place_with_arrange_options(
-    project: &ProjectSource<'_>,
-    profile: ProfileInput<'_>,
-    arrange: (bool, Option<bool>, bool, Option<bool>),
-) -> Result<Project, SliceError> {
-    load_and_place_with_preparation(project, profile, None, None, (project.orient, arrange))
-        .map(|(loaded, _, _)| loaded)
-}
-
-fn load_and_place_with_preparation(
+pub(crate) fn load_and_place_with_preparation(
     project: &ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
@@ -264,6 +250,7 @@ pub(super) fn prepare_profile_slice(
             fresh_plate_map_mode: project.uses_fresh_plate_map_mode(),
             skip_fresh_stl: project.input.skip_fresh_stl(),
             skip_objects: project.input.skip_objects().to_vec(),
+            sliced_count: project.input.sliced_count(),
             arranged_without_rotations,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
@@ -340,15 +327,23 @@ pub(super) fn load_profile_slice(
         crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
     if let super::ProjectInput::ReplacementCliBytes {
-        arrange: crate::CliArrangeMode::Force,
+        arrange,
         allow_rotations,
         ..
     } = project.input
         && !plain_cli_load
+        && (matches!(arrange, crate::CliArrangeMode::Force) || project.input.duplicate_count() > 0)
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
-        loaded =
-            crate::plater::arrange_cli_project_plate(loaded, plate, allow_rotations, None, None)?;
+        loaded = crate::plater::arrange_cli_project_plate(
+            loaded,
+            plate,
+            (allow_rotations, None, None),
+            (
+                project.input.duplicate_count(),
+                project.input.skip_objects(),
+            ),
+        )?;
     }
     let (mut loaded, arranged_without_rotations) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.source {

@@ -248,6 +248,13 @@ impl DiagnosticLog {
         self.error(format_args!("invalid plate id {selection}, total {total}"));
     }
 
+    pub(crate) fn repetitions_invalid_plate(&mut self, selection: i32, total: usize) {
+        // OrcaSlicer.cpp:4952
+        self.error(format_args!(
+            "Invalid params:invalid plate {selection} to slice, total {total}"
+        ));
+    }
+
     pub(crate) fn warning(&mut self, message: fmt::Arguments<'_>) {
         if self.debug >= 2 {
             self.record(message);

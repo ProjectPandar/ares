@@ -145,12 +145,10 @@ pub(super) fn run(
             )
         }
     };
-    if let Some(log) = args.diagnostics.as_deref_mut() {
-        let original = source
-            .as_ref()
-            .or_else(|| admitted.upward_source().ok().flatten());
-        log.plate_vendors(original, &settings, args.resources_dir);
-    }
+    admission::plate_vendors(
+        (&mut args, &settings, context.cli_repetitions()),
+        (source.as_ref(), &admitted, &result_path),
+    )?;
     let upward_input = match &settings {
         CliPlatesSettings::RetainedRefresh(refresh) => UpwardMachineInput::RetainedRefresh(refresh),
         _ if catalog.is_some() => UpwardMachineInput::Embedded,

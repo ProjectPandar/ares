@@ -93,6 +93,7 @@ pub(super) fn write_success(report_path: &Path, upward_machines: &[String]) {
         sparse_infill_density: 0.0,
         upward_machines,
         downward_machines: &[],
+        sliced_count: None,
         sliced_plates: &[],
         warnings: &[],
     }

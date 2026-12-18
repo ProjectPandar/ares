@@ -323,6 +323,7 @@ impl<'a> CliPresetProject<'a> {
             align_to_y_axis: context.cli_align_to_y_axis,
             plain_load: true,
             skip_objects: context.cli_skip_objects,
+            repetitions: context.cli_repetitions,
         };
         load_settings::with_load_settings_source(
             (input, bytes, None),
