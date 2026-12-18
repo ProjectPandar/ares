@@ -31,6 +31,9 @@ mod bed_exclusion;
 mod cad_step_import;
 #[path = "cancel_slice.rs"]
 mod cancel_slice;
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+#[path = "catalog_vendor_error_order.rs"]
+mod catalog_vendor_error_order;
 #[path = "compatible_print.rs"]
 mod compatible_print;
 #[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
