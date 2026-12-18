@@ -66,6 +66,21 @@ pub(super) async fn dispatch_none(
     order: (bool, bool),
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
+    if direct.help && direct.help_only() {
+        #[cfg(target_os = "linux")]
+        crate::result_json::write_action_result(
+            &direct
+                .outputdir
+                .clone()
+                .unwrap_or_default()
+                .join("result.json"),
+            (0, "Success."),
+            (0, direct.strict),
+            &[],
+            &[],
+        );
+        return Ok(());
+    }
     if direct.info
         && let Some(failure) = deferred_combination(&direct)
     {

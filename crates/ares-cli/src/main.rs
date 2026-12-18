@@ -48,6 +48,9 @@ async fn main() {
     if cli.command.is_none() && cli.direct.selection.is_none() {
         data_dir::ensure(cli.direct.datadir.as_deref());
     }
+    if cli.command.is_none() && cli.direct.help {
+        args::print_help();
+    }
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict;
     let mut warnings = PositionalWarnings::default();

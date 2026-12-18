@@ -93,7 +93,8 @@ pub(crate) fn require_single_input(inputs: &[PathBuf]) {
     name = "ares",
     args_conflicts_with_subcommands = true,
     subcommand_negates_reqs = true,
-    arg_required_else_help = true
+    arg_required_else_help = true,
+    disable_help_flag = true
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]
@@ -114,6 +115,9 @@ pub(crate) enum Commands {
 pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) diagnostics: crate::diagnostics::DiagnosticLog,
+    /// Print this help and continue with the remaining actions.
+    #[arg(long, short = 'h')]
+    pub(crate) help: bool,
     /// Inspect loaded mesh geometry and emit the upstream JSON summary.
     #[arg(long)]
     pub(crate) inspect_mesh: bool,
@@ -126,7 +130,7 @@ pub(crate) struct DirectSliceArgs {
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info", "help"],
         allow_negative_numbers = true
     )]
     pub(crate) selection: Option<i32>,
@@ -275,7 +279,26 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) print_overrides: ares_core::ConfigOverrides,
     #[arg(skip)]
     pub(crate) export_3mf_before_slice: bool,
-    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls"])]
-    #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls"])]
+    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help"])]
+    #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls", "help"])]
     pub(crate) inputs: Vec<PathBuf>,
+}
+
+impl DirectSliceArgs {
+    pub(crate) fn help_only(&self) -> bool {
+        self.help
+            && self.selection.is_none()
+            && self.export_settings.is_none()
+            && self.export_3mf.is_none()
+            && !self.export_stl
+            && self.export_stls.is_none()
+            && !self.inspect_mesh
+            && self.inspect_paint.is_none()
+            && !self.info
+    }
+}
+
+pub(crate) fn print_help() {
+    let mut command = print_options::command();
+    let _ = command.print_long_help();
 }
