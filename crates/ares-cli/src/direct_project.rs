@@ -187,7 +187,7 @@ pub(super) async fn run(
         &output,
     )?;
     let mut downward_machines = Vec::new();
-    let targets = crate::downward::load(&args.project_actions, &output)?;
+    let targets = presets.downward_targets(&project, (args, &output))?;
     let context = crate::custom_gcodes::load(
         context
             .with_cli_manual_filament_check()
