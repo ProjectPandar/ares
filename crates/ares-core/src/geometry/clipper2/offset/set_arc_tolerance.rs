@@ -16,15 +16,15 @@ impl ClipperOffset {
 impl ClipperOffset {
     /// Add a single path with the given join type and end type.
     /// Direct port from ClipperOffset::AddPath (clipper.offset.cpp line 168-171).
-    pub fn add_path(&mut self, path: &Path64, jt: JoinType, et: EndType) {
-        self.groups.push(Group::new(&vec![path.clone()], jt, et));
+    pub fn add_path(&mut self, path: Path64, jt: JoinType, et: EndType) {
+        self.groups.push(Group::new(vec![path], jt, et));
     }
 }
 
 impl ClipperOffset {
     /// Add multiple paths with the given join type and end type.
     /// Direct port from ClipperOffset::AddPaths (clipper.offset.cpp line 173-177).
-    pub fn add_paths(&mut self, paths: &Paths64, jt: JoinType, et: EndType) {
+    pub fn add_paths(&mut self, paths: Paths64, jt: JoinType, et: EndType) {
         if paths.is_empty() {
             return;
         }
@@ -134,42 +134,66 @@ impl ClipperOffset {
         }
 
         let paths_reversed = self.check_reverse_orientation();
-        // Clean up self-intersections using Clipper64 union
-        let mut c = Clipper64::new();
-        c.set_preserve_collinear(self.preserve_collinear);
-        // The solution should retain the orientation of the input
-        c.set_reverse_solution(self.reverse_solution != paths_reversed);
-        // C++ always installs the ZCB proxy under USINGZ (even with no user
-        // callback) so offset z values survive the finishing union
-        // Direct port from clipper.offset.cpp line 543 (ClipperOffset::ZCB)
-
-        let user_cb = self.z_callback.clone();
-        c.set_z_callback(move |bot1, top1, bot2, top2, ip| {
-            if bot1.z != 0 && (bot1.z == bot2.z || bot1.z == top2.z) {
-                ip.z = bot1.z;
-            } else if bot2.z != 0 && bot2.z == top1.z {
-                ip.z = bot2.z;
-            } else if top1.z != 0 && top1.z == top2.z {
-                ip.z = top1.z;
-            } else if let Some(ref cb) = user_cb {
-                (*cb.borrow_mut())(bot1, top1, bot2, top2, ip);
-            }
-        });
-
-        c.add_subject(&self.solution);
-
         let fill_rule = if paths_reversed {
             FillRule::Negative
         } else {
             FillRule::Positive
         };
+        // Clean up self-intersections using Clipper64 union
+        Clipper64::with_tls(|c| {
+            c.set_preserve_collinear(self.preserve_collinear);
+            // The solution should retain the orientation of the input
+            c.set_reverse_solution(self.reverse_solution != paths_reversed);
+            self.install_offset_z_callback(c);
+            c.add_subject(&self.solution);
 
-        if let Some(tree) = polytree {
-            let mut open_paths = Paths64::new();
-            c.execute_tree(ClipType::Union, fill_rule, tree, &mut open_paths);
-        } else {
-            c.execute(ClipType::Union, fill_rule, &mut self.solution, None);
-        }
+            if let Some(tree) = polytree {
+                let mut open_paths = Paths64::new();
+                c.execute_tree(ClipType::Union, fill_rule, tree, &mut open_paths);
+            } else {
+                c.execute(ClipType::Union, fill_rule, &mut self.solution, None);
+            }
+        });
+    }
+
+    // C++ always installs the ZCB proxy under USINGZ (even with no user
+    // callback) so offset z values survive the finishing union
+    // Direct port from clipper.offset.cpp line 543 (ClipperOffset::ZCB)
+    fn install_offset_z_callback(&self, c: &mut Clipper64) {
+        let Some(user_cb) = self.z_callback.clone() else {
+            // Zero-sized non-capturing closure: Box::new performs zero heap allocation.
+            c.set_z_callback(|bot1, top1, bot2, top2, ip| {
+                propagate_offset_z(bot1, top1, bot2, top2, ip);
+            });
+            return;
+        };
+        c.set_z_callback(move |bot1, top1, bot2, top2, ip| {
+            if !propagate_offset_z(bot1, top1, bot2, top2, ip) {
+                (*user_cb.borrow_mut())(bot1, top1, bot2, top2, ip);
+            }
+        });
+    }
+}
+
+#[inline]
+fn propagate_offset_z(
+    bot1: &Point64,
+    top1: &Point64,
+    bot2: &Point64,
+    top2: &Point64,
+    ip: &mut Point64,
+) -> bool {
+    if bot1.z != 0 && (bot1.z == bot2.z || bot1.z == top2.z) {
+        ip.z = bot1.z;
+        true
+    } else if bot2.z != 0 && bot2.z == top1.z {
+        ip.z = bot2.z;
+        true
+    } else if top1.z != 0 && top1.z == top2.z {
+        ip.z = top1.z;
+        true
+    } else {
+        false
     }
 }
 

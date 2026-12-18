@@ -10,6 +10,7 @@ mod guide;
 mod includes;
 pub(crate) use includes::is_print_option;
 mod installed_printers;
+mod lazy_handle;
 mod model_info;
 mod preset_values;
 mod printer_admission;
@@ -67,6 +68,7 @@ pub(super) enum Scope {
     User,
 }
 
+#[derive(Clone)]
 pub(super) struct Catalog {
     records: Vec<Record>,
     source_records: Vec<source_records::SourceRecord>,
@@ -132,6 +134,7 @@ pub(super) fn document_text(document: &ProfileDocument, key: &str) -> String {
 /// records without re-parsing vendor data per call.
 pub struct PresetCatalogHandle {
     catalog: Catalog,
+    lazy: Option<lazy_handle::LazyVendors>,
     bambu_filament_ids: BambuFilamentIds,
 }
 
@@ -147,12 +150,17 @@ struct BambuFilamentId {
 
 impl PresetCatalogHandle {
     pub(super) fn catalog(&self) -> &Catalog {
-        &self.catalog
+        let Some(lazy) = &self.lazy else {
+            return &self.catalog;
+        };
+        lazy.full_catalog(&self.catalog)
+            .expect("lazy system preset catalog failed to materialize")
     }
 
     pub fn new() -> Self {
         Self {
             catalog: Catalog::empty(),
+            lazy: None,
             bambu_filament_ids: BambuFilamentIds::default(),
         }
     }
@@ -161,6 +169,7 @@ impl PresetCatalogHandle {
     pub fn from_json(input: &str) -> Result<Self, SliceError> {
         Ok(Self {
             catalog: Catalog::from_json(input)?,
+            lazy: None,
             bambu_filament_ids: BambuFilamentIds::default(),
         })
     }
@@ -181,6 +190,7 @@ impl PresetCatalogHandle {
     /// One vendor envelope `{id, index, files}` as JSON bytes, exactly the
     /// one-shot transport's `vendors[]` element.
     pub fn add_vendor(&mut self, vendor_json: &[u8]) -> Result<(), SliceError> {
+        self.materialize_lazy()?;
         let vendor: VendorInput = serde_json::from_slice(super::without_utf8_bom(vendor_json))
             .map_err(|error| invalid(format!("invalid vendor profile JSON: {error}")))?;
         self.catalog.push_vendor(vendor)
@@ -194,6 +204,7 @@ impl PresetCatalogHandle {
         manifest: VendorManifest,
         files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
     ) -> Result<(), SliceError> {
+        self.materialize_lazy()?;
         let mut parsed = BTreeMap::new();
         let names = manifest.index.preset_row_names();
         for (sub_path, bytes) in files {
@@ -255,9 +266,7 @@ impl PresetCatalogHandle {
                 .entry((kind, name.to_owned()))
                 .or_insert_with(|| {
                     let bundle = vendor.as_ref()?;
-                    super::project_refresh::preset::system_config(bundle.catalog(), kind, name)
-                        .ok()
-                        .flatten()
+                    bundle.system_config(kind, name).ok().flatten()
                 });
         }
     }
@@ -268,19 +277,20 @@ impl PresetCatalogHandle {
         raw: &ProjectSettingsRaw,
         skip_modified_gcodes: bool,
     ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
-        super::project_refresh::direct_refresh(&self.catalog, raw, skip_modified_gcodes)
+        super::project_refresh::direct_refresh_handle(self, raw, skip_modified_gcodes)
     }
 
     pub(crate) fn refresh_direct_filaments(
         &self,
         raw: &crate::project::raw_settings::ProjectSettingsRaw,
     ) -> Result<crate::project::raw_settings::ProjectSettingsRaw, SliceError> {
-        super::project_refresh::direct_refresh_filaments(&self.catalog, raw)
+        super::project_refresh::direct_refresh_filaments_handle(self, raw)
     }
 
     /// An Orca preset JSON or `.orca_*`/`.zip` import, reusing the bundle
     /// importer (`PresetBundle.cpp:1304-1549`).
     pub fn add_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
+        self.materialize_lazy()?;
         for document in super::import::parse_import_documents(input, filename)? {
             self.catalog.push_import(document)?;
         }
@@ -296,18 +306,19 @@ impl PresetCatalogHandle {
     /// printers `set_visible_from_appconfig` hides. Model and variant are the
     /// resolved config values.
     pub fn printers(&self) -> Vec<SelectablePrinter> {
-        self.catalog
+        let catalog = self.catalog();
+        catalog
             .printer_identities()
             .filter(|(position, model, variant)| {
-                self.catalog.is_visible_printer(*position, (model, variant))
+                catalog.is_visible_printer(*position, (model, variant))
             })
             .map(|(position, printer_model, printer_variant)| {
-                let document = self.catalog.document(position);
+                let document = catalog.document(position);
                 SelectablePrinter {
-                    vendor: if self.catalog.is_user_scope(position) {
+                    vendor: if catalog.is_user_scope(position) {
                         "user".to_owned()
                     } else {
-                        self.catalog.vendor_name(position).to_owned()
+                        catalog.vendor_name(position).to_owned()
                     },
                     name: document.name.clone(),
                     printer_model,
@@ -318,7 +329,7 @@ impl PresetCatalogHandle {
     }
 
     pub fn process_name_taken(&self, name: &str) -> bool {
-        self.catalog.process_name_taken(name)
+        self.catalog().process_name_taken(name)
     }
 
     pub fn filter_compatible(
@@ -326,7 +337,7 @@ impl PresetCatalogHandle {
         printer: &str,
         process: Option<&str>,
     ) -> Result<FilteredPresets, SliceError> {
-        super::compatible::filter_with_catalog(&self.catalog, printer, process)
+        super::compatible::filter_with_catalog(self.catalog(), printer, process)
     }
 
     /// The print a selection of `printer` holds after `PresetBundle::update_compatible` with
@@ -340,13 +351,13 @@ impl PresetCatalogHandle {
         printer: &str,
         current: Option<&str>,
     ) -> Result<Option<String>, SliceError> {
-        super::compatible::compatible_print(&self.catalog, printer, current)
+        super::compatible::compatible_print(self.catalog(), printer, current)
     }
 
     /// The installed filament set after `PresetBundle::load_installed_filaments`
     /// seeds it (`PresetBundle.cpp:2541-2600`).
     pub fn installed_filaments(&self, installed: &[String]) -> Result<Vec<String>, SliceError> {
-        super::compatible::installed_filaments(&self.catalog, installed)
+        super::compatible::installed_filaments(self.catalog(), installed)
     }
 
     /// The filament of each slot after `PresetBundle::update_compatible(Always)`
@@ -359,7 +370,7 @@ impl PresetCatalogHandle {
         installed: &[String],
     ) -> Result<Vec<String>, SliceError> {
         super::compatible::select_compatible_filaments(
-            &self.catalog,
+            self.catalog(),
             (printer, process),
             filaments,
             installed,

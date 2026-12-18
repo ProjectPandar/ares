@@ -1,6 +1,8 @@
 //! PresetBundle loading: vendor/import insertion and scope index
 //! building (`PresetCollection::load_presets`, `import_json_presets`).
 
+mod json_split;
+
 use super::ProfileDocument;
 use super::document::CatalogInput;
 use super::{Catalog, Record, Scope, invalid, invalid_json};
@@ -72,16 +74,30 @@ impl Catalog {
 
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {
         let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-        let mut input: CatalogInput = serde_json::from_str(input).map_err(invalid_json)?;
+        let (mut vendors, imports) = if let Some((vendor_slices, imports_slice)) =
+            json_split::split_top_level_catalog_json(input)
+            && vendor_slices.len() > 1
+        {
+            static NO_CANCEL: std::sync::LazyLock<crate::CancelToken> =
+                std::sync::LazyLock::new(crate::CancelToken::new);
+            let vendors = crate::parallel::par_map_try(vendor_slices, &NO_CANCEL, |slice| {
+                serde_json::from_str::<super::VendorInput>(slice).map_err(invalid_json)
+            })?;
+            let imports: Vec<super::document::ImportedProfiles> =
+                serde_json::from_str(imports_slice).map_err(invalid_json)?;
+            (vendors, imports)
+        } else {
+            let parsed: CatalogInput = serde_json::from_str(input).map_err(invalid_json)?;
+            (parsed.vendors, parsed.imports)
+        };
         // PresetBundle.cpp:3450–3474 installs the base bundle before dependent vendors.
-        input
-            .vendors
+        vendors
             .sort_by_key(|vendor| vendor.id != crate::profiles::compatible::ORCA_FILAMENT_LIBRARY);
         let mut catalog = Self::empty();
-        for vendor in input.vendors {
+        for vendor in vendors {
             catalog.push_vendor(vendor)?;
         }
-        for package in input.imports {
+        for package in imports {
             for document in package.profiles {
                 catalog.push_document(Scope::User, document, None)?;
             }

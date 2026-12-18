@@ -9,6 +9,12 @@
 //! observable in the emitted point order). The raster `Field` is injected as a
 //! closure `fn(row, col) -> f32` returning the field value.
 
+use std::sync::LazyLock;
+
+use crate::{CancelToken, parallel::par_chunks_mut_try};
+
+pub(super) static NO_CANCEL: LazyLock<CancelToken> = LazyLock::new(CancelToken::new);
+
 /// `marchsq::Coord` — a raster/grid coordinate (`r` row, `c` col).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Coord {
@@ -137,45 +143,73 @@ impl<F: Fn(i64, i64) -> f32> Grid<F> {
     }
 
     fn get_tags_block32(&self, bidx: usize, v: f32) -> u32 {
-        let mut gcrd = self.coord(bidx * 32);
-        let mut rcrd = self.rastercoord(gcrd);
+        Self::tags_block32(
+            (&self.field, self.window, self.rastsize, self.gridsize),
+            bidx,
+            v,
+        )
+    }
+
+    fn tags_block32(
+        (field, window, rastsize, gridsize): (&F, Coord, Coord, Coord),
+        bidx: usize,
+        v: f32,
+    ) -> u32 {
+        let cell_idx = (bidx * 32) as i64;
+        let mut gcrd = Coord {
+            r: cell_idx / gridsize.c,
+            c: cell_idx % gridsize.c,
+        };
+        let mut rcrd = Coord {
+            r: (gcrd.r - 1) * window.r,
+            c: (gcrd.c - 1) * window.c,
+        };
         let mut tags = 0u32;
         let mut b = 1u32;
         while b != 0 {
-            if self.is_within(rcrd) && self.isoval(rcrd) > v {
+            if rcrd.r >= 0
+                && rcrd.r < rastsize.r
+                && rcrd.c >= 0
+                && rcrd.c < rastsize.c
+                && field(rcrd.r, rcrd.c) > v
+            {
                 tags |= b;
             }
             gcrd.c += 1;
-            rcrd.c += self.window.c;
-            if gcrd.c >= self.gridsize.c {
+            rcrd.c += window.c;
+            if gcrd.c >= gridsize.c {
                 gcrd = Coord {
                     r: gcrd.r + 1,
                     c: 0,
                 };
-                rcrd = self.rastercoord(gcrd);
+                rcrd = Coord {
+                    r: (gcrd.r - 1) * window.r,
+                    c: -window.c,
+                };
             }
             b <<= 1;
         }
         tags
     }
 
-    fn get_tags9(&self, gidx: usize) -> u32 {
+    fn tags9(tags_buf: &[u32], gridlen: usize, gidx: usize) -> u32 {
         let mut tags = 0u32;
         let i = gidx / 32;
         let o = gidx % 32;
-        if gidx < self.gridlen {
-            tags = (self.tags[i] >> o) & 0x1ff;
-            if o > 32 - 9 && i + 1 < self.tags.len() {
-                tags |= (self.tags[i + 1] << (32 - o)) & 0x1ff;
+        if gidx < gridlen {
+            tags = (tags_buf[i] >> o) & 0x1ff;
+            if o > 32 - 9 && i + 1 < tags_buf.len() {
+                tags |= (tags_buf[i + 1] << (32 - o)) & 0x1ff;
             }
         }
         tags
     }
 
-    fn get_dirs_block8(&self, bidx: usize) -> u32 {
+    fn dirs_block8(tags_buf: &[u32], gridlen: usize, grid_cols: usize, bidx: usize) -> u32 {
         let gidx = bidx * 8;
         let mut dirs = 0u32;
-        let tags9 = self.get_tags9(gidx) | (self.get_tags9(gidx + self.gridsize.c as usize) << 16);
+        let tags9 = Self::tags9(tags_buf, gridlen, gidx)
+            | (Self::tags9(tags_buf, gridlen, gidx + grid_cols) << 16);
         if tags9 != 0 && tags9 != 0x01ff01ff {
             let mut t = tags9;
             let mut s = 0;
@@ -187,6 +221,10 @@ impl<F: Fn(i64, i64) -> f32> Grid<F> {
             }
         }
         dirs
+    }
+
+    fn get_dirs_block8(&self, bidx: usize) -> u32 {
+        Self::dirs_block8(&self.tags, self.gridlen, self.gridsize.c as usize, bidx)
     }
 
     fn clr_dirs(&mut self, gidx: usize, d: Dir) {
@@ -251,12 +289,72 @@ impl<F: Fn(i64, i64) -> f32> Grid<F> {
         }
     }
 
-    pub(super) fn tag_grid(&mut self, isoval: f32) {
-        for bidx in 0..self.tags.len() {
-            self.tags[bidx] = self.get_tags_block32(bidx, isoval);
+    fn fill_tags_chunk(
+        params: (&F, Coord, Coord, Coord),
+        base: usize,
+        chunk: &mut [u32],
+        isoval: f32,
+    ) {
+        for (offset, slot) in chunk.iter_mut().enumerate() {
+            *slot = Self::tags_block32(params, base + offset, isoval);
         }
-        for bidx in 0..self.dirs.len() {
-            self.dirs[bidx] = self.get_dirs_block8(bidx);
+    }
+
+    fn fill_dirs_chunk(
+        tags_buf: &[u32],
+        gridlen: usize,
+        grid_cols: usize,
+        base: usize,
+        chunk: &mut [u32],
+    ) {
+        for (offset, slot) in chunk.iter_mut().enumerate() {
+            *slot = Self::dirs_block8(tags_buf, gridlen, grid_cols, base + offset);
+        }
+    }
+
+    pub(super) fn tag_grid(&mut self, isoval: f32)
+    where
+        F: Sync,
+    {
+        const MIN_PAR_TAG_CELLS: usize = 4096;
+        const TAG_CHUNK_WORDS: usize = 64;
+        const MIN_PAR_DIR_WORDS: usize = 4096;
+        const DIR_CHUNK_WORDS: usize = 1024;
+
+        if self.gridlen >= MIN_PAR_TAG_CELLS {
+            let params = (&self.field, self.window, self.rastsize, self.gridsize);
+            let _ = par_chunks_mut_try(
+                &mut self.tags,
+                TAG_CHUNK_WORDS,
+                &NO_CANCEL,
+                |base, chunk| {
+                    Self::fill_tags_chunk(params, base, chunk, isoval);
+                    Ok(())
+                },
+            );
+        } else {
+            for bidx in 0..self.tags.len() {
+                self.tags[bidx] = self.get_tags_block32(bidx, isoval);
+            }
+        }
+
+        if self.dirs.len() >= MIN_PAR_DIR_WORDS {
+            let tags_buf = &self.tags;
+            let gridlen = self.gridlen;
+            let grid_cols = self.gridsize.c as usize;
+            let _ = par_chunks_mut_try(
+                &mut self.dirs,
+                DIR_CHUNK_WORDS,
+                &NO_CANCEL,
+                |base, chunk| {
+                    Self::fill_dirs_chunk(tags_buf, gridlen, grid_cols, base, chunk);
+                    Ok(())
+                },
+            );
+        } else {
+            for bidx in 0..self.dirs.len() {
+                self.dirs[bidx] = self.get_dirs_block8(bidx);
+            }
         }
     }
 }

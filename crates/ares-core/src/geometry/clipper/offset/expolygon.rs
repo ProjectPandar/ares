@@ -33,7 +33,7 @@ fn normalized<'a, T: Output>(
         }
     }
     let mut co = setup(delta, kind, limit, 0.0);
-    co.add_paths(&paths, join(kind), c2::EndType::Polygon);
+    co.add_paths(paths, join(kind), c2::EndType::Polygon);
     let mut output = T::default();
     output.offset(&mut co, f64::from(delta));
     output

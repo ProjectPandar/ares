@@ -12,70 +12,96 @@ struct DirectionEntry {
     key: f64,
     normal: Vec2d,
     hash: u64,
+    previous: Option<usize>,
+    next: Option<usize>,
 }
 
 struct DirectionMap {
     entries: Vec<DirectionEntry>,
-    bucket_count: usize,
+    buckets: Vec<Option<usize>>,
+    head: Option<usize>,
+    growth_index: usize,
 }
 
 impl DirectionMap {
     fn new() -> Self {
         Self {
             entries: Vec::new(),
-            bucket_count: BUCKET_COUNTS[0],
+            buckets: vec![None; BUCKET_COUNTS[0]],
+            head: None,
+            growth_index: 1,
         }
     }
 
     fn insert(&mut self, key: f64, normal: Vec2d) {
         let hash = hash_double(key);
-        let old_bucket = bucket(hash, self.bucket_count);
-        if self
-            .entries
-            .iter()
-            .any(|entry| bucket(entry.hash, self.bucket_count) == old_bucket && entry.key == key)
-        {
-            return;
+        let old_bucket = bucket(hash, self.buckets.len());
+        let mut current = self.buckets[old_bucket];
+        while let Some(index) = current {
+            let entry = &self.entries[index];
+            if bucket(entry.hash, self.buckets.len()) != old_bucket {
+                break;
+            }
+            if entry.key == key {
+                return;
+            }
+            current = entry.next;
         }
 
-        if self.entries.len() + 1 > self.bucket_count {
-            self.bucket_count =
-                BUCKET_COUNTS[BUCKET_COUNTS.partition_point(|&count| count <= self.bucket_count)];
+        if self.entries.len() + 1 > self.buckets.len() {
             self.rehash();
         }
 
-        let new_bucket = bucket(hash, self.bucket_count);
-        let entry = DirectionEntry { key, normal, hash };
-        if let Some(index) = self
-            .entries
-            .iter()
-            .position(|current| bucket(current.hash, self.bucket_count) == new_bucket)
-        {
-            self.entries.insert(index, entry);
-        } else {
-            self.entries.insert(0, entry);
-        }
+        let index = self.entries.len();
+        self.entries.push(DirectionEntry {
+            key,
+            normal,
+            hash,
+            previous: None,
+            next: None,
+        });
+        self.insert_bucket_front(index);
     }
 
     fn rehash(&mut self) {
-        let mut groups: Vec<Vec<DirectionEntry>> = Vec::new();
-        let mut group_indices = vec![usize::MAX; self.bucket_count];
-        for entry in std::mem::take(&mut self.entries) {
-            let entry_bucket = bucket(entry.hash, self.bucket_count);
-            let group_index = if group_indices[entry_bucket] == usize::MAX {
-                let index = groups.len();
-                groups.push(Vec::new());
-                group_indices[entry_bucket] = index;
-                index
-            } else {
-                group_indices[entry_bucket]
-            };
-            groups[group_index].push(entry);
+        let count = BUCKET_COUNTS[self.growth_index];
+        self.growth_index += 1;
+        self.buckets.clear();
+        self.buckets.resize(count, None);
+        let mut current = self.head.take();
+        while let Some(index) = current {
+            current = self.entries[index].next;
+            self.insert_bucket_front(index);
         }
-        for mut group in groups.into_iter().rev() {
-            group.reverse();
-            self.entries.extend(group);
+    }
+
+    fn insert_bucket_front(&mut self, index: usize) {
+        let bkt = bucket(self.entries[index].hash, self.buckets.len());
+        let first = self.buckets[bkt];
+        let next = first.or(self.head);
+        let previous = first.and_then(|first| self.entries[first].previous);
+        self.entries[index].previous = previous;
+        self.entries[index].next = next;
+        if let Some(previous) = previous {
+            self.entries[previous].next = Some(index);
+        } else {
+            self.head = Some(index);
         }
+        if let Some(next) = next {
+            self.entries[next].previous = Some(index);
+        }
+        self.buckets[bkt] = Some(index);
+    }
+
+    fn into_direction_costs(self) -> Vec<(Vec2d, f64)> {
+        let mut costs = Vec::with_capacity(self.entries.len());
+        let mut current = self.head;
+        while let Some(index) = current {
+            let entry = &self.entries[index];
+            costs.push((entry.normal, 0.0));
+            current = entry.next;
+        }
+        costs
     }
 }
 
@@ -131,11 +157,7 @@ pub(crate) fn detect_bridging_direction(
         directions.insert(quantized_angle, normal);
     }
 
-    let mut direction_costs = directions
-        .entries
-        .iter()
-        .map(|entry| (entry.normal, 0.0))
-        .collect::<Vec<_>>();
+    let mut direction_costs = directions.into_direction_costs();
     for line in floating_edges {
         let line_vector = (
             (line.b.x() - line.a.x()) as f64,

@@ -127,10 +127,11 @@ pub(super) fn polygons(paths: &c2::Paths64) -> Vec<Polygon> {
     paths.iter().map(polygon).collect()
 }
 
-pub(super) fn configured() -> c2::Clipper64 {
-    let mut clipper = c2::Clipper64::new();
-    clipper.set_preserve_collinear(false);
-    clipper
+pub(super) fn with_configured<R>(f: impl FnOnce(&mut c2::Clipper64) -> R) -> R {
+    c2::Clipper64::with_tls(|clipper| {
+        clipper.set_preserve_collinear(false);
+        f(clipper)
+    })
 }
 
 pub(super) fn clip_paths<S: PointPaths, C: PointPaths>(
@@ -139,12 +140,13 @@ pub(super) fn clip_paths<S: PointPaths, C: PointPaths>(
     kind: ClipOperation,
     fill: FillRule,
 ) -> Result<Vec<Polygon>, ClipperError> {
-    let mut clipper = configured();
-    clipper.reserve_vertices(subject.vertex_count() + clip.vertex_count());
-    subject.feed_into(&mut clipper, false);
-    clip.feed_into(&mut clipper, true);
     let mut output = c2::Paths64::new();
-    clipper.execute(operation(kind), fill, &mut output, None);
+    with_configured(|clipper| {
+        clipper.reserve_vertices(subject.vertex_count() + clip.vertex_count());
+        subject.feed_into(clipper, false);
+        clip.feed_into(clipper, true);
+        clipper.execute(operation(kind), fill, &mut output, None);
+    });
     Ok(polygons(&output))
 }
 
@@ -154,13 +156,14 @@ pub(super) fn clip_tree<S: PointPaths, C: PointPaths>(
     kind: ClipOperation,
     fill: FillRule,
 ) -> Result<PolyTree, ClipperError> {
-    let mut clipper = configured();
-    clipper.reserve_vertices(subject.vertex_count() + clip.vertex_count());
-    subject.feed_into(&mut clipper, false);
-    clip.feed_into(&mut clipper, true);
     let mut output = c2::PolyTree64::new();
     let mut open = c2::Paths64::new();
-    clipper.execute_tree(operation(kind), fill, &mut output, &mut open);
+    with_configured(|clipper| {
+        clipper.reserve_vertices(subject.vertex_count() + clip.vertex_count());
+        subject.feed_into(clipper, false);
+        clip.feed_into(clipper, true);
+        clipper.execute_tree(operation(kind), fill, &mut output, &mut open);
+    });
     Ok(PolyTree::new(output))
 }
 
@@ -170,13 +173,14 @@ pub(super) fn clip_open<C: PointPaths>(
     kind: ClipOperation,
 ) -> Result<Vec<Polyline>, ClipperError> {
     let subject_vertices: usize = subject.iter().map(|p| p.points().len()).sum();
-    let mut clipper = configured();
-    clipper.reserve_vertices(subject_vertices + clip.vertex_count());
-    for polyline in subject {
-        clipper.add_open_subject_points(polyline.points().iter().map(to_point64));
-    }
-    clip.feed_into(&mut clipper, true);
-    execute_open(clipper, kind)
+    with_configured(|clipper| {
+        clipper.reserve_vertices(subject_vertices + clip.vertex_count());
+        for polyline in subject {
+            clipper.add_open_subject_points(polyline.points().iter().map(to_point64));
+        }
+        clip.feed_into(clipper, true);
+        execute_open(clipper, kind)
+    })
 }
 
 pub(super) fn clip_closed_as_open(
@@ -188,18 +192,19 @@ pub(super) fn clip_closed_as_open(
         .iter()
         .map(|polygon| polygon.points().len() + usize::from(!polygon.points().is_empty()))
         .sum();
-    let mut clipper = configured();
-    clipper.reserve_vertices(subject_vertices + clip.vertex_count());
-    for polygon in subject {
-        let points = polygon.points();
-        clipper.add_open_subject_points(points.iter().chain(points.first()).map(to_point64));
-    }
-    clip.feed_into(&mut clipper, true);
-    execute_open(clipper, kind)
+    with_configured(|clipper| {
+        clipper.reserve_vertices(subject_vertices + clip.vertex_count());
+        for polygon in subject {
+            let points = polygon.points();
+            clipper.add_open_subject_points(points.iter().chain(points.first()).map(to_point64));
+        }
+        clip.feed_into(clipper, true);
+        execute_open(clipper, kind)
+    })
 }
 
 fn execute_open(
-    mut clipper: c2::Clipper64,
+    clipper: &mut c2::Clipper64,
     kind: ClipOperation,
 ) -> Result<Vec<Polyline>, ClipperError> {
     let mut closed = c2::Paths64::new();

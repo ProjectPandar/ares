@@ -235,16 +235,21 @@ impl Catalog {
             && self.document(position).instantiation.as_deref() == Some("true");
         let mut defaults =
             if completed_vendor || (!self.direct_imports && self.is_user_scope(position)) {
-                super::super::project_refresh::default_preset_fields(kind)?
+                let cached = super::super::project_refresh::default_preset_fields_ref(kind)?;
+                raw.extend(
+                    cached
+                        .iter()
+                        .filter(|(key, _)| super::raw::applies(kind, key))
+                        .map(|(key, value)| (key.clone(), value.clone())),
+                );
+                if layers.is_empty() {
+                    Default::default()
+                } else {
+                    cached.clone()
+                }
             } else {
                 Default::default()
             };
-        raw.extend(
-            defaults
-                .iter()
-                .filter(|(key, _)| super::raw::applies(kind, key))
-                .map(|(key, value)| (key.clone(), value.clone())),
-        );
         let mut fragments = Vec::with_capacity(layers.len());
         for layer in layers {
             let (fragment, project) = ProfileFragment::from_catalog_values(
@@ -302,11 +307,9 @@ impl Catalog {
             // Preset.cpp:1925–1944: user process completion precedes CLI variant selection.
             super::super::preset_normalization::complete_process_variants(raw)?;
             let (printer, process, _, _) =
-                crate::options::json_deserialize::deserialize_config_values(
-                    raw.clone().into_object(),
-                )
-                .map_err(SliceError::InvalidInput)?
-                .into_profile_parts();
+                crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
+                    .map_err(SliceError::InvalidInput)?
+                    .into_profile_parts();
             merged.printer = printer;
             merged.process = process;
         }
@@ -326,11 +329,9 @@ impl Catalog {
                 || self.is_user_scope(position))
         {
             let (printer, process, _, project) =
-                crate::options::json_deserialize::deserialize_config_values(
-                    raw.clone().into_object(),
-                )
-                .map_err(SliceError::InvalidInput)?
-                .into_profile_parts();
+                crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
+                    .map_err(SliceError::InvalidInput)?
+                    .into_profile_parts();
             merged.printer = printer;
             merged.process = process;
             runtime.overlay(project);
@@ -382,11 +383,10 @@ fn resize_empty_filament_gcodes(raw: &mut ProjectSettingsRaw, filament: &mut Fil
 /// absent keys are created from the registry default, present keys stay.
 /// Every inserted value is the registered `OptionDefinition::default_value`.
 fn insert_default_options(raw: &mut ProjectSettingsRaw, keys: &[&str]) {
-    for definition in crate::option_definitions() {
-        if !keys.contains(&definition.key) {
-            continue;
-        }
-        if !raw.contains_key(definition.key) {
+    for &key in keys {
+        if !raw.contains_key(key)
+            && let Some(definition) = crate::option_definition(key)
+        {
             raw.insert(
                 definition.key.to_owned(),
                 RawConfigValue::Text(definition.default_value.to_owned()),

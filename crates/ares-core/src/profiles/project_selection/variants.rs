@@ -31,12 +31,9 @@ impl UpwardMachineSource {
         &self,
         catalog: &PresetCatalogHandle,
     ) -> Option<(usize, usize)> {
-        let target = super::super::project_refresh::preset::system_config(
-            catalog.catalog(),
-            ProfileKind::Machine,
-            self.system_printer(),
-        )
-        .ok()??;
+        let target = catalog
+            .system_config(ProfileKind::Machine, self.system_printer())
+            .ok()??;
         mismatch(self.printer_variant_counts, target.printer_variant_counts())
     }
 }

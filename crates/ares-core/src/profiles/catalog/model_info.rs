@@ -39,7 +39,7 @@ impl super::PresetCatalogHandle {
     /// `PresetBundle::get_current_vendor_type` (`PresetBundle.cpp:992-1024` at v2.5.0-beta
     /// `345efec64`) for `printer_model` among the installed vendors.
     pub(crate) fn current_vendor_type(&self, printer_model: &str) -> VendorType {
-        match self.catalog.vendor_of_model_name(printer_model) {
+        match self.catalog().vendor_of_model_name(printer_model) {
             Some("BBL") => VendorType::MarlinBbl,
             Some("Qidi") => VendorType::KlipperQidi,
             _ => VendorType::Unknown,
@@ -54,7 +54,7 @@ impl super::PresetCatalogHandle {
         &self,
         printer_model: &str,
     ) -> Result<PrinterModelInfo, crate::SliceError> {
-        let catalog = &self.catalog;
+        let catalog = self.catalog();
         let named = catalog
             .vendor_models
             .iter()
@@ -95,7 +95,7 @@ impl super::PresetCatalogHandle {
         &self,
         printer_model: &str,
     ) -> Result<Vec<String>, crate::SliceError> {
-        let catalog = &self.catalog;
+        let catalog = self.catalog();
         let mut diameters = BTreeSet::new();
         for position in 0..catalog.records.len() {
             if catalog.records[position].kind != ProfileKind::Machine

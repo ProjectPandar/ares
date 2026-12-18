@@ -63,15 +63,16 @@ impl PresetCatalogHandle {
         printer: &str,
         mut state: crate::FilamentSlotState,
     ) -> Result<crate::FilamentSlotState, SliceError> {
-        let (nozzles, minimum) = self.catalog.filament_slot_counts(printer)?;
-        state.normalize(minimum, nozzles, self.catalog.first_visible_filament())?;
+        let catalog = self.catalog();
+        let (nozzles, minimum) = catalog.filament_slot_counts(printer)?;
+        state.normalize(minimum, nozzles, catalog.first_visible_filament())?;
         Ok(state)
     }
 
     /// `PresetBundle::min_filament_count` (40ecc66f7, PresetBundle.cpp:5419-5436).
     /// SLA selections are unchanged by `update_filament_count`.
     pub fn min_filament_count(&self, printer: &str) -> Result<usize, SliceError> {
-        self.catalog
+        self.catalog()
             .filament_slot_counts(printer)
             .map(|(_, minimum)| minimum)
     }

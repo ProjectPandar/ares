@@ -2,7 +2,7 @@
 
 use super::IntersectionLine;
 use super::{
-    EndpointReference, FacetEdgeType, IntersectionPoint, Kind, SlabLine, SlabLines, line, point,
+    EndpointReference, FacetEdgeType, IntersectionPoint, Kind, SlabLine, SlabSink, line, point,
     reverse, top_reference,
 };
 use crate::mesh_slicer::intersect_facet;
@@ -18,7 +18,7 @@ fn reverse_when(input: IntersectionLine, reverse_order: bool) -> IntersectionLin
     if reverse_order { reverse(input) } else { input }
 }
 
-fn horizontal<const TOP: bool>(facet: &Facet, first: usize, zs: &[f32], lines: &mut SlabLines) {
+fn horizontal<const TOP: bool>(facet: &Facet, first: usize, zs: &[f32], lines: &mut impl SlabSink) {
     let (vertices, indices, neighbors) = (facet.vertices, facet.indices, facet.neighbors);
     let coplanar = first != zs.len()
         && vertices.iter().all(|vertex| vertex[2] == vertices[0][2])
@@ -30,13 +30,16 @@ fn horizontal<const TOP: bool>(facet: &Facet, first: usize, zs: &[f32], lines: &
         }
         for edge in (0..3).filter(|&edge| neighbors[edge].is_none()) {
             let next = (edge + 1) % 3;
-            lines.at_slice[target].push(SlabLine {
-                line: line(
-                    point(vertices[edge], indices[edge]),
-                    point(vertices[next], indices[next]),
-                ),
-                kind: if TOP { Kind::Bottom } else { Kind::Top },
-            });
+            lines.push_at_slice(
+                target,
+                SlabLine {
+                    line: line(
+                        point(vertices[edge], indices[edge]),
+                        point(vertices[next], indices[next]),
+                    ),
+                    kind: if TOP { Kind::Bottom } else { Kind::Top },
+                },
+            );
         }
     } else {
         if (TOP && first == 0) || (!TOP && first == zs.len()) {
@@ -45,13 +48,16 @@ fn horizontal<const TOP: bool>(facet: &Facet, first: usize, zs: &[f32], lines: &
         let slab = first - usize::from(TOP);
         for edge in (0..3).filter(|&edge| neighbors[edge].is_none()) {
             let next = (edge + 1) % 3;
-            lines.between[slab].push(reverse_when(
-                line(
-                    point(vertices[edge], indices[edge]),
-                    point(vertices[next], indices[next]),
+            lines.push_between(
+                slab,
+                reverse_when(
+                    line(
+                        point(vertices[edge], indices[edge]),
+                        point(vertices[next], indices[next]),
+                    ),
+                    !TOP,
                 ),
-                !TOP,
-            ));
+            );
         }
     }
 }
@@ -61,7 +67,7 @@ fn record_slice<const TOP: bool>(
     indices: [u32; 3],
     neighbors: [Option<usize>; 3],
     slab: usize,
-    lines: &mut SlabLines,
+    lines: &mut impl SlabSink,
 ) -> Option<SlabLine> {
     let mut input = current?;
     let cutting = input.kind == Kind::Bottom;
@@ -79,10 +85,13 @@ fn record_slice<const TOP: bool>(
         }
     }
     if retain {
-        lines.at_slice[slab].push(SlabLine {
-            line: reverse_when(input.line, !TOP),
-            kind: input.kind,
-        });
+        lines.push_at_slice(
+            slab,
+            SlabLine {
+                line: reverse_when(input.line, !TOP),
+                kind: input.kind,
+            },
+        );
     }
     Some(input)
 }
@@ -127,7 +136,7 @@ pub(super) fn slice<const TOP: bool>(
     facet: Facet,
     edge_count: u32,
     zs: &[f32],
-    lines: &mut SlabLines,
+    lines: &mut impl SlabSink,
 ) {
     let Facet {
         vertices,
@@ -176,19 +185,22 @@ pub(super) fn slice<const TOP: bool>(
                             || vertices[edge][2] > zs[plane - 1]
                             || vertices[next][2] > zs[plane - 1]) =>
                 {
-                    lines.between[slab].push(reverse_when(
-                        line(
-                            point(vertices[edge], indices[edge]),
-                            point(vertices[next], indices[next]),
+                    lines.push_between(
+                        slab,
+                        reverse_when(
+                            line(
+                                point(vertices[edge], indices[edge]),
+                                point(vertices[next], indices[next]),
+                            ),
+                            !TOP,
                         ),
-                        !TOP,
-                    ));
+                    );
                     None
                 }
                 (None, None) => None,
             };
             if let Some(segment) = segment {
-                lines.between[slab].push(reverse_when(segment, TOP != upwards));
+                lines.push_between(slab, reverse_when(segment, TOP != upwards));
             }
         }
         previous = current;
@@ -204,15 +216,18 @@ pub(super) fn slice<const TOP: bool>(
                 let upwards = vertices[next][2] > vertices[edge][2];
                 let high = [edge, next][usize::from(upwards)];
                 let segment = line(a, point(vertices[high], indices[high]));
-                lines.between[slab].push(reverse_when(segment, TOP != upwards));
+                lines.push_between(slab, reverse_when(segment, TOP != upwards));
             } else if vertices[edge][2] > zs[last - 1] || vertices[next][2] > zs[last - 1] {
-                lines.between[slab].push(reverse_when(
-                    line(
-                        point(vertices[edge], indices[edge]),
-                        point(vertices[next], indices[next]),
+                lines.push_between(
+                    slab,
+                    reverse_when(
+                        line(
+                            point(vertices[edge], indices[edge]),
+                            point(vertices[next], indices[next]),
+                        ),
+                        !TOP,
                     ),
-                    !TOP,
-                ));
+                );
             }
         }
     }
