@@ -216,7 +216,7 @@ pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
         .collect::<Vec<_>>();
     let mut seen = BTreeSet::new();
     let mut bits = vec![0_u64; nozzle_count];
-    let mut map = vec![context.master; context.total];
+    let mut map = vec![context.master_seed(); context.total];
     let mut best = map.clone();
     let mut best_preference = 0;
     let mut best_score = f64::MAX;
@@ -257,10 +257,10 @@ pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
         let preference = placeable * 10000 + if size_ok { 5000 } else { 0 };
         let mut score = sequence::score_multi_nozzle(context, &map);
         // FilamentGroup.cpp:399–401 indexes by nozzle ID; the later swap uses heads.
-        if bits
-            .get(context.master)
-            .is_some_and(|bits| (bits.count_ones() as usize) < context.used.len().div_ceil(2))
-        {
+        if context.master.is_some_and(|master| {
+            bits.get(master)
+                .is_some_and(|bits| (bits.count_ones() as usize) < context.used.len().div_ceil(2))
+        }) {
             score += 10.0;
         }
         if preference > best_preference || (preference == best_preference && score < best_score) {
@@ -283,7 +283,7 @@ fn assignment_hash((nozzle, bits): (u64, u64)) -> u64 {
 pub(super) fn solve(context: &Context) -> Vec<usize> {
     // FilamentGroup.cpp:334–340,391–394: k = 1 leaves one assignment.
     if context.nozzle_groups.len() == 1 {
-        let mut map = vec![context.master; context.total];
+        let mut map = vec![context.master_seed(); context.total];
         for &id in &context.used {
             map[id] = 0;
         }
@@ -297,7 +297,7 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
     let mut memory = Memory::default();
     let mut best_score = f64::MAX;
     let mut best_preference = 0;
-    let mut primary = vec![context.master; context.total];
+    let mut primary = vec![context.master_seed(); context.total];
     let hashes = std::array::from_fn::<_, 2, _>(|head| nozzle_hash(context.volumes[head], head));
     for mask in 0..(1_usize << context.used.len()) {
         let labels = (0..context.used.len())
@@ -306,7 +306,7 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
         let mut occupancy = [0; 2];
         let mut bits = [0_u64; 2];
         let mut placeable = 0;
-        let mut full = vec![context.master; context.total];
+        let mut full = vec![context.master_seed(); context.total];
         for (index, (&id, &head)) in context.used.iter().zip(&labels).enumerate() {
             occupancy[head] += 1;
             bits[head] |= 1 << index;
@@ -333,7 +333,11 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
                 0
             };
         let mut score = sequence::score(context, &full);
-        if occupancy[context.master] < context.used.len().div_ceil(2) {
+        if context.master.is_some_and(|master| {
+            occupancy
+                .get(master)
+                .is_some_and(|&count| count < context.used.len().div_ceil(2))
+        }) {
             score += 10.0;
         }
         if preference > best_preference || (preference == best_preference && score < best_score) {

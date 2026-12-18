@@ -184,7 +184,9 @@ fn apply_master_extruder_preference(context: &context::Context, result: &mut [us
     for &id in &context.used {
         occupancy[context.nozzle_groups[result[id]].extruder] += 1;
     }
-    let master = context.master;
+    let Some(master) = context.master.filter(|&master| master < 2) else {
+        return;
+    };
     let other = 1 - master;
     let printable_swap = context.used.iter().all(|&id| {
         let head = context.nozzle_groups[result[id]].extruder;
