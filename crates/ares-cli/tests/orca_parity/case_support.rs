@@ -106,19 +106,16 @@ mod trapezoidal_grid_raft;
 
 #[path = "cubic_single_polyline_anchors.rs"]
 mod cubic_single_polyline_anchors;
-
 #[path = "support_cubic_bodies.rs"]
 mod support_cubic_bodies;
 
 #[path = "sparse_pattern_solid_anchor.rs"]
 mod sparse_pattern_solid_anchor;
-
 #[path = "turning_bridge_boundary_sampling.rs"]
 mod turning_bridge_boundary_sampling;
 
 #[path = "export_3mf_sliced_rejection.rs"]
 mod export_3mf_sliced_rejection;
-
 #[path = "startup_fan_initial_tool.rs"]
 mod startup_fan_initial_tool;
 
@@ -398,3 +395,6 @@ mod cli_top_level_slice_actions;
 
 #[path = "cli_info_export_combinations.rs"]
 mod cli_info_export_combinations;
+
+#[path = "cli_unknown_option.rs"]
+mod cli_unknown_option;
