@@ -44,20 +44,18 @@ pub(super) fn print_text(text: &str) -> Result<(), CliFailure> {
     Ok(())
 }
 
-pub(super) fn deferred_combination(args: &DirectSliceArgs) -> Option<CliFailure> {
-    let flag = if args.export_3mf.is_some() {
-        "--export-3mf"
-    } else if args.export_stl {
-        "--export-stl"
-    } else if args.export_settings.is_some() {
-        "--export-settings"
-    } else {
+fn export_settings_stdout_conflict(args: &DirectSliceArgs) -> Option<CliFailure> {
+    if args.export_settings.as_deref() != Some(Path::new("-")) {
         return None;
-    };
+    }
     Some(CliFailure::invalid_parameters(
         #[cfg(target_os = "linux")]
-        args.outputdir.as_deref().unwrap_or_else(|| Path::new("")),
-        format!("--info cannot be combined with {flag}\n"),
+        &args
+            .outputdir
+            .clone()
+            .unwrap_or_default()
+            .join("result.json"),
+        "--export-settings - cannot be combined with --info\n".to_owned(),
     ))
 }
 
@@ -82,7 +80,7 @@ pub(super) async fn dispatch_none(
         return Ok(());
     }
     if direct.info
-        && let Some(failure) = deferred_combination(&direct)
+        && let Some(failure) = export_settings_stdout_conflict(&direct)
     {
         return Err(failure);
     }
@@ -91,13 +89,21 @@ pub(super) async fn dispatch_none(
         return crate::assembly::slice(&args).await;
     }
     if direct.export_stl {
-        return crate::export_stl::run_direct(&mut direct);
+        return run_export_stl_with_info(&mut direct);
     }
     if direct.inspect_mesh {
         return crate::mesh_inspect::run(direct);
     }
     if direct.info && direct.selection.is_none() {
-        return run(direct);
+        if direct.export_3mf.is_some()
+            || direct.export_settings.is_some()
+            || direct.export_stls.is_some()
+        {
+            print_info_only(&mut direct)?;
+            direct.info = false;
+        } else {
+            return run(direct);
+        }
     }
     match direct.export_3mf.clone().as_deref() {
         Some(output) => crate::export_3mf::run_direct(&mut direct, output, warnings, order.0).await,
@@ -105,7 +111,7 @@ pub(super) async fn dispatch_none(
     }
 }
 
-pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
+fn info_text(args: &mut DirectSliceArgs) -> Result<String, CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
@@ -145,7 +151,7 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
         };
         let extension = crate::input_extension(input_path);
         if extension.as_deref() == Some("stl") && has_presets && loaded.is_none() {
-            let presets = ExportPresets::load_stl(&mut args, &report)?;
+            let presets = ExportPresets::load_stl(args, &report)?;
             presets.validate(&report)?;
             let overrides = args.print_overrides.clone();
             loaded = Some((presets, overrides));
@@ -198,9 +204,37 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
         )?
         .validate(&report)?;
     }
-    crate::failure::technology_without_presets(&args, &report)?;
+    crate::failure::technology_without_presets(args, &report)?;
+    Ok(text)
+}
+
+pub(super) fn print_info_only(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
+    let text = info_text(args)?;
+    print_text(&text)
+}
+
+pub(super) fn run_export_stl_with_info(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
+    if args.info {
+        print_info_only(args)?;
+        args.info = false;
+    }
+    crate::export_stl::run_direct(args)
+}
+
+pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
+    let text = info_text(&mut args)?;
     print_text(&text)?;
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(&report, (0, "Success."), (0, args.strict), &[], &[]);
+    {
+        let output = args.outputdir.clone().unwrap_or_default();
+        let report = output.join("result.json");
+        crate::result_json::write_action_result(
+            &report,
+            (0, "Success."),
+            (0, args.strict),
+            &[],
+            &[],
+        );
+    }
     Ok(())
 }
