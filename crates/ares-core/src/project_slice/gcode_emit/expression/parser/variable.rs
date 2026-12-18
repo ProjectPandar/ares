@@ -87,6 +87,14 @@ impl<'a> Parser<'a> {
                 return Err(format!("unknown placeholder: {name}"));
             }
         };
+        if matches!(&value, Value::List(values) if values.is_empty()) {
+            if self.suppressed > 0 {
+                value = Value::Bool(false);
+            } else {
+                self.scalar_failure = Some((offset, "Indexing an empty vector variable"));
+                return Err("Indexing an empty vector variable".to_owned());
+            }
+        }
         // `vector_element_to_expr` (`PlaceholderParser.cpp:1166-1211`):
         // a bare (non-indexed) vector reference only resolves for
         // float vectors — `size() == 1 ? get_at(0) :

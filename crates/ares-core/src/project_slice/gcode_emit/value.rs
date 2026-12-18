@@ -207,7 +207,7 @@ impl Config {
     }
 
     /// The template parser also sees the full config (`PrintBase.hpp` constructor),
-    /// including nil options omitted from the G-code tail (`GCode.cpp:8371`).
+    /// including nil and empty vector options omitted from the G-code tail (`GCode.cpp:8371`).
     pub(super) fn insert_omitted_nullable(
         &mut self,
         settings: &crate::options::ProjectSettings,
@@ -226,6 +226,12 @@ impl Config {
                         | Kind::FloatsNullable
                         | Kind::IntsNullable
                         | Kind::PercentsNullable
+                        | Kind::Bools
+                        | Kind::Enums
+                        | Kind::Floats
+                        | Kind::Ints
+                        | Kind::Percents
+                        | Kind::Strings
                 )
             {
                 self.insert(entry.key, parse_value(&entry.token, Some(definition.kind)));
