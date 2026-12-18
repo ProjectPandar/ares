@@ -56,13 +56,14 @@ Real target seam weights differ as3f4132ef versus3f4132f1. Also real cubic
 blend ratios1043670509 and1043999504 produce WASM results one ulp below
 the native capture. These are math-library discrepancies, not RNG or formatting.
 
-Evaluate the two dynamic exponential arguments in f64 and cast the result
-once to the upstream f32; evaluate the integer cube in f64 then cast once.
-Keep all surrounding upstream f32 arithmetic, candidate selection and spline
-operations unchanged. The scalar probes produce matching native results on
-both targets. This is a portable numerical implementation of the cited
-upstream float-returning library operations, not an epsilon bias or target
-fallback. It does not prove identical results for every possible float input.
+The earlier repair evaluated the two dynamic exponential arguments in f64 and
+cast the result once to f32. That made the captured probe agree but left a
+1-ULP mismatch at another real seam weight and is superseded by the binary32
+port specified in `seam-angle-expf-determinism.md`. Keep all surrounding
+upstream f32 arithmetic, candidate selection and spline operations unchanged.
+The replacement is a portable numerical implementation of the cited upstream
+float-returning library operation, identical on native and WebAssembly, not an
+epsilon bias, platform `f32::exp`, or per-target fallback.
 
 The existing actual browser project/complete-output gate is the witnessed
 public regression RED from ARD-0081. No private structure/source pin test is
@@ -101,3 +102,15 @@ complete,1661 generated cases,1519 strictly compared,1 rejected.264 domains
 remain incomplete or failed. Full summary/artifacts are retained under
 `${TMP_ROOT}/ares-options-009d3b49-initialized`. This is the old immutable009d
 producer, not verification of the pending seam math repair.
+
+## Binary32 expf replacement
+
+The f64-rounding approximation is replaced by `crate::scalar_math::expf`, a
+pure-Rust binary32 port of the Arm optimized-routines `expf` algorithm and N=32
+table (MIT, revision `20859d3fd9e797dde592c489c8ef7d383f778620`), validated
+against the dynamically bound x86-64 glibc 2.44 `__expf_fma` reference. The
+port is used by both `seam_placement.rs::gauss_penalty` and `angle_penalty`,
+including the `exp(1.0f)` normalisations. Fused operations are written with
+`f64::mul_add`, so native and WebAssembly produce identical binary32 bits
+without a per-target math dependency. `seam-angle-expf-determinism.md` records
+the source boundary, observed witness, provenance, and acceptance criteria.
