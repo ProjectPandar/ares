@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "input-only; no Native outputs committed",
+  "sha256": "60a606a807ecba5f4bc883ad1a3821a653028aa57eb8100b7088a88f45599a9d",
+  "upstream_commit": "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+  "source": "Native-saved Bambu Lab H2D project with one PLA filament; geometry compound.stl",
+  "settings": "master_extruder_id 2; filament_map [1] with Auto For Flush; filament_printable [3]; nozzle_diameter [0.4, 0.4]; nozzle_volume_type [Standard, Standard]; flush_multiplier [0.3, 1]; flush_volumes_matrix [0, 0]; enable_prime_tower 1; explicit two-nozzle extruder_printable_area retained",
+  "normalization": "nozzle_volume_type padded to two Standard entries to match the two-nozzle vector; all other project settings and ZIP member bytes retained",
+  "members": {
+    "[Content_Types].xml": "dce70dceec7ff9559eb460b5f2f80c3426c239442c98713eadbdbb924e8f7a91",
+    "3D/3dmodel.model": "416ca89aede7488e4d459aabe5cfa1878f664a2e7a3bb222c593fb746ac6517a",
+    "3D/_rels/3dmodel.model.rels": "c654ebd2ff2cc95c375d4f030591571074cad4a4da1d2524a17b5fe46cd4ea51",
+    "3D/Objects/compound.stl_1.model": "adb26d6e596b3bca597d07e61a7b2252f38ecde24197ab7ca198bf595a989b39",
+    "Metadata/project_settings.config": "b5f28015bbec595040e3581b712a678a8af735906d969dcbfec227b1f4d63ef0",
+    "Metadata/model_settings.config": "b9cbe72d7fef815c8f67c2e742c7b4860ca4a809b9715f3daf1a12db668cee41",
+    "Metadata/slice_info.config": "17ac4e6c733ec35385b9d9582267f5fabb40616f706372c4c7506238ee0edaa6",
+    "Metadata/filament_sequence.json": "b22b4b14fba3081538bb78d2304ff061b72ccaf6b742d1edd5bf13ceb3242884",
+    "_rels/.rels": "d5d34bfb20159ba1ecb8ee92ffde78d08a2e80e77cd54b38b31657010d48005f"
+  }
+}
