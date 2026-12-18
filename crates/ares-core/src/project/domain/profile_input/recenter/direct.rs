@@ -100,10 +100,6 @@ impl BedChange {
             report(self.old, self.new);
         }
         let printer = &project.settings.printer.remaining;
-        // The shared center of multiple extruder areas has a separate fit rule.
-        if !printer.extruder_printable_area.0.is_empty() {
-            return Ok(project);
-        }
         project.cli_plate_placement = CliPlatePlacement::Translated;
         let exclude = exclusion_span_or_zero(&printer.bed_exclude_area.0);
         // bbs_3mf.cpp:2202–2221 limits loaded objects while retaining empty grid slots.

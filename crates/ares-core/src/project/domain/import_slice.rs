@@ -42,6 +42,7 @@ impl Project {
             import_scope: self.import_scope,
             plate_view: self.plate_view,
             cli_plate_placement: self.cli_plate_placement,
+            pending_bed_reduction: self.pending_bed_reduction,
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
             import_skipped_ids: self.import_skipped_ids,

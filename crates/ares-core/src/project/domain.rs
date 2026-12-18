@@ -87,6 +87,7 @@ pub struct Project {
     import_scope: ImportScope,
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
+    pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
     pub(crate) import_skipped_ids: u32,
@@ -120,6 +121,7 @@ impl Project {
             documents,
             plate_view: false,
             cli_plate_placement: CliPlatePlacement::Unchanged,
+            pending_bed_reduction: None,
             merged_saved_first: false,
             merged_saved_plate_size: None,
             import_skipped_ids: 0,
@@ -133,11 +135,9 @@ impl Project {
     pub fn models(&self) -> &[ProjectModel] {
         &self.models
     }
-
     pub fn objects(&self) -> &[ProjectObject] {
         &self.objects
     }
-
     pub fn plates(&self) -> &[PlateMetadata] {
         &self.plates
     }
