@@ -6,6 +6,9 @@
 #[path = "../m73_progress_placement.rs"]
 mod m73_progress_placement;
 
+#[path = "../z_offset_extrusion_end.rs"]
+mod z_offset_extrusion_end;
+
 #[path = "g29_time.rs"]
 mod g29_time;
 
