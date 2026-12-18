@@ -317,6 +317,8 @@ mod brim_auto_group_clamp;
 mod cyclic_toolchange_ordering;
 #[path = "empty_int_vector_operands.rs"]
 mod empty_int_vector_operands;
+#[path = "empty_points_enum_vector_operands.rs"]
+mod empty_points_enum_vector_operands;
 #[path = "fan_mover_custom_fan_state.rs"]
 mod fan_mover_custom_fan_state;
 #[path = "fan_mover_lead_time_endpoint.rs"]
