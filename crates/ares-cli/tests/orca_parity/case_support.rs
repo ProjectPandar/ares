@@ -382,3 +382,6 @@ mod cli_allow_newer_file;
 
 #[path = "cli_downward_machine_result.rs"]
 mod cli_downward_machine_result;
+
+#[path = "cli_min_save.rs"]
+mod cli_min_save;
