@@ -391,3 +391,6 @@ mod cli_help;
 
 #[path = "cli_top_level_slice_actions.rs"]
 mod cli_top_level_slice_actions;
+
+#[path = "cli_unknown_option.rs"]
+mod cli_unknown_option;
