@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{cell::RefCell, path::Path};
 
 use crate::{
     SliceArgs,
@@ -88,6 +88,41 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             report_plate: args.plate.unwrap_or(1),
             #[cfg(target_os = "linux")]
             pipe: Default::default(),
+        }
+    }
+}
+
+pub(super) struct SliceLog<'a, 'd> {
+    pub(super) diagnostics: &'a RefCell<Option<&'d mut DiagnosticLog>>,
+    #[cfg(target_os = "linux")]
+    pub(super) pipe: &'a crate::progress_pipe::ProgressPipe,
+    pub(super) directory: Option<&'a Path>,
+}
+
+impl SliceLog<'_, '_> {
+    pub(super) fn validation_warning(&self) -> impl FnMut(&str) + '_ {
+        move |warning| {
+            #[cfg(target_os = "linux")]
+            self.pipe.collect_selected_advisory(warning);
+            if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
+                log.warning(format_args!("got warnings: {warning}"));
+            }
+        }
+    }
+
+    pub(super) fn bed_reduction(&self) -> impl Fn([i32; 3], [i32; 3]) + '_ {
+        move |old, new| {
+            if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
+                log.bed_reduction(old, new);
+            }
+        }
+    }
+
+    pub(super) fn gcode_diagnostic(&self) -> impl Fn(ares_core::GCodeDiagnostic<'_>) + '_ {
+        move |event| {
+            if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
+                log.gcode_diagnostic(self.directory, event);
+            }
         }
     }
 }

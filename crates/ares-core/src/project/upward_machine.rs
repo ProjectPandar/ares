@@ -22,6 +22,7 @@ pub struct UpwardMachineSource {
 
 /// Mutually exclusive upstream source branches. Public CLI refresh/overlay
 /// orchestration is separate; these inputs port only their vector selection.
+#[derive(Clone, Copy)]
 pub enum UpwardMachineInput<'a> {
     Embedded,
     /// Process-source name checks are owned by the refresh controller,
@@ -32,9 +33,38 @@ pub enum UpwardMachineInput<'a> {
     FetchOriginal(Option<&'a [u8]>),
 }
 
+/// Saved printer identity for the `cli_config.json` downward default target list
+/// (`OrcaSlicer.cpp:1815-1894`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedPrinterIdentity {
+    pub model: String,
+    pub system_name: String,
+}
+
+impl SavedPrinterIdentity {
+    pub(crate) fn from_raw_settings(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
+        let fields = fields_from_raw(raw)?;
+        let group = fields
+            .inherits_group
+            .as_deref()
+            .filter(|group| group.len() >= 2)
+            .unwrap_or_default();
+        let system_name = group
+            .last()
+            .filter(|name| !name.is_empty())
+            .cloned()
+            .unwrap_or(fields.printer_settings_id);
+        Ok(Self {
+            model: fields.printer_model,
+            system_name,
+        })
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct MachineFields {
+    printer_model: String,
     printer_settings_id: String,
     print_settings_id: String,
     filament_settings_id: Vec<String>,
@@ -227,7 +257,8 @@ fn fields_from_raw(raw: &ProjectSettingsRaw) -> Result<MachineFields, SliceError
             .filter(|(key, _)| {
                 matches!(
                     key.as_str(),
-                    "printer_settings_id"
+                    "printer_model"
+                        | "printer_settings_id"
                         | "print_settings_id"
                         | "filament_settings_id"
                         | "inherits_group"
@@ -239,8 +270,10 @@ fn fields_from_raw(raw: &ProjectSettingsRaw) -> Result<MachineFields, SliceError
                 // The CLI reads scalar preset IDs from a singleton array too.
                 let value = match value {
                     super::raw_settings::RawConfigValue::List(items)
-                        if matches!(key.as_str(), "printer_settings_id" | "print_settings_id")
-                            && items.len() == 1 =>
+                        if matches!(
+                            key.as_str(),
+                            "printer_model" | "printer_settings_id" | "print_settings_id"
+                        ) && items.len() == 1 =>
                     {
                         &items[0]
                     }

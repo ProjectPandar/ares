@@ -230,7 +230,7 @@ pub(super) async fn run(
             0,
         )?;
         if single_loaded_stl_slice {
-            crate::downward::load(&args.project_actions, &output)?;
+            crate::downward::load(&args.project_actions, &output, (None, None))?;
         }
         if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(

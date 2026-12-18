@@ -6,6 +6,7 @@ use ares_core::{
 };
 
 mod admission;
+mod downward;
 mod options;
 mod time_limit;
 
@@ -164,7 +165,7 @@ pub(super) fn run(
         &result_path,
         selection.saturating_sub(1).max(0),
     )?;
-    let targets = crate::downward::load(args.actions, &result_path)?;
+    let targets = downward::load((&args, &result_path, &admitted), (&source, upward_input))?;
     let pending_export = crate::settings_export::prepare_plates(&args, &result_path, overrides)?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
@@ -172,23 +173,15 @@ pub(super) fn run(
     let mut time_limit_failure = false;
     let mut warning_prefix_len = 0;
     let diagnostics = RefCell::new(args.diagnostics);
-    let mut log_validation_warning = |warning: &str| {
+    let log = options::SliceLog {
+        diagnostics: &diagnostics,
         #[cfg(target_os = "linux")]
-        pipe.collect_selected_advisory(warning);
-        if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
-            log.warning(format_args!("got warnings: {warning}"));
-        }
+        pipe: &pipe,
+        directory,
     };
-    let log_bed = |old, new| {
-        if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
-            log.bed_reduction(old, new);
-        }
-    };
-    let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
-        if let Some(log) = diagnostics.borrow_mut().as_deref_mut() {
-            log.gcode_diagnostic(directory, event);
-        }
-    };
+    let mut log_validation_warning = log.validation_warning();
+    let log_bed = log.bed_reduction();
+    let log_gcode = log.gcode_diagnostic();
     let request = CliPlatesRequest {
         selection,
         filename,
@@ -293,7 +286,7 @@ pub(super) fn run(
         (make_sink, on_complete),
     );
     if let Err(mut error) = result {
-        let diagnostics = diagnostics.into_inner();
+        let diagnostics = diagnostics.borrow_mut().take();
         if publish_failure.is_none()
             && let Some(io_error) = sink_error.borrow_mut().take()
         {

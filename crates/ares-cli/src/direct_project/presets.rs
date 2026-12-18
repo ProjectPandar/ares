@@ -27,12 +27,11 @@ impl ProjectPresets<'_> {
         (selection, total): (i32, usize),
         output: &Path,
     ) -> Result<Vec<String>, CliFailure> {
-        let mut upward_report = Vec::new();
         if let Self::Saved {
             source,
-            machine,
             catalog,
             refresh,
+            ..
         } = self
         {
             diagnostics.project_vendors(
@@ -41,16 +40,48 @@ impl ProjectPresets<'_> {
                 (refresh.as_deref(), catalog.as_deref()),
                 None,
             );
-            if let Some(source) = source.as_ref() {
-                let input = match refresh.as_deref() {
-                    Some(refresh) => UpwardMachineInput::RetainedRefresh(refresh),
-                    None => UpwardMachineInput::FetchOriginal(machine.as_deref()),
-                };
-                upward_report = select_upward_report(source, input, output)?;
-            }
         }
+        let upward_report = self.upward_report(output)?;
         diagnostics.invalid_plate_selection(selection, total);
         Ok(upward_report)
+    }
+
+    fn upward_report(&self, output: &Path) -> Result<Vec<String>, CliFailure> {
+        let Self::Saved {
+            source,
+            machine,
+            refresh,
+            ..
+        } = self
+        else {
+            return Ok(Vec::new());
+        };
+        let Some(source) = source.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let input = match refresh.as_deref() {
+            Some(refresh) => UpwardMachineInput::RetainedRefresh(refresh),
+            None => UpwardMachineInput::FetchOriginal(machine.as_deref()),
+        };
+        select_upward_report(source, input, output)
+    }
+
+    pub(super) fn downward_targets(
+        &self,
+        project: &CliPresetProject<'_>,
+        (args, output): (&DirectSliceArgs, &Path),
+    ) -> Result<Vec<ares_core::DownwardMachine>, CliFailure> {
+        let identity = match self {
+            Self::Saved { .. } => project.saved_printer_identity(),
+            Self::Replace(..) => None,
+        };
+        match crate::downward::load(&args.project_actions, output, (identity.as_ref(), None)) {
+            Ok(targets) => Ok(targets),
+            Err(failure) => {
+                let upward = self.upward_report(output)?;
+                Err(failure.with_upward_report(upward))
+            }
+        }
     }
 }
 

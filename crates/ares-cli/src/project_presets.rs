@@ -289,6 +289,7 @@ pub(super) fn slice_embedded(
     let source = admitted
         .take_upward_source()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+    let identity = admitted.saved_printer_identity();
     let machine_full = crate::compatible_machine::read_machine_full(source.as_ref(), resources)?;
     let system_catalog = retained_printer_catalog(
         resources,
@@ -345,7 +346,8 @@ pub(super) fn slice_embedded(
         crate::failure::slicing::check(args, &sliced_plate, &upward_report)?;
         fs::write(path, crate::moves_csv::format(&streamed.result))?;
     }
-    let _downward = crate::downward::report(args, &sliced_plate, &upward_report)?;
+    let _downward =
+        crate::downward::report(args, &sliced_plate, &upward_report, identity.as_ref())?;
     sink.commit()?;
     #[cfg(target_os = "linux")]
     crate::result_json::Success {
