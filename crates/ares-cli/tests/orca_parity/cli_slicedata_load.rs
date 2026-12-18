@@ -18,7 +18,10 @@ use crate::{
 
 use super::cli_top_level_slice_actions::{MK4, X1C};
 
-fn case_root(name: &str) -> PathBuf {
+#[path = "cli_slicedata_loaded.rs"]
+mod loaded;
+
+pub(super) fn case_root(name: &str) -> PathBuf {
     let prefix = format!("cli-slicedata-load-{name}-");
     let mut builder = tempfile::Builder::new();
     builder.prefix(&prefix);
@@ -34,7 +37,7 @@ fn case_root(name: &str) -> PathBuf {
     root
 }
 
-fn save_project(runner: &OrcaRunner, root: &Path, fixture: &str) -> Vec<u8> {
+pub(super) fn save_project(runner: &OrcaRunner, root: &Path, fixture: &str) -> Vec<u8> {
     let source = root.join("source");
     fs::create_dir(&source).unwrap();
     let status = Command::new(runner.bin())
@@ -47,7 +50,11 @@ fn save_project(runner: &OrcaRunner, root: &Path, fixture: &str) -> Vec<u8> {
     fs::read(source.join("saved.3mf")).unwrap()
 }
 
-fn export_cache(runner: &OrcaRunner, root: &Path, saved: &[u8]) -> Vec<u8> {
+pub(super) fn export_cache_named(
+    runner: &OrcaRunner,
+    root: &Path,
+    saved: &[u8],
+) -> (String, Vec<u8>) {
     let source = root.join("export");
     fs::create_dir_all(source.join("out/cache")).unwrap();
     fs::write(source.join("saved.3mf"), saved).unwrap();
@@ -69,7 +76,12 @@ fn export_cache(runner: &OrcaRunner, root: &Path, saved: &[u8]) -> Vec<u8> {
     assert!(status.success(), "Native cache export failed at {root:?}");
     let plate = source.join("out/cache/1");
     let file = fs::read_dir(plate).unwrap().next().unwrap().unwrap().path();
-    fs::read(file).unwrap()
+    let name = file.file_name().unwrap().to_string_lossy().into_owned();
+    (name, fs::read(file).unwrap())
+}
+
+fn export_cache(runner: &OrcaRunner, root: &Path, saved: &[u8]) -> Vec<u8> {
+    export_cache_named(runner, root, saved).1
 }
 
 fn repair_polylines(value: &mut Value) {
@@ -104,13 +116,13 @@ fn repaired_polyline(points: &[Value]) -> Value {
     serde_json::json!({"points": flat, "arc_fitting": []})
 }
 
-fn repaired(raw: &[u8]) -> Value {
+pub(super) fn repaired(raw: &[u8]) -> Value {
     let mut value: Value = serde_json::from_slice(raw).unwrap();
     repair_polylines(&mut value);
     value
 }
 
-fn modified(raw: &[u8], change: impl FnOnce(&mut Value)) -> Vec<u8> {
+pub(super) fn modified(raw: &[u8], change: impl FnOnce(&mut Value)) -> Vec<u8> {
     let mut value = repaired(raw);
     change(&mut value);
     serde_json::to_vec(&value).unwrap()
@@ -139,7 +151,7 @@ fn cache_payloads(raw: &[u8]) -> Vec<(&'static str, Option<Vec<u8>>)> {
     ]
 }
 
-fn files(dir: &Path) -> BTreeSet<String> {
+pub(super) fn files(dir: &Path) -> BTreeSet<String> {
     fn walk(dir: &Path, base: &Path, out: &mut BTreeSet<String>) {
         for entry in fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
@@ -162,7 +174,7 @@ fn files(dir: &Path) -> BTreeSet<String> {
     out
 }
 
-fn normalized(bytes: &[u8], producer: &str) -> String {
+pub(super) fn normalized(bytes: &[u8], producer: &str) -> String {
     normalize_generator(&String::from_utf8_lossy(bytes), producer)
 }
 
@@ -177,7 +189,7 @@ fn write_cache(side: &Path, payload: &Option<Vec<u8>>) {
     }
 }
 
-fn run_bin(bin: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
+pub(super) fn run_bin(bin: &Path, cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(bin)
         .current_dir(cwd)
         .args(args)
@@ -225,7 +237,7 @@ fn compare_gcode(report: &mut Vec<String>, case_root: &Path, plain_gcode: &str) 
     }
 }
 
-fn compare_result(report: &mut Vec<String>, case_root: &Path) {
+pub(super) fn compare_result(report: &mut Vec<String>, case_root: &Path) {
     let (Ok(ares_result), Ok(native_result)) = (
         fs::read(case_root.join("ares/out/result.json")),
         fs::read(case_root.join("native/out/result.json")),
