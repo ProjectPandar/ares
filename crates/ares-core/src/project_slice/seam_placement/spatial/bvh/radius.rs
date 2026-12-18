@@ -43,8 +43,8 @@ fn intersects_box(
     if node.count > 0 {
         let start = node.offset as usize;
         let end = start + node.count as usize;
-        return bvh.triangles[start..end].iter().any(|&tri_idx| {
-            let (t_min, t_max) = mesh.triangles[tri_idx as usize].bounds();
+        return bvh.triangles[start..end].iter().any(|item| {
+            let (t_min, t_max) = mesh.triangles[item.triangle as usize].bounds();
             t_min.x <= high.x
                 && t_max.x >= low.x
                 && t_min.y <= high.y
@@ -77,7 +77,7 @@ fn in_radius(
         let end = start + node.count as usize;
         return bvh.triangles[start..end]
             .iter()
-            .any(|&index| distance_squared(mesh.triangles[index as usize], point) < limit);
+            .any(|item| distance_squared(mesh.triangles[item.triangle as usize], point) < limit);
     }
     in_radius(bvh, mesh, node_index + 1, point, limit)
         || in_radius(bvh, mesh, node.offset as usize, point, limit)

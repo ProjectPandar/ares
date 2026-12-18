@@ -84,6 +84,34 @@ impl Index {
         result
     }
 
+    pub(super) fn any_in_reach(
+        &self,
+        point: [f64; 2],
+        reach: f64,
+        mut predicate: impl FnMut(usize) -> bool,
+    ) -> bool {
+        let Some(root) = self.root else {
+            return false;
+        };
+        let min = [point[0] - reach, point[1] - reach];
+        let max = [point[0] + reach, point[1] + reach];
+        self.visit_any(root, min, max, &mut predicate)
+    }
+
+    pub(super) fn for_each_in_reach(
+        &self,
+        point: [f64; 2],
+        reach: f64,
+        mut visit: impl FnMut(usize),
+    ) {
+        let Some(root) = self.root else {
+            return;
+        };
+        let min = [point[0] - reach, point[1] - reach];
+        let max = [point[0] + reach, point[1] + reach];
+        self.visit_each(root, min, max, &mut visit);
+    }
+
     fn visit(&self, index: usize, min: [f64; 2], max: [f64; 2], result: &mut Vec<usize>) {
         let node = &self.nodes[index];
         if (0..2).any(|axis| node.min[axis] > max[axis] || node.max[axis] < min[axis]) {
@@ -94,6 +122,47 @@ impl Index {
             Kind::Branch(children) => {
                 for child in children {
                     self.visit(child, min, max, result);
+                }
+            }
+        }
+    }
+
+    fn visit_any(
+        &self,
+        index: usize,
+        min: [f64; 2],
+        max: [f64; 2],
+        predicate: &mut impl FnMut(usize) -> bool,
+    ) -> bool {
+        let node = &self.nodes[index];
+        if (0..2).any(|axis| node.min[axis] > max[axis] || node.max[axis] < min[axis]) {
+            return false;
+        }
+        match node.kind {
+            Kind::Leaf(contour) => predicate(contour),
+            Kind::Branch(children) => {
+                self.visit_any(children[0], min, max, predicate)
+                    || self.visit_any(children[1], min, max, predicate)
+            }
+        }
+    }
+
+    fn visit_each(
+        &self,
+        index: usize,
+        min: [f64; 2],
+        max: [f64; 2],
+        visit: &mut impl FnMut(usize),
+    ) {
+        let node = &self.nodes[index];
+        if (0..2).any(|axis| node.min[axis] > max[axis] || node.max[axis] < min[axis]) {
+            return;
+        }
+        match node.kind {
+            Kind::Leaf(contour) => visit(contour),
+            Kind::Branch(children) => {
+                for child in children {
+                    self.visit_each(child, min, max, visit);
                 }
             }
         }

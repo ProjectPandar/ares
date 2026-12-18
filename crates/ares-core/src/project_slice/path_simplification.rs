@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use crate::{
     CancelToken, SliceError,
     geometry::{CoordinateScale, Point},
@@ -15,6 +17,10 @@ use crate::{
         },
     },
 };
+
+thread_local! {
+    static POINTS_SCRATCH: RefCell<Vec<(f64, f64)>> = const { RefCell::new(Vec::new()) };
+}
 
 pub(in crate::project_slice) fn apply(
     prepared: &mut PreparedPostIslandPrintOrder,
@@ -42,15 +48,21 @@ pub(in crate::project_slice) fn apply(
     let scale = traversal.scale;
     let tolerance = process.print.resolution.0;
     // PrintObject.cpp:1064,1082: walls and fills own their physical layer's paths.
-    for layers in &mut prepared.objects {
-        par_for_each_mut_try(layers, cancel, |_, layer| {
+    // Flatten across all (object, layer) pairs to avoid per-object synchronization barriers.
+    let mut all_layers = prepared
+        .objects
+        .iter_mut()
+        .flat_map(|layers| layers.iter_mut())
+        .collect::<Vec<_>>();
+    par_for_each_mut_try(&mut all_layers, cancel, |_, layer| {
+        POINTS_SCRATCH.with_borrow_mut(|scratch| {
             for island in &mut layer.islands {
                 cancel.check()?;
-                simplify_island(&mut island.entities, scale, tolerance, arc_fitting);
+                simplify_island(&mut island.entities, scale, tolerance, arc_fitting, scratch);
             }
             Ok(())
-        })?;
-    }
+        })
+    })?;
     cancel.check()
 }
 
@@ -68,15 +80,42 @@ pub(in crate::project_slice) fn simplify_support_layers(
     } else {
         tolerance
     };
-    for entity in layers
+    let all_layers = layers
         .iter_mut()
         .flat_map(|layers| layers.iter_mut())
-        .flat_map(|layer| &mut layer.support_fills)
-    {
-        entity.for_each_path_mut(&mut |path| {
-            simplify_polyline3(&mut path.polyline, scale, support_tolerance, arc_fitting);
+        .collect::<Vec<_>>();
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if all_layers.len() > 1 {
+        use rayon::prelude::*;
+        all_layers.into_par_iter().for_each(|layer| {
+            simplify_support_layer(layer, scale, support_tolerance, arc_fitting);
         });
+        return;
     }
+    for layer in all_layers {
+        simplify_support_layer(layer, scale, support_tolerance, arc_fitting);
+    }
+}
+
+fn simplify_support_layer(
+    layer: &mut super::support_material::InstalledSupportLayer,
+    scale: CoordinateScale,
+    support_tolerance: f64,
+    arc_fitting: bool,
+) {
+    POINTS_SCRATCH.with_borrow_mut(|scratch| {
+        for entity in &mut layer.support_fills {
+            entity.for_each_path_mut(&mut |path| {
+                simplify_polyline3(
+                    &mut path.polyline,
+                    scale,
+                    support_tolerance,
+                    arc_fitting,
+                    scratch,
+                );
+            });
+        }
+    });
 }
 
 pub(in crate::project_slice) fn simplify_layers(
@@ -85,9 +124,11 @@ pub(in crate::project_slice) fn simplify_layers(
     tolerance: f64,
     arc_fitting: crate::ArcFittingMode,
 ) {
-    for island in layers.iter_mut().flat_map(|layer| &mut layer.islands) {
-        simplify_island(&mut island.entities, scale, tolerance, arc_fitting);
-    }
+    POINTS_SCRATCH.with_borrow_mut(|scratch| {
+        for island in layers.iter_mut().flat_map(|layer| &mut layer.islands) {
+            simplify_island(&mut island.entities, scale, tolerance, arc_fitting, scratch);
+        }
+    });
 }
 
 fn simplify_island(
@@ -95,6 +136,7 @@ fn simplify_island(
     scale: CoordinateScale,
     tolerance: f64,
     arc_fitting: crate::ArcFittingMode,
+    scratch: &mut Vec<(f64, f64)>,
 ) {
     for entity in entities {
         match entity {
@@ -111,19 +153,19 @@ fn simplify_island(
                         ExtrusionEntity::Path(path) => std::slice::from_mut(path),
                     })
                 {
-                    simplify_path3(path, scale, tolerance, arc_fitting);
+                    simplify_path3(path, scale, tolerance, arc_fitting, scratch);
                 }
             }
             IslandPrintEntity::Fill(entity) => {
-                simplify_fill_entity(entity, scale, tolerance, arc_fitting);
+                simplify_fill_entity(entity, scale, tolerance, arc_fitting, scratch);
             }
             IslandPrintEntity::FillCollection(collection) => {
                 for entity in &mut collection.entities {
-                    simplify_fill_entity(entity, scale, tolerance, arc_fitting);
+                    simplify_fill_entity(entity, scale, tolerance, arc_fitting, scratch);
                 }
             }
             IslandPrintEntity::Thin(entity) => {
-                simplify_gap_entity(entity, scale, tolerance, arc_fitting)
+                simplify_gap_entity(entity, scale, tolerance, arc_fitting, scratch);
             }
         }
     }
@@ -134,6 +176,7 @@ fn simplify_fill_entity(
     scale: CoordinateScale,
     tolerance: f64,
     arc_fitting: crate::ArcFittingMode,
+    scratch: &mut Vec<(f64, f64)>,
 ) {
     match entity {
         FillExtrusionEntity::Path(path) | FillExtrusionEntity::Oriented(path) => {
@@ -141,12 +184,13 @@ fn simplify_fill_entity(
             if path.z_contoured {
                 return;
             }
-            let mut points = path
-                .polyline
-                .points()
-                .iter()
-                .map(|point| (scale.unscale(point.x()), scale.unscale(point.y())))
-                .collect::<Vec<_>>();
+            scratch.clear();
+            scratch.extend(
+                path.polyline
+                    .points()
+                    .iter()
+                    .map(|point| (scale.unscale(point.x()), scale.unscale(point.y()))),
+            );
             // LayerRegion.cpp (345efec64c7b):1104-1112.
             let arc_fitting = arc_fitting.fits(path.role == crate::ExtrusionRole::InternalInfill);
             let tolerance = if arc_fitting {
@@ -155,33 +199,24 @@ fn simplify_fill_entity(
                 tolerance
             };
             if arc_fitting {
-                path.polyline.fitting = gcode_emit::motion::simplify_points(
-                    &mut points,
-                    tolerance,
-                    units_per_mm(scale),
-                );
+                path.polyline.fitting =
+                    gcode_emit::motion::simplify_points(scratch, tolerance, units_per_mm(scale));
             } else {
-                gcode_emit::motion::simplify_linear_points(
-                    &mut points,
-                    tolerance,
-                    units_per_mm(scale),
-                );
-                path.polyline.fitting = Vec::new();
+                gcode_emit::motion::simplify_linear_points(scratch, tolerance, units_per_mm(scale));
+                path.polyline.fitting.clear();
             }
-            path.polyline.points = points
-                .into_iter()
-                .map(|point| {
-                    let point = scaled_point(point, scale);
-                    Point3 {
-                        x: point.x(),
-                        y: point.y(),
-                        z: 0,
-                    }
-                })
-                .collect();
+            path.polyline.points.clear();
+            path.polyline.points.extend(scratch.iter().map(|&point| {
+                let point = scaled_point(point, scale);
+                Point3 {
+                    x: point.x(),
+                    y: point.y(),
+                    z: 0,
+                }
+            }));
         }
         FillExtrusionEntity::VariableWidth(entity) => {
-            simplify_gap_entity(entity, scale, tolerance, arc_fitting);
+            simplify_gap_entity(entity, scale, tolerance, arc_fitting, scratch);
         }
     }
 }
@@ -191,12 +226,13 @@ fn simplify_gap_entity(
     scale: CoordinateScale,
     tolerance: f64,
     arc_fitting: crate::ArcFittingMode,
+    scratch: &mut Vec<(f64, f64)>,
 ) {
     match entity {
-        GapFillEntity::Path(path) => simplify_path3(path, scale, tolerance, arc_fitting),
+        GapFillEntity::Path(path) => simplify_path3(path, scale, tolerance, arc_fitting, scratch),
         GapFillEntity::Loop(paths) => {
             for path in paths {
-                simplify_path3(path, scale, tolerance, arc_fitting);
+                simplify_path3(path, scale, tolerance, arc_fitting, scratch);
             }
         }
     }
@@ -226,6 +262,7 @@ fn simplify_path3(
     scale: CoordinateScale,
     tolerance: f64,
     arc_fitting: crate::ArcFittingMode,
+    scratch: &mut Vec<(f64, f64)>,
 ) {
     // Keep explicit-Z paths out of ordinary XY simplification.
     if path.z_kind.is_some() {
@@ -234,7 +271,7 @@ fn simplify_path3(
     let is_sparse = path.role == MaterializedRole::InternalInfill;
     let fits = arc_fitting.fits(is_sparse);
     let tolerance = if fits && is_sparse { 0.04 } else { tolerance };
-    simplify_polyline3(&mut path.polyline, scale, tolerance, fits);
+    simplify_polyline3(&mut path.polyline, scale, tolerance, fits, scratch);
 }
 
 fn simplify_polyline3(
@@ -242,28 +279,28 @@ fn simplify_polyline3(
     scale: CoordinateScale,
     tolerance: f64,
     arc_fitting: bool,
+    scratch: &mut Vec<(f64, f64)>,
 ) {
     let z = polyline.points[0].z;
-    let source_points = std::mem::take(&mut polyline.points);
-    let mut points = source_points
-        .iter()
-        .map(|point| (scale.unscale(point.x), scale.unscale(point.y)))
-        .collect::<Vec<_>>();
-    let fitting = if arc_fitting {
-        gcode_emit::motion::simplify_points(&mut points, tolerance, units_per_mm(scale))
+    scratch.clear();
+    scratch.extend(
+        polyline
+            .points
+            .iter()
+            .map(|point| (scale.unscale(point.x), scale.unscale(point.y))),
+    );
+    if arc_fitting {
+        polyline.fitting =
+            gcode_emit::motion::simplify_points(scratch, tolerance, units_per_mm(scale));
     } else {
-        gcode_emit::motion::simplify_linear_points(&mut points, tolerance, units_per_mm(scale));
-        Vec::new()
-    };
-    *polyline = Polyline3 {
-        points: points
-            .into_iter()
-            .map(|(x, y)| Point3 {
-                x: (x / scale.factor()).round() as i64,
-                y: (y / scale.factor()).round() as i64,
-                z,
-            })
-            .collect(),
-        fitting,
-    };
+        gcode_emit::motion::simplify_linear_points(scratch, tolerance, units_per_mm(scale));
+        polyline.fitting.clear();
+    }
+    let factor = scale.factor();
+    polyline.points.clear();
+    polyline.points.extend(scratch.iter().map(|&(x, y)| Point3 {
+        x: (x / factor).round() as i64,
+        y: (y / factor).round() as i64,
+        z,
+    }));
 }

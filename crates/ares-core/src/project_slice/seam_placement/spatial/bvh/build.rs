@@ -1,4 +1,4 @@
-use super::{Bounds, Node, TriangleMesh, Vec3};
+use super::{Bounds, BvhTriangle, Node, TriangleMesh, Vec3, sub, to_f64};
 
 #[derive(Clone, Copy)]
 struct Input {
@@ -9,7 +9,7 @@ struct Input {
 
 const LEAF_CAPACITY: usize = 4;
 
-pub(super) fn build(mesh: &TriangleMesh) -> (Vec<Node>, Vec<u32>) {
+pub(super) fn build(mesh: &TriangleMesh) -> (Vec<Node>, Vec<BvhTriangle>) {
     let mut input = mesh
         .triangles
         .iter()
@@ -26,8 +26,19 @@ pub(super) fn build(mesh: &TriangleMesh) -> (Vec<Node>, Vec<u32>) {
     let mut nodes = Vec::with_capacity((input.len() / 2 + 2) * 2);
     let mut triangles = Vec::with_capacity(input.len());
     let right = input.len() - 1;
-    build_recursive(&mut nodes, &mut triangles, &mut input, 0, right);
+    let mut builder = Builder {
+        mesh,
+        nodes: &mut nodes,
+        triangles: &mut triangles,
+    };
+    builder.build_recursive(&mut input, 0, right);
     (nodes, triangles)
+}
+
+struct Builder<'a> {
+    mesh: &'a TriangleMesh,
+    nodes: &'a mut Vec<Node>,
+    triangles: &'a mut Vec<BvhTriangle>,
 }
 
 fn span_bounds(slice: &[Input]) -> Bounds {
@@ -60,39 +71,45 @@ fn order_leaf_exact(input: &mut [Input], left: usize, right: usize) {
     order_leaf_exact(input, center + 1, right);
 }
 
-fn build_recursive(
-    nodes: &mut Vec<Node>,
-    triangles: &mut Vec<u32>,
-    input: &mut [Input],
-    left: usize,
-    right: usize,
-) {
-    let bounds = span_bounds(&input[left..=right]);
-    let count = right - left + 1;
-    if count <= LEAF_CAPACITY {
-        order_leaf_exact(input, left, right);
-        let start = triangles.len() as u32;
-        triangles.extend(input[left..=right].iter().map(|item| item.triangle as u32));
-        nodes.push(Node {
+impl Builder<'_> {
+    fn build_recursive(&mut self, input: &mut [Input], left: usize, right: usize) {
+        let bounds = span_bounds(&input[left..=right]);
+        let count = right - left + 1;
+        if count <= LEAF_CAPACITY {
+            order_leaf_exact(input, left, right);
+            let start = self.triangles.len() as u32;
+            self.triangles
+                .extend(input[left..=right].iter().map(|item| {
+                    let value = self.mesh.triangles[item.triangle];
+                    let a = to_f64(value.vertices[0]);
+                    BvhTriangle {
+                        a,
+                        edge_one: sub(to_f64(value.vertices[1]), a),
+                        edge_two: sub(to_f64(value.vertices[2]), a),
+                        triangle: item.triangle as u32,
+                    }
+                }));
+            self.nodes.push(Node {
+                bounds,
+                offset: start,
+                count: count as u32,
+            });
+            return;
+        }
+        let dimension = split_dimension(bounds);
+        let center = (left + right) / 2;
+        partition(input, dimension, left, right, center);
+        let node_index = self.nodes.len();
+        self.nodes.push(Node {
             bounds,
-            offset: start,
-            count: count as u32,
+            offset: 0,
+            count: 0,
         });
-        return;
+        self.build_recursive(input, left, center);
+        let right_child = self.nodes.len() as u32;
+        self.nodes[node_index].offset = right_child;
+        self.build_recursive(input, center + 1, right);
     }
-    let dimension = split_dimension(bounds);
-    let center = (left + right) / 2;
-    partition(input, dimension, left, right, center);
-    let node_index = nodes.len();
-    nodes.push(Node {
-        bounds,
-        offset: 0,
-        count: 0,
-    });
-    build_recursive(nodes, triangles, input, left, center);
-    let right_child = nodes.len() as u32;
-    nodes[node_index].offset = right_child;
-    build_recursive(nodes, triangles, input, center + 1, right);
 }
 
 fn partition(

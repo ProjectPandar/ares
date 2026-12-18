@@ -59,7 +59,7 @@ pub(super) fn sample_uniform(mesh: &TriangleMesh, sample_count: usize) -> Triang
                 + weighted(triangle.vertices[1], square_u * (1.0 - v))
                 + weighted(triangle.vertices[2], v * square_u),
         );
-        normals.push(triangle.normal());
+        normals.push(mesh.normals[triangle_index]);
         triangle_indices.push(triangle_index);
     }
     TriangleSamples {

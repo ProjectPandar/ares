@@ -44,6 +44,12 @@ pub(in crate::project_slice) struct PreparedPostExtrusionIslands {
     pub(in crate::project_slice) objects: Vec<Vec<LayerExtrusionIslands>>,
 }
 
+struct ObjectIslandJob<'a> {
+    layers: &'a mut [LayerFillEntities],
+    layer_slices: &'a [Vec<ExPolygon>],
+    capture_wiping: bool,
+}
+
 pub(in crate::project_slice) fn prepare(
     mut predecessor: PreparedPostFillEntities,
 ) -> PreparedPostExtrusionIslands {
@@ -54,7 +60,8 @@ pub(in crate::project_slice) fn prepare(
             .predecessor
             .predecessor
             .predecessor;
-        traversal
+        let scale = traversal.scale;
+        let jobs = traversal
             .objects
             .iter()
             .zip(&mut predecessor.objects)
@@ -77,20 +84,55 @@ pub(in crate::project_slice) fn prepare(
                     object_options.flush_into_infill.0 || object_options.flush_into_objects.0;
                 let (compensated, _) = prelude.as_parts();
                 let (_, layer_slices) = compensated.as_parts();
-                layers
-                    .iter_mut()
-                    .zip(layer_slices)
-                    .map(|(layer, slices)| {
-                        assign_layer(layer, slices, traversal.scale, capture_wiping)
-                    })
-                    .collect()
+                ObjectIslandJob {
+                    layers: layers.as_mut_slice(),
+                    layer_slices,
+                    capture_wiping,
+                }
             })
-            .collect()
+            .collect::<Vec<_>>();
+        assign_all_objects(jobs, scale)
     };
     PreparedPostExtrusionIslands {
         predecessor,
         objects,
     }
+}
+
+fn assign_all_objects(
+    jobs: Vec<ObjectIslandJob<'_>>,
+    scale: CoordinateScale,
+) -> Vec<Vec<LayerExtrusionIslands>> {
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    if jobs.iter().map(|job| job.layers.len()).sum::<usize>() > 1 {
+        use rayon::prelude::*;
+        return jobs
+            .into_par_iter()
+            .map(|job| assign_object_parallel(job, scale))
+            .collect();
+    }
+    jobs.into_iter()
+        .map(|job| {
+            job.layers
+                .iter_mut()
+                .zip(job.layer_slices)
+                .map(|(layer, slices)| assign_layer(layer, slices, scale, job.capture_wiping))
+                .collect()
+        })
+        .collect()
+}
+
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+fn assign_object_parallel(
+    job: ObjectIslandJob<'_>,
+    scale: CoordinateScale,
+) -> Vec<LayerExtrusionIslands> {
+    use rayon::prelude::*;
+    job.layers
+        .par_iter_mut()
+        .zip(job.layer_slices.par_iter())
+        .map(|(layer, slices)| assign_layer(layer, slices, scale, job.capture_wiping))
+        .collect()
 }
 
 fn assign_layer(
