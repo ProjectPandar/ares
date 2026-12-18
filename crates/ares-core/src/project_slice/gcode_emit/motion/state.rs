@@ -355,9 +355,12 @@ pub(in crate::project_slice::gcode_emit) fn begin_path_travel(
         0.0
     } else if travel_distance < state.options.short_travel_distance
         && matches!(destination_feature, "Outer wall" | "Overhang wall")
-        && state.options.outer_wall_jerk > 0.0
     {
-        state.options.outer_wall_jerk
+        if state.options.outer_wall_jerk > 0.0 {
+            state.options.outer_wall_jerk
+        } else {
+            0.0
+        }
     } else {
         state.options.travel_jerk
     };
