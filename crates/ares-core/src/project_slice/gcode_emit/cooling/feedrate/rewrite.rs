@@ -6,13 +6,14 @@ const SET_SPEED: &[u8] = b";_EXTRUDE_SET_SPEED";
 const EXTERNAL_PERIMETER: &[u8] = b";_EXTERNAL_PERIMETER";
 const WIPE: &[u8] = b";_WIPE";
 
-pub(super) fn append(
+pub(super) fn append_from(
     output: &mut Vec<u8>,
     gcode: &[u8],
+    start_offset: usize,
     lines: &[CoolingLine],
     keep_markers: bool,
 ) {
-    let mut position = 0;
+    let mut position = start_offset;
     let mut current_feedrate = 0;
 
     for line in lines {

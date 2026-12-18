@@ -164,27 +164,26 @@ const POW10: [f64; 16] = [
 /// Exact IEEE-754 decimal `f64` parser for standard fixed-point G-code words
 /// (`<= 15` digits with optional `-` and `.`), falling back to `str::parse::<f64>()`
 /// for longer literals, scientific notation, or special values.
-#[inline]
+#[inline(always)]
 pub(super) fn parse_f64_fast(bytes: &[u8], allow_leading_plus: bool) -> Option<f64> {
-    if bytes.is_empty() {
-        return None;
-    }
-    let (negative, rem) = match bytes[0] {
-        b'-' => (true, &bytes[1..]),
-        b'+' if !allow_leading_plus => return None,
-        b'+' => (false, &bytes[1..]),
-        _ => (false, bytes),
+    let first = *bytes.first()?;
+    let (negative, rem) = if first == b'-' {
+        (true, &bytes[1..])
+    } else if first == b'+' {
+        if !allow_leading_plus {
+            return None;
+        }
+        (false, &bytes[1..])
+    } else {
+        (false, bytes)
     };
-    if let Ok(fast) = try_parse_fixed_u53(rem) {
-        return fast.map(|val| if negative { -val } else { val });
-    }
-    std::str::from_utf8(bytes).ok()?.parse::<f64>().ok()
-}
-
-#[inline]
-fn try_parse_fixed_u53(rem: &[u8]) -> Result<Option<f64>, ()> {
-    if rem.is_empty() || rem.len() > 16 {
-        return Err(());
+    let len = rem.len();
+    if len == 0 || len > 16 {
+        return if len == 0 {
+            None
+        } else {
+            parse_f64_slow(bytes)
+        };
     }
     let mut mantissa: u64 = 0;
     let mut digits: usize = 0;
@@ -199,14 +198,49 @@ fn try_parse_fixed_u53(rem: &[u8]) -> Result<Option<f64>, ()> {
         } else if b == b'.' && !seen_dot {
             seen_dot = true;
         } else {
-            return Err(());
+            return parse_f64_slow(bytes);
         }
     }
     if digits == 0 {
-        return Ok(None);
+        return None;
     }
     if digits <= 15 {
-        return Ok(Some((mantissa as f64) / POW10[frac]));
+        let val = if frac == 0 {
+            mantissa as f64
+        } else {
+            (mantissa as f64) / POW10[frac]
+        };
+        return Some(if negative { -val } else { val });
     }
-    Err(())
+    parse_f64_slow(bytes)
+}
+
+#[cold]
+#[inline(never)]
+fn parse_f64_slow(bytes: &[u8]) -> Option<f64> {
+    std::str::from_utf8(bytes).ok()?.parse::<f64>().ok()
+}
+
+/// Safe 64-bit SWAR single-byte search (`memchr` equivalent without external deps).
+#[inline]
+pub(super) fn find_byte(bytes: &[u8], needle: u8) -> Option<usize> {
+    const LO: u64 = 0x0101_0101_0101_0101;
+    const HI: u64 = 0x8080_8080_8080_8080;
+    let mask = u64::from(needle) * LO;
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    let mut offset = 0;
+    for chunk in chunks {
+        let word = u64::from_le_bytes(*chunk) ^ mask;
+        let hits = word.wrapping_sub(LO) & !word & HI;
+        if hits != 0 {
+            return Some(offset + (hits.trailing_zeros() as usize >> 3));
+        }
+        offset += 8;
+    }
+    for (i, &b) in remainder.iter().enumerate() {
+        if b == needle {
+            return Some(offset + i);
+        }
+    }
+    None
 }

@@ -1,6 +1,7 @@
 //! Shared literal centripetal limit: non-Klipper G1 and VG1
 //! (`GCodeProcessor.cpp:5453-5477,5859-5883`).
 
+#[inline]
 pub(super) fn limit(
     delta: [f64; 4],
     previous: [f32; 4],
@@ -8,6 +9,9 @@ pub(super) fn limit(
     acceleration: f64,
     mut feedrate: f32,
 ) -> f32 {
+    if (previous[0] == 0.0 && previous[1] == 0.0) || (direction[0] == 0.0 && direction[1] == 0.0) {
+        return feedrate;
+    }
     let previous_xy = xy_unit(previous);
     let current_xy = xy_unit(direction);
     if let (Some(previous_xy), Some(current_xy)) = (previous_xy, current_xy) {

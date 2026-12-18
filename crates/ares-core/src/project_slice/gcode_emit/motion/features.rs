@@ -339,3 +339,22 @@ pub(super) fn feature_description(feature: &str) -> &'static str {
 pub(super) fn is_bridge_feature(feature: &str) -> bool {
     matches!(feature, "Bridge" | "Internal Bridge" | "Overhang wall")
 }
+
+/// Fused trailing ` ; <description>[ (bridge)]\n` bytes for `G1` extrusion moves.
+#[inline(always)]
+pub(super) fn feature_comment_line_end(gcode_comments: bool, feature: &str) -> &'static [u8] {
+    if !gcode_comments {
+        return b"\n";
+    }
+    match feature {
+        "Inner wall" | "Outer wall" => b" ; perimeter\n",
+        "Overhang wall" => b" ; perimeter (bridge)\n",
+        "Bridge" | "Internal Bridge" => b" ; infill (bridge)\n",
+        "Ironing" => b" ; ironing\n",
+        "Support" => b" ; support material\n",
+        "Support interface" => b" ; support material interface\n",
+        "Skirt" => b" ; skirt\n",
+        "Brim" => b" ; brim\n",
+        _ => b" ; infill\n",
+    }
+}

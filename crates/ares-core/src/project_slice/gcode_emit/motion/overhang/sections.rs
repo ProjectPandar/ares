@@ -148,22 +148,53 @@ impl BoundaryContext<'_> {
         }
     }
 
+    #[inline]
     pub(super) fn signed_distance(&self, point: (f64, f64), z: f64) -> f64 {
         // `distance_from_lines_extra<true>` over `LinesDistancer<Linef3>`
         // (`ExtrusionProcessor.hpp:92-101,366`): the previous-layer
         // boundary lines are unscaled f64 — the distance is measured in
         // f64 millimetres, then signed by the inside/outside winding
         // (negative inside).
-        let Some(squared_distance) = self.tree.nearest_squared_mm([point.0, point.1]) else {
+        let mut cache = self.query_cache.get();
+        if z == 0.0 && cache.has_exact && cache.last_pt[0] == point.0 && cache.last_pt[1] == point.1
+        {
+            return cache.exact_signed;
+        }
+        let Some(squared_distance) = self
+            .tree
+            .nearest_squared_mm_hinted([point.0, point.1], &mut cache.hint_seg)
+        else {
             // ExtrusionProcessor::or_empty and AABBTreeLines::distance_from_lines_extra.
             return f64::INFINITY;
         };
-        self.tree.outside_mm([point.0, point.1]) as f64
+        let sign = if cache.last_sign != 0 && squared_distance > 1e-10 && {
+            let dx = point.0 - cache.last_pt[0];
+            let dy = point.1 - cache.last_pt[1];
+            dx * dx + dy * dy < cache.last_sq * 0.99
+        } {
+            cache.last_sign
+        } else {
+            self.tree.outside_mm([point.0, point.1])
+        };
+        if sign != 0 {
+            cache.last_pt = [point.0, point.1];
+            cache.last_sq = squared_distance;
+            cache.last_sign = sign;
+        }
+        let dist = sign as f64
             * if z == 0.0 {
                 squared_distance.sqrt()
             } else {
                 (squared_distance + z * z).sqrt()
-            }
+            };
+        if z == 0.0 && sign != 0 {
+            cache.has_exact = true;
+            cache.exact_signed = dist;
+        } else {
+            cache.has_exact = false;
+        }
+        self.query_cache.set(cache);
+        dist
     }
 }
 

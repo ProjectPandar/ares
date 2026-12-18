@@ -30,6 +30,7 @@ pub(in crate::project_slice::gcode_emit) struct PathScratch {
     pub(in crate::project_slice::gcode_emit::motion) region_entities:
         Vec<super::layer::RegionEntities>,
     pub(in crate::project_slice::gcode_emit::motion) overhang: super::overhang::OverhangScratch,
+    pub(in crate::project_slice::gcode_emit) containment_cache: super::path::ContainmentCache,
 }
 
 #[derive(Default)]

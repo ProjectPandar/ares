@@ -1,3 +1,5 @@
+use super::super::PART_FAN_MARKER;
+use super::super::role_fans::find_marker_start;
 use super::{
     Adjustment, CoolingLine, State, TYPE_ADJUSTABLE, TYPE_EXTERNAL_PERIMETER, TYPE_EXTRUDE_END,
     TYPE_G0, TYPE_G1, TYPE_G2, TYPE_G3, TYPE_G4, TYPE_G92, TYPE_HAS_F, TYPE_SET_TOOL, TYPE_WIPE,
@@ -7,47 +9,45 @@ const SET_SPEED: &[u8] = b";_EXTRUDE_SET_SPEED";
 const EXTERNAL_PERIMETER: &[u8] = b";_EXTERNAL_PERIMETER";
 const WIPE: &[u8] = b";_WIPE";
 
-pub(super) fn layer(gcode: &[u8], state: &mut State) -> usize {
+#[derive(Clone, Copy)]
+pub(in crate::project_slice::gcode_emit::cooling) struct ParseSummary {
+    pub(in crate::project_slice::gcode_emit::cooling) end_tool: usize,
+    pub(in crate::project_slice::gcode_emit::cooling) has_mid_layer_toolchange: bool,
+    pub(in crate::project_slice::gcode_emit::cooling) has_extra_fan_markers: bool,
+}
+
+pub(super) fn layer(gcode: &[u8], state: &mut State) -> ParseSummary {
     for adjustment in &mut state.adjustments {
         adjustment.reset();
     }
     let mut current_tool = state.current_tool;
+    let mut has_mid_layer_toolchange = false;
+    let mut has_extra_fan_markers = false;
     let mut active_speed_modifier = None;
     let mut layer_had_extrusion = false;
     let mut start = 0;
 
     while start < gcode.len() {
-        let end = gcode[start..]
-            .iter()
-            .position(|byte| *byte == b'\n')
-            .map_or(gcode.len(), |offset| start + offset + 1);
-        let mut text = &gcode[start..end];
-        if text.ends_with(b"\n") {
-            text = &text[..text.len() - 1];
-        }
-        if text.ends_with(b"\r") {
-            text = &text[..text.len() - 1];
-        }
-
-        let mut line = CoolingLine::new(command_type(text), start, end);
-        let index = state.tool_map[current_tool];
-        let config = state.adjustments[index].config;
-        if line.kind != 0 {
+        let kind = command_type(&gcode[start..]);
+        if kind != 0 {
             let mut new_position = state.position;
-            let comment_start =
-                parse_position(text, state.position, &mut new_position, &mut line.kind);
+            let mut line_kind = kind;
+            let (end, comment_start, comment_has_underscore) = parse_position_line(
+                gcode,
+                start,
+                state.position,
+                &mut new_position,
+                &mut line_kind,
+            );
+            let mut line = CoolingLine::new(line_kind, start, end);
+            let index = state.tool_map[current_tool];
+            let config = state.adjustments[index].config;
 
-            let (external_perimeter, wipe, set_speed) = match comment_start {
-                Some(c_idx) if text[c_idx..].contains(&b'_') => {
-                    let comment = &text[c_idx..];
-                    (
-                        contains(comment, EXTERNAL_PERIMETER),
-                        contains(comment, WIPE),
-                        contains(comment, SET_SPEED),
-                    )
-                }
-                _ => (false, false, false),
+            let (has_fan, external_perimeter, wipe, set_speed) = match comment_start {
+                Some(c_abs) if comment_has_underscore => classify_motion_comment(gcode, c_abs, end),
+                _ => (false, false, false, false),
             };
+            has_extra_fan_markers |= has_fan;
             if external_perimeter {
                 line.kind |= TYPE_EXTERNAL_PERIMETER;
             }
@@ -71,13 +71,40 @@ pub(super) fn layer(gcode: &[u8], state: &mut State) -> usize {
                 &mut state.adjustments[index],
             );
             state.position = new_position;
-        } else if text.starts_with(b";_EXTRUDE_END") {
+            if !layer_had_extrusion {
+                line.time = 0.0;
+                line.maximum_time = 0.0;
+            }
+            if line.kind != 0 {
+                state.adjustments[index].lines.push(line);
+            }
+            start = end;
+            continue;
+        }
+
+        let end = crate::project_slice::gcode_emit::emit_helpers::find_byte(&gcode[start..], b'\n')
+            .map_or(gcode.len(), |offset| start + offset + 1);
+        let raw_line = &gcode[start..end];
+        if !(start == 0 && raw_line == PART_FAN_MARKER) && find_marker_start(raw_line).is_some() {
+            has_extra_fan_markers = true;
+        }
+        let mut text = raw_line;
+        if text.ends_with(b"\n") {
+            text = &text[..text.len() - 1];
+        }
+        if text.ends_with(b"\r") {
+            text = &text[..text.len() - 1];
+        }
+
+        let mut line = CoolingLine::new(0, start, end);
+        if text.starts_with(b";_EXTRUDE_END") {
             line.kind = TYPE_EXTRUDE_END;
             active_speed_modifier = None;
         } else if let Some(tool) = tool_id(text, state.toolchange_prefix.as_bytes()) {
             if tool < state.tool_map.len() && tool != current_tool {
                 line.kind = TYPE_SET_TOOL;
                 current_tool = tool;
+                has_mid_layer_toolchange = true;
             }
         } else if text.starts_with(b"G4 ") {
             line.kind = TYPE_G4;
@@ -99,7 +126,43 @@ pub(super) fn layer(gcode: &[u8], state: &mut State) -> usize {
         start = end;
     }
 
-    current_tool
+    ParseSummary {
+        end_tool: current_tool,
+        has_mid_layer_toolchange,
+        has_extra_fan_markers,
+    }
+}
+
+fn classify_motion_comment(gcode: &[u8], c_abs: usize, end: usize) -> (bool, bool, bool, bool) {
+    let mut text_end = end;
+    if text_end > c_abs && gcode[text_end - 1] == b'\n' {
+        text_end -= 1;
+    }
+    if text_end > c_abs && gcode[text_end - 1] == b'\r' {
+        text_end -= 1;
+    }
+    let comment = &gcode[c_abs..text_end];
+    (
+        find_marker_start(&gcode[c_abs..end]).is_some(),
+        contains(comment, EXTERNAL_PERIMETER),
+        contains(comment, WIPE),
+        contains(comment, SET_SPEED),
+    )
+}
+
+#[inline]
+fn scan_comment_to_eol(gcode: &[u8], comment_start: usize) -> (usize, Option<usize>, bool) {
+    let mut has_underscore = false;
+    let mut i = comment_start + 1;
+    while i < gcode.len() {
+        let c = gcode[i];
+        if c == b'\n' {
+            return (i + 1, Some(comment_start), has_underscore);
+        }
+        has_underscore |= c == b'_';
+        i += 1;
+    }
+    (gcode.len(), Some(comment_start), has_underscore)
 }
 
 fn tool_id(line: &[u8], prefix: &[u8]) -> Option<usize> {
@@ -116,7 +179,7 @@ fn tool_id(line: &[u8], prefix: &[u8]) -> Option<usize> {
     })
 }
 
-#[inline]
+#[inline(always)]
 fn command_type(line: &[u8]) -> u32 {
     if line.len() < 3 || line[0] != b'G' {
         return 0;
@@ -131,38 +194,43 @@ fn command_type(line: &[u8]) -> u32 {
     }
 }
 
+/// Single-pass scanner for a `G0`/`G1`/`G2`/`G3`/`G92` line starting at `start`
+/// in `gcode`, finding line `end`, optional `;` comment start, and whether the
+/// comment contains `b'_'` without separate `\n` or `_` passes.
 #[inline]
-fn parse_position(
-    text: &[u8],
+fn parse_position_line(
+    gcode: &[u8],
+    start: usize,
     current_position: [f32; 7],
     position: &mut [f32; 7],
     kind: &mut u32,
-) -> Option<usize> {
-    let len = text.len();
-    let mut i = 3.min(len);
-    let mut comment_start = None;
+) -> (usize, Option<usize>, bool) {
+    let len = gcode.len();
+    let mut i = (start + 3).min(len);
     while i < len {
-        let axis = text[i];
-        if axis.is_ascii_whitespace() {
+        let axis = gcode[i];
+        if axis == b'\n' {
+            return (i + 1, None, false);
+        }
+        if axis == b' ' || axis == b'\t' || axis == b'\r' {
             i += 1;
             continue;
         }
         if axis == b';' {
-            comment_start = Some(i);
-            break;
+            return scan_comment_to_eol(gcode, i);
         }
         let val_start = i + 1;
         i += 1;
         while i < len {
-            let c = text[i];
-            if c.is_ascii_whitespace() || c == b';' {
+            let c = gcode[i];
+            if c == b' ' || c == b'\n' || c == b';' || c == b'\r' || c == b'\t' {
                 break;
             }
             i += 1;
         }
         if matches!(axis, b'X' | b'Y' | b'Z' | b'E' | b'F' | b'I' | b'J')
             && let Some(value) = crate::project_slice::gcode_emit::emit_helpers::parse_f64_fast(
-                &text[val_start..i],
+                &gcode[val_start..i],
                 true,
             )
         {
@@ -183,7 +251,7 @@ fn parse_position(
             }
         }
     }
-    comment_start
+    (len, None, false)
 }
 
 fn measure_and_aggregate(

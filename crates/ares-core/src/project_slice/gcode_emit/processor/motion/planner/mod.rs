@@ -50,18 +50,31 @@ struct JunctionInput {
 pub(crate) struct RollingPlanner {
     blocks: Vec<PlannedBlock>,
     previous: Option<PlannedBlock>,
+    uses_junction_deviation: bool,
 }
 
 impl RollingPlanner {
+    #[allow(dead_code)]
     pub(crate) fn new() -> Self {
+        Self::with_junction_deviation(true)
+    }
+
+    pub(crate) fn with_junction_deviation(uses_junction_deviation: bool) -> Self {
         Self {
-            blocks: Vec::new(),
+            blocks: Vec::with_capacity(260),
             previous: None,
+            uses_junction_deviation,
         }
     }
 
+    #[inline]
     pub(crate) fn push(&mut self, block: &MotionBlock, out: &mut Vec<(f64, Trapezoid)>) {
-        let planned = prepare(block, self.previous, !self.blocks.is_empty());
+        let planned = prepare(
+            block,
+            self.previous,
+            !self.blocks.is_empty(),
+            self.uses_junction_deviation,
+        );
         // ToolChange inserts a time block without updating machine.prev.
         if block.kind != MotionKind::ToolChange {
             self.previous = Some(planned);
@@ -157,6 +170,7 @@ fn prepare(
     block: &MotionBlock,
     previous: Option<PlannedBlock>,
     has_junction: bool,
+    uses_junction_deviation: bool,
 ) -> PlannedBlock {
     if block.kind == MotionKind::ToolChange {
         return PlannedBlock {
@@ -178,11 +192,15 @@ fn prepare(
     }
     let distance = block.distance as f32;
     let delta = block.delta;
-    let jd_delta = delta.map(|component| component as f32);
-    let jd_norm = ((jd_delta[0] * jd_delta[0] + jd_delta[2] * jd_delta[2])
-        + (jd_delta[1] * jd_delta[1] + jd_delta[3] * jd_delta[3]))
-        .sqrt();
-    let jd_direction = jd_delta.map(|component| component / jd_norm);
+    let jd_direction = if uses_junction_deviation {
+        let jd_delta = delta.map(|component| component as f32);
+        let jd_norm = ((jd_delta[0] * jd_delta[0] + jd_delta[2] * jd_delta[2])
+            + (jd_delta[1] * jd_delta[1] + jd_delta[3] * jd_delta[3]))
+            .sqrt();
+        jd_delta.map(|component| component / jd_norm)
+    } else {
+        [0.0; 4]
+    };
     let jerk = block.jerk.map(|component| component as f32);
     let mut feedrate = block.speed as f32;
     // Enter direction (`GCodeProcessor.cpp:4000-4007`): the f32 delta
@@ -292,7 +310,7 @@ fn prepare(
     let allowable = max_allowable_speed(acceleration, safe, distance);
     let entry = max_entry.min(allowable);
 
-    let mut planned = PlannedBlock {
+    PlannedBlock {
         distance,
         acceleration,
         cruise,
@@ -307,7 +325,5 @@ fn prepare(
         direction,
         jd_direction,
         axis_feedrate,
-    };
-    (planned.time, planned.trapezoid) = block_time(planned);
-    planned
+    }
 }

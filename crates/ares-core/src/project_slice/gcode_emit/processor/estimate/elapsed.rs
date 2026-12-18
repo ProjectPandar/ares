@@ -40,6 +40,43 @@ impl ProgressElapsedCursor {
         })
     }
 
+    #[inline]
+    pub(in crate::project_slice::gcode_emit::processor) fn step_arc(
+        &mut self,
+        cache: &[export_cache::Entry],
+    ) -> Option<Snapshot> {
+        let update_id = self.exported_g1_lines + 1;
+        while self.update_cache_index < cache.len() && cache[self.update_cache_index].id < update_id
+        {
+            self.update_cache_index += 1;
+        }
+        let mut internal = 0;
+        if cache
+            .get(self.update_cache_index)
+            .is_some_and(|entry| entry.id == update_id)
+        {
+            while cache
+                .get(self.update_cache_index)
+                .is_some_and(|entry| entry.remaining > 0)
+            {
+                self.update_cache_index += 1;
+                internal += 1;
+            }
+        }
+        let lookup_id = self.exported_g1_lines + internal;
+        self.exported_g1_lines += 1 + internal;
+        while self.cache_index < cache.len() && cache[self.cache_index].id < lookup_id {
+            self.cache_index += 1;
+        }
+        let hit = cache
+            .get(self.cache_index)
+            .is_some_and(|entry| entry.id == lookup_id);
+        hit.then(|| Snapshot {
+            elapsed: cache[self.cache_index].elapsed,
+            next: cache.get(self.cache_index + 1).map(|entry| entry.elapsed),
+        })
+    }
+
     pub(in crate::project_slice::gcode_emit::processor) fn step(
         &mut self,
         line: &str,

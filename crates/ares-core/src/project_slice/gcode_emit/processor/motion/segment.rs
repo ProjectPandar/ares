@@ -4,6 +4,7 @@ use super::{MotionBlock, MotionKind, MotionState};
 use crate::GCodeFlavor;
 
 impl MotionState {
+    #[inline]
     pub(in crate::project_slice::gcode_emit::processor) fn segment_block(
         &self,
         delta: [f64; 4],
@@ -48,7 +49,7 @@ impl MotionState {
             centripetal_acceleration: self.acceleration,
             max_feedrate: self.max_feedrate,
             max_acceleration: self.max_acceleration,
-            jerk: self.effective_jerk(),
+            jerk: self.jerk,
             extrude_factor: self.extrude_factor,
             kind: if !self.wiping && e_only && delta[3] > 0.0 {
                 MotionKind::Unretract

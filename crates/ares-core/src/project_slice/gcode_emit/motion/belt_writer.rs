@@ -35,13 +35,14 @@ impl EmitState {
         Precision(self.options.high_precision_gcode && !self.force_standard_precision)
     }
 
-    pub(super) fn push_xy_words(
+    #[inline(always)]
+    pub(super) fn write_xy_words_at(
         &self,
-        output: &mut Vec<u8>,
+        (buf, mut pos): (&mut [u8], usize),
         (x, y): (f64, f64),
         z: Option<f64>,
         precision: Precision,
-    ) {
+    ) -> usize {
         let (x, y) = (x - self.xy_offset.0, y - self.xy_offset.1);
         let (x, y, z) = if let Some(belt) = &self.belt {
             let z = z.or(self.writer_z).unwrap_or(self.layer_z);
@@ -50,14 +51,29 @@ impl EmitState {
         } else {
             (x, y, z)
         };
-        output.push(b'X');
-        precision.push_axis(output, x);
-        output.extend_from_slice(b" Y");
-        precision.push_axis(output, y);
+        buf[pos] = b'X';
+        pos = precision.write_axis_at(buf, pos + 1, x);
+        buf[pos] = b' ';
+        buf[pos + 1] = b'Y';
+        pos = precision.write_axis_at(buf, pos + 2, y);
         if let Some(z) = z {
-            output.extend_from_slice(b" Z");
-            precision.push_axis(output, z);
+            buf[pos] = b' ';
+            buf[pos + 1] = b'Z';
+            pos = precision.write_axis_at(buf, pos + 2, z);
         }
+        pos
+    }
+
+    pub(super) fn push_xy_words(
+        &self,
+        output: &mut Vec<u8>,
+        point: (f64, f64),
+        z: Option<f64>,
+        precision: Precision,
+    ) {
+        let mut buf = [0_u8; 96];
+        let len = self.write_xy_words_at((&mut buf, 0), point, z, precision);
+        output.extend_from_slice(&buf[..len]);
     }
 
     pub(in crate::project_slice::gcode_emit) fn xy_words(

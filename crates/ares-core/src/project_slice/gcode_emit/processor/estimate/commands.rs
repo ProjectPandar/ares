@@ -1,6 +1,6 @@
 use super::super::filament_change::unloads_filament;
-use super::super::motion::{KlipperConfig, MotionBlock, MotionKind};
-use super::{IndexedMotion, SeamDetector, word};
+use super::super::motion::{IndexedMotion, KlipperConfig, MotionBlock, MotionKind};
+use super::{SeamDetector, word};
 use crate::GCodeFlavor;
 
 pub(super) fn bed_temperature_too_high(
@@ -94,6 +94,41 @@ pub(super) fn arc_seams(
         let seam = seams.associate(extruding, end);
         cache_eligible.push((!block.e_only || wiping) && seam.is_none());
         seam_vertices.push(seam);
+    }
+}
+
+pub(super) fn classify_motion_seams(
+    (command, arc_start): (&str, [f64; 3]),
+    seams: &mut SeamDetector,
+    motion_blocks: &[IndexedMotion],
+    state: &mut super::MotionState,
+    (seam_vertices, cache_eligible): (&mut Vec<Option<[f32; 3]>>, &mut Vec<bool>),
+) {
+    seam_vertices.clear();
+    cache_eligible.clear();
+    // Linear commands produce at most one block; only arcs subdivide.
+    // `GCodeProcessor::process_G10/G11` calls `process_G1` after
+    // `--m_g1_line_id` (`GCodeProcessor.cpp:4873-4893`), so the
+    // fake firmware retract/unretract delta runs the same seam
+    // lifecycle (`:4192-4234`) and can close a pending Outer wall
+    // seam before the following travel.
+    if matches!(command, "G0" | "G1" | "G28" | "G10" | "G11")
+        && let Some(IndexedMotion { block, .. }) = motion_blocks.first()
+    {
+        let extruding = !state.wiping
+            && block.delta[3] > 0.0
+            && (block.delta[0] != 0.0 || block.delta[1] != 0.0);
+        let seam_vertex = associate_linear_seam(seams, extruding, &mut state.position);
+        cache_eligible.push((!block.e_only || state.wiping) && seam_vertex.is_none());
+        seam_vertices.push(seam_vertex);
+    } else if matches!(command, "G2" | "G3") && !motion_blocks.is_empty() {
+        arc_seams(
+            seams,
+            motion_blocks,
+            arc_start,
+            state.wiping,
+            (seam_vertices, cache_eligible),
+        );
     }
 }
 
