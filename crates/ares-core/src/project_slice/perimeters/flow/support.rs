@@ -36,6 +36,24 @@ pub(in crate::project_slice) fn resolve_support_flows(
     })
 }
 
+pub(crate) fn support_and_interface_widths(
+    settings: &ProjectSettings,
+    object: &ObjectOptions,
+    layer_height: f64,
+) -> Result<(f32, f32), SliceError> {
+    let nozzle_diameters = &settings.project.print.nozzle_diameter;
+    let nozzle = selected_nozzle(object.support_filament, nozzle_diameters)?;
+    let interface_nozzle = selected_nozzle(object.support_interface_filament, nozzle_diameters)?;
+    let width = if raw(object.support_line_width) > 0.0 {
+        object.support_line_width
+    } else {
+        object.line_width
+    };
+    let base = support_flow(width, layer_height as f32, nozzle)?;
+    let interface = support_flow(width, layer_height as f32, interface_nozzle)?;
+    Ok((base.width, interface.width))
+}
+
 fn support_flow(width: FloatOrPercent, height: f32, nozzle: f32) -> Result<Flow, SliceError> {
     // Unlike perimeter auto width, support roles use exactly one nozzle diameter.
     let width = match width {
