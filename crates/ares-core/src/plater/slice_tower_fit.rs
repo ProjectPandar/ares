@@ -60,16 +60,18 @@ pub(crate) fn cli_recenter_bounds(
         return Ok((session.project, None));
     }
     let object_bounds = session.project.instances_world_bbox();
-    // OrcaSlicer.cpp:4544–4547: belt printers omit only the tower footprint;
-    // the shared exclusion translation still uses the plate's object bounds.
+    // OrcaSlicer.cpp:4539–4597: the plate bounds start as the objects' box and
+    // gain the tower footprint only when the tower is eligible; `translate_models`
+    // still uses those object bounds when no tower qualifies.
     let bounds = if belt_printer {
-        Some(object_bounds)
+        object_bounds
     } else {
         let config = tower_config(&session.project)?;
         let smooth_timelapse = config.option("timelapse_type").key() == "1";
         session.cli_tower_bounds(&config, [Some(object_bounds)], smooth_timelapse)?[0]
+            .unwrap_or(object_bounds)
     };
-    Ok((session.project, bounds))
+    Ok((session.project, Some(bounds)))
 }
 
 /// Shrink-2 measures towers on the saved plate grid with the refreshed config and bed shape.
@@ -93,12 +95,9 @@ pub(crate) fn cli_shrink_tower_bounds(
 }
 
 /// Shrink placement uses stored anchors even on belts, which omit the footprint.
-pub(crate) fn has_cli_recenter_inputs(project: &Project) -> bool {
-    let settings = project.settings();
+fn has_cli_recenter_inputs(project: &Project) -> bool {
     let raw = &project.documents().project_settings_raw;
-    (settings.printer.remaining.belt_printer.0 || settings.process.print.enable_prime_tower.0)
-        && raw.contains_key("wipe_tower_x")
-        && raw.contains_key("wipe_tower_y")
+    raw.contains_key("wipe_tower_x") && raw.contains_key("wipe_tower_y")
 }
 
 fn tower_config(project: &Project) -> Result<DynamicPrintConfig, SliceError> {

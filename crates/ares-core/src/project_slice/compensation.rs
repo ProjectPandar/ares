@@ -147,7 +147,7 @@ pub(super) fn prepare_post_compensation<'a>(
 ) -> Result<PreparedPostCompensation, SliceError> {
     let cancel = context.cancel_ref();
     let PreparedPostRegions {
-        project,
+        mut project,
         resolved,
         config_block,
         scale,
@@ -159,6 +159,11 @@ pub(super) fn prepare_post_compensation<'a>(
         cancel,
         context.reuses_shared_clone_geometry(),
     )?;
+    if let Some(report) = context.cli_bed_reduction()
+        && let Some((old, new)) = project.pending_bed_reduction.take()
+    {
+        report(old, new);
+    }
     cancel.check()?;
     if context.has_plugin_session() {
         context.select_plugins(
