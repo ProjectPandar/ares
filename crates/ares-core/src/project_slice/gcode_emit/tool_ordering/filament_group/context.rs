@@ -24,7 +24,7 @@ pub(super) struct Context {
     pub volume_limits: Vec<BTreeSet<i32>>,
     pub volumes: [i32; 2],
     pub capacity: [usize; 2],
-    pub master: usize,
+    pub master: Option<usize>,
     pub custom: BTreeMap<usize, Vec<usize>>,
     pub load: [f32; 2],
     pub unload: [f32; 2],
@@ -38,6 +38,10 @@ pub(super) struct Context {
 }
 
 impl Context {
+    pub(super) fn master_seed(&self) -> usize {
+        self.master.unwrap_or(0)
+    }
+
     pub(super) fn build_filament_group_context(
         input: &Input<'_>,
         checkpoint: &ProjectSettings,
@@ -270,7 +274,14 @@ impl Context {
             volume_limits,
             volumes,
             capacity,
-            master: settings.printer.gcode.master_extruder_id.0 as usize - 1,
+            master: settings
+                .printer
+                .gcode
+                .master_extruder_id
+                .0
+                .checked_sub(1)
+                .and_then(|id| usize::try_from(id).ok())
+                .filter(|&id| id < heads),
             custom,
             load: [
                 settings.printer.gcode.machine_load_filament_time.0 as f32,
