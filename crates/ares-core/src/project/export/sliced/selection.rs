@@ -166,6 +166,7 @@ impl CliSavedSlicedProject<'_> {
                     align_to_y_axis: None,
                     transforms: &[],
                     ensure_on_bed: false,
+                    skip_objects: context.cli_skip_objects,
                 },
                 plate: selected,
                 overrides,

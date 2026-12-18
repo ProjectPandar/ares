@@ -127,7 +127,7 @@ impl<'a> ProfileInput<'a> {
 mod input;
 pub(crate) use input::ProjectInput;
 
-impl ProjectInput<'_> {
+impl<'a> ProjectInput<'a> {
     pub(super) fn skip_fresh_stl(self) -> bool {
         match self {
             Self::ImportedStl(stl)
@@ -136,6 +136,14 @@ impl ProjectInput<'_> {
                 ..
             } => stl.cli_skip_fresh_stl,
             _ => false,
+        }
+    }
+
+    pub(super) fn skip_objects(self) -> &'a [i32] {
+        match self {
+            Self::ReplacementCliBytes { skip_objects, .. }
+            | Self::SavedCliBytes { skip_objects, .. } => skip_objects,
+            _ => &[],
         }
     }
 
