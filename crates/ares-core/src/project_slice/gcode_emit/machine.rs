@@ -38,9 +38,14 @@ impl WriterTemperatures {
             .temperature_vitrification;
         let mut temperatures = Self::default();
         for &id in writer_ids {
-            temperatures.minimum_vitrification = temperatures
-                .minimum_vitrification
-                .min(temperature::filament_int(vitrification, id));
+            temperatures.minimum_vitrification =
+                temperatures
+                    .minimum_vitrification
+                    .min(temperature::filament_int(
+                        vitrification,
+                        id,
+                        "temperature_vitrification",
+                    ));
         }
         temperatures.overall_chamber =
             temperature::overall_chamber_temperature(traversal, writer_ids);
@@ -57,6 +62,7 @@ pub(in crate::project_slice::gcode_emit) fn initial_layer_nozzle_temperature(
     temperature::filament_int(
         &settings.filament.print.nozzle_temperature_initial_layer,
         tool,
+        "nozzle_temperature_initial_layer",
     )
 }
 
@@ -164,7 +170,14 @@ pub(super) fn append_second_layer_transition(
     // GCode.cpp:5532-5541,6958-6964: ordinary temperatures still use the
     // first-layer-used filament set, not the entire configured palette.
     let bed_temp = match settings.printer.gcode.bed_temperature_formula {
-        crate::BedTemperatureFormula::FirstFilament => temps.first().copied().unwrap_or(0),
+        crate::BedTemperatureFormula::FirstFilament => {
+            temps.first().copied().unwrap_or_else(|| {
+                temperature::bed_temperature_default(settings.project.print.curr_bed_type, false)
+            })
+        }
+        crate::BedTemperatureFormula::HighestTemp if temps.is_empty() => {
+            temperature::bed_temperature_default(settings.project.print.curr_bed_type, false)
+        }
         crate::BedTemperatureFormula::HighestTemp => state
             .initial_filaments
             .first_layer_tools()
@@ -202,11 +215,15 @@ fn append_ordinary_layer_two(
         {
             continue;
         }
-        let temperature =
-            temperature::filament_int(&settings.filament.print.nozzle_temperature, tool);
+        let temperature = temperature::filament_int(
+            &settings.filament.print.nozzle_temperature,
+            tool,
+            "nozzle_temperature",
+        );
         let initial = temperature::filament_int(
             &settings.filament.print.nozzle_temperature_initial_layer,
             tool,
+            "nozzle_temperature_initial_layer",
         );
         if temperature > 0 && temperature != initial {
             super::temperature::append_logical(

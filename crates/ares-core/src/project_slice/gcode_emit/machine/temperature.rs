@@ -1,5 +1,5 @@
 use crate::{
-    GCodeFlavor,
+    GCodeFlavor, ProjectBedType,
     project_slice::{extruders, perimeters::classic::traversal::PreparedPostClassicTraversal},
 };
 
@@ -23,7 +23,11 @@ pub(super) fn append_imex_layer_two(
             mode.filament_for_head(map, head)
         };
         if let Some(slot) = slot.filter(|&slot| slot < loaded) {
-            let temperature = filament_int(&settings.filament.print.nozzle_temperature, slot);
+            let temperature = filament_int(
+                &settings.filament.print.nozzle_temperature,
+                slot,
+                "nozzle_temperature",
+            );
             if temperature > 0 {
                 output.extend_from_slice(
                     super::super::temperature::command(
@@ -72,12 +76,14 @@ pub(super) fn first_layer_bed_temperature(
         .iter()
         .flat_map(|values| values.0.iter().map(|value| value.0))
         .collect::<Vec<_>>();
+    let bed_default = bed_temperature_default(settings.project.print.curr_bed_type, true);
     match settings.printer.gcode.bed_temperature_formula {
         crate::BedTemperatureFormula::FirstFilament => temps
             .get(first_printing_filament)
             .or_else(|| temps.first())
             .copied()
-            .unwrap_or(0),
+            .unwrap_or(bed_default),
+        crate::BedTemperatureFormula::HighestTemp if temps.is_empty() => bed_default,
         crate::BedTemperatureFormula::HighestTemp => first_layer_tools
             .iter()
             .filter_map(|&tool| temps.get(tool).or_else(|| temps.first()))
@@ -179,12 +185,45 @@ fn chamber_settings(
                 .is_some_and(|value| value.0);
             (
                 active || enabled,
-                maximum.max(filament_int(&filament.chamber_temperature, index)),
+                maximum.max(filament_int(
+                    &filament.chamber_temperature,
+                    index,
+                    "chamber_temperature",
+                )),
             )
         })
 }
 
-pub(super) fn filament_int(values: &crate::OrcaInts, index: usize) -> i32 {
+pub(super) fn registered_int_default(key: &str) -> i32 {
+    crate::options::registry::option_definition(key)
+        .and_then(|definition| definition.default_value.split(',').next())
+        .and_then(|value| value.trim().parse::<i32>().ok())
+        .unwrap_or(0)
+}
+
+pub(super) fn bed_temperature_default(bed_type: ProjectBedType, initial: bool) -> i32 {
+    let key = match (bed_type, initial) {
+        (ProjectBedType::DefaultPlate, _) => None,
+        (ProjectBedType::SupertackPlate, true) => Some("supertack_plate_temp_initial_layer"),
+        (ProjectBedType::SupertackPlate, false) => Some("supertack_plate_temp"),
+        (ProjectBedType::CoolPlate, true) => Some("cool_plate_temp_initial_layer"),
+        (ProjectBedType::CoolPlate, false) => Some("cool_plate_temp"),
+        (ProjectBedType::EngineeringPlate, true) => Some("eng_plate_temp_initial_layer"),
+        (ProjectBedType::EngineeringPlate, false) => Some("eng_plate_temp"),
+        (ProjectBedType::HighTempPlate, true) => Some("hot_plate_temp_initial_layer"),
+        (ProjectBedType::HighTempPlate, false) => Some("hot_plate_temp"),
+        (ProjectBedType::TexturedPeiPlate, true) => Some("textured_plate_temp_initial_layer"),
+        (ProjectBedType::TexturedPeiPlate, false) => Some("textured_plate_temp"),
+        (ProjectBedType::TexturedCoolPlate, true) => Some("textured_cool_plate_temp_initial_layer"),
+        (ProjectBedType::TexturedCoolPlate, false) => Some("textured_cool_plate_temp"),
+    };
+    key.map_or(0, registered_int_default)
+}
+
+pub(super) fn filament_int(values: &crate::OrcaInts, index: usize, key: &str) -> i32 {
+    if values.0.is_empty() {
+        return registered_int_default(key);
+    }
     values
         .0
         .get(index)
@@ -217,9 +256,14 @@ pub(super) fn append_nozzle_temperatures(
         let mut temperature = filament_int(
             &settings.filament.print.nozzle_temperature_initial_layer,
             tool,
+            "nozzle_temperature_initial_layer",
         );
         if ooze_prevention && tool != first {
-            let idle = filament_int(&settings.filament.print.idle_temperature, tool);
+            let idle = filament_int(
+                &settings.filament.print.idle_temperature,
+                tool,
+                "idle_temperature",
+            );
             temperature = if idle == 0 {
                 temperature + settings.process.print.standby_temperature_delta.0
             } else {

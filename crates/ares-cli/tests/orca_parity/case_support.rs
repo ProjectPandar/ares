@@ -244,10 +244,8 @@ mod tree_style_raft_footprint;
 
 #[path = "raft_layer_change_lift.rs"]
 mod raft_layer_change_lift;
-
 #[path = "spiral_hole_projected_split.rs"]
 mod spiral_hole_projected_split;
-
 #[path = "support_base_extension_priority.rs"]
 mod support_base_extension_priority;
 
@@ -308,6 +306,8 @@ mod empty_int_vector_operands;
 mod empty_int_vector_variant_fill;
 #[path = "empty_points_enum_vector_operands.rs"]
 mod empty_points_enum_vector_operands;
+#[path = "empty_temperature_vector_defaults.rs"]
+mod empty_temperature_vector_defaults;
 #[path = "fan_mover_custom_fan_state.rs"]
 mod fan_mover_custom_fan_state;
 #[path = "fan_mover_lead_time_endpoint.rs"]
