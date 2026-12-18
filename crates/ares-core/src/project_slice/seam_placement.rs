@@ -36,8 +36,8 @@ const ANGLE_IMPORTANCE_NEAREST: f32 = 1.0;
 fn gauss_penalty(value: f32, falloff_speed: f32) -> f32 {
     let denominator = falloff_speed * value * value + 1.0;
     let exponent = 1.0 / denominator;
-    let exponential = f64::from(exponent).exp() as f32;
-    let normalization = 1.0_f64.exp() as f32;
+    let exponential = crate::scalar_math::expf::exp(exponent);
+    let normalization = crate::scalar_math::expf::exp(1.0);
     (exponential - 1.0) / (normalization - 1.0)
 }
 
@@ -372,10 +372,10 @@ fn candidate_penalty(
 
 fn angle_penalty(angle: f32) -> f32 {
     let denominator = 3.0 * angle * angle + 1.0;
-    // Round exp once to the upstream float: native expf and WASM expf
-    // differ by an ulp for real seam weights (SeamPlacer.cpp:42-59).
-    let exponent = f64::from(1.0 / denominator).exp() as f32;
-    let sigmoid_exponent = f64::from(-angle).exp() as f32;
-    let gaussian = (exponent - 1.0) / (1.0_f32.exp() - 1.0);
+    // Upstream uses binary32 std::exp (SeamPlacer.cpp:75-89); route through the
+    // deterministic binary32 port so native and WASM share the same bits.
+    let exponent = crate::scalar_math::expf::exp(1.0 / denominator);
+    let sigmoid_exponent = crate::scalar_math::expf::exp(-angle);
+    let gaussian = (exponent - 1.0) / (crate::scalar_math::expf::exp(1.0) - 1.0);
     gaussian + 1.0 / (2.0 + sigmoid_exponent)
 }

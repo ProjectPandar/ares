@@ -2,6 +2,7 @@
 
 pub(crate) mod acosf;
 mod atan2_f64;
+pub(crate) mod expf;
 mod sin_f64;
 pub(crate) mod sincosf;
 

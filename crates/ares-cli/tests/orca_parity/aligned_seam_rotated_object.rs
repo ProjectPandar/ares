@@ -109,3 +109,31 @@ fn rotated_object(gcode: &str) -> &str {
     let end = layer[start..].find(terminal).unwrap() + start + terminal.len();
     &layer[start..end]
 }
+
+#[test]
+fn seeded_x1c_fuzzy_external_arachne_seam_angle_expf_matches_native_output() {
+    if !crate::runner::seeded_reference_enabled() {
+        return;
+    }
+    let project =
+        include_bytes!("../../../../tests/parity/seam-angle-expf/x1c-fuzzy-external-arachne.3mf");
+    crate::runner::native_stream_case::check_with_override(
+        (
+            "seam-angle-expf",
+            &[
+                "GCode/SeamPlacer.cpp:75-89",
+                "GCode/SeamPlacer.cpp:2007-2009",
+            ],
+        ),
+        "x1c-fuzzy-external-arachne",
+        project,
+        "7195cfe5024909f9f46b338d69bbf7633ee1cad6cb6236b78ca530f076135561",
+        crate::runner::native_stream_case::OverrideCase {
+            options: &["--fuzzy-skin", "external", "--wall-generator", "arachne"],
+            overrides: ares_core::ConfigOverrides::from_cli_json(
+                br#"{"fuzzy_skin":["external"],"wall_generator":["arachne"]}"#,
+            )
+            .unwrap(),
+        },
+    );
+}
