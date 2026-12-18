@@ -26,6 +26,9 @@ mod cli_load_settings_progress;
 #[cfg(target_os = "linux")]
 #[path = "cli_master_extruder_id.rs"]
 mod cli_master_extruder_id;
+#[cfg(target_os = "linux")]
+#[path = "cli_master_extruder_id_out_of_range.rs"]
+mod cli_master_extruder_id_out_of_range;
 #[path = "cli_overrides.rs"]
 mod cli_overrides;
 #[path = "cli_progress.rs"]
