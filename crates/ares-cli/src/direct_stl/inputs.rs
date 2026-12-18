@@ -1,6 +1,6 @@
 use std::{fs, io, path::Path};
 
-use ares_core::{CliSavedProjectTransform, GroundFace, GroundFaceOutcome, ImportedStl};
+use ares_core::{CliSavedProjectTransform, ImportedStl};
 
 use crate::args::DirectSliceArgs;
 use crate::failure::CliFailure;
@@ -87,7 +87,6 @@ pub(super) fn import_stl(
     name: &str,
     (path, output): (&Path, &Path),
     convert_unit: bool,
-    transforms: &[CliSavedProjectTransform],
 ) -> Result<ImportedStl, CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
@@ -101,23 +100,34 @@ pub(super) fn import_stl(
     if convert_unit && let Some(unit) = model.infer_unit() {
         model.convert_to_millimeters(unit);
     }
-    for &transform in transforms {
-        model.apply_cli_transform(transform).map_err(|error| {
-            CliFailure::invalid_parameters(
-                #[cfg(target_os = "linux")]
-                output,
-                format!("{error}\n"),
-            )
-        })?;
-    }
     Ok(model)
+}
+
+fn apply_transforms(
+    models: &mut [ImportedStl],
+    transforms: &[CliSavedProjectTransform],
+    output: &Path,
+) -> Result<(), CliFailure> {
+    super::ground::apply_ordered(models, transforms).map_err(|error| match error {
+        ares_core::SliceError::GroundFacePointMiss => {
+            super::ground::point_miss_failure(output, None)
+        }
+        error => CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            output,
+            format!("{error}\n"),
+        ),
+    })
+}
+
+enum StagedModel {
+    Ready(ares_core::CliModel),
+    Stl,
 }
 
 pub(super) struct LoadedModels {
     pub(super) models: Vec<ares_core::CliModel>,
     pub(super) imported: Option<ImportedStl>,
-    pub(super) laid: bool,
-    pub(super) ground_point_missed: bool,
     pub(super) single_input: Vec<u8>,
     pub(super) obj: bool,
     pub(super) filename: String,
@@ -126,7 +136,6 @@ pub(super) struct LoadedModels {
 pub(super) fn load_models(
     args: &mut DirectSliceArgs,
     output: &Path,
-    ground_face: Option<GroundFace>,
     plate_batch: bool,
     filament_ids: &super::filament_ids::FilamentIds,
 ) -> Result<LoadedModels, CliFailure> {
@@ -137,7 +146,7 @@ pub(super) fn load_models(
     let stl_actions = args.convert_unit
         || ensure_on_bed
         || !transforms.is_empty()
-        || ground_face.is_some()
+        || args.ground.requested()
         || args.repair == Some(true)
         || super::repetitions::active(args.repetitions)
         || filament_ids.requested()
@@ -150,8 +159,8 @@ pub(super) fn load_models(
         && args.load_settings.is_some() == args.load_filaments.is_some();
     let mut models = Vec::new();
     let mut imported = None;
-    let mut laid = false;
-    let mut ground_point_missed = false;
+    let mut staged = Vec::new();
+    let mut stl_models = Vec::new();
     let mut single_input = Vec::new();
     let mut filename = String::new();
     for (index, path) in args.inputs.iter().enumerate() {
@@ -201,17 +210,19 @@ pub(super) fn load_models(
             let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
             let archive =
                 ares_core::CliModel::plain_3mf_selected(&bytes, name, index == 0, selection);
-            models.push(archive.map_err(|error| match error {
-                ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
-                    path,
-                    #[cfg(target_os = "linux")]
-                    output,
-                ),
-                ares_core::SliceError::FileListInvalidOrder => {
-                    CliFailure::invalid_file_list_order(output)
-                }
-                error => io::Error::other(error).into(),
-            })?);
+            staged.push(StagedModel::Ready(archive.map_err(
+                |error| match error {
+                    ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
+                        path,
+                        #[cfg(target_os = "linux")]
+                        output,
+                    ),
+                    ares_core::SliceError::FileListInvalidOrder => {
+                        CliFailure::invalid_file_list_order(output)
+                    }
+                    error => io::Error::other(error).into(),
+                },
+            )?));
         } else if read_obj {
             let model = ares_core::CliModel::obj(&bytes, name).map_err(|error| {
                 args.diagnostics.obj_load_error(path, &error);
@@ -222,39 +233,45 @@ pub(super) fn load_models(
                 )
                 .with_stderr(format!("{}: {error}\n", path.display()))
             })?;
-            models.push(model);
+            staged.push(StagedModel::Ready(model));
         } else if !is_cad && needs_import {
-            let mut model =
-                import_stl(&bytes, name, (path, output), args.convert_unit, transforms)?
-                    .with_cli_ensure_on_bed(ensure_on_bed)
-                    .with_cli_skip_fresh_stl(skip_fresh_stl)
-                    .with_cli_filament_slot(filament_ids.slot(index, output)?);
-            if let Some(selection) = ground_face {
-                let outcome = model.apply_ground_face(selection);
-                laid |= outcome == GroundFaceOutcome::Laid;
-                ground_point_missed |= outcome == GroundFaceOutcome::PointMiss;
-            }
+            let mut model = import_stl(&bytes, name, (path, output), args.convert_unit)?
+                .with_cli_ensure_on_bed(ensure_on_bed)
+                .with_cli_skip_fresh_stl(skip_fresh_stl)
+                .with_cli_filament_slot(filament_ids.slot(index, output)?);
             if plate_batch {
-                models.push(
-                    model
-                        .with_cli_clone_count(super::clone_objects::count(args, index, output)?)
-                        .into(),
-                );
-            } else {
-                imported = Some(model);
+                model =
+                    model.with_cli_clone_count(super::clone_objects::count(args, index, output)?);
             }
+            stl_models.push(model);
+            staged.push(StagedModel::Stl);
         }
         // STL inputs carry no config, so the first input supplies export settings for any count.
         if !read_obj && (!multiple || index == 0) {
             single_input = bytes;
         }
     }
+    if !stl_models.is_empty() {
+        apply_transforms(&mut stl_models, transforms, output)?;
+    }
+    let mut stl_models = stl_models.into_iter();
+    for model in staged {
+        match model {
+            StagedModel::Ready(model) => models.push(model),
+            StagedModel::Stl => {
+                let model = stl_models.next().expect("staged STL model");
+                if plate_batch {
+                    models.push(model.into());
+                } else {
+                    imported = Some(model);
+                }
+            }
+        }
+    }
     Ok(LoadedModels {
         obj: matches!(models.as_slice(), [ares_core::CliModel::Obj(_)]),
         models,
         imported,
-        laid,
-        ground_point_missed,
         single_input,
         filename,
     })

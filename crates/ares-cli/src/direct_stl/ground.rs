@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ares_core::GroundFace;
+use ares_core::{CliSavedProjectTransform, GroundFace, GroundFaceOutcome, ImportedStl, SliceError};
 use clap::ArgMatches;
 
 use crate::{diagnostics::DiagnosticLog, failure::CliFailure};
@@ -80,29 +80,81 @@ impl DirectGroundArgs {
     }
 }
 
-pub(crate) fn admit_outcome(
-    point_missed: bool,
-    laid: bool,
-    output: &Path,
-    diagnostics: Option<&mut DiagnosticLog>,
-) -> Result<(), CliFailure> {
-    #[cfg(not(target_os = "linux"))]
-    let _ = output;
-    if point_missed && !laid {
-        let message = "Invalid params: ground_face_point: no face of any object contains the point";
-        let stderr = if let Some(log) = diagnostics {
-            log.error(format_args!("{message}"));
-            String::new()
+pub(crate) fn apply_ordered(
+    models: &mut [ImportedStl],
+    transforms: &[CliSavedProjectTransform],
+) -> Result<(), SliceError> {
+    for &transform in transforms {
+        if let CliSavedProjectTransform::Ground(face) = transform {
+            apply_ground(models, face)?;
         } else {
-            format!("{message}\n")
-        };
-        return Err(CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            output,
-            stderr,
-        ));
+            for model in models.iter_mut() {
+                model.apply_cli_transform(transform)?;
+            }
+        }
     }
     Ok(())
+}
+
+fn apply_ground(models: &mut [ImportedStl], face: GroundFace) -> Result<(), SliceError> {
+    let mut laid = false;
+    let mut missed = false;
+    for model in models.iter_mut() {
+        match model.apply_ground_face(face) {
+            GroundFaceOutcome::Laid => laid = true,
+            GroundFaceOutcome::PointMiss => missed = true,
+            GroundFaceOutcome::NoEligibleFace => {}
+        }
+    }
+    if !laid && missed {
+        return Err(SliceError::GroundFacePointMiss);
+    }
+    Ok(())
+}
+
+pub(crate) fn point_miss_failure(
+    output: &Path,
+    diagnostics: Option<&mut DiagnosticLog>,
+) -> CliFailure {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    let message = "Invalid params: ground_face_point: no face of any object contains the point";
+    let stderr = if let Some(log) = diagnostics {
+        log.error(format_args!("{message}"));
+        String::new()
+    } else {
+        format!("{message}\n")
+    };
+    CliFailure::invalid_parameters(
+        #[cfg(target_os = "linux")]
+        output,
+        stderr,
+    )
+}
+
+pub(crate) fn parse_failure(message: String, output: &Path) -> CliFailure {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    CliFailure::invalid_parameters(
+        #[cfg(target_os = "linux")]
+        output,
+        format!("{message}\n"),
+    )
+}
+
+pub(crate) fn parse_failure_logged(
+    message: String,
+    output: &Path,
+    diagnostics: &mut DiagnosticLog,
+) -> CliFailure {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    diagnostics.error(format_args!("{message}"));
+    CliFailure::invalid_parameters(
+        #[cfg(target_os = "linux")]
+        output,
+        String::new(),
+    )
 }
 
 fn parse_ground_vector(name: &str, value: &str, output: &Path) -> Result<[f64; 3], CliFailure> {
