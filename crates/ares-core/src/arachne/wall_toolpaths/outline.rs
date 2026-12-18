@@ -113,33 +113,99 @@ fn normalize_polygon(polygon: Polygon) -> Option<Polygon> {
     (points.len() >= 3).then(|| Polygon::new(points))
 }
 
+/// `WallToolPaths.cpp:417-490::removeColinearEdges`: each pass keeps the
+/// original point ordering while removing near-collinear vertices and skipping
+/// the point immediately following each removed vertex. The skip-index state
+/// is carried into the next pass until no vertex is removed.
 fn clean_collinear(polygon: Polygon) -> Option<Polygon> {
+    let max_deviation_angle = 0.005_f64;
     let mut points = polygon.into_points();
     loop {
-        if points.len() < 3 {
-            return None;
+        let mut num_removed_in_iteration = 0_usize;
+        let mut process_indices = vec![true; points.len()];
+        loop {
+            let pathlen = points.len();
+            if pathlen <= 3 {
+                return (pathlen == 3).then(|| Polygon::new(points));
+            }
+            let (new_path, skip_indices, go) =
+                clean_collinear_pass(&points, &process_indices, max_deviation_angle);
+            num_removed_in_iteration += pathlen - new_path.len();
+            points = new_path;
+            process_indices = skip_indices;
+            if !go {
+                break;
+            }
         }
-        let removable = (0..points.len()).find(|&index| {
-            let previous = points[(index + points.len() - 1) % points.len()];
-            let current = points[index];
-            let next = points[(index + 1) % points.len()];
-            let incoming = (current.x() - previous.x(), current.y() - previous.y());
-            let outgoing = (next.x() - current.x(), next.y() - current.y());
-            let incoming_length =
-                ((incoming.0 as f64).powi(2) + (incoming.1 as f64).powi(2)).sqrt();
-            let outgoing_length =
-                ((outgoing.0 as f64).powi(2) + (outgoing.1 as f64).powi(2)).sqrt();
-            incoming_length == 0.0
-                || outgoing_length == 0.0
-                || ((incoming.0 as f64 * outgoing.1 as f64 - incoming.1 as f64 * outgoing.0 as f64)
-                    .abs()
-                    / (incoming_length * outgoing_length))
-                    <= 0.005_f64.sin()
-        });
-        let Some(index) = removable else {
-            return Some(Polygon::new(points));
-        };
-        points.remove(index);
+        if num_removed_in_iteration == 0 {
+            return (points.len() >= 3).then(|| Polygon::new(points));
+        }
+    }
+}
+
+fn clean_collinear_pass(
+    source: &[Point],
+    process_indices: &[bool],
+    max_deviation_angle: f64,
+) -> (Vec<Point>, Vec<bool>, bool) {
+    let pathlen = source.len();
+    let mut skip_indices = vec![false; pathlen];
+    let mut new_path = Vec::new();
+    let mut go = false;
+    let mut point_idx = 0_usize;
+    while point_idx < pathlen {
+        if !process_indices[point_idx] {
+            new_path.push(source[point_idx]);
+            point_idx += 1;
+            continue;
+        }
+        if point_idx == pathlen - 1 && skip_indices[0] {
+            skip_indices[new_path.len()] = true;
+            go = true;
+            new_path.push(source[point_idx]);
+            break;
+        }
+        let previous = source[(point_idx + pathlen - 1) % pathlen];
+        let point = source[point_idx];
+        let next = source[(point_idx + 1) % pathlen];
+        let mut angle = get_angle_left(previous, point, next);
+        if angle >= std::f32::consts::PI {
+            angle -= std::f32::consts::PI;
+        }
+        if f64::from(angle) > max_deviation_angle
+            && f64::from(angle) < std::f64::consts::PI - max_deviation_angle
+        {
+            new_path.push(point);
+        } else if point_idx != pathlen - 1 {
+            skip_indices[new_path.len()] = true;
+            go = true;
+            new_path.push(next);
+            point_idx += 1;
+        }
+        point_idx += 1;
+    }
+    (new_path, skip_indices, go)
+}
+
+/// `linearAlg2D.hpp:48-72::getAngleLeft`.
+fn get_angle_left(a: Point, b: Point, c: Point) -> f32 {
+    let ba = (a.x() - b.x(), a.y() - b.y());
+    let bc = (c.x() - b.x(), c.y() - b.y());
+    let dott = ba.0 * bc.0 + ba.1 * bc.1;
+    let det = ba.0 * bc.1 - ba.1 * bc.0;
+    if det == 0 {
+        if (ba.0 != 0 && (ba.0 > 0) == (bc.0 > 0)) || (ba.0 == 0 && (ba.1 > 0) == (bc.1 > 0)) {
+            0.0
+        } else {
+            std::f32::consts::PI
+        }
+    } else {
+        let angle = (-(det as f64).atan2(dott as f64)) as f32;
+        if angle >= 0.0 {
+            angle
+        } else {
+            (std::f64::consts::PI * 2.0 + f64::from(angle)) as f32
+        }
     }
 }
 
