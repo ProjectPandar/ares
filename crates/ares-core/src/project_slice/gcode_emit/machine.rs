@@ -3,7 +3,7 @@ use crate::{
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
-use super::{footprint, motion, template, tool_ordering::LayerTools};
+use super::{close_fan::close_fan_layers, footprint, motion, template, tool_ordering::LayerTools};
 
 mod envelope;
 mod exhaust_fan;
@@ -103,15 +103,12 @@ pub(super) fn append_limits(
         envelope::append_machine_envelope(output, traversal, used_filaments)?;
     }
     // Disable fan for printers with an auxiliary fan
-    // (`GCode.cpp:2822-2826`, `Config.hpp:624-627`: get_at(initial_extruder_id)).
+    // (`GCode.cpp:2822-2826`, `Config.hpp:624-627`: get_at(initial_extruder_id);
+    // an empty vector uses the registered default `1`).
     let settings = &traversal.resolved.views.full;
     let close_fan = &settings.filament.print.close_fan_the_first_x_layers.0;
     if settings.printer.gcode.auxiliary_fan.0
-        && close_fan
-            .get(initial_extruder_id)
-            .unwrap_or(&close_fan[0])
-            .0
-            != 0
+        && close_fan_layers(close_fan, initial_extruder_id) != 0
     {
         let comments = settings.process.print.gcode_comments.0;
         let fan_comment = if comments { " ; disable fan" } else { "" };
