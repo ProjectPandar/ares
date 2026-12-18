@@ -385,3 +385,6 @@ mod cli_downward_machine_result;
 
 #[path = "cli_min_save.rs"]
 mod cli_min_save;
+
+#[path = "cli_help.rs"]
+mod cli_help;
