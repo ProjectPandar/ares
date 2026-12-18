@@ -25,10 +25,6 @@ pub(crate) struct ProjectActionArgs {
 impl ProjectActionArgs {
     pub(crate) fn has_downward_targets(&self) -> bool {
         self.downward_check
-            && self
-                .downward_settings
-                .as_deref()
-                .is_some_and(|paths| paths.split(';').any(|path| !path.is_empty()))
     }
 
     pub(crate) fn context<'a>(
