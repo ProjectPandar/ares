@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // LPT timing-balanced Playwright shard planner, completeness prover, and timing recorder.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DEFAULT_DURATION_MS = 10_000;
@@ -111,9 +111,11 @@ function extractReportTimings(reportPath) {
     const file = suite.file || inheritedFile;
     for (const spec of suite.specs ?? []) {
       const f = spec.file || file;
+      if (!f) continue;
+      const key = basename(f);
       for (const test of spec.tests ?? []) {
         for (const result of test.results ?? []) {
-          perFile[f] = (perFile[f] ?? 0) + Number(result.duration ?? 0);
+          perFile[key] = (perFile[key] ?? 0) + Number(result.duration ?? 0);
         }
       }
     }
@@ -123,24 +125,51 @@ function extractReportTimings(reportPath) {
   return perFile;
 }
 
+function extractReportSpecFiles(reportPath) {
+  const report = JSON.parse(readFileSync(reportPath, "utf8"));
+  const files = new Set();
+  const walk = (suite, inheritedFile) => {
+    const file = suite.file || inheritedFile;
+    for (const spec of suite.specs ?? []) {
+      const f = spec.file || file;
+      if (f) files.add(basename(f));
+    }
+    for (const child of suite.suites ?? []) walk(child, file);
+  };
+  for (const suite of report.suites ?? []) walk(suite, "");
+  return files;
+}
+
 const { command, opts } = parseArgs(process.argv.slice(2));
 const webDir = resolve(opts["web-dir"] ?? "web");
 const project = opts.project ?? "desktop";
 const total = Number(opts.total ?? 4);
 const timingsPath = opts.timings ? resolve(opts.timings) : "";
 
-if (command === "select" || command === "verify") {
+if (command === "select" || command === "verify" || command === "plan") {
   if (!Number.isInteger(total) || total < 1) throw new Error(`Invalid --total: ${opts.total}`);
+  if (command === "plan" && !opts["out-dir"]) throw new Error("plan requires --out-dir");
   const specs = await discoverSpecs(webDir, project);
   if (specs.length === 0) throw new Error(`No specs discovered for project ${project}`);
   const timings = loadTimings(timingsPath);
   const shards = assignLpt(specs, total, timings);
   const proof = proveCompleteness(specs, shards);
 
-  if (command === "verify") {
-    const summary = shards.map((s, i) => `shard ${i + 1}/${total}: ${s.files.length} files (~${Math.round(s.totalMs / 1000)}s)`);
+  if (command === "verify" || command === "plan") {
+    if (command === "plan") {
+      const outDir = resolve(opts["out-dir"]);
+      mkdirSync(outDir, { recursive: true });
+      for (let i = 0; i < shards.length; i += 1) {
+        const contents = shards[i].files.map((file) => `${file}\n`).join("");
+        writeFileSync(join(outDir, `shard-${i + 1}.txt`), contents);
+      }
+    }
     console.log(`Shard completeness PROVEN: ${proof.totalSpecs} unique specs partitioned across ${proof.shardCount} disjoint shards`);
-    for (const line of summary) console.log(`  ${line}`);
+    for (let i = 0; i < shards.length; i += 1) {
+      const s = shards[i];
+      console.log(`  shard ${i + 1}/${total}: ${s.files.length} files (~${Math.round(s.totalMs / 1000)}s)`);
+    }
+    if (command === "plan") console.log(`Wrote ${total} shard lists to ${resolve(opts["out-dir"])}`);
     process.exit(0);
   }
 
@@ -149,6 +178,38 @@ if (command === "select" || command === "verify") {
   const selected = shards[shard - 1].files;
   console.error(`shard ${shard}/${total}: ${selected.length}/${specs.length} specs (~${Math.round(shards[shard - 1].totalMs / 1000)}s)`);
   for (const file of selected) console.log(file);
+} else if (command === "verify-reports") {
+  if (!Number.isInteger(total) || total < 1) throw new Error(`Invalid --total: ${opts.total}`);
+  if (!opts["reports-dir"]) throw new Error("verify-reports requires --reports-dir");
+  const reportsDir = resolve(opts["reports-dir"]);
+  const specs = await discoverSpecs(webDir, project);
+  if (specs.length === 0) throw new Error(`No specs discovered for project ${project}`);
+  const expected = new Set(specs);
+  const seen = new Map();
+  const perShard = [];
+  for (let shard = 1; shard <= total; shard += 1) {
+    const reportPath = join(reportsDir, `desktop-${shard}.json`);
+    if (!existsSync(reportPath)) {
+      throw new Error(`Shard coverage violation: missing report for shard ${shard}/${total}: ${reportPath}`);
+    }
+    const files = extractReportSpecFiles(reportPath);
+    perShard.push({ shard, count: files.size });
+    for (const file of [...files].sort()) {
+      if (seen.has(file)) {
+        throw new Error(`Shard coverage violation: spec ${file} executed in shards ${seen.get(file)} and ${shard}`);
+      }
+      seen.set(file, shard);
+    }
+  }
+  const missing = specs.filter((file) => !seen.has(file));
+  const extra = [...seen.keys()].filter((file) => !expected.has(file)).sort();
+  if (missing.length > 0 || extra.length > 0) {
+    throw new Error(`Shard coverage violation: missing=${JSON.stringify(missing)} extra=${JSON.stringify(extra)}`);
+  }
+  console.log(`Desktop shard coverage PROVEN: ${specs.length} specs executed once across ${total} shards (0 missing, 0 duplicate)`);
+  for (const { shard, count } of perShard) {
+    console.log(`  shard ${shard}/${total}: ${count} spec files`);
+  }
 } else if (command === "record") {
   const reportPath = resolve(opts.report ?? "");
   const outPath = resolve(opts.out ?? "");
@@ -167,6 +228,6 @@ if (command === "select" || command === "verify") {
     for (const [file, ms] of slow) console.log(`  ${(ms / 1000).toFixed(1)}s  ${file}`);
   }
 } else {
-  console.error("Usage: balance-web-shards.mjs <select|verify|record> [options]");
+  console.error("Usage: balance-web-shards.mjs <select|verify|plan|verify-reports|record> [options]");
   process.exit(2);
 }

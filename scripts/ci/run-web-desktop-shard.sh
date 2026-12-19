@@ -2,19 +2,13 @@
 set -euo pipefail
 
 # Runs one timing-balanced web-desktop Playwright shard and records per-file timings.
-SHARD="${1:?usage: run-web-desktop-shard.sh <shard> <total>}"
+SHARD="${1:?usage: run-web-desktop-shard.sh <shard> <total> <spec-list>}"
 TOTAL="${2:?missing total}"
 TMP_ROOT="${RUNNER_TEMP:-/tmp}"
+SPEC_LIST="${3:?missing spec list}"
 
 mkdir -p "${TMP_ROOT}/web-results" "${TMP_ROOT}/web-timings"
-if [[ $# -eq 3 ]]; then
-  mapfile -t specs < "$3"
-else
-  selected=$(bun scripts/ci/balance-web-shards.mjs select \
-    --web-dir web --project desktop --shard "$SHARD" --total "$TOTAL" \
-    --timings "${TMP_ROOT}/web-timings")
-  mapfile -t specs <<< "$selected"
-fi
+mapfile -t specs < "$SPEC_LIST"
 : "${specs[0]:?No desktop specs selected}"
 
 # Anchor each spec path so e.g. slice.spec.ts does not substring-match presetSlice.spec.ts.
