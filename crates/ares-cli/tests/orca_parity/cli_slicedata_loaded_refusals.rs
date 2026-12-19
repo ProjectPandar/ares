@@ -315,7 +315,7 @@ fn slicedata_load_out_of_range_group_volume_index_falls_back_like_native() {
 }
 
 #[test]
-fn slicedata_load_raft_config_fails_loudly() {
+fn slicedata_load_raft_config_and_support_layers_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -372,22 +372,27 @@ fn slicedata_load_raft_config_fails_loudly() {
             .is_empty(),
         "raft export must contain cached support layers"
     );
-    let reload_native = root.join("reload-native");
+    let reload = root.join("reload");
+    let reload_native = reload.join("native");
     write_case(&reload_native, &raft_saved, &raft_name, &raft_payload);
     let native = run_bin(runner.bin(), &reload_native, &args);
-    assert!(
-        native.status.success(),
-        "Native raft cache reload failed: {}",
-        combined(&native)
-    );
-    let reload_ares = root.join("reload-ares");
+    assert!(native.status.success(), "Native: {}", combined(&native));
+    let reload_ares = reload.join("ares");
     write_case(&reload_ares, &raft_saved, &raft_name, &raft_payload);
     let ares = run_bin(Path::new(env!("CARGO_BIN_EXE_ares")), &reload_ares, &args);
-    let output = combined(&ares);
-    assert!(!ares.status.success());
-    assert!(!reload_ares.join("out/plate_1.gcode").exists());
-    assert!(
-        output.contains("support_layers") && output.contains("Print.cpp:7055-7056"),
-        "raft support-layer refusal lacks field/citation: {output}"
+    assert!(ares.status.success(), "Ares: {}", combined(&ares));
+    assert_eq!(files(&reload_ares), files(&reload_native));
+    assert_eq!(
+        normalized(
+            &fs::read(reload_ares.join("out/plate_1.gcode")).unwrap(),
+            "Ares"
+        ),
+        normalized(
+            &fs::read(reload_native.join("out/plate_1.gcode")).unwrap(),
+            "OrcaSlicer"
+        )
     );
+    let mut report = Vec::new();
+    compare_result(&mut report, &reload);
+    assert!(report.is_empty(), "raft reload mismatch: {report:?}");
 }
