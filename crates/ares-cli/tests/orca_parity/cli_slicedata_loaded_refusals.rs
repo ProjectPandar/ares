@@ -1,8 +1,4 @@
-use std::{
-    fs,
-    io::{Cursor, Read, Write},
-    path::Path,
-};
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
@@ -13,7 +9,7 @@ use super::super::{
     case_root, compare_result, export_cache_named, files, modified, normalized, repaired, run_bin,
     save_project,
 };
-use super::{combined, write_case};
+use super::{combined, with_settings, write_case};
 
 fn set_no_extrusion(value: &mut Value) -> bool {
     match value {
@@ -44,31 +40,6 @@ fn set_no_extrusion(value: &mut Value) -> bool {
         }
         _ => false,
     }
-}
-
-fn with_settings(saved: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
-    let mut input = zip::ZipArchive::new(Cursor::new(saved)).unwrap();
-    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for index in 0..input.len() {
-        let mut file = input.by_index(index).unwrap();
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes).unwrap();
-        if file.name() == "Metadata/project_settings.config" {
-            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
-            for (key, value) in edits {
-                settings[*key] = json!(value);
-            }
-            bytes = serde_json::to_vec(&settings).unwrap();
-        }
-        output
-            .start_file(
-                file.name(),
-                zip::write::SimpleFileOptions::default().compression_method(file.compression()),
-            )
-            .unwrap();
-        output.write_all(&bytes).unwrap();
-    }
-    output.finish().unwrap().into_inner()
 }
 
 fn assert_loud_failure(

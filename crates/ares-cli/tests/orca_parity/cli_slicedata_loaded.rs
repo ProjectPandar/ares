@@ -1,9 +1,13 @@
 //! Object-form slicedata load parity and representability checks.
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    io::{Cursor, Read, Write},
+    path::Path,
+};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::runner::OrcaRunner;
 
@@ -11,6 +15,8 @@ use crate::runner::OrcaRunner;
 mod layer_swap;
 #[path = "cli_slicedata_loaded_refusals.rs"]
 mod refusals;
+#[path = "cli_slicedata_loaded_supports.rs"]
+mod supports;
 
 use super::super::cli_top_level_slice_actions::{MK4, X1C};
 use super::{
@@ -22,6 +28,31 @@ fn write_cache(cwd: &Path, name: &str, payload: &Value) {
     let plate = cwd.join("cache/1");
     fs::create_dir_all(&plate).unwrap();
     fs::write(plate.join(name), serde_json::to_vec(payload).unwrap()).unwrap();
+}
+
+pub(super) fn with_settings(saved: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
+    let mut input = zip::ZipArchive::new(Cursor::new(saved)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..input.len() {
+        let mut file = input.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        if file.name() == "Metadata/project_settings.config" {
+            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+            for (key, value) in edits {
+                settings[*key] = json!(value);
+            }
+            bytes = serde_json::to_vec(&settings).unwrap();
+        }
+        output
+            .start_file(
+                file.name(),
+                zip::write::SimpleFileOptions::default().compression_method(file.compression()),
+            )
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    output.finish().unwrap().into_inner()
 }
 
 pub(super) fn write_case(cwd: &Path, saved: &[u8], name: &str, payload: &Value) {
