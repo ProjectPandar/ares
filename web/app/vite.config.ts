@@ -16,11 +16,6 @@ function openScadLibraries(): Plugin {
   };
 }
 
-const isolationHeaders = {
-  "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "require-corp",
-};
-
 export default defineConfig({
   base: "./",
   plugins: [react(), openScadLibraries()],
@@ -28,6 +23,6 @@ export default defineConfig({
   worker: { format: "es" },
   // The lazily loaded Three.js viewport chunk is ~590 kB; the slicer itself ships as .wasm.
   build: { target: "es2022", chunkSizeWarningLimit: 650 },
-  server: { port: 5173, headers: isolationHeaders },
-  preview: { port: 4174, strictPort: true, headers: isolationHeaders },
+  server: { port: 5173 },
+  preview: { port: 4174, strictPort: true },
 });
