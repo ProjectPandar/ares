@@ -35,15 +35,27 @@ use serde_json::{Value, json};
 
 fn native(runner: &OrcaRunner, root: &Path, args: &[&str]) -> Output {
     fs::create_dir(root.join("native")).unwrap();
-    let result = std::process::Command::new(runner.bin())
+    let mut command = std::process::Command::new(runner.bin());
+    command
         .current_dir(root)
         .args(["--outputdir", "native", "--slice", "0"])
-        .args(args)
-        .output()
-        .unwrap();
+        .args(args);
+    let result = run_maybe_native(&mut command, root, "native");
     fs::write(root.join("native.stdout"), &result.stdout).unwrap();
     fs::write(root.join("native.stderr"), &result.stderr).unwrap();
     result
+}
+
+fn run_maybe_native(command: &mut Command, root: &Path, label: &str) -> Output {
+    if crate::runner::native_command::is_native(Path::new(command.get_program())) {
+        let capture = root.with_file_name(format!(
+            "{}.{label}.oracle",
+            root.file_name().unwrap().to_string_lossy()
+        ));
+        crate::runner::native_command::run(command, &capture)
+    } else {
+        command.output().unwrap()
+    }
 }
 
 fn ares(root: &Path, output: &str, args: &[&str]) -> Output {
@@ -137,25 +149,22 @@ fn cli_assemble_arranges_two_stl_parts_as_one_object() {
     fs::write(root.join("side.stl"), square_stl([332.0, 327.0], 12.0, 3.0)).unwrap();
     let run = |mut command: Command, arrange: &str, dest: &str| {
         fs::create_dir(root.join(dest)).unwrap();
-        let result = command
-            .current_dir(&root)
-            .args([
-                "--assemble",
-                "--arrange",
-                arrange,
-                "--slice",
-                "0",
-                "--outputdir",
-                dest,
-                "--load-settings",
-                &settings,
-                "--load-filaments",
-                &filament,
-                "post.stl",
-                "side.stl",
-            ])
-            .output()
-            .unwrap();
+        command.current_dir(&root).args([
+            "--assemble",
+            "--arrange",
+            arrange,
+            "--slice",
+            "0",
+            "--outputdir",
+            dest,
+            "--load-settings",
+            &settings,
+            "--load-filaments",
+            &filament,
+            "post.stl",
+            "side.stl",
+        ]);
+        let result = run_maybe_native(&mut command, &root, dest);
         fs::write(root.join(dest).join("stdout"), &result.stdout).unwrap();
         fs::write(root.join(dest).join("stderr"), &result.stderr).unwrap();
         fs::write(

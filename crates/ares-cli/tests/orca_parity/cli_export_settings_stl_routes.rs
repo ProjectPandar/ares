@@ -257,7 +257,11 @@ fn run_route(
     for input in inputs {
         command.arg(root.join(input));
     }
-    let result = command.output().unwrap();
+    let result = if crate::runner::native_command::is_native(bin) {
+        crate::runner::native_command::run(&mut command, &work.join("capture"))
+    } else {
+        command.output().unwrap()
+    };
     collect_artifacts(work, cwd, out, result, args)
 }
 

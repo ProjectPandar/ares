@@ -156,7 +156,8 @@ fn compare(
     let file = format!("plate_{selected}.gcode");
     let run = |command: &mut Command, dir: &str| {
         fs::create_dir(root.join(dir)).unwrap();
-        let output = command.current_dir(&root).args(shared).output().unwrap();
+        command.current_dir(&root).args(shared);
+        let output = super::run_maybe_native(command, &root, dir);
         fs::write(root.join(format!("{dir}.stderr")), &output.stderr).unwrap();
         fs::write(root.join(format!("{dir}.stdout")), &output.stdout).unwrap();
         success(output, &root);

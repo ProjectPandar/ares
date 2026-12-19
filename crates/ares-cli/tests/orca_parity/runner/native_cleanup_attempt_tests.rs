@@ -56,6 +56,7 @@ fn relative_outputs_keep_spelling_and_inputs_resolve_canonically() {
         "dynamics.json",
         "--export-stl",
         "--min-save",
+        "--export-statistics",
         "input.3mf",
     ]);
     let plan_root = temp.path().join("artifact/attempts/attempt-1");
@@ -215,11 +216,10 @@ fn unsupported_output_flags_fail_loudly() {
     let source = temp.path().join("cwd");
     fs::create_dir_all(&source).unwrap();
     fs::write(source.join("input.3mf"), b"input").unwrap();
-    let cases: [(&str, &[&str]); 7] = [
+    let cases: [(&str, &[&str]); 6] = [
         ("--output", &["--output", "g.gcode"]),
         ("-o", &["-o", "g.gcode"]),
         ("--pipe", &["--pipe", "p"]),
-        ("--export-statistics", &["--export-statistics"]),
         ("--export-slicedata", &["--export-slicedata", "data"]),
         ("--export-obj", &["--export-obj", "m.obj"]),
         ("--dump-other", &["--dump-other", "x"]),

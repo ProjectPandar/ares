@@ -345,11 +345,14 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
                 value_index,
                 inline,
             });
-        } else if matches!(flag.as_str(), "--export-stl" | "--min-save") {
+        } else if matches!(
+            flag.as_str(),
+            "--export-stl" | "--min-save" | "--export-statistics"
+        ) {
             // No-path output modifiers; handled by caller scanning the arguments.
         } else if matches!(
             flag.as_str(),
-            "--output" | "-o" | "--pipe" | "--export-statistics" | "--export-slicedata"
+            "--output" | "-o" | "--pipe" | "--export-slicedata"
         ) || flag.starts_with("--export-")
             || flag.starts_with("--dump-")
         {
