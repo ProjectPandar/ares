@@ -11,6 +11,9 @@ use super::{
     },
 };
 
+mod support;
+use support::read_support_layer;
+
 type Obj = Map<String, Value>;
 
 pub(in crate::project_slice) fn read_object(
@@ -26,8 +29,9 @@ pub(in crate::project_slice) fn read_object(
     for (index, value) in array_field(root, "layers")?.iter().enumerate() {
         layers.push(read_layer(value, target, index)?);
     }
-    if !array_field(root, "support_layers")?.is_empty() {
-        return Err(SliceDataError::UnsupportedSupportLayers);
+    let mut support_layers = Vec::new();
+    for (index, value) in array_field(root, "support_layers")?.iter().enumerate() {
+        support_layers.push(read_support_layer(value, target, index)?);
     }
     let mut first_layer_groups = Vec::new();
     for value in array_field(root, "first_layer_groups")? {
@@ -37,7 +41,7 @@ pub(in crate::project_slice) fn read_object(
         name,
         identify_id,
         layers,
-        support_layers: Vec::new(),
+        support_layers,
         first_layer_groups,
     })
 }

@@ -17,9 +17,12 @@ pub(in crate::project_slice) struct InstalledSupportLayer {
     /// PrintObject.cpp:1080-1083) leaves the Layer.hpp:288 default
     /// stInnerNormal.
     pub(in crate::project_slice) inner_tree: bool,
-    pub(super) interface_id: usize,
+    pub(in crate::project_slice) interface_id: usize,
     pub(in crate::project_slice) print_z: f64,
     pub(in crate::project_slice) height: f64,
+    /// Upstream support layers created by `PrintObject::add_support_layer`
+    /// carry the hardcoded `slice_z = -1` (`PrintObject.cpp:1443-1446`).
+    pub(in crate::project_slice) slice_z: f64,
     pub(in crate::project_slice) slices: Vec<ExPolygon>,
     pub(in crate::project_slice) support_islands: Vec<ExPolygon>,
     pub(in crate::project_slice) tree_base_areas: Option<Vec<ExPolygon>>,
@@ -35,6 +38,7 @@ impl InstalledSupportLayer {
             interface_id: 0,
             print_z,
             height,
+            slice_z: -1.0,
             slices: Vec::new(),
             support_islands: Vec::new(),
             tree_base_areas: None,
@@ -180,6 +184,7 @@ fn install_groups(sorted: &mut [LayerView<'_>]) -> Vec<InstalledSupportLayer> {
                 interface_id: this_interface_id,
                 print_z,
                 height,
+                slice_z: -1.0,
                 slices: Vec::new(),
                 support_islands: Vec::new(),
                 tree_base_areas: None,

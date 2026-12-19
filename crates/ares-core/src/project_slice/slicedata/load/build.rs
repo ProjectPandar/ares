@@ -29,7 +29,9 @@ use crate::project_slice::{
         surface_type_detection::{PreparedSurfaceTypeObject, types::PreparedSurfaceTypeRecord},
     },
     region_slices::{PostRegion, PostRegionPrintObject, RegionLayer},
-    shared, top_surfaces,
+    shared,
+    support_material::InstalledSupportLayer,
+    top_surfaces,
 };
 
 use self::helpers::{prelude_record, traversal_record};
@@ -224,7 +226,7 @@ pub(super) fn build(
     };
     let islands = extrusion_islands::prepare(filled);
     let mut ordered = island_print_order::prepare(islands, top_surfaces);
-    ordered.support_layers = vec![Vec::new()];
+    ordered.support_layers = vec![build_support_layers(&object)];
     ordered.curled_lines = vec![Vec::new()];
     shared::expand_island_order(&mut ordered, context.reuses_shared_clone_geometry());
     Ok(ordered)
@@ -265,6 +267,25 @@ fn build_regions(
         });
     }
     Ok((regions, raw_slices))
+}
+
+fn build_support_layers(object: &ConvertedObject) -> Vec<InstalledSupportLayer> {
+    object
+        .support_layers
+        .iter()
+        .map(|layer| InstalledSupportLayer {
+            id: layer.layer_id,
+            inner_tree: layer.inner_tree,
+            interface_id: layer.interface_id,
+            print_z: layer.print_z,
+            height: layer.height,
+            slice_z: layer.slice_z,
+            slices: layer.slices.clone(),
+            support_islands: layer.support_islands.clone(),
+            tree_base_areas: None,
+            support_fills: layer.support_fills.clone(),
+        })
+        .collect()
 }
 
 fn build_first_layer_groups(

@@ -55,6 +55,7 @@ pub(super) fn generate(
             interface_id: 0,
             print_z: layer.print_z,
             height: layer.height,
+            slice_z: -1.0,
             slices: Vec::new(),
             support_islands: Vec::new(),
             tree_base_areas: None,

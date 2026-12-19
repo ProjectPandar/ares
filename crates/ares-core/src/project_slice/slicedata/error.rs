@@ -8,7 +8,7 @@ pub enum SliceDataFormat {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SliceDataError {
-    /// Non-empty `support_layers` are deferred (`Print.cpp:6760-6820`).
+    /// The exporter does not serialize non-empty `support_layers` (`Print.cpp:6760-6820`).
     UnsupportedSupportLayers,
     /// Non-empty `unsupported_bridge_edges` are deferred (`Print.cpp:6209-6220`).
     UnsupportedBridgeEdges,
@@ -35,9 +35,8 @@ impl fmt::Display for SliceDataError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnsupportedSupportLayers => f.write_str(
-                "slicedata support_layers are not supported: Native adds support layers with \
-                 slice_z -1 and never restores it (Print.cpp:7055-7056, 7050-7068; \
-                 PrintObject.cpp:1443-1446)",
+                "slicedata export does not support non-empty support_layers \
+                 (Print.cpp:6760-6820, 7055-7056)",
             ),
             Self::UnsupportedBridgeEdges => f.write_str(
                 "slicedata unsupported_bridge_edges are not supported (Print.cpp:6209-6220)",

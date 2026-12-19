@@ -10,6 +10,7 @@ use crate::project_slice::{
         entity_collections::ExtrusionEntityCollection, gap_extrusion::GapFillEntity,
     },
     region_slices::RegionSurface,
+    support_material::SupportExtrusionEntity,
 };
 
 use super::super::config_hash::region_config_hash;
@@ -42,8 +43,21 @@ pub(in crate::project_slice) struct ConvertedFirstLayerGroup {
     pub(in crate::project_slice) slices: Vec<ExPolygon>,
 }
 
+pub(in crate::project_slice) struct ConvertedSupportLayer {
+    pub(in crate::project_slice) layer_id: usize,
+    pub(in crate::project_slice) print_z: f64,
+    pub(in crate::project_slice) height: f64,
+    pub(in crate::project_slice) slice_z: f64,
+    pub(in crate::project_slice) interface_id: usize,
+    pub(in crate::project_slice) inner_tree: bool,
+    pub(in crate::project_slice) slices: Vec<ExPolygon>,
+    pub(in crate::project_slice) support_islands: Vec<ExPolygon>,
+    pub(in crate::project_slice) support_fills: Vec<SupportExtrusionEntity>,
+}
+
 pub(in crate::project_slice) struct ConvertedObject {
     pub(in crate::project_slice) layers: Vec<ConvertedLayer>,
+    pub(in crate::project_slice) support_layers: Vec<ConvertedSupportLayer>,
     pub(in crate::project_slice) first_layer_groups: Vec<ConvertedFirstLayerGroup>,
 }
 
@@ -198,7 +212,7 @@ pub(super) fn validate(
              (Print.cpp:3382-3411, 7001-7048)",
         ));
     }
-    if resolved.object.raft_layers.0 > 0 {
+    if resolved.object.raft_layers.0 > 0 && object.support_layers.is_empty() {
         return Err(unsupported(
             "slicedata field 'support_layers' is empty while raft_layers is enabled; Native \
              marks support generation done for loaded objects and indexes seam-placer layer \
@@ -212,13 +226,16 @@ pub(super) fn validate(
         .iter()
         .map(region_config_hash)
         .collect::<Vec<_>>();
+    let raft_layers = usize::try_from(resolved.object.raft_layers.0).unwrap_or(0);
+    let layer_limit = object.layers.len() + raft_layers;
     let mut layers = Vec::with_capacity(object.layers.len());
     for (layer_index, layer) in object.layers.iter().enumerate() {
-        if layer.layer_id >= object.layers.len() {
+        if layer.layer_id < raft_layers || layer.layer_id >= layer_limit {
             return Err(unsupported(format!(
                 "slicedata field 'layers[{layer_index}].layer_id' value {} is outside the loaded \
-                 layer count {}; Native stores the cached id and indexes seam-placer per-layer \
-                 state by it without bounds checks (Print.cpp:7006, SeamPlacer.cpp:2328-2329)",
+                 layer count {} (raft offset {raft_layers}); Native stores the cached id and indexes \
+                 seam-placer per-layer state by layer.id() - raft_layers without bounds checks \
+                 (Print.cpp:7006, SeamPlacer.cpp:2328-2329)",
                 layer.layer_id,
                 object.layers.len()
             )));
@@ -260,6 +277,38 @@ pub(super) fn validate(
             layer_regions,
         });
     }
+    let mut support_layers = Vec::with_capacity(object.support_layers.len());
+    for (support_index, support) in object.support_layers.iter().enumerate() {
+        let inner_tree = match support.support_type {
+            0 => false,
+            1 => true,
+            kind => {
+                return Err(unsupported(format!(
+                    "slicedata field 'support_layers[{support_index}].support_type' value {kind} \
+                     is not representable (Layer.hpp:297-300)"
+                )));
+            }
+        };
+        support_layers.push(ConvertedSupportLayer {
+            layer_id: support.layer.layer_id,
+            print_z: support.layer.print_z,
+            height: support.layer.height,
+            // `Print.cpp:7055-7056` / `PrintObject.cpp:1443-1446`: native
+            // ignores the cached support slice_z and uses this constant.
+            slice_z: -1.0,
+            interface_id: support.interface_id,
+            inner_tree,
+            slices: convert_expolygons(
+                &support.layer.sliced_polygons,
+                "support_layers[].sliced_polygons",
+            )?,
+            support_islands: convert_expolygons(
+                &support.support_islands,
+                "support_layers[].support_islands",
+            )?,
+            support_fills: convert::support_fills(&support.support_fills)?,
+        });
+    }
     let mut first_layer_groups = Vec::with_capacity(object.first_layer_groups.len());
     for (group_index, group) in object.first_layer_groups.iter().enumerate() {
         if let Some(&index) = group
@@ -281,6 +330,7 @@ pub(super) fn validate(
     }
     Ok(ConvertedObject {
         layers,
+        support_layers,
         first_layer_groups,
     })
 }
