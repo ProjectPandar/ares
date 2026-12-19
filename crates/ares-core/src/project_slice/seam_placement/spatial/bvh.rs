@@ -2,6 +2,8 @@ use super::super::mesh::{TriangleMesh, Vec3};
 
 mod build;
 mod radius;
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy)]
 struct Bounds {
