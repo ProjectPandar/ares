@@ -211,12 +211,13 @@ pub(super) fn validate(
         .collect::<Vec<_>>();
     let mut layers = Vec::with_capacity(object.layers.len());
     for (layer_index, layer) in object.layers.iter().enumerate() {
-        if layer.layer_id != layer_index {
+        if layer.layer_id >= object.layers.len() {
             return Err(unsupported(format!(
-                "slicedata field 'layers[{layer_index}].layer_id' value {} does not match its \
-                 loaded layer position; loaded ordering and layer-number semantics are indexed by \
-                 position (Print.cpp:7006)",
-                layer.layer_id
+                "slicedata field 'layers[{layer_index}].layer_id' value {} is outside the loaded \
+                 layer count {}; Native stores the cached id and indexes seam-placer per-layer \
+                 state by it without bounds checks (Print.cpp:7006, SeamPlacer.cpp:2328-2329)",
+                layer.layer_id,
+                object.layers.len()
             )));
         }
         if layer.height <= 0.0 {

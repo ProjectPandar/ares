@@ -11,7 +11,9 @@ use crate::{
         island_print_order::{IslandPrintEntity, OrderedExtrusionLayer},
         perimeters::classic::{
             chained_loops::ExtrusionLoop,
-            entity_collections::{ExtrusionEntity, ExtrusionEntityCollection, loop_polyline},
+            entity_collections::{
+                ExtrusionEntity, ExtrusionEntityCollection, OrderedExtrusionLoop, loop_polyline,
+            },
             materialize::ExtrusionRole,
         },
         seam_candidates::SeamCandidate,
@@ -21,6 +23,7 @@ use crate::{
 pub(super) fn place_layer(
     layer: &mut OrderedExtrusionLayer,
     plan: &alignment::LayerPlan,
+    mismatched_plan: bool,
     staggered: bool,
     scale: CoordinateScale,
 ) {
@@ -34,8 +37,14 @@ pub(super) fn place_layer(
             | IslandPrintEntity::FillCollection(_)
             | IslandPrintEntity::Thin(_) => None,
         });
-    for (collection, perimeter_indices) in collections.zip(&plan.collection_perimeters) {
-        place_collection(collection, perimeter_indices, plan, staggered, scale);
+    if mismatched_plan {
+        for collection in collections {
+            place_collection_from_plan(collection, plan, staggered, scale);
+        }
+    } else {
+        for (collection, perimeter_indices) in collections.zip(&plan.collection_perimeters) {
+            place_collection(collection, perimeter_indices, plan, staggered, scale);
+        }
     }
 }
 
@@ -52,46 +61,115 @@ fn place_collection(
             // emitters; only extrude_loop invokes place_seam (:5773).
             continue;
         };
-        if ordered.pre_seam_polyline.is_none() {
-            let original = loop_polyline(&ordered.extrusion_loop);
-            ordered.pre_seam_polyline = Some(original);
-        }
-        let perimeter = &plan.candidates.perimeters[perimeter_index];
-        let choice = &plan.choices[perimeter_index];
-        let selected = choice.seam_index;
-        ordered.unsupported_distance = plan
-            .unsupported_distances
-            .as_ref()
-            .map(|values| values[selected]);
-        let previous = if selected == perimeter.start_index {
-            perimeter.end_index - 1
-        } else {
-            selected - 1
-        };
-        let next = if selected + 1 == perimeter.end_index {
-            perimeter.start_index
-        } else {
-            selected + 1
-        };
-        let selected_candidate = &plan.candidates.points[selected];
-        place_loop(
-            &mut ordered.extrusion_loop,
-            Placement {
-                selected: selected_candidate,
-                previous: &plan.candidates.points[previous],
-                next: &plan.candidates.points[next],
-                position: choice.final_position.unwrap_or_else(|| {
-                    mesh::Vec3::new(
-                        selected_candidate.position.x,
-                        selected_candidate.position.y,
-                        selected_candidate.position.z,
-                    )
-                }),
-            },
-            staggered,
-            scale,
-        );
+        place_entity_loop(ordered, perimeter_index, plan, staggered, scale);
     }
+}
+
+fn place_collection_from_plan(
+    collection: &mut ExtrusionEntityCollection,
+    plan: &alignment::LayerPlan,
+    staggered: bool,
+    scale: CoordinateScale,
+) {
+    for entity in &mut collection.entities {
+        let ExtrusionEntity::Loop(ordered) = entity else {
+            continue;
+        };
+        let Some(perimeter_index) = closest_perimeter_index(&ordered.extrusion_loop, plan, scale)
+        else {
+            continue;
+        };
+        place_entity_loop(ordered, perimeter_index, plan, staggered, scale);
+    }
+}
+
+fn closest_perimeter_index(
+    loop_: &ExtrusionLoop,
+    plan: &alignment::LayerPlan,
+    scale: CoordinateScale,
+) -> Option<usize> {
+    let paths = &loop_.paths;
+    if paths.is_empty()
+        || plan.candidates.points.is_empty()
+        || paths.iter().any(|path| path.polyline.points.is_empty())
+    {
+        return None;
+    }
+    let point_count: usize = paths.iter().map(|path| path.polyline.points.len()).sum();
+    let mut path_index = 0;
+    let mut point_index = 0;
+    let mut candidate_index = 0;
+    let mut closest_perimeter = None;
+    for _ in 0..point_count {
+        let point = paths[path_index].polyline.points[point_index];
+        candidate_index = plan.point_tree.closest(
+            &plan.positions,
+            mesh::Vec3::new(
+                scale.unscale(point.x) as f32,
+                scale.unscale(point.y) as f32,
+                plan.z,
+            ),
+        );
+        let perimeter_index = plan.candidates.points[candidate_index].perimeter_index;
+        if closest_perimeter == Some(perimeter_index) {
+            break;
+        }
+        closest_perimeter = Some(perimeter_index);
+        point_index += 1;
+        if point_index == paths[path_index].polyline.points.len() {
+            path_index = (path_index + 1) % paths.len();
+            point_index = 0;
+        }
+    }
+    Some(plan.candidates.points[candidate_index].perimeter_index)
+}
+
+fn place_entity_loop(
+    ordered: &mut OrderedExtrusionLoop,
+    perimeter_index: usize,
+    plan: &alignment::LayerPlan,
+    staggered: bool,
+    scale: CoordinateScale,
+) {
+    if ordered.pre_seam_polyline.is_none() {
+        let original = loop_polyline(&ordered.extrusion_loop);
+        ordered.pre_seam_polyline = Some(original);
+    }
+    let perimeter = &plan.candidates.perimeters[perimeter_index];
+    let choice = &plan.choices[perimeter_index];
+    let selected = choice.seam_index;
+    ordered.unsupported_distance = plan
+        .unsupported_distances
+        .as_ref()
+        .map(|values| values[selected]);
+    let previous = if selected == perimeter.start_index {
+        perimeter.end_index - 1
+    } else {
+        selected - 1
+    };
+    let next = if selected + 1 == perimeter.end_index {
+        perimeter.start_index
+    } else {
+        selected + 1
+    };
+    let selected_candidate = &plan.candidates.points[selected];
+    place_loop(
+        &mut ordered.extrusion_loop,
+        Placement {
+            selected: selected_candidate,
+            previous: &plan.candidates.points[previous],
+            next: &plan.candidates.points[next],
+            position: choice.final_position.unwrap_or_else(|| {
+                mesh::Vec3::new(
+                    selected_candidate.position.x,
+                    selected_candidate.position.y,
+                    selected_candidate.position.z,
+                )
+            }),
+        },
+        staggered,
+        scale,
+    );
 }
 
 #[derive(Clone, Copy)]

@@ -249,8 +249,27 @@ fn apply_objects(
                 .object
                 .staggered_inner_seams
                 .0;
+            let slicing = traversal.objects[object_index].slicing_parameters();
+            let raft_layers = slicing.base_raft_layers + slicing.interface_raft_layers;
+            let layer_ids = traversal.objects[object_index]
+                .physical_layers()
+                .iter()
+                .map(|layer| layer.id)
+                .collect::<Vec<_>>();
             crate::parallel::par_for_each_mut_try(layers, cancel, |layer_idx, layer| {
-                placement::place_layer(layer, &plans[layer_idx], staggered, traversal.scale);
+                let plan_index = layer_ids
+                    .get(layer_idx)
+                    .copied()
+                    .and_then(|layer_id| layer_id.checked_sub(raft_layers))
+                    .filter(|&index| index < plans.len())
+                    .unwrap_or(layer_idx);
+                placement::place_layer(
+                    layer,
+                    &plans[plan_index],
+                    plan_index != layer_idx,
+                    staggered,
+                    traversal.scale,
+                );
                 Ok(())
             })
         },
