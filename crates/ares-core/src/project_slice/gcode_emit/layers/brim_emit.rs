@@ -20,9 +20,10 @@ pub(super) fn emit(
     timelapse_context: super::super::timelapse::Context<'_>,
     chunk_perimeter_spacing: f64,
 ) -> Result<(), crate::SliceError> {
-    // GCode.cpp:6059-6060,6648: the first model layer above a raft is
-    // not the physical first layer where planar brim can print.
-    if layer_index != 0 || !state.on_first_layer {
+    // GCode.cpp:6019-6061,6648: planar brim is gated only by
+    // `first_layer = layer.id() == 0 && abs(bottom_z) < EPSILON`, not by
+    // the physical layer position.
+    if !state.on_first_layer {
         return Ok(());
     }
     let grouped = skirt

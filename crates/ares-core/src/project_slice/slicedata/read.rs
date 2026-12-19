@@ -11,6 +11,9 @@ use super::{
     },
 };
 
+mod support;
+use support::read_support_layer;
+
 type Obj = Map<String, Value>;
 
 pub(in crate::project_slice) fn read_object(
@@ -26,8 +29,9 @@ pub(in crate::project_slice) fn read_object(
     for (index, value) in array_field(root, "layers")?.iter().enumerate() {
         layers.push(read_layer(value, target, index)?);
     }
-    if !array_field(root, "support_layers")?.is_empty() {
-        return Err(SliceDataError::UnsupportedSupportLayers);
+    let mut support_layers = Vec::new();
+    for (index, value) in array_field(root, "support_layers")?.iter().enumerate() {
+        support_layers.push(read_support_layer(value, target, index)?);
     }
     let mut first_layer_groups = Vec::new();
     for value in array_field(root, "first_layer_groups")? {
@@ -37,7 +41,7 @@ pub(in crate::project_slice) fn read_object(
         name,
         identify_id,
         layers,
-        support_layers: Vec::new(),
+        support_layers,
         first_layer_groups,
     })
 }
@@ -124,14 +128,16 @@ fn read_group(
     let group_id = u64_field(obj, "group_id")?;
     let mut volume_ids = Vec::new();
     for value in array_field(obj, "volume_ids")? {
+        // `Print.cpp:7086-7099`: cached `volume_ids` are indexes into the
+        // target object's volume vector, not `ModelVolume::id` values.
         let index = usize_value(value, "volume_ids")?;
-        let Some(&id) = target.volume_ids.get(index) else {
+        if index >= target.volume_count {
             return Err(SliceDataError::InvalidVolumeIndex {
                 index,
-                volume_count: target.volume_ids.len(),
+                volume_count: target.volume_count,
             });
-        };
-        volume_ids.push(id);
+        }
+        volume_ids.push(index);
     }
     let mut slices = Vec::new();
     for value in array_field(obj, "slices")? {

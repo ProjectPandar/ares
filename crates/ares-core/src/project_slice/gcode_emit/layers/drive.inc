@@ -253,6 +253,7 @@
             output,
             state,
             skirt_emit::SkirtEmission {
+                traversal,
                 timelapse_context,
                 entries: &entries,
                 support: support_layers,

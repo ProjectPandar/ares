@@ -103,6 +103,9 @@ pub(super) fn emit(
         tree_base: layer.tree_base_areas.as_deref(),
     });
     state.layer_index = layer.id;
+    // Native `add_support_layer` stores the constant `slice_z = -1` on loaded
+    // support layers (`PrintObject.cpp:1443-1446`, `Print.cpp:7055-7056`).
+    let _support_slice_z = layer.slice_z;
     state.active_layer_print_z = layer.print_z;
     state.on_first_layer = layer.id == 0 && (layer.print_z - layer.height).abs() < 1e-4;
     state.object_layer_over_raft = false;

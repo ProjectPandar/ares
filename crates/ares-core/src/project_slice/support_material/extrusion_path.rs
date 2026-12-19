@@ -59,6 +59,22 @@ impl SupportExtrusionPath {
             height,
         }
     }
+
+    pub(in crate::project_slice) fn from_loaded(
+        polyline: Polyline3,
+        role: ExtrusionRole,
+        (mm3_per_mm, width, height): (f64, f32, f32),
+        can_reverse: bool,
+    ) -> Self {
+        Self {
+            polyline,
+            role,
+            can_reverse,
+            mm3_per_mm,
+            width,
+            height,
+        }
+    }
 }
 
 #[derive(Clone)]

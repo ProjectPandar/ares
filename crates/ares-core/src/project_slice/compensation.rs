@@ -89,8 +89,16 @@ const _: ValidateTask22mConfigs = validate_task22m_configs;
 pub(in crate::project_slice) struct PostCompensationPrintObject {
     post_regions: PostRegionPrintObject,
     volume_slices: Vec<RawBrimVolume>,
+    first_layer_groups: Option<Vec<RawFirstLayerGroup>>,
     lslices: Vec<Vec<ExPolygon>>,
     raw_slices: Vec<Vec<Vec<ExPolygon>>>,
+}
+
+#[derive(Clone)]
+pub(in crate::project_slice) struct RawFirstLayerGroup {
+    pub(in crate::project_slice) group_id: u64,
+    pub(in crate::project_slice) volume_ids: Vec<usize>,
+    pub(in crate::project_slice) slices: Vec<ExPolygon>,
 }
 
 #[derive(Clone)]
@@ -103,13 +111,14 @@ pub(in crate::project_slice) struct RawBrimVolume {
 impl PostCompensationPrintObject {
     pub(super) fn from_loaded(
         post_regions: PostRegionPrintObject,
-        volume_slices: Vec<RawBrimVolume>,
+        first_layer_groups: Vec<RawFirstLayerGroup>,
         lslices: Vec<Vec<ExPolygon>>,
         raw_slices: Vec<Vec<Vec<ExPolygon>>>,
     ) -> Self {
         Self {
             post_regions,
-            volume_slices,
+            volume_slices: Vec::new(),
+            first_layer_groups: Some(first_layer_groups),
             lslices,
             raw_slices,
         }
@@ -122,6 +131,12 @@ impl PostCompensationPrintObject {
 
     pub(in crate::project_slice) fn volume_slices(&self) -> &[RawBrimVolume] {
         &self.volume_slices
+    }
+
+    pub(in crate::project_slice) fn loaded_first_layer_groups(
+        &self,
+    ) -> Option<&[RawFirstLayerGroup]> {
+        self.first_layer_groups.as_deref()
     }
 
     pub(super) fn as_parts(&self) -> (&PostRegionPrintObject, &[Vec<ExPolygon>]) {
@@ -277,6 +292,7 @@ fn apply_object_compensation(
     let mut wrapped = PostCompensationPrintObject {
         post_regions: object,
         volume_slices,
+        first_layer_groups: None,
         lslices,
         raw_slices: Vec::new(),
     };
@@ -309,6 +325,7 @@ fn apply_object_compensation(
     Ok(PostCompensationPrintObject {
         post_regions: object,
         volume_slices,
+        first_layer_groups: None,
         lslices,
         raw_slices,
     })
