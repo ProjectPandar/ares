@@ -103,6 +103,61 @@ fn slicedata_load_object_form_matches_native_on_default_profiles() {
 }
 
 #[test]
+fn slicedata_load_non_sequential_layer_ids_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = case_root("non-sequential-ids");
+    let saved = save_project(&runner, &root, MK4);
+    let (name, raw) = export_cache_named(&runner, &root, &saved);
+    let bytes = modified(&raw, |value| {
+        let layer_count = value["layers"].as_array().unwrap().len();
+        assert!(17 < layer_count, "fixture must have more than 17 layers");
+        value["layers"][1]["layer_id"] = Value::from(17);
+    });
+    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    let case_root = root.join("crafted");
+    for side in ["native", "ares"] {
+        write_case(&case_root.join(side), &saved, &name, &payload);
+    }
+    let args = [
+        "--debug",
+        "0",
+        "--load-slicedata",
+        "cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+    let native = run_bin(runner.bin(), &case_root.join("native"), &args);
+    let ares = run_bin(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &case_root.join("ares"),
+        &args,
+    );
+    assert!(
+        native.status.success() && ares.status.success(),
+        "non-sequential layer ids load failed: native={} ares={}",
+        combined(&native),
+        combined(&ares)
+    );
+    let native_bytes = fs::read(case_root.join("native/out/plate_1.gcode")).unwrap();
+    let ares_bytes = fs::read(case_root.join("ares/out/plate_1.gcode")).unwrap();
+    assert_eq!(
+        normalized(&ares_bytes, "Ares"),
+        normalized(&native_bytes, "OrcaSlicer")
+    );
+    let mut report = Vec::new();
+    compare_result(&mut report, &case_root);
+    assert!(
+        report.is_empty(),
+        "non-sequential layer id result mismatch: {report:?}"
+    );
+}
+
+#[test]
 fn slicedata_load_layer_count_and_height_changes_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

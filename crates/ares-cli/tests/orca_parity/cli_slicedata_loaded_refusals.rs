@@ -234,9 +234,10 @@ fn slicedata_load_crafted_payloads_fail_loudly() {
             "Print.cpp:7006",
         ),
         (
-            "layer-id",
+            "layer-id-out-of-range",
             modified(&raw, |value| {
-                value["layers"][1]["layer_id"] = Value::from(17);
+                let layer_count = value["layers"].as_array().unwrap().len();
+                value["layers"][1]["layer_id"] = Value::from(layer_count);
             }),
             "layers[1].layer_id",
             "Print.cpp:7006",
