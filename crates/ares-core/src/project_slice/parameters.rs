@@ -39,6 +39,16 @@ impl SlicingParameters {
     }
 }
 
+pub(super) fn raft_layer_split(object: &ObjectOptions) -> (usize, usize) {
+    let mut base_raft_layers = object.raft_layers.0.max(0) as usize;
+    let mut interface_raft_layers = 0usize;
+    if base_raft_layers > 0 {
+        interface_raft_layers = base_raft_layers.div_ceil(2);
+        base_raft_layers -= interface_raft_layers;
+    }
+    (base_raft_layers, interface_raft_layers)
+}
+
 pub(super) fn slicing_parameters(
     settings: &ProjectSettings,
     object: &ObjectOptions,
@@ -111,12 +121,9 @@ pub(super) fn slicing_parameters(
     };
     let support_nozzle = nozzle_at(object.support_filament.0);
     let support_interface_nozzle = nozzle_at(object.support_interface_filament.0);
-    let mut base_raft_layers = object.raft_layers.0.max(0) as usize;
-    let mut interface_raft_layers = 0usize;
+    let (base_raft_layers, interface_raft_layers) = raft_layer_split(object);
     let (base_raft_layer_height, interface_raft_layer_height, contact_raft_layer_height) =
         if base_raft_layers > 0 {
-            interface_raft_layers = base_raft_layers.div_ceil(2);
-            base_raft_layers -= interface_raft_layers;
             (
                 layer_height.max(0.75 * support_nozzle),
                 layer_height.max(0.75 * support_interface_nozzle),

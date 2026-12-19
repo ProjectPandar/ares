@@ -6,6 +6,7 @@ use crate::geometry::ExPolygon;
 use crate::project::effective_config::types::ResolvedProjectObject;
 use crate::project_slice::{
     fill_entities::FillExtrusionCollection,
+    parameters,
     perimeters::classic::{
         entity_collections::ExtrusionEntityCollection, gap_extrusion::GapFillEntity,
     },
@@ -212,7 +213,9 @@ pub(super) fn validate(
              (Print.cpp:3382-3411, 7001-7048)",
         ));
     }
-    if resolved.object.raft_layers.0 > 0 && object.support_layers.is_empty() {
+    let (base_raft_layers, interface_raft_layers) = parameters::raft_layer_split(&resolved.object);
+    let raft_layers = base_raft_layers + interface_raft_layers;
+    if raft_layers > 0 && object.support_layers.is_empty() {
         return Err(unsupported(
             "slicedata field 'support_layers' is empty while raft_layers is enabled; Native \
              marks support generation done for loaded objects and indexes seam-placer layer \
@@ -226,7 +229,6 @@ pub(super) fn validate(
         .iter()
         .map(region_config_hash)
         .collect::<Vec<_>>();
-    let raft_layers = usize::try_from(resolved.object.raft_layers.0).unwrap_or(0);
     let layer_limit = object.layers.len() + raft_layers;
     let mut layers = Vec::with_capacity(object.layers.len());
     for (layer_index, layer) in object.layers.iter().enumerate() {
