@@ -169,7 +169,8 @@ fn run_native(
 ) -> Output {
     let dir = format!("native-{value}");
     fs::create_dir_all(root.join(&dir)).unwrap();
-    let output = Command::new(runner.bin())
+    let mut command = Command::new(runner.bin());
+    command
         .current_dir(root)
         .args([
             "--slice",
@@ -183,9 +184,8 @@ fn run_native(
             "--load-filaments",
             filament,
         ])
-        .arg(format!("--avoid-extrusion-cali-region={value}"))
-        .output()
-        .unwrap();
+        .arg(format!("--avoid-extrusion-cali-region={value}"));
+    let output = super::run_maybe_native(&mut command, root, &dir);
     save_output(root, &dir, &output);
     output
 }

@@ -107,14 +107,18 @@ fn run(cwd: &Path, bin: &Path, args: &[String]) {
     let tmp = cwd.join("tmp");
     fs::create_dir_all(&dir).unwrap();
     fs::create_dir(&tmp).unwrap();
-    let result = Command::new(bin)
+    let mut command = Command::new(bin);
+    command
         .args(args)
         .current_dir(cwd)
         .env("TMPDIR", tmp)
         .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .output()
-        .unwrap();
+        .env_remove("WAYLAND_DISPLAY");
+    let result = if crate::runner::native_command::is_native(bin) {
+        crate::runner::native_command::run(&mut command, &cwd.with_extension("capture"))
+    } else {
+        command.output().unwrap()
+    };
     fs::write(cwd.join("stderr.log"), &result.stderr).unwrap();
     fs::write(cwd.join("stdout.log"), &result.stdout).unwrap();
     fs::write(cwd.join("exit"), result.status.code().unwrap().to_string()).unwrap();

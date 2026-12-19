@@ -100,14 +100,15 @@ impl Fixture {
         let fixture = Self { root, runner };
         let export = fixture.root.join("export");
         fs::create_dir_all(&export).unwrap();
-        let result = Command::new(fixture.runner.bin())
+        let mut command = Command::new(fixture.runner.bin());
+        command
             .current_dir(&export)
             .args(["--outputdir", ".", "--arrange", "1"])
             .args(fixture.load_args("a.json;a.json"))
             .args(["--load-filament-ids", "1,2", "--export-3mf", "bbl.3mf"])
-            .args([&stl, &stl])
-            .output()
-            .unwrap();
+            .args([&stl, &stl]);
+        let result =
+            crate::runner::native_command::run(&mut command, &fixture.root.join("export-capture"));
         assert!(result.status.success(), "Native export at {export:?}");
         let bbl = fs::read(export.join("bbl.3mf")).unwrap();
         fs::write(fixture.project(Project::Bbl), &bbl).unwrap();

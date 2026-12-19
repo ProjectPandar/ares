@@ -93,13 +93,13 @@ fn generated(runner: &OrcaRunner, dir: &Path, stls: &[&str]) -> Vec<u8> {
         "saved.3mf",
     ];
     args.extend(stls.iter().copied());
-    let result = std::process::Command::new(runner.bin())
+    let mut command = std::process::Command::new(runner.bin());
+    command
         .current_dir(dir)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .args(&args)
-        .output()
-        .unwrap();
+        .args(&args);
+    let result = crate::runner::native_command::run(&mut command, &dir.with_extension("capture"));
     assert!(
         result.status.success(),
         "Native generation failed in {dir:?}: {}",

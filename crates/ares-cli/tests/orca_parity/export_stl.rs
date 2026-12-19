@@ -12,6 +12,8 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 mod arranged_unplaced;
 #[path = "export_stl/default_placement.rs"]
 mod default_placement;
+#[path = "export_stl/native_runner.rs"]
+mod native_runner;
 #[cfg(target_os = "linux")]
 #[path = "export_stl/nearby_edges.rs"]
 mod nearby_edges;
@@ -192,17 +194,7 @@ fn native(runner: &OrcaRunner, input: &str, plural: bool, repair: bool) -> Artif
 }
 
 fn native_inputs(runner: &OrcaRunner, inputs: &[&str], plural: bool, repair: bool) -> Artifacts {
-    let mut cmd = Command::new(runner.bin());
-    cmd.current_dir(runner.work_dir())
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .args([
-            "--load-settings",
-            "machine.json;process.json",
-            "--load-filaments",
-            "filament.json",
-        ]);
-    export(runner.work_dir(), cmd, inputs, plural, ("native", repair))
+    native_runner::export(runner, inputs, plural, repair)
 }
 
 fn ares(runner: &OrcaRunner, input: &str, plural: bool, repair: bool) -> Artifacts {
@@ -258,6 +250,10 @@ fn export(
     if plural {
         assert!(!root.join("stl").exists());
     }
+    collect(&files)
+}
+
+fn collect(files: &Path) -> Artifacts {
     let mut entries: Artifacts = fs::read_dir(files)
         .unwrap()
         .map(|entry| {

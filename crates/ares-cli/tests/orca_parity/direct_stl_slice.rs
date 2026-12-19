@@ -127,7 +127,12 @@ fn compare_slice_with_exit(
         if let Some(repetitions) = repetitions {
             command.args(["--repetitions", repetitions]);
         }
-        let output = command.args(&inputs).output().unwrap();
+        command.args(&inputs);
+        let output = if crate::runner::native_command::is_native(bin) {
+            crate::runner::native_command::run(&mut command, &cwd.with_extension("capture"))
+        } else {
+            command.output().unwrap()
+        };
         fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
         fs::write(cwd.join("stderr"), &output.stderr).unwrap();
         (dir, output)
