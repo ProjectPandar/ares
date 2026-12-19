@@ -265,11 +265,70 @@ fn slicedata_load_raft_config_fails_loudly() {
     let (name, raw) = export_cache_named(&runner, &root, &saved);
     let payload = repaired(&raw);
     let raft_saved = with_settings(&saved, &[("raft_layers", "2")]);
-    assert_loud_failure(
-        &root.join("raft"),
-        &name,
-        &raft_saved,
-        &payload,
-        ("support_layers", "Print.cpp:3557-3586"),
+    let args = [
+        "--debug",
+        "0",
+        "--load-slicedata",
+        "cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+
+    let crash_native = root.join("crash-native");
+    write_case(&crash_native, &raft_saved, &name, &payload);
+    let native = run_bin(runner.bin(), &crash_native, &args);
+    assert!(
+        !native.status.success(),
+        "Native unexpectedly loaded an ordinary cache under raft_layers=2: {}",
+        combined(&native)
+    );
+    assert!(
+        !crash_native.join("out/plate_1.gcode").exists(),
+        "crashed Native wrote G-code for ordinary cache under raft_layers=2"
+    );
+
+    let crash_ares = root.join("crash-ares");
+    write_case(&crash_ares, &raft_saved, &name, &payload);
+    let ares = run_bin(Path::new(env!("CARGO_BIN_EXE_ares")), &crash_ares, &args);
+    let output = combined(&ares);
+    assert!(!ares.status.success());
+    assert!(!crash_ares.join("out/plate_1.gcode").exists());
+    assert!(
+        output.contains("support_layers")
+            && output.contains("Print.cpp:3557-3586")
+            && output.contains("SeamPlacer.cpp:2328-2329"),
+        "raft-config refusal lacks field/citations: {output}"
+    );
+
+    let export_root = root.join("raft-export");
+    let (raft_name, raft_raw) = export_cache_named(&runner, &export_root, &raft_saved);
+    let raft_payload = repaired(&raft_raw);
+    assert!(
+        !raft_payload["support_layers"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "raft export must contain cached support layers"
+    );
+    let reload_native = root.join("reload-native");
+    write_case(&reload_native, &raft_saved, &raft_name, &raft_payload);
+    let native = run_bin(runner.bin(), &reload_native, &args);
+    assert!(
+        native.status.success(),
+        "Native raft cache reload failed: {}",
+        combined(&native)
+    );
+    let reload_ares = root.join("reload-ares");
+    write_case(&reload_ares, &raft_saved, &raft_name, &raft_payload);
+    let ares = run_bin(Path::new(env!("CARGO_BIN_EXE_ares")), &reload_ares, &args);
+    let output = combined(&ares);
+    assert!(!ares.status.success());
+    assert!(!reload_ares.join("out/plate_1.gcode").exists());
+    assert!(
+        output.contains("support_layers") && output.contains("Print.cpp:7055-7056"),
+        "raft support-layer refusal lacks field/citation: {output}"
     );
 }
