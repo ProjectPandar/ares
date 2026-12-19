@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type Route } from "@playwright/test";
-import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { FIRST_RUN_CONFIG, isolationHeaders, test } from "./failureDiagnostics";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${repositoryRoot}target/web-e2e/wasm-panic/`;
@@ -81,7 +81,7 @@ test("a wasm panic reports the HardCrash text and the engine restarts on the sam
     const served = fetched[asset].length === 0 ? "probe" : "shipped";
     fetched[asset].push(served);
     if (served === "shipped") await route.fallback();
-    else await route.fulfill({ body: readFileSync(body), contentType });
+    else await route.fulfill({ body: readFileSync(body), contentType, headers: isolationHeaders });
   };
   await page.route("**/assets/worker-*.js", firstLoad("worker", `${probe}worker.js`, "text/javascript"));
   await page.route("**/assets/ares_wasm_bg-*.wasm", firstLoad("wasm", probeWasm, "application/wasm"));
