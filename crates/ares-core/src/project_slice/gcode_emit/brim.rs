@@ -157,9 +157,8 @@ impl BrimPlan {
         let volume_groups = if let Some(cached) = object.loaded_first_layer_groups() {
             cached
                 .iter()
-                .filter(|group| !group.volume_ids.is_empty())
                 .map(|group| groups::BrimVolumeGroup {
-                    group_id: group.group_id as usize,
+                    group_id: group.group_id,
                     volume_ids: group.volume_ids.clone(),
                     slices: group.slices.clone(),
                 })

@@ -251,18 +251,13 @@ fn apply_objects(
                 .0;
             let slicing = traversal.objects[object_index].slicing_parameters();
             let raft_layers = slicing.base_raft_layers + slicing.interface_raft_layers;
-            let layer_ids = traversal.objects[object_index]
-                .physical_layers()
-                .iter()
-                .map(|layer| layer.id)
-                .collect::<Vec<_>>();
+            // `SeamPlacer.cpp:2328-2329`: both normal layers (`id = index + raft_layers`,
+            // `layers.rs:221`) and loaded layers (`load/build.rs` preserves `layer_id`,
+            // validated below the layer count with raft loading refused) index the
+            // plan directly by `layer->id() - raft_layers`.
             crate::parallel::par_for_each_mut_try(layers, cancel, |layer_idx, layer| {
-                let plan_index = layer_ids
-                    .get(layer_idx)
-                    .copied()
-                    .and_then(|layer_id| layer_id.checked_sub(raft_layers))
-                    .filter(|&index| index < plans.len())
-                    .unwrap_or(layer_idx);
+                let layer_id = traversal.objects[object_index].physical_layers()[layer_idx].id;
+                let plan_index = layer_id - raft_layers;
                 placement::place_layer(
                     layer,
                     &plans[plan_index],

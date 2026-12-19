@@ -273,26 +273,24 @@ fn build_first_layer_groups(
 ) -> Result<Vec<RawFirstLayerGroup>, SliceError> {
     let mut groups = Vec::with_capacity(object.first_layer_groups.len());
     for (group_index, group) in object.first_layer_groups.iter().enumerate() {
-        let mut volume_ids = Vec::with_capacity(group.volume_ids.len());
-        for &volume_id in &group.volume_ids {
-            let Some(index) = source
-                .volumes()
-                .iter()
-                .position(|volume| volume.id() as usize == volume_id)
-            else {
-                return Err(SliceError::UnsupportedProjectFeature(format!(
-                    "slicedata field 'first_layer_groups[{group_index}].volume_ids' is not \
-                     representable (Print.cpp:7081-7102)"
-                )));
-            };
-            volume_ids.push(index);
+        if group
+            .volume_ids
+            .iter()
+            .any(|&index| index >= source.volumes().len())
+        {
+            return Err(SliceError::UnsupportedProjectFeature(format!(
+                "slicedata field 'first_layer_groups[{group_index}].volume_ids' index is \
+                 outside the target volume count {} (Print.cpp:7086-7099)",
+                source.volumes().len()
+            )));
         }
-        if volume_ids.is_empty() {
+        // `Brim.cpp:544`: a group that resolves to no model volume is skipped.
+        if group.volume_ids.is_empty() {
             continue;
         }
         groups.push(RawFirstLayerGroup {
             group_id: group.group_id,
-            volume_ids,
+            volume_ids: group.volume_ids.clone(),
             slices: group.slices.clone(),
         });
     }

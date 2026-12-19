@@ -38,12 +38,12 @@ pub(in crate::project_slice) fn first_layer_groups(
     )?;
     Ok(groups
         .into_iter()
-        .map(|group| (group.group_id as u64, group.volume_ids, group.slices))
+        .map(|group| (group.group_id, group.volume_ids, group.slices))
         .collect())
 }
 
 pub(super) struct BrimVolumeGroup {
-    pub(super) group_id: usize,
+    pub(super) group_id: u64,
     pub(super) volume_ids: Vec<usize>,
     pub(super) slices: Vec<geometry::ExPolygon>,
 }
@@ -227,7 +227,7 @@ pub(super) fn group_volume_slices(
         } else {
             let index = groups.len();
             groups.push(BrimVolumeGroup {
-                group_id: r,
+                group_id: r as u64,
                 volume_ids: Vec::new(),
                 slices: Vec::new(),
             });

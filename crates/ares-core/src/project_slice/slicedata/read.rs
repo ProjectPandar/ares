@@ -124,14 +124,16 @@ fn read_group(
     let group_id = u64_field(obj, "group_id")?;
     let mut volume_ids = Vec::new();
     for value in array_field(obj, "volume_ids")? {
+        // `Print.cpp:7086-7099`: cached `volume_ids` are indexes into the
+        // target object's volume vector, not `ModelVolume::id` values.
         let index = usize_value(value, "volume_ids")?;
-        let Some(&id) = target.volume_ids.get(index) else {
+        if index >= target.volume_count {
             return Err(SliceDataError::InvalidVolumeIndex {
                 index,
-                volume_count: target.volume_ids.len(),
+                volume_count: target.volume_count,
             });
-        };
-        volume_ids.push(id);
+        }
+        volume_ids.push(index);
     }
     let mut slices = Vec::new();
     for value in array_field(obj, "slices")? {

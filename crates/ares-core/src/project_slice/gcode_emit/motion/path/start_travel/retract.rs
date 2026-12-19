@@ -36,7 +36,7 @@ pub(super) fn decide(
     // TopSolidInfill under a Hilbert top pattern
     // (`GCode.cpp:7667-7672`). No `Extruder::retract` call means no
     // `m_restart_extra` assignment.
-    let hilbert_suppressed = ((state.layer_index == 0
+    let hilbert_suppressed = ((state.on_first_layer
         && state.options.bottom_surface_pattern_hilbert)
         || (destination_feature == "Top surface" && state.options.top_surface_pattern_hilbert))
         // With a stored wipe path, upstream still runs
@@ -51,7 +51,7 @@ pub(super) fn decide(
     // With an eligible wipe the before-wipe retraction and the wipe still
     // run upstream even under Hilbert suppression — only the final
     // `retract()` is skipped (`GCode.cpp:7659-7672`).
-    let hilbert_wipe_only = ((state.layer_index == 0
+    let hilbert_wipe_only = ((state.on_first_layer
         && state.options.bottom_surface_pattern_hilbert)
         || (destination_feature == "Top surface" && state.options.top_surface_pattern_hilbert))
         && !hilbert_suppressed;

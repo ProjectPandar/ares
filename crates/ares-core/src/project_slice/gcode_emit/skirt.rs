@@ -90,7 +90,7 @@ impl SkirtPlan {
     ) -> Result<(), SliceError> {
         let mut range = self.member_groups[group].loops.clone();
         // GCode.cpp:4417-4424 selects the innermost loop of this group's range.
-        if layer.index > 0 && self.single_loop_draft_shield {
+        if !layer.first_layer && self.single_loop_draft_shield {
             range.start = range.end - 1;
         }
         self.emit_loops(output, (layer, &self.loops[range]), geometry, state)
@@ -132,7 +132,7 @@ impl SkirtPlan {
     ) -> Result<(), SliceError> {
         self.emit_loops(
             output,
-            (layer, self.loops_for_layer(layer.index)),
+            (layer, self.loops_for_layer(layer.first_layer)),
             geometry,
             state,
         )
@@ -162,7 +162,7 @@ impl SkirtPlan {
             height,
             mm3_per_mm,
         };
-        let mut seam_target = if layer.index == 0 {
+        let mut seam_target = if layer.first_layer {
             find_start_point(&loops[0], layer.start_angle_deg)
         } else {
             if state.last_position_defined {
@@ -203,8 +203,8 @@ impl SkirtPlan {
         Ok(())
     }
 
-    fn loops_for_layer(&self, layer_index: usize) -> &[Vec<Point>] {
-        if layer_index > 0 && self.single_loop_draft_shield {
+    fn loops_for_layer(&self, first_layer: bool) -> &[Vec<Point>] {
+        if !first_layer && self.single_loop_draft_shield {
             &self.loops[self.loops.len() - 1..]
         } else {
             &self.loops
@@ -216,6 +216,7 @@ impl SkirtPlan {
 #[derive(Clone, Copy)]
 pub(super) struct SkirtLayer {
     pub(super) index: usize,
+    pub(super) first_layer: bool,
     pub(super) height_mm: f64,
     pub(super) start_angle_deg: f64,
 }

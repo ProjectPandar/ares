@@ -3,11 +3,10 @@ use crate::ExtrusionRole;
 use crate::project_slice::perimeters::classic::materialize::{FittedMove, Point3, ZKind};
 
 fn is_first_layer_for_path(state: &EmitState) -> bool {
-    if state.belt.is_some() {
-        state.path_on_first_layer()
-    } else {
-        state.layer_index == 0
-    }
+    // `GCode.cpp:9326-9328`: `path_on_first_layer` is `on_first_layer()`
+    // (`layer->id() == 0 && abs(bottom_z) < EPSILON`, `GCode.hpp:991`)
+    // on flat beds; belt printers use their band point test.
+    state.path_on_first_layer()
 }
 
 /// Feature string → the upstream `ExtrusionRole` discriminant used by the

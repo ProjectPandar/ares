@@ -77,11 +77,7 @@ pub(in crate::project_slice) fn resolve(
         SliceError::SliceData(SliceDataError::MissingField("object payload".to_owned()))
     })?;
     let target = SliceDataTarget {
-        volume_ids: source
-            .volumes()
-            .iter()
-            .map(|volume| volume.id() as usize)
-            .collect(),
+        volume_count: source.volumes().len(),
         region_hashes: resolved_object
             .all_regions
             .iter()
@@ -94,6 +90,11 @@ pub(in crate::project_slice) fn resolve(
             error @ (SliceDataError::UnsupportedSupportLayers
             | SliceDataError::UnsupportedBridgeEdges),
         ) => return Err(SliceError::UnsupportedProjectFeature(error.to_string())),
+        Err(error @ SliceDataError::InvalidVolumeIndex { .. }) => {
+            // `Print.cpp:7086-7099`: Native returns CLI_IMPORT_CACHE_LOAD_FAILED;
+            // the CLI probe falls back to normal slicing with the same result.
+            return Err(SliceError::SliceData(error));
+        }
         Err(error) => return Err(SliceError::SliceData(error)),
     };
     let object = validate::validate(&object, source, resolved_object)?;

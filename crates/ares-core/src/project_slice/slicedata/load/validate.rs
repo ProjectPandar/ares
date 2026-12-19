@@ -201,7 +201,9 @@ pub(super) fn validate(
     if resolved.object.raft_layers.0 > 0 {
         return Err(unsupported(
             "slicedata field 'support_layers' is empty while raft_layers is enabled; Native \
-             marks support generation done for loaded objects (Print.cpp:3557-3586)",
+             marks support generation done for loaded objects and indexes seam-placer layer \
+             state by layer.id() - raft_layers (Print.cpp:3557-3586, 7050-7068; \
+             SeamPlacer.cpp:2328-2329)",
         ));
     }
     let region_count = resolved.all_regions.len();
@@ -260,17 +262,16 @@ pub(super) fn validate(
     }
     let mut first_layer_groups = Vec::with_capacity(object.first_layer_groups.len());
     for (group_index, group) in object.first_layer_groups.iter().enumerate() {
-        for &volume_id in &group.volume_ids {
-            if !source
-                .volumes()
-                .iter()
-                .any(|volume| volume.id() as usize == volume_id)
-            {
-                return Err(unsupported(format!(
-                    "slicedata field 'first_layer_groups[{group_index}].volume_ids' value \
-                     {volume_id} does not name a target model volume (Print.cpp:7081-7102)"
-                )));
-            }
+        if let Some(&index) = group
+            .volume_ids
+            .iter()
+            .find(|&&index| index >= source.volumes().len())
+        {
+            return Err(unsupported(format!(
+                "slicedata field 'first_layer_groups[{group_index}].volume_ids' index {index} \
+                 is outside the target volume count {} (Print.cpp:7086-7099)",
+                source.volumes().len()
+            )));
         }
         first_layer_groups.push(ConvertedFirstLayerGroup {
             group_id: group.group_id,

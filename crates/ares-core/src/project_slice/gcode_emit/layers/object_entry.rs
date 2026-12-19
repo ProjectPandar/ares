@@ -60,7 +60,8 @@ pub(super) fn emit(
         last_layer,
         layer_output_start,
     } = input;
-    let spiral_body_layer = spiral.is_body_layer(layer, layer_index, layer_z);
+    let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
+    let spiral_body_layer = spiral.is_body_layer(layer, physical_layer.id, layer_z);
     state.spiral_vase_layer = spiral_body_layer;
     let geometry = entry_builder.geometry(object_index, layer_index, chunk_perimeter_spacing);
     let motion_geometry = geometry.view(timelapse_context, object_index, layer_index, true);
@@ -69,7 +70,6 @@ pub(super) fn emit(
         labels.queue_start(output, state, emit_labels);
     }
     let regions = traversal.objects[object_index].regions();
-    let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
     let first_layer =
         physical_layer.id == 0 && (physical_layer.print_z - physical_layer.height).abs() < 0.0001;
     state.options.seam_position = traversal

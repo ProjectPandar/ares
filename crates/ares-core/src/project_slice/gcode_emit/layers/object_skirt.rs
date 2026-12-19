@@ -55,8 +55,24 @@ pub(super) fn emit(
         return Ok(());
     }
     let (resolved, _) = input.traversal.print_object_config(input.object);
+    let first_layer = if let Some(object_layer) = input.layer {
+        let physical = &input.traversal.objects[input.object].physical_layers()[object_layer];
+        physical.id == 0 && (physical.print_z - physical.height).abs() < 1e-4
+    } else if let Some(raft_index) = input.raft_layer {
+        raft_index == 0
+            && input
+                .raft
+                .as_ref()
+                .is_some_and(|raft| raft.plans[input.object][raft_index].z.bottom_z.abs() < 1e-4)
+    } else if let Some(support_index) = input.support_layer {
+        let support = &input.support_layers[input.object][support_index];
+        support.id == 0 && (support.print_z - support.height).abs() < 1e-4
+    } else {
+        false
+    };
     let layer = skirt::SkirtLayer {
         index: *count,
+        first_layer,
         height_mm: f64::from((physical_z - *last_z) as f32),
         start_angle_deg: resolved.object.skirt_start_angle.0,
     };
