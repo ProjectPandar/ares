@@ -249,3 +249,80 @@ fn slicedata_load_multi_object_plate_fails_loudly() {
         "multi-object error lacks field/citation: {output}"
     );
 }
+
+#[test]
+fn slicedata_load_multi_volume_first_layer_groups_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let mut failures = Vec::new();
+    for (label, fixture) in [
+        (
+            "groups-separated",
+            "tests/parity/auto-brim-exact-group-assignment/separated-auto.3mf",
+        ),
+        (
+            "groups-overlap",
+            "tests/parity/auto-brim-exact-group-assignment/overlap-auto.3mf",
+        ),
+    ] {
+        let root = case_root(label);
+        let saved = save_project(&runner, &root, fixture);
+        let (name, raw) = export_cache_named(&runner, &root, &saved);
+        let payload = repaired(&raw);
+        let case_root = root.join("loaded");
+        for side in ["native", "ares"] {
+            write_case(&case_root.join(side), &saved, &name, &payload);
+        }
+        let args = [
+            "--debug",
+            "0",
+            "--load-slicedata",
+            "cache",
+            "--slice",
+            "1",
+            "--outputdir",
+            "out",
+            "saved.3mf",
+        ];
+        let native = run_bin(runner.bin(), &case_root.join("native"), &args);
+        let ares = run_bin(
+            Path::new(env!("CARGO_BIN_EXE_ares")),
+            &case_root.join("ares"),
+            &args,
+        );
+        let mut report = Vec::new();
+        if native.status.code() != Some(0) || ares.status.code() != Some(0) {
+            report.push(format!(
+                "rc native={:?} ares={:?}: native={} ares={}",
+                native.status.code(),
+                ares.status.code(),
+                combined(&native),
+                combined(&ares)
+            ));
+        }
+        if files(&case_root.join("ares")) != files(&case_root.join("native")) {
+            report.push("output inventory differs".to_owned());
+        }
+        let (Ok(native_bytes), Ok(ares_bytes)) = (
+            fs::read(case_root.join("native/out/plate_1.gcode")),
+            fs::read(case_root.join("ares/out/plate_1.gcode")),
+        ) else {
+            report.push("missing gcode".to_owned());
+            failures.push(format!("{label}: {}", report.join(", ")));
+            continue;
+        };
+        if normalized(&ares_bytes, "Ares") != normalized(&native_bytes, "OrcaSlicer") {
+            report.push("gcode differs from Native loaded output".to_owned());
+        }
+        compare_result(&mut report, &case_root);
+        if !report.is_empty() {
+            failures.push(format!("{label}: {}", report.join(", ")));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "loaded multi-volume first-layer group mismatches:\n{}",
+        failures.join("\n")
+    );
+}
