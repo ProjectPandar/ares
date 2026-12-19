@@ -17,7 +17,10 @@ use crate::project_slice::{
     },
     region_slices::{RegionSurface, RegionSurfaceKind, SurfaceLoad},
 };
+
+mod support;
 use crate::{ExtrusionRole, SliceError};
+pub(super) use support::support_fills;
 
 use super::super::model::{
     SliceDataEntity, SliceDataExPolygon, SliceDataPath, SliceDataPoint, SliceDataSurface,

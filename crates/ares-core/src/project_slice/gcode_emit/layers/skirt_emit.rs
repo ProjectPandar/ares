@@ -10,10 +10,14 @@ use super::entry_builder::EntryBuilder;
 use super::raft_schedule::RaftSchedule;
 use super::schedule::LayerToPrint;
 use crate::geometry::ExPolygon;
-use crate::project_slice::support_material::InstalledSupportLayer;
+use crate::project_slice::{
+    perimeters::classic::traversal::types::PreparedPostClassicTraversal,
+    support_material::InstalledSupportLayer,
+};
 
 /// Inputs to the per-chunk skirt loop (`GCode.cpp:4388+`).
 pub(super) struct SkirtEmission<'a, 'b> {
+    pub(super) traversal: &'a PreparedPostClassicTraversal,
     pub(super) entries: &'a [LayerToPrint],
     pub(super) support: &'a [Vec<InstalledSupportLayer>],
     pub(super) skirt: &'a Option<skirt::SkirtPlan>,
@@ -31,6 +35,7 @@ pub(super) fn emit(
     output: &mut Vec<u8>,
     state: &mut motion::EmitState,
     SkirtEmission {
+        traversal,
         entries,
         support,
         skirt,
@@ -119,11 +124,12 @@ pub(super) fn emit(
         // layer (upstream `loops.first == 0` loop-0 extruder condition;
         // multi-extruder loop ranges deferred).
         state.use_external_mp = true;
-        let first_layer = skirt_layer == 0;
+        let first_layer = super::group::on_first_layer(traversal, entries, support, raft);
         plan.emit(
             output,
             skirt::SkirtLayer {
                 index: skirt_plan_index,
+                first_layer,
                 height_mm: skirt_height,
                 start_angle_deg,
             },

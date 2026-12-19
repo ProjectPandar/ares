@@ -28,13 +28,13 @@ pub(super) struct LayerPlan {
     pub(super) choices: Vec<PerimeterChoice>,
     pub(super) collection_perimeters: Vec<Vec<usize>>,
     pub(super) scores: Vec<f32>,
-    z: f32,
+    pub(super) z: f32,
     max_nozzle_diameter: f64,
     pub(super) overhangs: Vec<f32>,
     pub(super) unsupported_distances: Option<Vec<f32>>,
     pub(super) embedded_distances: Vec<f32>,
-    positions: Vec<Vec3>,
-    point_tree: PointKdTree,
+    pub(super) positions: Vec<Vec3>,
+    pub(super) point_tree: PointKdTree,
 }
 
 pub(super) struct PerimeterChoice {

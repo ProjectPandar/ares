@@ -151,6 +151,6 @@ impl SliceDataLoad {
 /// Resolved target object used for region-hash and volume-index validation.
 #[derive(Clone, Debug)]
 pub struct SliceDataTarget {
-    pub volume_ids: Vec<usize>,
+    pub volume_count: usize,
     pub region_hashes: Vec<u64>,
 }

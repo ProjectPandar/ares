@@ -1,15 +1,15 @@
-use std::{
-    io::{Cursor, Read, Write},
-    path::Path,
-};
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
 use crate::runner::OrcaRunner;
 
 use super::super::super::cli_top_level_slice_actions::MK4;
-use super::super::{case_root, export_cache_named, modified, repaired, run_bin, save_project};
-use super::{combined, write_case};
+use super::super::{
+    case_root, compare_result, export_cache_named, files, modified, normalized, repaired, run_bin,
+    save_project,
+};
+use super::{combined, with_settings, write_case};
 
 fn set_no_extrusion(value: &mut Value) -> bool {
     match value {
@@ -40,31 +40,6 @@ fn set_no_extrusion(value: &mut Value) -> bool {
         }
         _ => false,
     }
-}
-
-fn with_settings(saved: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
-    let mut input = zip::ZipArchive::new(Cursor::new(saved)).unwrap();
-    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for index in 0..input.len() {
-        let mut file = input.by_index(index).unwrap();
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes).unwrap();
-        if file.name() == "Metadata/project_settings.config" {
-            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
-            for (key, value) in edits {
-                settings[*key] = json!(value);
-            }
-            bytes = serde_json::to_vec(&settings).unwrap();
-        }
-        output
-            .start_file(
-                file.name(),
-                zip::write::SimpleFileOptions::default().compression_method(file.compression()),
-            )
-            .unwrap();
-        output.write_all(&bytes).unwrap();
-    }
-    output.finish().unwrap().into_inner()
 }
 
 fn assert_loud_failure(
@@ -234,9 +209,10 @@ fn slicedata_load_crafted_payloads_fail_loudly() {
             "Print.cpp:7006",
         ),
         (
-            "layer-id",
+            "layer-id-out-of-range",
             modified(&raw, |value| {
-                value["layers"][1]["layer_id"] = Value::from(17);
+                let layer_count = value["layers"].as_array().unwrap().len();
+                value["layers"][1]["layer_id"] = Value::from(layer_count);
             }),
             "layers[1].layer_id",
             "Print.cpp:7006",
@@ -255,7 +231,62 @@ fn slicedata_load_crafted_payloads_fail_loudly() {
 }
 
 #[test]
-fn slicedata_load_raft_config_fails_loudly() {
+fn slicedata_load_out_of_range_group_volume_index_falls_back_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = case_root("bad-group-index");
+    let saved = save_project(&runner, &root, MK4);
+    let (name, raw) = export_cache_named(&runner, &root, &saved);
+    let bytes = modified(&raw, |value| {
+        value["first_layer_groups"][0]["volume_ids"][0] = Value::from(99);
+    });
+    let payload = repaired(&bytes);
+    let case_root = root.join("crafted");
+    for side in ["native", "ares"] {
+        write_case(&case_root.join(side), &saved, &name, &payload);
+    }
+    let args = [
+        "--debug",
+        "0",
+        "--load-slicedata",
+        "cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+    let native = run_bin(runner.bin(), &case_root.join("native"), &args);
+    let ares = run_bin(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &case_root.join("ares"),
+        &args,
+    );
+    assert_eq!(
+        native.status.code(),
+        Some(0),
+        "Native: {}",
+        combined(&native)
+    );
+    assert_eq!(ares.status.code(), Some(0), "Ares: {}", combined(&ares));
+    assert_eq!(
+        files(&case_root.join("ares")),
+        files(&case_root.join("native"))
+    );
+    let native_bytes = fs::read(case_root.join("native/out/plate_1.gcode")).unwrap();
+    let ares_bytes = fs::read(case_root.join("ares/out/plate_1.gcode")).unwrap();
+    assert_eq!(
+        normalized(&ares_bytes, "Ares"),
+        normalized(&native_bytes, "OrcaSlicer")
+    );
+    let mut report = Vec::new();
+    compare_result(&mut report, &case_root);
+    assert!(report.is_empty(), "volume index mismatch: {report:?}");
+}
+
+#[test]
+fn slicedata_load_raft_config_and_support_layers_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -264,11 +295,75 @@ fn slicedata_load_raft_config_fails_loudly() {
     let (name, raw) = export_cache_named(&runner, &root, &saved);
     let payload = repaired(&raw);
     let raft_saved = with_settings(&saved, &[("raft_layers", "2")]);
-    assert_loud_failure(
-        &root.join("raft"),
-        &name,
-        &raft_saved,
-        &payload,
-        ("support_layers", "Print.cpp:3557-3586"),
+    let args = [
+        "--debug",
+        "0",
+        "--load-slicedata",
+        "cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+
+    let crash_native = root.join("crash-native");
+    write_case(&crash_native, &raft_saved, &name, &payload);
+    let native = run_bin(runner.bin(), &crash_native, &args);
+    assert!(
+        !native.status.success(),
+        "Native unexpectedly loaded an ordinary cache under raft_layers=2: {}",
+        combined(&native)
     );
+    assert!(
+        !crash_native.join("out/plate_1.gcode").exists(),
+        "crashed Native wrote G-code for ordinary cache under raft_layers=2"
+    );
+
+    let crash_ares = root.join("crash-ares");
+    write_case(&crash_ares, &raft_saved, &name, &payload);
+    let ares = run_bin(Path::new(env!("CARGO_BIN_EXE_ares")), &crash_ares, &args);
+    let output = combined(&ares);
+    assert!(!ares.status.success());
+    assert!(!crash_ares.join("out/plate_1.gcode").exists());
+    assert!(
+        output.contains("support_layers")
+            && output.contains("Print.cpp:3557-3586")
+            && output.contains("SeamPlacer.cpp:2328-2329"),
+        "raft-config refusal lacks field/citations: {output}"
+    );
+
+    let export_root = root.join("raft-export");
+    let (raft_name, raft_raw) = export_cache_named(&runner, &export_root, &raft_saved);
+    let raft_payload = repaired(&raft_raw);
+    assert!(
+        !raft_payload["support_layers"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "raft export must contain cached support layers"
+    );
+    let reload = root.join("reload");
+    let reload_native = reload.join("native");
+    write_case(&reload_native, &raft_saved, &raft_name, &raft_payload);
+    let native = run_bin(runner.bin(), &reload_native, &args);
+    assert!(native.status.success(), "Native: {}", combined(&native));
+    let reload_ares = reload.join("ares");
+    write_case(&reload_ares, &raft_saved, &raft_name, &raft_payload);
+    let ares = run_bin(Path::new(env!("CARGO_BIN_EXE_ares")), &reload_ares, &args);
+    assert!(ares.status.success(), "Ares: {}", combined(&ares));
+    assert_eq!(files(&reload_ares), files(&reload_native));
+    assert_eq!(
+        normalized(
+            &fs::read(reload_ares.join("out/plate_1.gcode")).unwrap(),
+            "Ares"
+        ),
+        normalized(
+            &fs::read(reload_native.join("out/plate_1.gcode")).unwrap(),
+            "OrcaSlicer"
+        )
+    );
+    let mut report = Vec::new();
+    compare_result(&mut report, &reload);
+    assert!(report.is_empty(), "raft reload mismatch: {report:?}");
 }

@@ -4,6 +4,8 @@ mod build;
 mod convert;
 mod validate;
 
+pub(in crate::project_slice) use validate::ConvertedObject;
+
 use crate::{
     Project, SliceError, geometry::CoordinateScale,
     project::effective_config::types::BoundedResolvedProjectConfig,
@@ -12,12 +14,12 @@ use crate::{
 use super::super::layers::PlannedPrintObject;
 use super::config_hash::region_config_hash;
 use super::error::SliceDataError;
-use super::model::{SliceDataLoad, SliceDataObject, SliceDataTarget};
+use super::model::{SliceDataLoad, SliceDataTarget};
 use super::read::read_object;
 
 pub(in crate::project_slice) struct LoadedSlice {
     pub(in crate::project_slice) planned_objects: Vec<PlannedPrintObject>,
-    pub(in crate::project_slice) object: SliceDataObject,
+    pub(in crate::project_slice) object: ConvertedObject,
 }
 
 pub(in crate::project_slice) struct LoadedPlateState {
@@ -27,14 +29,14 @@ pub(in crate::project_slice) struct LoadedPlateState {
     pub(in crate::project_slice) scale: CoordinateScale,
     pub(in crate::project_slice) validation_warnings: Vec<&'static str>,
     pub(in crate::project_slice) planned_objects: Vec<PlannedPrintObject>,
-    pub(in crate::project_slice) object: SliceDataObject,
+    pub(in crate::project_slice) object: ConvertedObject,
 }
 
 pub(in crate::project_slice) fn resolve(
     project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     load: Option<&SliceDataLoad>,
-) -> Result<Option<SliceDataObject>, SliceError> {
+) -> Result<Option<ConvertedObject>, SliceError> {
     let Some(load) = load else {
         return Ok(None);
     };
@@ -75,11 +77,7 @@ pub(in crate::project_slice) fn resolve(
         SliceError::SliceData(SliceDataError::MissingField("object payload".to_owned()))
     })?;
     let target = SliceDataTarget {
-        volume_ids: source
-            .volumes()
-            .iter()
-            .map(|volume| volume.id() as usize)
-            .collect(),
+        volume_count: source.volumes().len(),
         region_hashes: resolved_object
             .all_regions
             .iter()
@@ -92,9 +90,14 @@ pub(in crate::project_slice) fn resolve(
             error @ (SliceDataError::UnsupportedSupportLayers
             | SliceDataError::UnsupportedBridgeEdges),
         ) => return Err(SliceError::UnsupportedProjectFeature(error.to_string())),
+        Err(error @ SliceDataError::InvalidVolumeIndex { .. }) => {
+            // `Print.cpp:7086-7099`: Native returns CLI_IMPORT_CACHE_LOAD_FAILED;
+            // the CLI probe falls back to normal slicing with the same result.
+            return Err(SliceError::SliceData(error));
+        }
         Err(error) => return Err(SliceError::SliceData(error)),
     };
-    validate::validate(&object, source, resolved_object)?;
+    let object = validate::validate(&object, source, resolved_object)?;
     Ok(Some(object))
 }
 

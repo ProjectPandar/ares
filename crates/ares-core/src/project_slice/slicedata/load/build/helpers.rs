@@ -9,7 +9,7 @@ use crate::project_slice::perimeters::{
     types::PerimeterInputRecord,
 };
 
-use super::super::super::model::SliceDataObject;
+use super::super::ConvertedObject;
 
 pub(super) fn flow_coord(scale: CoordinateScale, value: f32) -> Result<Coord, SliceError> {
     let mm = f64::from(value);
@@ -56,7 +56,7 @@ pub(super) fn prelude_record(
 pub(super) fn traversal_record(
     record: &PerimeterInputRecord,
     resolved: &ResolvedProjectObject,
-    object: &SliceDataObject,
+    object: &ConvertedObject,
     scale: CoordinateScale,
     raft_layers: i32,
 ) -> Result<ClassicTraversalRecord, SliceError> {
