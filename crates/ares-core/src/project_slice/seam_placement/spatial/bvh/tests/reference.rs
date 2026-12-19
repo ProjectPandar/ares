@@ -37,8 +37,7 @@ fn ref_partition(
     order: &mut [usize],
     triangles: &[Triangle],
     dimension: usize,
-    mut left: usize,
-    mut right: usize,
+    (mut left, mut right): (usize, usize),
     target: usize,
 ) {
     while left < right {
@@ -102,7 +101,7 @@ pub(super) fn reference_rank_order(triangles: &[Triangle]) -> Vec<usize> {
         }
         let dimension = ref_split_dimension(ref_span_bounds(triangles, order, left, right));
         let center = (left + right) / 2;
-        ref_partition(order, triangles, dimension, left, right, center);
+        ref_partition(order, triangles, dimension, (left, right), center);
         assign(order, triangles, left, center, ranked);
         assign(order, triangles, center + 1, right, ranked);
     }
@@ -229,7 +228,7 @@ pub(super) fn ref_first_hit(
         }
         if let Some(distance) = ref_triangle_hit(value, origin, direction)
             && f64::from(distance) < f64::INFINITY
-            && best.map_or(true, |(best_distance, _)| distance < best_distance)
+            && best.is_none_or(|(best_distance, _)| distance < best_distance)
         {
             best = Some((distance, triangle));
         }
