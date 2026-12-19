@@ -7,14 +7,18 @@ pub(crate) fn invoke(bin: &Path, cwd: &Path, argv: &[&str]) -> Option<i32> {
     fs::write(artifacts.join("argv.nul"), argv.join("\0") + "\0").unwrap();
     fs::write(artifacts.join("cwd.txt"), cwd.display().to_string()).unwrap();
     fs::write(artifacts.join("tmpdir.txt"), tmp.display().to_string()).unwrap();
-    let output = Command::new(bin)
+    let mut command = Command::new(bin);
+    command
         .current_dir(cwd)
         .env("TMPDIR", &tmp)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
-        .args(argv)
-        .output()
-        .unwrap();
+        .args(argv);
+    let output = if crate::runner::native_command::is_native(bin) {
+        crate::runner::native_command::run(&mut command, &artifacts.join("capture"))
+    } else {
+        command.output().unwrap()
+    };
     let code = output.status.code();
     fs::write(artifacts.join("exit"), format!("{code:?}\n")).unwrap();
     fs::write(artifacts.join("stdout.log"), output.stdout).unwrap();

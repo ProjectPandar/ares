@@ -86,7 +86,8 @@ pub(super) fn compare_list_with_check(
     ];
     let run = |cmd: &mut Command, dir: &str| {
         fs::create_dir(root.join(dir)).unwrap();
-        let output = cmd.current_dir(&root).args(shared).output().unwrap();
+        cmd.current_dir(&root).args(shared);
+        let output = super::run_maybe_native(cmd, &root, dir);
         fs::write(root.join(format!("{dir}.stdout")), &output.stdout).unwrap();
         fs::write(root.join(format!("{dir}.stderr")), &output.stderr).unwrap();
         fs::write(

@@ -260,12 +260,13 @@ complete allowed list is:
 - `--dump-color-change` (file)
 - `--dump-move-dynamics` (file)
 
-The no-path output modifiers `--export-stl` and `--min-save` are also allowed;
-their products live under the remapped output directory, exported file, or
-fresh working directory. Relative output paths that stay inside the working
-directory keep their original argv spelling so diagnostics still name the
-original relative path; the fresh sandbox working directory isolates them and
-the final attempt's files are moved back into the canonical working directory.
+The no-path output modifiers `--export-stl`, `--min-save`, and
+`--export-statistics` are also allowed; their products live under the remapped
+output directory, exported file, or fresh working directory. Relative output
+paths that stay inside the working directory keep their original argv spelling
+so diagnostics still name the original relative path; the fresh sandbox working
+directory isolates them and the final attempt's files are moved back into the
+canonical working directory.
 Absolute output paths and relative output paths that escape the working
 directory are rewritten to attempt-local paths for the child and moved to their
 canonical targets from the final incident-free attempt. Existing baseline
@@ -295,9 +296,9 @@ is `outputdir` (`PrintConfig.cpp:13147-13151`). The Ares CLI slice command owns
 `-o` (`crates/ares-cli/src/args/slice_args.rs:113-127`) and runs without Native
 attempt planning. Any other output-producing flag passed to a Native capture
 fails loudly in the planner; it is never silently ignored. This includes
-`--output`/`-o`, `--pipe`, `--export-statistics`, `--export-slicedata`, any
-other `--export-*` flag, and any other `--dump-*` flag. A planner failure
-reports the unsupported flag and fails the capture as an infrastructure error.
+`--output`/`-o`, `--pipe`, `--export-slicedata`, any other `--export-*` flag,
+and any other `--dump-*` flag. A planner failure reports the unsupported flag
+and fails the capture as an infrastructure error.
 
 ## Capture points
 
@@ -314,16 +315,36 @@ Native captures at these boundaries:
   the repository wrapper when that variable is unset). Ares CLI invocations
   such as `slice -o`, `tools/chain-probe/role-filament-map.sh`,
   `three-mf-import`, the test binary, and other non-Native helpers run through
-  direct file-backed capture without attempt planning or retries.
+  direct file-backed capture without attempt planning or retries;
+- `crates/ares-cli/tests/orca_parity/runner/native_command.rs::run` and `run_with`,
+  which wrap raw Native `Command` invocations while preserving program, cwd,
+  arguments, and environment. Native-only multi-input captures route through
+  this adapter in `cli_assemble.rs::run_maybe_native` (including
+  `cli_assemble/list_*` and `cli_assemble/ordinary_arrange_modifiers.rs`),
+  `cli_export_settings_stl_routes.rs`, `cli_mtcpp.rs`,
+  `cli_non_bbl_3mf.rs`, `direct_stl_plate_action.rs`,
+  `direct_stl_print_options_support.rs`, `direct_stl_slice.rs`,
+  `direct_stl_slice/machine_preheating.rs`, `export_3mf/saved_multi_object.rs`,
+  `export_3mf_sliced/invoke.rs`, `export_statistics.rs`, and
+  `export_stl/process.rs`;
+- `crates/ares-cli/tests/orca_parity/export_stl/native_runner.rs::export`,
+  the direct `run_capped` boundary for Native exports in `export_stl.rs`
+  (including `export_stl/repair_route.rs`);
+- `crates/ares-cli/tests/orca_parity/export_stl/process.rs::{run_inputs,
+  run_process_with, run_after_import}`, the shared export-STL capture boundary
+  for single- and multi-input Native runs. Multi-input Native runs reserve the
+  shared backup path under the attempt `TMPDIR`, and leading-3MF runs keep the
+  preset FIFO/backup handshake inside each attempt sandbox.
 
 Native boundaries call `native_cleanup_abort::run_capped`, so `AttemptPlan::create`
 and `materialize` apply to every attempt in the capped sequence, not only to
 reruns after an incident. Direct non-Native captures write their live output,
 status, and lifecycle files in the command artifact directory with the
 canonical working directory as cwd, preserving directory identity and path
-coherence for harness helpers and their descendants. Tests that invoke
-`Command::new(runner.bin())` directly bypass these boundaries and do not use
-the attempt mirror.
+coherence for harness helpers and their descendants. Other raw
+`Command::new(runner.bin())` sites under `crates/ares-cli/tests` were audited and
+are single-input runs (or non-model `--version`/processor invocations), so they
+cannot reach the multi-input merge race; they retain direct capture.
 
 Raw captured stdout, stderr, lifecycle status, and attempt evidence remain
 available in the capture artifact directory. Generic stage captures keep

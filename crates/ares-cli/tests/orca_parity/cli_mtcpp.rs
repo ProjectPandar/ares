@@ -164,7 +164,12 @@ fn run(
             .arg(root.join("filament.json"))
             .arg(root.join("second.stl"));
     }
-    let result = command.arg(root.join("first.stl")).output().unwrap();
+    command.arg(root.join("first.stl"));
+    let result = if crate::runner::native_command::is_native(bin) {
+        crate::runner::native_command::run(&mut command, &cwd.with_extension("capture"))
+    } else {
+        command.output().unwrap()
+    };
     let exit = result.status.code();
     fs::write(cwd.join("exit"), format!("{exit:?}\n")).unwrap();
     fs::write(cwd.join("stdout"), &result.stdout).unwrap();

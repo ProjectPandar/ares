@@ -211,7 +211,11 @@ fn compare(
             .args(&inputs);
         let argv = command.get_args().collect::<Vec<_>>();
         fs::write(cwd.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
-        let output = command.output().unwrap();
+        let output = if crate::runner::native_command::is_native(bin) {
+            crate::runner::native_command::run(&mut command, &cwd.with_extension("capture"))
+        } else {
+            command.output().unwrap()
+        };
         fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
         fs::write(cwd.join("stdout"), &output.stdout).unwrap();
         fs::write(cwd.join("stderr"), &output.stderr).unwrap();

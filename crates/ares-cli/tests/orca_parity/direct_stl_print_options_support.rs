@@ -100,7 +100,8 @@ fn run_plain(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> Output
     let appdir = crate::orca_job_appdir::job_appdir(run_dir.join("app"));
     let tmp = run_dir.join("tmp");
     fs::create_dir_all(&tmp).unwrap();
-    let output = Command::new(bin)
+    let mut command = Command::new(bin);
+    command
         .current_dir(&cwd)
         .env("TMPDIR", &tmp)
         .env("ORCA_250_JOB_APPDIR", &appdir)
@@ -108,9 +109,12 @@ fn run_plain(bin: &Path, root: &Path, engine: &str, argv: &[OsString]) -> Output
         .args(argv)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .unwrap();
+        .stderr(Stdio::piped());
+    let output = if crate::runner::native_command::is_native(bin) {
+        crate::runner::native_command::run(&mut command, &run_dir.join("capture"))
+    } else {
+        command.output().unwrap()
+    };
     fs::rename(&cwd, run_dir.join("cwd")).unwrap();
     output
 }

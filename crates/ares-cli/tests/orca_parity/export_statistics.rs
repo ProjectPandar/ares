@@ -91,7 +91,11 @@ fn compare(count: usize, project: bool, unwritable: bool) {
             }
             command.args(&stls);
         }
-        let result = command.output().unwrap();
+        let result = if crate::runner::native_command::is_native(bin) {
+            crate::runner::native_command::run(&mut command, &cwd.with_extension("capture"))
+        } else {
+            command.output().unwrap()
+        };
         fs::write(cwd.join("exit"), format!("{:?}\n", result.status.code())).unwrap();
         fs::write(cwd.join("stderr"), &result.stderr).unwrap();
         (out, result.status.code())

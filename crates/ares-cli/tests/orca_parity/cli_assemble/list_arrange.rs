@@ -49,7 +49,8 @@ fn compare_list_placement(need_arrange: bool, small_center: [i32; 2]) {
         &filament,
     ];
     let run = |command: &mut Command, dir: &str| {
-        let result = command.current_dir(&root).args(shared).output().unwrap();
+        command.current_dir(&root).args(shared);
+        let result = super::run_maybe_native(command, &root, dir);
         fs::write(root.join(dir).join("stdout"), &result.stdout).unwrap();
         fs::write(root.join(dir).join("stderr"), &result.stderr).unwrap();
         fs::write(
@@ -181,12 +182,8 @@ fn compare_filaments(
     });
     let run = |command: &mut Command, dir: &str| {
         fs::create_dir(root.join(dir)).unwrap();
-        let result = command
-            .current_dir(&root)
-            .args(shared)
-            .args(flag)
-            .output()
-            .unwrap();
+        command.current_dir(&root).args(shared).args(flag);
+        let result = super::run_maybe_native(command, &root, dir);
         fs::write(root.join(format!("{dir}.stdout")), &result.stdout).unwrap();
         fs::write(root.join(format!("{dir}.stderr")), &result.stderr).unwrap();
         fs::write(

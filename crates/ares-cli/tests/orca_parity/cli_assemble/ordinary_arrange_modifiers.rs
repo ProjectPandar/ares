@@ -59,13 +59,12 @@ fn compare(case: &str, modifier: &[&str], parameter: Option<&str>) {
     ];
     let run = |command: &mut Command, dir: &str, flags: &[&str]| {
         fs::create_dir(root.join(dir)).unwrap();
-        let output = command
+        command
             .current_dir(&root)
             .args(["--slice", "0", "--outputdir", dir])
             .args(args)
-            .args(flags)
-            .output()
-            .unwrap();
+            .args(flags);
+        let output = super::run_maybe_native(command, &root, dir);
         fs::write(root.join(format!("{dir}.stdout")), &output.stdout).unwrap();
         fs::write(root.join(format!("{dir}.stderr")), &output.stderr).unwrap();
         success(output, &root);
