@@ -6,7 +6,7 @@ use crate::SliceError;
 use crate::geometry::ExPolygon;
 use crate::project::effective_config::types::ResolvedProjectObject;
 use crate::project_slice::{
-    compensation::{PostCompensationPrintObject, PreparedPostCompensation, RawBrimVolume},
+    compensation::{PostCompensationPrintObject, PreparedPostCompensation, RawFirstLayerGroup},
     extrusion_islands, fill_entities,
     fill_entities::LayerFillEntities,
     island_print_order,
@@ -85,7 +85,7 @@ pub(super) fn build(
                 .to_owned(),
         ));
     }
-    let volume_slices = build_brim_volumes(&object, source)?;
+    let first_layer_groups = build_first_layer_groups(&object, source)?;
     let (regions, raw_slices) = build_regions(
         &object,
         resolved_object,
@@ -103,8 +103,12 @@ pub(super) fn build(
         volume_slices: Vec::new(),
         regions,
     };
-    let compensated =
-        PostCompensationPrintObject::from_loaded(post_regions, volume_slices, lslices, raw_slices);
+    let compensated = PostCompensationPrintObject::from_loaded(
+        post_regions,
+        first_layer_groups,
+        lslices,
+        raw_slices,
+    );
     let compensated = PreparedPostCompensation {
         project,
         resolved,
@@ -263,40 +267,36 @@ fn build_regions(
     Ok((regions, raw_slices))
 }
 
-fn build_brim_volumes(
+fn build_first_layer_groups(
     object: &ConvertedObject,
     source: &crate::ProjectObject,
-) -> Result<Vec<RawBrimVolume>, SliceError> {
-    if object.first_layer_groups.is_empty() {
-        return Ok(Vec::new());
+) -> Result<Vec<RawFirstLayerGroup>, SliceError> {
+    let mut groups = Vec::with_capacity(object.first_layer_groups.len());
+    for (group_index, group) in object.first_layer_groups.iter().enumerate() {
+        let mut volume_ids = Vec::with_capacity(group.volume_ids.len());
+        for &volume_id in &group.volume_ids {
+            let Some(index) = source
+                .volumes()
+                .iter()
+                .position(|volume| volume.id() as usize == volume_id)
+            else {
+                return Err(SliceError::UnsupportedProjectFeature(format!(
+                    "slicedata field 'first_layer_groups[{group_index}].volume_ids' is not \
+                     representable (Print.cpp:7081-7102)"
+                )));
+            };
+            volume_ids.push(index);
+        }
+        if volume_ids.is_empty() {
+            continue;
+        }
+        groups.push(RawFirstLayerGroup {
+            group_id: group.group_id,
+            volume_ids,
+            slices: group.slices.clone(),
+        });
     }
-    let group = &object.first_layer_groups[0];
-    let Some(&volume_id) = group.volume_ids.first() else {
-        return Ok(Vec::new());
-    };
-    let Some(index) = source
-        .volumes()
-        .iter()
-        .position(|volume| volume.id() as usize == volume_id)
-    else {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "slicedata field 'first_layer_groups.volume_ids' is not representable \
-             (Print.cpp:7081-7102)"
-                .to_owned(),
-        ));
-    };
-    let volume = source.volumes().get(index).ok_or_else(|| {
-        SliceError::UnsupportedProjectFeature(
-            "slicedata field 'first_layer_groups.volume_ids' is not representable \
-             (Print.cpp:7081-7102)"
-                .to_owned(),
-        )
-    })?;
-    Ok(vec![RawBrimVolume {
-        source_volume_index: index,
-        volume_type: volume.volume_type(),
-        first_layer: group.slices.clone(),
-    }])
+    Ok(groups)
 }
 
 fn build_surface_records(

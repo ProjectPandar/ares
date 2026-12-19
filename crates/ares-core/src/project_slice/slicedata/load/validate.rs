@@ -37,6 +37,7 @@ pub(in crate::project_slice) struct ConvertedLayer {
 }
 
 pub(in crate::project_slice) struct ConvertedFirstLayerGroup {
+    pub(in crate::project_slice) group_id: u64,
     pub(in crate::project_slice) volume_ids: Vec<usize>,
     pub(in crate::project_slice) slices: Vec<ExPolygon>,
 }
@@ -258,29 +259,21 @@ pub(super) fn validate(
         });
     }
     let mut first_layer_groups = Vec::with_capacity(object.first_layer_groups.len());
-    if !object.first_layer_groups.is_empty() {
-        if source.volumes().len() != 1 || object.first_layer_groups.len() != 1 {
-            return Err(unsupported(
-                "slicedata field 'first_layer_groups' multi-volume or multiple groups \
-                 is not representable (Print.cpp:7081-7102)",
-            ));
-        }
-        let (Some(volume), Some(group)) =
-            (source.volumes().first(), object.first_layer_groups.first())
-        else {
-            return Err(unsupported(
-                "slicedata field 'first_layer_groups' is missing its target volume \
-                 (Print.cpp:7081-7102)",
-            ));
-        };
-        let volume_id = volume.id() as usize;
-        if group.group_id != 0 || group.volume_ids.as_slice() != [volume_id] {
-            return Err(unsupported(
-                "slicedata field 'first_layer_groups' volume ordering or group id \
-                 is not representable (Print.cpp:7081-7102)",
-            ));
+    for (group_index, group) in object.first_layer_groups.iter().enumerate() {
+        for &volume_id in &group.volume_ids {
+            if !source
+                .volumes()
+                .iter()
+                .any(|volume| volume.id() as usize == volume_id)
+            {
+                return Err(unsupported(format!(
+                    "slicedata field 'first_layer_groups[{group_index}].volume_ids' value \
+                     {volume_id} does not name a target model volume (Print.cpp:7081-7102)"
+                )));
+            }
         }
         first_layer_groups.push(ConvertedFirstLayerGroup {
+            group_id: group.group_id,
             volume_ids: group.volume_ids.clone(),
             slices: convert_expolygons(&group.slices, "first_layer_groups[].slices")?,
         });

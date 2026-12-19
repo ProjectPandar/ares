@@ -150,14 +150,25 @@ impl BrimPlan {
         {
             return Ok(None);
         }
-        let volume_slices = object.volume_slices().to_vec();
         let grouping_resolution = scaled_f64(
             traversal.scale,
             traversal.resolved.views.full.process.print.resolution.0,
         )?;
-        let offset_value = scaled_f64(traversal.scale, 0.05)?;
-        let volume_groups =
-            groups::group_volume_slices(volume_slices, raw, grouping_resolution, offset_value)?;
+        let volume_groups = if let Some(cached) = object.loaded_first_layer_groups() {
+            cached
+                .iter()
+                .filter(|group| !group.volume_ids.is_empty())
+                .map(|group| groups::BrimVolumeGroup {
+                    group_id: group.group_id as usize,
+                    volume_ids: group.volume_ids.clone(),
+                    slices: group.slices.clone(),
+                })
+                .collect()
+        } else {
+            let volume_slices = object.volume_slices().to_vec();
+            let offset_value = scaled_f64(traversal.scale, 0.05)?;
+            groups::group_volume_slices(volume_slices, raw, grouping_resolution, offset_value)?
+        };
 
         let full = &traversal.resolved.views.full;
         let print = &full.process.print;
