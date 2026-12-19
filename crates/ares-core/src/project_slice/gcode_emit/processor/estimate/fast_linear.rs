@@ -81,7 +81,7 @@ pub(super) fn try_record<'a>(
         let seam = associate_linear_seam(ctx.seams, extruding && has_xy, &mut ctx.state.position);
         let eligible = (!block.e_only || ctx.state.wiping) && seam.is_none();
         let vertex = ctx.recorder.next_vertex();
-        ctx.recorder.motion(RecordedMotion {
+        let rewritten = ctx.recorder.motion(RecordedMotion {
             source: index + 1,
             start: line_start,
             end,
@@ -101,6 +101,10 @@ pub(super) fn try_record<'a>(
             },
             ctx.recorder,
         );
+        if let Some(z) = rewritten {
+            ctx.state.position[2] = z;
+            ctx.seams.set_last_vertex_z(z);
+        }
     }
     *ctx.g1_line_id = base_id;
     *ctx.saw_motion_command = true;

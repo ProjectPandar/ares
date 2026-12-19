@@ -257,7 +257,7 @@ pub(super) fn try_record<'a>(
         let seam = ctx.seams.associate(extruding && has_xy, seam_end);
         let eligible = (!block.e_only || ctx.state.wiping) && seam.is_none();
         let vertex = ctx.recorder.next_vertex();
-        ctx.recorder.motion(RecordedMotion {
+        let rewritten = ctx.recorder.motion(RecordedMotion {
             source: index + 1,
             start: rec_start,
             end,
@@ -277,6 +277,12 @@ pub(super) fn try_record<'a>(
             },
             ctx.recorder,
         );
+        if seg_idx == arc_internal
+            && let Some(z) = rewritten
+        {
+            ctx.state.position[2] = z;
+            ctx.seams.set_last_vertex_z(z);
+        }
         rec_start = end;
     };
 
