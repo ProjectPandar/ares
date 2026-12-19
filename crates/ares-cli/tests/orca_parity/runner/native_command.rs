@@ -137,7 +137,7 @@ fn exit_status(signal: Option<i32>, exit_code: Option<i32>) -> ExitStatus {
     match (exit_code, signal) {
         (Some(code), _) => ExitStatus::from_raw((code & 0xff) << 8),
         (None, Some(signal)) => ExitStatus::from_raw(signal),
-        (None, None) => ExitStatus::from_raw(0),
+        (None, None) => unreachable!("terminated process has an exit code or a signal"),
     }
 }
 
