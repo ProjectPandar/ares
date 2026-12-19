@@ -203,7 +203,7 @@ pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<&'static str>,
-    loaded_object: Option<super::slicedata::SliceDataObject>,
+    loaded_object: Option<super::slicedata::load::ConvertedObject>,
     report_config: ReportConfig,
 }
 

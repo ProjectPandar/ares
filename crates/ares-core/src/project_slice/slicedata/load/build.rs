@@ -33,8 +33,7 @@ use crate::project_slice::{
 };
 
 use self::helpers::{prelude_record, traversal_record};
-use super::super::model::{SliceDataFirstLayerGroup, SliceDataObject};
-use super::{LoadedPlateState, convert};
+use super::{ConvertedObject, LoadedPlateState};
 
 pub(super) fn build(
     state: LoadedPlateState,
@@ -97,13 +96,7 @@ pub(super) fn build(
     let lslices = object
         .layers
         .iter()
-        .map(|layer| {
-            layer
-                .sliced_polygons
-                .iter()
-                .map(convert::expolygon)
-                .collect::<Vec<ExPolygon>>()
-        })
+        .map(|layer| layer.sliced_polygons.clone())
         .collect::<Vec<_>>();
     let post_regions = PostRegionPrintObject {
         plan: plan.clone(),
@@ -154,7 +147,7 @@ pub(super) fn build(
         )?));
     }
     let surface_records = build_surface_records(&object, &input, layer_count, region_count)?;
-    let fill_layers = build_fill_layers(&object, layer_count)?;
+    let fill_layers = build_fill_layers(&object, layer_count);
     let prelude = PostClassicPreludePrintObject {
         object: input,
         records: prelude_records,
@@ -239,7 +232,7 @@ type RawSlices = Vec<RegionRawSlices>;
 type BuiltRegions = (Vec<PostRegion>, RawSlices);
 
 fn build_regions(
-    object: &SliceDataObject,
+    object: &ConvertedObject,
     resolved: &ResolvedProjectObject,
     layer_count: usize,
     region_count: usize,
@@ -255,14 +248,10 @@ fn build_regions(
                     "layer_regions".to_owned(),
                 ))
             })?;
-            let surfaces = source
-                .slices
-                .iter()
-                .map(convert::surface)
-                .collect::<Result<Vec<_>, SliceError>>()?;
-            raw_slices[region_index]
-                .push(source.raw_slices.iter().map(convert::expolygon).collect());
-            layers.push(RegionLayer { surfaces });
+            raw_slices[region_index].push(source.raw_slices.clone());
+            layers.push(RegionLayer {
+                surfaces: source.slices.clone(),
+            });
         }
         regions.push(PostRegion {
             id: region_index,
@@ -275,13 +264,13 @@ fn build_regions(
 }
 
 fn build_brim_volumes(
-    object: &SliceDataObject,
+    object: &ConvertedObject,
     source: &crate::ProjectObject,
 ) -> Result<Vec<RawBrimVolume>, SliceError> {
     if object.first_layer_groups.is_empty() {
         return Ok(Vec::new());
     }
-    let group: &SliceDataFirstLayerGroup = &object.first_layer_groups[0];
+    let group = &object.first_layer_groups[0];
     let Some(&volume_id) = group.volume_ids.first() else {
         return Ok(Vec::new());
     };
@@ -306,12 +295,12 @@ fn build_brim_volumes(
     Ok(vec![RawBrimVolume {
         source_volume_index: index,
         volume_type: volume.volume_type(),
-        first_layer: group.slices.iter().map(convert::expolygon).collect(),
+        first_layer: group.slices.clone(),
     }])
 }
 
 fn build_surface_records(
-    object: &SliceDataObject,
+    object: &ConvertedObject,
     input: &crate::project_slice::perimeters::types::PostPerimeterInputPrintObject,
     layer_count: usize,
     region_count: usize,
@@ -334,53 +323,30 @@ fn build_surface_records(
                     ))
                 })?;
             records.push(Some(PreparedSurfaceTypeRecord {
-                perimeters: convert::perimeters(&region.perimeters)?,
-                thin_fills: convert::thin_fills(&region.thin_fills)?,
-                slices: region
-                    .slices
-                    .iter()
-                    .map(convert::surface)
-                    .collect::<Result<Vec<_>, SliceError>>()?,
-                fill_surfaces: region
-                    .fill_surfaces
-                    .iter()
-                    .map(convert::surface)
-                    .collect::<Result<Vec<_>, SliceError>>()?,
-                fill_expolygons: region
-                    .fill_expolygons
-                    .iter()
-                    .map(convert::expolygon)
-                    .collect(),
-                fill_no_overlap_expolygons: region
-                    .fill_no_overlap_expolygons
-                    .iter()
-                    .map(convert::expolygon)
-                    .collect(),
+                perimeters: region.perimeters.clone(),
+                thin_fills: region.thin_fills.clone(),
+                slices: region.slices.clone(),
+                fill_surfaces: region.fill_surfaces.clone(),
+                fill_expolygons: region.fill_expolygons.clone(),
+                fill_no_overlap_expolygons: region.fill_no_overlap_expolygons.clone(),
             }));
         }
     }
     Ok(records)
 }
 
-fn build_fill_layers(
-    object: &SliceDataObject,
-    layer_count: usize,
-) -> Result<Vec<LayerFillEntities>, SliceError> {
+fn build_fill_layers(object: &ConvertedObject, layer_count: usize) -> Vec<LayerFillEntities> {
     let mut layers = Vec::with_capacity(layer_count);
     for layer in &object.layers {
         let mut entities = LayerFillEntities::default();
         for (region_index, region) in layer.layer_regions.iter().enumerate() {
             let start = entities.perimeters.len();
-            entities
-                .perimeters
-                .extend(convert::perimeters(&region.perimeters)?);
+            entities.perimeters.extend(region.perimeters.clone());
             entities
                 .perimeter_ranges
                 .push(start..entities.perimeters.len());
             let start = entities.collections.len();
-            entities
-                .collections
-                .extend(convert::fill_collections(&region.fills)?);
+            entities.collections.extend(region.fills.clone());
             entities
                 .collection_ranges
                 .push((region_index, start..entities.collections.len()));
@@ -392,5 +358,5 @@ fn build_fill_layers(
         }
         layers.push(entities);
     }
-    Ok(layers)
+    layers
 }
