@@ -106,25 +106,6 @@ fn write_atomic(cache_dir: &Path, target: &Path, bytes: &[u8]) {
     }
 }
 
-#[cfg(unix)]
-fn lock_exclusive(file: &fs::File) {
-    use std::os::unix::io::AsRawFd;
-
-    let fd = file.as_raw_fd();
-    loop {
-        // SAFETY: `fd` is a valid open file descriptor for the lifetime of `file`.
-        let rc = unsafe { libc::flock(fd, libc::LOCK_EX) };
-        if rc == 0 {
-            break;
-        }
-        let err = std::io::Error::last_os_error();
-        assert_eq!(err.raw_os_error(), Some(libc::EINTR), "flock failed: {err}");
-    }
-}
-
-#[cfg(not(unix))]
-fn lock_exclusive(_file: &fs::File) {}
-
 fn load_or_run_dump(repo: &Path, artifacts: &Path) -> (Vec<u8>, Vec<u8>, Value) {
     let key = inputs_sha256(repo);
     let cache_dir = std::env::temp_dir().join("ares-configdef-dump-v1");
@@ -145,7 +126,9 @@ fn load_or_run_dump(repo: &Path, artifacts: &Path) -> (Vec<u8>, Vec<u8>, Value) 
         .truncate(false)
         .open(cache_dir.join(format!("{key}.lock")))
         .unwrap();
-    lock_exclusive(&lock_file);
+    lock_file
+        .lock()
+        .expect("failed to lock configdef dump cache");
 
     if let Ok(stdout) = fs::read(&stdout_cache)
         && let Ok(parsed) = serde_json::from_slice::<Value>(&stdout)
