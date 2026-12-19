@@ -1,5 +1,5 @@
 name: Restore Web E2E Shard Timings
-description: Restore all per-shard desktop timing baselines so shards do not overwrite each other
+description: Restore all per-shard desktop timing baselines into one merged timing set
 runs:
   using: composite
   steps:

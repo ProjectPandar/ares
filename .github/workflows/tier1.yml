@@ -296,6 +296,8 @@ jobs:
       - uses: ./.github/actions/restore-web-build-artifact
         id: web-artifact
       - uses: ./.github/actions/setup-web-deps
+      - name: Restore desktop E2E timings
+        uses: ./.github/actions/restore-web-timings
       - uses: ./.github/actions/cache-web-wasm
         if: github.event_name != 'merge_group'
         id: web-wasm
@@ -308,7 +310,18 @@ jobs:
         env:
           WASM_CACHE_HIT: ${{ github.event_name == 'merge_group' && steps.web-artifact.outputs.wasm-hit || steps.web-wasm.outputs.wasm-hit }}
           PANIC_PROBE_CACHE_HIT: ${{ github.event_name == 'merge_group' && steps.web-artifact.outputs.panic-probe-hit || steps.web-wasm.outputs.panic-probe-hit }}
-        run: bash scripts/ci/run-web-build.sh && bun scripts/ci/balance-web-shards.mjs verify --web-dir web --project desktop --total 4
+        run: |
+          bash scripts/ci/run-web-build.sh
+          bun scripts/ci/balance-web-shards.mjs plan --web-dir web --project desktop --total 4 \
+            --timings "$RUNNER_TEMP/web-timings" --out-dir "$RUNNER_TEMP/web-desktop-plan"
+      - name: Upload desktop shard plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-desktop-plan
+          path: ${{ runner.temp }}/web-desktop-plan/shard-*.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
       - uses: actions/cache/save@v4
         with:
           path: target/ci-web-bundle
@@ -360,6 +373,33 @@ jobs:
         with:
           path: ${{ runner.temp }}/web-timings/shard-${{ matrix.shard }}.json
           key: web-desktop-timings-v2-shard-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload desktop shard report
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-desktop-report-${{ matrix.shard }}
+          path: ${{ runner.temp }}/web-results/desktop-${{ matrix.shard }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  web-desktop-coverage:
+    name: web-desktop-coverage
+    needs: [web-build, web-desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - uses: ./.github/actions/setup-web-deps
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: web-desktop-report-*
+          path: ${{ runner.temp }}/web-results
+          merge-multiple: true
+      - name: Prove executed desktop spec coverage
+        run: bun scripts/ci/balance-web-shards.mjs verify-reports --web-dir web --project desktop --total 4 --reports-dir "$RUNNER_TEMP/web-results"
 
   web-packages:
     needs: [merge-scope, web-build, build-parity]
@@ -409,7 +449,7 @@ jobs:
   tier1-gate:
     name: tier1-gate
     if: always()
-    needs: [merge-scope, generated-fixtures, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-cli-macos-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-packages, web-mobile]
+    needs: [merge-scope, generated-fixtures, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-cli-macos-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-desktop-coverage, web-packages, web-mobile]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate required Tier 1 checks
@@ -432,6 +472,7 @@ jobs:
           RES_WEB_BUILD: ${{ needs.web-build.result }}
           RES_WEB_STREAM: ${{ needs.web-streaming.result }}
           RES_WEB_DESKTOP: ${{ needs.web-desktop.result }}
+          RES_WEB_DESKTOP_COVERAGE: ${{ needs.web-desktop-coverage.result }}
           RES_WEB_PKGS: ${{ needs.web-packages.result }}
           RES_WEB_MOBILE: ${{ needs.web-mobile.result }}
         run: |
@@ -447,6 +488,6 @@ jobs:
           if [ "$RUN_CLI_MACOS" = "true" ]; then chk rust-cli-macos-check "$RES_CLI_MACOS"; fi
           if [ "$RUN_COMPLETE_SUITE" = "true" ]; then
             chk build-parity "$RES_BUILD_PARITY"; chk parity-official "$RES_OFFICIAL"; chk parity-seeded "$RES_SEEDED"
-            chk web-build "$RES_WEB_BUILD"; chk web-streaming "$RES_WEB_STREAM"; chk web-desktop "$RES_WEB_DESKTOP"; chk web-packages "$RES_WEB_PKGS"; chk web-mobile "$RES_WEB_MOBILE"
+            chk web-build "$RES_WEB_BUILD"; chk web-streaming "$RES_WEB_STREAM"; chk web-desktop "$RES_WEB_DESKTOP"; chk web-desktop-coverage "$RES_WEB_DESKTOP_COVERAGE"; chk web-packages "$RES_WEB_PKGS"; chk web-mobile "$RES_WEB_MOBILE"
           fi
           exit "$failed"
