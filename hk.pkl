@@ -36,7 +36,7 @@ local pre_push_steps = new Mapping<String, Step> {
     check = "bun --cwd web lint --no-script --max-warnings=0 packages app e2e pages"
   }
   ["web-shards-proof"] {
-    check = "bun scripts/ci/balance-web-shards.mjs verify --web-dir web --project desktop --total 4"
+    check = "bun scripts/ci/balance-web-shards.mjs verify --web-dir web --project desktop --total 4 && bash scripts/ci/balance-web-shards.test.sh"
   }
   ["ci-scripts-and-pins"] {
     check = "bash -n scripts/ci/*.sh && bash scripts/ci/toolchain-image.sh verify-pins"
