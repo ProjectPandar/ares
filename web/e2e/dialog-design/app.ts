@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Route, expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { FIRST_RUN_CONFIG } from "../failureDiagnostics";
+import { FIRST_RUN_CONFIG, isolationHeaders } from "../failureDiagnostics";
 
 /**
  * How the app is driven into the state of a dialog artboard. The app config is seeded, never
@@ -138,7 +138,7 @@ export async function crashEngine(page: Page) {
     return async (route: Route) => {
       if (served) return route.fallback();
       served = true;
-      await route.fulfill({ body: readFileSync(`${probe}${file}`), contentType });
+      await route.fulfill({ body: readFileSync(`${probe}${file}`), contentType, headers: isolationHeaders });
     };
   };
   await page.route("**/assets/worker-*.js", first("worker.js", "text/javascript"));

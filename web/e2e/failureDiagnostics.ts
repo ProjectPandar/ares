@@ -47,6 +47,16 @@ export const FIRST_RUN_CONFIG = {
   preferredFilamentMapMode: "Auto For Flush",
 };
 
+/**
+ * The preview serves these on every response, from `app/public/_headers`. A fulfilled response
+ * stands in for one the server would send, so under the isolated preview it needs them too.
+ */
+export const isolationHeaders = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+
 /** Pages of `target` without an app config start with `FIRST_RUN_CONFIG`. */
 export const seedFirstRun = (target: Page | BrowserContext) =>
   target.addInitScript((record) => {
