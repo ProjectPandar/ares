@@ -7,6 +7,8 @@ use serde_json::Value;
 
 use crate::runner::OrcaRunner;
 
+#[path = "cli_slicedata_layer_swap.rs"]
+mod layer_swap;
 #[path = "cli_slicedata_loaded_refusals.rs"]
 mod refusals;
 

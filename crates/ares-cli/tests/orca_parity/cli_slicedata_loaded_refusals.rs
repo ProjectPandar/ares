@@ -1,4 +1,5 @@
 use std::{
+    fs,
     io::{Cursor, Read, Write},
     path::Path,
 };
@@ -8,7 +9,10 @@ use serde_json::{Value, json};
 use crate::runner::OrcaRunner;
 
 use super::super::super::cli_top_level_slice_actions::MK4;
-use super::super::{case_root, export_cache_named, modified, repaired, run_bin, save_project};
+use super::super::{
+    case_root, compare_result, export_cache_named, files, modified, normalized, repaired, run_bin,
+    save_project,
+};
 use super::{combined, write_case};
 
 fn set_no_extrusion(value: &mut Value) -> bool {
@@ -253,6 +257,61 @@ fn slicedata_load_crafted_payloads_fail_loudly() {
             (field, citation),
         );
     }
+}
+
+#[test]
+fn slicedata_load_out_of_range_group_volume_index_falls_back_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = case_root("bad-group-index");
+    let saved = save_project(&runner, &root, MK4);
+    let (name, raw) = export_cache_named(&runner, &root, &saved);
+    let bytes = modified(&raw, |value| {
+        value["first_layer_groups"][0]["volume_ids"][0] = Value::from(99);
+    });
+    let payload = repaired(&bytes);
+    let case_root = root.join("crafted");
+    for side in ["native", "ares"] {
+        write_case(&case_root.join(side), &saved, &name, &payload);
+    }
+    let args = [
+        "--debug",
+        "0",
+        "--load-slicedata",
+        "cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+    let native = run_bin(runner.bin(), &case_root.join("native"), &args);
+    let ares = run_bin(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &case_root.join("ares"),
+        &args,
+    );
+    assert_eq!(
+        native.status.code(),
+        Some(0),
+        "Native: {}",
+        combined(&native)
+    );
+    assert_eq!(ares.status.code(), Some(0), "Ares: {}", combined(&ares));
+    assert_eq!(
+        files(&case_root.join("ares")),
+        files(&case_root.join("native"))
+    );
+    let native_bytes = fs::read(case_root.join("native/out/plate_1.gcode")).unwrap();
+    let ares_bytes = fs::read(case_root.join("ares/out/plate_1.gcode")).unwrap();
+    assert_eq!(
+        normalized(&ares_bytes, "Ares"),
+        normalized(&native_bytes, "OrcaSlicer")
+    );
+    let mut report = Vec::new();
+    compare_result(&mut report, &case_root);
+    assert!(report.is_empty(), "volume index mismatch: {report:?}");
 }
 
 #[test]
