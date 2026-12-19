@@ -40,8 +40,8 @@ The oracle image includes the source-pinned `cut-groove` observer used by the we
 
 ## Shard Balancing & Completeness Proofs
 
-- **Web E2E (`scripts/ci/balance-web-shards.mjs`)**: partitions `web-desktop` specs into 4 disjoint `--workers 1` shards via LPT greedy bin-packing using recorded `main`/`merge_group` per-file timings, reports any spec file exceeding `20s` for splitting, and proves `union(shards) == 100% of project specs` in both `fast-checks` and `web-build`.
-- **Parity (`scripts/ci/verify-parity-shards.sh`)**: proves in `build-parity` that the 8 `parity-official` and 8 `parity-seeded` `nextest` hash shards are disjoint and cover 100% of each profile's tests.
+- **Web E2E (`scripts/ci/balance-web-shards.mjs`)**: `web-build` restores one timing set once, computes a single LPT plan over the discovered `web-desktop` specs, proves the four shards are disjoint and complete, and uploads the four shard lists as the `web-desktop-plan` artifact. Each `web-desktop` shard runs its assigned list with `--workers 1 --retries 0`. `web-desktop-coverage` reads the four Playwright JSON reports and fails unless the union of executed specs equals 100% of the discovered desktop spec set with zero duplicates. `fast-checks` and `pre-push` run `verify` to prove the planner itself partitions any input spec set completely.
+- **Parity (`scripts/ci/verify-parity-shards.sh`)**: proves in `build-parity` that the 8 `parity-official` and 8 `parity-seeded` `nextest` hash shards are disjoint and cover 100% of each profile's tests. Hash partitions depend only on the immutable archive and test names, not on restored cache state, so shards cannot diverge the way timing-based web shards could.
 
 ## Local Hooks (`hk`)
 
@@ -54,7 +54,7 @@ hk run pre-push
 ```
 
 - `pre-commit`: runs `rustfmt --check`, `bun fmt --check`, staged-file `bun --cwd web lint --no-script --max-warnings=0`, and `bash -n` (`< 1s`).
-- `pre-push`: runs `cargo fmt --check`, `web fmt:check`, `web lint`, `balance-web-shards.mjs verify`, and `scripts/ci` checks (`< 9s`).
+- `pre-push`: runs `cargo fmt --check`, `web fmt:check`, `web lint`, `balance-web-shards.mjs verify` with its script behavior test, and `scripts/ci` checks (`< 9s`).
 
 ## One-Time GitHub Repository Setup
 
