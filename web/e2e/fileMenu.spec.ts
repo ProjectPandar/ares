@@ -120,6 +120,10 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
 
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  // Playwright enables Chromium's file chooser interception asynchronously with the first
+  // `filechooser` listener and disables it when the last one is removed. Keep one attached for
+  // the test so a keyboard shortcut cannot run before interception is enabled.
+  page.on("filechooser", () => {});
   const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.userAgent));
   const status = page.getByTestId("status");
   const fileButton = page.getByRole("button", { name: "File", exact: true });
