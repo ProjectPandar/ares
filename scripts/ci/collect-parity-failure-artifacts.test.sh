@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT="$ROOT/scripts/ci/collect-parity-failure-artifacts.py"
+SCRIPT="$ROOT/scripts/ci/collect-parity-failure-artifacts.mjs"
 mkdir -p "$ROOT/target"
 RUN="$(mktemp -d "$ROOT/target/collect-parity-failure-artifacts-test.XXXXXX")"
 cleanup() {
@@ -33,7 +33,7 @@ cat > "$RUN/junit.xml" <<'EOF'
 </testsuites>
 EOF
 
-python3 "$SCRIPT" \
+bun "$SCRIPT" \
   --junit "$RUN/junit.xml" \
   --artifacts-root "$ARTIFACTS" \
   --out "$RUN/out" \
@@ -66,7 +66,7 @@ mapped_root="$(PATH="$RUN/bin:$PATH" \
 [ "$mapped_root" = "$RUN/pin-root/ares-cli/orca_parity/mod/fails_here" ]
 test -d "$mapped_root"
 
-python3 "$SCRIPT" \
+bun "$SCRIPT" \
   --junit "$RUN/missing-junit.xml" \
   --artifacts-root "$ARTIFACTS" \
   --out "$RUN/missing-out" \
