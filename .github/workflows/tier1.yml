@@ -269,7 +269,7 @@ jobs:
       - name: Collect parity-official failure artifacts
         if: failure()
         run: |
-          python3 scripts/ci/collect-parity-failure-artifacts.py \
+          bun scripts/ci/collect-parity-failure-artifacts.mjs \
             --junit "target/nextest/parity-official/junit.xml" \
             --artifacts-root "$RUNNER_TEMP/parity-artifacts" \
             --out "$RUNNER_TEMP/parity-failure-artifacts" \
@@ -306,7 +306,7 @@ jobs:
       - name: Collect parity-seeded failure artifacts
         if: failure()
         run: |
-          python3 scripts/ci/collect-parity-failure-artifacts.py \
+          bun scripts/ci/collect-parity-failure-artifacts.mjs \
             --junit "target/nextest/parity-seeded/junit.xml" \
             --artifacts-root "$RUNNER_TEMP/parity-artifacts" \
             --out "$RUNNER_TEMP/parity-failure-artifacts" \
