@@ -103,8 +103,13 @@ it with the worker messages to `target/web-e2e/drag-preview/result.json`. The sa
 the per-step shell records the step-wise numbers for comparison (it fails there). Both are
 copied under the run's log directory.
 
-`firstFrame.spec.ts` drags the model at the canvas centre. Its idle check now starts after the
-release commit has changed `data-instances` and the viewport has drawn it. The existing
+`firstFrame.spec.ts` drags the model at the canvas centre. While the pointer moves, each
+`GLCanvas3D::on_mouse` dragging branch sets `m_dirty = true` (`GLCanvas3D.cpp:5164-5222`) and
+draws at most once; the release calls `do_move(L("Move object"))` (`:5371-5372`), whose
+`m_dirty = true` (`:5778`) draws the committed change separately. The spec reads the draw
+counter after the moves and before the release, bounds that window by one draw per move, then
+asserts the release commit's own draw separately. Its idle check starts after the release
+commit has changed `data-instances` and the viewport has drawn it. The existing
 `plateMove`, `plateRotate`, `plateScale`, `plateMirror`, `platerToolbar`, `undoRedo` and
 `viewportObjectMenu` specs keep passing, including their OrcaSlicer oracle legs.
 

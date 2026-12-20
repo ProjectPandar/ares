@@ -54,6 +54,7 @@ test("the viewport draws without animation frames, once per change", async ({ pa
 
   // A drag of the model at the canvas centre: each pointer move renders at most once.
   const box = (await shownTab(page).getByTestId("viewport").boundingBox())!;
+  const viewport = shownTab(page).getByTestId("viewport");
   const instances = () => shownTab(page).locator(".viewport").getAttribute("data-instances");
   const before = await instances();
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -62,13 +63,17 @@ test("the viewport draws without animation frames, once per change", async ({ pa
   const beforeDrag = await renders(page);
   const moves = 10;
   await page.mouse.move(x + 200, y + 50, { steps: moves });
-  await page.mouse.up();
-  const dragRenders = (await renders(page)) - beforeDrag;
-  expect(dragRenders).toBeGreaterThan(0);
-  expect(dragRenders).toBeLessThanOrEqual(moves);
+  await expect(viewport).not.toHaveAttribute("data-drawing");
+  const moveRenders = (await renders(page)) - beforeDrag;
+  expect(moveRenders).toBeGreaterThan(0);
+  expect(moveRenders).toBeLessThanOrEqual(moves);
   // The release commits the drag once (GLCanvas3D::do_move), and that change renders.
+  const beforeRelease = await renders(page);
+  await page.mouse.up();
   await expect.poll(instances).not.toBe(before);
-  await expect(shownTab(page).getByTestId("viewport")).not.toHaveAttribute("data-drawing");
+  await expect.poll(() => renders(page)).toBeGreaterThan(beforeRelease);
+  expect((await renders(page)) - beforeRelease).toBe(1);
+  await expect(viewport).not.toHaveAttribute("data-drawing");
 
   // Nothing renders while nothing changes.
   const idle = await renders(page);
