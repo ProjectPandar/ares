@@ -195,6 +195,26 @@ jobs:
         env:
           RUST_CRATES: ${{ steps.select.outputs.rust_crates }}
         run: bash scripts/ci/run-nonparity-tests.sh
+      - name: Upload non-parity JUnit report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-nonparity-junit
+          path: |
+            target/nextest/default/junit.xml
+            plugins/*/target/nextest/default/junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload non-parity artifact directories
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-nonparity-artifacts
+          path: |
+            ${{ runner.temp }}/enum.*
+            ${{ runner.temp }}/configdef-context.*
+          if-no-files-found: warn
+          retention-days: 7
 
   build-parity:
     needs: [merge-scope, generated-fixtures]
@@ -246,6 +266,22 @@ jobs:
           ghcr-token: ${{ github.token }}
       - name: Run parity-official shard ${{ matrix.shard }}/8
         run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/parity-archive/orca-parity.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --no-fail-fast --test-threads 4 --profile parity-official --partition "hash:${{ matrix.shard }}/8"
+      - name: Collect parity-official failure artifacts
+        if: failure()
+        run: |
+          python3 scripts/ci/collect-parity-failure-artifacts.py \
+            --junit "target/nextest/parity-official/junit.xml" \
+            --artifacts-root "$RUNNER_TEMP/parity-artifacts" \
+            --out "$RUNNER_TEMP/parity-failure-artifacts" \
+            --max-bytes 104857600
+      - name: Upload parity-official failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-official-failure-${{ matrix.shard }}
+          path: ${{ runner.temp }}/parity-failure-artifacts
+          if-no-files-found: warn
+          retention-days: 7
 
   parity-seeded:
     name: parity-seeded (${{ matrix.shard }}/8)
@@ -267,6 +303,22 @@ jobs:
           ghcr-token: ${{ github.token }}
       - name: Run parity-seeded shard ${{ matrix.shard }}/8
         run: cargo-nextest nextest run --archive-file "$RUNNER_TEMP/parity-archive/orca-parity.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" --no-fail-fast --test-threads 4 --profile parity-seeded --partition "hash:${{ matrix.shard }}/8"
+      - name: Collect parity-seeded failure artifacts
+        if: failure()
+        run: |
+          python3 scripts/ci/collect-parity-failure-artifacts.py \
+            --junit "target/nextest/parity-seeded/junit.xml" \
+            --artifacts-root "$RUNNER_TEMP/parity-artifacts" \
+            --out "$RUNNER_TEMP/parity-failure-artifacts" \
+            --max-bytes 104857600
+      - name: Upload parity-seeded failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-seeded-failure-${{ matrix.shard }}
+          path: ${{ runner.temp }}/parity-failure-artifacts
+          if-no-files-found: warn
+          retention-days: 7
 
   web-build:
     needs: [merge-scope, generated-fixtures]
@@ -343,7 +395,21 @@ jobs:
           browsers: chromium
           ghcr-token: ${{ github.token }}
       - name: Run desktop-streaming E2E
-        run: bunx --cwd web playwright test --config playwright.config.ts --project desktop-streaming --workers 1 --retries 0 --output "$RUNNER_TEMP/web-results/streaming"
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/web-results/streaming.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-results"
+          bunx --cwd web playwright test --config playwright.config.ts --project desktop-streaming --workers 1 --retries 0 --reporter=line,json --output "$RUNNER_TEMP/web-results/streaming"
+      - name: Upload desktop-streaming failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-streaming-failure
+          path: |
+            ${{ runner.temp }}/web-results/streaming
+            ${{ runner.temp }}/web-results/streaming.json
+          if-no-files-found: warn
+          retention-days: 7
 
   web-desktop:
     name: web-desktop (${{ matrix.shard }}/4)
@@ -374,6 +440,7 @@ jobs:
           path: ${{ runner.temp }}/web-timings/shard-${{ matrix.shard }}.json
           key: web-desktop-timings-v2-shard-${{ matrix.shard }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload desktop shard report
+        if: "!cancelled()"
         uses: actions/upload-artifact@v4
         with:
           name: web-desktop-report-${{ matrix.shard }}
@@ -381,10 +448,21 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 14
+      - name: Upload desktop shard failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-desktop-failure-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/web-results/desktop-${{ matrix.shard }}
+            ${{ runner.temp }}/web-results/desktop-${{ matrix.shard }}.json
+          if-no-files-found: warn
+          retention-days: 7
 
   web-desktop-coverage:
     name: web-desktop-coverage
     needs: [web-build, web-desktop]
+    if: "!cancelled() && needs.web-build.result == 'success'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -417,7 +495,21 @@ jobs:
           ghcr-token: ${{ github.token }}
           parity-archive-key: ci-parity-archive-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Run packages E2E (workers=1)
-        run: bunx --cwd web playwright test --config playwright.config.ts --project packages --workers 1 --retries 0 --output "$RUNNER_TEMP/web-results/packages"
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/web-results/packages.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-results"
+          bunx --cwd web playwright test --config playwright.config.ts --project packages --workers 1 --retries 0 --reporter=line,json --output "$RUNNER_TEMP/web-results/packages"
+      - name: Upload packages failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-packages-failure
+          path: |
+            ${{ runner.temp }}/web-results/packages
+            ${{ runner.temp }}/web-results/packages.json
+          if-no-files-found: warn
+          retention-days: 7
 
   web-mobile:
     needs: [merge-scope, web-build, generated-fixtures]
@@ -444,7 +536,21 @@ jobs:
       - name: Unpack prebuilt web bundle
         run: tar --zstd -xf target/ci-web-bundle/web-dist.tar.zst -C "$GITHUB_WORKSPACE" && rm -rf target/ci-web-bundle
       - name: Run mobile E2E (iphone, pixel, ipad)
-        run: bunx --cwd web playwright test --config playwright.config.ts --project iphone --project pixel --project ipad --workers 1 --retries 0 --output "$RUNNER_TEMP/web-results/mobile"
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/web-results/mobile.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-results"
+          bunx --cwd web playwright test --config playwright.config.ts --project iphone --project pixel --project ipad --workers 1 --retries 0 --reporter=line,json --output "$RUNNER_TEMP/web-results/mobile"
+      - name: Upload mobile failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-mobile-failure
+          path: |
+            ${{ runner.temp }}/web-results/mobile
+            ${{ runner.temp }}/web-results/mobile.json
+          if-no-files-found: warn
+          retention-days: 7
 
   tier1-gate:
     name: tier1-gate
