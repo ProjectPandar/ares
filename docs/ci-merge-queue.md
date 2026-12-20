@@ -52,12 +52,14 @@ inspected without rerunning it:
   `desktop-<shard>.json`, uploaded on success and failure so `web-desktop-coverage`
   always checks every shard report; a missing report fails that job.
 - `web-desktop-failure-<shard>` (7 days, failure only): the JSON report and
-  `desktop-<shard>/` test-results (traces and screenshots for failed tests).
+  `desktop-<shard>/` test-results (traces and screenshots for failed tests;
+  passing tests' output is discarded).
 - `web-streaming-failure`, `web-packages-failure`, `web-mobile-failure` (7 days,
   failure only): Playwright JSON report and test-results directory.
 - `parity-official-failure-<shard>` and `parity-seeded-failure-<shard>` (7 days,
   failure only): nextest `junit.xml`, `failed-tests.txt`, `collection-summary.txt`,
-  and `artifacts/<binary>/<test>/` for failed tests only. Each test gets an isolated
+  and `artifacts/<binary>/<test>/` for failed tests only, collected by
+  `bun scripts/ci/collect-parity-failure-artifacts.mjs`. Each test gets an isolated
   artifact root; the copied payload is capped at 100 MiB per shard and files that
   cross the cap are truncated and recorded in `collection-summary.txt`.
 - `rust-nonparity-junit` and `rust-nonparity-artifacts` (7 days, failure only):
@@ -65,9 +67,13 @@ inspected without rerunning it:
   `configdef-context.*` artifact directories.
 
 Playwright keeps traces and screenshots only for failed tests (`trace:
-retain-on-failure`, `screenshot: only-on-failure`); tests still run with zero
-retries. JSON reports are about 10-25 KiB; a failure trace is usually 1-10 MiB and
-a parity failure payload is typically a few MiB, bounded by the 100 MiB cap.
+retain-on-failure`, `screenshot: only-on-failure`, `preserveOutput:
+failures-only`); tests still run with zero retries. On a full 99-test desktop
+shard with workers=1, enabling `retain-on-failure` changed wall time from 804,889
+ms to 840,363 ms (+4.4%) with identical per-test outcomes; the failed test left a
+4.7 MiB `trace.zip`, the shard JSON report was about 144 KiB, and with
+`preserveOutput: failures-only` its captured output directory was 4.46 MB. A
+parity failure payload is typically a few MiB, bounded by the 100 MiB cap.
 
 ## Local Hooks (`hk`)
 
