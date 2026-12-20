@@ -43,6 +43,38 @@ The oracle image includes the source-pinned `cut-groove` observer used by the we
 - **Web E2E (`scripts/ci/balance-web-shards.mjs`)**: `web-build` restores one timing set once, computes a single LPT plan over the discovered `web-desktop` specs, proves the four shards are disjoint and complete, and uploads the four shard lists as the `web-desktop-plan` artifact. Each `web-desktop` shard runs its assigned list with `--workers 1 --retries 0`. `web-desktop-coverage` reads the four Playwright JSON reports and fails unless the union of executed specs equals 100% of the discovered desktop spec set with zero duplicates. `fast-checks` and `pre-push` run `verify` to prove the planner itself partitions any input spec set completely.
 - **Parity (`scripts/ci/verify-parity-shards.sh`)**: proves in `build-parity` that the 8 `parity-official` and 8 `parity-seeded` `nextest` hash shards are disjoint and cover 100% of each profile's tests. Hash partitions depend only on the immutable archive and test names, not on restored cache state, so shards cannot diverge the way timing-based web shards could.
 
+## Failure Artifacts
+
+A failing Tier 1 test job uploads short-lived diagnostics so a failed shard can be
+inspected without rerunning it:
+
+- `web-desktop-report-<shard>` (14 days): Playwright JSON report
+  `desktop-<shard>.json`, uploaded on success and failure so `web-desktop-coverage`
+  always checks every shard report; a missing report fails that job.
+- `web-desktop-failure-<shard>` (7 days, failure only): the JSON report and
+  `desktop-<shard>/` test-results (traces and screenshots for failed tests;
+  passing tests' output is discarded).
+- `web-streaming-failure`, `web-packages-failure`, `web-mobile-failure` (7 days,
+  failure only): Playwright JSON report and test-results directory.
+- `parity-official-failure-<shard>` and `parity-seeded-failure-<shard>` (7 days,
+  failure only): nextest `junit.xml`, `failed-tests.txt`, `collection-summary.txt`,
+  and `artifacts/<binary>/<test>/` for failed tests only, collected by
+  `bun scripts/ci/collect-parity-failure-artifacts.mjs`. Each test gets an isolated
+  artifact root; the copied payload is capped at 100 MiB per shard and files that
+  cross the cap are truncated and recorded in `collection-summary.txt`.
+- `rust-nonparity-junit` and `rust-nonparity-artifacts` (7 days, failure only):
+  nextest `junit.xml` with failed-test output plus the `enum.*` and
+  `configdef-context.*` artifact directories.
+
+Playwright keeps traces and screenshots only for failed tests (`trace:
+retain-on-failure`, `screenshot: only-on-failure`, `preserveOutput:
+failures-only`); tests still run with zero retries. On a full 99-test desktop
+shard with workers=1, enabling `retain-on-failure` changed wall time from 804,889
+ms to 840,363 ms (+4.4%) with identical per-test outcomes; the failed test left a
+4.7 MiB `trace.zip`, the shard JSON report was about 144 KiB, and with
+`preserveOutput: failures-only` its captured output directory was 4.46 MB. A
+parity failure payload is typically a few MiB, bounded by the 100 MiB cap.
+
 ## Local Hooks (`hk`)
 
 Install the enforced git hooks (`hk v2.14.0`):

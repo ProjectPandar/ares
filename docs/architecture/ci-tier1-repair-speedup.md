@@ -20,6 +20,9 @@ build job 下载文件，但仍用 `needs: build` 等待检查成功。已移除
 **消费 job 内立即删除** artifact（例如 `geekyeggo/delete-artifact` 或
 GitHub REST API）；不能以短 retention 或末尾独立 cleanup job 替代。
 
+更新：测试 job 失败时会短保留上传诊断 artifacts（名称、路径与 100 MiB 上限见
+[`docs/ci-merge-queue.md`](../ci-merge-queue.md)）；成功运行仍只写 runner workspace 和 job logs。
+
 ## 1. 失败清单与根因（不变）
 
 - `embedded_script_whole_file` 2 测试读

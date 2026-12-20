@@ -96,6 +96,16 @@ if bun "$SCRIPT" verify-reports --web-dir "$WEB" --project desktop --total 4 \
 fi
 grep -q 'missing=' "$RUN/verify-missing.log"
 
+mkdir -p "$RUN/reports-absent"
+cp -a "$RUN/reports-complete/." "$RUN/reports-absent/"
+rm "$RUN/reports-absent/desktop-4.json"
+if bun "$SCRIPT" verify-reports --web-dir "$WEB" --project desktop --total 4 \
+  --reports-dir "$RUN/reports-absent" > "$RUN/verify-absent.log" 2>&1; then
+  echo "missing shard report was accepted" >&2
+  exit 1
+fi
+grep -q 'missing report for shard 4/4' "$RUN/verify-absent.log"
+
 mkdir -p "$RUN/reports-duplicate"
 cp -a "$RUN/reports-complete/." "$RUN/reports-duplicate/"
 cat "$RUN/plan/shard-1.txt" "$RUN/plan/shard-2.txt" | sed '/^$/d' | sort > "$RUN/duplicate-list.txt"

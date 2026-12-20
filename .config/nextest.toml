@@ -11,6 +11,9 @@ test-threads = "num-cpus"
 filter = '(binary(orca_parity) & !test(runner::initialization_tests) & !test(runner::path_tests) & !test(runner::cache_contract_tests) & !test(runner::strict_reference_tests) & !test(runner::wrapper_tests) & !test(runner::lifecycle_tests) & !test(runner::stage_tests)) | binary(gcode_moves_oracle)'
 success-output = "immediate"
 
+[profile.default.junit]
+path = "junit.xml"
+
 [profile.parity-official]
 default-filter = '''
 !(binary_id(=ares-cli::orca_parity) & (
@@ -61,6 +64,9 @@ default-filter = '''
 ))
 '''
 
+[profile.parity-official.junit]
+path = "junit.xml"
+
 [profile.parity-seeded]
 default-filter = '''
 !(binary_id(=ares-cli::orca_parity) & (
@@ -69,3 +75,6 @@ default-filter = '''
     test(=stock_presets::sweep::tests::stock_printer_sweep)
 ))
 '''
+
+[profile.parity-seeded.junit]
+path = "junit.xml"
