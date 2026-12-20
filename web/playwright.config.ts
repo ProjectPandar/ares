@@ -20,6 +20,7 @@ const desktop = {
 export default defineConfig({
   testDir: "e2e",
   outputDir: "../target/web-e2e/test-results",
+  preserveOutput: "failures-only",
   reporter: "line",
   timeout: 300_000,
   use: {
