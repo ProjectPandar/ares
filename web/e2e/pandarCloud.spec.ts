@@ -84,7 +84,7 @@ test("cancels Pandar Cloud sign-in without opening another window", async ({ pag
   expect(hubState.exchanges).toEqual([]);
 });
 
-test("retries Pandar Cloud sign-in in the same window and ignores the earlier ticket", async ({
+test("retries Pandar Cloud sign-in in a new window and ignores the earlier ticket", async ({
   page,
   context,
   baseURL,
@@ -93,23 +93,36 @@ test("retries Pandar Cloud sign-in in the same window and ignores the earlier ti
   const popups: Page[] = [];
   page.on("popup", (popup) => popups.push(popup));
   const { sign, url, popup } = await beginSignIn(page);
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   const retry = sign.getByRole("button", { name: "Retry", exact: true });
   const initial = new URL(popup.url()).searchParams;
   const earlierCallback = await popup.getByRole("link", { name: "Continue" }).getAttribute("href");
+  await page.evaluate(() => {
+    const probe = new BroadcastChannel("ares.cloud");
+    const target = window as unknown as { cloudMessages: number };
+    target.cloudMessages = 0;
+    probe.onmessage = () => {
+      target.cloudMessages += 1;
+    };
+  });
+  const cloudMessages = () => page.evaluate(() => (window as unknown as { cloudMessages?: number }).cloudMessages ?? 0);
 
   await expect(retry).toBeEnabled();
-  await Promise.all([
-    popup.waitForURL(
-      (address) => address.pathname === "/web-sign-in" && address.searchParams.get("state") !== initial.get("state"),
-    ),
-    retry.click(),
-  ]);
+  const retriedPopup = page.waitForEvent("popup");
+  await retry.click();
+  const restarted = await retriedPopup;
+  await restarted.waitForURL((address) => address.pathname === "/web-sign-in");
+  expect(popups).toHaveLength(2);
+  expect(popups[0]).toBe(popup);
+  expect(popups[1]).toBe(restarted);
+  expect(new URL(popup.url()).searchParams.get("state")).toBe(initial.get("state"));
   await expect(url).toBeDisabled();
   await expect(sign.getByRole("status")).toBeVisible();
-  const restarted = new URL(popup.url()).searchParams;
-  expect(restarted.get("code_challenge")).not.toBe(initial.get("code_challenge"));
+  const retryParams = new URL(restarted.url()).searchParams;
+  expect(retryParams.get("state")).not.toBe(initial.get("state"));
+  expect(retryParams.get("code_challenge")).not.toBe(initial.get("code_challenge"));
 
-  // Deliver the earlier Hub redirect without navigating the retried sign-in window away.
+  // The earlier ticket posted while the new attempt waits must not sign in or exchange.
   const delivered = await page.evaluate(async (callback) => {
     const frame = document.createElement("iframe");
     frame.hidden = true;
@@ -122,14 +135,29 @@ test("retries Pandar Cloud sign-in in the same window and ignores the earlier ti
     return loaded;
   }, earlierCallback!);
   expect(delivered).toBe(earlierCallback);
+  await expect.poll(cloudMessages).toBe(1);
   await expect(sign).toBeVisible();
+  await expect(sign.getByRole("status")).toBeVisible();
   await expect(devicesTab(page)).toHaveCount(0);
-  await finishHubSignIn(popup);
+  expect(hubState.exchanges).toEqual([]);
+
+  // Sign-in completes through the new popup, exactly once.
+  await finishHubSignIn(restarted);
   await expect(sign).toBeHidden();
   await expect(devicesTab(page)).toBeVisible();
-  expect(popups).toHaveLength(1);
+  await expect.poll(cloudMessages).toBe(2);
   expect(hubState.signIns).toHaveLength(2);
   expect(hubState.exchanges).toEqual([hubState.signIns[1]]);
+  const session = { token, expiresAt, tenantId: "t1", tenantName: "Workshop", userName: "Ada" };
+  expect(await storedCloud(page)).toEqual({ hubUrl: hub, session });
+
+  // Completing the stale popup after the new session must not apply the old ticket again or overwrite it.
+  await finishHubSignIn(popup);
+  await expect.poll(cloudMessages).toBe(3);
+  expect(hubState.exchanges).toEqual([hubState.signIns[1]]);
+  expect(await storedCloud(page)).toEqual({ hubUrl: hub, session });
+  await expect(devicesTab(page)).toBeVisible();
+  expect(popups).toHaveLength(2);
 });
 
 test("syncs a signed-in Hub printer's loaded AMS trays like OrcaSlicer", async ({ page, baseURL }, info) => {

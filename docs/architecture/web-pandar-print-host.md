@@ -74,6 +74,21 @@ Print host UI (GUI, ported only as browser behaviour):
     (ProjectPandar/pandar#17). The same allowlist bounds the sign-in `redirect_url` origin. The
     browser sends no cookies.
 
+## Sign-in retry under cross-origin isolation
+
+Production serves `Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Embedder-Policy: require-corp` and `Cross-Origin-Resource-Policy: same-origin` from
+`web/app/public/_headers`, and `web/app/vite.config.ts` gives the Vite preview the same headers so
+the browser tests run under the shipped isolation.
+
+COOP severs the cross-origin Hub popup's opener and puts it in a separate browsing context group, so
+the app cannot reuse the popup by name or close it. Retry aborts the waiting sign-in and opens a new
+popup with a fresh PKCE verifier and state; tickets from the stale popup carry the old state and are
+ignored, so the sign-in result is applied once even if the stale popup later completes.
+
+User decision (2026-12-22): accept the new popup on Retry. Keep COOP/COEP and the popup flow rather
+than weakening isolation or switching to a full-page redirect.
+
 ## Included / deferred
 
 Included: single-plate saved projects whose objects have one printable instance of ordinary
