@@ -75,6 +75,41 @@ mapping are outside this slice, as are toolhead-offset volumes, shared
 volumes on multi-nozzle printers, combined brims, belt printing,
 arrangement, support clipping, and travel routing.
 
+## Deferred travel avoidance (P3)
+
+`bed_exclude_volumes` and `extruder_bed_exclude_volumes` also feed
+`ExclusionVolumeTravelAvoidance` (`ExclusionVolumeTravelAvoidance.cpp`,
+`GCode.cpp:10435–10620`), which is a deferred P3 port tracked in the roadmap.
+Until it lands, a project whose active collision volumes would make upstream
+reroute a travel returns
+`SliceError::UnsupportedProjectFeature("bed_exclude_volumes travel
+avoidance")`. The refusal uses upstream's crossing predicate, so volumes that
+are inactive at the travel Z or do not intersect an emitted travel keep
+slicing normally and their brim clipping is unchanged.
+
+The public refusal is covered by
+`crates/ares-core/tests/exclusion_volume_travel_refusal.rs` and by four
+Native-backed brim tests renamed to `*_until_travel_avoidance_ported`:
+`brim_bed_exclusion::brim_types::hole_volume_refuses_outer_and_inner_brim_until_travel_avoidance_ported`,
+`brim_bed_exclusion::brim_types::hole_volume_refuses_inner_only_brim_until_travel_avoidance_ported`,
+`brim_bed_exclusion::per_extruder_types::first_slot_inner_only_brim_refuses_until_travel_avoidance_ported`,
+and
+`brim_bed_exclusion::per_extruder_types::second_slot_inner_only_brim_refuses_until_travel_avoidance_ported`.
+They keep the Native brim and crossing assertions and additionally assert
+the API and CLI refusal. When the travel-avoidance port lands, those four
+flip back to brim-count parity with Native. The remaining active-volume
+brim tests without a crossing travel cover outer-band, outer-only, or ear
+clipping (`first_layer_volume_clips_brim_crossing`,
+`first_layer_volume_clips_both_outer_brims`,
+`outside_volume_clips_only_outer_band_of_outer_and_inner_brim`,
+`first_layer_volume_clips_brim_ear`, `first_slot_clips_only_first_tool_brim`,
+`second_slot_clips_only_second_tool_brim`,
+`first_slot_clips_only_first_outer_and_inner_brim`,
+`second_slot_clips_only_second_outer_and_inner_brim`,
+`first_slot_clips_only_first_brim_ear`, and
+`second_slot_clips_only_second_brim_ear`); no remaining active-volume test
+covers inner-band or inner-only clipping until the port lands.
+
 ## Public output checks
 
 ### Shared volumes

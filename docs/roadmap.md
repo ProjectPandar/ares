@@ -926,6 +926,18 @@ stock inventory or an Ares-owned pipeline milestone.
 
 ### Selective WIP ports: remaining boundaries (open)
 
+- Exclusion-volume travel avoidance — P3/OPEN;
+  [bed-exclude-volumes-brim](architecture/bed-exclude-volumes-brim.md):
+  `ExclusionVolumeTravelAvoidance.cpp` / `GCode.cpp:10435–10620` is not ported.
+  Active collision volumes that would reroute an emitted travel return
+  `UnsupportedProjectFeature("bed_exclude_volumes travel avoidance")`.
+  Deferred router port; the four Native-backed brim tests
+  (`hole_volume_refuses_outer_and_inner_brim_until_travel_avoidance_ported`,
+  `hole_volume_refuses_inner_only_brim_until_travel_avoidance_ported`,
+  `first_slot_inner_only_brim_refuses_until_travel_avoidance_ported`,
+  `second_slot_inner_only_brim_refuses_until_travel_avoidance_ported`) flip
+  back to brim-count parity when it lands.
+
 - Adaptive PA deferred upstream behavior — OPEN;
   [ARD-0104](architecture/ard-0104-adaptive-pressure-advance-port.md) /
   [APA-R2 SPEC](architecture/adaptive-pa-deferred-r2-spec.md): residual
