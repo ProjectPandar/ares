@@ -12,6 +12,11 @@ pub(super) fn validate(
     if role == XmlRole::Model {
         return validate_model(local_name, namespace);
     }
+    // bbs_3mf.cpp parses Metadata/model_settings.config with non-namespace-aware
+    // Expat: raw qualified names such as slic3rpe:shape must not be rejected.
+    if role == XmlRole::ModelSettings {
+        return Ok(());
+    }
 
     let matches = match (role.namespace(), namespace) {
         (Some(expected), ResolveResult::Bound(actual)) => actual.as_ref() == expected,

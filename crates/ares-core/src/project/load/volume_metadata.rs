@@ -4,7 +4,8 @@ use crate::{
     project::{
         PreciseSeamType, ProjectVolumeType, Transform3d,
         model_settings::{
-            MeshStatistics, Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings, SourceProvenance,
+            EmbossShape, MeshStatistics, Metadata, PRECISE_SEAM_CONFIG_PREFIX, PartSettings,
+            SourceProvenance, TextConfiguration,
         },
     },
 };
@@ -22,6 +23,8 @@ pub(crate) struct SelectedVolumeMetadata {
 
     pub(crate) mesh_statistics: MeshStatistics,
     pub(in crate::project) source_provenance: SourceProvenance,
+    pub(crate) emboss_shape: Option<EmbossShape>,
+    pub(crate) text_configuration: Option<TextConfiguration>,
 }
 
 pub(super) fn select(
@@ -46,6 +49,8 @@ pub(super) fn select(
 
                 mesh_statistics: MeshStatistics::default(),
                 source_provenance: SourceProvenance::default(),
+                emboss_shape: None,
+                text_configuration: None,
             })
         },
         from_part,
@@ -109,6 +114,8 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
 
         mesh_statistics: part.mesh_stat.clone().unwrap_or_default(),
         source_provenance: part.source_provenance.clone(),
+        emboss_shape: part.emboss_shape.clone(),
+        text_configuration: part.text_configuration.clone(),
     })
 }
 

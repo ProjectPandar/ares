@@ -99,6 +99,8 @@ pub(super) fn collect_volumes(
         volume.set_mesh_preparation(prepared.init_shift, accumulated, key);
         volume.set_precise_seam(selected.precise_seam);
         volume.source_provenance = selected.source_provenance;
+        volume.emboss_shape = selected.emboss_shape;
+        volume.text_configuration = selected.text_configuration;
         output.push(volume);
     }
     // bbs_3mf.cpp:2386–2389 erases the sole loaded volume's extruder option.

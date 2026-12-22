@@ -155,7 +155,7 @@ fn retain_part_settings(
     part: &mut geometry::Part,
     settings: &PartSettings,
 ) -> Result<(), SliceError> {
-    if settings.has_parametric_shape {
+    if settings.has_parametric_shape() {
         return Err(unsupported("text or embossed shapes"));
     }
     part.apply_loaded_source(&settings.source_provenance);

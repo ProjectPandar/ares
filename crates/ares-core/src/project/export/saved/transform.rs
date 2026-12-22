@@ -37,7 +37,7 @@ pub(super) fn supports_build_transform(
         && volumes.iter().zip(parts).all(|(volume, part)| {
             safe_name(volume.name())
                 && part.id == volume.id()
-                && !part.has_parametric_shape
+                && !part.has_parametric_shape()
                 && supported_provenance(part)
         })
         && native_invertible_affine(transform)
