@@ -329,6 +329,8 @@ fn slice_plate_to_sink(
     context.check_canceled()?;
     path_simplification::apply(&mut ordered, context.cancel_ref())?;
     context.check_canceled()?;
+    slicedata::load::overlay(&mut ordered, context)?;
+    context.check_canceled()?;
     shared::expand_island_order(&mut ordered, context.reuses_shared_clone_geometry());
     curl_estimation::observe(&ordered, context)?;
     slicedata::snapshot(&ordered, &mut sliced_plate, context)?;

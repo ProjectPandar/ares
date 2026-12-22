@@ -4,7 +4,9 @@ mod params;
 mod priority;
 mod types;
 
-pub(in crate::project_slice) use params::{reset_rand_state, template_rotation_angle};
+pub(in crate::project_slice) use params::{
+    prebaked_flow_ratio, reset_rand_state, template_rotation_angle,
+};
 pub(in crate::project_slice) use types::{
     GroupedFills, LockDensityParam, LockFlowParam, LockRegionParam, RepresentativeSurface,
     SurfaceFill, SurfaceFillParams, SurfaceFillPattern,

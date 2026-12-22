@@ -47,8 +47,14 @@ pub(in crate::project_slice) fn capture(
         .predecessor
         .predecessor;
     let process = &traversal.resolved.views.full.process;
+    let layout = crate::project_slice::shared::SharedLayout::new(&traversal.resolved.objects, true);
+    let skips_shared =
+        |index: usize| traversal.objects.len() == layout.full_len() && !layout.keeps_full(index);
     let mut support_layers = ordered.support_layers.clone();
     for object_index in 0..traversal.objects.len() {
+        if skips_shared(object_index) {
+            continue;
+        }
         if support_layers
             .get(object_index)
             .is_some_and(|layers| !layers.is_empty())
@@ -138,6 +144,9 @@ pub(in crate::project_slice) fn capture(
     );
     let mut objects = Vec::with_capacity(traversal.objects.len());
     for object_index in 0..traversal.objects.len() {
+        if skips_shared(object_index) {
+            continue;
+        }
         let prelude = &traversal.objects[object_index]
             .predecessor
             .predecessor

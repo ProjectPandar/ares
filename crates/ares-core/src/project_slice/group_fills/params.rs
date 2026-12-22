@@ -1,7 +1,9 @@
 mod locked;
 mod projection;
 
-pub(in crate::project_slice) use projection::{reset_rand_state, template_rotation_angle};
+pub(in crate::project_slice) use projection::{
+    prebaked_flow_ratio, reset_rand_state, template_rotation_angle,
+};
 
 use crate::{
     FloatOrPercent, ObjectOptions, OrcaFloats, ProcessRegionSourceOptions, RegionOptions,

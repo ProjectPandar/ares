@@ -32,11 +32,17 @@ pub(in crate::project_slice) struct LoadedPlateState {
     pub(in crate::project_slice) object: ConvertedObject,
 }
 
+pub(in crate::project_slice) struct LoadedEntry {
+    pub(in crate::project_slice) source_object_index: usize,
+    pub(in crate::project_slice) transform_index: usize,
+    pub(in crate::project_slice) object: ConvertedObject,
+}
+
 pub(in crate::project_slice) fn resolve(
     project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     load: Option<&SliceDataLoad>,
-) -> Result<Option<ConvertedObject>, SliceError> {
+) -> Result<Option<Vec<LoadedEntry>>, SliceError> {
     let Some(load) = load else {
         return Ok(None);
     };
@@ -47,7 +53,7 @@ pub(in crate::project_slice) fn resolve(
     let mut targets = Vec::new();
     for resolved_object in &resolved.objects {
         let source = &project.objects()[resolved_object.source_object_index];
-        for print_object in &resolved_object.print_objects {
+        for (transform_index, print_object) in resolved_object.print_objects.iter().enumerate() {
             let Some(instance_index) = print_object.instance_indices.first().copied() else {
                 continue;
             };
@@ -58,46 +64,145 @@ pub(in crate::project_slice) fn resolve(
                 .map(u64::from)
                 .unwrap_or_else(|| u64::from(instance.labeled_id()));
             if load.payload(plate, identify_id).is_some() {
-                targets.push((resolved_object, source, identify_id));
+                targets.push((resolved_object, source, identify_id, transform_index));
             }
         }
     }
-    if targets.is_empty() {
-        return Ok(None);
-    }
-    if targets.len() != 1 || resolved.objects.len() != 1 {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "slicedata multi-object or shared-object plate loading is not representable \
-             (Print.cpp:6930-6953, 7000-7032, 7081-7102)"
-                .to_owned(),
-        ));
-    }
-    let (resolved_object, source, identify_id) = targets[0];
-    let bytes = load.payload(plate, identify_id).ok_or_else(|| {
-        SliceError::SliceData(SliceDataError::MissingField("object payload".to_owned()))
-    })?;
-    let target = SliceDataTarget {
-        volume_count: source.volumes().len(),
-        region_hashes: resolved_object
-            .all_regions
-            .iter()
-            .map(region_config_hash)
-            .collect(),
-    };
-    let object = match read_object(bytes, &target) {
-        Ok(object) => object,
-        Err(error @ SliceDataError::UnsupportedBridgeEdges) => {
-            return Err(SliceError::UnsupportedProjectFeature(error.to_string()));
+    let mut entries = Vec::with_capacity(targets.len());
+    for (resolved_object, source, identify_id, transform_index) in targets {
+        let bytes = load.payload(plate, identify_id).ok_or_else(|| {
+            SliceError::SliceData(SliceDataError::MissingField("object payload".to_owned()))
+        })?;
+        let target = SliceDataTarget {
+            volume_count: source.volumes().len(),
+            region_hashes: resolved_object
+                .all_regions
+                .iter()
+                .map(region_config_hash)
+                .collect(),
+        };
+        let object = match read_object(bytes, &target) {
+            Ok(object) => object,
+            Err(error @ SliceDataError::UnsupportedBridgeEdges) => {
+                return Err(SliceError::UnsupportedProjectFeature(error.to_string()));
+            }
+            Err(error @ SliceDataError::InvalidVolumeIndex { .. }) => {
+                // `Print.cpp:7086-7099`: Native returns CLI_IMPORT_CACHE_LOAD_FAILED;
+                // the CLI probe falls back to normal slicing with the same result.
+                return Err(SliceError::SliceData(error));
+            }
+            Err(error) => return Err(SliceError::SliceData(error)),
+        };
+        let object = validate::validate(&object, source, resolved_object)?;
+        if object.layers.is_empty() {
+            continue;
         }
-        Err(error @ SliceDataError::InvalidVolumeIndex { .. }) => {
-            // `Print.cpp:7086-7099`: Native returns CLI_IMPORT_CACHE_LOAD_FAILED;
-            // the CLI probe falls back to normal slicing with the same result.
-            return Err(SliceError::SliceData(error));
+        entries.push(LoadedEntry {
+            source_object_index: resolved_object.source_object_index,
+            transform_index,
+            object,
+        });
+    }
+    Ok((!entries.is_empty()).then_some(entries))
+}
+
+pub(in crate::project_slice) fn overlay(
+    ordered: &mut crate::project_slice::island_print_order::PreparedPostIslandPrintOrder,
+    context: &mut crate::SlicerContext<'_>,
+) -> Result<(), SliceError> {
+    let reuse_shared = context.reuses_shared_clone_geometry();
+    let built = {
+        let traversal = &ordered
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor;
+        let Some(entries) = resolve(
+            &traversal.project,
+            &traversal.resolved,
+            context.slicedata_load.as_ref(),
+        )?
+        else {
+            return Ok(());
+        };
+        let layout = crate::project_slice::shared::SharedLayout::new(
+            &traversal.resolved.objects,
+            reuse_shared,
+        );
+        let mut built = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let owner = layout
+                .owner_of((entry.source_object_index, entry.transform_index))
+                .ok_or_else(|| {
+                    SliceError::InvalidInput(
+                        "loaded cache entry has no kept geometry slot".to_owned(),
+                    )
+                })?;
+            let resolved_object = traversal
+                .resolved
+                .objects
+                .iter()
+                .find(|object| object.source_object_index == entry.source_object_index)
+                .ok_or_else(|| {
+                    SliceError::InvalidInput("loaded cache entry has no resolved object".to_owned())
+                })?;
+            let normal_prelude = &traversal.objects[owner]
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor
+                .object;
+            let (normal_plan, _, _) = normal_prelude.as_parts().0.as_parts().0.as_parts();
+            let loaded = build::build_slot(build::SlotBuildInput {
+                project: &traversal.project,
+                resolved: &traversal.resolved,
+                resolved_object,
+                transform_index: entry.transform_index,
+                normal_plan,
+                object: &entry.object,
+                scale: traversal.scale,
+            })?;
+            built.push((owner, loaded));
         }
-        Err(error) => return Err(SliceError::SliceData(error)),
+        built
     };
-    let object = validate::validate(&object, source, resolved_object)?;
-    Ok(Some(object))
+    for (owner, loaded) in built {
+        let build::LoadedSlotEntries {
+            traversal_object,
+            surface_records,
+            object_spacing,
+            fill_layers,
+            island_layers,
+            ordered_layers,
+            support_layers,
+            top_surfaces,
+        } = loaded;
+        ordered.objects[owner] = ordered_layers;
+        ordered.support_layers[owner] = support_layers;
+        ordered.top_surfaces[owner] = top_surfaces;
+        ordered.curled_lines[owner] = Vec::new();
+        let islands = &mut ordered.predecessor;
+        islands.objects[owner] = island_layers;
+        let filled = &mut islands.predecessor;
+        filled.objects[owner] = fill_layers;
+        let infill = &mut filled.predecessor;
+        let bridged = &mut infill.predecessor;
+        bridged.lightning_generators[owner] = None;
+        bridged.adaptive_infill_fields[owner] = Default::default();
+        let external = &mut bridged.predecessor;
+        external.object_spacings[owner] = object_spacing;
+        let horizontal = &mut external.predecessor;
+        horizontal.objects[owner] =
+            crate::project_slice::prepare_infill::surface_type_detection::types::PreparedSurfaceTypeObject {
+                records: surface_records,
+            };
+        let traversal = &mut horizontal.predecessor;
+        traversal.objects[owner] = traversal_object;
+    }
+    Ok(())
 }
 
 pub(in crate::project_slice) fn build(

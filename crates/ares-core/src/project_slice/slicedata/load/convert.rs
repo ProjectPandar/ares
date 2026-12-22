@@ -19,7 +19,8 @@ use crate::project_slice::{
 };
 
 mod support;
-use crate::{ExtrusionRole, SliceError};
+use crate::project_slice::group_fills::prebaked_flow_ratio;
+use crate::{ExtrusionRole, RegionOptions, SliceError};
 pub(super) use support::support_fills;
 
 use super::super::model::{
@@ -168,13 +169,17 @@ fn classic_path(path: &SliceDataPath) -> Result<ExtrusionPath, SliceError> {
     })
 }
 
-fn fill_path(path: &SliceDataPath) -> Result<FillExtrusionPath, SliceError> {
+fn fill_path(
+    path: &SliceDataPath,
+    region: &RegionOptions,
+) -> Result<FillExtrusionPath, SliceError> {
     check_no_extrusion(path)?;
+    let role = fill_role(path.role)?;
     Ok(FillExtrusionPath {
         polyline: polyline(path),
         z_contoured: false,
-        role: fill_role(path.role)?,
-        mm3_per_mm: path.mm3_per_mm,
+        role,
+        mm3_per_mm: path.mm3_per_mm * prebaked_flow_ratio(region, role),
         width: path.width,
         height: path.height,
     })
@@ -269,11 +274,14 @@ pub(super) fn perimeters(
         .collect()
 }
 
-fn fill_entity(entity: &SliceDataEntity) -> Result<FillExtrusionEntity, SliceError> {
+fn fill_entity(
+    entity: &SliceDataEntity,
+    region: &RegionOptions,
+) -> Result<FillExtrusionEntity, SliceError> {
     match entity {
         SliceDataEntity::Path(paths) => {
             let path = single_path(paths, "fills.paths", "ExtrusionEntity.hpp:551-580")?;
-            Ok(FillExtrusionEntity::Path(fill_path(path)?))
+            Ok(FillExtrusionEntity::Path(fill_path(path, region)?))
         }
         SliceDataEntity::MultiPath(_) | SliceDataEntity::Loop { .. } => Err(unsupported(
             "slicedata field 'fills.entities' contains an unrepresentable fill \
@@ -288,6 +296,7 @@ fn fill_entity(entity: &SliceDataEntity) -> Result<FillExtrusionEntity, SliceErr
 
 pub(super) fn fill_collections(
     value: &SliceDataEntity,
+    region: &RegionOptions,
 ) -> Result<Vec<FillExtrusionCollection>, SliceError> {
     let SliceDataEntity::Collection { no_sort, entities } = value else {
         return Err(unsupported(
@@ -311,7 +320,7 @@ pub(super) fn fill_collections(
             Ok(FillExtrusionCollection {
                 entities: entities
                     .iter()
-                    .map(fill_entity)
+                    .map(|entity| fill_entity(entity, region))
                     .collect::<Result<Vec<_>, _>>()?,
                 no_sort: *no_sort,
             })
