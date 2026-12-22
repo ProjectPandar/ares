@@ -60,3 +60,47 @@ fn attribute_defaults_match_native_slice_output() {
         ],
     );
 }
+
+#[test]
+fn production_components_match_native_slice_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    run_slice_parity(
+        &runner,
+        "3mf-import-production-components",
+        &[
+            ("control", "control"),
+            (
+                "nested-production-submodel",
+                "nested-production-submodel-control",
+            ),
+            ("build-item-p-path", "build-item-p-path-control"),
+            (
+                "component-missing-referenced",
+                "component-missing-referenced",
+            ),
+            (
+                "unreferenced-missing-component",
+                "unreferenced-missing-component",
+            ),
+            (
+                "component-unauthorized-referenced",
+                "component-unauthorized-referenced",
+            ),
+            (
+                "component-unauthorized-unreferenced",
+                "component-unauthorized-unreferenced",
+            ),
+            (
+                "submodel-p-path-component-unauthorized",
+                "submodel-p-path-component-unauthorized",
+            ),
+            (
+                "submodel-p-path-component-authorized-different",
+                "submodel-p-path-component-authorized-different",
+            ),
+            ("repeat", "submodel-p-path-component-authorized-different"),
+        ],
+    );
+}
