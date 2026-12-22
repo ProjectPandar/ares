@@ -90,7 +90,21 @@ pub(super) fn prepare_split(
     provenance: &mut Vec<Vec<usize>>,
 ) -> Option<Vec<Vec<usize>>> {
     super::cracks::close(vertices, faces, provenance)?;
-    let mut border = boundary(faces)?;
+    let saved_faces = faces.clone();
+    let saved_provenance = provenance.clone();
+    super::degenerate::remove(vertices, faces, provenance);
+    let mut border = match boundary(faces) {
+        Some(border) => border,
+        None => {
+            // Border degenerate faces can leave two border edges on one
+            // vertex, which this face-list boundary has no target key for.
+            // Keep the faces so the existing open fill path can still
+            // classify and drop flat shells instead of refusing.
+            *faces = saved_faces;
+            *provenance = saved_provenance;
+            boundary(faces)?
+        }
+    };
     let rings = border.cycles()?;
     let mut neighbours = None;
     let mut remap = HashMap::new();

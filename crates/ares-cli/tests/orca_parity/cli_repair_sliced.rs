@@ -17,6 +17,8 @@ mod meshes;
 mod contacts;
 #[path = "cli_repair_sliced/cubic.rs"]
 mod cubic;
+#[path = "cli_repair_sliced/degenerate.rs"]
+mod degenerate;
 #[path = "cli_repair_sliced/empty.rs"]
 mod empty;
 #[path = "cli_repair_sliced/facet_meshes.rs"]

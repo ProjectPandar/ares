@@ -3,8 +3,7 @@
 //!
 //! Twin parity fixes relative winding. An area vote per part then
 //! chooses its global sign. Fan splitting duplicates pinched vertices.
-//! Invalid cuts still refuse pending the CGAL polygon-soup fallback
-//! (MeshRepair.cpp:255-263).
+//! Invalid cuts refuse instead of the CGAL polygon-soup fallback (MeshRepair.cpp:255-263).
 //! Flips preserve face provenance. Shell removal and reordering move
 //! the provenance groups with the corresponding faces.
 
@@ -21,6 +20,15 @@ pub(super) fn orient_faces(
     let Some(mut oriented) = orient_cleaned(vertices, &soup.faces, false) else {
         return Err(unsupported(OPEN_SHELL));
     };
+    let keep = super::degenerate::remove(vertices, &mut oriented, &mut soup.provenance);
+    if keep.len() != soup.faces.len() {
+        soup.faces = keep.iter().map(|&index| soup.faces[index]).collect();
+    }
+    if oriented.is_empty() {
+        *faces = Vec::new();
+        order.split(vertices.len(), &oriented, &[], &[]);
+        return Ok(());
+    }
     // MeshRepair.cpp:1059–1066 tests closure after the fan cuts.
     let split = vertices.len() > vertex_count;
     if split && !super::front::edge_closed(&oriented) {

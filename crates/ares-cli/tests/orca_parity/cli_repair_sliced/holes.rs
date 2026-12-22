@@ -40,6 +40,34 @@ fn cli_repair_planar_side_hole_saved_volume_matches_native() {
     compare_resaved("open-side.3mf", open_side_cube());
 }
 
+/// Open bucket with 101 planar top edges. Plane fitting accumulates the
+/// centroid as a sum before dividing, matching CGAL::centroid; adding
+/// each point divided by the count drifts above the fit tolerance.
+fn flat_hole_101_bucket() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let sides = 101usize;
+    let mut vertices = vec![[0.0, 0.0, -5.0]];
+    for z in [-5.0, 5.0] {
+        for i in 0..sides {
+            let angle = std::f64::consts::TAU * i as f64 / sides as f64;
+            vertices.push([(5.0 * angle.cos()) as f32, (5.0 * angle.sin()) as f32, z]);
+        }
+    }
+    let bottom = |i: usize| 1 + i % sides;
+    let top = |i: usize| 1 + sides + i % sides;
+    let mut triangles = Vec::with_capacity(3 * sides);
+    for i in 0..sides {
+        triangles.push([0, bottom(i + 1), bottom(i)]);
+        triangles.push([bottom(i), bottom(i + 1), top(i + 1)]);
+        triangles.push([bottom(i), top(i + 1), top(i)]);
+    }
+    (vertices, triangles)
+}
+
+#[test]
+fn cli_repair_flat_101_edge_hole_saved_volume_matches_native() {
+    compare_resaved("flat-hole-101.3mf", flat_hole_101_bucket());
+}
+
 /// Two stacked boxes (wide box on a narrow box), centred on the
 /// origin in z like the corpus mesh, each missing one bent
 /// corner: two triangles are replaced by a diagonal tent pair,
