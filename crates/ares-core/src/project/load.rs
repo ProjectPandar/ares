@@ -166,16 +166,19 @@ fn load_project_from_archive(
         None => read_xml(archive, ROOT_RELATIONSHIPS_PATH, XmlRole::Relationships),
     }
     .map_err(model_read)?;
-    root_relationships
-        .validate_unique_ids(&PackagePath::root())
-        .map_err(model_read)?;
     let root_model = root_relationships
         .resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)
         .map_err(model_read)?;
     previews::validate_root_previews(&root_relationships)?;
 
-    let graph =
-        graph::load(archive, &archive_paths, root_model, prefetched_root).map_err(model_read)?;
+    let graph = graph::load(
+        archive,
+        &archive_paths,
+        root_model,
+        &root_relationships,
+        prefetched_root,
+    )
+    .map_err(model_read)?;
 
     let model_settings: ModelSettings = read_optional(archive, MODEL_SETTINGS_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::ModelSettings))
