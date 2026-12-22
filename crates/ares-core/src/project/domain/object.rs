@@ -60,6 +60,11 @@ impl ProjectObject {
         &self.name
     }
 
+    /// `ModelObject::is_cut()` (`Model.hpp:577` at v2.5.0): valid cut information is attached.
+    pub fn is_cut(&self) -> bool {
+        self.cut_identity.is_some()
+    }
+
     pub fn module(&self) -> &str {
         &self.module
     }

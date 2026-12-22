@@ -47,8 +47,9 @@ pub struct PlaterSession {
     pub(super) current_plate: usize,
     /// By object id: its instance ids at load; every other instance is an "Add instance" copy.
     pub(super) loaded_instances: BTreeMap<u32, Vec<u32>>,
-    /// Object ids whose volumes `split_to_parts` replaced in place; slicing
-    /// reloads the input, so `edits` must carry these objects whole.
+    /// Object ids whose volumes were replaced or edited in place (split_to_parts,
+    /// parts align/distribute); slicing reloads the input, so `edits` must carry
+    /// these objects whole.
     pub(super) split_objects: Vec<u32>,
 }
 
