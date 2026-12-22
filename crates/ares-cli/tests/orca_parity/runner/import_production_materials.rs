@@ -124,3 +124,24 @@ fn relationship_admission_match_native_slice_output() {
         ],
     );
 }
+
+#[test]
+fn object_shape_validation_match_native_slice_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    run_slice_parity(
+        &runner,
+        "3mf-import-object-shape-validation",
+        &[
+            ("control", "control"),
+            ("object-mesh-and-components", "object-mesh-and-components"),
+            ("object-neither", "object-neither"),
+            (
+                "unreferenced-bad-triangle-index",
+                "unreferenced-bad-triangle-index",
+            ),
+            ("repeat", "object-mesh-and-components"),
+        ],
+    );
+}
