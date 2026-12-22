@@ -48,8 +48,37 @@ const plater = {
     return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
   },
   cut: (...args: CutArgs) => (session as unknown as { cut: (...args: CutArgs) => Promise<unknown> }).cut(...args),
+  alignParts: (
+    object: number,
+    instance: number,
+    volumes: number[],
+    mode: "instance" | "volume",
+    alignType: AlignTypeName,
+    parent: "selection" | "plate" = "selection",
+  ) => session.alignParts(object, instance, volumes, mode, alignType, parent),
+  distributeParts: (
+    object: number,
+    instance: number,
+    volumes: number[],
+    mode: "instance" | "volume",
+    distributeType: DistributeTypeName,
+  ) => session.distributeParts(object, instance, volumes, mode, distributeType),
+  fillBedWithCopies: async (object: number, instance: number, settings?: unknown) =>
+    session.fillBedWithCopies(
+      object,
+      instance,
+      (settings as Parameters<PlaterSession["fillBedWithCopies"]>[2]) ?? (await session.arrangeSettings()).defaults,
+    ),
+  fillBedWithInstances: async (object: number, instance: number, settings?: unknown) =>
+    session.fillBedWithInstances(
+      object,
+      instance,
+      (settings as Parameters<PlaterSession["fillBedWithInstances"]>[2]) ?? (await session.arrangeSettings()).defaults,
+    ),
   splitToObjects: (object: number) =>
     (session as unknown as { splitToObjects: (object: number) => Promise<unknown> }).splitToObjects(object),
+  increaseInstances: (object: number, num = 1) => session.increaseInstances(object, num),
+  setNumberOfCopies: (object: number, num: number) => session.setNumberOfCopies(object, num),
   splitToParts: (object: number, volume: number) =>
     (session as unknown as { splitToParts: (object: number, volume: number) => Promise<unknown> }).splitToParts(
       object,

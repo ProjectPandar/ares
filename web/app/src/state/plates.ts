@@ -1,4 +1,4 @@
-import type { PlaterLayout, ScaleEdit, SceneObject } from "@ares-slicer/wasm";
+import type { PlaterLayout, ScaleEdit, Scene, SceneObject } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
@@ -31,10 +31,11 @@ export function applyLayout(
   layout: PlaterLayout,
   currentPlate: number,
   objects: readonly SceneObject[] = useApp.getState().scene!.objects,
+  refreshed?: Scene,
 ) {
   useApp.setState(({ scene, slice }) => ({
     scene: {
-      ...scene!,
+      ...(refreshed ?? scene!),
       objects: layout.objects.map(
         ({ id, instances, filament, enableSupport, usedFilaments, mmPainted, options, volumes }) => {
           const object = objects.find((candidate) => candidate.id === id)!;
@@ -175,22 +176,6 @@ export async function deleteObject(object: number) {
   applyLayout(layout, currentPlate);
 }
 
-/** Splits one object into its disconnected model components. */
-export async function splitToObjects(object: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  const layout = await plater!.splitToObjects(object);
-  useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-  applyLayout(layout, currentPlate);
-}
-
-/** Splits one model-part volume into disconnected parts in its owning object. */
-export async function splitToParts(object: number, volume: number) {
-  const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.splitToParts(object, volume), currentPlate);
-}
-
 /** The object menu's "Center" (Plater::center_selection). */
 export async function centerObject(object: number) {
   const { plater, currentPlate } = useApp.getState();
@@ -310,9 +295,9 @@ export async function cloneObject(object: number, count: number, arrangeAfter: b
   takeSnapshot();
   const layout = await plater!.cloneObject(object, count, arrangeAfter, settings);
   // The clones are new scene objects the held scene cannot name yet;
-  // refresh it so the layout application finds them.
+  // refresh it so the layout application finds them and their geometry.
   const refreshed = await plater!.scene();
-  applyLayout(layout, currentPlate, refreshed.objects);
+  applyLayout(layout, currentPlate, refreshed.objects, refreshed);
 }
 
 /** The Edit menu's "Delete All" (Plater::priv::delete_all_objects_from_model, Plater.cpp:10793-10822); the selection clears. */
