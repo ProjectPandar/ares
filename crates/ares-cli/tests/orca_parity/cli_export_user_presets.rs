@@ -20,6 +20,9 @@ mod cli_user_preset_bundles;
 #[path = "cli_binary_preset_cache.rs"]
 mod cli_binary_preset_cache;
 
+#[path = "cli_preset_names.rs"]
+mod cli_preset_names;
+
 #[derive(Clone, Copy)]
 enum Source {
     Selected,
