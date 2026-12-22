@@ -40,6 +40,8 @@ mod split;
 mod tower_positions;
 #[path = "plater_transform.rs"]
 mod transform;
+#[path = "plater_web_bindings.rs"]
+mod web_bindings;
 
 const SINGLE: &str = "tests/parity/orca_cli_ender3.3mf";
 const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";

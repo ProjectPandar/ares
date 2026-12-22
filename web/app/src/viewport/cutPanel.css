@@ -1,0 +1,65 @@
+/* GLGizmoCut3D's window sits at the canvas's right, below the toolbar. */
+.popup.cut-panel {
+  --width: 340px;
+  left: auto;
+  right: 18px;
+  transform: none;
+  width: 340px;
+
+  & .cut-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  & .cut-field .option-field {
+    width: 84px;
+  }
+
+  & .cut-unit {
+    color: var(--text-muted);
+  }
+
+  & .cut-section-title {
+    margin: 10px 0 4px;
+    font-weight: 600;
+  }
+
+  & .cut-part-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 5px 0;
+  }
+
+  & .cut-part-label {
+    min-width: 72px;
+  }
+
+  & .cut-part-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  & .cut-parts-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 8px 0;
+  }
+
+  & .cut-error {
+    color: var(--error);
+    margin: 6px 0;
+  }
+
+  & .cut-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 10px;
+  }
+}

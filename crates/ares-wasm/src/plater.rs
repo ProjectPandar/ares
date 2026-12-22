@@ -29,6 +29,9 @@ mod nozzle_count;
 pub use nozzle_count::{choose_nozzle_count, printer_nozzle_count};
 mod purge_mode;
 pub use purge_mode::printer_purge_mode;
+mod error;
+pub(crate) use error::js_error;
+mod fill_bed;
 mod save;
 mod snapshot;
 mod step;
@@ -83,10 +86,6 @@ impl SettingsJson {
         })
         .expect("arrange settings serialize")
     }
-}
-
-fn js_error(error: impl ToString) -> JsValue {
-    JsValue::from_str(&error.to_string())
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre

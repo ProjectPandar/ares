@@ -4,8 +4,8 @@ import type { InstanceRef, Sphere } from "./instanceDrag";
 import { buildMoveGizmo } from "./moveGizmo";
 import { buildScaleGizmo, type ScaleHit } from "./scaleGizmo";
 
-/** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F) and Color Painting (N) gizmos. */
-export type GizmoMode = "move" | "rotate" | "scale" | "flatten" | "mmuSegmentation";
+/** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C) and Color Painting (N) gizmos. */
+export type GizmoMode = "move" | "rotate" | "scale" | "flatten" | "cut" | "mmuSegmentation";
 
 /** A press on a gizmo: a move arrow or a rotate ring, about `center`, or a scale grabber. */
 export type GizmoHit =
@@ -107,7 +107,7 @@ export class Gizmos {
     }
     this.#scale = null;
     delete this.container.dataset.gizmo;
-    if (!group || !this.mode || this.mode === "flatten") return;
+    if (!group || !this.mode || this.mode === "flatten" || this.mode === "cut") return;
     const box = new THREE.Box3().setFromObject(group);
     if (this.mode === "mmuSegmentation") {
       const { min, max } = box;

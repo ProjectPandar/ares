@@ -79,6 +79,31 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.align(Uint32Array.from(edit.objects), alignTypeCode(edit.alignType), alignParentCode(edit.parent));
     case "distribute":
       return session.distribute(Uint32Array.from(edit.objects), distributeTypeCode(edit.distributeType));
+    case "alignParts":
+      return session.alignParts(
+        edit.object,
+        edit.instance,
+        JSON.stringify({
+          volumes: edit.volumes,
+          mode: partsModeCode(edit.mode),
+          alignType: alignTypeCode(edit.alignType),
+          parent: alignParentCode(edit.parent),
+        }),
+      );
+    case "distributeParts":
+      return session.distributeParts(
+        edit.object,
+        edit.instance,
+        JSON.stringify({
+          volumes: edit.volumes,
+          mode: partsModeCode(edit.mode),
+          distributeType: distributeTypeCode(edit.distributeType),
+        }),
+      );
+    case "fillBedWithCopies":
+      return session.fillBedWithCopies(edit.object, edit.instance, JSON.stringify(edit.settings));
+    case "fillBedWithInstances":
+      return session.fillBedWithInstances(edit.object, edit.instance, JSON.stringify(edit.settings));
     case "dropObject":
       return session.dropObject(edit.object);
     case "togglePrintable":
@@ -148,7 +173,6 @@ export function freeSnapshots(sessionId: number) {
   snapshots.delete(sessionId);
 }
 
-/** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`), 2 = left (`AlignType::X_MIN`), 3 = right (`AlignType::X_MAX`), 4 = left-right center (`AlignType::CENTER_X`), 5 = front-back center (`AlignType::CENTER_Y`), 6 = bottom (`AlignType::Z_MIN`), 7 = top (`AlignType::Z_MAX`). */
 /** The WASM align binding's type code: 0 = front (`AlignType::Y_MIN`), 1 = back (`AlignType::Y_MAX`), 2 = left (`AlignType::X_MIN`), 3 = right (`AlignType::X_MAX`), 4 = left-right center (`AlignType::CENTER_X`), 5 = front-back center (`AlignType::CENTER_Y`), 6 = bottom (`AlignType::Z_MIN`), 7 = top (`AlignType::Z_MAX`), 8 = top-bottom center (`AlignType::CENTER_Z`). */
 function alignTypeCode(
   alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
@@ -178,6 +202,11 @@ function alignTypeCode(
 /** The WASM align binding's parent code: 0 = the selection, 1 = the holding plate (`align_parent`). */
 function alignParentCode(parent: "selection" | "plate"): 0 | 1 {
   return parent === "plate" ? 1 : 0;
+}
+
+/** The WASM parts bindings' mode code: 0 = instance selection, 1 = volume selection. */
+function partsModeCode(mode: "instance" | "volume"): 0 | 1 {
+  return mode === "volume" ? 1 : 0;
 }
 
 /** The WASM distribute binding's type code: 0 = left-right (`AlignType::DISTRIBUTE_X`), 1 = front-back (`AlignType::DISTRIBUTE_Y`), 2 = top-bottom (`AlignType::DISTRIBUTE_Z`). */
