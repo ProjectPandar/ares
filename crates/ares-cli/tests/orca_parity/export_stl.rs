@@ -41,6 +41,8 @@ mod plain_build_fallback;
 mod plain_components;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
+#[path = "export_stl/plain_instances.rs"]
+mod plain_instances;
 #[path = "export_stl/plain_loader_routes.rs"]
 mod plain_loader_routes;
 #[path = "export_stl/plain_multi_convert_unit.rs"]
