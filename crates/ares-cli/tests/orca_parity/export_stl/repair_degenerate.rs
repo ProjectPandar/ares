@@ -145,6 +145,69 @@ fn export_stl_repair_isolated_collinear_facet_matches_native() {
     compare_mesh("IsolatedCollinear.3mf", isolated_collinear_facet());
 }
 
+fn cap_collapse() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    (
+        vec![
+            [0.0, 0.0, 0.0],
+            [-5.0, 0.0, 0.0],
+            [5.0, 0.0, 0.0],
+            [0.0, 5.0, 0.0],
+            [0.0, 2.0, -5.0],
+        ],
+        vec![[0, 1, 2], [0, 2, 3], [0, 3, 1], [4, 2, 1], [4, 3, 2]],
+    )
+}
+
+fn strip_collapse() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    (
+        vec![
+            [-5.0, 0.0, 5.0],
+            [-2.0, 0.0, 5.0],
+            [2.0, 0.0, 5.0],
+            [5.0, 0.0, 5.0],
+            [-5.0, 5.0, 5.0],
+            [5.0, 5.0, 5.0],
+            [-5.0, -5.0, 5.0],
+            [5.0, -5.0, 5.0],
+            [-5.0, 5.0, -5.0],
+            [5.0, 5.0, -5.0],
+            [-5.0, -5.0, -5.0],
+            [5.0, -5.0, -5.0],
+        ],
+        vec![
+            [0, 3, 2],
+            [0, 2, 1],
+            [0, 1, 4],
+            [1, 5, 4],
+            [1, 2, 5],
+            [2, 3, 5],
+            [0, 6, 7],
+            [0, 7, 3],
+            [0, 4, 8],
+            [0, 8, 10],
+            [0, 10, 6],
+            [3, 9, 5],
+            [3, 11, 9],
+            [3, 7, 11],
+            [4, 9, 8],
+            [4, 5, 9],
+            [6, 11, 7],
+            [6, 10, 11],
+            [10, 8, 9],
+        ],
+    )
+}
+
+#[test]
+fn export_stl_repair_cap_collapse_matches_native() {
+    compare_mesh("CapCollapse.3mf", cap_collapse());
+}
+
+#[test]
+fn export_stl_repair_strip_collapse_matches_native() {
+    compare_mesh("StripCollapse.3mf", strip_collapse());
+}
+
 #[test]
 fn export_stl_repair_collinear_loop_centroid_fan_matches_native() {
     compare_mesh("CentroidFan.3mf", collinear_loop_centroid_fan());

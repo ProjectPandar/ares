@@ -159,6 +159,57 @@ fn cli_repair_winding_multipart_three_box_flipped_patches_match_native() {
     );
 }
 
+/// Outer closed box with a redundant outward inner box: shell
+/// resolution drops the inner shell.
+fn nested_outward_boxes() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    joined_mesh(vec![
+        box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]),
+        box_mesh([-2.5, -2.5, -2.5], [2.5, 2.5, 2.5]),
+    ])
+}
+
+/// Two disjoint boxes with the second wound inward: shell
+/// resolution reverses the second shell.
+fn disjoint_inverted_box() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    joined_mesh(vec![
+        box_mesh([-6.0, -3.0, -5.0], [-2.0, 3.0, 1.0]),
+        inverted_box([2.0, -3.0, -5.0], [6.0, 3.0, 1.0]),
+    ])
+}
+
+fn inverted_box(lo: [f32; 3], hi: [f32; 3]) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let (vertices, triangles) = box_mesh(lo, hi);
+    (
+        vertices,
+        triangles.into_iter().map(|[a, b, c]| [a, c, b]).collect(),
+    )
+}
+
+/// Three nested boxes with the middle and inner shells wound inward:
+/// shell resolution keeps the middle inverted and reverses the inner.
+fn nested_mixed_boxes() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    joined_mesh(vec![
+        box_mesh([-6.0, -6.0, -5.0], [6.0, 6.0, 5.0]),
+        inverted_box([-4.0, -4.0, -5.0], [4.0, 4.0, 5.0]),
+        inverted_box([-2.0, -2.0, -5.0], [2.0, 2.0, 5.0]),
+    ])
+}
+
+#[test]
+fn cli_repair_nested_outward_shell_removed_matches_native() {
+    compare_resaved("nested-outward.3mf", nested_outward_boxes());
+}
+
+#[test]
+fn cli_repair_disjoint_inverted_shell_reversed_matches_native() {
+    compare_resaved("disjoint-inverted.3mf", disjoint_inverted_box());
+}
+
+#[test]
+fn cli_repair_nested_mixed_shell_rewritten_matches_native() {
+    compare_resaved("nested-mixed.3mf", nested_mixed_boxes());
+}
+
 /// G-code witness for the skirt-flush input: Native prints tree-support
 /// placeable-area warnings on stdout for it that the sliced route does
 /// not reproduce (a separate pre-existing stdout gap), so this helper
