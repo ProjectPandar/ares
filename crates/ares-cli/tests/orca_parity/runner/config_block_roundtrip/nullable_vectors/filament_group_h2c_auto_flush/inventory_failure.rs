@@ -1,0 +1,126 @@
+use std::fs;
+
+use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
+use serde_json::json;
+
+use super::super::input::settings_variant;
+use super::{OrcaRunner, PROJECT, TWO_FILAMENT_PROJECT};
+use crate::runner::{application, stages};
+
+const NO_VALID_NOZZLE: &str = "No valid nozzle found. Please check nozzle count.";
+
+struct Witness {
+    label: &'static str,
+    source: &'static [u8],
+    maxima: [&'static str; 2],
+}
+
+const H2C: Witness = Witness {
+    label: "h2c",
+    source: PROJECT,
+    maxima: ["1", "6"],
+};
+const NO_RACK: Witness = Witness {
+    label: "no-rack",
+    source: TWO_FILAMENT_PROJECT,
+    maxima: ["1", "1"],
+};
+
+#[test]
+fn empty_nozzle_inventory_on_h2c_dual_head_matches_native() {
+    compare_rejection(&H2C);
+}
+
+#[test]
+fn empty_nozzle_inventory_on_no_rack_dual_head_matches_native() {
+    compare_rejection(&NO_RACK);
+}
+
+fn compare_rejection(witness: &Witness) {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let project = settings_variant(
+        witness.source,
+        json!({
+            "extruder_max_nozzle_count": witness.maxima,
+            "extruder_nozzle_stats": ["Standard#0", "Standard#0"],
+        })
+        .as_object()
+        .unwrap(),
+    );
+    let root = tempfile::Builder::new()
+        .prefix(&format!("h2c-empty-inventory-{}-", witness.label))
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("input.3mf");
+    let out = root.join("native");
+    fs::write(&input, &project).unwrap();
+    fs::create_dir(&out).unwrap();
+    let native = stages::run_live(
+        runner.bin(),
+        [
+            "--slice".into(),
+            "1".into(),
+            "--outputdir".into(),
+            out.to_str().unwrap().into(),
+            input.to_str().unwrap().into(),
+        ],
+        stages::Stage::Slice,
+        &root,
+    )
+    .unwrap_err()
+    .captured
+    .unwrap();
+    assert_eq!(native.code, Some(if cfg!(unix) { 156 } else { -100 }));
+    assert_eq!(native.stdout, b"run found error, return -100, exit...\n");
+    assert_eq!(native.stderr, format!("{NO_VALID_NOZZLE}\n").as_bytes());
+    assert!(!out.join("plate_1.gcode").exists());
+
+    let api = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(application::slice_project_plate_validated(
+            &project,
+            GenerationMetadata::default(),
+            None,
+            &ConfigOverrides::default(),
+            SlicerContext::new(0),
+        ));
+    let output = root.join("ares.cli.gcode");
+    let cli = application::cli_command()
+        .args(["slice", "-o"])
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    fs::write(
+        root.join("ares.api.error"),
+        format!("{:?}\n", api.as_ref().err()),
+    )
+    .unwrap();
+    fs::write(
+        root.join("ares.cli.exit"),
+        format!("{:?}\n", cli.status.code()),
+    )
+    .unwrap();
+    fs::write(root.join("ares.cli.stdout"), &cli.stdout).unwrap();
+    fs::write(root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    assert!(!output.exists());
+    assert_eq!(cli.status.code(), native.code, "{root:?}");
+    assert_eq!(cli.stdout, native.stdout);
+    assert_eq!(cli.stderr, native.stderr);
+    assert!(
+        matches!(
+            api,
+            Err(SliceError::Slicing {
+                message,
+                plate_index: 1,
+                ..
+            }) if message == NO_VALID_NOZZLE
+        ),
+        "{root:?}"
+    );
+}

@@ -14,6 +14,8 @@ use crate::OrcaRunner;
 mod detailed_inventory;
 #[path = "filament_group_h2c_auto_flush/hybrid.rs"]
 mod hybrid;
+#[path = "filament_group_h2c_auto_flush/inventory_failure.rs"]
+mod inventory_failure;
 #[path = "filament_group_h2c_auto_flush/match_mode.rs"]
 mod match_mode;
 #[path = "filament_group_h2c_auto_flush/mixed_slot.rs"]
