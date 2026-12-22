@@ -72,6 +72,9 @@ pub(in crate::project::export) fn from_saved_selection(
     full_cli_slice: bool,
     seed_unsliced_source_offsets: bool,
 ) -> Result<(SavedModel, SavedArchiveExtras), SliceError> {
+    if project.unsupported_cut_information {
+        return Err(deferred("unsupported cut information"));
+    }
     let offset_seeds = source_offsets::seeds(project, full_cli_slice, seed_unsliced_source_offsets);
     let paths: std::collections::BTreeSet<_> = full_project
         .objects()
@@ -237,6 +240,7 @@ pub(in crate::project::export) fn from_saved_selection(
                 .find(|m| m.name == "OrcaSlicer")
                 .map(|m| m.value.clone()),
             thumbnails,
+            cut_information: crate::project::cut_information::write(project.objects())?,
         },
         extras,
     ))

@@ -139,6 +139,7 @@ pub(crate) fn write(
             None,
             None,
             None,
+            scene.cut_information()?,
         ),
         Some(&scene),
     )

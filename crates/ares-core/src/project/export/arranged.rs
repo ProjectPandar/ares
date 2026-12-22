@@ -121,6 +121,7 @@ pub fn export_arranged_sliced_3mf(
             None,
             None,
             None,
+            model.cut_information,
         ),
         None,
     )

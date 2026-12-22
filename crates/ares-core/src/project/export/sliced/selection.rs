@@ -241,6 +241,7 @@ impl CliSavedSlicedProject<'_> {
                 None,
                 None,
                 None,
+                model.cut_information,
             ),
             None,
         )

@@ -28,5 +28,6 @@ pub(crate) fn placed_stl_model(
             .collect::<Result<_, _>>()?,
         orca_version: None,
         thumbnails: Vec::new(),
+        cut_information: crate::project::cut_information::write(project.objects())?,
     })
 }
