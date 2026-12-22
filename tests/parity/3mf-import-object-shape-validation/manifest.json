@@ -1,0 +1,8 @@
+{
+  "sha256": {
+    "control.3mf": "97bd3d5a91acebcf6b89c5c0c469ce9b6a75459b32f45d1f5aa467fe1f65a416",
+    "object-mesh-and-components.3mf": "e7e634f06eb133472ebb51dd6d953ee0c2f2831cc88d5363323a38b56cce2c2f",
+    "object-neither.3mf": "8e98b49e20ede1243f9b046811317ea1c5c505703839da1250f43212ed4e510e",
+    "unreferenced-bad-triangle-index.3mf": "2637c9ed6b744f099f4f9b8b12acdd5cde30942d94426f3d4c7a70d5e1279bd3"
+  }
+}
