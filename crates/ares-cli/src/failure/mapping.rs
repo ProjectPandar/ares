@@ -304,6 +304,7 @@ pub(crate) fn slice_error_to_failure_staged(
         | SliceError::Plugin { .. }
         | SliceError::Canceled
         | SliceError::SliceData(_)
+        | SliceError::UnsupportedModelFormat { .. }
         | SliceError::UnsupportedProjectFeature(_) => CliFailure::Legacy(Box::new(error)),
         // OrcaSlicer.cpp:2216–2220 logs lexical preset rejection, without a stderr line.
         SliceError::PresetScalarOverflow(_) => CliFailure::invalid_preset_file(output),

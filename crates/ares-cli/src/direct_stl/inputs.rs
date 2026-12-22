@@ -130,7 +130,7 @@ pub(super) struct LoadedModels {
     pub(super) models: Vec<ares_core::CliModel>,
     pub(super) imported: Option<ImportedStl>,
     pub(super) single_input: Vec<u8>,
-    pub(super) obj: bool,
+    pub(super) mesh: bool,
     pub(super) filename: String,
 }
 
@@ -181,11 +181,16 @@ pub(super) fn load_models(
                 path.display()
             )));
         }
+        if let Some(error) = ext.as_deref().and_then(crate::unsupported_model_format) {
+            return Err(CliFailure::Legacy(Box::new(error)));
+        }
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
         let read_obj = fresh && ext.as_deref() == Some("obj");
+        let read_drc = fresh && ext.as_deref() == Some("drc");
         let read_archive = fresh && multiple && ext.as_deref() == Some("3mf");
         let read_amf = fresh && ext.as_deref() == Some("amf");
         if !read_obj
+            && !read_drc
             && !read_archive
             && !read_amf
             && !matches!(ext.as_deref(), Some("stl" | "step" | "stp"))
@@ -267,6 +272,16 @@ pub(super) fn load_models(
                     .with_stderr(format!("{}: {error}\n", path.display()))
                 })?;
             staged.push(StagedModel::Ready(model));
+        } else if read_drc {
+            let model = ares_core::CliModel::drc(&bytes, name).map_err(|error| {
+                CliFailure::invalid_model_input(
+                    path,
+                    #[cfg(target_os = "linux")]
+                    output,
+                )
+                .with_stderr(format!("{}: {error}\n", path.display()))
+            })?;
+            staged.push(StagedModel::Ready(model));
         } else if !is_cad && needs_import {
             let mut model = import_stl(&bytes, name, (path, output), args.convert_unit)?
                 .with_cli_ensure_on_bed(ensure_on_bed)
@@ -280,7 +295,7 @@ pub(super) fn load_models(
             staged.push(StagedModel::Stl);
         }
         // STL inputs carry no config, so the first input supplies export settings for any count.
-        if !read_obj && (!multiple || index == 0) {
+        if !read_obj && !read_drc && (!multiple || index == 0) {
             single_input = bytes;
         }
     }
@@ -302,7 +317,10 @@ pub(super) fn load_models(
         }
     }
     Ok(LoadedModels {
-        obj: matches!(models.as_slice(), [ares_core::CliModel::Obj(_)]),
+        mesh: matches!(
+            models.as_slice(),
+            [ares_core::CliModel::Obj(_) | ares_core::CliModel::Drc(_)]
+        ),
         models,
         imported,
         single_input,
