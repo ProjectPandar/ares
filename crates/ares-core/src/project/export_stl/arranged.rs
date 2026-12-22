@@ -4,13 +4,14 @@ use crate::{
 };
 
 use super::helpers::{leaf_name, unsupported, write_binary};
-use super::{StlExport, geometry};
+use super::{StlExport, geometry, repair_meshes};
 
 pub(super) struct ArrangedExportOptions {
     pub(super) convert_unit: bool,
     pub(super) arrange: crate::CliArrangeMode,
     pub(super) orient: bool,
     pub(super) arrange_options: (bool, Option<bool>),
+    pub(super) repair: bool,
 }
 
 pub(super) fn export_stls_arranged_inner<'a>(
@@ -24,6 +25,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
         arrange,
         orient,
         arrange_options,
+        repair,
     } = options;
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     // OrcaSlicer.cpp:4040-4055 merges every model into one before
@@ -79,10 +81,19 @@ pub(super) fn export_stls_arranged_inner<'a>(
         if input_objects.iter().any(|mesh| mesh.from_saved_project) {
             return Err(unsupported("saved STL export does not support arrangement"));
         }
+        if repair {
+            repair_meshes(&mut input_objects)?;
+        }
         if is_stl {
             let mut model = ImportedStl::read(input, filename)?;
             if let Some(unit) = unit {
                 model.convert_to_millimeters(unit);
+            }
+            if repair {
+                let mesh = input_objects
+                    .first()
+                    .ok_or_else(|| unsupported("arranged STL export placement"))?;
+                model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
             }
             models.push(model);
         } else {

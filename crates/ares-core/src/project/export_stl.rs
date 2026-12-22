@@ -21,6 +21,15 @@ pub struct StlExport {
     pub settings_parse_error: Option<String>,
 }
 
+/// CLI orientation, repair and arrangement options for arranged STL export.
+#[derive(Clone, Copy, Debug)]
+pub struct StlArrangeOptions {
+    pub orient: bool,
+    pub repair: bool,
+    pub allow_rotations: bool,
+    pub align_to_y_axis: Option<bool>,
+}
+
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
 /// `filename` is a source basename, not a path. This API performs no file I/O.
 /// Explicit repair keeps an original volume if no shell survives.
@@ -70,9 +79,10 @@ pub fn is_saved_project_input(input: &[u8], filename: &str) -> bool {
 /// (`--orient 1`) applies after conversion, as upstream.
 pub fn export_stls_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, false, true, orient, None)
+    export_models(inputs, repair, true, orient, None)
 }
 
 /// Export STL and plain 3MF inputs with the default arranged placement
@@ -83,8 +93,7 @@ pub fn export_stls_arranged<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
     arrange: crate::CliArrangeMode,
-    orient: bool,
-    arrange_options: (bool, Option<bool>),
+    options: StlArrangeOptions,
 ) -> Result<Vec<StlExport>, SliceError> {
     arranged::export_stls_arranged_inner(
         inputs,
@@ -93,8 +102,9 @@ pub fn export_stls_arranged<'a>(
         arranged::ArrangedExportOptions {
             convert_unit: false,
             arrange,
-            orient,
-            arrange_options,
+            orient: options.orient,
+            arrange_options: (options.allow_rotations, options.align_to_y_axis),
+            repair: options.repair,
         },
     )
 }
@@ -108,8 +118,7 @@ pub fn export_stls_arranged_with_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
     presets: LoadSettingsRequest<'a>,
     arrange: crate::CliArrangeMode,
-    orient: bool,
-    arrange_options: (bool, Option<bool>),
+    options: StlArrangeOptions,
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths): (Vec<(&[u8], &str)>, Vec<String>) = inputs
         .into_iter()
@@ -122,8 +131,9 @@ pub fn export_stls_arranged_with_source_paths<'a>(
         arranged::ArrangedExportOptions {
             convert_unit: false,
             arrange,
-            orient,
-            arrange_options,
+            orient: options.orient,
+            arrange_options: (options.allow_rotations, options.align_to_y_axis),
+            repair: options.repair,
         },
     )
 }
@@ -137,8 +147,7 @@ pub fn export_stls_arranged_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: LoadSettingsRequest<'a>,
     arrange: crate::CliArrangeMode,
-    orient: bool,
-    arrange_options: (bool, Option<bool>),
+    options: StlArrangeOptions,
 ) -> Result<Vec<StlExport>, SliceError> {
     arranged::export_stls_arranged_inner(
         inputs,
@@ -147,8 +156,9 @@ pub fn export_stls_arranged_with_unit_conversion<'a>(
         arranged::ArrangedExportOptions {
             convert_unit: true,
             arrange,
-            orient,
-            arrange_options,
+            orient: options.orient,
+            arrange_options: (options.allow_rotations, options.align_to_y_axis),
+            repair: options.repair,
         },
     )
 }
@@ -160,9 +170,6 @@ fn export_models<'a>(
     orient: bool,
     presets: Option<&LoadSettingsRequest<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
-    if orient && repair {
-        return Err(unsupported("STL export orientation with repair"));
-    }
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     // OrcaSlicer.cpp:8332 loops over m_models, which :1724 leaves empty for
     // zero inputs, and returns true without exporting anything.
@@ -209,11 +216,16 @@ fn export_models<'a>(
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.
             let (model, solid_volume) = geometry::load_orient_model(input, filename)?;
-            objects.push(geometry::mesh_from_model(&model, filename, unit)?);
+            let mut mesh = geometry::mesh_from_model(&model, filename, unit)?;
             let mut imported = ImportedStl::from_model(&model, solid_volume, filename);
             if let Some(unit) = unit {
                 imported.convert_to_millimeters(unit);
             }
+            if repair {
+                repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
+                imported.replace_volume_mesh(&mesh.vertices, &mesh.faces);
+            }
+            objects.push(mesh);
             models.push(imported);
         } else if orient {
             if !extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
@@ -225,9 +237,12 @@ fn export_models<'a>(
             // plain-decomposition orientation models. The inferred unit
             // converts first (`OrcaSlicer.cpp:4961-4972` before `:5278`);
             // the plain instance offset stays unscaled in the loader.
-            let meshes = geometry::load(input, filename, unit, false, None)?;
+            let mut meshes = geometry::load(input, filename, unit, false, None)?;
             if meshes.iter().any(|mesh| mesh.from_saved_project) {
                 return Err(unsupported("saved STL export does not support orientation"));
+            }
+            if repair {
+                repair_meshes(&mut meshes)?;
             }
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
@@ -268,7 +283,7 @@ fn export_models<'a>(
         .into_iter()
         .enumerate()
         .map(|(index, mut mesh)| {
-            if repair && !mesh.from_saved_project {
+            if repair && !orient && !mesh.from_saved_project {
                 repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
             }
             let filename = mesh.output_filename(index);
@@ -292,6 +307,13 @@ fn export_models<'a>(
             })
         })
         .collect()
+}
+
+pub(super) fn repair_meshes(meshes: &mut [geometry::Mesh]) -> Result<(), SliceError> {
+    for mesh in meshes {
+        repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
+    }
+    Ok(())
 }
 
 fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<(), SliceError> {

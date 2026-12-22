@@ -61,7 +61,7 @@ pub use export::{
     export_sliced_3mf, print_object_id, validate_stl_preset_stages,
 };
 pub use export_stl::{
-    StlExport, export_stl, export_stls, export_stls_arranged,
+    StlArrangeOptions, StlExport, export_stl, export_stls, export_stls_arranged,
     export_stls_arranged_with_source_paths, export_stls_arranged_with_unit_conversion,
     export_stls_with_presets, export_stls_with_unit_conversion, is_saved_project_input,
 };
