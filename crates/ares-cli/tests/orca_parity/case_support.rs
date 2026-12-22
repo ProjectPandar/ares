@@ -205,6 +205,8 @@ mod cli_repair_sliced;
 mod cli_saved_load_settings_remap;
 #[path = "cli_saved_project_family.rs"]
 mod cli_saved_project_family;
+#[path = "cli_saved_slice_zero_flags.rs"]
+mod cli_saved_slice_zero_flags;
 #[path = "cli_sparse_filament_slots.rs"]
 mod cli_sparse_filament_slots;
 #[path = "cli_strict.rs"]
@@ -294,6 +296,12 @@ mod spiral_byobject_transition;
 #[path = "brim_auto_group_clamp.rs"]
 mod brim_auto_group_clamp;
 
+#[path = "arachne_disconnected_loop.rs"]
+mod arachne_disconnected_loop;
+#[path = "arachne_ioi_proximity.rs"]
+mod arachne_ioi_proximity;
+#[path = "arachne_outline_collinear_cleanup.rs"]
+mod arachne_outline_collinear_cleanup;
 #[path = "cyclic_toolchange_ordering.rs"]
 mod cyclic_toolchange_ordering;
 #[path = "empty_int_vector_operands.rs"]
@@ -336,14 +344,6 @@ mod type2_tower_approach_feedrate;
 mod type2_tower_entry_z;
 #[path = "unclear_travel_lift_cancellation.rs"]
 mod unclear_travel_lift_cancellation;
-
-#[path = "arachne_disconnected_loop.rs"]
-mod arachne_disconnected_loop;
-#[path = "arachne_ioi_proximity.rs"]
-mod arachne_ioi_proximity;
-
-#[path = "arachne_outline_collinear_cleanup.rs"]
-mod arachne_outline_collinear_cleanup;
 
 #[path = "overhang_wall_retract_wipe.rs"]
 mod overhang_wall_retract_wipe;
