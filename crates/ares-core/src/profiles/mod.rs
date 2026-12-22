@@ -58,7 +58,7 @@ pub use entry::{
     slice_with_profiles_processed_validated, slice_with_profiles_validated, validate_with_profiles,
 };
 pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
-pub use import::{ParsedPresetBundle, parse_preset_bundle};
+pub use import::{BundleMetadata, ParsedPresetBundle, parse_bundle_metadata, parse_preset_bundle};
 pub use inheritance::{MergedProfile, MergedProfileMetadata};
 pub use load_settings::{
     LoadSettingsFile, LoadSettingsRequest, PresetVendorMiss, ProjectPresetLookup,

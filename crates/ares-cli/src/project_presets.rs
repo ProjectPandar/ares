@@ -1,6 +1,8 @@
 use std::{fs, io, path::Path};
 
-use ares_core::{PresetCatalogHandle, UpwardMachineSource, VendorManifest};
+use ares_core::{PresetCatalogHandle, UpwardMachineSource};
+
+mod vendor;
 
 use crate::{
     SliceArgs,
@@ -29,90 +31,37 @@ pub(super) fn load_system_catalog(
         }
         Err(error) => return Err(error.into()),
     };
-    let mut vendor_paths = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("json"))
-        .collect::<Vec<_>>();
-    vendor_paths.sort();
-    // PresetBundle.cpp:3450–3474 installs the base bundle before dependent vendors.
-    if let Some(index) = vendor_paths
-        .iter()
-        .position(|path| path.file_stem().is_some_and(|stem| stem == LIBRARY))
-    {
-        vendor_paths[..=index].rotate_right(1);
-    }
+    let vendor_paths = vendor::select_paths(
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect(),
+    );
     let mut catalog = PresetCatalogHandle::new();
     for index_path in vendor_paths {
         let id = index_path
             .file_stem()
             .and_then(|name| name.to_str())
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid vendor filename"))?;
-        let index_bytes = fs::read(&index_path)?;
-        let Some(manifest) = VendorManifest::parse_optional(id, &index_bytes)
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
-        else {
+        let Some((manifest, cache)) = vendor::manifest_for_path(id, &index_path)? else {
             continue;
         };
         if let (Some(root), Some(source)) = (&system, source)
-            && installed(root, id)
+            && vendor::installed(root, id)
         {
-            catalog.select_system_vendor(&manifest, source, || load_local_vendor(root, id).ok());
+            catalog.select_system_vendor(&manifest, source, || {
+                vendor::load_local_vendor(root, id).ok()
+            });
         }
-        add_lazy_manifest(&mut catalog, &profiles_dir, manifest);
+        if let Some(bytes) = cache {
+            catalog
+                .add_vendor_cache(id, &bytes)
+                .map_err(io::Error::other)?;
+        } else {
+            vendor::add_lazy_manifest(&mut catalog, &profiles_dir, manifest);
+        }
     }
     Ok(catalog)
-}
-
-fn installed(root: &Path, id: &str) -> bool {
-    root.join(format!("{id}.json")).is_file() || root.join(format!("{id}.opc")).is_file()
-}
-
-// PresetBundle.cpp:654–688,724–758 loads the optional base from the same
-// root. A present but unreadable bundle leaves the embedded values intact.
-fn load_local_vendor(root: &Path, id: &str) -> io::Result<PresetCatalogHandle> {
-    let mut catalog = PresetCatalogHandle::new();
-    let mut load = |name: &str| {
-        let bytes = fs::read(root.join(format!("{name}.json")))?;
-        let manifest = VendorManifest::parse(name, &bytes).map_err(io::Error::other)?;
-        add_manifest(&mut catalog, root, manifest)
-    };
-    if id != LIBRARY && installed(root, LIBRARY) {
-        load(LIBRARY)?;
-    }
-    load(id)?;
-    Ok(catalog)
-}
-
-fn add_lazy_manifest(catalog: &mut PresetCatalogHandle, root: &Path, manifest: VendorManifest) {
-    let vendor_dir = root.join(manifest.id());
-    let id = manifest.id().to_owned();
-    catalog.add_lazy_vendor_manifest(manifest, move |sub_path| {
-        fs::read(vendor_dir.join(sub_path))
-            .map_err(|error| format!("cannot read vendor {id} profile ({sub_path}): {error}"))
-    });
-}
-
-fn add_manifest(
-    catalog: &mut PresetCatalogHandle,
-    root: &Path,
-    manifest: VendorManifest,
-) -> io::Result<()> {
-    let files = crate::preset_sources::read_vendor_files(root, &manifest)?;
-    let id = manifest.id().to_owned();
-    catalog
-        .add_vendor_manifest(
-            manifest,
-            files
-                .iter()
-                .map(|(sub_path, bytes)| (sub_path.as_str(), bytes.as_slice())),
-        )
-        .map_err(|error| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("invalid vendor {id} profile JSON: {error}"),
-            )
-        })
 }
 
 pub(super) fn retained_printer_catalog(
