@@ -15,6 +15,15 @@ pub enum StlUnit {
     Inches,
 }
 
+/// One plain 3MF build-item instance: its placement, print flag and
+/// object-wide auto-drop carrier.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PlainInstance {
+    pub(crate) transform: Transform3d,
+    pub(crate) printable: bool,
+    pub(crate) auto_drop: bool,
+}
+
 impl StlUnit {
     pub(in crate::project) fn infer_from_solid_volume(solid_volume: f32) -> Option<Self> {
         let volume = f64::from(solid_volume);
@@ -69,6 +78,10 @@ pub struct ImportedStl {
     cli_source_offset: Option<[f32; 3]>,
     instance_transform: Transform3d,
     extra_instance_transforms: Vec<Transform3d>,
+    pub(super) instance_printable: bool,
+    pub(super) instance_auto_drop: bool,
+    pub(super) extra_instance_printable: Vec<bool>,
+    pub(super) extra_instance_auto_drop: Vec<bool>,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_skip_fresh_stl: bool,
 }
@@ -132,6 +145,10 @@ impl ImportedStl {
             cli_source_offset: None,
             instance_transform,
             extra_instance_transforms: Vec::new(),
+            instance_printable: true,
+            instance_auto_drop: true,
+            extra_instance_printable: Vec::new(),
+            extra_instance_auto_drop: Vec::new(),
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
         }
@@ -196,19 +213,29 @@ impl ImportedStl {
     #[must_use]
     pub fn with_plain_instance(mut self, instance: Transform3d) -> Self {
         self.instance_transform = instance;
+        self.instance_printable = true;
+        self.instance_auto_drop = true;
         self.extra_instance_transforms.clear();
+        self.extra_instance_printable.clear();
+        self.extra_instance_auto_drop.clear();
         self
     }
 
     /// Plain 3MF decomposition with repeated build items: the first
     /// instance is the grounded primary frame and the rest follow in
     /// build-item order.
-    pub(crate) fn with_plain_instances(mut self, instances: Vec<Transform3d>) -> Self {
+    pub(crate) fn with_plain_instances(mut self, instances: Vec<PlainInstance>) -> Self {
         let mut instances = instances.into_iter();
-        self.instance_transform = instances
+        let primary = instances
             .next()
             .expect("plain meshes carry at least one instance");
-        self.extra_instance_transforms = instances.collect();
+        self.instance_transform = primary.transform;
+        self.instance_printable = primary.printable;
+        self.instance_auto_drop = primary.auto_drop;
+        let extra: Vec<_> = instances.collect();
+        self.extra_instance_transforms = extra.iter().map(|instance| instance.transform).collect();
+        self.extra_instance_printable = extra.iter().map(|instance| instance.printable).collect();
+        self.extra_instance_auto_drop = extra.iter().map(|instance| instance.auto_drop).collect();
         self
     }
 

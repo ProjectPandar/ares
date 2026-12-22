@@ -7,6 +7,7 @@ use super::super::StlUnit;
 use super::{
     Face, SliceError, Vertex, coordinate_key, cross, dot, leaf_name, minus, normalized, unsupported,
 };
+use crate::project::PlainInstance;
 use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object, prepare_plain};
 
 pub(crate) use mesh::Mesh;
@@ -174,47 +175,47 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
         .enumerate()
         .map(|(index, object)| {
             let loaded = plain_loaded_object(object, ground)?;
-            let [volume] = loaded.volumes else {
-                return Err(unsupported(
-                    "STL export requires one build item per model object",
-                ));
-            };
-            if loaded
-                .instances
-                .iter()
-                .any(|instance| !instance.printable || !instance.auto_drop)
-            {
-                return Err(unsupported(
-                    "STL export requires a printable mesh with automatic bed placement",
-                ));
-            }
             if !object.name().is_empty() && !leaf_name(object.name()) {
                 return Err(unsupported("STL export requires safe named 3MF objects"));
             }
-            let vertices = volume
-                .mesh()
-                .vertices()
-                .iter()
-                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                .collect();
-            let faces = volume
-                .mesh()
-                .triangles()
-                .iter()
-                .map(|face| face.map(|index| index as usize))
-                .collect();
-            let transforms = loaded
-                .instances
-                .iter()
-                .map(|instance| instance.transform.then(volume.transform()))
-                .collect();
-            let mut mesh = Mesh::plain(
-                object.name().to_owned(),
-                vertices,
-                faces,
-                transforms,
-                ground,
-            )?;
+            let (vertices, faces, instances) = if let [volume] = loaded.volumes {
+                let vertices = volume
+                    .mesh()
+                    .vertices()
+                    .iter()
+                    .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                    .collect();
+                let faces = volume
+                    .mesh()
+                    .triangles()
+                    .iter()
+                    .map(|face| face.map(|index| index as usize))
+                    .collect();
+                let instances = loaded
+                    .instances
+                    .iter()
+                    .map(|instance| PlainInstance {
+                        transform: instance.transform.then(volume.transform()),
+                        printable: instance.printable,
+                        auto_drop: instance.auto_drop,
+                    })
+                    .collect();
+                (vertices, faces, instances)
+            } else {
+                let (vertices, faces) = multi_volume_geometry(loaded.volumes);
+                let instances = loaded
+                    .instances
+                    .iter()
+                    .map(|instance| PlainInstance {
+                        transform: instance.transform,
+                        printable: instance.printable,
+                        auto_drop: instance.auto_drop,
+                    })
+                    .collect();
+                (vertices, faces, instances)
+            };
+            let mut mesh =
+                Mesh::plain(object.name().to_owned(), vertices, faces, instances, ground)?;
             mesh.input_file = filename.to_owned();
             if index == 0 {
                 mesh.settings_parse_error = settings_parse_error.clone();
@@ -236,6 +237,42 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
             Ok(mesh)
         })
         .collect()
+}
+
+fn multi_volume_geometry(volumes: &[crate::ProjectVolume]) -> (Vec<Vertex>, Vec<Face>) {
+    let parts = volumes
+        .iter()
+        .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
+        .map(|volume| {
+            let vertices = volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|p| {
+                    let point = volume.transform().transform_point(*p);
+                    [point.x as f32, point.y as f32, point.z as f32]
+                })
+                .collect::<Vec<_>>();
+            let faces = volume
+                .mesh()
+                .triangles()
+                .iter()
+                .map(|face| face.map(|index| index as usize))
+                .collect::<Vec<_>>();
+            (vertices, faces)
+        });
+    let mut vertices = Vec::new();
+    let mut faces = Vec::new();
+    for (part_vertices, part_faces) in parts {
+        let base = vertices.len();
+        vertices.extend(part_vertices);
+        faces.extend(
+            part_faces
+                .into_iter()
+                .map(|face| face.map(|index| base + index)),
+        );
+    }
+    (vertices, faces)
 }
 
 // TriangleMesh.cpp:1479-1495 its_volume, as read by TriangleMesh::volume

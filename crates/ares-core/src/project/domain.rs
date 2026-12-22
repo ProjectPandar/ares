@@ -47,7 +47,7 @@ mod preset_refresh;
 mod print_info;
 mod profile_input;
 mod purge_mode;
-mod stl_units;
+pub(crate) mod stl_units;
 mod volume_offsets;
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};

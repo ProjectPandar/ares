@@ -46,6 +46,7 @@ mod xml_characters;
 
 pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
+pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
     CliModel, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance,
     ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,

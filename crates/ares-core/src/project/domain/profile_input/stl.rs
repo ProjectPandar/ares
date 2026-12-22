@@ -5,6 +5,13 @@ use super::{
     ProjectModel, ProjectObject, SelectedProfile, SliceError, SliceInfo, SliceInfoHeader,
 };
 
+struct ModelPartInstance {
+    transform: crate::Transform3d,
+    filament_slot: Option<crate::OrcaInt>,
+    printable: bool,
+    auto_drop: bool,
+}
+
 impl Project {
     pub(crate) fn with_stl_profiles(
         &self,
@@ -62,8 +69,12 @@ impl Project {
         let transform = imported.ground_transform();
         Self::from_model_part(
             imported.volume,
-            transform,
-            imported.cli_filament_slot,
+            ModelPartInstance {
+                transform,
+                filament_slot: imported.cli_filament_slot,
+                printable: imported.instance_printable,
+                auto_drop: imported.instance_auto_drop,
+            },
             settings,
             raw,
         )
@@ -78,8 +89,12 @@ impl Project {
         Ok((
             Self::from_model_part(
                 volume.clone(),
-                volume.on_bed_transform(),
-                None,
+                ModelPartInstance {
+                    transform: volume.on_bed_transform(),
+                    filament_slot: None,
+                    printable: true,
+                    auto_drop: true,
+                },
                 settings,
                 raw,
             ),
@@ -89,8 +104,7 @@ impl Project {
 
     fn from_model_part(
         volume: crate::ProjectVolume,
-        transform: crate::Transform3d,
-        filament_slot: Option<crate::OrcaInt>,
+        placement: ModelPartInstance,
         settings: crate::ProjectSettings,
         raw: crate::project::raw_settings::ProjectSettingsRaw,
     ) -> Self {
@@ -102,7 +116,12 @@ impl Project {
         object_ids.add_object();
         object_ids.add_volume();
         let label_id = object_ids.add_instance();
-        let instance = ProjectInstance::new([1, 0, label_id], true, true, transform);
+        let instance = ProjectInstance::new(
+            [1, 0, label_id],
+            placement.printable,
+            placement.auto_drop,
+            placement.transform,
+        );
         let object = ProjectObject::new(
             filename.to_owned(),
             1,
@@ -111,7 +130,7 @@ impl Project {
                 String::new(),
                 Default::default(),
                 crate::RegionOptionOverrides {
-                    extruder: filament_slot,
+                    extruder: placement.filament_slot,
                     ..Default::default()
                 },
             ),

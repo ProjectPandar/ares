@@ -1,6 +1,6 @@
 use super::super::{Face, SliceError, Vertex, invalid};
 use crate::Point3d;
-use crate::project::Transform3d;
+use crate::project::{PlainInstance, Transform3d};
 
 pub(crate) struct Mesh {
     pub name: String,
@@ -9,9 +9,8 @@ pub(crate) struct Mesh {
     pub(crate) center: [f64; 3],
     pub(crate) offset: [f64; 3],
     pub(crate) unit_converted: bool,
-    /// The grounded instance matrices of a plain 3MF object, whose volume
-    /// is the identity (`bbs_3mf.cpp:2337-2358`).
-    pub(crate) plain_instances: Vec<Transform3d>,
+    /// The plain 3MF build-item instances and their object flags.
+    pub(crate) plain_instances: Vec<PlainInstance>,
     pub(crate) input_file: String,
     pub(crate) from_saved_project: bool,
     pub(crate) bbl_family: bool,
@@ -66,16 +65,17 @@ impl Mesh {
         name: String,
         vertices: Vec<Vertex>,
         faces: Vec<Face>,
-        instances: Vec<Transform3d>,
+        instances: Vec<PlainInstance>,
         ground: bool,
     ) -> Result<Self, SliceError> {
         if vertices.is_empty() || faces.is_empty() {
             return Err(invalid("empty STL export mesh"));
         }
-        let z_offset = if ground {
+        let auto_drop = instances.iter().all(|instance| instance.auto_drop);
+        let z_offset = if ground && auto_drop {
             -instances
                 .iter()
-                .map(|instance| min_transformed_z(&vertices, instance))
+                .map(|instance| min_transformed_z(&vertices, &instance.transform))
                 .fold(f64::MAX, f64::min)
         } else {
             0.0
@@ -84,8 +84,13 @@ impl Mesh {
             // translate_instances(z_offset * Vec3d::UnitZ())
             instances
                 .into_iter()
-                .map(|instance| {
-                    instance.pretranslated(Point3d::new(z_offset * 0.0, z_offset * 0.0, z_offset))
+                .map(|instance| PlainInstance {
+                    transform: instance.transform.pretranslated(Point3d::new(
+                        z_offset * 0.0,
+                        z_offset * 0.0,
+                        z_offset,
+                    )),
+                    ..instance
                 })
                 .collect()
         } else {
@@ -115,7 +120,7 @@ impl Mesh {
             let mut faces = Vec::with_capacity(self.faces.len() * self.plain_instances.len());
             for instance in &self.plain_instances {
                 let base = vertices.len();
-                let m = instance.to_column_major();
+                let m = instance.transform.to_column_major();
                 vertices.extend(
                     self.vertices
                         .iter()
