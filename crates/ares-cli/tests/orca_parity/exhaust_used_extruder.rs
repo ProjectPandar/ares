@@ -1,5 +1,5 @@
-//! GCode.cpp3181–3196/3501–3516 at8500fcdcc: writer-used exhaust fan reduction.
-//! Success-required public RED; failure inventory: exhaust-used-extruder-spec.md.
+//! GCode.cpp:3181–3196,3501–3516 at v2.5.0 40ecc66f7: writer-used exhaust fan reduction.
+//! Success-required complete-output parity; failure inventory: exhaust-used-extruder-spec.md.
 
 use crate::used_extruder_case::{Witness, preflight};
 

@@ -1,5 +1,5 @@
-//! MultiMaterialSegmentation.cpp1144–1168,2169–2181,2197–2207 at8500fcdcc.
-//! Public success-required RED; failure inventory: painted-side-cut-spec.md.
+//! MultiMaterialSegmentation.cpp:1144–1168,2169–2181,2197–2207 at v2.5.0 40ecc66f7.
+//! Public success-required complete-output parity; failure inventory: painted-side-cut-spec.md.
 
 use crate::runner::{
     native_api_cli::{NativeCase, sha},

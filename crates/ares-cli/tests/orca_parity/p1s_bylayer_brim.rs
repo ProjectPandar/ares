@@ -1,4 +1,4 @@
-//! Brim.cpp:813–856 public full-stream RED; GREEN is not authorized.
+//! Brim.cpp:813–856 full-stream parity (v2.5.0 40ecc66f7); success-required.
 use crate::runner::native_stream_case;
 
 #[test]

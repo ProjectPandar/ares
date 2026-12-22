@@ -1,4 +1,4 @@
-//! F1 single-group whole coverage public RED; SPEC308583e3a approved.
+//! F1 single-group whole coverage; SPEC308583e3a approved.
 //! Official stochastic execution is diagnostic only, never a strict parity PASS.
 use crate::runner::OrcaRunner;
 use sha2::{Digest, Sha256};

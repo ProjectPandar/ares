@@ -1,5 +1,5 @@
-//! PrintObjectSlice.cpp1207–1243 / MultiMaterialSegmentation.cpp2169–2207 at8500fcdcc.
-//! Success-required public RED; failure inventory: painted-beam-call-order-spec.md.
+//! PrintObjectSlice.cpp:1207–1243 / MultiMaterialSegmentation.cpp:2169–2207 at v2.5.0 40ecc66f7.
+//! Success-required complete-output parity; failure inventory: painted-beam-call-order-spec.md.
 
 use crate::{
     paint_color_activity as activity,
