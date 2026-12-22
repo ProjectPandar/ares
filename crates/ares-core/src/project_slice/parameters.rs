@@ -104,7 +104,8 @@ pub(super) fn slicing_parameters(
         accumulate(0, &mut min_layer_height, &mut max_layer_height);
     } else {
         for &extruder in object_extruders {
-            accumulate(extruder, &mut min_layer_height, &mut max_layer_height);
+            // Slicing.cpp:148-151: object_extruders are 0-based, nozzle limits 1-based.
+            accumulate(extruder + 1, &mut min_layer_height, &mut max_layer_height);
         }
     }
     min_layer_height = min_layer_height.min(layer_height);
