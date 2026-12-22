@@ -1,5 +1,6 @@
 //! `Print.cpp:1524-1556,1627-1781::Print::validate` (OrcaSlicer v2.4.2):
 //! applied height/width bounds, extruder addressing, then bed compatibility.
+mod adaptive_pa;
 mod bed_filament;
 mod compacted_tower;
 mod estimated_tower;
@@ -132,7 +133,9 @@ pub(crate) fn validate_applied_project(
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
     estimated_tower::validate(project, resolved, plate_number)?;
-    Ok(belt_brim_warnings(resolved))
+    let mut warnings = belt_brim_warnings(resolved);
+    warnings.extend(adaptive_pa::warnings(resolved));
+    Ok(warnings)
 }
 
 fn belt_brim_warnings(resolved: &BoundedResolvedProjectConfig) -> Vec<&'static str> {
