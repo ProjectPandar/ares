@@ -6,6 +6,7 @@ mod domain;
 pub(crate) use domain::ConfigComposer;
 pub(crate) use domain::assembly;
 pub(crate) mod amf;
+pub(crate) mod drc;
 pub(crate) mod effective_config;
 pub(crate) mod export;
 mod export_stl;

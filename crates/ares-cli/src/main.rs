@@ -43,7 +43,7 @@ use positional_warnings::PositionalWarnings;
 
 pub(crate) use project_checks::{
     check_positional_project_version, ensure_cad_bytes_match, ensure_supported_input,
-    input_extension, is_cad_extension, split_native_list, substitutions,
+    input_extension, is_cad_extension, split_native_list, substitutions, unsupported_model_format,
 };
 #[tokio::main(flavor = "current_thread")]
 async fn main() {

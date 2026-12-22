@@ -10,6 +10,7 @@ pub enum CliModel {
     Stl(Box<ImportedStl>),
     Obj(Box<ProjectVolume>),
     Amf(Vec<ProjectObject>),
+    Drc(Box<ProjectVolume>),
     Plain(Vec<ProjectObject>),
     Saved(Box<Project>),
 }
@@ -35,6 +36,11 @@ impl CliModel {
     pub fn amf_with_diagnostic(input: &[u8], name: &str) -> Result<(Self, bool), AmfLoadError> {
         let (objects, use_inches) = crate::project::amf::read(input, name)?;
         Ok((Self::Amf(objects), use_inches))
+    }
+
+    pub fn drc(input: &[u8], name: &str) -> Result<Self, SliceError> {
+        let volume = crate::project::drc::read(input, name).map_err(SliceError::model_read)?;
+        Ok(Self::Drc(Box::new(volume)))
     }
 
     pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
@@ -76,7 +82,7 @@ impl CliModel {
             Self::Amf(model) => objects.extend(model),
             Self::Plain(model) => objects.extend(model),
             Self::Saved(_) => unreachable!("saved project must be first"),
-            Self::Obj(volume) => {
+            Self::Obj(volume) | Self::Drc(volume) => {
                 let transform = volume.on_bed_transform();
                 objects.push(mesh_object(*volume, transform));
             }
@@ -145,7 +151,7 @@ impl Project {
                 CliModel::Plain(_) => {
                     first_archive.get_or_insert(index as u32);
                 }
-                CliModel::Obj(_) | CliModel::Amf(_) => {}
+                CliModel::Obj(_) | CliModel::Amf(_) | CliModel::Drc(_) => {}
                 CliModel::Saved(_) => unreachable!("saved project must be first"),
             }
             model.append(&mut objects);
