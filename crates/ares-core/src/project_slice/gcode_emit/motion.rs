@@ -1,4 +1,5 @@
 mod acceleration;
+mod adaptive_volumetric;
 mod arc;
 pub(super) mod auto_lift;
 pub(in crate::project_slice) use auto_lift::overhang_expolygons;
