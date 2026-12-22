@@ -170,7 +170,7 @@ pub struct PathConflict {
     pub bottom_z_mm: f32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GCodeProcessorResult {
     pub moves: ChunkedMoves,
     pub path_conflict: Option<PathConflict>,
@@ -207,6 +207,18 @@ pub struct GCodeProcessorResult {
     /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`):
     /// absolute `belt_slice_rotation_angle` header value, or zero without one.
     pub belt_tilt_angle: f32,
+    /// Exclusion-volume path check result (`GCodeProcessor.hpp:343-356`).
+    pub exclusion_volume_path_checked: bool,
+    pub exclusion_volume_path_conflict: bool,
+    pub exclusion_volume_travel_conflict: bool,
+    pub exclusion_volume_extrusion_conflict: bool,
+    pub exclusion_volume_other_motion_conflict: bool,
+    pub exclusion_volume_conflict_gcode_id: u32,
+    pub exclusion_volume_conflict_move_id: usize,
+    pub exclusion_volume_conflict_move_type: EMoveType,
+    pub exclusion_volume_conflict_extruder_id: i32,
+    pub exclusion_volume_conflict_region_id: usize,
+    pub exclusion_volume_conflict_used_unknown_z: bool,
 }
 
 impl GCodeProcessorResult {
