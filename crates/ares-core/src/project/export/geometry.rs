@@ -194,7 +194,7 @@ mod saved_part;
 pub(super) use part::Part;
 
 pub(super) use saved::{from_saved_project_with_extras, from_saved_selection, load_saved};
-pub(super) use saved_part::model_part;
+pub(super) use saved_part::{model_part, volume_config_metadata};
 
 #[path = "source_offsets.rs"]
 mod source_offsets;

@@ -21,22 +21,7 @@ pub(in crate::project::export) fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
-    // bbs_3mf.cpp:8395-8400 writes each volume's own config keys with
-    // the typed values re-serialized, in sorted key order; a
-    // precise-seam volume's keys are stored dormant, prefixed.
-    let config_metadata = volume
-        .region_overrides()
-        .serialized_options()?
-        .into_iter()
-        .map(|(key, value)| Metadata {
-            key: if volume.precise_seam().is_some() {
-                format!("{PRECISE_SEAM_CONFIG_PREFIX}{key}")
-            } else {
-                key
-            },
-            value,
-        })
-        .collect::<Vec<_>>();
+    let config_metadata = volume_config_metadata(volume)?;
     // bbs_3mf.cpp:7781-7786: the writer emits the volume's mmu
     // segmentation facets as paint_color.
     saved.mesh.paint_color = volume.mesh().mmu_segmentation_facets.clone();
@@ -68,6 +53,27 @@ pub(in crate::project::export) fn saved_part(
     Ok(saved)
 }
 
+/// `bbs_3mf.cpp:8395-8402` writes each volume's own config keys with the
+/// typed values re-serialized, in sorted key order; a precise-seam volume's
+/// keys are stored dormant, prefixed.
+pub(in crate::project::export) fn volume_config_metadata(
+    volume: &crate::ProjectVolume,
+) -> Result<Vec<Metadata>, SliceError> {
+    Ok(volume
+        .region_overrides()
+        .serialized_options()?
+        .into_iter()
+        .map(|(key, value)| Metadata {
+            key: if volume.precise_seam().is_some() {
+                format!("{PRECISE_SEAM_CONFIG_PREFIX}{key}")
+            } else {
+                key
+            },
+            value,
+        })
+        .collect())
+}
+
 pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> Part {
     Part {
         volume_type: volume.volume_type(),
@@ -85,11 +91,12 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
                 .iter()
                 .map(|tri| tri.map(|i| i as usize))
                 .collect(),
-            // bbs_3mf.cpp:7781-7788 writes each volume's MMU segmentation painting.
+            // bbs_3mf.cpp:7763-7797 writes each volume's support, seam,
+            // colour and fuzzy-skin painting.
             paint_color: volume.mesh().mmu_segmentation_facets.clone(),
-            paint_seam: Default::default(),
+            paint_seam: volume.mesh().seam_facets.clone(),
             paint_supports: volume.mesh().supported_facets.clone(),
-            paint_fuzzy_skin: Default::default(),
+            paint_fuzzy_skin: volume.mesh().fuzzy_skin_facets.clone(),
             use_f32_vertices: true,
             source_offset: [0.0; 3],
         },

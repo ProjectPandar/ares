@@ -4,7 +4,7 @@ use crate::project::cut_information;
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_custom_gcodes::{CustomGCodeInfo, save::TickGCodes};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{Point3d, Project, ProjectVolumeType, SliceError};
+use crate::{Point3d, Project, SliceError};
 
 use super::{ObjectEntry, geometry, invalid, project_settings, write_package, xml};
 
@@ -89,32 +89,6 @@ pub(crate) fn write(
                 .volumes()
                 .iter()
                 .map(|volume| {
-                    let unsupported_type = match volume.volume_type() {
-                        ProjectVolumeType::ModelPart => None,
-                        ProjectVolumeType::NegativeVolume
-                            if object.cut_identity.is_some() && volume.cut_connector.is_some() =>
-                        {
-                            None
-                        }
-                        ProjectVolumeType::NegativeVolume => Some("negative volumes"),
-                        ProjectVolumeType::ParameterModifier => Some("parameter modifiers"),
-                        ProjectVolumeType::SupportEnforcer => Some("support enforcers"),
-                        ProjectVolumeType::SupportBlocker => Some("support blockers"),
-                    };
-                    if let Some(reason) = unsupported_type {
-                        return Err(unsupported(reason));
-                    }
-                    let mesh = volume.mesh();
-                    if [
-                        &mesh.supported_facets,
-                        &mesh.fuzzy_skin_facets,
-                        &mesh.seam_facets,
-                    ]
-                    .into_iter()
-                    .any(|facets| !facets.mapping.is_empty())
-                    {
-                        return Err(unsupported("painted facets"));
-                    }
                     let settings = settings.and_then(|settings| {
                         settings.parts.iter().find(|part| part.id == volume.id())
                     });
@@ -122,10 +96,8 @@ pub(crate) fn write(
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, settings)?;
                     }
-                    if let Some(extruder) = volume.region_overrides().extruder {
-                        part.metadata
-                            .push(field("extruder", extruder.0.to_string()));
-                    }
+                    part.metadata
+                        .extend(geometry::volume_config_metadata(volume)?);
                     if object.multi_groove {
                         part.mesh.use_f32_vertices = true;
                     }
@@ -191,13 +163,6 @@ fn retain_part_settings(
     if settings.has_parametric_shape {
         return Err(unsupported("text or embossed shapes"));
     }
-    part.metadata.extend(
-        settings
-            .options
-            .iter()
-            .filter(|item| item.key != "extruder")
-            .cloned(),
-    );
     part.apply_loaded_source(&settings.source_provenance);
     part.strip_source_directory();
     part.mesh_stat = settings.mesh_stat.clone();
