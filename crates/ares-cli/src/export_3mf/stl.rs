@@ -28,7 +28,7 @@ pub(super) fn import_models(
 }
 
 pub(super) async fn export_stl(
-    (filename, models): (&str, Vec<ImportedStl>),
+    (filename, mut models, repair): (&str, Vec<ImportedStl>, bool),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (selection, placement, orient, arrange, uptodate): (
         Option<i32>,
@@ -49,6 +49,11 @@ pub(super) async fn export_stl(
         &[(String, String)],
     ),
 ) -> Result<Vec<u8>, ares_core::SliceError> {
+    if repair {
+        for model in &mut models {
+            model.repair_volume()?;
+        }
+    }
     if let Some(selection) = selection
         && selection < 0
     {

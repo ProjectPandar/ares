@@ -9,6 +9,8 @@ use crate::{
     case_support::cli_no_check::{gcode, inventory, run},
 };
 
+#[path = "export_routes.rs"]
+mod export_routes;
 #[path = "saved_export.rs"]
 mod saved_export;
 

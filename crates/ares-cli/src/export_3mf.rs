@@ -200,7 +200,7 @@ pub(super) async fn run_direct(
             Ok(imported) => {
                 technology?;
                 stl::export_stl(
-                    (filename, imported),
+                    (filename, imported, args.repair == Some(true)),
                     (presets, &overrides),
                     (
                         args.selection,

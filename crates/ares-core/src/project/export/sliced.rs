@@ -1,11 +1,11 @@
 //! Sliced 3MF export (`OrcaSlicer.cpp:8383–8405`).
-
 use member::sliced_member;
 
 use super::super::{ArchiveLimits, CliPlatePlacement, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 
 mod records;
+mod repair;
 use super::{
     EffectivePlate, MeshResources, SavedModel, Sliced, deferred, geometry, invalid, orca_tag,
     write_package,

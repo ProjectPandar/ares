@@ -157,6 +157,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 arrange_disabled: arrange.1,
                 align_to_y_axis: None,
                 orient,
+                repair: self.repair,
             },
         )?;
         let (objects, embedded) = (loaded.objects, loaded.embedded);
