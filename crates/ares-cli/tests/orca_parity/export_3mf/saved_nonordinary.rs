@@ -147,3 +147,6 @@ fn unsliced_saved_shared_mesh_support_enforcer_export_matches_native() {
 
 #[path = "scene_modifier_paint.rs"]
 mod scene_modifier_paint;
+
+#[path = "scene_layer_ranges_brim_ears.rs"]
+mod scene_layer_ranges_brim_ears;
