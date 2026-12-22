@@ -186,7 +186,7 @@ pub(super) fn run(
     crate::result_json::write_action_result(
         &report,
         (0, "Success."),
-        (0, args.strict),
+        (0, args.strict_enabled()),
         &upward,
         &warnings.take(),
     );

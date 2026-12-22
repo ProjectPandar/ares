@@ -14,12 +14,10 @@ use crate::{
     preset_sources::{as_load_settings_files, borrow_preset_labels},
 };
 
+mod routes;
 mod validate;
+pub(crate) use routes::{requested, run_direct};
 use validate::{ExportRequest, load_presets, reject_unsupported, stl_failure};
-
-pub(crate) fn requested(args: &SliceArgs) -> bool {
-    args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some()
-}
 
 pub(super) fn run(
     args: &SliceArgs,
@@ -78,11 +76,8 @@ pub(super) fn run(
         overrides: ConfigOverrides::default(),
         adopt_stl: false,
         write_report,
+        strict_mode: false,
     })
-}
-
-pub(super) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
-    run_direct_with_report(args, true)
 }
 
 pub(super) fn run_direct_with_report(
@@ -183,6 +178,7 @@ pub(super) fn run_direct_with_report(
     let technology =
         crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
     let overrides = std::mem::take(&mut args.print_overrides);
+    let strict_mode = args.strict_enabled();
     export(ExportRequest {
         diagnostics: &mut args.diagnostics,
         inputs: &args.inputs,
@@ -205,6 +201,7 @@ pub(super) fn run_direct_with_report(
         overrides,
         adopt_stl: all_stl,
         write_report,
+        strict_mode,
     })
 }
 
@@ -393,6 +390,11 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         file.write_all(&artifact.bytes)
             .map_err(|err| write_failed(&path, err))?;
     }
-    validate::write_report(&report_path, &upward_machines, args.write_report);
+    validate::write_report(
+        &report_path,
+        &upward_machines,
+        args.write_report,
+        args.strict_mode,
+    );
     Ok(())
 }

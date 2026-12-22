@@ -1,0 +1,156 @@
+use crate::{ConfigOverrides, Project, SliceError, SliceOptions};
+
+/// CLI inspect and paint-summary load options (`OrcaSlicer.cpp:4830-5619`).
+#[derive(Clone, Copy, Default)]
+pub struct CliInspectOptions<'a> {
+    pub loaded_sources: Option<&'a crate::LoadedPresetSources>,
+    pub transforms: &'a [crate::CliSavedProjectTransform],
+    pub arrange: Option<crate::CliArrangeMode>,
+    pub allow_rotations: bool,
+    pub align_to_y_axis: Option<bool>,
+    pub orient: bool,
+    pub ensure_on_bed: bool,
+    pub repair: bool,
+}
+
+/// Loads one or more direct inputs for CLI inspection without slicing them:
+/// merges them into one model (`OrcaSlicer.cpp:4040–4055`), composes the
+/// settings through the loaded presets when supplied
+/// (`OrcaSlicer.cpp:2277–2480`), and arranges the merged model through the
+/// existing arrange path so the bed comes from the composed config.
+pub fn load_cli_inspect_project(
+    inputs: &[(&[u8], &str)],
+    loaded_sources: Option<&crate::LoadedPresetSources>,
+    preset_settings: &[crate::LoadSettingsFile<'_>],
+    preset_filaments: &[crate::LoadSettingsFile<'_>],
+) -> Result<Project, SliceError> {
+    load_cli_inspect_project_with_overrides(
+        inputs,
+        loaded_sources,
+        preset_settings,
+        preset_filaments,
+        &ConfigOverrides::default(),
+    )
+}
+
+pub fn load_cli_inspect_project_with_overrides(
+    inputs: &[(&[u8], &str)],
+    loaded_sources: Option<&crate::LoadedPresetSources>,
+    preset_settings: &[crate::LoadSettingsFile<'_>],
+    preset_filaments: &[crate::LoadSettingsFile<'_>],
+    overrides: &ConfigOverrides,
+) -> Result<Project, SliceError> {
+    let options = CliInspectOptions {
+        loaded_sources,
+        ..CliInspectOptions::default()
+    };
+    load_cli_inspect_project_with_options(
+        inputs,
+        preset_settings,
+        preset_filaments,
+        overrides,
+        options,
+    )
+}
+
+/// Shared multi-format CLI inspection loader (`OrcaSlicer.cpp:3950-4080,
+/// 4830-5619,6346,6370`). Geometry is merged first, transformed in argv
+/// order, composed with loaded presets when supplied, then placed.
+pub fn load_cli_inspect_project_with_options(
+    inputs: &[(&[u8], &str)],
+    preset_settings: &[crate::LoadSettingsFile<'_>],
+    preset_filaments: &[crate::LoadSettingsFile<'_>],
+    overrides: &ConfigOverrides,
+    options: CliInspectOptions<'_>,
+) -> Result<Project, SliceError> {
+    if inputs.is_empty() {
+        return Err(SliceError::EmptyInput);
+    }
+    let loaded_sources = options.loaded_sources;
+    let mut models = Vec::with_capacity(inputs.len());
+    for (index, (input, filename)) in inputs.iter().enumerate() {
+        let extension = std::path::Path::new(filename)
+            .extension()
+            .and_then(|ext| ext.to_str());
+        let model = match extension {
+            Some(ext) if ext.eq_ignore_ascii_case("3mf") => {
+                crate::CliModel::plain_3mf_selected(input, filename, index == 0, None)?
+            }
+            Some(ext) if ext.eq_ignore_ascii_case("obj") => crate::CliModel::obj(input, filename)?,
+            _ => crate::ImportedStl::read(input, filename)?.into(),
+        };
+        models.push(model);
+    }
+    let merged = Project::from_cli_models(models);
+    let saved_first = merged.merged_saved_first || merged.documents().bbl_family_3mf;
+    let mut project = if saved_first && preset_settings.is_empty() && preset_filaments.is_empty() {
+        merged
+    } else {
+        let unarranged = if saved_first {
+            merged
+        } else {
+            let (settings, raw, _) = super::option_stl::default_settings_with_overrides(
+                &SliceOptions::default(),
+                overrides,
+            )?;
+            merged.with_settings_raw(settings, raw)
+        };
+        let filename = inputs
+            .iter()
+            .map(|(_, filename)| *filename)
+            .collect::<Vec<_>>()
+            .join(";");
+        let preset_request = crate::LoadSettingsSliceRequest {
+            filename: &filename,
+            catalog_json: None,
+            loaded_sources,
+            uptodate: false,
+            settings: preset_settings,
+            filaments: preset_filaments,
+            plate: None,
+            overrides,
+            placement: crate::profiles::Placement::None,
+            orient: false,
+            sliced_plate: &mut Default::default(),
+        };
+        crate::profiles::entry::load_settings::compose_project_for_model(
+            &unarranged,
+            preset_request,
+            Ok,
+        )?
+    };
+    project.apply_cli_saved_transforms(None, options.transforms)?;
+    if options.repair {
+        project.repair_volumes()?;
+    }
+    if options.orient {
+        crate::plater::apply_cli_orientation(&mut project, None)?;
+    }
+    let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
+    let auto =
+        options.arrange.is_none() || matches!(options.arrange, Some(crate::CliArrangeMode::Auto));
+    if !disable && (!(saved_first && inputs.len() == 1) || !auto) {
+        if saved_first && !matches!(options.arrange, Some(crate::CliArrangeMode::Force)) {
+            let (arranged, _) = crate::plater::arrange_cli_stl(
+                project,
+                options.allow_rotations,
+                options.align_to_y_axis,
+            )?;
+            project = arranged;
+        } else if saved_first {
+            project =
+                crate::plater::arrange_cli_saved_project(project, options.allow_rotations, None)?;
+        } else {
+            let (arranged, _) = crate::plater::arrange_cli_stl(
+                project,
+                options.allow_rotations,
+                options.align_to_y_axis,
+            )?;
+            project = arranged;
+        }
+    }
+    if options.ensure_on_bed {
+        project.ensure_import_objects_on_bed();
+    }
+    Ok(project)
+}

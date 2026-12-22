@@ -1,3 +1,4 @@
+mod admission;
 mod booleans;
 pub(crate) mod parse_errors;
 mod points_groups;
@@ -15,13 +16,23 @@ use clap::{
 use std::path::PathBuf;
 
 pub(crate) use booleans::action_bool;
-use booleans::native_bool;
+pub(crate) use booleans::native_bool;
 pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
 
 pub(crate) fn parse() -> (Cli, bool, bool) {
     let matches = command_matches(print_options::command());
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    // OrcaSlicer.cpp:8216-8217: resolve positional inputs in the invocation cwd
+    // before actions, loading, or diagnostics inspect their paths.
+    for input in &mut cli.direct.inputs {
+        *input = crate::positional_warnings::resolve_input(input);
+    }
+    if let Some(Commands::Slice(args)) = &mut cli.command {
+        for input in &mut args.inputs {
+            *input = crate::positional_warnings::resolve_input(input);
+        }
+    }
     if cli.command.is_none() {
         cli.direct.datadir = cli
             .direct
@@ -30,6 +41,9 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
         preset_lists::resolve(&mut cli.direct, &matches);
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);
+    if cli.command.is_none() {
+        cli.direct.action_order = DirectSliceArgs::action_order(&matches);
+    }
     saved_transform::resolve_route(&mut cli, &matches);
     if cli.command.is_none() {
         cli.direct.reject_metadata_mismatch();
@@ -39,7 +53,7 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
     if cli.command.is_none()
-        && !cli.direct.inspect_mesh
+        && cli.direct.inspect_mesh.is_none()
         && cli.direct.inspect_paint.is_none()
         && !cli.direct.info
         && cli.direct.needs_slice_destination()
@@ -51,7 +65,7 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
     }
     crate::direct_stl::time_limit::resolve_actions(&mut cli.direct, &matches);
     // OrcaSlicer.cpp:1393,6426–6427: the strict pair is global; slicing is ordered.
-    if !cli.direct.strict
+    if !cli.direct.strict_enabled()
         && matches
             .index_of("no_check")
             .zip(matches.index_of("selection"))
@@ -134,8 +148,8 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, short = 'h')]
     pub(crate) help: bool,
     /// Inspect loaded mesh geometry and emit the upstream JSON summary.
-    #[arg(long)]
-    pub(crate) inspect_mesh: bool,
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    pub(crate) inspect_mesh: Option<bool>,
     /// Inspect stored facet paint and emit the upstream JSON summary.
     #[arg(long = "inspect-paint", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
     pub(crate) inspect_paint: Option<bool>,
@@ -145,7 +159,7 @@ pub(crate) struct DirectSliceArgs {
     /// Slice all plates (0) or the given one-based plate number.
     #[arg(
         long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info", "help"],
+        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info", "help", "strict"],
         allow_hyphen_values = true
     )]
     pub(crate) selection: Option<i32>,
@@ -233,8 +247,8 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) outputdir: Option<PathBuf>,
     /// Write slice progress as newline-delimited JSON to a Linux FIFO.
+    #[arg(long, allow_hyphen_values = true)]
     #[cfg(target_os = "linux")]
-    #[arg(long, allow_hyphen_values = true, requires = "selection", conflicts_with_all = ["inspect_mesh", "inspect_paint", "export_3mf", "export_settings", "export_stl"])]
     pub(crate) pipe: Option<PathBuf>,
     /// Write a statistics JSON sidecar for each sliced plate.
     #[arg(long)]
@@ -245,8 +259,8 @@ pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) ground: crate::direct_stl::DirectGroundArgs,
     /// Refuse to export a slice with a noncritical slicing warning.
-    #[arg(long)]
-    pub(crate) strict: bool,
+    #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
+    pub(crate) strict: Option<bool>,
     #[arg(long, hide = true)]
     pub(crate) no_check: bool,
     /// Preserve an enabled prime tower after single-preset remapping in Smooth mode.
@@ -312,23 +326,11 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) export_3mf_before_slice: bool,
     #[arg(skip)]
     pub(crate) export_stl_before_slice: bool,
-    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help"])]
-    #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls", "help"])]
+    #[arg(skip)]
+    pub(crate) action_order: Vec<&'static str>,
+    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help", "strict"])]
+    #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls", "help", "strict"])]
     pub(crate) inputs: Vec<PathBuf>,
-}
-
-impl DirectSliceArgs {
-    pub(crate) fn help_only(&self) -> bool {
-        self.help
-            && self.selection.is_none()
-            && self.export_settings.is_none()
-            && self.export_3mf.is_none()
-            && !self.export_stl
-            && self.export_stls.is_none()
-            && !self.inspect_mesh
-            && self.inspect_paint.is_none()
-            && !self.info
-    }
 }
 
 pub(crate) fn print_help() {

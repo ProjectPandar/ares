@@ -28,6 +28,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) overrides: ConfigOverrides,
     pub(super) adopt_stl: bool,
     pub(super) write_report: bool,
+    pub(super) strict_mode: bool,
 }
 
 impl ExportPresets {
@@ -83,9 +84,9 @@ pub(super) fn load_presets(
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn write_success(report_path: &Path, upward_machines: &[String]) {
+pub(super) fn write_success(report_path: &Path, upward_machines: &[String], strict_mode: bool) {
     let _ = crate::result_json::ResultJson {
-        strict_mode: false,
+        strict_mode,
         return_code: 0,
         error_string: "Success.",
         plate_index: 0,
@@ -101,12 +102,17 @@ pub(super) fn write_success(report_path: &Path, upward_machines: &[String]) {
     .write(report_path);
 }
 
-pub(super) fn write_report(report_path: &Path, upward_machines: &[String], enabled: bool) {
+pub(super) fn write_report(
+    report_path: &Path,
+    upward_machines: &[String],
+    enabled: bool,
+    strict_mode: bool,
+) {
     #[cfg(not(target_os = "linux"))]
-    let _ = (report_path, upward_machines, enabled);
+    let _ = (report_path, upward_machines, enabled, strict_mode);
     #[cfg(target_os = "linux")]
     if enabled {
-        write_success(report_path, upward_machines);
+        write_success(report_path, upward_machines, strict_mode);
     }
 }
 

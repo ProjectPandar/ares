@@ -46,6 +46,7 @@ mod perimeter_plugin;
 mod raft;
 pub(crate) use perimeters::classic::shortest_path::chain_polylines;
 pub(crate) use perimeters::is_perimeter_compatible;
+pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
 pub(crate) use perimeters::flow::{skirt_flow_width_spacing, support_and_interface_widths};
