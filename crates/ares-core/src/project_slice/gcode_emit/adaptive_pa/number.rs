@@ -3,16 +3,21 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-pub(super) fn parse(input: &str) -> Option<f64> {
-    static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(concat!(
-            r"^[+-]?(?:0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)(?:[pP][+-]?[0-9]+)?|",
-            r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)"
-        ))
-        .expect("stod number prefix")
-    });
+static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"^[+-]?(?:0[xX](?:[0-9a-fA-F]+(?:\.[0-9a-fA-F]*)?|\.[0-9a-fA-F]+)(?:[pP][+-]?[0-9]+)?|",
+        r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)"
+    ))
+    .expect("stod number prefix")
+});
+
+fn number_prefix(input: &str) -> Option<&str> {
     let input = input.trim_start_matches(|c: char| c.is_ascii_whitespace());
-    let literal = NUMBER.find(input)?.as_str();
+    NUMBER.find(input).map(|found| found.as_str())
+}
+
+pub(super) fn parse(input: &str) -> Option<f64> {
+    let literal = number_prefix(input)?;
     let unsigned = literal.trim_start_matches(['+', '-']);
     if unsigned.starts_with("0x") || unsigned.starts_with("0X") {
         return hexadecimal(&unsigned[2..]).map(|value| {
@@ -28,6 +33,27 @@ pub(super) fn parse(input: &str) -> Option<f64> {
     let nonzero = mantissa.bytes().any(|c| matches!(c, b'1'..=b'9'));
     // `std::stod` raises out_of_range on decimal overflow/underflow.
     (value.is_finite() && !value.is_subnormal() && (value != 0.0 || !nonzero)).then_some(value)
+}
+
+// `strtod` prefix consumed by `adaptive_pa_model_has_measurements`: unlike
+// `parse`, overflow to infinity and subnormals are valid nonzero results.
+pub(super) fn strtod_nonzero(input: &str) -> bool {
+    let input = input.trim_start_matches(|c: char| {
+        matches!(c, ' ' | '\t' | '\n' | '\u{000b}' | '\u{000c}' | '\r')
+    });
+    let unsigned = input.strip_prefix(['+', '-']).unwrap_or(input);
+    let lower = unsigned.get(..3).map(str::to_ascii_lowercase);
+    if matches!(lower.as_deref(), Some("inf" | "nan")) {
+        return true;
+    }
+    let Some(literal) = number_prefix(input) else {
+        return false;
+    };
+    let unsigned = literal.trim_start_matches(['+', '-']);
+    if unsigned.starts_with("0x") || unsigned.starts_with("0X") {
+        return hexadecimal(&unsigned[2..]).is_some_and(|value| value != 0.0);
+    }
+    literal.parse::<f64>().is_ok_and(|value| value != 0.0)
 }
 
 fn hexadecimal(literal: &str) -> Option<f64> {
