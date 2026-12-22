@@ -13,6 +13,7 @@ import {
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
+import { partsSelection } from "../state/partsSelection";
 import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
@@ -73,12 +74,14 @@ export function ObjectMenu({
   const target = { object: objectId, volume, instance };
   const targets = selected.some((item) => sameTarget(item, target)) ? selected : [target];
   const object = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === objectId) ?? -1);
-  const sceneObjects = useApp((state) => state.scene?.objects);
+  const scene = useApp((state) => state.scene);
+  const sceneObjects = scene?.objects;
   const slicing = useApp((state) => state.slice.status === "slicing");
   const busy = useApp(
     ({ slice, arranging, orienting, loadingFile }) =>
       slice.status === "slicing" || arranging || orienting || loadingFile,
   );
+  const parts = partsSelection(scene ?? null, targets);
   const singleTarget = targets.length === 1 ? targets[0] : null;
   // Whole-object multi-selection, as object indices, for the multi-selection
   // menu's Center (GUI_Factories.cpp:2224); volume/instance targets keep the
@@ -138,7 +141,12 @@ export function ObjectMenu({
       role="menu"
       aria-label="Object menu"
       aria-busy={wholeObject && flush?.object !== object}
-      style={{ left: position[0], top: position[1] }}
+      style={{
+        left: position[0],
+        top: position[1],
+        maxHeight: `calc(100vh - ${position[1] + 8}px)`,
+        overflowY: "auto",
+      }}
     >
       <FilamentAssignment targets={targets} onClose={onClose} />
       {wholeObject && flush?.object === object && flush.shown && (
@@ -294,6 +302,9 @@ export function ObjectMenu({
             Auto Drop
           </button>
         </>
+      )}
+      {parts && multiObjects.length <= 1 && (
+        <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
       {multiObjects.length > 1 && (
         <>
