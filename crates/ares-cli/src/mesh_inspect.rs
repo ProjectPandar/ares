@@ -1,159 +1,33 @@
 //! `--inspect-mesh` action and the CLI-owned JSON producer (`MeshInspect.cpp:23-63`).
 
-use std::{fs, io, io::Write, path::Path};
+use std::{io, io::Write};
 
 use ares_core::{
-    CliPresetProject, Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d,
-    lay_on_face_planes,
+    Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d, lay_on_face_planes,
 };
 use serde_json::{Map, Value, json};
 
-use crate::{
-    args::DirectSliceArgs,
-    failure::{CliFailure, slice_error_to_failure},
-};
+use crate::{args::DirectSliceArgs, failure::CliFailure};
 
 const NOTE: &str = "Lengths in mm. bbox_object and the plane normals and centers are in object coordinates: the parts as currently transformed, without the instance transformation. --ground-face-normal and --ground-face-point take values in these coordinates. area_mm2 uses instance 0's scale, bbox_world is instance 0 on the plate.";
 const MAX_PLANES: usize = 8;
 
-pub(super) fn run(args: DirectSliceArgs) -> Result<(), CliFailure> {
-    let output = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
+pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
+    let output = args.outputdir.clone().unwrap_or_default();
+    let output = output.as_path();
     #[cfg(target_os = "linux")]
     let report = output.join("result.json");
-    if let Some(action) = incompatible_action(&args) {
-        return Err(CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            &report,
-            format!("--inspect-mesh cannot be combined with --{action}\n"),
-        ));
-    }
-    if args.inputs.is_empty() {
-        return Err(CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            &report,
-            "--inspect-mesh needs an input file or --load-assemble-list\n".to_owned(),
-        ));
-    }
-    if args
-        .inputs
-        .iter()
-        .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
-    {
-        write_stl_models_summary(&args, output)?;
-        #[cfg(target_os = "linux")]
-        crate::result_json::write_action_result(
-            &report,
-            (0, "Success."),
-            (0, args.strict),
-            &[],
-            &[],
-        );
-        return Ok(());
-    }
-    if args.inputs.len() != 1 {
-        return Err(CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            &report,
-            "--inspect-mesh accepts one input file\n".to_owned(),
-        ));
-    }
-
-    let input_path = &args.inputs[0];
-    let input = fs::read(input_path).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound {
-            CliFailure::missing_input(
-                input_path,
-                #[cfg(target_os = "linux")]
-                &output.join("plate_1.gcode"),
-            )
-        } else {
-            error.into()
-        }
-    })?;
-    let extension = crate::input_extension(input_path);
-    if extension.as_deref() == Some("3mf") {
-        let admitted = CliPresetProject::open(&input, args.allow_newer_file).map_err(|error| {
-            slice_error_to_failure(
-                error,
-                &output.join("plate_1.gcode"),
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
-        let project = admitted.project().ok_or_else(|| {
-            CliFailure::from(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected a saved 3MF project",
-            ))
-        })?;
-        let resolved = crate::positional_warnings::resolve_input(input_path);
-        write_project_summary(project, &[resolved.to_string_lossy().into_owned()])?;
-    } else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "--inspect-mesh requires .stl or .3mf input",
-        )
-        .into());
-    }
+    let (project, sources) = crate::inspect_load::load(&mut args, output)?;
+    write_project_summary(&project, &sources)?;
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(&report, (0, "Success."), (0, args.strict), &[], &[]);
+    crate::result_json::write_action_result(
+        &report,
+        (0, "Success."),
+        (0, args.strict_enabled()),
+        &[],
+        &[],
+    );
     Ok(())
-}
-
-fn write_stl_models_summary(args: &DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
-    let settings_files = crate::preset_sources::read_preset_files(
-        args.load_settings.as_deref().unwrap_or_default(),
-    )?;
-    let filament_files = crate::preset_sources::read_preset_files(
-        args.load_filaments.as_deref().unwrap_or_default(),
-    )?;
-    let settings = crate::preset_sources::as_load_settings_files(&settings_files);
-    let filaments = crate::preset_sources::as_load_settings_files(&filament_files);
-    let loaded_sources = crate::preset_sources::sources_for_slice(
-        None,
-        settings.iter().chain(&filaments).copied(),
-        output,
-        #[cfg(target_os = "linux")]
-        0,
-    )?;
-    let mut inputs: Vec<(Vec<u8>, String)> = Vec::with_capacity(args.inputs.len());
-    let mut sources: Vec<String> = Vec::with_capacity(args.inputs.len());
-    for input_path in &args.inputs {
-        let input = fs::read(input_path).map_err(|error| {
-            if error.kind() == io::ErrorKind::NotFound {
-                CliFailure::missing_input(
-                    input_path,
-                    #[cfg(target_os = "linux")]
-                    &output.join("plate_1.gcode"),
-                )
-            } else {
-                error.into()
-            }
-        })?;
-        let filename = input_path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("input.stl")
-            .to_owned();
-        inputs.push((input, filename));
-        let resolved = crate::positional_warnings::resolve_input(input_path);
-        sources.push(resolved.to_string_lossy().into_owned());
-    }
-    let refs: Vec<(&[u8], &str)> = inputs
-        .iter()
-        .map(|(input, filename)| (input.as_slice(), filename.as_str()))
-        .collect();
-    let project =
-        ares_core::load_cli_inspect_project(&refs, Some(&loaded_sources), &settings, &filaments)
-            .map_err(|error| {
-                slice_error_to_failure(
-                    error,
-                    &output.join("plate_1.gcode"),
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            })?;
-    write_project_summary(&project, &sources)
 }
 
 fn write_project_summary(project: &Project, sources: &[String]) -> Result<(), CliFailure> {
@@ -251,19 +125,4 @@ fn merge(min: &mut [f64; 3], max: &mut [f64; 3], point: Point3d) {
 
 fn point(point: Point3d) -> [f64; 3] {
     [point.x, point.y, point.z]
-}
-
-fn incompatible_action(args: &DirectSliceArgs) -> Option<&'static str> {
-    [
-        (args.selection.is_some(), "slice"),
-        (args.inspect_paint.is_some(), "inspect-paint"),
-        (args.info, "info"),
-        (args.export_settings.is_some(), "export-settings"),
-        (args.export_3mf.is_some(), "export-3mf"),
-        (args.export_statistics, "export-statistics"),
-        (args.convert_unit, "convert-unit"),
-        (args.arrange.requested(), "arrange"),
-    ]
-    .into_iter()
-    .find_map(|(present, action)| present.then_some(action))
 }

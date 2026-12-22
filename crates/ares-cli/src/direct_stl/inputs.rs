@@ -107,10 +107,11 @@ fn apply_transforms(
     models: &mut [ImportedStl],
     transforms: &[CliSavedProjectTransform],
     output: &Path,
+    diagnostics: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), CliFailure> {
     super::ground::apply_ordered(models, transforms).map_err(|error| match error {
         ares_core::SliceError::GroundFacePointMiss => {
-            super::ground::point_miss_failure(output, None)
+            super::ground::point_miss_failure(output, Some(diagnostics))
         }
         error => CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
@@ -284,7 +285,7 @@ pub(super) fn load_models(
         }
     }
     if !stl_models.is_empty() {
-        apply_transforms(&mut stl_models, transforms, output)?;
+        apply_transforms(&mut stl_models, transforms, output, &mut args.diagnostics)?;
     }
     let mut stl_models = stl_models.into_iter();
     for model in staged {

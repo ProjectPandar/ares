@@ -9,7 +9,7 @@ use ares_core::{
     CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, ProcessedGCode,
     SliceError, SlicedPlate, UpwardMachineInput,
 };
-use std::{cell::RefCell, fs, io, path::Path};
+use std::{cell::RefCell, fs, io};
 
 mod context;
 mod errors;
@@ -34,9 +34,7 @@ pub(super) async fn run(
     let overrides = take_cli_config_overrides(args)?;
     guards::reject_selection_zero_flags(args, selection)?;
     let directory = args.outputdir.as_deref();
-    let output = directory
-        .unwrap_or_else(|| Path::new(""))
-        .join(format!("plate_{}.gcode", selection.max(1)));
+    let output = guards::output_path(args, selection);
     apply_default_filament(&mut args.load_filaments, args.load_defaultfila, &output)?;
     let files = (
         args.load_settings.as_deref(),
@@ -100,7 +98,7 @@ pub(super) async fn run(
                 repair: args.repair == Some(true),
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
-                strict: args.strict,
+                strict: args.strict_enabled(),
                 export_settings: args.export_settings.as_deref(),
                 export_before_slice,
                 enable_timelapse: args.enable_timelapse,
@@ -324,7 +322,11 @@ pub(super) async fn run(
     let report_only = matches!(&outcome, Ok(DirectOutcome::ReportOnly));
     if matches!(&outcome, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
         crate::failure::slicing::check_direct(
-            (&mut diagnostics.borrow_mut(), args.no_check, args.strict),
+            (
+                &mut diagnostics.borrow_mut(),
+                args.no_check,
+                args.strict_enabled(),
+            ),
             #[cfg(target_os = "linux")]
             &output,
             (plate, &sliced_plate),
@@ -378,7 +380,7 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     {
         let success = crate::result_json::Success {
-            strict_mode: args.strict,
+            strict_mode: args.strict_enabled(),
             output: &output,
             plate,
             plate_index: plate,

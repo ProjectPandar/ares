@@ -41,16 +41,11 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_direct(args)?;
     let saved_slice = args.saved_project_slice();
+    let strict_mode = args.strict_enabled();
     if !saved_slice {
-        if args.supports_direct_stl_ground_route() {
-            if let Some(message) = args.saved_transform.take_ground_error() {
-                return Err(ground::parse_failure(message, &output));
-            }
-        } else {
-            let _ = args.ground.selection(&output)?;
-        }
+        ground::check_early_ground(args, &output)?;
     }
-    if args.no_check && args.strict {
+    if args.no_check && args.strict_enabled() {
         return Err(CliFailure::strict_no_check(
             #[cfg(target_os = "linux")]
             &output,
@@ -259,7 +254,7 @@ pub(super) async fn run(
                 #[cfg(target_os = "linux")]
                 crate::result_json::write_plate_batch(
                     &output,
-                    (0, args.strict),
+                    (0, strict_mode),
                     Vec::new(),
                     (&[], &[]),
                     &[],
@@ -351,7 +346,7 @@ pub(super) async fn run(
                 (
                     &mut args.diagnostics,
                     args.no_check,
-                    args.strict,
+                    strict_mode,
                     args.export_statistics,
                 ),
                 (models, request, system_catalog.as_ref(), selection, context),
@@ -364,7 +359,7 @@ pub(super) async fn run(
     for plate in plates {
         plates::publish(
             &output,
-            (&mut args.diagnostics, args.no_check, args.strict),
+            (&mut args.diagnostics, args.no_check, strict_mode),
             plate,
             (args.export_statistics, timer),
             &mut completed,
@@ -388,6 +383,6 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     pipe.finish();
     #[cfg(target_os = "linux")]
-    plates::write_result(&output, (selection, args.strict), &sliced_plate, &completed);
+    plates::write_result(&output, (selection, strict_mode), &sliced_plate, &completed);
     Ok(())
 }

@@ -200,7 +200,7 @@ fn stl_technology_route(args: &super::DirectSliceArgs, technology: &[String]) ->
             .all(|input| crate::input_extension(input).as_deref() == Some("stl"));
     let presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let loaded = presets
-        && !args.inspect_mesh
+        && args.inspect_mesh.is_none()
         && args.inspect_paint.is_none()
         && (args.selection.is_some()
             || args.info
@@ -209,7 +209,7 @@ fn stl_technology_route(args: &super::DirectSliceArgs, technology: &[String]) ->
             || args.export_stl
             || args.export_stls.is_some());
     let bare_action = !presets
-        && !args.inspect_mesh
+        && args.inspect_mesh.is_none()
         && args.inspect_paint.is_none()
         && args.export_settings.is_none()
         && (args.selection.is_some() || args.info || args.export_3mf.is_some() || args.export_stl);
@@ -231,7 +231,7 @@ fn all_stl_inputs(args: &super::DirectSliceArgs) -> bool {
 fn stl_slice_route(args: &super::DirectSliceArgs) -> bool {
     all_stl_inputs(args)
         && args.selection.is_some()
-        && !args.inspect_mesh
+        && args.inspect_mesh.is_none()
         && args.inspect_paint.is_none()
         && args.export_3mf.is_none()
         && args.export_settings.is_none()
@@ -241,7 +241,7 @@ fn stl_slice_route(args: &super::DirectSliceArgs) -> bool {
 
 fn stl_metadata_route(args: &super::DirectSliceArgs) -> bool {
     let actions = usize::from(args.info)
-        + usize::from(args.inspect_mesh)
+        + usize::from(args.inspect_mesh.is_some())
         + usize::from(args.inspect_paint.is_some());
     all_stl_inputs(args)
         && args.selection.is_none()
@@ -260,7 +260,7 @@ fn stl_model_export_route(args: &super::DirectSliceArgs) -> bool {
         && args.selection.is_none()
         && args.export_settings.is_none()
         && !args.info
-        && !args.inspect_mesh
+        && args.inspect_mesh.is_none()
         && args.inspect_paint.is_none()
         && actions == 1
 }
@@ -269,7 +269,7 @@ fn stl_export_settings_route(args: &super::DirectSliceArgs) -> bool {
     all_stl_inputs(args)
         && args.export_settings.is_some()
         && !args.info
-        && !args.inspect_mesh
+        && args.inspect_mesh.is_none()
         && args.inspect_paint.is_none()
         && args.export_3mf.is_none()
         && !args.export_stl
@@ -283,7 +283,7 @@ fn stl_sliced_export_3mf_route(args: &super::DirectSliceArgs) -> bool {
         && !args.export_stl
         && args.export_stls.is_none()
         && !args.info
-        && !args.inspect_mesh
+        && args.inspect_mesh.is_none()
         && args.inspect_paint.is_none()
         && match args.inputs.len() {
             1 => matches!(args.selection, Some(0 | 1)),

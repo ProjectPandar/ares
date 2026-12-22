@@ -73,7 +73,7 @@ pub(super) async fn dispatch_none(
                 .unwrap_or_default()
                 .join("result.json"),
             (0, "Success."),
-            (0, direct.strict),
+            (0, direct.strict_enabled()),
             &[],
             &[],
         );
@@ -95,7 +95,7 @@ pub(super) async fn dispatch_none(
     if direct.export_stl {
         return run_export_stl_with_info(&mut direct);
     }
-    if direct.inspect_mesh {
+    if direct.inspect_mesh.is_some() {
         return crate::mesh_inspect::run(direct);
     }
     if direct.info && direct.selection.is_none() {
@@ -245,7 +245,7 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
         crate::result_json::write_action_result(
             &report,
             (0, "Success."),
-            (0, args.strict),
+            (0, args.strict_enabled()),
             &upward_report,
             &[],
         );

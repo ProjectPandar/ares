@@ -178,6 +178,7 @@ pub(super) fn export(
         input: upward_input(),
         report: upward_report,
     };
+    let strict_mode = args.strict_enabled();
     let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
     let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
         diagnostics.borrow_mut().gcode_diagnostic(None, event)
@@ -197,7 +198,7 @@ pub(super) fn export(
             .with_cli_manual_filament_check()
             .with_no_check(args.no_check)
             .with_cli_path_conflict_check()
-            .with_cli_warning_admission(args.strict);
+            .with_cli_warning_admission(strict_mode);
         let mut plate = SlicedPlate::default();
         let loose = args.outputdir.as_ref().map(|dir| dir.join("plate_1.gcode"));
         let output_name = std::cell::OnceCell::new();
@@ -224,7 +225,7 @@ pub(super) fn export(
         let diagnostics = diagnostics.into_inner();
         if matches!(result, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
             crate::failure::slicing::check_direct(
-                (diagnostics, args.no_check, args.strict),
+                (diagnostics, args.no_check, strict_mode),
                 #[cfg(target_os = "linux")]
                 version_report,
                 (1, &plate),
