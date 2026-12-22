@@ -20,7 +20,7 @@ impl PlaterSession {
     /// `set_arrange_polygon_bed_exclusion_extruders` (`:53-81`) for the object of `key` mapped on
     /// `plate`: empty in Shared mode, without nozzles, or for a Bambu printer whose plate map is
     /// automatic; else the extruders of the object's filaments.
-    pub(super) fn set_bed_exclusion_extruders(
+    pub(in crate::plater) fn set_bed_exclusion_extruders(
         &self,
         polygon: &mut ArrangePolygon,
         (key, plate): (InstanceKey, usize),

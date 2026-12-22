@@ -25,7 +25,7 @@ pub(super) fn is_seq_print(settings: &ProjectSettings) -> bool {
 /// current plate (`PREPARE_STATE_MENU`, `ArrangeJob.cpp:1026-1034`) `plate_sequence` is the
 /// plate's real print sequence: it decides the sequential print, and the distance turns
 /// automatic when it differs from the global one.
-pub(super) fn arrange_params(
+pub(in crate::plater) fn arrange_params(
     settings: &ProjectSettings,
     arrange: ArrangeSettings,
     object_skirt_offset: f32,
@@ -139,7 +139,9 @@ fn real_skirt_distance(settings: &ProjectSettings) -> f64 {
 }
 
 /// The config `update_arrange_params` and `get_shrink_bedpts` read.
-pub(super) fn arrange_config(settings: &ProjectSettings) -> Result<ArrangeConfig, SliceError> {
+pub(in crate::plater) fn arrange_config(
+    settings: &ProjectSettings,
+) -> Result<ArrangeConfig, SliceError> {
     Ok(ArrangeConfig {
         bed_shape: bed_shape(settings)?,
         real_skirt_distance: real_skirt_distance(settings),

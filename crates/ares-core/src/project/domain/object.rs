@@ -1,7 +1,13 @@
 use super::{
-    LayerConfigRange, ObjectOptionOverrides, ProjectInstance, ProjectObject, ProjectVolume,
-    RegionOptionOverrides,
+    LayerConfigRange, ObjectOptionOverrides, Project, ProjectInstance, ProjectObject,
+    ProjectVolume, RegionOptionOverrides,
 };
+
+impl Project {
+    pub(crate) fn set_object_name(&mut self, object: usize, name: String) {
+        self.objects[object].name = name;
+    }
+}
 
 impl ProjectObject {
     pub(crate) fn new(
@@ -58,6 +64,11 @@ impl ProjectObject {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// `ModelObject::is_cut()` (`Model.hpp:577` at v2.5.0): valid cut information is attached.
+    pub fn is_cut(&self) -> bool {
+        self.cut_identity.is_some()
     }
 
     pub fn module(&self) -> &str {

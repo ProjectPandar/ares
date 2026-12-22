@@ -7,6 +7,7 @@ use crate::plater::PlaterEdits;
 use crate::project::filament_sequence::{FilamentSequences, PlateId};
 use crate::project::model_settings::PlateSettings;
 use crate::{OrcaFloat, OrcaFloats};
+use crate::{Point3d, SliceError};
 
 impl Project {
     /// Sets an instance's transformation. Its imported copy keeps the frame it was loaded in:
@@ -32,6 +33,38 @@ impl Project {
         {
             imported.transform = transform.translated(object_offset(previous, imported.transform));
         }
+    }
+
+    /// Translates one volume in world space like `Selection::translate` with `local=false`
+    /// (`Selection.cpp:1774-1789`): the displacement is mapped by the inverse of the
+    /// instance matrix without its offset, then added to the volume offset.
+    pub(crate) fn translate_volume(
+        &mut self,
+        object: usize,
+        instance: usize,
+        volume: usize,
+        displacement: [f64; 3],
+    ) -> Result<(), SliceError> {
+        let inverse = self.objects[object].instances[instance]
+            .transform()
+            .without_translation()
+            .try_inverse_affine()
+            .ok_or_else(|| {
+                SliceError::InvalidInput("instance transform is not invertible".to_string())
+            })?;
+        let local = inverse.transform_point(Point3d::new(
+            displacement[0],
+            displacement[1],
+            displacement[2],
+        ));
+        let volume = &mut self.objects[object].volumes[volume];
+        volume.transform = volume.transform.pretranslated(local);
+        volume.set_mesh_preparation(
+            Point3d::new(0.0, 0.0, 0.0),
+            volume.transform,
+            volume.id() as i32,
+        );
+        Ok(())
     }
 
     /// Sets one instance's `printable` flag (`ModelInstance::printable`,
