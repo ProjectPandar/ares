@@ -1,7 +1,3 @@
-use std::collections::BTreeSet;
-
-use serde::Deserialize;
-
 use super::super::{
     PackagePath, ProjectArchive, cut_information,
     relationships::{
@@ -228,8 +224,9 @@ pub(super) fn load(
         } else if name == "Metadata/layer_config_ranges.xml" {
             // Already loaded into the objects (`layer_config_ranges::load`);
             // regenerated from them on export.
-        } else if name == cut_information::PATH {
-            validate_inert_cut(&archive.read(&path)?, project.objects().len())?;
+        } else if name.eq_ignore_ascii_case(cut_information::PATH) {
+            // Regenerated from loaded cut identity/connectors on export
+            // (`bbs_3mf.cpp:7883-7944`).
         } else if let Some(group) = auxiliary_group(&name) {
             // bbs_3mf.cpp:9136–9189 walks directories breadth first. These picture
             // paths have equal depth; first appearance orders sibling directories.
@@ -292,50 +289,4 @@ fn auxiliary_group(name: &str) -> Option<usize> {
         }
         _ => None,
     }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CutInformation {
-    #[serde(rename = "object", default)]
-    objects: Vec<CutObject>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CutObject {
-    #[serde(rename = "@id")]
-    ordinal: usize,
-    cut_id: CutId,
-    #[serde(rename = "connectors")]
-    _connectors: Option<NoConnectors>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CutId {
-    #[serde(rename = "@id")]
-    id: u64,
-    #[serde(rename = "@check_sum")]
-    _checksum: u64,
-    #[serde(rename = "@connectors_cnt")]
-    connector_count: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NoConnectors {}
-
-fn validate_inert_cut(bytes: &[u8], objects: usize) -> Result<(), SliceError> {
-    let cut: CutInformation = deserialize_xml(bytes, XmlRole::CutInformation)?;
-    let mut ordinals = BTreeSet::new();
-    if cut.objects.into_iter().any(|object| {
-        !(1..=objects).contains(&object.ordinal)
-            || !ordinals.insert(object.ordinal)
-            || object.cut_id.id != 0
-            || object.cut_id.connector_count != 0
-    }) {
-        return Err(deferred("active or unrecognized cut information"));
-    }
-    Ok(())
 }
