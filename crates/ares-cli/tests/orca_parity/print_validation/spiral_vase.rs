@@ -21,11 +21,23 @@ const UNSUPPORTED_LAST_SHA256: &str =
     "307b3313d07239bb6cf2ec353c514b284556584426a4bf17fb81054efa9381b1";
 const SPIRAL_MATERIAL_ERROR: &str =
     "Spiral (vase) mode does not work when an object contains more than one material.";
+const GENERIC_VALIDATION_ERROR: &str = "There are some incorrect slicing parameters in the 3mf. Please verify the slicing of all plates in Orca Slicer before uploading.";
+const LOADED_OVERLAY: &str = r#"{"type":"process","from":"system","name":"Spiral mixed CLI witness","inherits":"","filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,2"]}"#;
 
 #[test]
 fn spiral_vase_rejects_mixed_filament_by_object_like_native() {
     assert_eq!(super::sha256(MIXED_INPUT), MIXED_SHA256);
     verify_rejection("mixed-filament-by-object", MIXED_INPUT, None);
+}
+
+#[test]
+fn spiral_vase_rejects_mixed_filament_from_loaded_settings_like_native() {
+    assert_eq!(super::sha256(MIXED_INPUT), MIXED_SHA256);
+    let project = spiral_project_with_settings(MIXED_INPUT, None, |settings| {
+        settings["filament_is_mixed"] = json!(["0", "0", "0"]);
+        settings["filament_mixed_components"] = json!(["", "", ""]);
+    });
+    verify_loaded_rejection("mixed-filament-loaded-settings", &project);
 }
 
 #[test]
@@ -48,6 +60,111 @@ fn spiral_vase_rejects_unsupported_wall_last_region_like_native() {
             "<metadata key=\"unsupported_wall_last\" value=\"1\"/>",
         )),
     );
+}
+
+fn verify_loaded_rejection(label: &str, input: &[u8]) {
+    let directory = super::evidence_directory(&format!("spiral-vase-{label}-"));
+    fs::write(directory.join("input.3mf"), input).unwrap();
+    fs::write(directory.join("overlay.json"), LOADED_OVERLAY).unwrap();
+    let args = [
+        "--slice",
+        "1",
+        "--outputdir",
+        "orca",
+        "--load-settings",
+        "overlay.json",
+        "input.3mf",
+    ];
+    let oracle = OrcaRunner::from_env().unwrap().map(|runner| {
+        let output = directory.join("orca");
+        fs::create_dir(&output).unwrap();
+        let error = stages::run(
+            runner.bin(),
+            args.map(str::to_owned),
+            stages::Stage::Slice,
+            &directory,
+        )
+        .unwrap_err();
+        let captured = error.captured.as_ref().unwrap();
+        assert_eq!(
+            captured.code,
+            Some(if cfg!(unix) { 205 } else { -51 }),
+            "{error}"
+        );
+        assert_eq!(
+            captured.stderr,
+            format!("{SPIRAL_MATERIAL_ERROR}\n").as_bytes(),
+            "{error}"
+        );
+        assert!(!output.join("plate_1.gcode").exists());
+        let report = read_report(&output.join("result.json"));
+        assert_eq!(report["return_code"], -51);
+        assert_eq!(report["error_string"], GENERIC_VALIDATION_ERROR);
+        json!({
+            "code": captured.code,
+            "stderr": SPIRAL_MATERIAL_ERROR,
+            "return_code": report["return_code"],
+            "error_string": report["error_string"],
+            "evidence": error.evidence,
+        })
+    });
+    let ares_args = [
+        "--slice",
+        "1",
+        "--outputdir",
+        "ares-out",
+        "--load-settings",
+        "overlay.json",
+        "input.3mf",
+    ];
+    fs::create_dir(directory.join("ares-out")).unwrap();
+    let actual = crate::runner::application::cli_command()
+        .current_dir(&directory)
+        .args(ares_args)
+        .output()
+        .unwrap();
+    fs::write(directory.join("ares.stdout"), &actual.stdout).unwrap();
+    fs::write(directory.join("ares.stderr"), &actual.stderr).unwrap();
+    assert_eq!(
+        actual.status.code(),
+        Some(if cfg!(unix) { 205 } else { -51 }),
+        "{directory:?}: {}",
+        String::from_utf8_lossy(&actual.stderr)
+    );
+    assert_eq!(
+        actual.stderr,
+        format!("{SPIRAL_MATERIAL_ERROR}\n").as_bytes(),
+        "{directory:?}"
+    );
+    assert!(!directory.join("ares-out/plate_1.gcode").exists());
+    let report = read_report(&directory.join("ares-out/result.json"));
+    assert_eq!(report["return_code"], -51, "{directory:?}");
+    assert_eq!(
+        report["error_string"], GENERIC_VALIDATION_ERROR,
+        "{directory:?}"
+    );
+    fs::write(
+        directory.join("result.json"),
+        serde_json::to_vec_pretty(&json!({
+            "input_sha256": super::sha256(input),
+            "label": label,
+            "overlay": serde_json::from_str::<Value>(LOADED_OVERLAY).unwrap(),
+            "expected_error": SPIRAL_MATERIAL_ERROR,
+            "oracle": oracle,
+            "ares": {
+                "code": actual.status.code(),
+                "stderr": SPIRAL_MATERIAL_ERROR,
+                "return_code": report["return_code"],
+                "error_string": report["error_string"],
+            },
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+}
+
+fn read_report(path: &std::path::Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
 fn verify_rejection(label: &str, input: &[u8], model_edit: Option<(&str, &str)>) {
@@ -128,6 +245,14 @@ fn verify_rejection(label: &str, input: &[u8], model_edit: Option<(&str, &str)>)
 }
 
 fn spiral_project(input: &[u8], model_edit: Option<(&str, &str)>) -> Vec<u8> {
+    spiral_project_with_settings(input, model_edit, |_| {})
+}
+
+fn spiral_project_with_settings(
+    input: &[u8],
+    model_edit: Option<(&str, &str)>,
+    mut edit_settings: impl FnMut(&mut Value),
+) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(input)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..archive.len() {
@@ -142,6 +267,7 @@ fn spiral_project(input: &[u8], model_edit: Option<(&str, &str)>) -> Vec<u8> {
             settings["top_shell_layers"] = json!("0");
             settings["enable_support"] = json!("0");
             settings["enforce_support_layers"] = json!("0");
+            edit_settings(&mut settings);
             bytes = serde_json::to_vec(&settings).unwrap();
         }
         if let Some((old, new)) = model_edit
