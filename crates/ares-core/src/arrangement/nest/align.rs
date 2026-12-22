@@ -66,6 +66,14 @@ impl Placer {
         let (ci, cb) = match self.config.alignment {
             Alignment::Center => (bb.center(), bbin.center()),
             Alignment::BottomLeft => (bb.min, bbin.min),
+            Alignment::BottomRight => (
+                Point::new(bb.max.x(), bb.min.y()),
+                Point::new(bbin.max.x(), bbin.min.y()),
+            ),
+            Alignment::TopLeft => (
+                Point::new(bb.min.x(), bb.max.y()),
+                Point::new(bbin.min.x(), bbin.max.y()),
+            ),
             Alignment::TopRight => (bb.max, bbin.max),
             Alignment::UserDefined => (bb.center(), self.config.best_object_pos),
             Alignment::DontAlign => (Point::new(0, 0), Point::new(0, 0)),
