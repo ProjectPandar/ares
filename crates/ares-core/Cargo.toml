@@ -18,6 +18,7 @@ cadmpeg-codec-step = { workspace = true }
 cadmpeg-core = { workspace = true }
 cadmpeg-ir = { workspace = true }
 cadmpeg-tessellate = { workspace = true }
+draco-core = { workspace = true }
 quick-xml = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true }

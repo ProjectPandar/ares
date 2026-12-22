@@ -114,7 +114,7 @@ pub(super) async fn run(
         || clone_objects::active(args);
     let orient = args.orient == Some(1);
     let inputs::LoadedModels {
-        obj,
+        mesh,
         mut models,
         mut imported,
         single_input,
@@ -166,7 +166,7 @@ pub(super) async fn run(
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let mut timer = None;
-    let plates = if !has_loaded_presets && !multiple && !obj && args.export_settings.is_none() {
+    let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
         if selection > 1 {
             Vec::new()
         } else {
@@ -281,7 +281,7 @@ pub(super) async fn run(
             overrides: &args.print_overrides,
             placement: args
                 .arrange
-                .placement(multiple || single_loaded_stl_slice || obj),
+                .placement(multiple || single_loaded_stl_slice || mesh),
             orient,
             sliced_plate: &mut sliced_plate,
         };
