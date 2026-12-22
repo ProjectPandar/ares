@@ -31,6 +31,8 @@ mod maximum_width_controls;
 mod minimum_width;
 #[path = "print_validation/minimum_width_controls.rs"]
 mod minimum_width_controls;
+#[path = "print_validation/mixed_tower_filament.rs"]
+mod mixed_tower_filament;
 #[path = "print_validation/organic_support.rs"]
 mod organic_support;
 #[path = "print_validation/positive.rs"]
