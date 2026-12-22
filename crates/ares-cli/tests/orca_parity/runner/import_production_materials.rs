@@ -16,3 +16,20 @@ fn unknown_elements_match_native_slice_output() {
         ],
     );
 }
+
+#[test]
+fn required_extensions_match_native_slice_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    run_slice_parity(
+        &runner,
+        "3mf-import-required-extensions",
+        &[
+            ("control", "control"),
+            ("positive", "positive"),
+            ("positive-only", "positive-only"),
+            ("repeat", "positive"),
+        ],
+    );
+}
