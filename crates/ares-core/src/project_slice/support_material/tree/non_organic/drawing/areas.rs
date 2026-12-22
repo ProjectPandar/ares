@@ -59,23 +59,24 @@ impl NodeDrawing<'_, '_> {
             }
             if self.collision.object_layer > 0 && node.distance_to_top < 0 {
                 output.roof_gap.append(&mut area);
-            } else if self.collision.object_layer > 0
-                && node.roof_layers_below == 1
-                && !node.is_sharp_tail
+                continue;
+            }
+            if self.collision.object_layer > 0 && node.roof_layers_below == 1 && !node.is_sharp_tail
             {
                 output.roof_first.append(&mut area);
-            } else if self.collision.object_layer > 0
-                && node.roof_layers_below > 1
-                && !node.is_sharp_tail
-            {
-                if node.roof_layers_below <= self.top_base_interface_layers as i32 {
-                    output.roof_base.append(&mut area);
-                } else {
-                    output.roof.append(&mut area);
-                }
-            } else {
-                output.base.append(&mut area);
+                continue;
             }
+            if self.collision.object_layer > 0 && node.roof_layers_below > 1 && !node.is_sharp_tail
+            {
+                let destination =
+                    match node.roof_layers_below <= self.top_base_interface_layers as i32 {
+                        true => &mut output.roof_base,
+                        false => &mut output.roof,
+                    };
+                destination.append(&mut area);
+                continue;
+            }
+            output.base.append(&mut area);
         }
         Ok((output, extra_wall_areas))
     }
