@@ -236,21 +236,64 @@ six faces. Export parity tests
 #### Degenerate faces (`:1061,1066`)
 
 Upstream calls CGAL `PMP::remove_degenerate_faces` after crack repair and
-again after hole filling (header
-`Polygon_mesh_processing/repair_degeneracies.h` in CGAL 6.2.1). Ares
+again after hole filling (`MeshRepair.cpp:1061,1066`; header
+`Polygon_mesh_processing/repair_degeneracies.h` in CGAL 6.2.1,
+`remove_degenerate_faces` entry `:2018`). Ares
 `repair/degenerate.rs::remove` ports the deterministic parts: remove
 collinear/repeated-vertex faces in a border loop until stable, clear an
-all-degenerate mesh, and flip an isolated interior degenerate face
-across its longest edge using CGAL's tie order (for face
-`[p3, p1, p2]`, edges 1, 0, 2). It runs after orientation
-(`orient.rs::orient_faces`), after crack repair in boundary preparation
-(`merge_vertices.rs::prepare_split`), and after hole filling
-(`planar.rs::fill_rings`). When border removal in `prepare_split` leaves
-two border targets on one vertex so the face-list boundary cannot form
-unique rings, the pre-removal faces and provenance are restored and the
-existing open fill path classifies or drops flat shells. CGAL's
-connected interior-component strip removal and degree-three cap
-collapse are deferred; those stay outside the admitted witnesses.
+all-degenerate mesh, flip an isolated interior degenerate face across
+its longest edge, and collapse a connected degenerate strip. It runs
+after orientation (`orient.rs::orient_faces`), after crack repair in
+boundary preparation (`merge_vertices.rs::prepare_split`), and after
+hole filling (`planar.rs::fill_rings`). When border removal in
+`prepare_split` leaves two border targets on one vertex so the face-list
+boundary cannot form unique rings, the pre-removal faces and provenance
+are restored and the existing open fill path classifies or drops flat
+shells.
+
+The port reproduces CGAL's halfedge connectivity, face anchors, and
+`Surface_mesh` freelist recycling so face order and each triangle's
+starting vertex match Native byte for byte:
+
+- Isolated flip (`repair_degeneracies.h:2230-2305`) selects the longest
+  edge using `Compare_distance_3` (`p1=target(halfedge(fd))`,
+  `p2=target(next(halfedge(fd)))`, `p3=source(halfedge(fd))`; ties pick
+  `p1p2`, then `p3p1`, then `p2p3`) and applies
+  `Euler::flip_edge` (`Euler_operations.h:1854-1893`), whose anchor
+  assignment gives the exact starting vertices Native exports.
+- Connected degenerate strips (`repair_degeneracies.h:2310-2825`) are
+  ported through the full branch: flood-fill `cc_faces` in face order,
+  collect `boundary_hedges` and `inside_hedges`, verify the disk Euler
+  relation, pick `ref_vertices` min/max with `Less_vertex_point`, build
+  monotone `side_one`/`side_two`, sort unique boundary points, reject
+  non-collapsible components (leaving their faces in place as CGAL
+  does), relink boundary `next` pointers, remove CC faces/edges/inside
+  vertices through the low-level `Surface_mesh::remove_face`
+  (`Surface_mesh.h:1123`, reached via
+  `graph_traits_Surface_mesh.h:503`) and `remove_edge`/`remove_vertex`,
+  split both sides with `Euler::split_edge` (`:232`) and
+  `Euler::split_face` (`:291`), and merge side-one vertices onto
+  side-two vertices. New faces created by splitting an adjacent
+  non-degenerate face inherit that face's provenance so paint remaps as
+  on Native; removed strip faces drop their provenance.
+- The degree-three cap-collapse block (`repair_degeneracies.h:2183-2210`,
+  `remove_center_vertex` at `Euler_operations.h:1290`) is dead code in
+  the shipped CGAL 6.2.1: `CGAL::is_border(vd, tmesh)` returns
+  `std::optional<halfedge_descriptor>` (`helpers.h:64-79`), so the
+  comparison `is_border(vd, tmesh) == GT::null_halfedge()` is always
+  false. A probe of the cap fixture confirms `cond_eq_null=0` for every
+  vertex, including the interior degree-three vertex, and Native takes
+  the isolated-flip path instead of calling `remove_center_vertex`.
+  Ares therefore does not port the unreachable cap collapse and matches
+  Native's actual flip-then-fill output.
+- Determinism: the strip branch iterates ordered sets and vectors in
+  CGAL; parallel unit repair in `MeshRepair.cpp:1103-1115` stores each
+  unit result at its index, so the output order is deterministic. Ares
+  keeps all of these steps sequential.
+
+Unported upstream branches remain typed refusals: non-finite input,
+non-planar holes above 100 edges, CGAL local self-intersection
+remeshing, and the polygon-soup orientation fallback.
 
 Measured degenerate probes (all synthetic; bytes are complete binary STL
 outputs; slice rows compare normalized G-code):
@@ -261,16 +304,28 @@ outputs; slice rows compare normalized G-code):
 | open-top box with collinear border flap (9v/11t) | 684 bytes, 12 triangles, `784c69d333467b58` | identical bytes |
 | tetrahedron + isolated collinear facet (7v/5t) | 284 bytes, 4 triangles, `59ea0d6561f5fcaa` | identical bytes |
 | collinear 4-loop sheet + tetrahedron (8v/6t) | 284 bytes, 4 triangles, `921365ac189752a6` | identical bytes |
+| open tetrahedron with degree-3 cap vertex on edge (5v/5t) | 384 bytes, 6 triangles, `4b97874d32cf7880` | identical bytes |
+| open box with collinear top strip (12v/19t) | 1084 bytes, 20 triangles, `2ffef5197acc1783` | identical bytes |
 
 Native keeps the closed zero-area shell as-is; on open flaps it removes
-the degenerate face before filling the opening, and on the collinear
-sheet it falls back to a centroid fan around the loop (`fill_with_fan`,
-`:751-759`). New parity tests on both routes:
+the degenerate face before filling the opening, on the collinear sheet
+it falls back to a centroid fan around the loop (`fill_with_fan`,
+`:751-759`), and on the collinear strip it collapses the connected
+degenerate faces into a fan of the adjacent face across the strip
+boundary (`strip_collapse`: faces `(A,BS1,Y)`, `(B,BS1,A)` and
+`(X,BS1,B)`). The cap fixture takes the flip path: Native exports
+`(p,q,b)`, `(p,b,c)`, `(p,c,a)`, `(q,p,a)`, `(q,c,b)` and fills the
+remaining hole, matching Ares after the anchor fix. On `--slice`,
+`strip_collapse` produces matching G-code (4539 lines) and
+`cap_collapse` both engines exit 156 with the empty-first-layer
+diagnostic. New parity tests on both routes:
 `cli_repair_closed_zero_area_face_saved_volume_matches_native`,
 `cli_repair_open_top_degenerate_flap_saved_volume_matches_native`,
 `cli_repair_isolated_collinear_facet_saved_volume_matches_native`,
 `cli_repair_collinear_loop_centroid_fan_saved_volume_matches_native`,
-and `export_stl_repair_{closed_zero_area_face,open_top_degenerate_flap,isolated_collinear_facet,collinear_loop_centroid_fan}_matches_native`.
+`cli_repair_cap_collapse_saved_volume_matches_native`,
+`cli_repair_strip_collapse_saved_volume_matches_native`, and
+`export_stl_repair_{closed_zero_area_face,open_top_degenerate_flap,isolated_collinear_facet,collinear_loop_centroid_fan,cap_collapse,strip_collapse}_matches_native`.
 
 #### Hole filling (`:664-837`)
 
@@ -390,16 +445,43 @@ for removed/reversed shells or self-intersections (`:1144`).
 
 Ares destination: `multi.rs::classify_shells/classify_filled/classify`,
 `crossing_of`, `cross_check`, `enclosing_winding`, `sample_point`, and
-`winding_number`, applied by `resolve.rs::resolve_admitted` and
-`orient.rs`. Typed refusals protect ambiguous classifications:
-`STL repair cannot classify a nested shell in a multi-shell mesh` when a
-sample lies on a surface, `STL repair requires intersection-free shells
-in a multi-shell mesh` for crossing shells on the unchanged multi-shell
-admission path, and the multi-shell removal/reversal refusals where the
-unchanged path cannot rewrite shells. Existing multi-shell witnesses
-cover two disjoint boxes, an inverted inner shell, and two L-prisms on
-both routes (`cli_repair_two_boxes_*`,
-`cli_repair_inverted_inner_*`, `cli_repair_two_l_prisms_*`,
+`winding_number`, applied by `resolve.rs::resolve_admitted`,
+`orient.rs`, and `multi/admit.rs::admit_unchanged`. Unchanged closed
+shells classified by `resolve_shells` are rewritten instead of refused:
+`admit_unchanged` emits surviving shells in first-face order, drops
+removed shells with their vertices and provenance, rotates kept faces to
+CGAL's closing-halfedge anchor (`rotate_right(1)`), swaps the second and
+third corners of reversed shells, and records each surviving shell's
+sorted original vertex indices through `points::Order::taken`, matching
+`extract_group`/`repair_its` rebuild order (`MeshRepair.cpp:952-971,
+1140-1180`). Typed refusals still protect ambiguous or crossing
+classifications: `STL repair cannot classify a nested shell in a
+multi-shell mesh` when a sample lies on a surface and `STL repair
+requires intersection-free shells in a multi-shell mesh` for crossing
+shells on the unchanged multi-shell admission path.
+
+Measured multi-shell rewrite witnesses (complete binary STL, slice
+G-code compared after repair): nested outward boxes (16 vertices /
+24 triangles) drop the inner shell, exporting 684 bytes / 12 triangles
+with SHA prefix `e74deb29f2d9a76d`; two disjoint boxes with the second
+wound inward reverse that shell, exporting 1284 bytes / 24 triangles
+with SHA prefix `4ebbec04995f12cc`; three nested boxes with the middle
+and inner shells wound inward keep the middle inverted and reverse the
+inner, exporting 1884 bytes / 36 triangles with SHA prefix
+`35f768c3d79cf1d0` and matching 4941-line slice G-code after the
+rewrite; interleaved input produces identical bytes because shell
+grouping and per-shell vertex sorting are deterministic. New tests
+`cli_repair_nested_outward_shell_removed_matches_native`,
+`cli_repair_disjoint_inverted_shell_reversed_matches_native`,
+`cli_repair_nested_mixed_shell_rewritten_matches_native`,
+`cli_repair_export_stl_nested_outward_shell_removed_matches_native`,
+`cli_repair_export_stl_disjoint_inverted_shell_reversed_matches_native`,
+and
+`cli_repair_export_stl_nested_mixed_shell_rewritten_matches_native`
+cover both routes; existing multi-shell witnesses cover two disjoint
+boxes, an inverted inner shell, and two L-prisms on both routes
+(`cli_repair_two_boxes_*`, `cli_repair_inverted_inner_*`,
+`cli_repair_two_l_prisms_*`,
 `cli_repair_export_stl_inverted_inner_matches_native`, and
 `cli_repair_stl_route_disconnected_*`).
 
@@ -437,7 +519,7 @@ different algorithm:
   taking and the no-volume outcome instead of writing a zero-volume mesh.
 - `STL repair cannot weld an already closed indexed shell`
   (`repair.rs::exact_single`, `orient.rs::orient_faces`,
-  `multi.rs::admit_unchanged`): cleanup would rewrite a shell whose
+  `multi/admit.rs::admit_unchanged`): cleanup would rewrite a shell whose
   indices already close consistently; upstream keeps such shells on the
   closed-shell path.
 - `STL repair requires a self-intersection-free shell`
@@ -446,14 +528,12 @@ different algorithm:
   involving at most 5% of faces, where upstream would call
   `PMP::experimental::remove_self_intersections`; that experimental
   remesher is not ported.
-- Multi-shell admission refusals in `multi.rs`: `STL repair requires
-  unchanged shells in a multi-shell mesh` when exact cleanup would
-  modify a component that was not already closed; `STL repair cannot
-  remove a shell in a multi-shell mesh` or `cannot reverse a shell in a
-  multi-shell mesh` when classification would drop or flip an admitted
-  shell; `STL repair requires intersection-free shells in a multi-shell
-  mesh` for crossing shells; `STL repair cannot classify a nested shell
-  in a multi-shell mesh` when the winding sample lies on a surface.
+- Multi-shell admission refusals in `multi.rs` / `multi/admit.rs`:
+  `STL repair requires unchanged shells in a multi-shell mesh` when
+  exact cleanup would modify a component that was not already closed;
+  `STL repair requires intersection-free shells in a multi-shell mesh`
+  for crossing shells; `STL repair cannot classify a nested shell in a
+  multi-shell mesh` when the winding sample lies on a surface.
 - Load and route integration refusals: `mesh repair refuses non-finite
   vertices` (`project/domain/repair.rs::repair_geometry`, alongside finite
   checks in `stl.rs:76-88,175-185` and `project/model_xml.rs:145-155`),
@@ -505,8 +585,8 @@ different algorithm:
 |---|---|---|
 | Open edges / holes | `cli_repair_planar_top_hole_*`, `cli_repair_planar_side_hole_*`, `cli_repair_bent_quad_*`, `cli_repair_flat_101_edge_hole_*`, `cli_repair_cubic_*` | `cli_repair_planar_frame_stl_matches_native`, `cli_repair_planar_large_hole_stl_matches_native`, `cli_repair_stl_route_open_flipped_face_matches_native`, `cli_repair_stl_route_concave_hexagon_matches_native`, `cli_repair_cubic_*_raw_matches_native`, `export_stl_retains_open_*` |
 | Flipped normals | `cli_repair_winding_*`, `cli_repair_open_flipped_face_*`, `cli_repair_open_odd_*` | `cli_repair_stl_route_open_flipped_face_matches_native`, `cli_repair_export_stl_inverted_inner_matches_native`, `cli_repair_stl_route_disconnected_inward_matches_native` |
-| Multi-shell | `cli_repair_two_boxes_*`, `cli_repair_inverted_inner_*`, `cli_repair_two_l_prisms_*`, `cli_repair_planar_two_shells_*` | `cli_repair_export_stl_inverted_inner_matches_native`, `cli_repair_stl_route_disconnected_*`, `cli_repair_stl_route_flat_shell_beside_voluminous_matches_native` |
-| Degenerate facets | `cli_repair_{closed_zero_area_face,open_top_degenerate_flap,isolated_collinear_facet,collinear_loop_centroid_fan}_saved_volume_matches_native` | `export_stl_repair_{closed_zero_area_face,open_top_degenerate_flap,isolated_collinear_facet,collinear_loop_centroid_fan}_matches_native` |
+| Multi-shell | `cli_repair_two_boxes_*`, `cli_repair_inverted_inner_*`, `cli_repair_two_l_prisms_*`, `cli_repair_planar_two_shells_*`, `cli_repair_nested_outward_shell_removed_matches_native`, `cli_repair_disjoint_inverted_shell_reversed_matches_native`, `cli_repair_nested_mixed_shell_rewritten_matches_native` | `cli_repair_export_stl_inverted_inner_matches_native`, `cli_repair_export_stl_nested_outward_shell_removed_matches_native`, `cli_repair_export_stl_disjoint_inverted_shell_reversed_matches_native`, `cli_repair_export_stl_nested_mixed_shell_rewritten_matches_native`, `cli_repair_stl_route_disconnected_*`, `cli_repair_stl_route_flat_shell_beside_voluminous_matches_native` |
+| Degenerate facets | `cli_repair_{closed_zero_area_face,open_top_degenerate_flap,isolated_collinear_facet,collinear_loop_centroid_fan,cap_collapse,strip_collapse}_saved_volume_matches_native` | `export_stl_repair_{closed_zero_area_face,open_top_degenerate_flap,isolated_collinear_facet,collinear_loop_centroid_fan,cap_collapse,strip_collapse}_matches_native` |
 | Duplicates | `cli_repair_{majority_opposite_duplicate,tie_duplicate_in_surviving_region,tie_duplicate_own_region}_saved_volume_matches_native` | `cli_repair_stl_route_{majority_opposite_duplicate,tie_duplicate_in_surviving_region,tie_duplicate_own_region}_matches_native`, `cli_repair_removes_redundant_geometry_before_binary_export` |
 
 All parity tests run live Native through the seeded/official runner and
@@ -520,6 +600,5 @@ The remaining typed refusals are deliberate and documented rather than
 silent fallbacks: non-finite vertices; local self-intersection remeshing
 within the 5% threshold; invalid orientation cuts needing CGAL
 `orient_polygon_soup`; non-planar holes above 100 edges needing the 3D
-Delaunay search; unspecified multi-shell rewrites on the unchanged-shell
-admission path; and facet-paint remaps that cannot be represented by
+Delaunay search; and facet-paint remaps that cannot be represented by
 per-output-face provenance.

@@ -8,16 +8,38 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use super::{ares, native, write_native_presets};
 use crate::OrcaRunner;
 
+type Mesh = (Vec<[f32; 3]>, Vec<[usize; 3]>);
+
 #[test]
 fn cli_repair_export_stl_inverted_inner_matches_native() {
+    compare_mesh("RepairShell.3mf", shells());
+}
+
+#[test]
+fn cli_repair_export_stl_nested_outward_shell_removed_matches_native() {
+    compare_mesh("RepairNestedOutward.3mf", nested_outward());
+}
+
+#[test]
+fn cli_repair_export_stl_disjoint_inverted_shell_reversed_matches_native() {
+    compare_mesh("RepairDisjointInverted.3mf", disjoint_inverted());
+}
+
+#[test]
+fn cli_repair_export_stl_nested_mixed_shell_rewritten_matches_native() {
+    compare_mesh("RepairNestedMixed.3mf", nested_mixed());
+}
+
+fn compare_mesh(name: &str, mesh: Mesh) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    fs::write(runner.work_dir().join("RepairShell.3mf"), shell_3mf()).unwrap();
+    fs::write(runner.work_dir().join(name), mesh_3mf(mesh)).unwrap();
     write_native_presets(runner.work_dir());
-    let expected = native(&runner, "RepairShell.3mf", false, true);
-    let actual = ares(&runner, "RepairShell.3mf", false, true);
+    let expected = native(&runner, name, false, true);
+    let actual = ares(&runner, name, false, true);
     assert_eq!(expected.len(), 1, "{}", runner.work_dir().display());
+    assert_eq!(actual.len(), 1, "{}", runner.work_dir().display());
     assert_eq!(
         facets(&actual[0].1),
         facets(&expected[0].1),
@@ -45,8 +67,7 @@ fn facets(bytes: &[u8]) -> Vec<[[f32; 3]; 3]> {
         .collect()
 }
 
-fn shell_3mf() -> Vec<u8> {
-    let (vertices, triangles) = shells();
+fn mesh_3mf((vertices, triangles): Mesh) -> Vec<u8> {
     let mut xml = String::from(
         r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" name="Shell" type="model"><mesh><vertices>"#,
     );
@@ -76,46 +97,117 @@ fn shell_3mf() -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn shells() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+fn box_mesh(lo: [f32; 3], hi: [f32; 3]) -> Mesh {
+    let [x0, y0, z0] = lo;
+    let [x1, y1, z1] = hi;
+    let vertices = vec![
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x1, y1, z0],
+        [x0, y1, z0],
+        [x0, y0, z1],
+        [x1, y0, z1],
+        [x1, y1, z1],
+        [x0, y1, z1],
+    ];
+    let triangles = vec![
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ];
+    (vertices, triangles)
+}
+
+fn joined(parts: Vec<Mesh>) -> Mesh {
     let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
-    for (lo, hi, flip) in [
-        ([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0], false),
-        ([-2.5, -2.5, -2.5], [2.5, 2.5, 2.5], true),
-    ] {
+    for (part_vertices, part_triangles) in parts {
         let offset = vertices.len();
-        let [x0, y0, z0] = lo;
-        let [x1, y1, z1] = hi;
-        vertices.extend([
-            [x0, y0, z0],
-            [x1, y0, z0],
-            [x1, y1, z0],
-            [x0, y1, z0],
-            [x0, y0, z1],
-            [x1, y0, z1],
-            [x1, y1, z1],
-            [x0, y1, z1],
-        ]);
-        for [a, b, c] in [
-            [0, 2, 1],
-            [0, 3, 2],
-            [4, 5, 6],
-            [4, 6, 7],
-            [0, 1, 5],
-            [0, 5, 4],
-            [2, 3, 7],
-            [2, 7, 6],
-            [0, 4, 7],
-            [0, 7, 3],
-            [1, 2, 6],
-            [1, 6, 5],
-        ] {
-            let face = [a + offset, b + offset, c + offset];
-            triangles.push(if flip {
-                [face[0], face[2], face[1]]
-            } else {
-                face
-            });
+        vertices.extend(part_vertices);
+        triangles.extend(
+            part_triangles
+                .into_iter()
+                .map(|[a, b, c]| [a + offset, b + offset, c + offset]),
+        );
+    }
+    (vertices, triangles)
+}
+
+fn interleaved(parts: Vec<Mesh>) -> Mesh {
+    let width = parts
+        .iter()
+        .map(|(vertices, _)| vertices.len())
+        .max()
+        .unwrap_or(0);
+    let mut vertices = Vec::new();
+    let mut remap: Vec<Vec<usize>> = parts
+        .iter()
+        .map(|(part_vertices, _)| vec![0; part_vertices.len()])
+        .collect();
+    for index in 0..width {
+        for (part, map) in parts.iter().zip(remap.iter_mut()) {
+            if index < part.0.len() {
+                map[index] = vertices.len();
+                vertices.push(part.0[index]);
+            }
+        }
+    }
+    let rows = parts
+        .iter()
+        .map(|(_, faces)| faces.len())
+        .max()
+        .unwrap_or(0);
+    let mut triangles = Vec::new();
+    for row in 0..rows {
+        for (part, map) in parts.iter().zip(&remap) {
+            if let Some(&[a, b, c]) = part.1.get(row) {
+                triangles.push([map[a], map[b], map[c]]);
+            }
         }
     }
     (vertices, triangles)
+}
+
+fn inverted((vertices, triangles): Mesh) -> Mesh {
+    (
+        vertices,
+        triangles.into_iter().map(|[a, b, c]| [a, c, b]).collect(),
+    )
+}
+
+fn nested_outward() -> Mesh {
+    interleaved(vec![
+        box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]),
+        box_mesh([-2.5, -2.5, -2.5], [2.5, 2.5, 2.5]),
+    ])
+}
+
+fn disjoint_inverted() -> Mesh {
+    interleaved(vec![
+        box_mesh([-6.0, -3.0, -3.0], [-2.0, 3.0, 3.0]),
+        inverted(box_mesh([2.0, -3.0, -3.0], [6.0, 3.0, 3.0])),
+    ])
+}
+
+fn nested_mixed() -> Mesh {
+    interleaved(vec![
+        box_mesh([-6.0, -6.0, -5.0], [6.0, 6.0, 5.0]),
+        inverted(box_mesh([-4.0, -4.0, -5.0], [4.0, 4.0, 5.0])),
+        inverted(box_mesh([-2.0, -2.0, -5.0], [2.0, 2.0, 5.0])),
+    ])
+}
+
+fn shells() -> Mesh {
+    joined(vec![
+        box_mesh([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]),
+        inverted(box_mesh([-2.5, -2.5, -2.5], [2.5, 2.5, 2.5])),
+    ])
 }
