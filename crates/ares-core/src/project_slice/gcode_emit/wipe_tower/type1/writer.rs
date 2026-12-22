@@ -161,7 +161,7 @@ impl Writer {
             point,
             (dx * dx + dy * dy).sqrt() * self.flow,
             speed,
-            (true, true),
+            (false, true),
         );
     }
 

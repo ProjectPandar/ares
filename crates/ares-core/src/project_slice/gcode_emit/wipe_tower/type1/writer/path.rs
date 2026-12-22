@@ -201,7 +201,6 @@ impl Writer {
         if length < 1e-4_f32 && amount == 0.0 && (speed == 0.0 || speed == self.feedrate) {
             return;
         }
-        self.used += amount;
         let start = self.rotated(self.position);
         let target = self.rotated(end);
         let center = [arc.center.0, arc.center.1]
