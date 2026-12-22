@@ -22,9 +22,8 @@ Every `file:line` is at OrcaSlicer v2.5.0-beta `345efec64`. Upstream prints only
 - **Entry points without the CLI's state update** keep `Inside`, as upstream's default, so their prints are unchanged.
 
 ## Included and deferred
-- **Included:** the stored print-volume state and the `is_printable()` print-instance filter for every slice that runs the gate.
+- **Included:** the stored print-volume state and the `is_printable()` print-instance filter for every slice that runs the gate. The non-uniform shrinkage scan also skips objects with no printable instance (`PrintApply.cpp:1298`) at `effective_config/shrinkage.rs:34-40` (the `object.instances().iter().any(|instance| instance.is_printable())` filter, ported in `cli-direct-print-config-overrides.md`).
 - **Deferred:**
-  - `:1298`. Ares's shrinkage compensation (`z_shrinkage_compensation`) has no non-uniform-filament scan: it turns compensation off when filaments differ. The skip belongs to that unported branch.
   - The partly-outside (sinking) instances' other consumers.
 
 ## RED
