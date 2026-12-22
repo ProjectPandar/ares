@@ -37,6 +37,12 @@ mod by_object_layer_count;
 #[path = "cache_contract_tests.rs"]
 mod cache_contract_tests;
 #[cfg(test)]
+#[path = "calibration_flowrate_special_order.rs"]
+mod calibration_flowrate_special_order;
+#[cfg(test)]
+#[path = "calibration_pa_pattern_custom_gcode.rs"]
+mod calibration_pa_pattern_custom_gcode;
+#[cfg(test)]
 #[path = "classic_layer_id.rs"]
 mod classic_layer_id;
 #[cfg(test)]

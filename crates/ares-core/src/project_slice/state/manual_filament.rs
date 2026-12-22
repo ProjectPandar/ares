@@ -61,7 +61,7 @@ fn used_filaments(project: &Project) -> Vec<i32> {
             .into_iter()
             .filter_map(|item| {
                 (item.kind == CustomGCodeType::ToolChange && item.extruder as usize <= color_count)
-                    .then_some(item.extruder as i32)
+                    .then_some(item.extruder)
             }),
     );
     let raw = &project.documents().project_settings_raw;

@@ -166,7 +166,7 @@ impl PlateList {
             extruders.extend(role_filament(Some(bottom), bottom_surface));
         }
         if custom_gcode {
-            let filaments = config.option("filament_colour").strings().len() as i32;
+            let filaments = config.option("filament_colour").strings().len();
             let gcodes = self.plates[index]
                 .source
                 .and_then(|source| project.plates_custom_gcodes().get(&(source as i32)));
@@ -176,9 +176,9 @@ impl PlateList {
                     .flat_map(|info| &info.gcodes)
                     .filter(|item| {
                         item.kind == CustomGCodeType::ToolChange
-                            && item.extruder as i32 <= filaments
+                            && item.extruder as usize <= filaments
                     })
-                    .map(|item| item.extruder as i32),
+                    .map(|item| item.extruder),
             );
         }
         extruders.sort_unstable();

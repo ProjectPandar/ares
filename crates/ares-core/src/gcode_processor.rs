@@ -149,7 +149,7 @@ pub enum CustomGCodeType {
 pub struct CustomGCodeItem {
     pub print_z: f64,
     pub kind: CustomGCodeType,
-    pub extruder: u32,
+    pub extruder: i32,
     pub color: String,
     pub extra: String,
 }

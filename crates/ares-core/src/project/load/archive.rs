@@ -287,6 +287,12 @@ fn global_config(
         .map_err(SliceError::InvalidInput)?;
     raw.normalize_scalar_arrays()
         .map_err(SliceError::InvalidInput)?;
+    // `Config.cpp:1151-1154` converts authored embedded composites at load;
+    // absent options are filled from registered preset defaults later.
+    if !raw.load_interrupted() {
+        raw.normalize_loaded_composites()
+            .map_err(SliceError::InvalidInput)?;
+    }
     let mut recognized = ProjectSettingsRaw::default();
     recognized.extend(
         raw.entries()

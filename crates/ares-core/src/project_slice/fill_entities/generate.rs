@@ -89,6 +89,7 @@ pub(super) fn generate_layer(
     for fill in surface_fills {
         let separated = fill.params.separated_infills;
         let keep_fill_order = fill.params.fill_order != crate::ProcessSurfaceFillOrder::Default;
+        let preserve_order = keep_fill_order || fill.params.flowrate_special_order;
         let region_id = fill.region_id;
         let collection_start = output.collections.len();
         // Fill.cpp:1235-1242: each filler uses its printing region's runtime flag.
@@ -351,12 +352,12 @@ pub(super) fn generate_layer(
                 )?;
             }
         }
-        // `FillBase.cpp:200-205`: a forced (or leaked, see
-        // `projection.rs`) fill order marks the surface's collections
-        // `no_sort` so the writer preserves their internal order.
-        if keep_fill_order {
+        // `FillBase.cpp:197-223`: flow calibration and a forced (or leaked,
+        // see `projection.rs`) fill order fix collection order and reverse
+        // permission on every generated entity.
+        if preserve_order {
             for collection in &mut output.collections[collection_start..] {
-                collection.no_sort = true;
+                collection.set_reverse();
             }
         }
         output

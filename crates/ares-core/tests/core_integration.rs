@@ -38,6 +38,8 @@ mod catalog_vendor_error_order;
 mod compatible_print;
 #[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
 mod cubicon_empty_filament_colour_loads_empty_vector;
+#[path = "custom_gcode_extruder_refusal.rs"]
+mod custom_gcode_extruder_refusal;
 #[path = "default_bed_type_resolution.rs"]
 mod default_bed_type_resolution;
 #[path = "embedded_config_order.rs"]
