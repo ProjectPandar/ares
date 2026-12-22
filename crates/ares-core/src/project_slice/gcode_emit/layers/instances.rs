@@ -1,6 +1,8 @@
 //! `PrintApply.cpp:129–167`, `ShortestPath.cpp:2015–2036`: printable instances.
 
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
+use crate::project_slice::{
+    belt::planner_active, perimeters::classic::traversal::PreparedPostClassicTraversal,
+};
 
 #[derive(Clone, Copy)]
 pub(in crate::project_slice::gcode_emit) struct Instance {
@@ -65,14 +67,7 @@ pub(in crate::project_slice::gcode_emit) fn collect(
             .collect::<Vec<_>>();
         instances.push(copies);
     }
-    let purge_source = traversal
-        .resolved
-        .views
-        .full
-        .printer
-        .remaining
-        .enable_belt_purge_tower
-        .0
+    let purge_source = planner_active(&traversal.resolved)
         .then(|| {
             traversal
                 .resolved

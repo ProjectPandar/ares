@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, VecDeque};
 use super::super::{graph::ModelGraph, mesh_prepare, volume_metadata};
 use super::ObjectIdentity;
 use crate::{
-    SliceError,
+    OrcaInt, SliceError,
     project::{ProjectVolume, model_settings::PartSettings, transform::Transform3d},
 };
 
@@ -14,6 +14,7 @@ pub(super) fn collect_volumes(
     root: &ObjectIdentity,
     parts: &[PartSettings],
     object_name: &str,
+    saved_filament_limit: Option<i32>,
 ) -> Result<(Vec<ProjectVolume>, BTreeSet<String>), SliceError> {
     let mut pending = VecDeque::from([(
         graph.import_namespace(&root.0).to_owned(),
@@ -36,6 +37,10 @@ pub(super) fn collect_volumes(
                 continue;
             }
             let mut selected = volume_metadata::select(parts, output.len(), object.id)?;
+            // bbs_3mf.cpp:2386-2400 clamps multi-volume part extruders.
+            if let Some(max_filament_id) = saved_filament_limit {
+                normalize_loaded_extruder(&mut selected.region_overrides.extruder, max_filament_id);
+            }
             selected.name = volume_name(selected.name, object_name, &mut unnamed_count);
             let prepared = mesh_prepare::prepare(
                 mesh,
@@ -101,4 +106,15 @@ fn volume_name(name: String, object_name: &str, unnamed_count: &mut usize) -> St
     }
     *unnamed_count += 1;
     ProjectVolume::default_name(object_name, *unnamed_count)
+}
+
+fn normalize_loaded_extruder(extruder: &mut Option<OrcaInt>, max_filament_id: i32) {
+    let Some(OrcaInt(value)) = *extruder else {
+        return;
+    };
+    if value == 0 {
+        *extruder = None;
+    } else if value > max_filament_id {
+        *extruder = Some(OrcaInt(1));
+    }
 }

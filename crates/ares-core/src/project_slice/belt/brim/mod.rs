@@ -128,7 +128,6 @@ pub(super) fn admits_support_brim<'a>(
     );
     tilted_axis
         && owners.next().is_none()
-        && resolved.logical_filament_count == 1
         && resolved.usage.supported_used_filaments == [0]
         && !printer.enable_belt_purge_tower.0
         && enabled(settings, options)

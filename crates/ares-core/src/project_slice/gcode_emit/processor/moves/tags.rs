@@ -198,6 +198,16 @@ impl MoveRecorder<'_> {
             if let Ok(width) = width.parse() {
                 self.forced_width = width;
             }
+        } else if comment.starts_with(" CONFIG_BLOCK_START") {
+            self.in_config_block = true;
+        } else if comment.starts_with(" CONFIG_BLOCK_END") {
+            self.in_config_block = false;
+        } else if !self.in_config_block
+            && let Some(angle) = comment.strip_prefix(" belt_slice_rotation_angle = ")
+        {
+            if let Ok(angle) = angle.parse::<f32>() {
+                self.belt_tilt_angle = angle.abs();
+            }
         } else if let Some(CustomTag::ColorChange { filament, color }) = custom {
             self.color_change(source, filament, color, position);
         } else if matches!(custom, Some(CustomTag::PausePrint)) {

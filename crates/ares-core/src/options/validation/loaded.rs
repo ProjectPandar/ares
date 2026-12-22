@@ -332,6 +332,8 @@ impl ProjectSettingsRaw {
                 &mut errors,
                 normalized.validate_filament_flow_ratio_options()?,
             );
+            // `PrintConfig.cpp:12554-12581`: spiral-vase loaded companion rules.
+            merge_first(&mut errors, normalized.validate_spiral_vase_cli_options()?);
         }
         // `PrintConfig.cpp:12584-12616`: line-width nozzle bound (bridge uses
         // `min_nozzle_diameter`; the rest `5*max`), carried via `SliceOptions`.

@@ -12,6 +12,7 @@ use ares_core::{
     adjust_layer_height_profile, generate_adaptive_layer_height_profile, load_project,
     smooth_layer_height_profile,
 };
+use serde_json::{Map, Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::runner::OrcaRunner;
@@ -145,6 +146,44 @@ async fn smoothing_matches_native_gui_saved_knots_and_slice() {
     .await;
 }
 
+#[tokio::test]
+async fn belt_dome_adaptive_smooth_and_brush_profiles_match_native() {
+    let input = belt_dome_project();
+    let project = load_project(&input).unwrap();
+    let generated = generate_adaptive_layer_height_profile(&project, 0, 0.5).unwrap();
+    assert_eq!(&generated[..4], &[0.0, 0.3, 0.3, 0.3]);
+    assert_eq!(generated[generated.len() - 2], HEIGHT);
+    let smoothed = smooth_layer_height_profile(
+        &project,
+        0,
+        &generated,
+        HeightProfileSmoothingParams::default(),
+    )
+    .unwrap();
+    assert_ne!(smoothed, generated);
+    let adjusted = adjust_layer_height_profile(
+        &project,
+        0,
+        &generated,
+        LayerHeightEditStamp {
+            z: 2.7,
+            delta: f64::from(0.005_f32),
+            band_width: 2.0,
+            action: LayerHeightEditAction::Decrease,
+        },
+    )
+    .unwrap();
+    assert_ne!(adjusted, generated);
+    compare_case(
+        "belt-adaptive-dome",
+        &with_profile(&input, &smoothed),
+        &input,
+        None,
+        false,
+    )
+    .await;
+}
+
 #[test]
 fn smoothing_can_keep_minimum_heights_without_moving_knots() {
     let project = load_project(dome_project()).unwrap();
@@ -207,6 +246,39 @@ async fn manually_edited_dome_changes_the_slice_schedule_and_matches_native() {
         true,
     )
     .await;
+}
+
+fn belt_dome_project() -> Vec<u8> {
+    let input = dome_project();
+    let settings = {
+        let mut archive = ZipArchive::new(Cursor::new(input.as_slice())).unwrap();
+        let mut settings = String::new();
+        std::io::Read::read_to_string(
+            &mut archive.by_name("Metadata/project_settings.config").unwrap(),
+            &mut settings,
+        )
+        .unwrap();
+        settings
+    };
+    let mut config: Map<String, Value> = serde_json::from_str(&settings).unwrap();
+    for (key, value) in [
+        ("belt_printer", "1"),
+        ("belt_slice_rotation", "x"),
+        ("belt_slice_rotation_angle", "90"),
+        ("gcode_remap_x", "rev_x"),
+        ("gcode_remap_y", "pos_z"),
+        ("gcode_remap_z", "pos_y"),
+        ("enable_arc_fitting", "disabled"),
+    ] {
+        config.insert(key.into(), json!(value));
+    }
+    replace_members(
+        &input,
+        &[(
+            "Metadata/project_settings.config",
+            serde_json::to_string(&config).unwrap(),
+        )],
+    )
 }
 
 fn with_profile(project: &[u8], profile: &[f64]) -> Vec<u8> {

@@ -21,7 +21,7 @@ impl SliceOptions {
             );
         }
 
-        let sparse_infill_density = self.scalar_f64_or_default("sparse_infill_density")?;
+        let sparse_infill_density = self.scalar_percent_or_default("sparse_infill_density")?;
         if sparse_infill_density > 0.0 {
             errors.insert(
                 "sparse_infill_density".to_owned(),

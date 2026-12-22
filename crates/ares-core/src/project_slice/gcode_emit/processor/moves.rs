@@ -84,6 +84,10 @@ pub(super) struct MoveRecorder<'a> {
     machine: PreviewMachine,
     /// `m_pressure_advance`; upstream leaves it uninitialized (UB, not ported).
     pressure_advance: f32,
+    /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`).
+    belt_tilt_angle: f32,
+    /// `m_in_config_block` (`GCodeProcessor.cpp:4465-4472`).
+    in_config_block: bool,
 }
 
 impl<'a> MoveRecorder<'a> {
@@ -292,7 +296,7 @@ impl<'a> MoveRecorder<'a> {
             .get(self.filament)
             .copied()
             .unwrap_or_default();
-        let z = if self.processing_start_custom_gcode {
+        let z = if self.processing_start_custom_gcode && self.belt_tilt_angle == 0.0 {
             self.first_layer_height
         } else {
             (end[2] - f64::from(self.z_offset)) as f32
@@ -360,6 +364,7 @@ impl<'a> MoveRecorder<'a> {
                 ..Default::default()
             },
             spiral_vase_mode: self.spiral_vase_mode,
+            belt_tilt_angle: self.belt_tilt_angle,
             ..Default::default()
         }
     }
