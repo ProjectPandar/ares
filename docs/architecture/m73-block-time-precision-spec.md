@@ -123,10 +123,23 @@ The test commit adds one FAIL per mode. The port commit is expected to turn the 
 above into PASS in both modes, with no PASS turning into FAIL. Any further F→P from the
 suite is listed with the port.
 
+## First layer time metadata
+
+At OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`), the first-layer
+accumulation (`GCodeProcessor.cpp:654-655`) and result assignment (`:4016,4095-4097`) are
+implemented in Ares. `crates/ares-core/src/project_slice/gcode_emit/processor/estimate/timing.rs:119`
+accumulates the time of blocks whose `recorder.is_first_layer()`
+(`crates/ares-core/src/project_slice/gcode_emit/processor/moves.rs:103-105`, `layer_id <= 1`)
+is true, `crates/ares-core/src/project_slice/gcode_emit/processor.rs:338` stores it in
+`processor_result.initial_layer_time`, and `crates/ares-core/src/project/export/xml/slice_info.rs:14`
+writes it as `Metadata/slice_info.config` `<metadata key="first_layer_time">`, matching
+`bbs_3mf.cpp:8784` and `PartPlate.cpp:8481`. The CLI `Metadata/plate_N.json` keeps the
+default `0.0` (`crates/ares-core/src/project/export/xml/plate.rs:95`), matching
+`PlateBBoxData::first_layer_time` (`ThumbnailData.hpp:70`, `ThumbnailData.cpp:38`; the CLI
+path leaves `generate_first_layer_bbox` disabled at `OrcaSlicer.cpp:7974`).
+
 ## Deferred
 
-- `first_layer_time += block_time` (`:651-652`): Ares does not compute the first layer
-  time, and no exported output reads it.
 - `skippable_part_time` (`:644-645`): it has no reader in the exported output.
 - The move dump differences found during the analysis (the fan speed of 7579 moves and the
   width and height of 4 moves). They do not affect timing and may come from how each side
