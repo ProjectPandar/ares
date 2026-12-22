@@ -3,7 +3,7 @@ mod filament_maps;
 mod filament_retract;
 mod filament_select;
 
-pub(crate) use filament_maps::update_static_filament_maps;
+pub(crate) use filament_maps::{StaticFilamentMapInput, update_static_filament_maps};
 mod index;
 mod nozzle;
 mod nozzle_inventory;

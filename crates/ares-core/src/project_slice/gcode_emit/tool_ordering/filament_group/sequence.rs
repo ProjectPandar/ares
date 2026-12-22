@@ -107,8 +107,20 @@ fn score_nozzle(
     } else {
         &context.matrices[head]
     };
+    let nozzle_id = if nozzle_groups {
+        context.nozzle_groups[head].group_id as i32
+    } else {
+        head as i32
+    };
+    let initial_filament = context
+        .nozzle_status
+        .get(&nozzle_id)
+        .copied()
+        .filter(|&id| id >= 0)
+        .and_then(|id| usize::try_from(id).ok())
+        .filter(|&id| id < matrix.len());
     let custom_enabled = !context.manual_multi_nozzle && !context.auto_multi_nozzle;
-    let mut previous: Option<usize> = None;
+    let mut previous: Option<usize> = initial_filament;
     let mut cache = BTreeMap::<u128, (f32, Vec<usize>)>::new();
     let mut cost = 0_i32;
     for (index, layer) in context.layers.iter().enumerate() {

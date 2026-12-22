@@ -1,8 +1,16 @@
 //! `WipeTower.cpp:3623–3802`: old-nozzle extrusion before Type1 filament change.
-use super::super::super::motion::tool_selection::nozzle;
 use super::{generator::Generator, result::NozzleChange, writer::Writer};
 use crate::geometry::ClipperError;
 use std::fmt::Write;
+
+fn m632_line(dynamic: bool, filament: usize, nozzle_id: i32) -> String {
+    let mut line = format!("M632 S{filament}");
+    if dynamic && nozzle_id >= 0 {
+        write!(line, " H{nozzle_id}").unwrap();
+    }
+    line.push_str(" M N\n");
+    line
+}
 
 impl Generator<'_> {
     pub(super) fn change_nozzle(
@@ -27,7 +35,7 @@ impl Generator<'_> {
         };
         let flow = flow_at(self.height);
         let bridge_flow = flow_at(0.2);
-        let same_extruder = self.plan.same_extruder(old, new);
+        let same_extruder = self.plan.same_extruder(old, new, self.index);
         let filament = &self.filaments[old];
         let max_e_speed = if same_extruder {
             filament.nozzle_ramming_speed
@@ -41,26 +49,22 @@ impl Generator<'_> {
         writer.flow = flow;
         writer.max_e_speed = max_e_speed;
         writer.set_y_shift(self.y_shift);
-        writer.configure_accelerations(self.settings, self.index == 0);
-        let old_nozzle = nozzle(self.settings, old);
-        let new_nozzle = nozzle(self.settings, new);
+        writer.configure_accelerations(self.settings, self.index == 0, &self.plan, self.index);
+        let old_nozzle = self.plan.nozzle_id(old, self.index);
+        let new_nozzle = self.plan.nozzle_id(new, self.index);
         writeln!(
             writer.gcode,
             "; NOZZLE_CHANGE_START OF{old} NF{new} ON{old_nozzle} NN{new_nozzle}"
         )
         .unwrap();
         if same_extruder {
-            writeln!(writer.gcode, "M632 S{new} M N").unwrap();
+            writer.gcode.push_str(&m632_line(
+                self.plan.dynamic_map(),
+                new,
+                self.plan.nozzle_id(new, self.index),
+            ));
             if filament.nozzle_precool_temp != 0 {
-                let head = self.plan.head_map[old];
-                let tool = self
-                    .settings
-                    .printer
-                    .gcode
-                    .physical_extruder_map
-                    .0
-                    .get(head)
-                    .map(|id| id.0);
+                let tool = self.physical_tool(old);
                 writer.format_line_m104(filament.nozzle_precool_temp, tool);
                 writer.gcode.push_str("M106 S255\n");
             }
@@ -89,9 +93,10 @@ impl Generator<'_> {
         // WipeTower::ramming: use the adjusted row count for the cooling feed cap.
         if !same_extruder
             && count > 0
+            && let Ok(head) = usize::try_from(self.plan.extruder_id(old, self.index))
             && let Some(duration) = filament.extruder_precool_time(
                 &self.settings.printer.gcode.hotend_cooling_rate,
-                self.plan.head_map[old],
+                head,
                 self.first_layer(),
             )
         {
@@ -139,14 +144,18 @@ impl Generator<'_> {
             self.plan.blocks[block].current += depth;
             self.plan.blocks[block].last_nozzle = Some(old);
             if same_extruder {
-                writeln!(writer.gcode, "M632 S{new} M N").unwrap();
+                writer.gcode.push_str(&m632_line(
+                    self.plan.dynamic_map(),
+                    new,
+                    self.plan.nozzle_id(new, self.index),
+                ));
             }
             let edge = if self.left_to_right {
                 0.0
             } else {
                 self.plan.width
             };
-            if let Some(time) = self.plan.reverse_travel_time(old, new) {
+            if let Some(time) = self.plan.reverse_travel_time(old, new, self.index) {
                 self.reverse_travel(&mut writer, [lower[0], right], (count, step), (speed, time));
             } else {
                 let position = writer.rotated(writer.position);

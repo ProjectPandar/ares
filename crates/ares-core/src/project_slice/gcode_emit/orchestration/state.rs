@@ -49,8 +49,18 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     let template_rng = std::rc::Rc::new(std::cell::RefCell::new(
         crate::slicer_context::Mt19937::new(seed),
     ));
+    // `GCode.cpp:3646-3649,3676-3679`: sequential prints register the
+    // pre-resolution `Print::extruders()` set, while by-layer prints use
+    // the resolved `ToolOrdering::all_extruders()`.
+    let registered_extruders = if traversal.resolved.views.full.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject
+    {
+        super::super::tool_ordering::print_extruders(traversal)
+    } else {
+        schedule.tool_ordering.all_extruders().to_vec()
+    };
     let extruders = motion::ExtruderRegistry::new(
-        schedule.tool_ordering.all_extruders().to_vec(),
+        registered_extruders,
         &traversal.resolved.views.runtime_gcode,
         traversal
             .resolved
@@ -99,6 +109,9 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             )
         })
         .transpose()?;
+    let layered_group = schedule.tool_ordering.layered_group.clone();
+    let initial_nozzle_id = initial_filaments.initial_nozzle_id();
+    let initial_hotend = initial_filaments.initial_hotend();
     let mut state = motion::EmitState {
         belt: motion::BeltWriter::new(&traversal.resolved.views.full.printer.remaining),
         belt_fan_layers: motion::belt_fan_layers(traversal, initial_filaments.initial()),
@@ -150,6 +163,9 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         auto_lift: motion::auto_lift::AutoLift::prepare(traversal)
             .map_err(|error| SliceError::InvalidInput(format!("auto lift geometry: {error:?}")))?,
         extruders,
+        layered_group,
+        current_nozzle_id: initial_nozzle_id,
+        current_hotend: initial_hotend,
         initial_filaments,
         offset,
         origin,

@@ -98,12 +98,13 @@ pub(super) fn append(
         0..sources.len()
     };
     let filament_map = &traversal.resolved.views.full.project.gcode.filament_map.0;
+    let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     let end_slot = |state: &super::motion::EmitState, filament| EndSlot {
         filament,
         extruder: filament_map
             .get(filament)
             .map_or(0, |id| i64::from(id.0) - 1),
-        nozzle: state.initial_filaments.nozzle_id(filament),
+        nozzle: state.placeholder_nozzle_id(filament, layer_id),
     };
     let active = end_slot(state, active_filament);
     let mut last = None;

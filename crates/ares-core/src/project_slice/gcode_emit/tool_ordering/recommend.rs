@@ -3,15 +3,15 @@ use super::{LayerTools, OrderingScope, RaftSchedule, ToolOrdering, collect_layer
 use crate::project_slice::gcode_emit::layers::Instance;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 #[path = "filament_group/mod.rs"]
-mod filament_group;
+pub(super) mod filament_group;
 mod geometry;
 mod manual_nozzle;
 use crate::project_slice::gcode_emit::wipe_tower::estimate::config::DynamicPrintConfig;
 use crate::{
     ProcessPrintSequence, ProjectFilamentMapMode, ProjectSettings, SliceError,
     options::{
-        filament_map_recommend, refresh_filament_map, update_static_filament_maps,
-        write_config_block,
+        StaticFilamentMapInput, filament_map_recommend, refresh_filament_map,
+        update_static_filament_maps, write_config_block,
     },
     project_slice::{
         belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
@@ -27,7 +27,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     support: &[Vec<InstalledSupportLayer>],
     raft: Option<&RaftSchedule>,
     (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
-) -> Result<ToolOrdering, SliceError> {
+) -> Result<(ToolOrdering, Vec<ToolOrdering>), SliceError> {
     let traversal = &mut horizontal.predecessor;
     let collected = collect_layers(
         traversal,
@@ -105,15 +105,27 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         }
     }
     let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
-    let sequential_layers = (automatic && sequential && traversal.objects.len() > 1)
-        .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
-        .transpose()?;
+    let tpu_split_candidate = manual_group.is_none()
+        && !multiple_nozzles
+        && filament_map_recommend::used_tpu_map(current, &used, is_bbl).is_some();
+    let sequential_layers =
+        ((automatic || tpu_split_candidate) && sequential && traversal.objects.len() > 1)
+            .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
+            .transpose()?;
     let grouping_layers = sequential_layers.as_deref().unwrap_or(layers);
     if sequential_layers.is_some() {
         used = used_filaments(grouping_layers);
     }
+    let tpu_split_map = if manual_group.is_none() && !multiple_nozzles {
+        filament_map_recommend::used_tpu_map(current, &used, is_bbl)
+    } else {
+        None
+    };
     let mut nozzle_groups = None;
     let mut assignments_published = false;
+    let mut dynamic_order = None;
+    let mut scoped_orderings = Vec::new();
+    let mut sequential_dynamic_multi = false;
     let single_head_auto = manual_group.is_none()
         && current.project.print.nozzle_diameter.0.len() == 1
         && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual;
@@ -129,14 +141,11 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         || automatic
         || single_head_auto
         || non_bbl_multi_head_auto
+        || tpu_split_map.is_some()
     {
-        let changed = manual_group.is_none()
-            && !multiple_nozzles
-            && filament_map_recommend::apply_used_tpu_map(
-                &mut traversal.resolved.views.full,
-                &used,
-                is_bbl,
-            );
+        let changed = tpu_split_map
+            .as_ref()
+            .is_some_and(|map| *map != current.project.gcode.filament_map);
         // ToolOrdering.cpp:3054–3084 also writes static maps in Manual mode.
         let static_views = if let Some(group) = &manual_group {
             group.write_back(
@@ -146,33 +155,77 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             )?
         } else if automatic {
             let config = DynamicPrintConfig::new(&traversal.resolved.views.full)?;
-            let geometry =
-                geometric_unprintables(&horizontal.objects, traversal, objects, &config)?;
-            let (views, groups) = filament_group::apply(
-                &mut traversal.resolved.filament_variant_checkpoint,
-                filament_group::Input {
-                    settings: &traversal.resolved.views.full,
-                    raw: &traversal.project.documents().project_settings_raw,
-                    plate_index: traversal.project.first_plate_id(),
-                    is_bbl,
-                    // The headless producer has no usable tray records
-                    // (OrcaSlicer.cpp:6937–6969, FilamentGroupUtils.cpp:106–155).
-                    filaments_by_head: &[],
-                },
-                grouping_layers,
-                geometry,
-                config,
-            )?;
-            nozzle_groups = Some(groups);
-            Some(views)
-        } else {
-            update_static_filament_maps(
-                &mut traversal.resolved.filament_variant_checkpoint,
+            let (config, dynamic_enabled) = filament_group::update_dynamic_options(
                 &traversal.resolved.views.full,
                 &traversal.project.documents().project_settings_raw,
+                config,
                 &used,
+            )?;
+            let geometry =
+                geometric_unprintables(&horizontal.objects, traversal, objects, &config)?;
+            let sequential_dynamic = sequential && dynamic_enabled;
+            sequential_dynamic_multi = sequential_dynamic && traversal.objects.len() > 1;
+            let applied = if sequential_dynamic {
+                let planned = filament_group::plan_sequential(
+                    traversal,
+                    objects,
+                    support,
+                    (raft, brim, instances),
+                    (
+                        filament_group::Input {
+                            settings: &traversal.resolved.views.full,
+                            raw: &traversal.project.documents().project_settings_raw,
+                            plate_index: traversal.project.first_plate_id(),
+                            is_bbl,
+                            filaments_by_head: &[],
+                        },
+                        &traversal.resolved.filament_variant_checkpoint,
+                        geometry.clone(),
+                        config.clone(),
+                        &used,
+                    ),
+                )?;
+                scoped_orderings = planned.scoped_orderings;
+                filament_group::apply_planned(
+                    &mut traversal.resolved.filament_variant_checkpoint,
+                    filament_group::Input {
+                        settings: &traversal.resolved.views.full,
+                        raw: &traversal.project.documents().project_settings_raw,
+                        plate_index: traversal.project.first_plate_id(),
+                        is_bbl,
+                        // The headless producer has no usable tray records
+                        // (OrcaSlicer.cpp:6937–6969, FilamentGroupUtils.cpp:106–155).
+                        filaments_by_head: &[],
+                    },
+                    (grouping_layers, geometry, config, planned.order),
+                )?
+            } else {
+                filament_group::apply(
+                    &mut traversal.resolved.filament_variant_checkpoint,
+                    filament_group::Input {
+                        settings: &traversal.resolved.views.full,
+                        raw: &traversal.project.documents().project_settings_raw,
+                        plate_index: traversal.project.first_plate_id(),
+                        is_bbl,
+                        filaments_by_head: &[],
+                    },
+                    grouping_layers,
+                    geometry,
+                    config,
+                )?
+            };
+            nozzle_groups = Some(applied.groups);
+            dynamic_order = applied.dynamic;
+            Some(applied.views)
+        } else {
+            update_static_filament_maps(StaticFilamentMapInput {
+                checkpoint: &mut traversal.resolved.filament_variant_checkpoint,
+                current: &traversal.resolved.views.full,
+                raw: &traversal.project.documents().project_settings_raw,
+                used: &used,
                 is_bbl,
-            )?
+                tpu_split_map: tpu_split_map.as_ref(),
+            })?
         };
         assignments_published = static_views.is_some();
         if static_views.is_some()
@@ -228,7 +281,14 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             ));
         }
     }
-    let mut ordering = finish_layers(traversal, collected, (false, false))?;
+    let dynamic_for_global = if sequential_dynamic_multi {
+        None
+    } else {
+        dynamic_order
+            .as_ref()
+            .map(|order| order.sequences.as_slice())
+    };
+    let mut ordering = finish_layers(traversal, collected, (false, false), dynamic_for_global)?;
     if let Some(group) = manual_group {
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
@@ -239,6 +299,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     if let Some(groups) = nozzle_groups {
         ordering.nozzle_groups = groups;
     }
+    ordering.layered_group = dynamic_order.map(|order| order.layered);
     traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
         let nozzle_map = traversal.resolved.manual_nozzle_maps.as_ref().map_or(
             &traversal
@@ -257,7 +318,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         )
     });
     ordering.grouped_filaments = used;
-    Ok(ordering)
+    Ok((ordering, scoped_orderings))
 }
 
 fn grouping_error(

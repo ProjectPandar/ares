@@ -156,16 +156,7 @@ impl Generator<'_> {
                 );
             }
             if index == 0 && should_heat {
-                writer.format_line_m104(
-                    filament.temperature,
-                    self.settings
-                        .printer
-                        .gcode
-                        .physical_extruder_map
-                        .0
-                        .get(self.plan.head_map[self.current])
-                        .map(|tool| tool.0),
-                );
+                writer.format_line_m104(filament.temperature, self.physical_tool(self.current));
             }
             writer.extrude([end_x, writer.position[1]], speed);
             if thick {

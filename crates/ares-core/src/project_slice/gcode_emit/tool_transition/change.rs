@@ -51,16 +51,25 @@ pub(super) fn append(
             state.initial_filaments.non_support(),
         ),
     )?;
-    dynamic::insert(&mut config, state, old, filament, context)?;
-    dynamic::insert_retractions(&mut config, state, old, filament, context);
+    // `GCode.cpp:11150,11218-11335,11341,11348`: the per-call values are
+    // built before the custom retraction, then the parser refresh reads the
+    // post-retraction writer (`:5386`), and finally the per-call values win
+    // (`:5387`). The outgoing filament is the registered writer Extruder id,
+    // not the requested new filament.
+    let mut per_call = value::Config::from_shared_base(std::sync::Arc::default(), None);
+    dynamic::insert(&mut per_call, state, old, filament, context)?;
+    dynamic::insert_retractions(&mut per_call, state, old, filament, context);
     let mut injected = Vec::new();
     motion::retract_for_custom_toolchange(&mut injected, state);
+    motion::refresh_writer_state(&mut config, state);
+    for (key, value) in per_call.into_shared_map().iter() {
+        config.insert(key.clone(), value.clone());
+    }
     let runtime = &context.traversal.resolved.views.runtime_gcode;
     injected.extend_from_slice(runtime.change_filament_gcode.0.as_bytes());
     if injected.is_empty() || (runtime.manual_filament_change.0 && state.toolchange_count == 1) {
         return Ok(String::new());
     }
-    motion::refresh_writer_state(&mut config, state);
     if !state.extruder_selected || state.bbl_init_pending {
         // `GCode.cpp:2856`: the parser retains the initial logical tool
         // until the first set_extruder render has completed. BBL

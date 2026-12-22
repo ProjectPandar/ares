@@ -167,7 +167,7 @@ impl Generator<'_> {
             && self.flow < self.flow_at(0.2);
         let mut writer = if thicker {
             let mut w = self.new_writer(0.2, p, tool);
-            w.configure_accelerations(self.settings, self.index == 0);
+            w.configure_accelerations(self.settings, self.index == 0, &self.plan, self.index);
             w.flow = self.flow_at(0.2);
             w.max_e_speed = self.filaments[tool].max_e_speed;
             w.set_y_shift(self.y_shift);
@@ -209,14 +209,7 @@ impl Generator<'_> {
                 .0;
         let filament = &self.filaments[self.current];
         let change_temperature = contact && filament.interface_temperature != filament.temperature;
-        let physical_tool = self
-            .settings
-            .printer
-            .gcode
-            .physical_extruder_map
-            .0
-            .get(self.plan.head_map[self.current])
-            .map(|tool| tool.0);
+        let physical_tool = self.physical_tool(self.current);
         if contact && f64::from((block.current - block.start).abs()) < 1e-4 {
             entry[0] = self.offset_entry_x(entry[0], self.current);
             if change_temperature {
