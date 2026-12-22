@@ -10,8 +10,8 @@
 
 | owner | 精确条件 | 原生类型 | Rust 公共结果 |
 | --- | --- | --- | --- |
-| `Flow.cpp:147-164::Flow::with_spacing` 非 bridge 分支 | float `new_width = old_width + (new_spacing - old_spacing)`，**new_width < old_height** | `Slic3r::InvalidArgument` | `SliceError::InvalidInput("Invalid spacing supplied to Flow::with_spacing(), check your layer height and extrusion width")` |
-| `Flow.cpp:201-206::rounded_rectangle_extrusion_spacing` | float `spacing = width - height * float(1 - 0.25 * PI)`，**spacing <= 0** | `FlowErrorNegativeSpacing` | `SliceError::InvalidInput("Flow::spacing() produced negative spacing. Did you set some extrusion width too small?")`，文本源 `Flow.cpp:14-15` |
+| `Flow.cpp:154-171::Flow::with_spacing` 非 bridge 分支 | float `new_width = old_width + (new_spacing - old_spacing)`，**new_width < old_height** | `Slic3r::InvalidArgument` | `SliceError::InvalidInput("Invalid spacing supplied to Flow::with_spacing(), check your layer height and extrusion width.")`（v2.5.0 `:167` 文本含句号） |
+| `Flow.cpp:207-213::rounded_rectangle_extrusion_spacing` | float `spacing = width - height * float(1 - 0.25 * PI)`，**spacing <= 0** | `FlowErrorNegativeSpacing` | `SliceError::InvalidInput("Flow::spacing() produced negative spacing. Did you set some extrusion width too small?")`，文本源 `Flow.cpp:20-21` |
 
 复用现有 SliceError 承载，不新增公共错误层、fallback 或 I18N/UI；保留英文文本，不追加 option key。`with_spacing` 上游 assert 检查的是**旧** width >= height，throw 检查的是**新** width；不能把新 width 的可恢复失败放在 debug_assert 中。等号合法，不照搬 O4 的 <=。旧状态 invariant 保持内部 invariant，不泛化为公共防御校验。
 
