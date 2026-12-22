@@ -3,13 +3,13 @@ use std::{
     io::{Cursor, Write},
 };
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use ares_core::GenerationMetadata;
 use serde_json::json;
 
 use crate::{
     CaseInputs, OrcaRunner,
     presets::VendorProfiles,
-    runner::{application, native_api_cli::NativeCase, repo_root},
+    runner::{application, change_script, native_api_cli::NativeCase, repo_root},
 };
 
 fn project(runner: &OrcaRunner) -> Vec<u8> {
@@ -140,35 +140,7 @@ fn connector_lengths(gcode: &str, (start, end): (&str, &str)) -> Vec<i32> {
 
 fn pitches(runner: &OrcaRunner, project: &[u8], label: &str) -> [Vec<i32>; 3] {
     let case = NativeCase::slice(runner, project, label);
-    let api = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(application::slice_project_plate_validated(
-            project,
-            GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
-            None,
-            &ConfigOverrides::default(),
-            SlicerContext::new(0),
-        ))
-        .unwrap();
-    fs::write(case.root.join("ares.api.gcode"), &api).unwrap();
-    let cli_path = case.root.join("ares.cli.gcode");
-    let cli = application::cli_command()
-        .args(["slice", "-o"])
-        .arg(&cli_path)
-        .arg(case.root.join("input.3mf"))
-        .output()
-        .unwrap();
-    fs::write(case.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
-    fs::write(case.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
-    assert!(
-        cli.status.success(),
-        "CLI at {:?}: {:?}",
-        case.root,
-        cli.status
-    );
-    let cli = fs::read_to_string(cli_path).unwrap();
+    let (api, cli) = case.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
     let markers = (
         "; NOZZLE_CHANGE_START OF0 NF1 ON1 NN0\n",
         "; NOZZLE_CHANGE_END OF0 NF1 ON1 NN0",
@@ -176,7 +148,7 @@ fn pitches(runner: &OrcaRunner, project: &[u8], label: &str) -> [Vec<i32>; 3] {
     let actual = [
         connector_lengths(&case.native, markers),
         connector_lengths(std::str::from_utf8(&api).unwrap(), markers),
-        connector_lengths(&cli, markers),
+        connector_lengths(std::str::from_utf8(&cli).unwrap(), markers),
     ];
     fs::write(
         case.root.join("nozzle-row-spacing.json"),
@@ -195,8 +167,15 @@ fn type1_later_nozzle_change_rows_match_native() {
         return;
     };
     let source = project(&runner);
-    let spaced = pitches(&runner, &variant(&source, "150%"), "h2d-nozzle-gap150-");
-    let dense = pitches(&runner, &variant(&source, "100%"), "h2d-nozzle-gap100-");
+    let repaired = |gap| {
+        change_script::replace_change_filament(
+            &variant(&source, gap),
+            "G1 Y265 F18000",
+            "G1 X0 Y265 F18000",
+        )
+    };
+    let spaced = pitches(&runner, &repaired("150%"), "h2d-nozzle-gap150-");
+    let dense = pitches(&runner, &repaired("100%"), "h2d-nozzle-gap100-");
     for (actual, expected) in [(spaced, vec![1250; 2]), (dense, vec![1000; 3])] {
         let [native, api, cli] = actual;
         assert_eq!(native, expected, "Native nozzle-change connectors in µm");

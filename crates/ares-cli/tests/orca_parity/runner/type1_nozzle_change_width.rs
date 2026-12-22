@@ -2,9 +2,9 @@
 use crate::{
     CaseInputs, OrcaRunner, golden,
     presets::VendorProfiles,
-    runner::{application, native_api_cli::NativeCase, repo_root},
+    runner::{application, change_script, native_api_cli::NativeCase, repo_root},
 };
-use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use ares_core::GenerationMetadata;
 use serde_json::{Map, json};
 use std::fs;
 
@@ -82,8 +82,13 @@ fn type1_nozzle_change_flow_uses_stock_x2d_width() {
     assert_eq!(settings["nozzle_diameter"], json!(["0.6", "0.6"]));
     assert_eq!(settings["filament_map"], json!(["1", "2"]));
     assert_eq!(settings["wipe_tower_type"], "type1");
-    let case = NativeCase::slice(&runner, &exported.project, "type1-nozzle-change-width-");
-    let replay = NativeCase::slice(&runner, &exported.project, "type1-nozzle-change-replay-");
+    let project = change_script::replace_change_filament(
+        &exported.project,
+        "G1 Y265 F18000",
+        "G1 X0 Y265 F18000",
+    );
+    let case = NativeCase::slice(&runner, &project, "type1-nozzle-change-width-");
+    let replay = NativeCase::slice(&runner, &project, "type1-nozzle-change-replay-");
     let normalize_native = |gcode: &str| {
         golden::normalize_one_generator_line(gcode.as_bytes(), golden::GeneratorKind::Orca).unwrap()
     };
@@ -107,37 +112,7 @@ fn type1_nozzle_change_flow_uses_stock_x2d_width() {
     );
     let expected = nozzle_flow(rest.split_once(markers.1).unwrap().0);
 
-    let api = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(application::slice_project_plate_validated(
-            &exported.project,
-            GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
-            None,
-            &ConfigOverrides::default(),
-            SlicerContext::new(0),
-        ))
-        .unwrap();
-    fs::write(case.root.join("ares.api.gcode"), &api).unwrap();
-    let cli_path = case.root.join("ares.cli.gcode");
-    let cli = application::cli_command()
-        .args(["slice", "-o"])
-        .arg(&cli_path)
-        .arg(case.root.join("input.3mf"))
-        .output()
-        .unwrap();
-    assert!(
-        cli.status.success(),
-        "CLI at {:?}: {}",
-        case.root,
-        String::from_utf8_lossy(&cli.stderr)
-    );
-    assert!(
-        api == fs::read(cli_path).unwrap(),
-        "API/CLI byte mismatch at {:?}",
-        case.root
-    );
+    let (api, _) = case.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
     let (_, tail) = std::str::from_utf8(&api)
         .unwrap()
         .split_once(markers.0)
