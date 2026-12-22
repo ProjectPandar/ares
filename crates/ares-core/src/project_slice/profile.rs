@@ -64,11 +64,6 @@ fn profile_slicing_parameters(
     }
     let resolved = resolve_bounded_project_config(project)?;
     let settings = &resolved.views.full;
-    if settings.printer.remaining.belt_printer.0 {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "adaptive layer height on a belt printer".to_owned(),
-        ));
-    }
     let (config_index, object) = resolved
         .objects
         .iter()

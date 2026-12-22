@@ -47,14 +47,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
             return Err(unsupported("volumes"));
         }
     }
-    if resolved
-        .usage
-        .supported_used_filaments
-        .iter()
-        .any(|&slot| slot >= slots)
-    {
-        return Err(unsupported("materials"));
-    }
     let validation_error = |message: &str| SliceError::Validate {
         kind: PrintValidationKind::Generic,
         message: message.to_owned(),
@@ -127,11 +119,14 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                 | ProcessSupportStyle::Snug,
             ) => true,
             (ProcessSupportType::NormalAuto, _) => true,
+            (ProcessSupportType::TreeAuto, ProcessSupportStyle::Organic) => {
+                slots == 1
+                    || (options.support_on_build_plate_only.0
+                        && resolved.usage.supported_used_filaments == [0])
+            }
             (
                 ProcessSupportType::TreeAuto,
-                ProcessSupportStyle::TreeHybrid
-                | ProcessSupportStyle::Organic
-                | ProcessSupportStyle::TreeSlim,
+                ProcessSupportStyle::TreeHybrid | ProcessSupportStyle::TreeSlim,
             ) => slots == 1,
             _ => false,
         };
@@ -202,12 +197,16 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                 && brim::enabled(settings, options)
                 && options.enforce_support_layers.0 == 0
         });
+    let idle_slot_outer_brim = placements == 2
+        && slots == 2
+        && resolved.usage.supported_used_filaments.len() == 1
+        && !purge_enabled;
     if placements > 1
         && !support_brim
         && !brim::admits_placements(
             settings,
             slots,
-            two_slot_outer_brim,
+            two_slot_outer_brim || idle_slot_outer_brim,
             idle_slot_auto_brim,
             objects.clone(),
         )

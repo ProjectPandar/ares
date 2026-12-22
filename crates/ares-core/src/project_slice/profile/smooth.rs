@@ -29,7 +29,7 @@ impl Default for HeightProfileSmoothingParams {
 /// `object_index` indexes [`Project::objects`]. `profile` contains alternating finite,
 /// nonnegative, nondecreasing Z values and finite positive heights. This ports
 /// `Slicing.cpp:419–524`, called by the layer editor after loading or generating a profile.
-/// The returned profile is not rounded. Belt printers are not supported.
+/// The returned profile is not rounded.
 pub fn smooth_layer_height_profile(
     project: &Project,
     object_index: usize,
