@@ -5,23 +5,42 @@ use std::{collections::BTreeSet, fmt::Write};
 use serde::Deserialize;
 
 use super::{
-    PackagePath, ProjectArchive, ProjectObject, ProjectVolumeType,
+    PackagePath, ProjectArchive, ProjectObject,
     xml::{XmlRole, deserialize_xml},
 };
 use crate::SliceError;
 
 pub(super) const PATH: &str = "Metadata/cut_information.xml";
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CutConnectorKind {
-    Plug = 0,
-    Dowel = 1,
-    Snap = 2,
+    Plug,
+    Dowel,
+    Snap,
+    Other(i32),
+}
+
+impl CutConnectorKind {
+    fn from_raw(raw: i32) -> Self {
+        match raw {
+            0 => Self::Plug,
+            1 => Self::Dowel,
+            2 => Self::Snap,
+            other => Self::Other(other),
+        }
+    }
+
+    fn raw(self) -> i32 {
+        match self {
+            Self::Plug => 0,
+            Self::Dowel => 1,
+            Self::Snap => 2,
+            Self::Other(other) => other,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
 pub(super) struct CutIdentity {
     #[serde(rename = "@id")]
     pub(super) id: u64,
@@ -39,6 +58,14 @@ impl CutIdentity {
             connector_count: connector_count as u64,
         }
     }
+
+    fn invalid() -> Self {
+        Self {
+            id: 0,
+            checksum: 1,
+            connector_count: 0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,36 +76,33 @@ pub(super) struct CutConnector {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct CutInformation {
     #[serde(rename = "object", default)]
     objects: Vec<CutObject>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct CutObject {
     #[serde(rename = "@id")]
-    ordinal: usize,
-    cut_id: CutIdentity,
-    #[serde(default)]
-    connectors: Connectors,
+    ordinal: i64,
+    #[serde(rename = "cut_id", default)]
+    cut_ids: Vec<CutIdentity>,
+    #[serde(rename = "connectors", default)]
+    connectors: Vec<Connectors>,
 }
 
 #[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Connectors {
     #[serde(rename = "connector", default)]
     entries: Vec<Connector>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Connector {
     #[serde(rename = "@volume_id")]
-    volume: usize,
+    volume: i64,
     #[serde(rename = "@type")]
-    kind: u32,
+    kind: i32,
     #[serde(rename = "@r_tolerance")]
     radius_tolerance: f32,
     #[serde(rename = "@h_tolerance")]
@@ -86,100 +110,13 @@ struct Connector {
 }
 
 impl Connector {
-    fn info(&self) -> Option<CutConnector> {
-        let kind = match self.kind {
-            0 => CutConnectorKind::Plug,
-            1 => CutConnectorKind::Dowel,
-            2 => CutConnectorKind::Snap,
-            _ => return None,
-        };
-        [self.radius_tolerance, self.height_tolerance]
-            .into_iter()
-            .all(|value| value.is_finite() && value >= 0.0)
-            .then_some(CutConnector {
-                kind,
-                radius_tolerance: self.radius_tolerance,
-                height_tolerance: self.height_tolerance,
-            })
-    }
-}
-
-type Binding = (usize, CutConnector);
-type Member = (usize, CutIdentity, Vec<Binding>);
-
-fn complete_family(members: &[Member], objects: &[ProjectObject]) -> bool {
-    use CutConnectorKind::Dowel;
-    use ProjectVolumeType::{ModelPart, NegativeVolume};
-    let Some((_, identity, _)) = members.first() else {
-        return false;
-    };
-    if identity.id == 0
-        || members
-            .iter()
-            .any(|(index, id, _)| id != identity || objects[*index].instances().len() != 1)
-    {
-        return false;
-    }
-    let mut halves = Vec::with_capacity(2);
-    let mut pins = Vec::new();
-    for (index, _, bindings) in members {
-        let [solid, tools @ ..] = objects[*index].volumes() else {
-            return false;
-        };
-        if solid.volume_type() != ModelPart {
-            return false;
+    fn info(self) -> CutConnector {
+        CutConnector {
+            kind: CutConnectorKind::from_raw(self.kind),
+            radius_tolerance: self.radius_tolerance,
+            height_tolerance: self.height_tolerance,
         }
-        if tools.is_empty() {
-            if identity.connector_count == 0 && bindings.is_empty() {
-                halves.push((bindings, true, true));
-                continue;
-            }
-            let &[(0, connector)] = bindings.as_slice() else {
-                return false;
-            };
-            pins.push((*index, connector));
-            continue;
-        }
-        if tools.len() != bindings.len()
-            || bindings
-                .iter()
-                .enumerate()
-                .any(|(index, &(ordinal, _))| ordinal != index + 1)
-        {
-            return false;
-        }
-        let upper = tools
-            .iter()
-            .all(|tool| tool.volume_type() == NegativeVolume);
-        let lower =
-            tools
-                .iter()
-                .zip(bindings)
-                .all(|(tool, (_, binding))| match tool.volume_type() {
-                    NegativeVolume => binding.kind == Dowel,
-                    ModelPart => binding.kind != Dowel,
-                    _ => false,
-                });
-        halves.push((bindings, upper, lower));
     }
-    let &[
-        (first, first_upper, first_lower),
-        (second, second_upper, second_lower),
-    ] = halves.as_slice()
-    else {
-        return false;
-    };
-    if first != second
-        || !((first_upper && second_lower) || (second_upper && first_lower))
-        || *identity != CutIdentity::new(identity.id, first.len(), pins.len())
-    {
-        return false;
-    }
-    // The pin order comes from model object ordinals, not the sidecar's XML order.
-    pins.sort_unstable_by_key(|&(index, _)| index);
-    pins.into_iter().map(|(_, connector)| connector).eq(first
-        .iter()
-        .filter_map(|&(_, connector)| (connector.kind == Dowel).then_some(connector)))
 }
 
 // A sidecar outside the supported family must not be discarded by project save. It does not
@@ -203,89 +140,104 @@ pub(super) fn load(
     else {
         return Ok(true);
     };
-    Ok(restore(document, objects).is_none())
+    restore(document, objects);
+    Ok(false)
 }
 
-fn restore(document: CutInformation, objects: &mut [ProjectObject]) -> Option<()> {
+fn restore(document: CutInformation, objects: &mut [ProjectObject]) {
     let mut ordinals = BTreeSet::new();
     let mut members = Vec::new();
     for object in document.objects {
-        let index = object.ordinal.checked_sub(1)?;
-        if index >= objects.len() || !ordinals.insert(index) {
-            return None;
-        }
-        let id = object.cut_id;
-        let connectors = object.connectors.entries;
-        if id.id == 0 && id.connector_count == 0 && connectors.is_empty() {
+        if object.ordinal <= 0 || !ordinals.insert(object.ordinal) {
             continue;
         }
-        let bindings = connectors
-            .iter()
-            .map(|connector| Some((connector.volume, connector.info()?)))
-            .collect::<Option<Vec<_>>>()?;
-        members.push((index, id, bindings));
+        let Ok(index) = usize::try_from(object.ordinal - 1) else {
+            continue;
+        };
+        if index >= objects.len() {
+            continue;
+        }
+        let identity = object
+            .cut_ids
+            .last()
+            .copied()
+            .unwrap_or_else(CutIdentity::invalid);
+        let bindings: Vec<_> = object
+            .connectors
+            .into_iter()
+            .flat_map(|group| group.entries)
+            .filter_map(|connector| {
+                let volume = usize::try_from(connector.volume).ok()?;
+                (volume < objects[index].volumes().len()).then(|| (volume, connector.info()))
+            })
+            .collect();
+        members.push((index, identity, bindings));
     }
-    if members.is_empty() {
-        return Some(());
-    }
-    if !complete_family(&members, objects) {
-        return None;
-    }
-    for (index, id, bindings) in members {
+    for (index, identity, bindings) in members {
         let object = &mut objects[index];
-        object.cut_identity = Some(id);
+        if identity.id != 0 {
+            object.cut_identity = Some(identity);
+        }
         for (volume, connector) in bindings {
             object.set_cut_connector(volume, connector);
         }
     }
-    Some(())
 }
 
 pub(super) fn write(objects: &[ProjectObject]) -> Result<Option<(String, Vec<u8>)>, SliceError> {
-    let unsupported = || {
-        SliceError::InvalidInput(
-            "Cannot save a project containing unsupported cut information.".into(),
-        )
-    };
-    let mut members = Vec::new();
+    let mut members = String::new();
     for (index, object) in objects.iter().enumerate() {
         let Some(identity) = object.cut_identity else {
             continue;
         };
+        if identity.id == 0 {
+            continue;
+        }
         let bindings = object
             .volumes()
             .iter()
             .enumerate()
             .filter_map(|(ordinal, volume)| volume.cut_connector.map(|info| (ordinal, info)))
-            .collect();
-        members.push((index, identity, bindings));
+            .collect::<Vec<_>>();
+        writeln!(
+            members,
+            " <object id=\"{}\">\n  <cut_id id=\"{}\" check_sum=\"{}\" connectors_cnt=\"{}\"/>",
+            index + 1,
+            identity.id,
+            identity.checksum,
+            identity.connector_count
+        )
+        .unwrap();
+        if !bindings.is_empty() {
+            members.push_str("  <connectors>\n");
+            for (volume, connector) in bindings {
+                let radius = format_tolerance(connector.radius_tolerance);
+                let height = format_tolerance(connector.height_tolerance);
+                writeln!(
+                    members,
+                    "   <connector volume_id=\"{volume}\" type=\"{}\" r_tolerance=\"{radius}\" h_tolerance=\"{height}\"/>",
+                    connector.kind.raw()
+                )
+                .unwrap();
+            }
+            members.push_str("  </connectors>\n");
+        }
+        members.push_str(" </object>\n");
     }
     if members.is_empty() {
         return Ok(None);
     }
-    if !complete_family(&members, objects) {
-        return Err(unsupported());
-    }
-    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<objects>\n");
-    for (index, identity, bindings) in members {
-        let ordinal = index + 1;
-        let CutIdentity {
-            id,
-            checksum,
-            connector_count,
-        } = identity;
-        writeln!(xml, "  <object id=\"{ordinal}\">\n    <cut_id id=\"{id}\" check_sum=\"{checksum}\" connectors_cnt=\"{connector_count}\"/>\n    <connectors>").unwrap();
-        for (volume, connector) in bindings {
-            let CutConnector {
-                kind,
-                radius_tolerance,
-                height_tolerance,
-            } = connector;
-            let kind = kind as u32;
-            writeln!(xml, "      <connector volume_id=\"{volume}\" type=\"{kind}\" r_tolerance=\"{radius_tolerance}\" h_tolerance=\"{height_tolerance}\"/>").unwrap();
-        }
-        xml.push_str("    </connectors>\n  </object>\n");
-    }
-    xml.push_str("</objects>\n");
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<objects>\n");
+    xml.push_str(&members);
+    xml.push_str("</objects>");
     Ok(Some((PATH.into(), xml.into_bytes())))
+}
+
+fn format_tolerance(value: f32) -> String {
+    if value.is_finite() {
+        return crate::options::format_number_precision(f64::from(value), 9);
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let word = if value.is_nan() { "nan" } else { "inf" };
+    format!("{sign}{word}")
 }

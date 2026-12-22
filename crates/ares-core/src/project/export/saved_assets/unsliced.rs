@@ -26,7 +26,7 @@ pub(in crate::project::export) fn unsliced_admitted<'a>(
             continue;
         }
         if preview_index(name).is_some()
-            || name == crate::project::cut_information::PATH
+            || name.eq_ignore_ascii_case(crate::project::cut_information::PATH)
             || name == "Metadata/custom_gcode_per_layer.xml"
             || name == "Metadata/layer_config_ranges.xml"
             || name.starts_with("Auxiliaries/")

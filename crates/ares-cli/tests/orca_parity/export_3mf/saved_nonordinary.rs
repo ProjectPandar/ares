@@ -150,3 +150,6 @@ mod scene_modifier_paint;
 
 #[path = "scene_layer_ranges_brim_ears.rs"]
 mod scene_layer_ranges_brim_ears;
+
+#[path = "scene_cut_families.rs"]
+mod scene_cut_families;

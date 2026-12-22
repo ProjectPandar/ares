@@ -217,6 +217,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 loaded.mesh_resources,
                 None,
                 None,
+                None,
             ),
             None,
         )
@@ -290,6 +291,7 @@ fn export_saved(
             MeshResources::for_project(project, true),
             None,
             custom_gcodes,
+            saved.cut_information,
         ),
         None,
     )
