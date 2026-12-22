@@ -1,5 +1,5 @@
 use super::brim;
-use super::{painted_support, sequential_admission, volume_admission};
+use super::{painted_support, volume_admission};
 use crate::project_slice::belt::filament_admission::{
     admits_independent_heads, admits_multiple_filaments,
 };
@@ -8,8 +8,8 @@ use crate::project_slice::belt::support_admission::{
 };
 use crate::{
     BeltRotationAxis, PrintValidationKind, ProcessBrimType, ProcessDraftShield,
-    ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType,
-    SliceError, project::effective_config::types::BoundedResolvedProjectConfig,
+    ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType, SliceError,
+    project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
 fn unsupported(feature: &str) -> SliceError {
@@ -76,11 +76,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         ));
     }
     let print = &settings.process.print;
-    if print.print_sequence == ProcessPrintSequence::ByObject
-        && !sequential_admission::admits(marked_count)
-    {
-        return Err(unsupported("instances"));
-    }
     let active_purge = purge_enabled && slots > 1 && marked_count == 1;
     let purge_with_models = active_purge && placements != 1;
     if slots > 1 {
