@@ -12,7 +12,7 @@ pub(super) mod tags;
 
 use super::estimate::options_z::Corrector;
 use super::motion::MotionState;
-use super::motion_util::{MMMIN_TO_MMSEC, word};
+use super::motion_util::{MMMIN_TO_MMSEC, command_word, word};
 use crate::ExtrusionRole;
 use crate::gcode_processor::{CustomGCodeItem, EMoveType, GCodeProcessorResult, MoveVertex};
 use crate::options::GCodeFlavor;
@@ -130,34 +130,32 @@ impl<'a> MoveRecorder<'a> {
             return;
         }
         let code = line.raw.split(';').next().unwrap_or_default().trim();
-        let mut words = code.split_whitespace();
         let filament = self.filament;
-        match words.next() {
-            Some("M104") => {
+        match command_word(code) {
+            "M104" | "VM104" => {
                 if let Some(temperature) = word(code, 'S') {
                     self.extruder_temps[filament] = temperature as f32;
                 }
             }
-            Some("M109") => self.m109(code),
-            Some("M106") => {
+            "M109" | "VM109" => self.m109(code),
+            "M106" => {
                 if word(code, 'P').is_none_or(|fan| fan as f32 == 1.0) {
                     self.fan_speed =
                         word(code, 'S').map_or(100.0, |speed| (100.0_f32 / 255.0) * speed as f32);
                 }
             }
-            Some("M107") => self.fan_speed = 0.0,
-            Some(command) => {
+            "M107" => self.fan_speed = 0.0,
+            command => {
                 if let Some(value) =
                     dynamics::pressure_advance(command, code, line.raw, self.flavor)
                 {
                     self.pressure_advance = value;
                 }
             }
-            None => {}
         }
     }
 
-    /// `process_M109` (`:5081-5097`).
+    /// `process_M109` (`GCodeProcessor.cpp:6671-6689`); `process_VM109` calls it (`:6691-6693`).
     fn m109(&mut self, code: &str) {
         let filament = self.filament;
         if let Some(temperature) = word(code, 'R') {

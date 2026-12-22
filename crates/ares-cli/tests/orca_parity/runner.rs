@@ -130,6 +130,8 @@ mod g92_auxiliary_axis;
 mod manual_toolchange_accounting;
 #[path = "runner/native_jerk_semm_migration.rs"]
 mod native_jerk_semm_migration;
+#[path = "runner/processor_exact_dispatch.rs"]
+mod processor_exact_dispatch;
 #[path = "runner/stock_exhaust_placement.rs"]
 mod stock_exhaust_placement;
 #[path = "runner/stock_exhaust_pwm_vector.rs"]

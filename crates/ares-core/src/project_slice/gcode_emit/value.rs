@@ -2,8 +2,10 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 mod parse;
 mod random;
+mod ratio;
 pub(super) mod variables;
 use parse::parse_value;
+pub(super) use ratio::{ResolveError, resolve_scalar_variable, resolve_vector_element};
 use variables::{Scope, Variable, Variables, VectorKind};
 
 // PlaceholderParser.hpp:16-26: config copies share the execution context.
@@ -14,6 +16,9 @@ pub(crate) enum Value {
     Nil,
     Integer(i64),
     Number(f64),
+    /// `FloatOrPercent` value carrying the `percent` flag until
+    /// `scalar_variable_to_expr` / `vector_element_to_expr` resolves it.
+    Percent(f64),
     String(String),
     List(Vec<Value>),
     OptionBool(bool),
@@ -63,6 +68,7 @@ impl Value {
             scalar @ (Self::Nil
             | Self::Integer(_)
             | Self::Number(_)
+            | Self::Percent(_)
             | Self::String(_)
             | Self::OptionBool(_)
             | Self::Bool(_)) => std::slice::from_ref(scalar).iter(),
@@ -73,6 +79,7 @@ impl Value {
         match self.scalar() {
             Self::Integer(value) => Some(*value as f64),
             Self::Number(value) => Some(*value),
+            Self::Percent(value) => Some(*value),
             Self::OptionBool(value) | Self::Bool(value) => Some(f64::from(*value)),
             Self::String(value) => value.parse().ok(),
             Self::Nil | Self::List(_) => None,
@@ -93,6 +100,7 @@ impl Value {
             Self::OptionBool(value) | Self::Bool(value) => *value,
             Self::Integer(value) => *value != 0,
             Self::Number(value) => *value != 0.0,
+            Self::Percent(value) => *value != 0.0,
             Self::String(value) => !value.is_empty(),
             Self::List(values) => !values.is_empty(),
         }
@@ -103,6 +111,7 @@ impl Value {
             Self::Nil => "nil".to_owned(),
             Self::Integer(value) => value.to_string(),
             Self::Number(value) => format_number(*value),
+            Self::Percent(value) => format!("{}%", format_number(*value)),
             Self::String(value) => value.clone(),
             Self::OptionBool(value) | Self::Bool(value) => value.to_string(),
             Self::List(values) => values
@@ -224,6 +233,7 @@ impl Config {
                     Kind::BoolsNullable
                         | Kind::EnumsNullable
                         | Kind::FloatsNullable
+                        | Kind::FloatsOrPercents
                         | Kind::IntsNullable
                         | Kind::PercentsNullable
                         | Kind::Bools

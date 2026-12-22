@@ -1,10 +1,13 @@
 //! Variable reads of `unary_expression` (`variable_value`, `PlaceholderParser.cpp:1492-1502`).
 
 use super::super::super::lexer::Token;
-use super::super::super::value::{Config, Value};
+use super::super::super::value::{
+    Config, ResolveError, Value, resolve_scalar_variable, resolve_vector_element,
+};
 use super::super::ParsePath;
 use super::super::deferred::{Deferred, Operand};
 use super::Parser;
+use crate::options::registry::{OptionValueKind as Kind, option_definition};
 
 impl<'a> Parser<'a> {
     pub(super) fn lookup(&self, name: &str) -> Option<&'a Value> {
@@ -68,6 +71,11 @@ impl<'a> Parser<'a> {
     /// Resolves the variable `name` at byte `offset`, with its optional indices, and marks a
     /// value that holds a deferred placeholder (`mark_deferred`, `:1499`).
     pub(super) fn variable(&mut self, name: &str, offset: usize) -> Result<Operand, String> {
+        let definition_kind = if self.path == ParsePath::Brace {
+            option_definition(name).map(|definition| definition.kind)
+        } else {
+            None
+        };
         let mut resolved = self.lookup(name).cloned();
         if resolved.is_none() && self.path == ParsePath::Legacy && self.tokens.len() == 1 {
             resolved = legacy_vector_suffix(self.config, name)
@@ -87,6 +95,7 @@ impl<'a> Parser<'a> {
                 return Err(format!("unknown placeholder: {name}"));
             }
         };
+        let mut element_index = None;
         if matches!(&value, Value::List(values) if values.is_empty()) {
             if self.suppressed > 0 {
                 value = Value::Bool(false);
@@ -101,45 +110,135 @@ impl<'a> Parser<'a> {
         // get_at(get_extruder_id())` — while every other vector
         // type throws `:1204`. The legacy `[var]` spelling keeps
         // whole-vector expansion (`:915`).
-        if self.path == ParsePath::Brace
-            && !matches!(self.peek(), Some(Token::LeftBracket))
-            && let Value::List(values) = &value
-            && !values.is_empty()
-        {
-            if values
-                .iter()
-                .all(|item| matches!(item, Value::Number(_) | Value::Nil))
-            {
-                value = values
-                    .get(self.filament)
-                    .or_else(|| values.first())
-                    .cloned()
-                    .unwrap();
-            } else if self.suppressed > 0 {
-                // Suppressed (inactive) branch:
-                // `vector_element_to_expr` no-ops while skipping
-                // (`PlaceholderParser.cpp:1092-1094`).
-                value = Value::Bool(false);
-            } else {
-                self.scalar_failure = Some((
-                    offset,
-                    "Referencing a vector variable when scalar is expected",
-                ));
-                return Err("Referencing a vector variable when scalar is expected".to_owned());
-            }
+        if self.path == ParsePath::Brace && !matches!(self.peek(), Some(Token::LeftBracket)) {
+            self.scalarize_bare_vector(offset, definition_kind, &mut value, &mut element_index)?;
         }
         while self.take(Token::LeftBracket) {
-            value = self.indexed(name, value)?;
+            let (indexed, actual_index) = self.indexed(name, value)?;
+            value = indexed;
+            element_index = Some(actual_index);
         }
         if self.suppressed > 0 {
             return Ok(Operand::plain(value, offset));
         }
+        value = self.resolve_brace_value(name, offset, (definition_kind, element_index), value)?;
         value.ensure_defined()?;
         Ok(Operand {
             deferred: Deferred::of(&value),
             value,
             start: offset,
         })
+    }
+
+    fn scalarize_bare_vector(
+        &mut self,
+        offset: usize,
+        definition_kind: Option<Kind>,
+        value: &mut Value,
+        element_index: &mut Option<usize>,
+    ) -> Result<(), String> {
+        let Value::List(values) = value else {
+            return Ok(());
+        };
+        if values.is_empty() {
+            return Ok(());
+        }
+        // `vector_element_to_expr` (`PlaceholderParser.cpp:1166-1211`):
+        // a bare (non-indexed) vector reference only resolves for
+        // float vectors — `size() == 1 ? get_at(0) :
+        // get_at(get_extruder_id())` — while every other vector
+        // type throws `:1204`. The legacy `[var]` spelling keeps
+        // whole-vector expansion (`:915`).
+        let supported = if definition_kind == Some(Kind::FloatsOrPercents) {
+            values
+                .iter()
+                .all(|item| matches!(item, Value::Number(_) | Value::Percent(_) | Value::Nil))
+        } else {
+            values
+                .iter()
+                .all(|item| matches!(item, Value::Number(_) | Value::Nil))
+        };
+        if supported {
+            let index = if values.len() == 1 { 0 } else { self.filament };
+            let element = values
+                .get(index)
+                .or_else(|| values.first())
+                .cloned()
+                .unwrap();
+            *value = element;
+            *element_index = Some(index);
+            return Ok(());
+        }
+        if self.suppressed > 0 {
+            // Suppressed (inactive) branch: `vector_element_to_expr`
+            // no-ops while skipping (`PlaceholderParser.cpp:1092-1094`).
+            *value = Value::Bool(false);
+            return Ok(());
+        }
+        const MESSAGE: &str = "Referencing a vector variable when scalar is expected";
+        self.scalar_failure = Some((offset, MESSAGE));
+        Err(MESSAGE.to_owned())
+    }
+
+    fn resolve_brace_value(
+        &mut self,
+        name: &str,
+        offset: usize,
+        (definition_kind, element_index): (Option<Kind>, Option<usize>),
+        value: Value,
+    ) -> Result<Value, String> {
+        if self.path != ParsePath::Brace {
+            return Ok(value);
+        }
+        if definition_kind == Some(Kind::FloatOrPercent) && !matches!(value, Value::List(_)) {
+            return self.resolve_scalar(name, offset, &value);
+        }
+        if definition_kind != Some(Kind::FloatsOrPercents) {
+            return Ok(value);
+        }
+        let Some(index) = element_index else {
+            return Ok(value);
+        };
+        if matches!(value, Value::Nil) {
+            const MESSAGE: &str =
+                "Trying to reference an undefined (nil) element of vector of optional values";
+            self.scalar_failure = Some((offset, MESSAGE));
+            return Err(MESSAGE.to_owned());
+        }
+        self.resolve_vector(name, offset, &value, index)
+    }
+
+    fn resolve_scalar(
+        &mut self,
+        name: &str,
+        offset: usize,
+        value: &Value,
+    ) -> Result<Value, String> {
+        match resolve_scalar_variable(self.config, name, value, self.filament) {
+            Ok(value) => Ok(value),
+            Err(ResolveError::Placeholder(message)) => {
+                self.scalar_failure = Some((offset, message));
+                Err(message.to_owned())
+            }
+            Err(ResolveError::Other(message)) => Err(message),
+        }
+    }
+
+    fn resolve_vector(
+        &mut self,
+        name: &str,
+        offset: usize,
+        value: &Value,
+        index: usize,
+    ) -> Result<Value, String> {
+        match resolve_vector_element(self.config, name, value, index, self.filament) {
+            Ok(value) => Ok(value),
+            Err(ResolveError::Placeholder(message)) => {
+                self.scalar_failure = Some((offset, message));
+                Err(message.to_owned())
+            }
+            Err(ResolveError::Other(message)) => Err(message),
+        }
     }
 
     // PlaceholderParser.cpp:1851–1856 points at the index expression itself.
@@ -150,7 +249,7 @@ impl<'a> Parser<'a> {
         ))
     }
 
-    fn indexed(&mut self, name: &str, value: Value) -> Result<Value, String> {
+    fn indexed(&mut self, name: &str, value: Value) -> Result<(Value, usize), String> {
         let operand = self.parse_or()?;
         let index = match operand.value.as_number() {
             Some(number) => Some(number as usize),
@@ -163,14 +262,22 @@ impl<'a> Parser<'a> {
             return Err("expected closing index bracket".to_owned());
         }
         Ok(match index {
-            Some(index) => match value.index(index) {
-                Some(indexed) => indexed.clone(),
-                // Suppressed (inactive) branch: indexing failures
-                // no-op while skipping.
-                None if self.suppressed > 0 => Value::Bool(false),
-                None => return Err(format!("placeholder index out of range: {name}")),
-            },
-            None => Value::Bool(false),
+            Some(index) => {
+                let actual_index = match &value {
+                    Value::List(values) if !values.is_empty() && index < values.len() => index,
+                    Value::List(_) => 0,
+                    _ => index,
+                };
+                let indexed = match value.index(index) {
+                    Some(indexed) => indexed.clone(),
+                    // Suppressed (inactive) branch: indexing failures
+                    // no-op while skipping.
+                    None if self.suppressed > 0 => Value::Bool(false),
+                    None => return Err(format!("placeholder index out of range: {name}")),
+                };
+                (indexed, actual_index)
+            }
+            None => (Value::Bool(false), 0),
         })
     }
 }

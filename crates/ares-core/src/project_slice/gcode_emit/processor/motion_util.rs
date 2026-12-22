@@ -82,6 +82,17 @@ pub(super) fn scan_linear_code(code: &str, precise: bool) -> LinearWords {
     words
 }
 
+/// `GCodeReader::GCodeLine::cmd()` (`GCodeReader.hpp:27-30,188-202`): the
+/// first word after leading spaces/tabs, ending at whitespace or the end of
+/// the G-code line (`;`, CR, LF, NUL).
+pub(super) fn command_word(code: &str) -> &str {
+    let trimmed = code.trim_start_matches([' ', '\t']);
+    let end = trimmed
+        .find([' ', '\t', ';', '\r', '\n', '\0'])
+        .unwrap_or(trimmed.len());
+    &trimmed[..end]
+}
+
 /// Parse a complete argument word like `GCodeReader.cpp:29-84`.
 /// A leading `+` carries no value: `fast_float::from_chars` rejects it.
 pub(super) fn word(code: &str, letter: char) -> Option<f64> {

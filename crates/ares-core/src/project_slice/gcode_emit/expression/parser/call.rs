@@ -42,6 +42,11 @@ impl Parser<'_> {
             };
             return Ok(Operand::plain(value, start));
         }
+        // PlaceholderParser.cpp:2333,1830-1840: `empty(vector)` is true iff
+        // the bare reference names an empty vector.
+        if name == "empty" {
+            return Ok(Operand::plain(self.empty()?, start));
+        }
         let (args, starts) = self.arguments()?;
         self.check(type_check::arguments(name, &args))?;
         let args = args.into_iter().map(|arg| arg.value).collect::<Vec<_>>();
@@ -57,6 +62,49 @@ impl Parser<'_> {
             }
         };
         Ok(Operand::plain(value, start))
+    }
+
+    fn empty(&mut self) -> Result<Value, String> {
+        const PARAMETER: &str = "parameter of empty() is not a vector variable";
+        let Some(Token::Ident(variable, offset)) = self.next() else {
+            return Err(PARAMETER.to_owned());
+        };
+        let indexed = self.empty_index()?;
+        if !self.take(Token::Right) {
+            return Err(PARAMETER.to_owned());
+        }
+        if self.suppressed > 0 {
+            return Ok(Value::Bool(false));
+        }
+        let Some(value) = self.lookup(&variable) else {
+            self.unknown_offset = Some(offset);
+            return Err(format!("unknown placeholder: {variable}"));
+        };
+        let Value::List(values) = value else {
+            self.scalar_failure = Some((offset, PARAMETER));
+            return Err(PARAMETER.to_owned());
+        };
+        if indexed {
+            self.scalar_failure = Some((offset, PARAMETER));
+            return Err(PARAMETER.to_owned());
+        }
+        Ok(Value::Bool(values.is_empty()))
+    }
+
+    fn empty_index(&mut self) -> Result<bool, String> {
+        if !self.take(Token::LeftBracket) {
+            return Ok(false);
+        }
+        let operand = self.parse_add()?;
+        if self.suppressed == 0 && !matches!(operand.value.scalar(), Value::Integer(_)) {
+            const MESSAGE: &str = "Non-integer index is not allowed to address a vector variable.";
+            self.scalar_failure = Some((operand.start, MESSAGE));
+            return Err(MESSAGE.to_owned());
+        }
+        if !self.take(Token::RightBracket) {
+            return Err("expected closing index bracket".to_owned());
+        }
+        Ok(true)
     }
 
     /// `one_of_list` (`PlaceholderParser.cpp:2508-2519`): patterns are unary expressions

@@ -19,7 +19,7 @@ use super::delays::command_delay;
 use super::elegoo;
 use super::filament_change::FilamentChange;
 use super::motion::MotionState;
-use super::motion_util::word;
+use super::motion_util::{command_word, word};
 use super::moves::tags::ParsedLine;
 use super::moves::{MoveRecorder, RecordedMotion};
 use super::schedule::{DelayTarget, PendingDelay};
@@ -179,15 +179,16 @@ impl Estimate {
             {
                 timing.custom(g1_line_id, kind, state.klipper, recorder);
             }
-            if code.starts_with("M622") && word(code, 'J').unwrap_or(0.0).round() == 1.0 {
+            if command_word(code) == "M622" && word(code, 'J').unwrap_or(0.0).round() == 1.0 {
                 measure_g29_time = true;
-            } else if code.starts_with("M623") {
+            } else if command_word(code) == "M623" {
                 measure_g29_time = false;
             }
-            let is_g29 = code.starts_with("G29") && !code.starts_with("G29.");
-            // `GCodeProcessor::process_G29` (`GCodeProcessor.cpp:6367-6375`): only the first G29
+            let is_g29 = command_word(code) == "G29";
+            // `GCodeProcessor::process_G29` (`GCodeProcessor.cpp:6388-6397`): only the first G29
             // passing `!s_IsBBLPrinter || m_measure_g29_time` adds time and synchronizes; the
-            // `m_g29_time_added` latch is reset per processor run (`:3808`).
+            // `m_g29_time_added` latch is reset per processor run (`:3829`). Exact dispatch
+            // (`:2851`) means `G290`/`G29.1` never reach process_G29.
             let g29_adds_time =
                 is_g29 && (!limits.bbl_printer || measure_g29_time) && !g29_time_added;
             g29_time_added |= g29_adds_time;

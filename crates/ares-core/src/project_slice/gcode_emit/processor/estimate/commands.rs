@@ -1,6 +1,6 @@
 use super::super::filament_change::unloads_filament;
 use super::super::motion::{IndexedMotion, KlipperConfig, MotionBlock, MotionKind};
-use super::{SeamDetector, word};
+use super::{SeamDetector, command_word, word};
 use crate::GCodeFlavor;
 
 pub(super) fn bed_temperature_too_high(
@@ -132,15 +132,16 @@ pub(super) fn classify_motion_seams(
     }
 }
 
-/// `process_M400:6947–6960`: bare Klipper M400 also synchronizes with zero delay, as do the
-/// Klipper temperature waits `process_M109:6650-6653` and `process_M190:6714-6717`.
+/// `process_M400:6968-6981`: bare Klipper M400 also synchronizes with zero delay, as do the
+/// Klipper temperature waits `process_M109:6671-6689` and `process_M190:6735-6742`, including
+/// through `process_VM109:6691-6693`.
 pub(super) fn synchronizes_planner(
     code: &str,
     measured_g29: bool,
     flavor: GCodeFlavor,
     skip_end_gcode_delays: bool,
 ) -> bool {
-    let command = code.split_whitespace().next().unwrap_or_default();
+    let command = command_word(code);
     if skip_end_gcode_delays
         && command == "M400"
         && (word(code, 'S').is_some() || word(code, 'P').is_some())
@@ -148,7 +149,7 @@ pub(super) fn synchronizes_planner(
         return false;
     }
     matches!(command, "M0" | "M1")
-        || matches!(command, "M400" | "M109" | "M190") && flavor == GCodeFlavor::Klipper
+        || matches!(command, "M400" | "M109" | "VM109" | "M190") && flavor == GCodeFlavor::Klipper
         || matches!(command, "G4" | "M400")
             && (word(code, 'S').is_some() || word(code, 'P').is_some())
         || measured_g29
