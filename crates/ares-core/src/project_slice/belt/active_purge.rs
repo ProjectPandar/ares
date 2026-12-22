@@ -5,12 +5,25 @@ use crate::{
 
 use super::EPSILON;
 
+pub fn planner_active(resolved: &BoundedResolvedProjectConfig) -> bool {
+    let settings = &resolved.views.full;
+    let printer = &settings.printer.remaining;
+    printer.belt_printer.0
+        && printer.enable_belt_purge_tower.0
+        && !settings.process.print.spiral_mode.0
+        && settings.process.print.print_sequence != crate::ProcessPrintSequence::ByObject
+        && resolved.logical_filament_count > 1
+        && resolved
+            .objects
+            .iter()
+            .any(|object| object.object.belt_purge_tower_object.0)
+}
+
 pub fn align_active_purge_plans(
     objects: &mut [LoopedPrintObject],
     resolved: &BoundedResolvedProjectConfig,
 ) {
-    let printer = &resolved.views.full.printer.remaining;
-    if !printer.enable_belt_purge_tower.0 || resolved.logical_filament_count <= 1 {
+    if !planner_active(resolved) {
         return;
     }
     let marked = resolved

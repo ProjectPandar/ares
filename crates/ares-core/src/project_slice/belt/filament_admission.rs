@@ -15,8 +15,9 @@ pub(super) fn admits_multiple_filaments(
     source: &crate::ProjectObject,
 ) -> bool {
     let settings = &resolved.views.full;
-    if settings.project.print.nozzle_diameter.0.len() != 1
-        || source.is_mm_painted(resolved.logical_filament_count)
+    if source.is_mm_painted(resolved.logical_filament_count)
+        || (settings.project.print.nozzle_diameter.0.len() != 1
+            && resolved.usage.supported_used_filaments.len() > 1)
     {
         return false;
     }

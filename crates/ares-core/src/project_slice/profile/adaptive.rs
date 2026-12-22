@@ -10,7 +10,6 @@ const LAYER_HEIGHT_CHANGE_STEP: f64 = 0.04;
 /// finest to coarsest; Orca's default is `0.5`. This ports `Slicing.cpp:319`
 /// (`layer_height_profile_adaptive`), called by `GLCanvas3D.cpp:795–802`.
 /// The returned profile is not rounded to the 3MF archive's written precision.
-/// Belt printers are not supported by this operation.
 pub fn generate_adaptive_layer_height_profile(
     project: &Project,
     object_index: usize,

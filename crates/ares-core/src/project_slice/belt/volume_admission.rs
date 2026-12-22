@@ -115,6 +115,12 @@ pub(super) fn admits_volumes(
             })
             .count()
             == 2;
+    let all_model_and_negative = volumes.iter().all(|volume| {
+        matches!(
+            volume.volume_type(),
+            ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+        )
+    });
     model_parts(source).next().is_some()
         && !volumes.iter().any(|volume| match volume.volume_type() {
             ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier => false,
@@ -125,6 +131,7 @@ pub(super) fn admits_volumes(
                     && volumes.len() != 2
                     && !cuts_two_parts
                     && !has_two_cutters_or_modifiers
+                    && !all_model_and_negative
                     && !admits_negative_enforcer
             }
             annotation @ (ProjectVolumeType::SupportEnforcer

@@ -1,5 +1,5 @@
 use super::brim;
-use super::{painted_support, sequential_admission, volume_admission};
+use super::{painted_support, volume_admission};
 use crate::project_slice::belt::filament_admission::{
     admits_independent_heads, admits_multiple_filaments,
 };
@@ -8,8 +8,8 @@ use crate::project_slice::belt::support_admission::{
 };
 use crate::{
     BeltRotationAxis, PrintValidationKind, ProcessBrimType, ProcessDraftShield,
-    ProcessPrintSequence, ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType,
-    SliceError, project::effective_config::types::BoundedResolvedProjectConfig,
+    ProcessSupportStyle, ProcessSupportType, Project, ProjectVolumeType, SliceError,
+    project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
 fn unsupported(feature: &str) -> SliceError {
@@ -47,14 +47,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
             return Err(unsupported("volumes"));
         }
     }
-    if resolved
-        .usage
-        .supported_used_filaments
-        .iter()
-        .any(|&slot| slot >= slots)
-    {
-        return Err(unsupported("materials"));
-    }
     let validation_error = |message: &str| SliceError::Validate {
         kind: PrintValidationKind::Generic,
         message: message.to_owned(),
@@ -76,11 +68,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         ));
     }
     let print = &settings.process.print;
-    if print.print_sequence == ProcessPrintSequence::ByObject
-        && !sequential_admission::admits(marked_count)
-    {
-        return Err(unsupported("instances"));
-    }
     let active_purge = purge_enabled && slots > 1 && marked_count == 1;
     let purge_with_models = active_purge && placements != 1;
     if slots > 1 {
@@ -132,11 +119,14 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                 | ProcessSupportStyle::Snug,
             ) => true,
             (ProcessSupportType::NormalAuto, _) => true,
+            (ProcessSupportType::TreeAuto, ProcessSupportStyle::Organic) => {
+                slots == 1
+                    || (options.support_on_build_plate_only.0
+                        && resolved.usage.supported_used_filaments == [0])
+            }
             (
                 ProcessSupportType::TreeAuto,
-                ProcessSupportStyle::TreeHybrid
-                | ProcessSupportStyle::Organic
-                | ProcessSupportStyle::TreeSlim,
+                ProcessSupportStyle::TreeHybrid | ProcessSupportStyle::TreeSlim,
             ) => slots == 1,
             _ => false,
         };
@@ -190,9 +180,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                 "Brim is not compatible with spiral vase mode on a belt printer. Disable one of them.",
             ));
         }
-        if objects.clone().any(|object| object.object.enable_support.0) {
-            return Err(unsupported("spiral_mode"));
-        }
         crate::print::validate::validate_spiral_copies(resolved, project.first_plate_id())?;
     }
     let two_slot_outer_brim = placements == 2
@@ -210,12 +197,16 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                 && brim::enabled(settings, options)
                 && options.enforce_support_layers.0 == 0
         });
+    let idle_slot_outer_brim = placements == 2
+        && slots == 2
+        && resolved.usage.supported_used_filaments.len() == 1
+        && !purge_enabled;
     if placements > 1
         && !support_brim
         && !brim::admits_placements(
             settings,
             slots,
-            two_slot_outer_brim,
+            two_slot_outer_brim || idle_slot_outer_brim,
             idle_slot_auto_brim,
             objects.clone(),
         )

@@ -88,6 +88,7 @@ pub(super) fn project_domain(
                 &identity,
                 source_settings.map_or(&[], |object| object.parts.as_slice()),
                 &object_metadata.0,
+                saved_filament_limit,
             )?;
             entry.insert(ObjectBuilder {
                 volumes,
