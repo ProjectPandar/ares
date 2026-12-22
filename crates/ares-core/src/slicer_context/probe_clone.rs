@@ -14,6 +14,7 @@ impl<'a> SlicerContext<'a> {
             slicedata_load: self.slicedata_load.clone(),
             status: None,
             include_warning_statuses: self.include_warning_statuses,
+            pending_export_warnings: self.pending_export_warnings.clone(),
             validation_warning: None,
             gcode_diagnostic: self.gcode_diagnostic,
             tree_support_diagnostic: self.tree_support_diagnostic,

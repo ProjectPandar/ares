@@ -3,8 +3,8 @@
 
 use super::{
     super::{
-        motion::arc::center_from_radius, motion_util::MMMIN_TO_MMSEC, moves::RecordedMotion,
-        used_filaments::UsedFilaments,
+        exclusion_volume_check::ExclusionRecordedMotion, motion::arc::center_from_radius,
+        motion_util::MMMIN_TO_MMSEC, moves::RecordedMotion, used_filaments::UsedFilaments,
     },
     Metadata,
     fast_linear::{FastLinearContext, record_extruding_printable_area},
@@ -229,6 +229,7 @@ pub(super) fn try_record<'a>(
     let base_id = *ctx.g1_line_id + 1;
     let mut prev = [start[0], start[1], start[2], start_e];
     let mut seam_pos = start;
+    let axis_known = ctx.state.axis_position_known;
 
     let mut emit_segment = |seg_idx: usize, end: [f64; 4]| {
         let delta = [
@@ -241,6 +242,19 @@ pub(super) fn try_record<'a>(
         let Some(block) = ctx.state.segment_block(delta) else {
             return;
         };
+        ctx.exclusion.check_recorded(
+            &*ctx.state,
+            &*ctx.filaments,
+            ExclusionRecordedMotion {
+                start: rec_start,
+                end,
+                start_axis_known: axis_known,
+                end_axis_known: axis_known,
+                source: index + 1,
+                move_id: ctx.recorder.move_count(),
+                homing: false,
+            },
+        );
         let has_xy = block.delta[0] != 0.0 || block.delta[1] != 0.0;
         let extruding = !ctx.state.wiping && block.delta[3] > 0.0;
         if extruding {
@@ -362,6 +376,11 @@ pub(super) fn try_record<'a>(
         }
     }
     emit_segment(arc_internal, [next[0], next[1], next[2], start_e + e_delta]);
+    ctx.state.update_position_known_from_axes([
+        words.x.is_some(),
+        words.y.is_some(),
+        words.z.is_some(),
+    ]);
     *ctx.g1_line_id = base_id + arc_internal;
     *ctx.saw_motion_command = true;
     true

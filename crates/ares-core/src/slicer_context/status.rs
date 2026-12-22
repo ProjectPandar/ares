@@ -1,7 +1,7 @@
 use std::fmt;
 
 use super::SlicerContext;
-use crate::PrintWarning;
+use crate::{PrintWarning, SlicingNotificationType, WarningLevel};
 
 /// `PrintBase::SlicingStatus` (`PrintBase.hpp:443–481`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,6 +9,9 @@ pub struct SlicingStatus<'a> {
     pub percent: i32,
     pub text: &'a str,
     pub flags: u32,
+    pub warning_step: i32,
+    pub message_type: SlicingNotificationType,
+    pub warning_level: WarningLevel,
 }
 
 impl SlicingStatus<'_> {
@@ -53,6 +56,9 @@ impl<'a> SlicerContext<'a> {
             percent,
             text,
             flags,
+            warning_step: -1,
+            message_type: SlicingNotificationType::SlicingDefaultNotification,
+            warning_level: WarningLevel::NonCritical,
         });
     }
 
@@ -64,6 +70,32 @@ impl<'a> SlicerContext<'a> {
         self.report_warning(warning, SlicingStatus::UPDATE_PRINT_STEP_WARNINGS);
     }
 
+    pub(crate) fn record_export_warning(&mut self, warning: PrintWarning) {
+        if self.include_warning_statuses
+            && let Some(callback) = self.status.as_mut()
+        {
+            callback(&SlicingStatus {
+                percent: -1,
+                text: &warning.message,
+                flags: SlicingStatus::UPDATE_PRINT_STEP_WARNINGS,
+                warning_step: 2,
+                message_type: warning.message_type,
+                warning_level: warning.level,
+            });
+        }
+        self.pending_export_warnings.push(warning);
+    }
+
+    pub(crate) fn prepend_pending_export_warnings(
+        &mut self,
+        warnings: &mut Vec<crate::PrintWarning>,
+    ) {
+        if !self.pending_export_warnings.is_empty() {
+            let pending = std::mem::take(&mut self.pending_export_warnings);
+            warnings.splice(0..0, pending);
+        }
+    }
+
     /// `PrintBase::status_update_warnings` (`PrintBase.cpp:131–139,165–169`).
     fn report_warning(&mut self, warning: &PrintWarning, flags: u32) {
         if self.include_warning_statuses
@@ -73,6 +105,9 @@ impl<'a> SlicerContext<'a> {
                 percent: -1,
                 text: &warning.message,
                 flags,
+                warning_step: 0,
+                message_type: warning.message_type,
+                warning_level: warning.level,
             });
         }
     }

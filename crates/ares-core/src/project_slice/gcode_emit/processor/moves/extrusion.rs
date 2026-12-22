@@ -115,7 +115,10 @@ impl MoveRecorder<'_> {
 }
 
 /// `process_G1::move_type` (`:3835-3851`).
-pub(super) fn move_type(wiping: bool, delta: [f64; 4]) -> EMoveType {
+pub(in crate::project_slice::gcode_emit::processor) fn move_type(
+    wiping: bool,
+    delta: [f64; 4],
+) -> EMoveType {
     let [x, y, z, e] = delta;
     if wiping {
         EMoveType::Wipe

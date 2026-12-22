@@ -17,6 +17,7 @@ use timing::{Metadata, Timing};
 use super::arc_accounting::arc_internal_g1_lines;
 use super::delays::command_delay;
 use super::elegoo;
+use super::exclusion_volume_check::{ExclusionRecordedMotion, ExclusionVolumePathChecker};
 use super::filament_change::FilamentChange;
 use super::motion::MotionState;
 use super::motion_util::{command_word, word};
@@ -39,6 +40,7 @@ pub(super) struct Estimate {
     pub(super) print_statistics: crate::PrintEstimatedStatistics,
     pub(super) printable_area: PrintableAreaTracker,
     pub(super) cache: Vec<export_cache::Entry>,
+    pub(super) exclusion: ExclusionVolumePathChecker,
 }
 impl Estimate {
     pub(super) fn bed_temperature_too_high(&self, settings: &crate::ProjectSettings) -> bool {
@@ -69,6 +71,7 @@ impl Estimate {
         let mut measure_g29_time = false;
         let mut g29_time_added = false;
         let mut filaments = FilamentChange::new(config, machine_load_filament_time);
+        let mut exclusion = ExclusionVolumePathChecker::configure(config.settings);
         let mut used_filaments = UsedFilaments::new(config);
         let elegoo =
             elegoo::Model::from_printer_model(&config.settings.printer.remaining.printer_model.0);
@@ -100,6 +103,7 @@ impl Estimate {
                 used_filaments: &mut used_filaments,
                 printable_area: &mut printable_area,
                 filaments: &mut filaments,
+                exclusion: &mut exclusion,
                 g1_line_id: &mut g1_line_id,
                 saw_motion_command: &mut saw_motion_command,
                 prepare_stage,
@@ -294,6 +298,7 @@ impl Estimate {
             let arc_internal = matches!(command, "G2" | "G3")
                 .then(|| arc_internal_g1_lines(code, command, &state));
             let arc_start = state.position;
+            let start_axis_known = state.axis_position_known;
             state.motions_indexed(code, &mut motion_blocks);
             for motion in &motion_blocks {
                 used_filaments.motion(motion.block.delta, false, state.wiping, &filaments);
@@ -312,6 +317,7 @@ impl Estimate {
                 (&mut seam_vertices, &mut cache_eligible),
             );
             let arc = matches!(command, "G2" | "G3");
+            let end_axis_known = state.axis_known_after(arc, start_axis_known);
             if matches!(command, "G10" | "G11") || word(code, 'F').is_some() {
                 recorder.set_feedrate(state.feedrate, arc);
             }
@@ -322,6 +328,19 @@ impl Estimate {
             let mut rewritten = None;
             for (segment, motion) in motion_blocks.iter().enumerate() {
                 let vertex = recorder.next_vertex();
+                exclusion.check_recorded(
+                    &state,
+                    &filaments,
+                    ExclusionRecordedMotion {
+                        start,
+                        end: motion.end,
+                        start_axis_known,
+                        end_axis_known,
+                        source: index + 1,
+                        move_id: recorder.move_count(),
+                        homing: command == "G28",
+                    },
+                );
                 let motion_rewrite = recorder.motion(RecordedMotion {
                     source: index + 1,
                     start,
@@ -372,6 +391,7 @@ impl Estimate {
 
             printable_area,
             cache: timing.cache,
+            exclusion,
         }
     }
 }
