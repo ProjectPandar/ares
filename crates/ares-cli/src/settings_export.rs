@@ -150,6 +150,8 @@ pub(super) fn run(
     overrides: &ConfigOverrides,
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
+    #[cfg(target_os = "linux")]
+    let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
     let report = args
         .outputdir
         .as_deref()
@@ -181,6 +183,8 @@ pub(super) fn run(
         Some(&mut *warnings),
         true,
     )?;
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
     write(destination, &json)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
@@ -192,6 +196,8 @@ pub(super) fn run(
     );
     #[cfg(not(target_os = "linux"))]
     let _ = upward;
+    #[cfg(target_os = "linux")]
+    pipe.finish_project();
     Ok(())
 }
 

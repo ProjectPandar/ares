@@ -159,7 +159,7 @@ pub(super) fn publish(
         .parent()
         .is_some_and(|parent| !parent.as_os_str().is_empty())
     {
-        crate::statistics::write(&gcode, processed, statistics, id)?;
+        crate::statistics::write(&gcode, processed, statistics, id, &report)?;
     }
     completed.push((id, report));
     if let Some(timer) = timer {

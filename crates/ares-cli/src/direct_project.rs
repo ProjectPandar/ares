@@ -25,15 +25,13 @@ pub(super) async fn run(
     warnings: &mut crate::PositionalWarnings,
 ) -> Result<(), CliFailure> {
     crate::data_dir::ensure(args.datadir.as_deref());
-    let selection = args
-        .selection
-        .expect("--slice is required without a subcommand");
+    let selection = guards::selection(args);
     let selected_plate = u32::try_from(selection).unwrap_or(0);
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
     let overrides = take_cli_config_overrides(args)?;
-    guards::reject_selection_zero_flags(args, selection)?;
     let directory = args.outputdir.as_deref();
+    let statistics = args.export_statistics;
     let output = guards::output_path(args, selection);
     apply_default_filament(&mut args.load_filaments, args.load_defaultfila, &output)?;
     let files = (
@@ -99,6 +97,7 @@ pub(super) async fn run(
                 allow_newer_file: args.allow_newer_file,
                 no_check: args.no_check,
                 strict: args.strict_enabled(),
+                export_statistics: statistics,
                 export_settings: args.export_settings.as_deref(),
                 export_before_slice,
                 enable_timelapse: args.enable_timelapse,
@@ -135,8 +134,6 @@ pub(super) async fn run(
     {
         return Err(CliFailure::empty_selected_import(input, &output, error));
     }
-    #[cfg(target_os = "linux")]
-    pipe.require_saved_project(&project)?;
     let orient = args.orient == Some(1);
     project.check_post_process(&context).map_err(map_err)?;
     if args.repair == Some(true) {
@@ -349,13 +346,13 @@ pub(super) async fn run(
         DirectOutcome::Buffered(processed) => {
             if directory.is_some() {
                 prepare()?;
-                crate::statistics::write(&output, processed, args.export_statistics, plate)?;
+                crate::statistics::write(&output, processed, statistics, plate, &sliced_plate)?;
             }
         }
         DirectOutcome::Streamed(streamed, sink) => {
             sink.commit()?;
-            if directory.is_some() && args.export_statistics {
-                crate::statistics::write_sidecar(&output, &streamed.result, plate)?;
+            if directory.is_some() && statistics {
+                crate::statistics::write_sidecar(&output, &streamed.result, plate, &sliced_plate)?;
             }
         }
         DirectOutcome::ReportOnly => {}

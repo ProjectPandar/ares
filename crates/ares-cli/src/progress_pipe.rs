@@ -1,7 +1,7 @@
 use std::{
     cell::RefCell,
     fs::{File, OpenOptions},
-    io::{self, Write},
+    io::Write,
     os::unix::fs::{FileTypeExt, OpenOptionsExt},
     path::Path,
     thread,
@@ -11,11 +11,10 @@ use std::{
 use ares_core::{CliPresetProject, SlicerContext, SlicingStatus};
 use serde::Serialize;
 
-use crate::{args::DirectSliceArgs, failure::CliFailure};
+use crate::args::DirectSliceArgs;
 
 #[derive(Default)]
 pub(super) struct ProgressPipe {
-    requested: bool,
     state: RefCell<State>,
 }
 
@@ -53,25 +52,13 @@ struct Record<'a> {
 }
 
 impl ProgressPipe {
-    pub(super) fn start_direct(args: &DirectSliceArgs) -> Result<Self, CliFailure> {
-        let Some(path) = pipe_path(args) else {
-            return Ok(Self::default());
-        };
-        if matches!(args.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"))
+    pub(super) fn start_direct(args: &DirectSliceArgs) -> Self {
+        if matches!(args.inputs.as_slice(), [input]
+            if crate::input_extension(input).as_deref() == Some("3mf"))
         {
-            return Ok(Self::default());
+            return Self::default();
         }
-        if args.selection != Some(1)
-            || args.load_settings.is_none()
-            || args.load_filaments.is_none()
-            || !matches!(args.inputs.as_slice(), [input]
-                if crate::input_extension(input).as_deref() == Some("stl"))
-        {
-            return Err(unsupported(
-                "--pipe requires a saved 3MF or --slice 1 with one STL and loaded settings and filaments",
-            ));
-        }
-        Ok(Self::open(Some(path)))
+        Self::open(pipe_path(args))
     }
 
     pub(super) fn start_project(args: &DirectSliceArgs) -> Self {
@@ -80,7 +67,6 @@ impl ProgressPipe {
 
     fn open(path: Option<&Path>) -> Self {
         let progress = Self {
-            requested: path.is_some(),
             state: RefCell::new(State {
                 writer: path.and_then(open_fifo),
                 ..State::default()
@@ -89,18 +75,6 @@ impl ProgressPipe {
         // OrcaSlicer.cpp:1628–1637 starts the manager before loading.
         progress.update(1, "Start to load files");
         progress
-    }
-
-    pub(super) fn require_saved_project(
-        &self,
-        project: &CliPresetProject<'_>,
-    ) -> Result<(), CliFailure> {
-        if self.requested && !project.is_bbl_family_3mf() {
-            return Err(unsupported(
-                "--pipe requires a saved Orca/BBL 3MF project for 3MF input",
-            ));
-        }
-        Ok(())
     }
 
     pub(super) fn select_saved_plate(&self, index: u32, count: usize) {
@@ -152,9 +126,8 @@ impl ProgressPipe {
     }
 
     pub(super) fn begin_slice(&self) -> Option<impl FnMut(&SlicingStatus<'_>)> {
-        let callback = self.prepare_slice()?;
-        self.plate_started(1, 1, "");
-        Some(callback)
+        self.select_saved_plate(1, 1);
+        self.prepare_slice()
     }
 
     pub(super) fn begin_selected_project<'a>(
@@ -202,6 +175,14 @@ impl ProgressPipe {
         self.set_plate_info(0, count);
         self.update(100, "All done, Success");
         self.state.borrow_mut().writer = None;
+    }
+
+    pub(super) fn export_milestones(&self) {
+        // OrcaSlicer.cpp:7375–7377,8056–8058 reports export progress at plate zero.
+        let count = self.state.borrow().plate_count;
+        self.set_plate_info(0, count);
+        self.update(94, "Generate thumbnails");
+        self.update(97, "Exporting 3mf");
     }
 
     fn set_plate_info(&self, index: i32, count: i32) {
@@ -270,10 +251,6 @@ fn pipe_path(args: &DirectSliceArgs) -> Option<&Path> {
     args.pipe
         .as_deref()
         .filter(|path| !path.as_os_str().is_empty())
-}
-
-fn unsupported(message: &'static str) -> CliFailure {
-    io::Error::new(io::ErrorKind::InvalidInput, message).into()
 }
 
 fn open_fifo(path: &Path) -> Option<File> {

@@ -12,18 +12,19 @@ mod archive;
 mod model;
 mod options;
 mod plain;
+mod progress;
 mod saved;
 mod stl;
 
 use model::read_model;
 use options::unsupported_option;
-
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
     export_before_slice: bool,
 ) -> Result<(), CliFailure> {
+    let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let stl = args.inputs.iter().all(|path| {
@@ -260,7 +261,7 @@ pub(super) async fn run_direct(
             (&bytes, &filename),
             presets,
             (warnings, &version_report, export_before_slice),
-            (&mut upward_report, &mut completed, &overrides),
+            (&mut upward_report, &mut completed, &overrides, &pipe),
         )?
     }
     .map_err(|err| {
@@ -342,6 +343,10 @@ pub(super) async fn run_direct(
             other => import_error(other, &args.inputs),
         }
     })?;
+    if !sliced || stl || plain_input {
+        pipe.loading_finished();
+    }
+    pipe.export_milestones();
     if !archive::publish(&output, &archive, &mut args.diagnostics) {
         if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
             completed.push((1, sliced_plate));
@@ -389,5 +394,6 @@ pub(super) async fn run_direct(
             &warnings.take(),
         );
     }
+    pipe.finish_project();
     Ok(())
 }

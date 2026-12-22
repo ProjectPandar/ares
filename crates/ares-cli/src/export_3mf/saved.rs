@@ -47,10 +47,11 @@ pub(super) fn export(
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
     (warnings, version_report, export_before_slice): (&mut PositionalWarnings, &Path, bool),
-    (upward_report, completed, overrides): (
+    (upward_report, completed, overrides, pipe): (
         &mut Vec<String>,
         &mut Vec<(u32, SlicedPlate)>,
         &ConfigOverrides,
+        &super::progress::Progress,
     ),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let mut project = match CliSavedSlicedProject::admit(input, args.allow_newer_file) {
@@ -61,7 +62,7 @@ pub(super) fn export(
         if args.selection == Some(0) && (args.min_save || args.load_settings.is_some()) {
             return Err(super::unsupported_option(version_report, "--slice"));
         }
-        if args.outputdir.is_some() {
+        if args.outputdir.is_some() && args.selection != Some(1) {
             return Err(super::unsupported_option(version_report, "--outputdir"));
         }
         if args.load_filaments.is_some() {
@@ -193,6 +194,18 @@ pub(super) fn export(
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_model_metadata(&metadata)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default());
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
+    #[cfg(target_os = "linux")]
+    if selection > 0 {
+        pipe.select_saved_plate(selection as u32, 1);
+    }
+    #[cfg(target_os = "linux")]
+    let mut progress = pipe.prepare_slice();
+    #[cfg(target_os = "linux")]
+    let context = crate::progress_pipe::with_callback(context, &mut progress);
+    #[cfg(not(target_os = "linux"))]
+    let _ = pipe;
     if selected && project.has_single_saved_plate() {
         let context = context
             .with_cli_manual_filament_check()
@@ -236,6 +249,8 @@ pub(super) fn export(
             Ok(bytes) => {
                 completed.push((1, plate));
                 crate::settings_export::finish(pending)?;
+                #[cfg(target_os = "linux")]
+                pipe.plate_finished();
                 return Ok(Ok(bytes));
             }
             Err(error) => error,
@@ -331,6 +346,8 @@ pub(super) fn export(
     let exported = match result {
         Ok(bytes) => {
             crate::settings_export::finish(pending)?;
+            #[cfg(target_os = "linux")]
+            pipe.plate_finished();
             return Ok(Ok(bytes));
         }
         Err(failure) => failure,
