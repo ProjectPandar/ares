@@ -1,5 +1,6 @@
 //! `Print::has_wipe_tower` and `Print::wipe_tower_type` activation.
 
+mod compacted_clearance;
 mod data;
 mod emit;
 pub(crate) mod estimate;
