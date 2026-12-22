@@ -145,8 +145,8 @@ pub(super) fn check_native_processor(output: &ares_core::ProcessedGCode, name: &
     {
         assert_eq!(actual.kind as u64, expected["type"].as_u64().unwrap());
         assert_eq!(
-            u64::from(actual.extruder),
-            expected["extruder"].as_u64().unwrap()
+            i64::from(actual.extruder),
+            expected["extruder"].as_i64().unwrap()
         );
         assert_eq!(actual.color, expected["color"].as_str().unwrap());
     }

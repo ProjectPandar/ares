@@ -57,7 +57,7 @@ enum PartialTimeKindView {
 struct PartialTimeView {
     #[serde(with = "PartialTimeKindView")]
     kind: PartialTimeKind,
-    extruder_id: u32,
+    extruder_id: i32,
     color1: Color,
     color2: Color,
     duration: f32,

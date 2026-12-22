@@ -18,7 +18,7 @@ pub enum PartialTimeKind {
 pub struct PartialTime {
     pub kind: PartialTimeKind,
     /// One-based CustomGCode::Item extruder id.
-    pub extruder_id: u32,
+    pub extruder_id: i32,
     pub color1: Color,
     pub color2: Color,
     pub duration: f32,

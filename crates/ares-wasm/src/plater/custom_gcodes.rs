@@ -14,7 +14,7 @@ struct TickView {
     print_z: f64,
     #[serde(rename = "type")]
     kind: TickType,
-    extruder: u32,
+    extruder: i32,
     color: String,
     extra: String,
 }

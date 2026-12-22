@@ -10,6 +10,7 @@ pub(in crate::project_slice::group_fills) fn source_defaults() -> SurfaceFillPar
         extruder: 0,
         pattern: configured(ProcessInfillPattern::Monotonic),
         fill_order: crate::ProcessSurfaceFillOrder::Default,
+        flowrate_special_order: false,
         center_of_surface_pattern: crate::ProcessCenterOfSurfacePattern::EachSurface,
         separated_infills: false,
         spacing: 0.0,

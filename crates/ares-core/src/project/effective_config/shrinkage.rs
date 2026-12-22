@@ -48,7 +48,7 @@ pub(super) fn compensation(
             .filter(|item| {
                 item.kind == CustomGCodeType::ToolChange && item.extruder as usize <= colours
             })
-            .map(|item| item.extruder.wrapping_sub(1)),
+            .map(|item| item.extruder.wrapping_sub(1) as u32),
     );
     let raw = &project.documents().project_settings_raw;
     let flags: Vec<_> = tokens(raw.get("filament_is_mixed"))

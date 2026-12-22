@@ -15,6 +15,8 @@ pub(in crate::project_slice) struct SurfaceFillParams {
     pub(in crate::project_slice) extruder: u32,
     pub(in crate::project_slice) pattern: SurfaceFillPattern,
     pub(in crate::project_slice) fill_order: crate::ProcessSurfaceFillOrder,
+    /// `FillBase.cpp:197-198`: top-solid-infill calibration uses a fixed order.
+    pub(in crate::project_slice) flowrate_special_order: bool,
     pub(in crate::project_slice) center_of_surface_pattern: crate::ProcessCenterOfSurfacePattern,
     pub(in crate::project_slice) separated_infills: bool,
     pub(in crate::project_slice) spacing: f64,
