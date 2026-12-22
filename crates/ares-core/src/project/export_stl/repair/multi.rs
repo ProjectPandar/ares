@@ -201,8 +201,9 @@ fn shell_measure(vertices: &[Vertex], faces: &[Face], used: &HashSet<usize>) -> 
         let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
         let normal = cross(minus(b, a), minus(c, a));
         if normal == [0.0; 3] {
+            // A zero-area face is preserved; it only makes the convexity
+            // fast path inapplicable, leaving the proper-intersection check.
             convex = false;
-            area = f64::NAN;
             continue;
         }
         if used

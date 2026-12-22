@@ -29,13 +29,14 @@ pub(super) fn fill_planar_holes(
 /// Both open inputs and validated fan cuts reach this point. Cleaning
 /// again would weld the copies whose indices distinguish the two fans.
 pub(super) fn fill_rings(
-    vertices: &[Vertex],
+    vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
     (mut filled, provenance): (Vec<Face>, &mut Vec<Vec<usize>>),
     rings: Vec<Vec<usize>>,
     order: &mut super::points::Remainder<'_>,
 ) -> Result<Vec<Vec<usize>>, crate::SliceError> {
     fill_holes(vertices, &mut filled, rings).ok_or_else(|| unsupported(OPEN_SHELL))?;
+    super::degenerate::remove(vertices, &mut filled, provenance);
     // A planar patch may join walls that were separate when we entered
     // fill_holes. Split only now and carry the face indices through both
     // admission and resolution. Newly added faces have no source paint.
@@ -114,7 +115,11 @@ fn compact_largest(components: &mut [Vec<usize>]) {
     }
 }
 
-fn fill_holes(vertices: &[Vertex], faces: &mut Vec<Face>, rings: Vec<Vec<usize>>) -> Option<()> {
+fn fill_holes(
+    vertices: &mut Vec<Vertex>,
+    faces: &mut Vec<Face>,
+    rings: Vec<Vec<usize>>,
+) -> Option<()> {
     if rings.is_empty() {
         // The second stitch can close the last gap before filling.
         return Some(());
@@ -136,11 +141,37 @@ fn fill_holes(vertices: &[Vertex], faces: &mut Vec<Face>, rings: Vec<Vec<usize>>
     }
     for (border, filled) in borders.iter().zip(done) {
         if !filled {
-            let patch = cdt2::hole_patch(vertices, faces, &border.ring)?;
-            faces.extend(patch);
+            match cdt2::hole_patch(vertices, faces, &border.ring) {
+                Some(patch) => faces.extend(patch),
+                // Above 100 edges MeshRepair.cpp:824-830 searches a 3D
+                // Delaunay triangulation whose choice varies between runs;
+                // keep refusing those holes instead of forcing a fan.
+                None if border.ring.len() > 100 => return None,
+                None => faces.extend(centroid_fan(vertices, &border.ring)),
+            }
         }
     }
     Some(())
+}
+
+/// Last-resort fan around the loop centroid (`MeshRepair.cpp:751-759`).
+fn centroid_fan(vertices: &mut Vec<Vertex>, ring: &[usize]) -> Vec<Face> {
+    let count = ring.len();
+    let mut sum = [0.0; 3];
+    for &index in ring[count - 1..].iter().chain(&ring[..count - 1]) {
+        let point = vertices[index].map(f64::from);
+        for axis in 0..3 {
+            sum[axis] += point[axis];
+        }
+    }
+    let center = vertices.len();
+    vertices.push(sum.map(|value| (value / count as f64) as f32));
+    (0..count)
+        .map(|k| {
+            let previous = ring[(k + count - 1) % count];
+            [previous, ring[k], center]
+        })
+        .collect()
 }
 
 fn bounds(vertices: &[Vertex], indices: impl Iterator<Item = usize>) -> (Point, Point) {

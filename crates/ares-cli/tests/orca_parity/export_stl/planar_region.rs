@@ -29,17 +29,30 @@ fn open_frame() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
     (vertices, triangles)
 }
 
-#[test]
-fn cli_repair_planar_frame_saved_volume_matches_native() {
-    compare_resaved("frame.3mf", open_frame());
+/// Open bucket with 101 planar top edges. Plane fitting accumulates the
+/// centroid as a sum before dividing, matching CGAL::centroid; adding
+/// each point divided by the count drifts above the fit tolerance.
+fn flat_hole_101_bucket() -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let sides = 101usize;
+    let mut vertices = vec![[0.0, 0.0, -5.0]];
+    for z in [-5.0, 5.0] {
+        for i in 0..sides {
+            let angle = std::f64::consts::TAU * i as f64 / sides as f64;
+            vertices.push([(5.0 * angle.cos()) as f32, (5.0 * angle.sin()) as f32, z]);
+        }
+    }
+    let bottom = |i: usize| 1 + i % sides;
+    let top = |i: usize| 1 + sides + i % sides;
+    let mut triangles = Vec::with_capacity(3 * sides);
+    for i in 0..sides {
+        triangles.push([0, bottom(i + 1), bottom(i)]);
+        triangles.push([bottom(i), bottom(i + 1), top(i + 1)]);
+        triangles.push([bottom(i), top(i + 1), top(i)]);
+    }
+    (vertices, triangles)
 }
 
-#[test]
-fn cli_repair_planar_frame_stl_matches_native() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let (vertices, faces) = open_frame();
+fn mesh_3mf(vertices: &[[f32; 3]], faces: &[[usize; 3]]) -> Vec<u8> {
     let mut xml = String::from(
         r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model"><mesh><vertices>"#,
     );
@@ -51,10 +64,33 @@ fn cli_repair_planar_frame_stl_matches_native() {
         write!(xml, r#"<triangle v1="{v1}" v2="{v2}" v3="{v3}"/>"#).unwrap();
     }
     xml += r#"</triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 100 0"/></build></model>"#;
-    let name = "frame.3mf";
-    fs::write(runner.work_dir().join(name), model_archive(&xml)).unwrap();
+    model_archive(&xml)
+}
+
+fn compare_stl_export(name: &str, vertices: &[[f32; 3]], faces: &[[usize; 3]]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    fs::write(runner.work_dir().join(name), mesh_3mf(vertices, faces)).unwrap();
     write_native_presets(runner.work_dir());
     let expected = native(&runner, name, false, true);
     let actual = ares(&runner, name, false, true);
     compare(&expected, &actual);
+}
+
+#[test]
+fn cli_repair_planar_frame_saved_volume_matches_native() {
+    compare_resaved("frame.3mf", open_frame());
+}
+
+#[test]
+fn cli_repair_planar_frame_stl_matches_native() {
+    let (vertices, faces) = open_frame();
+    compare_stl_export("frame.3mf", &vertices, &faces);
+}
+
+#[test]
+fn cli_repair_planar_large_hole_stl_matches_native() {
+    let (vertices, faces) = flat_hole_101_bucket();
+    compare_stl_export("large-hole.3mf", &vertices, &faces);
 }
