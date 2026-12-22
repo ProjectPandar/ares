@@ -19,6 +19,8 @@ mod c1_thresholds;
 mod compacted_tower;
 #[path = "print_validation/entries.rs"]
 mod entries;
+#[path = "print_validation/generated_tower_bottom.rs"]
+mod generated_tower_bottom;
 #[path = "print_validation/layer_nozzle.rs"]
 mod layer_nozzle;
 #[path = "print_validation/layer_nozzle_controls.rs"]
