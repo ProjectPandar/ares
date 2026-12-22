@@ -144,7 +144,7 @@ pub(in crate::project) fn exact_cleanup_sliced(
     }
     let mut order = Order(Some(Vec::new()));
     let provenance = super::repair(vertices, faces, &mut order)?;
-    // Discard removed shells without reordering the surviving shell tables.
+    // Rebuild vertices in shell order from the order log, then any remainder.
     let mut used = vec![false; vertices.len()];
     for &index in faces.iter().flatten() {
         used[index] = true;
