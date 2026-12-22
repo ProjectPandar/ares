@@ -37,6 +37,23 @@ impl Area {
     }
 }
 
+fn claim_order(
+    areas: &[Option<Area>],
+    traversal: &PreparedPostClassicTraversal,
+) -> Vec<(u32, usize, usize, usize)> {
+    let mut order = Vec::new();
+    for (area_index, area) in areas.iter().enumerate() {
+        let Some(area) = area else {
+            continue;
+        };
+        let object_id = source_object(traversal, area_index).id();
+        for (entry_index, entry) in area.entries.iter().enumerate() {
+            order.push((object_id, entry.copy, area_index, entry_index));
+        }
+    }
+    order
+}
+
 pub(super) fn finalize_areas(
     mut areas: Vec<Option<Area>>,
     traversal: &PreparedPostClassicTraversal,
@@ -79,12 +96,18 @@ pub(super) fn finalize_areas(
     }
     retain_contacts(&mut areas, object_islands)?;
     if !combine {
+        // Brim.cpp:952: `brimAreaMap` is ordered by native ObjectInstanceID
+        // (object id, then instance index), not by traversal order.
+        let mut order = claim_order(&areas, traversal);
+        order.sort_by_key(|&(object_id, copy, area_index, entry_index)| {
+            (object_id, copy, area_index, entry_index)
+        });
         let mut claimed = Vec::new();
-        for entry in areas
-            .iter_mut()
-            .flatten()
-            .flat_map(|area| &mut area.entries)
-        {
+        for (_, _, area_index, entry_index) in order {
+            let entry = &mut areas[area_index]
+                .as_mut()
+                .expect("ordered brim area exists")
+                .entries[entry_index];
             let assigned = crate::geometry::difference_ex(&entry.area, &claimed)
                 .map_err(super::brim_geometry_error)?;
             claimed.extend(assigned.iter().cloned());

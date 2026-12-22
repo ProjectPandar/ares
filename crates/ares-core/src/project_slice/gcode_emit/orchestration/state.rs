@@ -167,6 +167,9 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         ..Default::default()
     };
     state.apply_printable_area(&traversal.resolved.views.full)?;
+    let exclusion_volumes =
+        motion::exclusion::build_volumes(traversal, state.bed_printable_area.as_ref())?;
+    state.exclusion_volumes = exclusion_volumes;
     Ok(state)
 }
 

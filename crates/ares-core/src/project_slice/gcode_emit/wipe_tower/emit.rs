@@ -28,6 +28,8 @@ pub(super) fn append(
         context,
         geometry,
     } = input;
+    let position_before_toolchange = motion::capture_toolchange_position(state);
+    let output_start = output.len();
     let tower = state.wipe_tower.as_ref().expect("active tower integration");
     let (position, angle) = (tower.position, tower.angle);
     let rib_offset = tower.data.rib_offset;
@@ -274,6 +276,9 @@ pub(super) fn append(
             current_z,
             "Travel back up to the topmost object layer.",
         );
+    }
+    if let Some(before) = position_before_toolchange.as_ref() {
+        motion::synchronize_toolchange_position(state, before, &output[output_start..]);
     }
     Ok(())
 }

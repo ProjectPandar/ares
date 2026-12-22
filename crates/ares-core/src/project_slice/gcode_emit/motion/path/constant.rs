@@ -82,6 +82,7 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
         output.extend_from_slice(b";_EXTRUDE_END\n");
         state.last_scaled_position = last_scaled;
         state.last_position_defined = true;
+        state.pending_start_position = None;
         state.scarf_z = Some(state.layer_z);
         return Ok(());
     }
@@ -193,6 +194,7 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
 
     state.last_scaled_position = last_scaled;
     state.last_position_defined = true;
+    state.pending_start_position = None;
     state.scarf_z = Some(state.layer_z);
     Ok(())
 }

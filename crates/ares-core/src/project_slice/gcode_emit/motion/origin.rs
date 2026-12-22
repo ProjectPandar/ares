@@ -1,7 +1,8 @@
 //! Local cursor and wipe translation from `GCode.cpp::set_origin` (5659-5669).
 
 use super::{
-    EmitState, LiftMode, append_object_start, arc, begin_path_travel, path, tower, travel,
+    EmitState, LiftMode, append_object_start, arc, begin_path_travel, exclusion, path, tower,
+    travel,
 };
 use crate::{
     DynamicPrintConfig, SliceError,
@@ -9,6 +10,7 @@ use crate::{
         imex::BoundingBoxf,
         imex_zones::{IMEX_PRIMARY_MODE, compute_imex_zone_layout},
     },
+    geometry::Point,
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
@@ -92,22 +94,19 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) {
+) -> Result<(), SliceError> {
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
-    let (dx, dy) = state.last_scaled_position;
-    let distance = (dx as f64).hypot(dy as f64) * state.scale_factor;
+    let straight = origin_straight_path(state);
+    let distance = local_path_length_scaled(&straight) * state.scale_factor;
     begin_path_travel(output, state, "", distance);
-    if distance >= state.options.retraction_minimum_travel {
-        travel::retract_for_origin_travel(output, state);
-    }
-    travel_to_origin(output, state);
+    travel_to_origin(output, state)
 }
 
 pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) {
+) -> Result<(), SliceError> {
     travel::transition_retract(output, state);
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     begin_path_travel(output, state, "", f64::INFINITY);
@@ -119,22 +118,127 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
         state.lifted_amount = lift;
         state.lifted = true;
     }
-    travel_to_origin(output, state);
+    travel_to_origin(output, state)
+}
+
+fn origin_straight_path(state: &EmitState) -> [Point; 2] {
+    let fallback = Point::new(state.last_scaled_position.0, state.last_scaled_position.1);
+    let start = if state.exclusion_volumes.is_some() {
+        exclusion::travel_start_local(state, fallback)
+    } else {
+        fallback
+    };
+    [start, Point::new(0, 0)]
+}
+
+fn local_path_length_scaled(points: &[Point]) -> f64 {
+    points
+        .windows(2)
+        .map(|pair| {
+            let dx = (pair[1].x() - pair[0].x()) as f64;
+            let dy = (pair[1].y() - pair[0].y()) as f64;
+            dx.hypot(dy)
+        })
+        .sum()
+}
+
+fn origin_needs_retraction(points: &[Point], state: &EmitState) -> bool {
+    local_path_length_scaled(points) >= state.options.retraction_minimum_travel / state.scale_factor
 }
 
 /// `GCodeWriter.cpp:980–1140`: consume the lift before choosing XY or XYZ.
-fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
+fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), SliceError> {
+    let nominal_z = state.layer_z;
+    let mut path = origin_straight_path(state).to_vec();
+    let mut exclusion_rerouted = false;
+    if state.exclusion_volumes.is_some()
+        && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, false)?
+    {
+        path = routed;
+        exclusion_rerouted = true;
+    }
+    let needs_retraction = origin_needs_retraction(&path, state);
+    if needs_retraction {
+        let last_before = state.last_scaled_position;
+        travel::retract_for_origin_travel(output, state);
+        let moved = state.last_scaled_position != last_before;
+        if moved {
+            let start = Point::new(state.last_scaled_position.0, state.last_scaled_position.1);
+            path = vec![start, Point::new(0, 0)];
+            exclusion_rerouted = state.exclusion_volumes.is_some()
+                && match exclusion::route_travel(state, &path, nominal_z, true)? {
+                    Some(routed) => {
+                        path = routed;
+                        true
+                    }
+                    None => false,
+                };
+        } else if state.exclusion_volumes.is_some()
+            && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, true)?
+        {
+            path = routed;
+            exclusion_rerouted = true;
+        }
+    } else {
+        state.wipe_path.clear();
+    }
+    let _ = exclusion_rerouted;
     append_object_start(output, state);
 
-    let (x, y) = state.offset;
     let comment = if state.options.gcode_comments {
         " ; move to origin position for next object"
     } else {
         ""
     };
-    let nominal_z = state.layer_z;
-    let live_z = state.writer_z.unwrap_or(nominal_z);
+    if path.len() > 2
+        && let Some(gcode) = exclusion::local_to_gcode_points(state, &path)
+    {
+        if let Some(&(x, y)) = gcode.get(1) {
+            emit_origin_leg(output, state, x, y, (comment, nominal_z));
+            state.layer_change_travel_pending = false;
+            state.x = x;
+            state.y = y;
+            state.positioned = true;
+            let precision = state.configured_precision();
+            for &(x, y) in &gcode[2..] {
+                let live_z = state.writer_z.unwrap_or(nominal_z);
+                let feedrate = origin_feedrate(state, x, y, live_z);
+                path::xy_with_comment(output, state, (x, y), feedrate, (comment, precision));
+                state.x = x;
+                state.y = y;
+                state.current_feedrate = feedrate;
+            }
+        }
+    } else {
+        let (x, y) = state.offset;
+        emit_origin_leg(output, state, x, y, (comment, nominal_z));
+        state.layer_change_travel_pending = false;
+        state.positioned = true;
+    }
+    state.template_lifted = false;
+    state.last_scaled_position = (0, 0);
+    state.last_position_defined = true;
+    state.pending_start_position = None;
+    Ok(())
+}
 
+fn origin_feedrate(state: &EmitState, x: f64, y: f64, z: f64) -> f64 {
+    if state.belt.is_some() {
+        state.pointwise_travel_feedrate([x, y, z])
+    } else {
+        state.options.travel_feedrate
+    }
+}
+
+fn emit_origin_leg(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    x: f64,
+    y: f64,
+    context: (&str, f64),
+) {
+    let (comment, nominal_z) = context;
+    let live_z = state.writer_z.unwrap_or(nominal_z);
     let destination_z = if !state.positioned
         && matches!(state.pending_lift, Some(LiftMode::Slope | LiftMode::Spiral))
         && state.options.z_hop > travel::EPSILON
@@ -152,11 +256,8 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
     let move_z = state.layer_change_travel_pending
         || destination_z.is_some()
         || tower::will_move_z(state, z);
-    let feedrate = if state.belt.is_some() {
-        state.pointwise_travel_feedrate([x, y, if move_z { nominal_z } else { live_z }])
-    } else {
-        state.options.travel_feedrate
-    };
+    let feed_z = if move_z { nominal_z } else { live_z };
+    let feedrate = origin_feedrate(state, x, y, feed_z);
     let precision = state.configured_precision();
     if !move_z {
         path::xy_with_comment(output, state, (x, y), feedrate, ("", precision));
@@ -187,5 +288,4 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
             state.lifted = lift > 0.0;
         }
     }
-    state.template_lifted = false;
 }

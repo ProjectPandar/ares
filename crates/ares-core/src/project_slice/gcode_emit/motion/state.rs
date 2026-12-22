@@ -57,6 +57,9 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) in_head_wrap_detect_zone: bool,
     pub(in crate::project_slice::gcode_emit) first_layer_center: Option<[f64; 2]>,
     pub(in crate::project_slice::gcode_emit) bed_printable_area: Option<crate::geometry::Polygon>,
+    pub(in crate::project_slice::gcode_emit) exclusion_volumes: Option<super::exclusion::Volumes>,
+    pub(in crate::project_slice::gcode_emit) pending_start_position:
+        Option<super::exclusion::StartupPosition>,
     pub(in crate::project_slice::gcode_emit) extruder_printable_areas:
         Vec<crate::geometry::Polygon>,
     pub(in crate::project_slice::gcode_emit) wipe_tower:

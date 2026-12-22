@@ -41,6 +41,10 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
         first_position: !state.positioned,
         layer_change_travel: state.layer_change_travel_pending && state.positioned,
         slope_start_z: None,
+        explicit_z: match z {
+            TowerTravelZ::Explicit(z) => Some(z),
+            _ => None,
+        },
         target_z: match z {
             TowerTravelZ::Layer => state.layer_z,
             TowerTravelZ::Explicit(z) => z,
@@ -141,6 +145,7 @@ pub(super) fn emit(
                 layer_change_travel,
                 slope_start_z: travel_z,
                 target_z,
+                explicit_z: slope_start_z.or(contour_z),
                 type2_entry: false,
                 travel_distance,
             },

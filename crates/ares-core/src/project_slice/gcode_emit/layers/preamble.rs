@@ -66,5 +66,6 @@ pub(super) fn emit(
         state.x = x + f64::from(offset_x);
         state.y = y + f64::from(offset_y);
     }
+    motion::exclusion::capture_startup_position(output, state);
     Ok(output.len())
 }

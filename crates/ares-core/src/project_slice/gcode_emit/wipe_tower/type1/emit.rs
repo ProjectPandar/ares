@@ -16,6 +16,8 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         context,
         geometry,
     } = input;
+    let position_before_toolchange = motion::capture_toolchange_position(state);
+    let output_start = output.len();
     let metadata = result.type1.as_ref().expect("Type1 result metadata");
     let tool = new_tool.expect("Type1 final purge is not emitted");
     let tower = state.wipe_tower.as_ref().unwrap();
@@ -166,6 +168,9 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         motion::tool_selection::toolchange(&mut command, state, context.traversal, tool, &change);
         change.push_str(std::str::from_utf8(&command).expect("writer G-code is UTF-8"));
     }
+    if let Some(before) = position_before_toolchange.as_ref() {
+        motion::synchronize_toolchange_position(state, before, change.as_bytes());
+    }
     let mut last_travel = Vec::new();
     if !source.is_empty() {
         let path = if wipe_avoid_perimeter {
@@ -274,5 +279,8 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
         motion::tower::type1_retract(output, state, false);
     }
     state.use_external_mp_once = true;
+    if let Some(before) = position_before_toolchange.as_ref() {
+        motion::synchronize_toolchange_position(state, before, &output[output_start..]);
+    }
     Ok(())
 }

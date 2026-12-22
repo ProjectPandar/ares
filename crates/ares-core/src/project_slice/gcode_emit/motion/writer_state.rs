@@ -209,6 +209,7 @@ pub(in crate::project_slice::gcode_emit) fn apply_writer_state(
                 ((y - state.origin.1 + offset.1) / state.scale_factor) as i64,
             );
             state.last_position_defined = true;
+            state.pending_start_position = None;
         }
         state.writer_z = Some(z);
     }

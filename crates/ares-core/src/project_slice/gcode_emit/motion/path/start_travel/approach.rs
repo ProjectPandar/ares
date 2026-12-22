@@ -8,7 +8,7 @@ use super::dispatch;
 use super::retract;
 use super::route::{plan_route, polyline_length_scaled, replan_after_retract};
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, LayerGeometry, append_object_start, arc, begin_path_travel, travel,
+    EmitState, LayerGeometry, append_object_start, arc, begin_path_travel, exclusion, travel,
 };
 
 pub(super) struct Approach<'a> {
@@ -23,6 +23,7 @@ pub(super) struct Approach<'a> {
     pub(super) layer_change_travel: bool,
     pub(super) slope_start_z: Option<f64>,
     pub(super) target_z: f64,
+    pub(super) explicit_z: Option<f64>,
     pub(super) type2_entry: bool,
     pub(super) travel_distance: f64,
 }
@@ -46,9 +47,12 @@ pub(super) fn emit_needs_travel(
         layer_change_travel,
         slope_start_z,
         target_z,
+        explicit_z,
         type2_entry,
         travel_distance,
     } = approach;
+    let mut first_scaled = first_scaled;
+    let original_first_scaled = first_scaled;
     begin_path_travel(output, state, feature, travel_distance);
     // `GCode.cpp:6378`: the path's first travel carries
     // "move to first {description} point" under `gcode_comments`.
@@ -59,7 +63,8 @@ pub(super) fn emit_needs_travel(
     // scaled-int anchor (`motion::local_cursor`), so the retraction length
     // and internal-region checks measure from the pre-clip position.
     let cursor = crate::project_slice::gcode_emit::motion::local_cursor(state, geometry);
-    let destination = crate::geometry::Point::new(first_scaled.0, first_scaled.1);
+    let mut destination = crate::geometry::Point::new(first_scaled.0, first_scaled.1);
+    let original_destination = destination;
     // Orca decides the travel retraction on the routed polyline
     // (`GCode.cpp:7424-7425` re-checks `needs_retraction` after
     // `avoid_crossing_perimeters.travel_to`), so route first and then
@@ -68,7 +73,26 @@ pub(super) fn emit_needs_travel(
     // `GCode.cpp:7350` captures `used_external_mp_once` at travel_to
     // entry, before the first planning slot consumes it.
     let used_external_mp_once = state.use_external_mp_once;
+    let mut exclusion_rerouted = false;
+    let mut exclusion_local: Option<Vec<crate::geometry::Point>> = None;
     let mut route = plan_route(state, &geometry, first_x, first_y)?;
+    if state.exclusion_volumes.is_some() {
+        let path = waypoints::local_route_path(state, &geometry, cursor, destination, &route);
+        if let Some(local) = exclusion::route_travel(state, &path, target_z, false)? {
+            waypoints::apply_exclusion_route(
+                state,
+                &geometry,
+                waypoints::ExclusionRouteTarget {
+                    route: &mut route,
+                    local_path: &local,
+                    destination: &mut destination,
+                    first_scaled: &mut first_scaled,
+                },
+            );
+            exclusion_local = Some(local);
+            exclusion_rerouted = true;
+        }
+    }
     // `reset_once_modifiers` (`GCode.cpp:7429-7431`) clears both
     // once-modifiers immediately after the first planning slot, before
     // the retraction branch — the post-wipe re-plan (`:7444-7452`)
@@ -127,6 +151,8 @@ pub(super) fn emit_needs_travel(
     let retract = state.extruder.retracted_amount < travel::effective_retraction_length(state)
         && route_reaches_minimum
         && !skip_retraction;
+    let cursor_before_retract = cursor;
+    let last_pos_before_retract = state.last_scaled_position;
     {
         let geometry_ref = geometry;
         retract::decide(
@@ -155,9 +181,50 @@ pub(super) fn emit_needs_travel(
             },
         )?;
     }
+    let retracted_moved = state.last_scaled_position != last_pos_before_retract;
+    if retracted_moved {
+        destination = original_destination;
+        first_scaled = original_first_scaled;
+        exclusion_local = None;
+        exclusion_rerouted = false;
+    }
+    if route_reaches_minimum && !skip_retraction {
+        let current_cursor =
+            crate::project_slice::gcode_emit::motion::local_cursor(state, geometry);
+        let path =
+            waypoints::local_route_path(state, &geometry, current_cursor, destination, &route);
+        let second_rerouted =
+            if let Some(local) = exclusion::route_travel(state, &path, target_z, true)? {
+                waypoints::apply_exclusion_route(
+                    state,
+                    &geometry,
+                    waypoints::ExclusionRouteTarget {
+                        route: &mut route,
+                        local_path: &local,
+                        destination: &mut destination,
+                        first_scaled: &mut first_scaled,
+                    },
+                );
+                exclusion_local = Some(local);
+                true
+            } else {
+                false
+            };
+        exclusion_rerouted = second_rerouted
+            || (!retracted_moved && current_cursor == cursor_before_retract && exclusion_rerouted);
+    }
     if !had_pending_lift && state.pending_lift.is_some() {
         state.pending_lift = Some(lift_mode);
     }
+    let explicit_zs = waypoints::explicit_route_z(
+        if exclusion_rerouted {
+            exclusion_local.as_deref()
+        } else {
+            None
+        },
+        explicit_z,
+        state.writer_z.unwrap_or(state.layer_z),
+    );
     let first_travel = route[0];
     let (travel_x, travel_y) = (first_travel.x, first_travel.y);
     append_object_start(output, state);
@@ -183,7 +250,9 @@ pub(super) fn emit_needs_travel(
     // (`NormalLift` `slop_move`), and both paths end with the separate
     // `_travel_to_z` re-statement from the unclear-position branch.
     // A detour first leg targets nominal Z, before any explicit terminal Z.
-    let leg_z = if state.belt.is_some() && state.spiral_vase {
+    let leg_z = if let Some(zs) = explicit_zs.as_ref() {
+        zs[0]
+    } else if state.belt.is_some() && state.spiral_vase {
         slope_start_z.unwrap_or(target_z)
     } else if route.len() > 1 && !type2_entry {
         state.layer_z
@@ -253,23 +322,22 @@ pub(super) fn emit_needs_travel(
             lifted_for_travel,
             pending_target,
             first_travel_lift,
-            slope_start_z,
+            slope_start_z: explicit_zs.as_ref().map_or(slope_start_z, |zs| Some(zs[0])),
             leg_z,
             type2_entry,
         },
     );
     state.x = travel_x;
     state.y = travel_y;
-    let detour_set_layer_z = waypoints::emit_detour_waypoints(
-        output,
-        state,
-        &route,
-        slope_start_z,
-        first_travel_comment,
-    );
+    let detour_set_layer_z = if let Some(zs) = explicit_zs.as_ref() {
+        waypoints::emit_explicit_waypoints(output, state, &route, zs, first_travel_comment)
+    } else {
+        waypoints::emit_detour_waypoints(output, state, &route, slope_start_z, first_travel_comment)
+    };
     let travel_set_layer_z = move_outcome.travel_set_layer_z || detour_set_layer_z;
     state.last_scaled_position = first_scaled;
     state.last_position_defined = true;
+    state.pending_start_position = None;
     state.positioned = true;
     state.current_feedrate = state.travel_feedrate;
 

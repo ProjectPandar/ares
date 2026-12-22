@@ -52,6 +52,7 @@ pub(in crate::project_slice::gcode_emit) fn entry_travel(
 ) -> Result<(), crate::SliceError> {
     state.last_scaled_position = (start[0], start[1]);
     state.last_position_defined = true;
+    state.pending_start_position = None;
     state.use_external_mp_once = true;
     let mut travel = Vec::new();
     for [x, y] in route(state)? {
@@ -187,6 +188,7 @@ pub(in crate::project_slice::gcode_emit) fn set_exit_position(
     state.y = f64::from(end[1] + origin_y);
     state.last_scaled_position = object_point(end, state, scale);
     state.last_position_defined = true;
+    state.pending_start_position = None;
     state.positioned = true;
 }
 
