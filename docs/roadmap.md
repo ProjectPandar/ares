@@ -104,11 +104,6 @@ Remaining gaps are ordered by the ranked gap inventory. Every open item keeps th
 - **Ares destination:** `crates/ares-cli/src/export_3mf`, `crates/ares-core/src/project/domain/repair.rs`, and the CLI repair action.
 - **Exit criteria:** port the repair transform shared with `exact_cleanup` or return a typed refusal until ported; add a public parity or refusal test for `--repair --export-3mf`; remove the silent no-op; unchanged exact-single-shell repair behavior; formatting, Clippy all targets, and CI parity lanes pass.
 
-### P1: Exclusion-volume travel avoidance
-- **Upstream boundary:** `GCode/ExclusionVolumeTravelAvoidance.cpp`, `GCode/ExclusionVolumePathCheck.cpp`, and `GCode.cpp:2858,8399,10438-10619`; `bed_exclude_area` consumers `GCode.cpp:341,6064-6065` (new in v2.5.0).
-- **Ares destination:** `crates/ares-core/src/options/bed_exclusion.rs` and `crates/ares-core/src/project_slice/gcode_emit/motion/path/avoid_crossing/` plus the travel emitter.
-- **Exit criteria:** first settle when avoidance reroutes for plain 2D `bed_exclude_area` on stock printers; add public Native complete-output tests for rerouting, no-rebuild path check, and inactive controls; port init/extruder selection and route behavior without comparator waivers; official/seeded whole-output parity and pinned gates pass.
-
 ### P1: 3MF Save writer
 - **Upstream boundary:** `Format/bbs_3mf.cpp` `_BBS_3MF_Exporter` (`:6171,6292,6318,6418,6912`) and `Plater.cpp:9126-9240`.
 - **Ares destination:** `crates/ares-core/src/project/export/` (`saved.rs`, `saved_assets.rs`, `geometry/`, `package.rs`) and the web/plater Save route plus `--export-3mf`.
@@ -148,6 +143,12 @@ Remaining gaps are ordered by the ranked gap inventory. Every open item keeps th
 - **Upstream boundary:** `Print.cpp:6760-6820` (`support_layers`), `Print.cpp:6209-6220` (`unsupported_bridge_edges`), and multi-object cache loads.
 - **Ares destination:** `crates/ares-core/src/project_slice/slicedata/` (`capture.rs`, `json.rs`, `load.rs`, `model.rs`).
 - **Exit criteria:** export non-empty support layers and unsupported bridge edges, support multi-object and shared-object cache loads and zero-layer caches; public slicedata parity/refusal tests; existing single-object and populated-cache controls unchanged.
+
+### P3: Exclusion-volume travel avoidance
+- **P3 reason:** activates only for new `bed_exclude_volumes` / `extruder_bed_exclude_volumes` collision-volume keys (`PrintConfig.cpp:1063-1088`); legacy `bed_exclude_area` is `MaterialKeepout` and filtered out (`ExclusionVolumeTravelAvoidance.cpp:456-457`), and no shipped profile defines the new keys.
+- **Upstream boundary:** `GCode/ExclusionVolumeTravelAvoidance.cpp`, `GCode/ExclusionVolumePathCheck.cpp`, and `GCode.cpp:2858,8399,10438-10619`; `bed_exclude_area` consumers `GCode.cpp:341,6064-6065` (new in v2.5.0).
+- **Ares destination:** `crates/ares-core/src/options/bed_exclusion.rs` and `crates/ares-core/src/project_slice/gcode_emit/motion/path/avoid_crossing/` plus the travel emitter.
+- **Exit criteria:** add public Native complete-output tests for explicit collision-volume rerouting, no-rebuild path check, and inactive legacy controls; port init/extruder selection and route behavior without comparator waivers; official/seeded whole-output parity and pinned gates pass.
 
 ### P3: Adaptive volumetric speed and PA calibration (partial roadmap carryovers)
 - **Upstream boundary:** `GCode.cpp:9180,9569-9574` (`calc_max_volumetric_speed` and fitted/user cap) for adaptive volumetric fit; `GCode.cpp:3431,3892,6722-6742`, `Print.cpp:423-426`, `calib.hpp`, `calib.cpp` for PA calibration and `is_pa_calib` exemption.
