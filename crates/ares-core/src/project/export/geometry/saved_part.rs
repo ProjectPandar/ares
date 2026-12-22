@@ -109,5 +109,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
         metadata: Vec::new(),
         precise_seam: volume.precise_seam(),
         mesh_stat: None,
+        emboss_shape: volume.emboss_shape.clone(),
+        text_configuration: volume.text_configuration.clone(),
     }
 }

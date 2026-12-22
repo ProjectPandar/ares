@@ -7,6 +7,7 @@ mod graph;
 mod io;
 mod mesh_prepare;
 mod metadata;
+mod model_settings;
 mod previews;
 mod profile_project;
 mod settings;
@@ -183,10 +184,7 @@ fn load_project_from_archive(
     )
     .map_err(model_read)?;
 
-    let model_settings: ModelSettings = read_optional(archive, MODEL_SETTINGS_PATH)?
-        .map(|bytes| deserialize_xml(&bytes, XmlRole::ModelSettings))
-        .transpose()?
-        .unwrap_or_default();
+    let model_settings = model_settings::load(archive)?.unwrap_or_default();
     previews::validate_plate_previews(&model_settings)?;
     let slice_info: SliceInfo = read_optional(archive, SLICE_INFO_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::SliceInfo))

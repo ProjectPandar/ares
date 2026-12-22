@@ -102,6 +102,7 @@ pub(in crate::project::export) fn from_saved_selection(
             // (`bbs_3mf.cpp:7994-8048`); other routes keep refusing it
             // as an additional member via `saved_assets::load`.
             && !(full_cli_slice && path.as_str() == "Metadata/layer_config_ranges.xml")
+            && !(path.as_str().starts_with("3D/") && path.as_str().ends_with(".svg"))
     });
     let additional: Vec<_> = additional.cloned().collect();
     // bbs_3mf.cpp:1867-1953,6685,7360-7362: drop split members no build

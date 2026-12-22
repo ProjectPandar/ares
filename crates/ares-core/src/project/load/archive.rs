@@ -1,10 +1,9 @@
 //! `Model.cpp:522–604`, `bbs_3mf.cpp:1979–2207`: archive model/config loading.
 
 use super::{
-    ArchiveLimits, MODEL_RELATIONSHIP_TYPE, MODEL_SETTINGS_PATH, ModelSettings,
-    PROJECT_SETTINGS_PATH, PackagePath, Project, ProjectArchive, ProjectDocuments,
-    ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, XmlRole, assemble, graph, metadata,
-    read, read_xml, settings,
+    ArchiveLimits, MODEL_RELATIONSHIP_TYPE, ModelSettings, PROJECT_SETTINGS_PATH, PackagePath,
+    Project, ProjectArchive, ProjectDocuments, ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH,
+    Relationships, XmlRole, assemble, graph, metadata, read, read_xml, settings,
 };
 use crate::project::{
     domain::ConfigComposer,
@@ -108,16 +107,10 @@ fn read_archive(
         .flatten()
         .collect::<BTreeMap<_, _>>();
     let info = identity.info(strategy, config_loaded);
-    let model_settings = if paths.contains(&PackagePath::entry(MODEL_SETTINGS_PATH.as_bytes())?)
-        && identity.origin != ThreeMfOrigin::Prusa
-    {
-        read_xml(&mut archive, MODEL_SETTINGS_PATH, XmlRole::ModelSettings)?
+    let model_settings = if identity.origin != ThreeMfOrigin::Prusa {
+        super::model_settings::load(&mut archive)?.unwrap_or_default()
     } else {
-        ModelSettings {
-            objects: Vec::new(),
-            plates: Vec::new(),
-            assemble: None,
-        }
+        ModelSettings::default()
     };
     let metadata = metadata::index(&model_settings)?;
     let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {

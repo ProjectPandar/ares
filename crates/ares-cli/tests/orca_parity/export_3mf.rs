@@ -10,11 +10,13 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 use super::export_3mf_model_settings::object_record_permutation;
 use parallel_members::{is_object_model, parallel_span};
-
 #[path = "export_3mf/comparison_tests.rs"]
 mod comparison_tests;
 #[path = "export_3mf/custom_gcodes.rs"]
 mod custom_gcodes;
+#[cfg(target_os = "linux")]
+#[path = "export_3mf/emboss_shapes.rs"]
+mod emboss_shapes;
 #[path = "export_3mf/empty_plugins_manifest.rs"]
 mod empty_plugins_manifest;
 #[path = "export_3mf/filament_layout.rs"]
@@ -165,7 +167,6 @@ mod unreachable_splits;
 mod unsliced_previews;
 #[path = "export_3mf/unwritten_members.rs"]
 mod unwritten_members;
-
 #[test]
 fn export_x1c_stl_matches_native_unsliced_project_members() {
     export_matches_native(
@@ -228,7 +229,6 @@ fn export_with_missing_stl_fails_like_native_without_an_archive() {
     );
     assert_eq!(actual.stderr, expected.stderr, "stderr bytes differ");
 }
-
 fn export_matches_native(
     vendor: &str,
     printer: &str,
