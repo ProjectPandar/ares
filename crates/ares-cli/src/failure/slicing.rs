@@ -193,10 +193,18 @@ pub(crate) fn selected_failure(
         return failure;
     }
     #[cfg(target_os = "linux")]
+    let flow_spacing = matches!(&error, SliceError::FlowSpacing(_));
+    #[cfg(target_os = "linux")]
     let detail = raw_validation_detail(&error, _no_check);
     let failure = CliFailure::selected_project_error(error, output, (plate, saved));
     #[cfg(target_os = "linux")]
     let failure = failure.with_validation_detail(detail);
+    #[cfg(target_os = "linux")]
+    let failure = if flow_spacing {
+        failure.with_plate_metadata(plate, _report)
+    } else {
+        failure
+    };
     failure
 }
 

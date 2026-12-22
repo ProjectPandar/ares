@@ -122,6 +122,25 @@ fn overhang_case(
     style: &str,
     overrides: &[(&str, &str)],
 ) -> Option<super::ParityCase> {
+    overhang_case_with(label, style, overrides, "overhang.stl", false)
+}
+
+pub(super) fn soluble_overhang_case(
+    label: &str,
+    style: &str,
+    overrides: &[(&str, &str)],
+    model: &str,
+) -> Option<super::ParityCase> {
+    overhang_case_with(label, style, overrides, model, true)
+}
+
+fn overhang_case_with(
+    label: &str,
+    style: &str,
+    overrides: &[(&str, &str)],
+    model: &str,
+    soluble_interface: bool,
+) -> Option<super::ParityCase> {
     let runner = OrcaRunner::from_env().unwrap()?;
     let profiles = VendorProfiles::load(
         &repo_root().join("OrcaSlicer/resources/profiles"),
@@ -154,6 +173,12 @@ fn overhang_case(
         .iter()
         .map(|name| profiles.filament(name).unwrap())
         .collect::<Vec<_>>();
+    if soluble_interface {
+        assert_eq!(filaments.len(), 1);
+        let mut soluble = filaments[0].clone();
+        soluble.insert("filament_soluble".into(), json!(["1"]));
+        filaments.push(soluble);
+    }
     parity::normalize_filament_defaults(&mut filaments);
     let exported = runner
         .export_case(
@@ -164,7 +189,7 @@ fn overhang_case(
                 filaments: &filaments,
             },
             &parity::smoke_overrides(),
-            &repo_root().join("tests/parity/overhang.stl"),
+            &repo_root().join("tests/parity").join(model),
         )
         .unwrap();
     for (key, _) in settings {

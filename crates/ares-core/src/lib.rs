@@ -209,7 +209,7 @@ pub use project_slice::{
 };
 pub(crate) use segments::Point2;
 pub use slice_error::{
-    PresetAdmissionError, PresetAdmissionReason, PrintValidationKind, SliceError,
+    FlowSpacingError, PresetAdmissionError, PresetAdmissionReason, PrintValidationKind, SliceError,
 };
 pub use slicer_context::{
     CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SlicerContext,

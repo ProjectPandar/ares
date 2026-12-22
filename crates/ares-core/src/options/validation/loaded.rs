@@ -18,6 +18,7 @@ use crate::options::registry::{self, OptionMetadata};
 
 mod mixed_components;
 mod mixed_components_cli;
+pub(crate) use mixed_components::slot_is_mixed;
 pub(super) use mixed_components_cli::cli_validation_errors;
 
 /// `Config.cpp:321-335::ConfigOptionDef::is_value_valid` with

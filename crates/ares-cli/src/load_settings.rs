@@ -76,6 +76,8 @@ pub(super) async fn slice(
         }
         Err(error) => {
             crate::failure::slicing::check(args, &sliced_plate, &sliced_plate.upward_machines)?;
+            #[cfg(target_os = "linux")]
+            let flow_spacing = matches!(&error, ares_core::SliceError::FlowSpacing(_));
             let failure = slice_error_to_failure(
                 error,
                 args.output(),
@@ -85,6 +87,12 @@ pub(super) async fn slice(
                 // :5723/:433 records index+1 for the -50 result.
                 args.plate.unwrap_or(1),
             );
+            #[cfg(target_os = "linux")]
+            let failure = if flow_spacing {
+                failure.with_plate_metadata(args.plate.unwrap_or(1), &sliced_plate)
+            } else {
+                failure
+            };
             #[cfg(target_os = "linux")]
             let failure = failure
                 .with_slicing_warnings(args.plate.unwrap_or(1), sliced_plate.warnings)
