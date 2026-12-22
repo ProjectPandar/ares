@@ -67,6 +67,7 @@ pub(crate) use config_types::{
     canonical_point, canonical_point_group, canonical_scalar_point, format_number,
     format_number_precision,
 };
+pub(crate) use validation::slot_is_mixed;
 mod arc_fitting;
 pub use arc_fitting::ArcFittingMode;
 pub use decode::{

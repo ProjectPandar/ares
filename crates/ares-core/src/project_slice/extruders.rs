@@ -3,7 +3,9 @@ use crate::{
     project::effective_config::{types::ResolvedProjectObject, usage::has_brim},
 };
 
-pub(super) fn collect_project_object_extruders(
+/// Zero-based logical filament slot indices for each resolved print object
+/// (`Print.cpp:696-727`); callers index `filament_is_mixed` with them directly.
+pub(crate) fn collect_project_object_extruders(
     source_objects: &[ProjectObject],
     resolved_objects: &[ResolvedProjectObject],
     logical_filament_count: usize,

@@ -97,7 +97,6 @@ impl Drawing<'_> {
             &mut output,
             self.object.support_interface_pattern
                 == ProcessSupportInterfacePattern::RectilinearInterlaced,
-            self.counts.top_base,
         );
         let with_infill = match self.object.support_base_pattern {
             ProcessSupportBasePattern::Hollow => false,
@@ -182,6 +181,7 @@ impl Drawing<'_> {
             shapes,
             collision: &mut collision,
             top_interface_layers: self.counts.top,
+            top_base_interface_layers: self.top_base_interface_layers(),
             raft_layers: self.raft_layers,
             belt_floor: self.floor.is_some(),
             buildplate_only: self.object.support_on_build_plate_only.0,
@@ -274,7 +274,12 @@ impl Drawing<'_> {
             extra_wall_areas,
             layer < self.brim_skirt_layers,
             self.scale,
+            self.top_base_interface_layers(),
         )
+    }
+
+    fn top_base_interface_layers(&self) -> usize {
+        self.counts.top_base.min(self.counts.top.saturating_sub(1))
     }
 
     fn simplify_base(&self, areas: &mut LayerAreas) -> Result<(), ClipperError> {
@@ -302,6 +307,17 @@ impl Drawing<'_> {
             self.scale,
         )?;
         areas.roof = intersection_ex_polygons(&areas.roof, self.bed)?;
+        areas.roof_base = difference_clipped(
+            &offset2_ex(&areas.roof_base, width, -width, JoinType::Miter, 3.0)?,
+            collision.get(false)?,
+            self.scale,
+        )?;
+        areas.roof_base = intersection_ex_polygons(&areas.roof_base, self.bed)?;
+        if !areas.roof_base.is_empty() && !areas.roof.is_empty() {
+            areas.roof_base = difference_bbox(&areas.roof_base, &areas.roof, 0)?;
+        }
+        areas.first_base_roof_area = areas.roof.len();
+        areas.roof.append(&mut areas.roof_base);
         areas.roof_first = difference_clipped(
             &offset2_ex(&areas.roof_first, width, -width, JoinType::Miter, 3.0)?,
             collision.get(false)?,

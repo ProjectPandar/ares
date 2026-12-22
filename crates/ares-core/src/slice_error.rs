@@ -30,6 +30,25 @@ pub enum PrintValidationKind {
     FilamentNotMatchBedType,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlowSpacingError {
+    NegativeSpacing,
+    InvalidSpacing,
+}
+
+impl fmt::Display for FlowSpacingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NegativeSpacing => f.write_str(
+                "Flow::spacing() produced negative spacing. Did you set some extrusion width too small?",
+            ),
+            Self::InvalidSpacing => f.write_str(
+                "Invalid spacing supplied to Flow::with_spacing(), check your layer height and extrusion width.",
+            ),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SliceError {
     EmptyInput,
@@ -42,6 +61,8 @@ pub enum SliceError {
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),
+    /// `Flow.cpp:147-164,201-206`: Flow spacing exceptions.
+    FlowSpacing(FlowSpacingError),
     HubAms(String),
     /// A packed assembly-list item landed outside its manifest plate.
     AssemblyArrangeFailed,
@@ -261,6 +282,7 @@ impl fmt::Display for SliceError {
                 "Invalid parameters: no face of any object contains the requested point",
             ),
             Self::InvalidInput(message) => f.write_str(message),
+            Self::FlowSpacing(error) => error.fmt(f),
             Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),
             Self::AssemblyArrangeFailed => {
                 f.write_str("An error occurred when auto-arranging object(s).")

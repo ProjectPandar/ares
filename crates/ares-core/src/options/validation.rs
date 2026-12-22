@@ -10,6 +10,7 @@ mod helpers;
 mod infill_pattern;
 pub(in crate::options) mod loaded;
 mod spiral_vase;
+pub(crate) use loaded::slot_is_mixed;
 
 use std::collections::BTreeMap;
 

@@ -177,6 +177,11 @@ impl DiagnosticLog {
                 support_count,
                 palette_count,
             } => self.filament_support_palette_mismatch(*support_count, *palette_count),
+            SliceError::FlowSpacing(_) => {
+                self.error(format_args!(
+                    "found slicing or export error for partplate {plate}"
+                ));
+            }
             _ => self.volume_error(plate, error),
         }
     }

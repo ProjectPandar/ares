@@ -1,7 +1,7 @@
 //! Flow.cpp:147-164,201-206: source spacing arithmetic and exceptions.
 use super::super::types::Flow;
 use super::{ROUNDED_RECTANGLE_FACTOR, bridge_volume, ordinary_volume};
-use crate::SliceError;
+use crate::{FlowSpacingError, SliceError};
 
 pub(in crate::project_slice) fn rounded_spacing(
     width: f32,
@@ -9,9 +9,7 @@ pub(in crate::project_slice) fn rounded_spacing(
 ) -> Result<f32, SliceError> {
     let spacing = width - height * ROUNDED_RECTANGLE_FACTOR as f32;
     if spacing <= 0.0 {
-        return Err(SliceError::InvalidInput(
-            "Flow::spacing() produced negative spacing. Did you set some extrusion width too small?".to_owned(),
-        ));
+        return Err(SliceError::FlowSpacing(FlowSpacingError::NegativeSpacing));
     }
     Ok(spacing)
 }
@@ -24,9 +22,7 @@ pub(in crate::project_slice) fn with_spacing(flow: Flow, spacing: f32) -> Result
         debug_assert!(flow.width >= flow.height);
         let width = flow.width + (spacing - flow.spacing);
         if width < flow.height {
-            return Err(SliceError::InvalidInput(
-                "Invalid spacing supplied to Flow::with_spacing(), check your layer height and extrusion width".to_owned(),
-            ));
+            return Err(SliceError::FlowSpacing(FlowSpacingError::InvalidSpacing));
         }
         (width, flow.height, ordinary_volume(width, flow.height))
     };
