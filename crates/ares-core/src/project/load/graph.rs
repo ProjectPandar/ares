@@ -145,6 +145,8 @@ pub(super) fn load(
 ) -> Result<ModelGraph, SliceError> {
     let mut import_paths = BTreeMap::from([(String::new(), root.clone())]);
     let mut queue = VecDeque::from([root.clone()]);
+    let root_relationship_part = relationship_part(&root)?;
+    let has_root_relationships = archive_paths.contains(&root_relationship_part);
     let package_owner = PackagePath::root();
     for relationship in package_relationships
         .relationships
@@ -153,7 +155,7 @@ pub(super) fn load(
     {
         let target = package_owner.resolve(&relationship.target)?;
         import_paths.insert(relationship.target.clone(), target.clone());
-        if target != root {
+        if has_root_relationships && target != root {
             queue.push_back(target);
         }
     }
