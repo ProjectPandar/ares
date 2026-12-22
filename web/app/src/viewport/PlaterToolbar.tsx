@@ -3,6 +3,7 @@ import { OrcaIcon } from "../shell/icons";
 import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
+import { cutAvailability } from "../state/cutOps";
 import { splitToObjects, splitToParts } from "../state/platerOps";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
@@ -10,6 +11,7 @@ import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
+import { CutPanel } from "./CutPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 
@@ -37,6 +39,7 @@ const MODES: Record<string, GizmoMode> = {
   Move: "move",
   Rotate: "rotate",
   Scale: "scale",
+  Cut: "cut",
   "Lay on Face": "flatten",
   "Color Painting": "mmuSegmentation",
 };
@@ -129,6 +132,8 @@ export function PlaterToolbar({
   const split = splitReady ? splitAvailability(scene ?? null, splitTargets) : null;
   const canSplitObjects = !!split?.toObjects;
   const canSplitParts = !!split?.toParts;
+  const cut = splitReady ? cutAvailability(scene ?? null, selected, selection) : null;
+  const canCut = cut !== null;
   const edits = instanceEdits(selectedObject);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
@@ -233,7 +238,7 @@ export function PlaterToolbar({
                 title={title}
                 icon={file}
                 themePair={themePair}
-                enabled={!!mode && index >= 0 && (transform || canFlatten)}
+                enabled={!!mode && index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten))}
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />
@@ -248,6 +253,14 @@ export function PlaterToolbar({
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} />
+      )}
+      {gizmo === "cut" && cut && (
+        <CutPanel
+          key={`${scene!.objects[cut.object].id}:${cut.instance}`}
+          object={cut.object}
+          instance={cut.instance}
+          onClose={() => onGizmo(null)}
+        />
       )}
       {popup === "layerHeight" && canEditLayerHeight && (
         <LayerHeightPopup onClose={() => setPopup(null)} brushWidth={brushWidth} controls={layerHeightControls} />
