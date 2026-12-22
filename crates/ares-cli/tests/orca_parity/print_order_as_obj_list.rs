@@ -40,15 +40,26 @@ fn three_instance_as_obj_list_target() {
     );
 }
 
+#[test]
+fn rotated_copies_as_obj_list_target() {
+    check(
+        "rotated-copies-as-obj-list",
+        include_bytes!(
+            "../../../../tests/parity/print-order-as-obj-list/rotated-copies-as-obj-list.3mf"
+        ),
+        "c1c08dec2a796de1fdd9c26b1c36f66c8f4f9b19b35278a5fbefbabad09bd54a",
+    );
+}
+
 fn check(label: &str, project: &[u8], expected_sha: &str) {
     crate::runner::native_stream_case::check(
         (
             "print-order",
             &[
-                "GCode.cpp:2392-2430::sort_object_instances_by_model_order",
-                "GCode.cpp:2791-2796::print_object_instances_ordering",
-                "GCode.cpp:5129-5133::ordering_for_filament",
-                "GCode.cpp:4118-4167::sort_print_object_instances",
+                "GCode.cpp:3313-3339::sort_object_instances_by_model_order",
+                "GCode.cpp:3614-3616,3680-3689::print_object_instances_ordering",
+                "GCode.cpp:7255-7292::filament_to_print_instances",
+                "GCode.cpp:5641-5685::sort_print_object_instances",
             ],
         ),
         label,

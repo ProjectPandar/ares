@@ -21,6 +21,7 @@ pub(in crate::project_slice::gcode_emit) fn collect(
     let mut owners = Vec::new();
     let mut centers = Vec::new();
     let mut model_indices = Vec::new();
+    let mut source_instances = Vec::new();
     for (object_index, prepared) in traversal.objects.iter().enumerate() {
         let (source_index, transform_index) = prepared
             .predecessor
@@ -54,6 +55,7 @@ pub(in crate::project_slice::gcode_emit) fn collect(
                 );
                 owners.push((object_index, copy));
                 model_indices.push(source_index);
+                source_instances.push(source_instance);
                 centers.push((shift.x(), shift.y()));
                 Instance {
                     copy,
@@ -79,10 +81,13 @@ pub(in crate::project_slice::gcode_emit) fn collect(
         .flatten();
     // Print.cpp:934 initializes by model-object index, not split PrintObject index.
     if as_object_list(traversal) {
-        for (rank, index) in
-            super::object_order::model_order_with_purge(&model_indices, purge_source)
-                .into_iter()
-                .enumerate()
+        for (rank, index) in super::object_order::model_order_with_purge(
+            &model_indices,
+            &source_instances,
+            purge_source,
+        )
+        .into_iter()
+        .enumerate()
         {
             let (object, copy) = owners[index];
             instances[object][copy].arrange_order = rank + 1;
