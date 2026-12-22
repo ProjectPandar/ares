@@ -20,11 +20,6 @@ const REFUSED: &[(&str, &str)] = &[
         "slicing_pipeline_plugin is not admitted: pipeline plugin execution \
          is not ported (Print.cpp:3273-3276)",
     ),
-    (
-        "preset_names",
-        "preset_names is not admitted: preset-bundle bookkeeping is not \
-         ported (Preset.cpp:4741)",
-    ),
 ];
 
 pub(super) fn parser(key: &'static str) -> ValueParser {

@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use zip::ZipArchive;
 
 use crate::SliceError;
@@ -46,6 +46,12 @@ pub struct BundleMetadata {
     imported_time: i64,
     #[serde(default)]
     updated_time: i64,
+}
+
+impl BundleMetadata {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
 }
 
 /// Parse a preset JSON file or an `.orca_printer` / `.orca_filament` /
@@ -153,22 +159,75 @@ fn read_member(
     Ok(bytes)
 }
 
-fn parse_bundle_metadata(input: &[u8]) -> Result<BundleMetadata, SliceError> {
+pub fn parse_bundle_metadata(input: &[u8]) -> Result<BundleMetadata, SliceError> {
+    fn present_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        String::deserialize(deserializer).map(Some)
+    }
+
+    fn present_i64<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        i64::deserialize(deserializer).map(Some)
+    }
+
+    fn present_string_list<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        Vec::<String>::deserialize(deserializer).map(Some)
+    }
+
     // Deserialize directly; the `name`/`description` fallbacks run after.
     #[derive(Default, serde::Deserialize)]
     struct Raw {
+        #[serde(default, deserialize_with = "present_string")]
         id: Option<String>,
+        #[serde(default, deserialize_with = "present_string")]
         name: Option<String>,
+        #[serde(default, deserialize_with = "present_string")]
         bundle_id: Option<String>,
+        #[serde(default, deserialize_with = "present_string")]
         version: Option<String>,
+        #[serde(default, deserialize_with = "present_string")]
         description: Option<String>,
+        #[serde(default, deserialize_with = "present_string")]
         bundle_type: Option<String>,
+        #[serde(default, deserialize_with = "present_string")]
         author: Option<String>,
+        #[serde(default, deserialize_with = "present_i64")]
         imported_time: Option<i64>,
+        #[serde(default, deserialize_with = "present_i64")]
         updated_time: Option<i64>,
+        #[serde(
+            default,
+            rename = "print_presets",
+            deserialize_with = "present_string_list"
+        )]
+        print_presets: Option<Vec<String>>,
+        #[serde(
+            default,
+            rename = "filament_presets",
+            deserialize_with = "present_string_list"
+        )]
+        filament_presets: Option<Vec<String>>,
+        #[serde(
+            default,
+            rename = "printer_presets",
+            deserialize_with = "present_string_list"
+        )]
+        printer_presets: Option<Vec<String>>,
     }
     let raw: Raw = serde_json::from_slice(super::without_utf8_bom(input))
         .map_err(|error| invalid_json("bundle metadata", error))?;
+    let _ = (
+        &raw.print_presets,
+        &raw.filament_presets,
+        &raw.printer_presets,
+    );
     Ok(BundleMetadata {
         id: raw.id.unwrap_or_default(),
         name: raw.name.or(raw.bundle_id).unwrap_or_default(),
