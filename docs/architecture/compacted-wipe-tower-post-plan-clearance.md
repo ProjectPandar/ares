@@ -28,8 +28,8 @@ stays. This slice adds the post-plan lifecycle after tower generation:
   allowed rise with the existing `1e-4` tolerance. On failure return the
   existing `compacted_wipe_tower_clearance_error()` wording through the
   slicing-error path (no trailing newline), with the applied plate metadata.
-- Gate on `wipe_tower_sparse_layers_skipped(settings)` and by-layer print
-  sequence. Call the new validation in
+- Apply when `wipe_tower_sparse_layers_skipped(settings)` and by-layer print
+  sequence hold. Call the new validation in
   `project_slice/gcode_emit/layers/schedule.rs` immediately after the
   generated-bottom validation, before emission.
 
