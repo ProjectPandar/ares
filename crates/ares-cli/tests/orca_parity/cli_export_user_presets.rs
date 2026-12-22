@@ -17,6 +17,9 @@ use crate::{OrcaRunner, artifacts, native_wall_clock::result_comparison_bytes, r
 #[path = "cli_user_preset_bundles.rs"]
 mod cli_user_preset_bundles;
 
+#[path = "cli_binary_preset_cache.rs"]
+mod cli_binary_preset_cache;
+
 #[derive(Clone, Copy)]
 enum Source {
     Selected,
