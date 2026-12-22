@@ -13,6 +13,9 @@ mod scarf_ramp;
 mod sloped_loop;
 #[path = "adaptive_pressure_advance/tools.rs"]
 mod tools;
+#[cfg(target_os = "linux")]
+#[path = "adaptive_pressure_advance/validation.rs"]
+mod validation;
 
 #[test]
 fn adaptive_pa_constant_model() {
