@@ -104,3 +104,23 @@ fn production_components_match_native_slice_output() {
         ],
     );
 }
+
+#[test]
+fn relationship_admission_match_native_slice_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    run_slice_parity(
+        &runner,
+        "3mf-import-relationship-admission",
+        &[
+            ("control", "control"),
+            ("duplicate-rel-id", "duplicate-rel-id"),
+            ("orphan-model-rels", "orphan-model-rels"),
+            ("rels-alternate-model-type", "rels-alternate-model-type"),
+            ("package-rels-extra-submodel", "package-rels-extra-submodel"),
+            ("submodel-rels-ignored", "submodel-rels-ignored"),
+            ("repeat", "package-rels-extra-submodel"),
+        ],
+    );
+}
