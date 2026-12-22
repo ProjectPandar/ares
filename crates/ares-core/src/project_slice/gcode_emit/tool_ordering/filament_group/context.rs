@@ -172,7 +172,12 @@ impl Context {
             .collect();
         let nozzle_groups = inventory.expand(&print.nozzle_diameter);
         if nozzle_groups.is_empty() {
-            return Err(unsupported());
+            // ToolOrdering.cpp:1640–1644 throws immediately after build_nozzle_list.
+            return Err(print_sequence::slicing_failure(
+                settings,
+                input.plate_index,
+                "No valid nozzle found. Please check nozzle count.",
+            ));
         }
         let default_groups =
             crate::project_slice::gcode_emit::tool_ordering::nozzle_group::static_groups(settings);
