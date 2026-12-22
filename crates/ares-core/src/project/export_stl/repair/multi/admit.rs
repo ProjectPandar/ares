@@ -6,7 +6,7 @@
 use super::super::points::Order;
 use super::super::{cleaned_faces, merged_indices};
 use super::{
-    Classification, Face, SliceError, Vertex, build_shell, classify, closed_shell, cross_check,
+    Classification, Face, SliceError, Vertex, build_shell, classify, closed_shell, crossing_of,
     unsupported,
 };
 
@@ -34,8 +34,8 @@ pub(in super::super) fn admit_unchanged(
         }
         shells.push(shell);
     }
-    cross_check(vertices, &shells)?;
-    let classification = classify(vertices, &shells, &vec![false; shells.len()])?;
+    let crossing = crossing_of(vertices, &shells);
+    let classification = classify(vertices, &shells, &crossing);
     if classification.remove.contains(&true) || classification.reverse.contains(&true) {
         return Ok(rewrite(faces, components, &classification, order));
     }

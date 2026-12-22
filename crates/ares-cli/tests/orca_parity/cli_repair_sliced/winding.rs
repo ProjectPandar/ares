@@ -11,6 +11,9 @@ use super::{
 };
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
+#[path = "winding_multi.rs"]
+mod winding_multi;
+
 /// Closed cube whose top patch (both faces) and one side face are
 /// wound backwards: every edge is still used exactly twice, but the
 /// patch boundary edges run in the same direction on both sides.
