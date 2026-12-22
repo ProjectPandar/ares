@@ -17,6 +17,8 @@ mod layer_swap;
 mod refusals;
 #[path = "cli_slicedata_loaded_supports.rs"]
 mod supports;
+#[path = "cli_slicedata_loaded_zero.rs"]
+mod zero;
 
 use super::super::cli_top_level_slice_actions::{MK4, X1C};
 use super::{
