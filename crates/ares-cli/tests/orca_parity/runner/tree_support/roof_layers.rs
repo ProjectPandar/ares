@@ -277,3 +277,41 @@ fn tree_first_roof_fill_axis_matches_native_with_grid_interface() {
         &[("support_interface_pattern", "grid")],
     );
 }
+
+fn has_mixed_roof_roles(stream: &str) -> bool {
+    stream.split("\n;Z:").skip(1).any(|block| {
+        let (_, body) = block.split_once('\n').unwrap();
+        let mut support = false;
+        let mut interface = false;
+        for line in body.lines() {
+            if let Some(role) = line.strip_prefix(";TYPE:") {
+                support |= role == "Support";
+                interface |= role == "Support interface";
+            }
+        }
+        support && interface
+    })
+}
+
+#[test]
+fn tree_roof_base_areas_match_native_with_soluble_interface() {
+    let Some(case) = super::soluble_overhang_case(
+        "tree-support/slim/roof-base-soluble-staggered",
+        "tree_slim",
+        &[
+            ("support_top_z_distance", "0"),
+            ("support_filament", "1"),
+            ("support_interface_filament", "2"),
+            ("support_interface_top_layers", "4"),
+        ],
+        "tree-roof-base.stl",
+    ) else {
+        return;
+    };
+    assert!(
+        has_mixed_roof_roles(std::str::from_utf8(&case.reference).unwrap()),
+        "Native reference must mix roof and roof-base roles in one layer"
+    );
+    let outcome = crate::compare_case(&case);
+    assert_eq!(outcome.status, "PASS", "{}", outcome.detail);
+}
