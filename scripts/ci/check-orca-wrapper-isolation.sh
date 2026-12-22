@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
+replay_cpu="$(taskset -pc $$ | sed 's/^.*: //' | cut -d, -f1 | cut -d- -f1)"
+export ORCA_REPLAY_CPU="$replay_cpu"
 root=$(mktemp -d /tmp/orca-wrapper-isolation-XXXX)
 mkdir -p "$root/source/bin" "$root/libs"
 printf '#!/bin/sh\nprintf "%%s\\n" "$APPDIR" "$@"\n' > "$root/source/bin/orca-slicer"

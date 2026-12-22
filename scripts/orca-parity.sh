@@ -24,6 +24,10 @@ if [ ! -x "$APPDIR/bin/orca-slicer" ]; then
     exit 127
 fi
 
+case "${ORCA_REPLAY_CPU:-}" in
+    ''|*[!0-9]*) echo 'ORCA_REPLAY_CPU must name one CPU' >&2; exit 2 ;;
+esac
+
 # The nix eval is expensive and flaky under repeated invocations; cache the
 # resolved library paths across runs (force a refresh with ORCA_LIB_REFRESH=1).
 CACHE="${ORCA_LIB_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ares/orca-parity-250b-libs.cache}"
@@ -98,6 +102,6 @@ fi
 
 # setarch itself must load system libraries, so it runs with LD_LIBRARY_PATH
 # stripped; the inner env restores the AppImage path for orca-slicer only.
-exec env -u LD_LIBRARY_PATH setarch -R \
+exec env -u LD_LIBRARY_PATH taskset -c "$ORCA_REPLAY_CPU" setarch -R \
     env LD_LIBRARY_PATH="$native_library_path" LC_ALL=C APPDIR="$APPDIR" \
     "$APPDIR/bin/orca-slicer" "$@"
