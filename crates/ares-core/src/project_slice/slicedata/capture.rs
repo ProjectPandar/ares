@@ -31,6 +31,15 @@ pub(in crate::project_slice) fn capture(
         .predecessor
         .predecessor
         .predecessor;
+    let process = &traversal.resolved.views.full.process;
+    let mut support_layers = ordered.support_layers.clone();
+    crate::project_slice::path_simplification::simplify_support_layers(
+        &mut support_layers,
+        traversal.scale,
+        process.print.resolution.0,
+        process.gcode.enable_arc_fitting == crate::ArcFittingMode::Enabled
+            && !process.print.spiral_mode.0,
+    );
     let mut objects = Vec::with_capacity(traversal.objects.len());
     for object_index in 0..traversal.objects.len() {
         let prelude = &traversal.objects[object_index]
@@ -136,8 +145,7 @@ pub(in crate::project_slice) fn capture(
                 slices: slices.iter().map(expolygon).collect(),
             })
             .collect();
-        let support_layers = ordered
-            .support_layers
+        let support_layers = support_layers
             .get(object_index)
             .map_or(&[][..], Vec::as_slice)
             .iter()
