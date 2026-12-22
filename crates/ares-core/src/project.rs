@@ -5,6 +5,7 @@ mod cut_information;
 mod domain;
 pub(crate) use domain::ConfigComposer;
 pub(crate) use domain::assembly;
+pub(crate) mod amf;
 pub(crate) mod effective_config;
 pub(crate) mod export;
 mod export_stl;
@@ -43,6 +44,7 @@ pub use upward_machine::{SavedPrinterIdentity, UpwardMachineInput, UpwardMachine
 mod xml;
 mod xml_characters;
 
+pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
 pub use domain::{
     CliModel, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance,

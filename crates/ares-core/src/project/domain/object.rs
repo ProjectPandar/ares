@@ -32,6 +32,18 @@ impl ProjectObject {
         }
     }
 
+    pub(crate) fn add_instance(&mut self, instance: ProjectInstance) {
+        self.instances.push(instance.clone());
+        self.import_instances.push(instance);
+    }
+
+    pub(crate) fn clone_without_instances(&self) -> Self {
+        let mut clone = self.clone();
+        clone.instances.clear();
+        clone.import_instances.clear();
+        clone
+    }
+
     pub fn id(&self) -> u32 {
         self.id
     }

@@ -1,6 +1,6 @@
 use super::{Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
 use crate::{
-    SliceError,
+    AmfLoadError, SliceError,
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
 };
 use std::collections::BTreeMap;
@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 pub enum CliModel {
     Stl(Box<ImportedStl>),
     Obj(Box<ProjectVolume>),
+    Amf(Vec<ProjectObject>),
     Plain(Vec<ProjectObject>),
     Saved(Box<Project>),
 }
@@ -23,6 +24,17 @@ impl CliModel {
     pub fn obj(input: &[u8], name: &str) -> Result<Self, SliceError> {
         let volume = crate::project::obj::read(input, name).map_err(SliceError::model_read)?;
         Ok(Self::Obj(Box::new(volume)))
+    }
+
+    pub fn amf(input: &[u8], name: &str) -> Result<(Self, bool), SliceError> {
+        Self::amf_with_diagnostic(input, name).map_err(|error| {
+            SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
+        })
+    }
+
+    pub fn amf_with_diagnostic(input: &[u8], name: &str) -> Result<(Self, bool), AmfLoadError> {
+        let (objects, use_inches) = crate::project::amf::read(input, name)?;
+        Ok((Self::Amf(objects), use_inches))
     }
 
     pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
@@ -61,6 +73,7 @@ impl CliModel {
     fn append(self, objects: &mut Vec<ProjectObject>) {
         match self {
             Self::Stl(model) => append_stl(*model, objects),
+            Self::Amf(model) => objects.extend(model),
             Self::Plain(model) => objects.extend(model),
             Self::Saved(_) => unreachable!("saved project must be first"),
             Self::Obj(volume) => {
@@ -132,7 +145,7 @@ impl Project {
                 CliModel::Plain(_) => {
                     first_archive.get_or_insert(index as u32);
                 }
-                CliModel::Obj(_) => {}
+                CliModel::Obj(_) | CliModel::Amf(_) => {}
                 CliModel::Saved(_) => unreachable!("saved project must be first"),
             }
             model.append(&mut objects);

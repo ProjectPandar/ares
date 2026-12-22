@@ -260,6 +260,13 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn amf_load_error(&mut self, error: &ares_core::AmfLoadError) {
+        // Format/AMF.cpp:927 logs the parser line and message before load failure.
+        if let Some(message) = error.diagnostic() {
+            self.error(format_args!("{message}"));
+        }
+    }
+
     pub(crate) fn invalid_plate_selection(&mut self, selection: i32, total: usize) {
         // OrcaSlicer.cpp:5293
         self.error(format_args!("invalid plate id {selection}, total {total}"));

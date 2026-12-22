@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_slice/amf_import.rs"]
+mod amf_import;
 #[path = "direct_stl_slice/empty_layer_series_thin_raft.rs"]
 mod empty_layer_series_thin_raft;
 #[path = "direct_stl_slice/empty_print.rs"]
