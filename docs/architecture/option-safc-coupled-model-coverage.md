@@ -1,6 +1,6 @@
 # SAFC coupled option-family bounded source slice
 
-Status: Proposed. This slice adds coverage for the coupled active-model SAFC options.
+Status: Implemented. The coupled active-model SAFC slice landed in `crates/ares-core/src/project_slice/gcode_emit/small_area.rs` and `crates/ares-core/src/extrusions/small_area.rs`; the proving parity test is `crates/ares-cli/tests/orca_parity/option_coverage/safc_coverage.rs::safc_coupled_models_preserve_whole_output_and_segment_consumers`.
 
 ## Selection and ownership
 

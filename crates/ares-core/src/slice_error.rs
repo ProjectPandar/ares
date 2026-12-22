@@ -206,7 +206,6 @@ pub enum SliceError {
     FilamentNotSupportedByMappedExtruder {
         plate_index: u32,
     },
-    ProjectSlicingIncomplete,
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
     Canceled,
@@ -339,7 +338,6 @@ impl fmt::Display for SliceError {
             Self::FilamentNotSupportedByMappedExtruder { .. } => {
                 f.write_str("Some filaments cannot be printed on the extruder mapped to.")
             }
-            Self::ProjectSlicingIncomplete => f.write_str("ProjectSlicingIncomplete"),
             Self::Canceled => f.write_str("Background processing has been canceled"),
             Self::GcodePathConflict([first, second]) => {
                 write!(f, "Found gcode path conflicts between object {first} and {second}")
