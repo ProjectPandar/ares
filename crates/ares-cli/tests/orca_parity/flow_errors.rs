@@ -1,7 +1,7 @@
 //! `Flow.cpp:147-164`: processing errors are not hidden Print validation.
 use std::fs;
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
+use ares_core::{ConfigOverrides, FlowSpacingError, GenerationMetadata, SliceError, SlicerContext};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -13,7 +13,12 @@ const INVALID_SPACING: &str = "Invalid spacing supplied to Flow::with_spacing(),
 
 #[test]
 fn s1plus_pure_processing_returns_spacing_invalid_argument() {
-    verify_error("flow-s1plus-red-", b"{}", INVALID_SPACING);
+    verify_error("flow-s1plus-red-", b"{}", INVALID_SPACING, |error| {
+        matches!(
+            error,
+            SliceError::FlowSpacing(FlowSpacingError::InvalidSpacing)
+        )
+    });
 }
 
 #[test]
@@ -22,6 +27,12 @@ fn narrow_width_returns_negative_spacing() {
         "flow-negative-spacing-",
         br#"{"inner_wall_line_width":"0.01"}"#,
         "Flow::spacing() produced negative spacing. Did you set some extrusion width too small?",
+        |error| {
+            matches!(
+                error,
+                SliceError::FlowSpacing(FlowSpacingError::NegativeSpacing)
+            )
+        },
     );
 }
 
@@ -31,6 +42,7 @@ fn zero_bridge_ratio_keeps_preflight_first_error() {
         "flow-negative-volume-",
         br#"{"bridge_flow":"0","thick_bridges":"0"}"#,
         "invalid Orca option bridge_flow",
+        |error| matches!(error, SliceError::InvalidInput(message) if message == "invalid Orca option bridge_flow"),
     );
 }
 
@@ -222,7 +234,12 @@ fn lockedzag_percent_zero_width_matches_native_flow_exception() {
     );
 }
 
-fn verify_error(prefix: &str, overrides_json: &[u8], expected: &str) {
+fn verify_error(
+    prefix: &str,
+    overrides_json: &[u8],
+    expected: &str,
+    expected_error: impl Fn(&SliceError) -> bool,
+) {
     let overrides = ConfigOverrides::from_json(overrides_json).unwrap();
     let hash = Sha256::digest(INPUT)
         .iter()
@@ -268,8 +285,16 @@ fn verify_error(prefix: &str, overrides_json: &[u8], expected: &str) {
         serde_json::to_vec_pretty(&outcome).unwrap(),
     )
     .unwrap();
+    let error = match &result {
+        Ok(_) => panic!(
+            "pure processing must fail; evidence: {}",
+            directory.display()
+        ),
+        Err(error) => error,
+    };
+    assert_eq!(error.to_string(), expected, "{}", directory.display());
     assert!(
-        matches!(result, Err(SliceError::InvalidInput(ref message)) if message == expected),
+        expected_error(error),
         "pure processing must return the source Flow exception; evidence: {}",
         directory.display()
     );
