@@ -1,6 +1,7 @@
 use serde_json::Value;
 
 use crate::SliceError;
+use crate::options::scalar_float_prefix;
 
 use super::{float_value, option_definition};
 
@@ -104,20 +105,16 @@ fn float_or_percent_array(value: &Value, key: &str) -> Result<Vec<FloatOrPercent
 }
 
 fn parse_float_or_percent(text: &str, key: &str) -> Result<FloatOrPercent, SliceError> {
-    let text = text.trim();
-    let (text, percent) = text
-        .strip_suffix('%')
-        .map_or((text, false), |text| (text.trim(), true));
-    let value = text.parse::<f64>().map_err(|_| {
-        SliceError::InvalidInput(format!("{key} must contain finite FloatOrPercent values"))
-    })?;
-    if value.is_finite() {
-        Ok(FloatOrPercent { value, percent })
-    } else {
-        Err(SliceError::InvalidInput(format!(
-            "{key} must contain finite FloatOrPercent values"
-        )))
-    }
+    let value = scalar_float_prefix(text)
+        .and_then(|prefix| prefix.parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| {
+            SliceError::InvalidInput(format!("{key} must contain finite FloatOrPercent values"))
+        })?;
+    Ok(FloatOrPercent {
+        value,
+        percent: text.contains('%'),
+    })
 }
 
 fn default_float_or_percent_value(key: &str) -> Result<FloatOrPercent, SliceError> {

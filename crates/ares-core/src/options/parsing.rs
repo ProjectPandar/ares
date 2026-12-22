@@ -1,6 +1,7 @@
 use serde_json::Value;
 
 use crate::SliceError;
+use crate::options::scalar_float_prefix;
 
 pub(crate) fn parse_numeric_vector(key: &str, value: &Value) -> Result<Vec<f64>, SliceError> {
     match value {
@@ -44,6 +45,7 @@ fn parse_numeric_text(key: &str, text: &str) -> Result<Vec<f64>, SliceError> {
 }
 
 fn parse_single_number(key: &str, text: &str) -> Result<f64, SliceError> {
-    text.parse::<f64>()
-        .map_err(|_| SliceError::InvalidInput(format!("{key} must contain numbers")))
+    scalar_float_prefix(text)
+        .and_then(|prefix| prefix.parse::<f64>().ok())
+        .ok_or_else(|| SliceError::InvalidInput(format!("{key} must contain numbers")))
 }

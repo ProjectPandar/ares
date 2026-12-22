@@ -2,7 +2,9 @@ use serde_json::Value;
 
 use crate::SliceError;
 
-use super::super::{SliceOptions, parsing::parse_numeric_vector, registry};
+use super::super::{
+    SliceOptions, parsing::parse_numeric_vector, registry, scalar_float_prefix, scalar_int_prefix,
+};
 
 pub(super) const SCALING_FACTOR: f64 = 0.000001;
 
@@ -92,9 +94,8 @@ fn scalar_f64(value: &Value, key: &str) -> Result<f64, SliceError> {
             .as_f64()
             .filter(|value| value.is_finite())
             .ok_or_else(|| SliceError::InvalidInput(format!("{key} must be a finite number"))),
-        Value::String(text) => text
-            .parse::<f64>()
-            .ok()
+        Value::String(text) => scalar_float_prefix(text)
+            .and_then(|prefix| prefix.parse::<f64>().ok())
             .filter(|value| value.is_finite())
             .ok_or_else(|| SliceError::InvalidInput(format!("{key} must be a finite number"))),
         _ => Err(SliceError::InvalidInput(format!(
@@ -108,9 +109,9 @@ fn scalar_i64(value: &Value, key: &str) -> Result<i64, SliceError> {
         Value::Number(number) => number
             .as_i64()
             .ok_or_else(|| SliceError::InvalidInput(format!("{key} must be an integer"))),
-        Value::String(text) => text
-            .parse::<i64>()
-            .map_err(|_| SliceError::InvalidInput(format!("{key} must be an integer"))),
+        Value::String(text) => scalar_int_prefix(text)
+            .and_then(|prefix| prefix.parse::<i64>().ok())
+            .ok_or_else(|| SliceError::InvalidInput(format!("{key} must be an integer"))),
         _ => Err(SliceError::InvalidInput(format!(
             "{key} must be an integer"
         ))),
