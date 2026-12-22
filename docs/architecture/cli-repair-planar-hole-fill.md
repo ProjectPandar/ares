@@ -45,7 +45,7 @@ diagonal *planar* loop (a missing side face) is filled by the plane
 polygon under any triangulation, and the side-face witness below
 proves byte equality against Native's CDT2-filled mesh.
 
-## Included behavior (sliced routes only)
+## Included behavior (shared repair path)
 
 Wired through `project/domain/repair.rs` (`repair_geometry`), which
 today calls the shared `exact_cleanup_indexed`. The sliced entry point
@@ -53,9 +53,11 @@ becomes: run the existing exact cleanup unchanged; only when it
 refuses with the closed-shell reason, attempt the planar fill below on
 the original faces; any other refusal (opposite-coincident faces,
 multi-shell decisions, dirty multi-component shells) propagates as
-today. `exact_cleanup` itself is untouched, so the STL export route
-(`project/export_stl.rs:311`, direct call) and the export-3MF route
-(no repair transform) keep their current behavior exactly.
+today. `exact_cleanup` itself is untouched. The direct raw-STL
+`--export-stl` route (`project/export_stl.rs:311`, direct call) keeps
+its behavior, while every route using `project/domain/repair.rs`
+(slicing, saved 3MF export, and the export-3MF routes documented in
+`export-3mf-repair-routes.md`) shares this planar fill.
 
 Planar fill admission, all on the cleaned faces (exact weld by
 lowest original index, degenerate faces dropped, same-parity
@@ -113,11 +115,12 @@ provenance remap does not reproduce.
 - Inconsistent winding and non-manifold edges (orientation repair
   upstream, `orient_soup`/`orient_with_cgal`), multi-component shells
   with holes (the multi-shell unchanged requirement is untouched).
-- Export routes: STL export keeps refusing holes; export-3MF keeps
-  applying no repair transform. Upstream fills on both
-  (`OrcaSlicer.cpp:5246-5261` transforms precede all actions); the
-  divergence is already the port's standing boundary and a faithful
-  `triangulate_hole` port is required to close it.
+- Raw STL `--export-stl` export keeps refusing holes because it calls
+  `project/export_stl.rs` directly. Upstream fills on all routes
+  (`OrcaSlicer.cpp:5246-5261` transforms precede all actions), and the
+  raw export boundary needs a faithful `triangulate_hole` port to
+  close. `--export-3mf` routes use the shared repair path and admit
+  exact-planar holes; non-planar loops remain deferred below.
 - Tolerance crack welding (`close_cracks`, `weld_border_vertices`)
   and `merge_duplicated_vertices_in_boundary_cycles` beyond the
   exact weld: shells whose holes only appear after those steps keep
