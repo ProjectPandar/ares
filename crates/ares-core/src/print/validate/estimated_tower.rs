@@ -260,10 +260,10 @@ fn extruders(
     support.dedup();
     slots.extend(support);
     if include_custom_gcode {
-        let colour_count = config.option("filament_colour").strings().len() as u32;
+        let colour_count = config.option("filament_colour").strings().len();
         for item in project.curr_plate_custom_gcodes().gcodes {
-            if item.kind == CustomGCodeType::ToolChange && item.extruder <= colour_count {
-                slots.push(item.extruder.wrapping_sub(1));
+            if item.kind == CustomGCodeType::ToolChange && item.extruder as usize <= colour_count {
+                slots.push(item.extruder.wrapping_sub(1) as u32);
             }
         }
     }

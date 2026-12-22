@@ -199,8 +199,6 @@ fn extract_code<'a, 'b: 'a>(
                         required(code, "extra")?,
                     )
                 };
-                let extruder = u32::try_from(extruder)
-                    .map_err(|_| invalid(format_args!("extruder {extruder} is out of range")))?;
                 plates.entry(key).or_default().gcodes.push(CustomGCodeItem {
                     print_z,
                     kind,

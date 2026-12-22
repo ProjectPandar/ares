@@ -55,8 +55,8 @@ fn parse_item(json: &Value) -> Result<CustomGCodeItem, &'static str> {
         .ok_or("expected a number for 'print_z'")?;
     let extruder = json["extruder"]
         .as_f64()
-        .filter(|&value| (0.0..=f64::from(i32::MAX)).contains(&value))
-        .ok_or("expected a nonnegative tool ID for 'extruder'")? as u32;
+        .filter(|&value| (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(&value))
+        .ok_or("expected a signed 32-bit tool ID for 'extruder'")? as i32;
     let color = json["color"]
         .as_str()
         .ok_or("expected a string for 'color'")?
