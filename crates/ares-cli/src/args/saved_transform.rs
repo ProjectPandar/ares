@@ -139,7 +139,7 @@ impl DirectSliceArgs {
         )
         .report(
             #[cfg(target_os = "linux")]
-            self.strict,
+            self.strict_enabled(),
         );
     }
 }
@@ -148,9 +148,11 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     use CliSavedProjectTransform::{ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale};
     let args = &mut cli.direct;
     let saved_project_slice = supports_saved_slice(args);
+    let inspect_route = args.inspected() || args.strict_only_route();
     if args.ensure_on_bed.is_some()
         && !args.supports_single_loaded_stl_slice()
         && !supports_saved_slice(args)
+        && !inspect_route
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
@@ -164,12 +166,14 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         && args.orient.is_some()
         && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
         && !crate::direct_stl::orient::supports_slice_orientation(args)
+        && !inspect_route
     {
         print_options::command()
             .mut_arg("orient", |arg| arg.requires("model_export"))
             .get_matches();
     }
     let ground = if saved_project_slice
+        || inspect_route
         || (cli.command.is_none()
             && (args.supports_direct_stl_ground_route()
                 || args.supports_unsliced_stl_export_ground_route()))
@@ -178,9 +182,15 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     } else {
         Vec::new()
     };
-    args.saved_transform
-        .resolve_order(matches, ground, saved_project_slice && args.convert_unit);
+    args.saved_transform.resolve_order(
+        matches,
+        ground,
+        (saved_project_slice || inspect_route) && args.convert_unit,
+    );
     let transforms = args.saved_transform.ordered();
+    if inspect_route {
+        return;
+    }
     if transforms
         .iter()
         .all(|transform| matches!(transform, Ground(_)))
@@ -263,7 +273,7 @@ impl DirectSliceArgs {
         self.export_3mf.is_none()
             && !self.export_stl
             && self.export_stls.is_none()
-            && !self.inspect_mesh
+            && self.inspect_mesh.is_none()
             && self.inspect_paint.is_none()
             && !(self.info && self.selection.is_none())
             && self
@@ -277,7 +287,7 @@ impl DirectSliceArgs {
             && !self.info
             && !self.export_stl
             && self.export_stls.is_none()
-            && !self.inspect_mesh
+            && self.inspect_mesh.is_none()
             && self.inspect_paint.is_none()
             && matches!(self.inputs.as_slice(), [input]
                 if crate::input_extension(input).as_deref() == Some("stl"))

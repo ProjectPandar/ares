@@ -60,7 +60,7 @@ pub(super) fn reject_stdout_conflicts(
     if destination == Path::new("-")
         && let Some((_, flag)) = [
             (args.selection.is_some(), "slice"),
-            (args.strict, "strict"),
+            (args.strict_present(), "strict"),
             (args.convert_unit, "convert-unit"),
             (args.arrange.requested(), "arrange"),
         ]

@@ -52,10 +52,11 @@ impl PositionalWarnings {
     }
 }
 
-// resolve_cli_input_path (libslic3r/utils.cpp:1577–1588): never canonicalize an
-// absolute argument or consult the filesystem when collapsing relative components.
+// resolve_cli_input_path (libslic3r/utils.cpp:1577–1588): preserve empty,
+// open-protocol, and absolute arguments; otherwise complete against the
+// invocation directory and collapse relative components without filesystem access.
 pub(super) fn resolve_input(input: &Path) -> PathBuf {
-    if input.is_absolute() {
+    if input.as_os_str().is_empty() || is_supported_open_protocol(input) || input.is_absolute() {
         return input.to_owned();
     }
     let Ok(directory) = std::env::current_dir() else {
@@ -72,4 +73,18 @@ pub(super) fn resolve_input(input: &Path) -> PathBuf {
         }
     }
     result
+}
+
+fn is_supported_open_protocol(input: &Path) -> bool {
+    input.to_str().is_some_and(|url| {
+        [
+            "orcaslicer://open",
+            "prusaslicer://open",
+            "bambustudio://open",
+            "bambustudioopen://",
+            "cura://open",
+        ]
+        .iter()
+        .any(|prefix| url.starts_with(prefix))
+    })
 }

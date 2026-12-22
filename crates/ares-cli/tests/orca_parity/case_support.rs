@@ -2,7 +2,10 @@
 
 use crate::{BTreeMap, Runner, Value};
 use case_helpers::ParityOutcome;
-
+#[path = "adaptive_cubic_bodies.rs"]
+mod adaptive_cubic_bodies;
+#[path = "arachne_top_wall_split.rs"]
+mod arachne_top_wall_split;
 #[path = "case_helpers.rs"]
 pub(crate) mod case_helpers;
 #[cfg(target_os = "linux")]
@@ -14,11 +17,6 @@ pub(crate) mod outcomes;
 pub(crate) mod smoke_overrides;
 #[path = "vendor_inventory.rs"]
 pub(crate) mod vendor_inventory;
-
-#[path = "adaptive_cubic_bodies.rs"]
-mod adaptive_cubic_bodies;
-#[path = "arachne_top_wall_split.rs"]
-mod arachne_top_wall_split;
 
 #[path = "cli_compatible_expression_group.rs"]
 pub(crate) mod cli_compatible_expression_group;
@@ -188,6 +186,8 @@ pub(super) use self::{
     cli_no_check::{inventory as cli_inventory, run as cli_run},
     export_3mf_sliced::invoke as invoke_cli,
 };
+#[path = "cli_new_options.rs"]
+mod cli_new_options;
 #[path = "cli_no_check_support_warning.rs"]
 mod cli_no_check_support_warning;
 #[path = "cli_non_bbl_3mf.rs"]
