@@ -207,7 +207,7 @@ fn append_wipe_before_external(
     }
     let current = first.polyline.points[0];
     let previous = first.polyline.points[1];
-    // `GCode.cpp:8583,8608-8617`: reconstruct the ordinary clipped tail
+    // `GCode.cpp:8583,8609-8617`: reconstruct the ordinary clipped tail
     // from the stored loop, then use the penultimate vertex at a closed seam.
     let mut next = clipped_loop_end(paths, clip_length, geometry);
     if next.x == current.x && next.y == current.y && last.polyline.points.len() >= 2 {
@@ -230,7 +230,7 @@ fn append_wipe_before_external(
     if length == 0.0 {
         return Ok(());
     }
-    // `GCode.cpp:5859`: `dist = std::min(scaled(nozzle_diam) * 0.5,
+    // `GCode.cpp:8638`: `dist = std::min(scaled(nozzle_diam) * 0.5,
     // scaled(paths.front().width) * 0.5)` — `scaled<coord_t>`
     // (`Point.hpp:662-668`) divides in the operand's own float domain
     // (the f32 width by f32(SCALING_FACTOR), the f64 nozzle by
@@ -248,16 +248,21 @@ fn append_wipe_before_external(
         + sine * (base_x - current.x as f64)
         + cosine * (base_y - current.y as f64);
     let point = crate::geometry::Point::new(x.round() as i64, y.round() as i64);
-    // `discoveredTouchingLines > 1` (`GCode.cpp:5867-5883`): the hop
+    // `discoveredTouchingLines > 1` (`GCode.cpp:8649-8668`): the hop
     // only de-retracts when the point sits inside the model — at least
     // two region perimeter entities must have a segment within one
-    // nozzle diameter of it (the wall itself plus a neighbour).
+    // nozzle diameter of it (the wall itself plus a neighbour). The
+    // `:8653` query passes `scale_(nozzle_diam)` to
+    // `LinesDistancer::all_lines_in_radius` (`AABBTreeLines.hpp:361-364`),
+    // and `AABBTreeIndirect.hpp:650` accepts only
+    // `sqr_dist < squared_distance_limit`; the nozzle-diameter boundary
+    // itself is not touching.
     let nozzle_radius = state.options.nozzle_diameter / geometry.scale.factor();
     let mut touching = 0;
     for polyline in region_perimeters {
         if polyline
             .windows(2)
-            .any(|segment| point_segment_distance(point, segment) <= nozzle_radius)
+            .any(|segment| point_segment_distance(point, segment) < nozzle_radius)
         {
             touching += 1;
             if touching > 1 {

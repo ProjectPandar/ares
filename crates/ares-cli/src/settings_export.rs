@@ -220,7 +220,10 @@ fn export_json(
             }
         })?;
     let explicit = request.load_settings.is_some() || request.load_filaments.is_some();
-    let context = request.actions.context(ares_core::SlicerContext::new(0));
+    let context = request
+        .actions
+        .context(ares_core::SlicerContext::new(0))
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     let post_process = opened
         .check_post_process(&context)
         .map_err(io::Error::other);

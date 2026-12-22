@@ -2,6 +2,14 @@
 
 ## Boundary and non-negotiable decisions
 
+Seed deviation: upstream seeds the template MT19937 from the wall clock at
+`GCode.cpp:3585`, making template `random()` output nondeterministic between
+runs. Ares intentionally keeps its explicit caller-supplied fixed seed (CLI
+seed 0; replay lanes pin the reference seed) and does not read the wall clock.
+Do not change the seed. This is an intentional deviation, not a port target;
+seeded-lane tests pin Native to compare the same stream, while official-lane
+cases that exercise these nondeterministic templates skip.
+
 Port OrcaSlicer40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19
 `PlaceholderParser.hpp:25-32::ContextData::rng`,
 `PlaceholderParser.cpp:714::expr::random` and `:1860-1868` (the context-bearing

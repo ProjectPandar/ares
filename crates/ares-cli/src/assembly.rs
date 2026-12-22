@@ -275,7 +275,9 @@ pub(super) async fn slice(
     let mut progress = |status: &ares_core::SlicingStatus<'_>| {
         eprintln!("Percent {}: {}", status.percent, status.text)
     };
-    let mut context = ares_core::SlicerContext::new(0).with_allow_mix_temp(args.allow_mix_temp);
+    let mut context = ares_core::SlicerContext::new(0)
+        .with_allow_mix_temp(args.allow_mix_temp)
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     if args.progress {
         context.set_status_callback(&mut progress);
     }

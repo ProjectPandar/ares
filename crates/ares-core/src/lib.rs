@@ -101,7 +101,7 @@ pub use options::{
     ProcessSurfaceFillOrder, ProcessToolChangeOrdering, RemapAxis,
 };
 pub use options::{
-    cli_scalar_uses_legacy, decode_config_value, decode_config_value_by_key,
+    cli_scalar_uses_legacy, cxx_stof, decode_config_value, decode_config_value_by_key,
     decode_float_or_percent_vector, decode_numeric_vector, encode_config_value,
     encode_config_value_by_key, normalize_cli_scalar_operand, scalar_float_prefix,
     scalar_int_prefix,
@@ -213,7 +213,7 @@ pub use slice_error::{
 };
 pub use slicer_context::{
     CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SlicerContext,
-    SlicingStatus,
+    SlicingStatus, TreeSupportDiagnostic,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

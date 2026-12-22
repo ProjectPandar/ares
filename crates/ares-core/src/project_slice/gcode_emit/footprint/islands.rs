@@ -204,10 +204,9 @@ fn geometry_error(error: ClipperError) -> SliceError {
     SliceError::InvalidInput(format!("first-layer support coverage: {error:?}"))
 }
 
-/// `Brim.cpp:590-634`: support contours that the brim must avoid. Tree
-/// support contributes its first-layer slice contours (`lslices`),
-/// inner-normal support contributes the spacing coverage of its fills
-/// (`polygons_covered_by_spacing`).
+/// `Brim.cpp:642-665`: support contours that the brim must avoid. Tree
+/// support uses its first-layer slice contours (`lslices`, `:649-659`),
+/// inner-normal support uses the spacing coverage of its fills (`:643-646`).
 pub(in crate::project_slice::gcode_emit) fn support_no_brim(
     inner_tree: bool,
     layer: &InstalledSupportLayer,
@@ -215,7 +214,7 @@ pub(in crate::project_slice::gcode_emit) fn support_no_brim(
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     match inner_tree {
         true => Ok(layer
-            .support_islands
+            .slices
             .iter()
             .map(|polygon| ExPolygon::new(polygon.contour().clone(), Vec::new()))
             .collect()),

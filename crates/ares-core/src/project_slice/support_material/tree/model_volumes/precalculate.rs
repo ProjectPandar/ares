@@ -11,6 +11,7 @@ impl TreeModelVolumes<'_> {
         max_layer: usize,
         cancel: &CancelToken,
     ) -> Result<(), SliceError> {
+        self.precalculated = true;
         cancel.check()?;
         self.radii.prepare_tip_radii(self.settings);
         let delta = self.settings.xy_distance - self.settings.xy_min_distance;

@@ -20,7 +20,7 @@ pub(super) use prefix::{
     FloatPrefixError, cxx_float_prefix_c_locale, point_vector_coordinate, trim_c_locale_whitespace,
 };
 use prefix::{cxx_float_prefix, decimal_int_prefix};
-pub use prefix::{scalar_float_prefix, scalar_int_prefix};
+pub use prefix::{cxx_stof, scalar_float_prefix, scalar_int_prefix};
 
 fn scalar<T>(value: &str) -> Result<T, String>
 where

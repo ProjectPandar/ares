@@ -15,6 +15,12 @@ pub fn scalar_float_prefix(operand: &str) -> Option<String> {
     (extracted && number.is_finite()).then(|| trimmed[..end].to_owned())
 }
 
+/// C++ `std::stof`: parse a leading C-locale float prefix as an `f32`.
+pub fn cxx_stof(operand: &str) -> Option<f32> {
+    let prefix = scalar_float_prefix(operand)?;
+    prefix.parse::<f32>().ok().filter(|value| value.is_finite())
+}
+
 /// `istringstream >> int` (`Config.hpp:1040-1050`): in-range decimal prefix or `None`.
 pub fn scalar_int_prefix(operand: &str) -> Option<String> {
     let prefix = decimal_int_prefix(trim_c_locale_whitespace(operand))?;

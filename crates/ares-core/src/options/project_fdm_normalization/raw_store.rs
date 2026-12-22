@@ -1,6 +1,6 @@
 use super::{FdmStore, FeatureFilamentSelector};
 use crate::OptionValueKind as Kind;
-use crate::options::{format_number, json_deserialize};
+use crate::options::{format_number, json_deserialize, scalar_float_prefix, scalar_int_prefix};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
 /// Raw document map behind the store trait, mirroring upstream presence
@@ -18,14 +18,12 @@ impl<'a> RawStore<'a> {
 
 fn int_token(value: &RawConfigValue) -> Option<i32> {
     let token = value.token()?;
-    let token = json_deserialize::scalar_token(Kind::Int, &token).ok()?;
-    token.parse::<i32>().ok()
+    scalar_int_prefix(&token)?.parse::<i32>().ok()
 }
 
 fn float_token(value: &RawConfigValue) -> Option<f64> {
     let token = value.token()?;
-    let token = json_deserialize::scalar_token(Kind::Float, &token).ok()?;
-    token.parse::<f64>().ok()
+    scalar_float_prefix(&token)?.parse::<f64>().ok()
 }
 
 fn bool_token(value: &RawConfigValue) -> bool {

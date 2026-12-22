@@ -193,6 +193,7 @@ pub(super) fn run(
         .with_downward_check(&targets, &mut downward_report)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
     pipe.loading_finished();

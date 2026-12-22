@@ -377,3 +377,14 @@ fn settings_backup_path() -> PathBuf {
     path.push("_temp_3.config");
     path
 }
+
+/// Writes tree-support warnings to stdout in native emission order.
+pub(crate) fn tree_support_diagnostic(event: ares_core::TreeSupportDiagnostic) {
+    match event {
+        ares_core::TreeSupportDiagnostic::NotPrecalculatedPlaceableAreas { radius, layer } => {
+            println!(
+                "Error: Not precalculated Placeable areas requested, radius {radius}, layer {layer}, critical: 0"
+            );
+        }
+    }
+}

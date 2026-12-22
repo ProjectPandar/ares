@@ -16,6 +16,7 @@ impl<'a> SlicerContext<'a> {
             include_warning_statuses: self.include_warning_statuses,
             validation_warning: None,
             gcode_diagnostic: self.gcode_diagnostic,
+            tree_support_diagnostic: self.tree_support_diagnostic,
             gcode_filename: self.gcode_filename,
             thumbnail_images: self.thumbnail_images.clone(),
             render_thumbnails: self.render_thumbnails,

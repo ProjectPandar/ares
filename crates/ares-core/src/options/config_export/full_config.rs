@@ -6,7 +6,7 @@ use crate::options::config_export::value::serialize_config_value;
 use crate::options::config_export::writer::append_line;
 use crate::options::config_types::format_number;
 use crate::options::registry::OptionValueKind as Kind;
-use crate::options::{LegacyAction, find_explicit_rule, registry};
+use crate::options::{LegacyAction, find_explicit_rule, registry, scalar_float_prefix};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ProjectSettings, SliceError};
 
@@ -171,10 +171,10 @@ pub(super) fn write_entries(
         let rendered = match crate::options::registry::option_definition(key)
             .map(|definition| definition.kind)
         {
-            Some(Kind::Float) => rendered
-                .parse::<f64>()
+            Some(Kind::Float) => scalar_float_prefix(&rendered)
+                .and_then(|prefix| prefix.parse::<f64>().ok())
                 .map(format_number)
-                .map_err(|_| invalid(format!("invalid Orca option {key}: expected a float")))?,
+                .ok_or_else(|| invalid(format!("invalid Orca option {key}: expected a float")))?,
             _ => rendered.to_owned(),
         };
         let raw_is_nil = enum_vector_is_nil(key, &rendered)

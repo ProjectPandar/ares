@@ -7,7 +7,7 @@ use super::{
     transform::scaled_flush_matrix,
     value::serialize_config_value,
 };
-use crate::options::project_config_views::ProjectConfigViews;
+use crate::options::{project_config_views::ProjectConfigViews, scalar_float_prefix};
 use crate::project::{ConfigComposer, raw_settings::ProjectSettingsRaw};
 
 const START: &[u8] = b"; CONFIG_BLOCK_START\n";
@@ -138,7 +138,7 @@ fn write_runtime_tail(
             append_line(output, "first_layer_temperature", &nozzle.to_string());
         }
         if let Some(height) = find_entry(entries, "initial_layer_print_height")
-            .and_then(|token| token.parse::<f64>().ok())
+            .and_then(|token| scalar_float_prefix(token)?.parse::<f64>().ok())
         {
             append_line(output, "first_layer_height", &format!("{height:.3}"));
         }
