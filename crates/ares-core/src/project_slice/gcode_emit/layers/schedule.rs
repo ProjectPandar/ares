@@ -7,6 +7,7 @@ use crate::project_slice::{
 
 mod belt_brim;
 mod empty_layers;
+mod object_counts;
 mod pairs;
 
 const EPSILON: f64 = 1e-4;
@@ -35,6 +36,7 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     pub(in crate::project_slice::gcode_emit) label_inventory: super::super::object::LabelInventory,
     pub(super) labels: Vec<Vec<Option<ObjectLabels>>>,
     pub(super) object_layer_counts: Vec<usize>,
+    pub(super) sequential_layer_counts: Vec<usize>,
     pub(super) layer_count: usize,
     pub(super) skirt_schedule: super::skirt_schedule::SkirtSchedule,
     pub(in crate::project_slice::gcode_emit) belt_brim: Vec<Option<BeltBrimPlan>>,
@@ -53,23 +55,6 @@ impl Schedule {
 
     pub(in crate::project_slice::gcode_emit) fn layer_count(&self) -> usize {
         self.layer_count
-    }
-
-    /// The sequential by-object `m_layer_count` (`GCode.cpp:3500–3529`).
-    pub(in crate::project_slice::gcode_emit) fn m73_layer_count(&self, belt: bool) -> usize {
-        if belt {
-            // The belt schedule has already removed the empty lead-in.
-            return self
-                .merged
-                .iter()
-                .map(|(_, entry)| self.instances[entry.object_index].len())
-                .sum();
-        }
-        self.object_layer_counts
-            .iter()
-            .zip(&self.instances)
-            .map(|(layers, copies)| layers * copies.len())
-            .sum()
     }
 
     /// Per-object layer counts (`GCode.cpp:1721` collection); the
@@ -174,6 +159,14 @@ pub(in crate::project_slice::gcode_emit) fn build(
 
     empty_layers::check_print(traversal, &tool_ordering, belt_purge)?;
     tool_ordering.install_tower_support_layers(support);
+    let sequential_layer_counts = object_counts::count(object_counts::Input {
+        traversal,
+        objects,
+        support,
+        belt_brim: &belt_brim,
+        raft: raft.as_ref(),
+        belt: belt_printer,
+    });
     let mut merged = Vec::new();
     let mut raw_zs = Vec::new();
     let mut skirt_layers = Vec::new();
@@ -393,6 +386,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         label_inventory,
         labels,
         object_layer_counts,
+        sequential_layer_counts,
         layer_count,
         skirt_schedule,
         belt_brim,

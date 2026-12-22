@@ -43,7 +43,7 @@ impl VectorKind {
     pub(super) fn of_element(value: &Value) -> Self {
         match value.scalar() {
             Value::Integer(_) => Self::Ints,
-            Value::Nil | Value::Number(_) => Self::Floats,
+            Value::Nil | Value::Number(_) | Value::Percent(_) => Self::Floats,
             Value::String(_) => Self::Strings,
             Value::Bool(_) | Value::OptionBool(_) => Self::Bools,
             Value::List(_) => Self::Other,

@@ -161,6 +161,11 @@ pub fn option_definition(key: &str) -> Option<&'static OptionDefinition> {
         .map(|index| &OPTION_DEFINITIONS[index])
 }
 
+/// `ConfigOptionDef::ratio_over` (`PrintConfig.cpp`, 38 definitions).
+pub fn option_ratio_over(key: &str) -> &'static str {
+    definitions::ratio_over_for(key)
+}
+
 /// Metadata rows sorted by `key`, in the same keyspace as OPTION_DEFINITIONS
 /// (minus SLA-only options).
 pub const fn option_metadata_table() -> &'static [OptionMetadata] {
