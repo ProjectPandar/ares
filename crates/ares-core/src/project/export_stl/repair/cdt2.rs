@@ -103,13 +103,10 @@ fn average_normal(points: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// (`triangulate_hole.h:210–212`, `Cartesian/Iso_cuboid_3.h:237–247`).
 fn planar(points: &[[f64; 3]], average: &[f64; 3]) -> bool {
     let count = points.len() as f64;
-    let centroid = points.iter().fold([0.0; 3], |acc, p| {
-        [
-            acc[0] + p[0] / count,
-            acc[1] + p[1] / count,
-            acc[2] + p[2] / count,
-        ]
+    let sum = points.iter().fold([0.0; 3], |acc, p| {
+        [acc[0] + p[0], acc[1] + p[1], acc[2] + p[2]]
     });
+    let centroid = sum.map(|value| value / count);
     let mut cov = [[0.0; 3]; 3];
     let mut min_z = points[0][2];
     let mut max_z = min_z;

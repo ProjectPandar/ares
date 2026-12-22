@@ -7,6 +7,7 @@ mod cdt;
 mod cdt2;
 mod cracks;
 mod cubic;
+mod degenerate;
 mod front;
 mod merge_vertices;
 mod multi;
@@ -369,10 +370,10 @@ fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> 
         let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
         let normal = cross(minus(b, a), minus(c, a));
         if normal == [0.0; 3] {
-            // A zero-area face keeps the shell on the refusal path.
+            // Closed shells taken by `take_closed_shells` keep a
+            // zero-area face (`MeshRepair.cpp:340-366`); only proper
+            // self-intersections below can refuse this shell.
             convex = false;
-            area = f64::NAN;
-            continue;
         }
         if used
             .iter()
