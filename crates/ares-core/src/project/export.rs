@@ -151,6 +151,11 @@ fn write_package(
         .or(saved_sharing);
     let objects = object_entries(objects, sharing.as_ref());
     let skip_model = sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
+    let svg_members = if skip_model {
+        Vec::new()
+    } else {
+        xml::svg_members(&objects)
+    };
     let plate_count = sliced.as_ref().and_then(|sliced| sliced.plate_count);
     let custom_gcodes = sliced
         .as_mut()
@@ -279,6 +284,7 @@ fn write_package(
             format!("{{{}}}", entries.join(",")).into_bytes(),
         )
     };
+    entries.extend(svg_members);
     entries.push(("Metadata/model_settings.config".to_owned(), model_settings));
     entries.extend(cut_information);
     entries.extend([
