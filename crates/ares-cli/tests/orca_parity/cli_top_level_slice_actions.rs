@@ -84,6 +84,11 @@ pub(super) fn compare_case(runner: &OrcaRunner, case: &Case) {
     run_compare(runner, case, root, Some(&saved));
 }
 
+pub(super) fn compare_saved_case(runner: &OrcaRunner, case: &Case, saved: &[u8]) {
+    let root = case_root(case.name);
+    run_compare(runner, case, root, Some(saved));
+}
+
 pub(super) fn compare_direct_case(runner: &OrcaRunner, case: &Case) {
     let root = case_root(case.name);
     run_compare(runner, case, root, None);

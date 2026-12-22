@@ -1,27 +1,36 @@
 mod convert;
 mod entities;
 
-use crate::{SliceError, project_slice::island_print_order::PreparedPostIslandPrintOrder};
+use crate::{
+    ExtrusionRole, SliceError,
+    geometry::{CoordinateScale, ExPolygon, FillRule, union_ex},
+    project_slice::{
+        island_print_order::PreparedPostIslandPrintOrder,
+        perimeters::{classic::materialize::Polyline3, flow::ordinary_volume},
+        raft::{
+            RaftLayerKind, RaftLayerPlan,
+            bridge::build_project_raft,
+            fills::{RaftEntity, raft_layer_entities},
+        },
+        support_material::{InstalledSupportLayer, SupportExtrusionEntity, SupportExtrusionPath},
+    },
+};
 
 use super::{
     config_hash::region_config_hash,
-    model::{SliceDataFirstLayerGroup, SliceDataLayer, SliceDataLayerRegion, SliceDataObject},
+    model::{
+        SliceDataFirstLayerGroup, SliceDataLayer, SliceDataLayerRegion, SliceDataObject,
+        SliceDataSupportLayer,
+    },
 };
-use convert::{expolygon, expolygon_bbox, expolygons_bbox, surface};
+use convert::{expolygon, expolygon_bbox, expolygons_bbox, support_fills, surface};
 use entities::collect as collect_entities;
+
+const LOGICAL_EPSILON: f64 = 1e-4;
 
 pub(in crate::project_slice) fn capture(
     ordered: &PreparedPostIslandPrintOrder,
 ) -> Result<Vec<SliceDataObject>, SliceError> {
-    if ordered
-        .support_layers
-        .iter()
-        .any(|layers| !layers.is_empty())
-    {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "slicedata support_layers are not supported (Print.cpp:6760-6820)".to_owned(),
-        ));
-    }
     let traversal = &ordered
         .predecessor
         .predecessor
@@ -37,8 +46,107 @@ pub(in crate::project_slice) fn capture(
         .predecessor
         .predecessor
         .predecessor;
+    let process = &traversal.resolved.views.full.process;
+    let layout = crate::project_slice::shared::SharedLayout::new(&traversal.resolved.objects, true);
+    let skips_shared =
+        |index: usize| traversal.objects.len() == layout.full_len() && !layout.keeps_full(index);
+    let mut support_layers = ordered.support_layers.clone();
+    for object_index in 0..traversal.objects.len() {
+        if skips_shared(object_index) {
+            continue;
+        }
+        if support_layers
+            .get(object_index)
+            .is_some_and(|layers| !layers.is_empty())
+        {
+            continue;
+        }
+        let source_index = traversal.objects[object_index]
+            .predecessor
+            .predecessor
+            .predecessor
+            .predecessor
+            .object
+            .identity()
+            .0;
+        let Some(resolved) = traversal
+            .resolved
+            .objects
+            .iter()
+            .find(|resolved| resolved.source_object_index == source_index)
+        else {
+            continue;
+        };
+        let object = &resolved.object;
+        if object.raft_layers.0 <= 0 {
+            continue;
+        }
+        let parameters = traversal.objects[object_index].slicing_parameters();
+        let first_layer = traversal.objects[object_index].slices(0).unwrap_or(&[]);
+        let Some(stream) = build_project_raft(
+            &traversal.resolved.views.full,
+            object,
+            parameters,
+            first_layer,
+            traversal.scale,
+        )?
+        else {
+            continue;
+        };
+        let total_raft_layers = parameters.base_raft_layers + parameters.interface_raft_layers;
+        let n_raft_layers = stream.plans.len().min(total_raft_layers.saturating_sub(1));
+        let mut layers = Vec::with_capacity(stream.plans.len());
+        let mut interface_cursor = 0usize;
+        for (index, plan) in stream.plans.iter().enumerate() {
+            if plan.polygons.is_empty() {
+                continue;
+            }
+            let interface_id = match plan.z.kind {
+                RaftLayerKind::Base => interface_cursor,
+                RaftLayerKind::Interface => {
+                    let id = interface_cursor;
+                    interface_cursor += 1;
+                    id
+                }
+                RaftLayerKind::Contact => layers
+                    .iter()
+                    .find(|layer: &&InstalledSupportLayer| {
+                        (layer.print_z - plan.z.bottom_z).abs() < LOGICAL_EPSILON
+                    })
+                    .map_or(interface_cursor, |layer| layer.interface_id + 1),
+            };
+            let support_islands = raft_support_islands(plan, index, n_raft_layers)?;
+            let support_fills = raft_support_fills(plan, traversal.scale)?;
+            layers.push(InstalledSupportLayer {
+                id: layers.len(),
+                inner_tree: false,
+                interface_id,
+                print_z: plan.z.print_z,
+                height: plan.height_mm,
+                slice_z: -1.0,
+                slices: Vec::new(),
+                support_islands,
+                tree_base_areas: None,
+                support_fills,
+            });
+        }
+        if support_layers.len() <= object_index {
+            support_layers.resize_with(object_index + 1, Vec::new);
+        }
+        support_layers[object_index] = layers;
+    }
+    crate::project_slice::path_simplification::simplify_support_layers(
+        &mut support_layers,
+        traversal.scale,
+        process.print.resolution.0,
+        process.gcode.enable_arc_fitting == crate::ArcFittingMode::Enabled
+            && !process.print.spiral_mode.0,
+    );
     let mut objects = Vec::with_capacity(traversal.objects.len());
     for object_index in 0..traversal.objects.len() {
+        if skips_shared(object_index) {
+            continue;
+        }
         let prelude = &traversal.objects[object_index]
             .predecessor
             .predecessor
@@ -142,13 +250,109 @@ pub(in crate::project_slice) fn capture(
                 slices: slices.iter().map(expolygon).collect(),
             })
             .collect();
+        let support_layers = support_layers
+            .get(object_index)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|layer| SliceDataSupportLayer {
+                layer: SliceDataLayer {
+                    print_z: layer.print_z,
+                    height: layer.height,
+                    slice_z: layer.slice_z,
+                    layer_id: layer.id,
+                    sliced_polygons: layer.slices.iter().map(expolygon).collect(),
+                    sliced_bboxes: layer.slices.iter().map(expolygon_bbox).collect(),
+                    overhang_polygons: Vec::new(),
+                    overhang_bbox: expolygons_bbox(&[]),
+                    layer_regions: Vec::new(),
+                },
+                interface_id: layer.interface_id,
+                support_type: if layer.inner_tree { 1 } else { 0 },
+                support_islands: layer.support_islands.iter().map(expolygon).collect(),
+                support_fills: support_fills(&layer.support_fills),
+            })
+            .collect();
         objects.push(SliceDataObject {
             name: project_object.name().to_owned(),
             identify_id,
             layers,
-            support_layers: Vec::new(),
+            support_layers,
             first_layer_groups,
         });
     }
     Ok(objects)
+}
+
+fn raft_support_islands(
+    plan: &RaftLayerPlan,
+    index: usize,
+    n_raft_layers: usize,
+) -> Result<Vec<ExPolygon>, SliceError> {
+    if index < n_raft_layers {
+        return Ok(Vec::new());
+    }
+    union_ex(&plan.polygons, FillRule::NonZero)
+        .map_err(|error| SliceError::InvalidInput(format!("support raft islands: {error:?}")))
+}
+
+fn raft_support_fills(
+    plan: &RaftLayerPlan,
+    scale: CoordinateScale,
+) -> Result<Vec<SupportExtrusionEntity>, SliceError> {
+    let role = if plan.z.kind == RaftLayerKind::Base {
+        ExtrusionRole::SupportMaterial
+    } else {
+        ExtrusionRole::SupportMaterialInterface
+    };
+    let width = plan.width_mm as f32;
+    let height = plan.height_mm as f32;
+    let mm3_per_mm = ordinary_volume(width, height);
+    let raw = raft_layer_entities(&plan.polygons, plan.spec, scale)
+        .map_err(|error| SliceError::InvalidInput(format!("support raft capture: {error:?}")))?;
+    let mut fills = Vec::with_capacity(raw.len());
+    for entity in raw {
+        let fill = match entity {
+            RaftEntity::Path(line) => SupportExtrusionEntity::Path(raft_support_path(
+                line,
+                role,
+                (mm3_per_mm, width, height),
+                true,
+            )),
+            RaftEntity::Oriented(line) => SupportExtrusionEntity::Path(raft_support_path(
+                line,
+                role,
+                (mm3_per_mm, width, height),
+                false,
+            )),
+            RaftEntity::NoSort(lines) => SupportExtrusionEntity::NoSort(
+                lines
+                    .into_iter()
+                    .map(|line| {
+                        SupportExtrusionEntity::Path(raft_support_path(
+                            line,
+                            role,
+                            (mm3_per_mm, width, height),
+                            true,
+                        ))
+                    })
+                    .collect(),
+            ),
+        };
+        fills.push(fill);
+    }
+    Ok(fills)
+}
+
+fn raft_support_path(
+    line: crate::geometry::Polyline,
+    role: ExtrusionRole,
+    parameters: (f64, f32, f32),
+    can_reverse: bool,
+) -> SupportExtrusionPath {
+    SupportExtrusionPath::from_loaded(
+        Polyline3::from_xy(line, Vec::new()),
+        role,
+        parameters,
+        can_reverse,
+    )
 }

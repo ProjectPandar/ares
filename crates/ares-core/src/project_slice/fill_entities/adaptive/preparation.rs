@@ -54,13 +54,26 @@ pub(in crate::project_slice) fn object_spacings(
     records: &[Option<PreparedSurfaceTypeRecord>],
     layer_count: usize,
 ) -> ObjectSpacing {
+    object_spacings_with_nozzles(
+        &traversal.resolved.views.full.project.print.nozzle_diameter,
+        prelude,
+        records,
+        layer_count,
+    )
+}
+
+pub(in crate::project_slice) fn object_spacings_with_nozzles(
+    nozzles: &crate::OrcaFloats,
+    prelude: &PostPerimeterInputPrintObject,
+    records: &[Option<PreparedSurfaceTypeRecord>],
+    layer_count: usize,
+) -> ObjectSpacing {
     let active = active_region_ids(prelude, records, layer_count);
     let (_, _, regions) = prelude.as_parts().0.as_parts().0.as_parts();
     let region_options = regions
         .iter()
         .map(|region| region.as_parts().1)
         .collect::<Vec<_>>();
-    let nozzles = &traversal.resolved.views.full.project.print.nozzle_diameter;
     // FillAdaptive.cpp:304-323 / PrintObject.cpp:1169-1189.
     let spacings = |pattern| {
         region_options

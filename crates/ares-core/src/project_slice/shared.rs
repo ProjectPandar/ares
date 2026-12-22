@@ -71,6 +71,11 @@ impl SharedLayout {
         &self.owners
     }
 
+    pub(in crate::project_slice) fn owner_of(&self, identity: (usize, usize)) -> Option<usize> {
+        let full = self.full.iter().position(|&item| item == identity)?;
+        Some(self.owners[full])
+    }
+
     pub(in crate::project_slice) fn identity(&self, full_index: usize) -> (usize, usize) {
         self.full[full_index]
     }
@@ -195,7 +200,7 @@ pub(in crate::project_slice) fn expand_island_order(
         .collect();
 }
 
-fn set_traversal_identity(
+pub(in crate::project_slice) fn set_traversal_identity(
     object: &mut PostClassicTraversalPrintObject,
     source: usize,
     transform: usize,

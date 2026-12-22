@@ -9,6 +9,7 @@ use crate::{
             materialize::{ExtrusionPath, Point3},
         },
         region_slices::RegionSurface,
+        support_material::{SupportExtrusionEntity, SupportExtrusionPath},
     },
 };
 
@@ -146,4 +147,39 @@ pub(super) fn extrusion_collection(value: &ExtrusionEntityCollection) -> SliceDa
 
 pub(super) fn gap_collection(value: &GapFillEntity) -> SliceDataEntity {
     gap_entity(value)
+}
+
+fn support_path(value: &SupportExtrusionPath) -> SliceDataPath {
+    SliceDataPath {
+        polyline: value.polyline.points.iter().copied().map(point3).collect(),
+        mm3_per_mm: value.mm3_per_mm,
+        width: value.width,
+        height: value.height,
+        role: value.role as u8,
+        no_extrusion: false,
+    }
+}
+
+fn support_entity(value: &SupportExtrusionEntity) -> SliceDataEntity {
+    match value {
+        SupportExtrusionEntity::Path(path) => SliceDataEntity::Path(vec![support_path(path)]),
+        SupportExtrusionEntity::Loop(path) => SliceDataEntity::Loop {
+            loop_role: 0,
+            paths: vec![support_path(path)],
+        },
+        SupportExtrusionEntity::MultiPath(paths) => {
+            SliceDataEntity::MultiPath(paths.iter().map(support_path).collect())
+        }
+        SupportExtrusionEntity::NoSort(entities) => SliceDataEntity::Collection {
+            no_sort: true,
+            entities: entities.iter().map(support_entity).collect(),
+        },
+    }
+}
+
+pub(super) fn support_fills(values: &[SupportExtrusionEntity]) -> SliceDataEntity {
+    SliceDataEntity::Collection {
+        no_sort: false,
+        entities: values.iter().map(support_entity).collect(),
+    }
 }

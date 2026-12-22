@@ -21,6 +21,10 @@ use super::cli_top_level_slice_actions::{MK4, X1C};
 #[path = "cli_slicedata_loaded.rs"]
 mod loaded;
 
+pub(super) fn with_settings(saved: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
+    loaded::with_settings(saved, edits)
+}
+
 pub(super) fn case_root(name: &str) -> PathBuf {
     let prefix = format!("cli-slicedata-load-{name}-");
     let mut builder = tempfile::Builder::new();
@@ -50,11 +54,11 @@ pub(super) fn save_project(runner: &OrcaRunner, root: &Path, fixture: &str) -> V
     fs::read(source.join("saved.3mf")).unwrap()
 }
 
-pub(super) fn export_cache_named(
+pub(super) fn export_cache_files(
     runner: &OrcaRunner,
     root: &Path,
     saved: &[u8],
-) -> (String, Vec<u8>) {
+) -> Vec<(String, Vec<u8>)> {
     let source = root.join("export");
     fs::create_dir_all(source.join("out/cache")).unwrap();
     fs::write(source.join("saved.3mf"), saved).unwrap();
@@ -75,9 +79,27 @@ pub(super) fn export_cache_named(
         .unwrap();
     assert!(status.success(), "Native cache export failed at {root:?}");
     let plate = source.join("out/cache/1");
-    let file = fs::read_dir(plate).unwrap().next().unwrap().unwrap().path();
-    let name = file.file_name().unwrap().to_string_lossy().into_owned();
-    (name, fs::read(file).unwrap())
+    let mut files = fs::read_dir(plate)
+        .unwrap()
+        .map(|entry| {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            (name, fs::read(path).unwrap())
+        })
+        .collect::<Vec<_>>();
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    files
+}
+
+pub(super) fn export_cache_named(
+    runner: &OrcaRunner,
+    root: &Path,
+    saved: &[u8],
+) -> (String, Vec<u8>) {
+    export_cache_files(runner, root, saved)
+        .into_iter()
+        .next()
+        .expect("Native cache export must write an object cache")
 }
 
 fn export_cache(runner: &OrcaRunner, root: &Path, saved: &[u8]) -> Vec<u8> {

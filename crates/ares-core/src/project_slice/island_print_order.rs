@@ -157,6 +157,22 @@ pub(in crate::project_slice) fn prepare(
     }
 }
 
+pub(in crate::project_slice) fn prepare_loaded_object(
+    mut layers: Vec<super::extrusion_islands::LayerExtrusionIslands>,
+    top_surfaces: Vec<Vec<crate::geometry::ExPolygon>>,
+    infill_first: bool,
+) -> (
+    Vec<OrderedExtrusionLayer>,
+    Vec<Vec<crate::geometry::ExPolygon>>,
+) {
+    let ordered = layers
+        .iter_mut()
+        .enumerate()
+        .map(|(layer_index, layer)| order_layer(infill_first, layer_index, layer))
+        .collect();
+    (ordered, top_surfaces)
+}
+
 fn order_all_objects(
     objects: &mut [Vec<super::extrusion_islands::LayerExtrusionIslands>],
     infill_first: &[bool],
