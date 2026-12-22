@@ -92,6 +92,7 @@ impl IroningSurface {
             filter_out_gap_fill: 0.0,
             gap_fill_target: crate::ProcessGapFillTarget::default(),
             fill_order: crate::ProcessSurfaceFillOrder::Default,
+            flowrate_special_order: false,
         };
         let call = SurfaceCall {
             dont_alternate_fill_direction: false,

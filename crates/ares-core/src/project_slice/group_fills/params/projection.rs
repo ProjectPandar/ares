@@ -93,6 +93,8 @@ pub(super) fn project_surface(
         }
     }
     params.extrusion_role = extrusion_role(kind, solid, is_bridge);
+    params.flowrate_special_order = params.extrusion_role == ExtrusionRole::TopSolidInfill
+        && context.object.calib_flowrate_topinfill_special_order.0;
     // `Fill.cpp:915,1010-1014`: the shared `SurfaceFillParams` is reused
     // for every surface of the layer and `fill_order` is assigned only
     // for center-based top/bottom surfaces — never reset for others, so

@@ -50,6 +50,37 @@ pub(in crate::project_slice) struct FillExtrusionCollection {
     pub(in crate::project_slice) no_sort: bool,
 }
 
+impl FillExtrusionCollection {
+    /// `FillBase.cpp:203-205,221-223`: fixed-order and flow-calibration
+    /// collections cannot be reordered and their paths cannot be reversed.
+    pub(in crate::project_slice) fn set_reverse(&mut self) {
+        self.no_sort = true;
+        self.entities = std::mem::take(&mut self.entities)
+            .into_iter()
+            .map(FillExtrusionEntity::set_reverse)
+            .collect();
+    }
+}
+
+impl FillExtrusionEntity {
+    fn set_reverse(self) -> Self {
+        match self {
+            Self::Path(path) => Self::Oriented(path),
+            Self::Oriented(path) => Self::Oriented(path),
+            Self::VariableWidth(GapFillEntity::Path(mut path)) => {
+                path.can_reverse = false;
+                Self::VariableWidth(GapFillEntity::Path(path))
+            }
+            Self::VariableWidth(GapFillEntity::Loop(mut paths)) => {
+                for path in &mut paths {
+                    path.can_reverse = false;
+                }
+                Self::VariableWidth(GapFillEntity::Loop(paths))
+            }
+        }
+    }
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub(in crate::project_slice) struct LayerFillEntities {
     pub(in crate::project_slice) perimeters: Vec<ExtrusionEntityCollection>,

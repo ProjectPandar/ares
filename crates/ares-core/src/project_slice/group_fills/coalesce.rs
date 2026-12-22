@@ -148,6 +148,10 @@ fn compare(left: &SurfaceFillParams, right: &SurfaceFillParams) -> Ordering {
         })
         .then_with(|| left.separated_infills.cmp(&right.separated_infills))
         .then_with(|| (left.fill_order as u8).cmp(&(right.fill_order as u8)))
+        .then_with(|| {
+            left.flowrate_special_order
+                .cmp(&right.flowrate_special_order)
+        })
 }
 
 fn compare_f32(left: f32, right: f32) -> Ordering {
