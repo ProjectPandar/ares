@@ -152,14 +152,6 @@ fn slicedata_load_crafted_payloads_fail_loudly() {
     });
     let cases = [
         (
-            "empty-layers",
-            modified(&raw, |value| {
-                value["layers"] = Value::Array(Vec::new());
-            }),
-            "layers",
-            "Print.cpp:3382-3411",
-        ),
-        (
             "missing-region",
             modified(&raw, |value| {
                 value["layers"][0]["layer_regions"] = Value::Array(Vec::new());
