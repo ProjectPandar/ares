@@ -93,6 +93,17 @@ impl ProjectMesh {
     pub fn vertices(&self) -> &[Point3d] {
         &self.geometry.vertices
     }
+
+    pub(crate) fn has_painted_facets(&self) -> bool {
+        [
+            &self.supported_facets,
+            &self.mmu_segmentation_facets,
+            &self.fuzzy_skin_facets,
+            &self.seam_facets,
+        ]
+        .into_iter()
+        .any(|facets| !facets.mapping.is_empty() || !facets.codes.is_empty())
+    }
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.geometry.triangles
     }
