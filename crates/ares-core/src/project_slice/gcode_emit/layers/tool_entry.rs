@@ -217,16 +217,7 @@ pub(super) fn emit(
     // assignments ahead of the brim instead of leaving the previous
     // entry's values in place.
     let object_layer_state = entry.object_layer.inspect(|&layer_index| {
-        let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
-        state.belt_bands =
-            super::boundary::belt::bands(traversal, object_index, physical_layer.print_z);
-        state.layer_index = physical_layer.id;
-        state.active_layer_print_z = physical_layer.print_z;
-        state.on_first_layer =
-            physical_layer.id == 0 && (physical_layer.print_z - physical_layer.height).abs() < 1e-4;
-        let slicing = traversal.objects[object_index].slicing_parameters();
-        state.object_layer_over_raft =
-            layer_index == 0 && slicing.base_raft_layers + slicing.interface_raft_layers > 0;
+        apply_object_layer(state, traversal, object_index, layer_index);
     });
     if let Some(layer_index) = object_layer_state
         && visit.first_visit
@@ -255,9 +246,8 @@ pub(super) fn emit(
     if let Some(selected_role) = support_role {
         let support_index = entry.support_layer.expect("support bucket retains layer");
         // GCode.cpp:5388 runs the support extrusions with
-        // `m_object_layer_over_raft = false` and :5429-5430 restores the
-        // object-layer value before the islands.
-        let saved_over_raft = state.object_layer_over_raft;
+        // `m_object_layer_over_raft = false` and :7705-7706 restores the
+        // object-layer state before the islands.
         state.object_layer_over_raft = false;
         support_entry::emit(
             output,
@@ -277,7 +267,14 @@ pub(super) fn emit(
             traditional_timelapse,
             timelapse_context,
         )?;
-        state.object_layer_over_raft = saved_over_raft;
+        // GCode.cpp:7705-7706 restores the object/support active layer and
+        // over-raft flag immediately after support emission. Reapply the full
+        // object-layer identity before object islands use slow-down state.
+        if let Some(layer_index) = object_layer_state {
+            apply_object_layer(state, traversal, object_index, layer_index);
+        } else {
+            state.object_layer_over_raft = false;
+        }
     }
     let Some(layer_index) = object_layer_state else {
         return Ok(());
@@ -334,4 +331,22 @@ pub(super) fn emit(
         state.layer_change_travel_pending = true;
     }
     result
+}
+
+fn apply_object_layer(
+    state: &mut motion::EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+    layer_index: usize,
+) {
+    let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
+    state.belt_bands =
+        super::boundary::belt::bands(traversal, object_index, physical_layer.print_z);
+    state.layer_index = physical_layer.id;
+    state.active_layer_print_z = physical_layer.print_z;
+    state.on_first_layer =
+        physical_layer.id == 0 && (physical_layer.print_z - physical_layer.height).abs() < 1e-4;
+    let slicing = traversal.objects[object_index].slicing_parameters();
+    state.object_layer_over_raft =
+        layer_index == 0 && slicing.base_raft_layers + slicing.interface_raft_layers > 0;
 }
