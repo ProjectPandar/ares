@@ -133,5 +133,8 @@ pub(super) fn finish_to_sink(
         processor::process_to_sink(output, post_process, &config, Some(traversal), sink)?
     };
     result.result.extruder_colors = processor::extruder_colors(&settings.filament.gcode);
+    if let Some(warning) = processor::exclusion_volume_result::export_warning(&result.result) {
+        context.record_export_warning(warning);
+    }
     Ok(result)
 }

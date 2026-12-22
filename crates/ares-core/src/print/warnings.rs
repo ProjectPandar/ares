@@ -8,9 +8,11 @@ pub enum WarningLevel {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SlicingNotificationType {
+    SlicingDefaultNotification = 0,
     NeedSupportOn = 2,
     EmptyGcodeLayers = 3,
     GcodeOverlap = 4,
+    SlicingExclusionVolumeToolpath = 5,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

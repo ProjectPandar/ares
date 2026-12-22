@@ -42,6 +42,9 @@ pub(super) struct MotionState {
     pub(super) relative: bool,
     pub(super) e_relative: bool,
     pub(super) wiping: bool,
+    pub(super) axis_position_known: [bool; 3],
+    pub(super) axis_origin_known: [bool; 3],
+    pub(super) processing_homing_move: bool,
     pub(super) gcode_flavor: GCodeFlavor,
     /// Firmware-retraction emulation values for G10/G11
     /// (`GCodeProcessor.cpp:4873-4893`).
@@ -79,6 +82,9 @@ impl Default for MotionState {
             e_relative: false,
             gcode_flavor: GCodeFlavor::MarlinLegacy,
             wiping: false,
+            axis_position_known: [false; 3],
+            axis_origin_known: [true; 3],
+            processing_homing_move: false,
             retraction_length: 0.0,
             retract_restart_extra: 0.0,
             retraction_feedrate: 0.0,
@@ -142,6 +148,10 @@ impl MotionState {
 
     pub(super) fn set_wiping(&mut self, wiping: bool) {
         self.wiping = wiping;
+    }
+
+    pub(super) fn axis_known_after(&self, arc: bool, start: [bool; 3]) -> [bool; 3] {
+        if arc { start } else { self.axis_position_known }
     }
 
     /// `index` is `0` for linear moves and the segment's position in

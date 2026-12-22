@@ -35,6 +35,10 @@ impl<'a> FilamentChange<'a> {
         self.physical.and_then(|id| self.current[id]).unwrap_or(0)
     }
 
+    pub(super) fn extruder_id(&self) -> i32 {
+        self.physical.map_or(-1, |id| id as i32)
+    }
+
     #[inline]
     pub(super) fn observe_non_tool_line(&mut self, line: &str) {
         if let Some(diagnostics) = &mut self.tools.diagnostics {

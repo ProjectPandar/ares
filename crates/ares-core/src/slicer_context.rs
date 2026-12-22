@@ -56,6 +56,7 @@ pub struct SlicerContext<'a> {
     pub(crate) slicedata_load: Option<crate::SliceDataLoad>,
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
+    pending_export_warnings: Vec<crate::PrintWarning>,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
@@ -99,6 +100,7 @@ impl<'a> SlicerContext<'a> {
             slicedata_load: None,
             status: None,
             include_warning_statuses: false,
+            pending_export_warnings: Vec::new(),
             validation_warning: None,
             gcode_diagnostic: None,
             tree_support_diagnostic: None,
@@ -166,9 +168,10 @@ impl<'a> SlicerContext<'a> {
     }
 
     pub(crate) fn check_export_warnings(
-        &self,
-        warnings: &[crate::PrintWarning],
+        &mut self,
+        warnings: &mut Vec<crate::PrintWarning>,
     ) -> Result<(), SliceError> {
+        self.prepend_pending_export_warnings(warnings);
         if self.cli_warning_strict.is_some_and(|strict| {
             warnings
                 .iter()

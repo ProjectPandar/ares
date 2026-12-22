@@ -49,7 +49,12 @@ impl MotionState {
             return firmware::emulate_firmware_retraction(self, command);
         }
         if command == "G28" {
-            return self.motion(&homing::homing_g1(code));
+            let homed = homing::homed_axes(code);
+            self.processing_homing_move = true;
+            let block = self.motion(&homing::homing_g1(homed));
+            self.processing_homing_move = false;
+            homing::reset_axis_known(self, homed);
+            return block;
         }
         if matches!(command, "G0" | "G1") {
             let precise = self.gcode_flavor == GCodeFlavor::Klipper;
@@ -141,6 +146,11 @@ impl MotionState {
             delta[1] = sweep.sin() * radius;
         }
         self.position = next;
+        self.update_position_known_from_axes([
+            precise_word(code, 'X').is_some(),
+            precise_word(code, 'Y').is_some(),
+            precise_word(code, 'Z').is_some(),
+        ]);
         self.finish_motion_block(distance, delta, e_delta, e_only)
     }
 
@@ -180,6 +190,11 @@ impl MotionState {
         let e_delta = next_e - old_e;
         self.e_position = next_e;
         self.position = next;
+        self.update_position_known_from_axes([
+            words.x.is_some(),
+            words.y.is_some(),
+            words.z.is_some(),
+        ]);
         let delta = [
             next[0] - old[0],
             next[1] - old[1],

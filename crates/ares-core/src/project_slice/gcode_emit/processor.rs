@@ -4,6 +4,8 @@ mod elegoo;
 mod envelope;
 mod estimate;
 mod estimated_stats;
+mod exclusion_volume_check;
+pub(super) mod exclusion_volume_result;
 mod export_lines;
 mod export_stream;
 pub(super) mod filament_change;
@@ -326,6 +328,7 @@ fn complete_result(
     bytes_written: usize,
     print_statistics: crate::PrintStatistics,
 ) -> crate::StreamedGCode {
+    estimate.exclusion.apply_to_result(&mut processor_result);
     if config.record_moves {
         processor_result.apply_filament_config(&config.settings.filament.gcode);
     }
