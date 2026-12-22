@@ -116,7 +116,15 @@ impl ModelGraph {
         let Some(path) = path else {
             return Ok(owner.path.clone());
         };
-        let target = owner.path.resolve(path)?;
+        owner.path.resolve(path)
+    }
+
+    pub fn component_target_authorized(
+        &self,
+        owner: &LoadedModel,
+        path: Option<&str>,
+    ) -> Result<PackagePath, SliceError> {
+        let target = self.component_target(owner, path)?;
         if target != owner.path && !owner.authorized_targets.contains(&target) {
             return Err(SliceError::InvalidInput(format!(
                 "component path {:?} is not authorized by relationships owned by {:?}",
@@ -182,7 +190,6 @@ pub(super) fn load(
             queue.push_back(target);
         }
 
-        enqueue_component_targets(&path, &document, &authorized_targets, &mut queue)?;
         models.push(LoadedModel {
             path,
             document,
@@ -206,59 +213,12 @@ pub(super) fn load(
             }
         }
     }
-    let graph = ModelGraph {
+    Ok(ModelGraph {
         models,
         root_backup_ids,
         identities,
         import_paths,
-    };
-    validate_component_identities(&graph)?;
-    Ok(graph)
-}
-
-fn validate_component_identities(graph: &ModelGraph) -> Result<(), SliceError> {
-    for model in &graph.models {
-        for object in &model.document.resources.objects {
-            let Some(components) = &object.components else {
-                continue;
-            };
-            for component in &components.components {
-                let target = graph.component_target(model, component.path.as_deref())?;
-                graph.object(&target, component.object_id)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn enqueue_component_targets(
-    owner: &PackagePath,
-    document: &ModelDocument,
-    authorized_targets: &BTreeSet<PackagePath>,
-    queue: &mut VecDeque<PackagePath>,
-) -> Result<(), SliceError> {
-    for object in &document.resources.objects {
-        let Some(components) = &object.components else {
-            continue;
-        };
-        for component in &components.components {
-            let target = match component.path.as_deref() {
-                Some(component_path) => owner.resolve(component_path)?,
-                None => owner.clone(),
-            };
-            if target != *owner && !authorized_targets.contains(&target) {
-                return Err(SliceError::InvalidInput(format!(
-                    "component path {:?} is not authorized by relationships owned by {:?}",
-                    target.as_str(),
-                    owner.as_str()
-                )));
-            }
-            if target != *owner {
-                queue.push_back(target);
-            }
-        }
-    }
-    Ok(())
+    })
 }
 
 fn relationship_part(owner: &PackagePath) -> Result<PackagePath, SliceError> {

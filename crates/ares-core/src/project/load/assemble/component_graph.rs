@@ -50,18 +50,22 @@ fn next_component(
 ) -> Result<Option<ObjectIdentity>, SliceError> {
     let (path, object_id, component_index) = frame;
     let (model, object) = graph.object(path, *object_id)?;
-    let Some(component) = object
-        .components
-        .as_ref()
-        .and_then(|components| components.components.get(*component_index))
-    else {
+    let Some(components) = object.components.as_ref() else {
         return Ok(None);
     };
-    *component_index += 1;
-    Ok(Some((
-        graph.component_target(model, component.path.as_deref())?,
-        component.object_id,
-    )))
+    let is_root = model.path == graph.root().path;
+    while let Some(component) = components.components.get(*component_index) {
+        *component_index += 1;
+        let target_path = if is_root {
+            graph.component_target(model, component.path.as_deref())?
+        } else {
+            model.path.clone()
+        };
+        if graph.object(&target_path, component.object_id).is_ok() {
+            return Ok(Some((target_path, component.object_id)));
+        }
+    }
+    Ok(None)
 }
 
 pub(super) fn validate_component_cycles(
