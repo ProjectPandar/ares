@@ -46,6 +46,8 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) support_interface_flow_ratio: f64,
     pub(in crate::project_slice::gcode_emit) first_layer_flow_ratio: f64,
     pub(in crate::project_slice::gcode_emit) max_volumetric_speed: f64,
+    pub(in crate::project_slice::gcode_emit) filament_adaptive_volumetric_speed: bool,
+    pub(in crate::project_slice::gcode_emit) volumetric_speed_coefficients: String,
     pub(in crate::project_slice::gcode_emit) travel_feedrate: f64,
     pub(in crate::project_slice::gcode_emit) first_layer_travel_feedrate: f64,
     /// `_travel_to_z` speed — `travel_speed_z` when non-zero, else the

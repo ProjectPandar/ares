@@ -1,67 +1,128 @@
-# Adaptive volumetric fit: coupled option-family SPEC
+# Adaptive volumetric speed fit: option-family specification
 
-## Upstream ownership and hard boundary
+## Upstream ownership and boundary
 
-This is a finite Rust rewrite witness of OrcaSlicer `libslic3r`, not an independently designed speed pipeline.
-`PrintConfig.cpp:3281-3293` defines `filament_adaptive_volumetric_speed` as nullable bool vector, default false, and `volumetric_speed_coefficients` as string vector, default empty. Lines 3286-3288 retain the experimental/profile-saved limitation.
-`GCode.cpp:9180-9200`, `GCode::calc_max_volumetric_speed` (declared at `GCode.hpp:980`), splits the string on spaces, attempts `stod` per token, requires six parsed coefficients, treats all-zero coefficients as no fitted limit, and evaluates
-`c0*h*h + c1*w*w + c2*h*w + c3*h + c4*w + c5`.
-`GCode.cpp:9570-9574`, within `_extrude`, reads the current filament's enable/model and takes `min(filament_max_volumetric_speed, fitted)` when enabled. **This local value is consumed only by the `speed == 0` autospeed branch (`GCode.cpp:9576-9577`).** The subsequent explicit-speed cap (`GCode.cpp:9647-9650`) reads `FILAMENT_CONFIG(filament_max_volumetric_speed)` again, not that fitted local variable. First-layer overrides and slow-down interpolation follow autospeed; they must not be bypassed to obtain a witness.
+This slice ports the `filament_adaptive_volumetric_speed` /
+`volumetric_speed_coefficients` fitted cap in OrcaSlicer `libslic3r`.
 
-Rust destination: existing `ares-core/src/options/registry/definitions/{table/tail_terminal_suffix.rs,metadata.rs}` owns declared option types; existing profile/project option resolution owns the selected filament values. Actual project G-code emission belongs to `ares-core/src/project_slice/gcode_emit/motion/{options,extrusion}.rs` and its path callers. Test admission and whole comparison belong to new key-local modules under `ares-cli/tests/orca_parity/option_coverage/`.
-Existing `ares-core/src/speeds/{config.rs,volumetric.rs}` has typed six-coefficient algebra, but is only a compatibility scaffold until its actual CLI/project emission reachability is established. Its isolated unit tests are not proof of the `GCode::_extrude` consumer. A repair, if a real admitted RED demands one, must wire or replace that scaffold around this cited source boundary, never create another speed pipeline.
+- `src/libslic3r/PrintConfig.hpp:1733-1734` declares
+  `filament_adaptive_volumetric_speed` as `ConfigOptionBoolsNullable` and
+  `volumetric_speed_coefficients` as `ConfigOptionStrings`.
+- `src/libslic3r/PrintConfig.cpp:3281-3293` defines the nullable bool (default
+  `false`) and the string vector (default `""`).
+- `src/libslic3r/PrintConfig.cpp:2056-2066` defines `internal_bridge_speed` as
+  nullable `coFloatsOrPercents` with `ratio_over = "bridge_speed"` and metadata
+  `min = 1`. The range-validation type switch at
+  `src/libslic3r/PrintConfig.cpp:12618-12656` has no `coFloatsOrPercents` arm, so
+  `internal_bridge_speed` accepts `"0"` and `"0%"` even though ordinary
+  `coFloats` role speeds set to zero are rejected by their `min = 1` metadata.
+  That admitted zero speed is the reachable upstream autospeed context.
+- `src/libslic3r/GCode.cpp:9180-9199` (`GCode::calc_max_volumetric_speed`)
+  splits the coefficient string with `std::getline` on the literal character
+  `' '`: empty input yields no tokens, a final delimiter yields no extra empty
+  token, and leading, trailing, or repeated spaces inside the string yield
+  empty tokens. Each token is converted with `std::stod`, which skips leading
+  C-locale whitespace and parses the longest numeric prefix (`"1.5abc"` ->
+  `1.5`). Conversion failures (`invalid_argument`/`out_of_range`) are caught,
+  the token is skipped, and `std::cerr << "Transformation failed: " << token
+  << std::endl;` is written at `:9190`. Exactly six parsed values are
+  required. A non-six vector or an all-zero vector returns
+  `std::numeric_limits<double>::max()`; otherwise the function evaluates,
+  with `x = layer_height` and `y = line_width`,
+  `c0*x*x + c1*y*y + c2*x*y + c3*x + c4*y + c5` in that order.
+- `src/libslic3r/GCode.cpp:9569-9577` (`GCode::_extrude_piece`) starts with the
+  selected filament's raw `filament_max_volumetric_speed`. If
+  `filament_adaptive_volumetric_speed` is enabled, it computes the fitted value
+  from `path.height`, `path.width`, and the selected filament's
+  `volumetric_speed_coefficients`, then replaces the local maximum with
+  `std::min(raw_max, fitted)`. Only `if (speed == 0)` consumes that local
+  maximum (`speed = local_max / _mm3_per_mm`).
+- The explicit-speed cap at `src/libslic3r/GCode.cpp:9647-9650`, the
+  resonance-avoidance recap at `:9662-9667`, and the overhang reference
+  fallback at `:9700-9704` read raw `FILAMENT_CONFIG`/`NOZZLE_CONFIG` values,
+  not the fitted local. The fitted cap therefore belongs only to the zero-speed
+  autospeed branch.
+- `src/libslic3r/Config.hpp:1955-1992` stores nullable bool vectors as
+  `unsigned char`, with nil value 255. The const `get_at` (`:1992`) maps any
+  non-zero byte to `true`. The non-const `get_at` (`:1986-1989`) reinterpret-casts
+  the storage to `bool&`; that mechanism is not ported. Explicit `0`/`1` values
+  are resolved directly, and nil follows the const nonzero semantic already used
+  by Ares nullable-bool vectors.
 
-## Included finite context and proposed cases
+## Ares destinations
 
-One stock Ender3 0.4/PLA filament, one region, cube10, 0.2 mm layer height, rectilinear 40% infill; no support, raft, skirt, tower, spiral or arcs. Use the existing stock profile admission helpers. Keep geometry and all other settings identical; disable cooling slowdown using admitted upstream settings only, and set a common user maximum of 12 mm3/s with requested role speeds high enough for a 1 mm3/s fit to visibly bind. If those controls are not admitted or yield no Native speed effect, report that failure and revise SPEC; do not invent an expected stream.
-Vectors have one selected filament slot. Coefficients below are space-separated strings inside a string vector, not comma-separated points.
+- Option declarations, typed values, defaults, metadata, and profile/project
+  selection already live in
+  `crates/ares-core/src/options/registry/definitions/table/pre_middle_filament.rs`,
+  `.../tail_terminal_suffix.rs`, `options/filament_options/gcode_source.rs`,
+  `options/gcode_fields.rs`, and `options/project_variants/filament.rs`; this
+  slice reuses them without adding a parallel option model.
+- `crates/ares-core/src/project_slice/gcode_emit/motion/options.rs`
+  (`MotionOptions`) carries the resolved enable flag and coefficient string.
+  `motion/options/build/fields/assemble.rs` resolves both from
+  `gcode` at the current filament index with the same first-slot fallback used
+  for other filament options.
+- `crates/ares-core/src/project_slice/gcode_emit/motion/adaptive_volumetric.rs`
+  ports `GCode::calc_max_volumetric_speed` with literal-space `std::getline`
+  token sequencing (empty interior tokens included; no extra empty token after
+  a final delimiter) and the shared C-locale `scalar_float_prefix` helper for
+  prefix parsing (`"1.5abc"` -> `1.5`). Empty and unparsable tokens are
+  skipped. `motion/features.rs` uses `min(raw_max, fitted)` when enabled, and
+  only in its existing `base == 0.0` autospeed fallback before first-layer and
+  slowdown-layer handling.
+- Process-stderr diagnostics gap: upstream writes
+  `Transformation failed: <token>\n` to `std::cerr` at `GCode.cpp:9190` before
+  skipping a failed token; Native emits that line to process stderr and not to
+  a logfile. Ares has no process-stderr channel from G-code generation. The
+  existing typed `GCodeDiagnostic` callback
+  (`SlicerContext::with_gcode_diagnostic`, `InvalidTool`/`HybridNozzle`) feeds
+  the CLI `DiagnosticLog`, which writes only its configured
+  `00000.log`/`--logfile`. Therefore Ares preserves the parsed values and
+  complete G-code bytes but does not emit the upstream
+  `Transformation failed: <token>\n` stderr line.
+- `motion/path.rs` explicit-speed volumetric capping and `motion/overhang.rs`
+  reference-speed computations keep using raw `max_volumetric_speed`.
+  `motion/extrusion.rs` continues to provide
+  `effective_flow_at_emission` for the existing `_mm3_per_mm` denominator.
 
-### Fixture revision request after actual no-effect Native admission
+## Included and deferred behavior
 
-The original explicit-100 mm/s fixture is a valid **negative control**, not an active-fit witness. An offline fit audit records both modes' actual project values and raw Native footer: OFF-low enable `0`, ON-low `1`, model `0 0 0 0 0 1`, user maximum `12`, cooling slowdown `0`; no nil or lost slot. Both modes have identical ON/OFF positive-XYE F distributions on every layer: layer1 F1800×8/F2100×57; layers2/3 F6000×63. All eight whole comparisons PASS, but the Native active-fit assertion fails. This is witness admission failure, not production RED.
+Included: selected-filament enable/coefficient resolution with first-slot
+fallback; explicit `false`/`true` enable values and existing nullable-bool
+nonzero semantics; literal-space `std::getline` token sequencing including
+empty input, interior empty tokens from repeated spaces, and no trailing token
+after a final delimiter; C-locale finite-decimal prefix parsing via
+`scalar_float_prefix` (`"1.5abc"` -> `1.5`, leading whitespace skipped);
+skipped empty and unparsable tokens; six-token and all-zero sentinels; the
+cited polynomial evaluation order; `min(raw_max, fitted)` with `std::min`'s
+raw-on-failure branch; consumption only when the resolved speed is zero;
+admitted zero speeds from `internal_bridge_speed` `"0"`/`"0%"`; unchanged raw
+limits for explicit speed caps, resonance avoidance, overhang reference
+speeds, and all non-zero-speed paths; and the documented stderr gap for
+skipped tokens.
 
-Rerun the same eight models with the five scoped wall/infill/top role speeds set to **0** (upstream autospeed) rather than 100; verify exported speed values and preserve first-layer defaults. Preserve explicit-100 OFF/ON-low as a separate no-effect pair, not delete the failed run or weaken active assertions. Autospeed is now included only for these supported roles; no promise that every role or first-layer feed is fitted. Require at least one non-first-layer reduction in each active model on Native before assessing Ares. If zero-speed profile validation refuses admission, stop and revise to an upstream-supported context rather than bypass validation.
+Deferred: process-stderr emission of `Transformation failed: <token>\n` (no
+G-code-generation stderr channel in Ares; complete G-code parity is preserved);
+exact remaining `std::stod` edge semantics outside finite-decimal prefix
+parsing (hexadecimal floats, digitless exponents, subnormal/underflow range
+errors, overflow distinctions, and non-finite `inf`/`nan` tokens); non-finite
+or negative fitted-speed behavior; direct JSON nil/nullable-inheritance
+witnesses; the upstream non-const `bool&` reinterpret-cast mechanism;
+arbitrary coefficient strings; multiple filaments, regions, or tool changes
+beyond existing assembler selection; first-layer-only, raft, scarf,
+variable-width, or arc-specific fits; and performance claims.
 
-The fitted algebra runs regardless of `speed == -1` role lookup, but its only speed consumer is `speed == 0`. Later ordinary volumetric capping uses the original user limit, explaining explicit-speed no-effect. Cooling is explicitly disabled in both exported input and footer; it is not necessary to hypothesize cooling masking to explain these observations. No runtime tracing claim is made: control flow plus identical distributions establishes the fixture error.
+## Shipped-profile inventory (v2.5.0 resources)
 
-| Case | Enable | Coefficients | Intended upstream control |
-|---|---|---|---|
-| OFF-empty | false | empty string | user maximum only |
-| ON-empty | true | empty string | invalid count, no fitted cap |
-| OFF-low | false | `0 0 0 0 0 1` | inactive fitted model |
-| ON-low | true | `0 0 0 0 0 1` | positive constant fitted cap binds |
-| ON-high | true | `0 0 0 0 0 100` | user maximum wins |
-| ON-zero | true | `0 0 0 0 0 0` | all-zero sentinel, no fitted cap |
-| ON-short | true | `0 0 0 0 1` | five parsed coefficients, no fitted cap |
-| ON-polynomial | true | `1 1 1 1 1 0.5` | ordered height/width polynomial binds |
-
-All eight cases must first pass real Native admission in both seeded and official modes with fresh caches. No predeclared RED: production RED exists only after successful Native execution and an actual strict Ares mismatch or API failure.
-
-## Required observations / failure checklist before implementation
-
-- Bool/vector decoding or slot resolution may disable the active model; inspect admitted project/export and actual selected filament, not footer alone.
-- Strings may be split incorrectly, padded with zero, or read from the wrong slot. Preserve input ZIP member hashes and emitted settings as evidence, without treating them as consumer proof.
-- Existing isolated speed algebra may never reach the project emitter. Require positive-XYE extrusion segments with persistent role and effective F tracking; comments/settings-only tests are insufficient.
-- Coefficient order or effective height/width may be wrong. Native polynomial witness must be distinct from constant-low where quantized F allows it; derive analytical bounds from the admitted effective geometry, not nominal width alone. Do not demand equality to an approximate reconstructed volume.
-- Disabled, empty, zero, short and above-user controls may accidentally change commanded motion. Compare Native and Ares paired command streams independently; strict whole-file comparator remains unchanged, including settings footer.
-- Active fit may be applied to travel or only to the first region snapshot. Observe unchanged travel geometry/E and supported extrusion effects; this single-region context does not prove multi-region/tool switching.
-- Cooling, first-layer overrides or configured role speed may hide a lawful effect. Require at least one non-first-layer supported-role F reduction for ON-low versus OFF-low and ON-polynomial versus OFF-empty on Native and Ares; preserve XY/E correspondence. A no-effect Native outcome is failed witness admission, not Ares GREEN.
-- Native path-order nondeterminism may spoil paired alignment. Preserve raw streams and audit hashes/input identity; report it explicitly, never strip motion or relax tolerances.
-- Compiler/harness/admission failures are not production RED. No unit tests added after production changes; no repair before accepted real RED and a source-cited repair plan.
-
-## Deferred / honest completeness
-
-Defer malformed numeric tokens, repeated-space/partial-`stod` parsing parity, nonfinite and negative fits, JSON null/nullable inheritance, arbitrary strings, multiple filaments/regions, autospeed outside the five scoped role settings, first-layer-only, raft, bridge/overhang, scarf/variable-width/arcs, cooling and pressure equalization, and performance claims. Existing finite-positive filtering in `speeds/volumetric.rs` is not claimed equivalent to all upstream inputs.
-No promotion of an unbounded string domain or generic bool completeness from eight controls; no changes to the other 648 plan rows, comparator, Native golden output, APA, load-settings, dataset/SEMM or matrix DIVERGENT ownership.
-
-## Test-first exit and artifacts
-
-Commit bounded E2E tracer first; persist eight whole manifests, inputs, Native commands, both raw streams and paired role/F/XYE observations. Admit both modes; submit actual RED or test-only GREEN evidence. Any production repair is a separate step, remains platform-neutral/no I/O in core, and stays under 400 LOC per key-local module. Run fresh directed two-mode checks, workspace nextest, workspace all-target/all-feature strict Clippy, fmt and WASM. Production changes require fresh standard four-leg full with candidate FAIL subset of base FAIL and raw audit. RED precedes one GREEN.
-
-## Bounded reachability audit and test-only closure
-
-Audit completed within the 30-minute bound, without Native edits or validation bypass. `GCode.hpp:408-418,663` defaults extrusion speeds to -1; the ordinary perimeter, infill, and support call paths pass that sentinel (or a positive support speed). `_extrude` maps it to configured role speeds; unrecognized roles throw rather than supply zero. Small-perimeter and skirt/brim callers resolve positive speeds or overrides. No literal zero-speed extrusion call was located in the bounded libslic3r caller search.
-
-Adjacent source options also have min=1: `outer_wall_speed` (`PrintConfig.cpp:2702-2710`), `sparse_infill_speed` (`:5055-5063`), `inner_wall_speed` (`:5957-5966`), `internal_solid_infill_speed` (`:6870-6878`), and `top_surface_speed` (`:8140-8148`), along with the neighboring speed options. Consequently no CLI-admitted zero source was found for the audited mapped roles/callers. This is a bounded reachability conclusion, not a mathematical proof across arbitrary future configurations or all internal APIs. Fit consumption is unreachable under the CLI validation of this fixture and audited ordinary role paths; no global unbounded-domain completeness claim.
-
-Close as test-only: retain all eight explicit-100 model controls plus the named explicit OFF/ON-low pair; assert unchanged positive-XYE geometry/E/F per pair, not active fit reduction. This assertion change is a scope correction, not a production RED repair. Add zero-speed loaded-project CLI E2E: run live Native and real Ares CLI on identical 3MF bytes, compare captured exit code and stderr byte-for-byte, and compare the validated API rejection message with that same live Native stderr. Preserve both channels, API outcome and Native commands; no hardcoded expected stderr golden. Inventory/plan/sweep unchanged; run both fresh Native modes and the complete option_coverage group including tests::*, plus strict/fmt/WASM. Any group failure stays visible. No production change or full exemption is assumed.
+A scan of all 14,964 JSON files under `resources/` found 260 files defining
+`volumetric_speed_coefficients` (445 entries, eight distinct strings): 420
+entries are the `"0 0 0 0 0 0"` default, nine are explicit `""`, and 16 entries
+across six Bambu TPU H2S profiles are non-default six-number decimal
+polynomials. None of the 16 non-default strings contains a malformed,
+suffixed, prefixed, doubled-space, or outer-whitespace token. In total, 162
+files define `filament_adaptive_volumetric_speed` (161 of the 260
+coefficient-defining files and one other profile). That other profile,
+`Meltingplot/filament/Extrudr PLA NX2 Matt.json`, is the only one that enables
+the flag (`["1"]`) and defines no `volumetric_speed_coefficients`; the 161
+overlapping files all leave it disabled. No shipped profile combines an enabled
+adaptive flag with a coefficient definition.

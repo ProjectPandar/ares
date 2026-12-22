@@ -84,6 +84,22 @@ fn is_internal_perimeter(feature: &str) -> bool {
     matches!(feature, "Inner wall")
 }
 
+fn max_volumetric_speed(options: &MotionOptions, height: f32, width: f32) -> f64 {
+    if !options.filament_adaptive_volumetric_speed {
+        return options.max_volumetric_speed;
+    }
+    let fitted = super::adaptive_volumetric::calc_max_volumetric_speed(
+        f64::from(height),
+        f64::from(width),
+        &options.volumetric_speed_coefficients,
+    );
+    if fitted < options.max_volumetric_speed {
+        fitted
+    } else {
+        options.max_volumetric_speed
+    }
+}
+
 impl PathProperties<'_> {
     pub(super) fn kinematics(self, state: &EmitState, requested_speed: Option<f64>) -> (u32, f64) {
         let options = &state.options;
@@ -171,9 +187,10 @@ impl PathProperties<'_> {
         });
         // `GCode.cpp:9569-9577`: a zero resolved speed falls back to the
         // filament volumetric limit divided by the path's effective flow,
-        // before the first-layer and ramp overrides.
+        // before the first-layer and ramp overrides. The adaptive fit
+        // (`GCode.cpp:9180-9199`) narrows only this local limit.
         let base = if base == 0.0 {
-            options.max_volumetric_speed
+            max_volumetric_speed(options, self.height, self.width)
                 / super::extrusion::effective_flow_at_emission(*self, state)
         } else {
             base

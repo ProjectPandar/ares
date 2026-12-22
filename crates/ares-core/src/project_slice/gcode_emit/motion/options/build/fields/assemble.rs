@@ -8,6 +8,7 @@ use super::super::super::helpers::{
 use super::super::super::nullable_float_at;
 use super::super::context::Prelude;
 use super::super::crossing;
+use crate::{Nullable, OrcaBool};
 
 pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -57,6 +58,18 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .get(filament)
             .or_else(|| gcode.filament_max_volumetric_speed.0.first())
             .map_or(0.0, |value| value.0),
+        filament_adaptive_volumetric_speed: gcode
+            .filament_adaptive_volumetric_speed
+            .get(filament)
+            .or_else(|| gcode.filament_adaptive_volumetric_speed.first())
+            .is_some_and(|value| !matches!(value, Nullable::Value(OrcaBool(false)))),
+        volumetric_speed_coefficients: gcode
+            .volumetric_speed_coefficients
+            .0
+            .get(filament)
+            .or_else(|| gcode.volumetric_speed_coefficients.0.first())
+            .cloned()
+            .unwrap_or_default(),
         travel_feedrate: travel_speed * 60.0,
         z_travel_feedrate: gcode.travel_speed_z.get_at(physical_index) * 60.0,
         first_layer_travel_feedrate: absolute(
