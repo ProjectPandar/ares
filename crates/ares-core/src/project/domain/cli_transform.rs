@@ -15,18 +15,6 @@ impl Project {
         transforms: &[CliSavedProjectTransform],
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale};
-        if !self.documents().bbl_family_3mf {
-            let option = match transforms {
-                [Scale(_)] => "--scale",
-                [RotateX(_) | RotateY(_) | RotateZ(_)] => "rotation",
-                [Ground(_)] => "ground-face selection",
-                [ConvertUnit] => "--convert-unit",
-                _ => "saved volume transforms",
-            };
-            return Err(SliceError::InvalidInput(format!(
-                "{option} requires a saved OrcaSlicer or Bambu Studio project"
-            )));
-        }
         self.prepare_import_scope(plate);
         for &transform in transforms {
             match transform {

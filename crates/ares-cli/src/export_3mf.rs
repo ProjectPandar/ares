@@ -354,7 +354,7 @@ pub(super) async fn run_direct(
     if (stl && !arranged_stl) || plain_input {
         if let Some(selection) = args.selection {
             crate::result_json::Success {
-                strict_mode: args.strict,
+                strict_mode: args.strict_enabled(),
                 output: &version_report,
                 plate: 1,
                 plate_index: selection as u32,
@@ -367,7 +367,7 @@ pub(super) async fn run_direct(
             crate::result_json::write_action_result(
                 &version_report,
                 (0, "Success."),
-                (0, args.strict),
+                (0, args.strict_enabled()),
                 &upward_report,
                 &warnings.take(),
             );
@@ -375,7 +375,7 @@ pub(super) async fn run_direct(
     } else if let Some(selection) = args.selection {
         crate::result_json::write_plate_batch(
             &version_report,
-            (selection as u32, args.strict),
+            (selection as u32, args.strict_enabled()),
             warnings.take(),
             (&upward_report, &[]),
             &completed,
@@ -384,7 +384,7 @@ pub(super) async fn run_direct(
         crate::result_json::write_action_result(
             &version_report,
             (0, "Success."),
-            (0, args.strict),
+            (0, args.strict_enabled()),
             &upward_report,
             &warnings.take(),
         );

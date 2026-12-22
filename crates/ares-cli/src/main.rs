@@ -14,6 +14,7 @@ mod export_stl;
 mod failure;
 mod gcode_file_sink;
 mod hub_ams;
+mod inspect_load;
 mod installed_resources;
 mod load_settings;
 mod mesh_inspect;
@@ -50,11 +51,19 @@ async fn main() {
     if cli.command.is_none() && cli.direct.selection.is_none() {
         data_dir::ensure(cli.direct.datadir.as_deref());
     }
+    if cli.command.is_none()
+        && let Some(failure) = cli.direct.early_admission_failure()
+    {
+        failure.report(
+            #[cfg(target_os = "linux")]
+            cli.direct.strict_enabled(),
+        );
+    }
     if cli.command.is_none() && cli.direct.help {
         args::print_help();
     }
     #[cfg(target_os = "linux")]
-    let strict_mode = cli.direct.strict;
+    let strict_mode = cli.direct.strict_enabled();
     let mut warnings = PositionalWarnings::default();
     let result = match cli.command {
         Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(&args) => {
@@ -73,8 +82,9 @@ async fn main() {
         None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
             cli_info::run_export_stl_with_info(&mut cli.direct)
         }
-        None if cli.direct.inspect_mesh => mesh_inspect::run(cli.direct),
+        None if cli.direct.inspect_mesh.is_some() => mesh_inspect::run(cli.direct),
         None if cli.direct.inspect_paint.is_some() => paint_inspect::run(cli.direct),
+        None if cli.direct.strict_only_route() => run_strict_only(&mut cli.direct),
         None => {
             cli_info::dispatch_none(
                 cli.direct,
@@ -92,6 +102,25 @@ async fn main() {
             strict_mode,
         );
     }
+}
+
+fn run_strict_only(args: &mut args::DirectSliceArgs) -> Result<(), CliFailure> {
+    let output = args.outputdir.clone().unwrap_or_default();
+    let report = output.join("result.json");
+    #[cfg(not(target_os = "linux"))]
+    let _ = &report;
+    if !args.inputs.is_empty() {
+        let _ = crate::inspect_load::load(args, &output)?;
+    }
+    #[cfg(target_os = "linux")]
+    result_json::write_action_result(
+        &report,
+        (0, "Success."),
+        (0, args.strict_enabled()),
+        &[],
+        &[],
+    );
+    Ok(())
 }
 
 async fn run_slice(args: &SliceArgs, warnings: &mut PositionalWarnings) -> Result<(), CliFailure> {
