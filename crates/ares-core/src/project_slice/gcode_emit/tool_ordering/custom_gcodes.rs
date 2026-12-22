@@ -109,8 +109,7 @@ impl ToolOrdering {
                 CustomGCodeType::ColorChange => {
                     !ignore_tool_and_color_changes
                         && (mode == CustomGCodeMode::SingleExtruder
-                            || (item.extruder >= 1
-                                && item.extruder as usize <= num_filaments
+                            || (item.extruder as usize <= num_filaments
                                 && extruder_printing_above[item.extruder as usize - 1]))
                 }
                 CustomGCodeType::ToolChange => {

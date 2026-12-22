@@ -67,7 +67,7 @@ pub(super) fn load_project_source(
         ),
     )?;
     if let Some(custom_gcodes) = source.custom_gcodes {
-        project.replace_plate_custom_gcodes(custom_gcodes);
+        project.replace_plate_custom_gcodes(custom_gcodes)?;
     }
     project.apply_plater_edits(source.edits);
     project.apply_purge_mode(source.edits.purge_mode);

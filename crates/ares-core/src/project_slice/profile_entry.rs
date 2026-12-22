@@ -276,7 +276,7 @@ pub(super) fn load_profile_slice(
         sync.apply(&mut loaded, &mut preparation)?;
     }
     if let Some(custom_gcodes) = project.custom_gcodes.clone() {
-        loaded.replace_plate_custom_gcodes(custom_gcodes);
+        loaded.replace_plate_custom_gcodes(custom_gcodes)?;
     }
     // `OrcaSlicer.cpp:2575-2620,:2653-2654`: the compatible-printers
     // gate fires after load and before parameter validation —

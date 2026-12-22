@@ -66,9 +66,28 @@ pub(crate) fn load(
     }
     let mut plates = extract(&archive.read(&path)?)?;
     for info in plates.values_mut() {
+        validate(info)?;
         check_mode_for_custom_gcode_per_print_z(info);
     }
     Ok(plates)
+}
+
+/// Refuse ids whose upstream use indexes from `extruder - 1` without a
+/// lower-bound check (`ToolOrdering.cpp:3317`, `Print.cpp:786-795`).
+pub(crate) fn validate(info: &CustomGCodeInfo) -> Result<(), SliceError> {
+    for item in &info.gcodes {
+        let feature = match item.kind {
+            CustomGCodeType::ColorChange if item.extruder < 1 => {
+                "custom G-code ColorChange extruder < 1"
+            }
+            CustomGCodeType::ToolChange if item.extruder < 1 => {
+                "custom G-code ToolChange extruder < 1"
+            }
+            _ => continue,
+        };
+        return Err(SliceError::UnsupportedProjectFeature(feature.to_owned()));
+    }
+    Ok(())
 }
 
 /// `_extract_custom_gcode_per_print_z_from_archive` (`bbs_3mf.cpp:3208-3292`).
@@ -308,14 +327,22 @@ impl Project {
     pub(crate) fn replace_plate_custom_gcodes(
         &mut self,
         (plate_index, info): (i32, CustomGCodeInfo),
-    ) {
+    ) -> Result<(), SliceError> {
+        validate(&info)?;
         self.plates_custom_gcodes = BTreeMap::from([(plate_index, info)]);
+        Ok(())
     }
 
     /// `model.plates_custom_gcodes[plate_index] = …`
     /// (`Plater.cpp:8200`): the plate's own entry, leaving the others.
-    pub(crate) fn set_plate_custom_gcodes(&mut self, plate_index: i32, info: CustomGCodeInfo) {
+    pub(crate) fn set_plate_custom_gcodes(
+        &mut self,
+        plate_index: i32,
+        info: CustomGCodeInfo,
+    ) -> Result<(), SliceError> {
+        validate(&info)?;
         self.plates_custom_gcodes.insert(plate_index, info);
+        Ok(())
     }
 
     /// `CLI::run` (`OrcaSlicer.cpp:4117–4134`) removes only Custom items.
