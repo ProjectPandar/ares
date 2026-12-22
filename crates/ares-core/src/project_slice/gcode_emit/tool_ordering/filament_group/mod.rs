@@ -38,7 +38,10 @@ pub(super) fn check_scope(
     // ToolOrdering.cpp:1824–1841 sends TPU through the multi-nozzle dispatch when
     // multiple nozzles are configured; the TPU split requires no multiple nozzles.
     let tpu_outside_flush_solver = uses_tpu(settings, used)
-        && !(multiple_nozzles && (mode == ProjectFilamentMapMode::AutoForFlush || single_extruder));
+        && !(multiple_nozzles
+            && (mode == ProjectFilamentMapMode::AutoForFlush
+                || mode == ProjectFilamentMapMode::AutoForMatch
+                || single_extruder));
     if multiple_nozzles
         && !manual
         && (!matches!(nozzle_diameters, 1 | 2) || tpu_outside_flush_solver)
