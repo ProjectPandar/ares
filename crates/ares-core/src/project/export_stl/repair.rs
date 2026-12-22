@@ -31,8 +31,7 @@ fn exact_cleanup(
 ) -> Result<Vec<Vec<usize>>, SliceError> {
     let components = multi::partition(vertices.len(), faces);
     if components.len() > 1 {
-        return multi::admit_unchanged(vertices, faces, &components)
-            .map(|()| (0..faces.len()).map(|i| vec![i]).collect());
+        return multi::admit_unchanged(vertices, faces, &components, order);
     }
     exact_single(vertices, faces, order)
 }

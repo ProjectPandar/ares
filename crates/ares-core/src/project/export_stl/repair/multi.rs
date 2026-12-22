@@ -1,14 +1,17 @@
 //! Multi-component decision procedure for `MeshRepair.cpp::repair_its`:
 //! a mesh partitions into vertex-connected shells, each shell takes
 //! the single-shell decisions, shells must not intersect each other,
-//! and the `resolve_shells` classification must keep every shell with
-//! its input sign. Only then is the mesh admitted unchanged.
+//! and the `resolve_shells` classification keeps, drops, or reverses
+//! them (applied in `admit.rs` in rebuild order).
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    Face, OPEN_SHELL, SliceError, Vertex, cleaned_faces, closed_edges, closed_shell, cross, dot,
-    merged_indices, minus, self_intersection, unsupported,
+    Face, OPEN_SHELL, SliceError, Vertex, closed_edges, closed_shell, cross, dot, minus,
+    self_intersection, unsupported,
 };
+
+mod admit;
+pub(super) use admit::admit_unchanged;
 
 struct Component {
     faces: Vec<Face>,
@@ -35,46 +38,6 @@ pub(super) fn partition(vertex_count: usize, faces: &[Face]) -> Vec<Vec<usize>> 
         groups[group].push(index);
     }
     groups
-}
-
-pub(super) fn admit_unchanged(
-    vertices: &[Vertex],
-    faces: &[Face],
-    components: &[Vec<usize>],
-) -> Result<(), SliceError> {
-    let merged = merged_indices(vertices);
-    let mut shells = Vec::with_capacity(components.len());
-    for component in components {
-        let original: Vec<Face> = component.iter().map(|&index| faces[index]).collect();
-        let (cleaned, _) = cleaned_faces(&original, &merged)?;
-        let shell = build_shell(vertices, &cleaned, false)?;
-        if cleaned != original {
-            if closed_shell(&original).is_some() {
-                return Err(unsupported(
-                    "STL repair cannot weld an already closed indexed shell",
-                ));
-            }
-            return Err(unsupported(
-                "STL repair requires unchanged shells in a multi-shell mesh",
-            ));
-        }
-        shells.push(shell);
-    }
-    cross_check(vertices, &shells)?;
-    let classification = classify(vertices, &shells, &vec![false; shells.len()])?;
-    for index in 0..shells.len() {
-        if classification.remove[index] {
-            return Err(unsupported(
-                "STL repair cannot remove a shell in a multi-shell mesh",
-            ));
-        }
-        if classification.reverse[index] {
-            return Err(unsupported(
-                "STL repair cannot reverse a shell in a multi-shell mesh",
-            ));
-        }
-    }
-    Ok(())
 }
 
 /// One shell's checks as a `Component`: closed proof (unpinched or edge-paired), flat test.
