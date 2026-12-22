@@ -185,6 +185,14 @@ impl DistanceField {
             }
         }
 
+        // `DistanceField.cpp:85-88`: samples of the opened overhang can lie
+        // past the outlines, and `generate_new_trees` only erases cells inside
+        // this box. Grow the box to cover every sampled cell.
+        let mut unsupported_points_bbox = current_outlines_bbox;
+        for cell in &unsupported_points {
+            unsupported_points_bbox.merge_point(cell.loc);
+        }
+
         // `std::stable_sort` with the single upstream comparator
         // (DistanceField.cpp:72-77): if `abs(b.dist - a.dist) > radius`, order
         // by dist_to_boundary ascending; else by the prime-hash of the loc.
@@ -202,7 +210,7 @@ impl DistanceField {
         let unsupported_points_erased = vec![false; unsupported_points.len()];
         let unsupported_points_grid = {
             let cs = cell_size;
-            let bbox_min = current_outlines_bbox.min();
+            let bbox_min = unsupported_points_bbox.min();
             UnsupportedPointsGrid::initialize(&unsupported_points, move |p| {
                 Point::new((p.x() - bbox_min.x()) / cs, (p.y() - bbox_min.y()) / cs)
             })
@@ -214,7 +222,7 @@ impl DistanceField {
             supporting_radius2,
             unsupported_points,
             unsupported_points_erased,
-            unsupported_points_bbox: current_outlines_bbox,
+            unsupported_points_bbox,
             unsupported_points_grid,
         })
     }
