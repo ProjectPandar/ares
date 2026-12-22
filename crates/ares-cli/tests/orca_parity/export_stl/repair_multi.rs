@@ -30,6 +30,16 @@ fn cli_repair_export_stl_nested_mixed_shell_rewritten_matches_native() {
     compare_mesh("RepairNestedMixed.3mf", nested_mixed());
 }
 
+#[test]
+fn cli_repair_export_stl_crossing_outward_shells_matches_native() {
+    compare_mesh("RepairCrossingOutward.3mf", crossing_outward());
+}
+
+#[test]
+fn cli_repair_export_stl_crossing_inverted_shell_reversed_matches_native() {
+    compare_mesh("RepairCrossingInverted.3mf", crossing_inverted());
+}
+
 fn compare_mesh(name: &str, mesh: Mesh) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -202,6 +212,20 @@ fn nested_mixed() -> Mesh {
         box_mesh([-6.0, -6.0, -5.0], [6.0, 6.0, 5.0]),
         inverted(box_mesh([-4.0, -4.0, -5.0], [4.0, 4.0, 5.0])),
         inverted(box_mesh([-2.0, -2.0, -5.0], [2.0, 2.0, 5.0])),
+    ])
+}
+
+fn crossing_outward() -> Mesh {
+    joined(vec![
+        box_mesh([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]),
+        box_mesh([5.0, 5.0, 5.0], [15.0, 15.0, 15.0]),
+    ])
+}
+
+fn crossing_inverted() -> Mesh {
+    joined(vec![
+        box_mesh([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]),
+        inverted(box_mesh([5.0, 5.0, 5.0], [15.0, 15.0, 15.0])),
     ])
 }
 
