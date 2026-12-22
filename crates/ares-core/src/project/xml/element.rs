@@ -2,10 +2,7 @@ use quick_xml::name::ResolveResult;
 
 use crate::SliceError;
 
-use super::{
-    super::model_xml::{MATERIAL_NAMESPACE, PRODUCTION_NAMESPACE},
-    XmlRole,
-};
+use super::{super::model_xml::MATERIAL_NAMESPACE, XmlRole};
 
 pub(super) fn validate(
     role: XmlRole,
@@ -29,7 +26,18 @@ pub(super) fn validate(
 }
 
 fn validate_model(local_name: &[u8], namespace: &ResolveResult<'_>) -> Result<(), SliceError> {
-    let valid = match namespace {
+    if model_element_known(local_name, namespace) {
+        Ok(())
+    } else {
+        Err(invalid(
+            XmlRole::Model,
+            "element namespace does not match the fixed 3MF vocabulary",
+        ))
+    }
+}
+
+pub(super) fn model_element_known(local_name: &[u8], namespace: &ResolveResult<'_>) -> bool {
+    match namespace {
         ResolveResult::Bound(namespace)
             if namespace.as_ref() == XmlRole::Model.namespace().unwrap() =>
         {
@@ -53,20 +61,7 @@ fn validate_model(local_name: &[u8], namespace: &ResolveResult<'_>) -> Result<()
         ResolveResult::Bound(namespace) if namespace.as_ref() == MATERIAL_NAMESPACE.as_bytes() => {
             matches!(local_name, b"colorgroup" | b"color")
         }
-        ResolveResult::Bound(namespace)
-            if namespace.as_ref() == PRODUCTION_NAMESPACE.as_bytes() =>
-        {
-            false
-        }
         _ => false,
-    };
-    if valid {
-        Ok(())
-    } else {
-        Err(invalid(
-            XmlRole::Model,
-            "element namespace does not match the fixed 3MF vocabulary",
-        ))
     }
 }
 
