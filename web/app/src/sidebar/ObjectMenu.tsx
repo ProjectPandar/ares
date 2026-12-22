@@ -17,6 +17,7 @@ import { partsSelection } from "../state/partsSelection";
 import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
+import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
@@ -215,6 +216,12 @@ export function ObjectMenu({
           >
             Set number of instances...
           </button>
+          <ObjectMenuFillBed
+            object={object}
+            instance={instance ?? 0}
+            disabled={busy || object < 0 || !edits.add || sceneObjects?.[object]?.isCut === true}
+            onClose={onClose}
+          />
           <div className="context-menu-label" role="presentation">
             Mirror:
           </div>
