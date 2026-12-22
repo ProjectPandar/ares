@@ -192,16 +192,13 @@ pub(crate) fn validate_spiral_copies(
         &resolved.objects,
         resolved.logical_filament_count,
     );
-    let mixed = project
-        .documents()
-        .project_settings_raw
-        .get("filament_is_mixed");
-    let uses_mixed_filament = extruders.iter().flatten().any(|&slot| {
-        mixed
-            .and_then(|flags| flags.element(slot))
-            .and_then(|flag| flag.token())
-            .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
-    });
+    // `collect_project_object_extruders` yields zero-based logical slot
+    // indices; upstream indexes `filament_is_mixed[ext]` directly.
+    let raw = &project.documents().project_settings_raw;
+    let uses_mixed_filament = extruders
+        .iter()
+        .flatten()
+        .any(|&slot| crate::options::slot_is_mixed(raw, slot));
     if uses_mixed_filament {
         return Err(spiral_material_error(settings, plate_number));
     }

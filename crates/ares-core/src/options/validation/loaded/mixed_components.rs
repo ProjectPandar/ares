@@ -148,15 +148,28 @@ fn component_slots(raw: &ProjectSettingsRaw) -> Option<(Vec<bool>, &[RawConfigVa
     Some((slot_flags(flags)?, components))
 }
 
+fn flag_value(flag: &RawConfigValue) -> Option<bool> {
+    match flag.token()?.as_str() {
+        "0" | "false" => Some(false),
+        "1" | "true" => Some(true),
+        _ => None,
+    }
+}
+
 pub(super) fn slot_flags(flags: &[RawConfigValue]) -> Option<Vec<bool>> {
-    flags
-        .iter()
-        .map(|flag| match flag.token()?.as_str() {
-            "0" | "false" => Some(false),
-            "1" | "true" => Some(true),
-            _ => None,
-        })
-        .collect()
+    flags.iter().map(flag_value).collect()
+}
+
+/// `Print.cpp:2331-2338`: `filament_is_mixed[slot]` on the loaded raw
+/// config. Missing entries keep the `ConfigOptionBools` default `0`
+/// (`PrintConfig.cpp:3545-3549`, as `mixed_components_cli.rs:12`).
+pub(crate) fn slot_is_mixed(raw: &ProjectSettingsRaw, slot: usize) -> bool {
+    let flag = match raw.get("filament_is_mixed") {
+        Some(RawConfigValue::List(values)) => values.get(slot),
+        Some(value) if slot == 0 => Some(value),
+        _ => None,
+    };
+    flag.and_then(flag_value).unwrap_or(false)
 }
 
 // FilamentMixer.cpp:694–727: stop at the first definite token error, then count.
