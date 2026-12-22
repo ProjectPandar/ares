@@ -2,25 +2,63 @@
 
 use crate::{ProjectMesh, SliceError, mesh_slicer::index_mesh_edges};
 
+mod cursor;
 mod neighbors;
 mod paint;
+mod remap;
 mod split;
 mod strict;
+
+pub(crate) use remap::remap_painting;
+
+type Vector = [f32; 3];
+
+fn sub(a: Vector, b: Vector) -> Vector {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: Vector, b: Vector) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: Vector, b: Vector) -> Vector {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn scale(a: Vector, scalar: f32) -> Vector {
+    [a[0] * scalar, a[1] * scalar, a[2] * scalar]
+}
+
+fn normalized(value: Vector) -> Vector {
+    let length = dot(value, value).sqrt();
+    [value[0] / length, value[1] / length, value[2] / length]
+}
+
+fn face_normal(vertices: &[[f32; 3]], face: [u32; 3]) -> Vector {
+    let [a, b, c] = face.map(|index| vertices[index as usize]);
+    normalized(normalized(cross(sub(b, a), sub(c, b))))
+}
 
 #[derive(Clone, Copy)]
 struct Triangle {
     vertices: [u32; 3],
+    source_triangle: usize,
     code: u8,
     state: u8,
     children: [usize; 4],
 }
 
 impl Triangle {
-    fn new(vertices: [u32; 3]) -> Self {
+    fn new(vertices: [u32; 3], source_triangle: usize, state: u8) -> Self {
         Self {
             vertices,
+            source_triangle,
             code: 0,
-            state: 0,
+            state,
             children: [0; 4],
         }
     }
@@ -43,6 +81,9 @@ pub(crate) struct Selector {
     vertices: Vec<[f32; 3]>,
     triangles: Vec<Triangle>,
     face_neighbors: Vec<[Option<usize>; 3]>,
+    face_normals: Vec<Vector>,
+    edge_limit_sqr: f32,
+    old_cursor_radius_sqr: f32,
 }
 
 enum DecodeWork {
@@ -106,41 +147,55 @@ fn export_step(
 }
 
 impl Selector {
+    pub(super) fn from_geometry(
+        vertices: Vec<[f32; 3]>,
+        triangles: &[[u32; 3]],
+    ) -> Result<Self, SliceError> {
+        let topology = index_mesh_edges(triangles)?;
+        let face_normals = triangles
+            .iter()
+            .map(|&face| face_normal(&vertices, face))
+            .collect();
+        Ok(Self {
+            vertices,
+            triangles: triangles
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(source, vertices)| Triangle::new(vertices, source, 0))
+                .collect(),
+            face_neighbors: topology.build_face_neighbors(),
+            face_normals,
+            edge_limit_sqr: 1.0,
+            old_cursor_radius_sqr: 0.0,
+        })
+    }
+
     pub(crate) fn deserialize(
         mesh: &ProjectMesh,
         annotation: &super::FacetsAnnotation,
     ) -> Result<Self, SliceError> {
-        let topology = index_mesh_edges(mesh.triangles())?;
-        let mut selector = Self {
-            vertices: mesh
-                .vertices()
+        let mut selector = Self::from_geometry(
+            mesh.vertices()
                 .iter()
                 .map(|point| [point.x as f32, point.y as f32, point.z as f32])
                 .collect(),
-            triangles: mesh
-                .triangles()
-                .iter()
-                .copied()
-                .map(Triangle::new)
-                .collect(),
-            face_neighbors: topology.build_face_neighbors(),
-        };
-        selector.triangles.reserve(annotation.codes.len());
+            mesh.triangles(),
+        )?;
+        selector.decode(annotation);
+        Ok(selector)
+    }
+
+    pub(super) fn decode(&mut self, annotation: &super::FacetsAnnotation) {
+        self.triangles.reserve(annotation.codes.len());
         let mut decode = Vec::new();
         for &(root, offset) in &annotation.mapping {
             let mut cursor = offset;
-            decode.push(DecodeWork::Read(root, selector.face_neighbors[root]));
+            decode.push(DecodeWork::Read(root, self.face_neighbors[root]));
             while let Some(work) = decode.pop() {
-                decode_step(
-                    &mut selector,
-                    &annotation.codes,
-                    &mut cursor,
-                    work,
-                    &mut decode,
-                );
+                decode_step(self, &annotation.codes, &mut cursor, work, &mut decode);
             }
         }
-        Ok(selector)
     }
 
     pub(crate) fn strict_facets(&self, state: u8) -> SelectedFacets {

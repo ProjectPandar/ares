@@ -17,6 +17,8 @@ impl Selector {
 
     pub(super) fn perform_split(&mut self, index: usize, neighbors: [Option<usize>; 3]) {
         let triangle = self.triangles[index];
+        let source_triangle = triangle.source_triangle;
+        let state = triangle.state;
         let i = triangle.special();
         let j = (i + 1) % 3;
         let k = (i + 2) % 3;
@@ -41,7 +43,8 @@ impl Selector {
         };
         for (child, vertices) in children.into_iter().take(count).enumerate() {
             let child_index = self.triangles.len();
-            self.triangles.push(Triangle::new(vertices));
+            self.triangles
+                .push(Triangle::new(vertices, source_triangle, state));
             self.triangles[index].children[child] = child_index;
         }
     }
