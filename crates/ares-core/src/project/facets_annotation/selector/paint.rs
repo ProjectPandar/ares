@@ -12,7 +12,7 @@ const EPSILON: f64 = 1e-4;
 type Neighbors = [Option<usize>; 3];
 
 /// `is_point_inside_triangle` (:251-255) through `Barycentric::calc` (:228-244).
-fn inside(point: [f32; 3], [p1, p2, p3]: [[f32; 3]; 3]) -> bool {
+pub(super) fn inside(point: [f32; 3], [p1, p2, p3]: [[f32; 3]; 3]) -> bool {
     let sub = |a: [f32; 3], b: [f32; 3]| std::array::from_fn::<f32, 3, _>(|axis| a[axis] - b[axis]);
     let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let [e0, e1, e2] = [sub(p2, p1), sub(p3, p1), sub(point, p1)];
@@ -207,7 +207,7 @@ impl Selector {
     }
 
     /// `remove_useless_children`: children that are leaves of one state collapse into their parent.
-    fn remove_useless_children(&mut self, index: usize) {
+    pub(super) fn remove_useless_children(&mut self, index: usize) {
         let triangle = self.triangles[index];
         if triangle.splits() == 0 {
             return;
