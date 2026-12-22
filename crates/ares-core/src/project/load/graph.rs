@@ -151,12 +151,13 @@ pub(super) fn load(
             Some((_, cached)) => std::mem::take(cached),
             None => archive.read(&path)?,
         };
-        let document = if path == root {
+        let mut document = if path == root {
             deserialize_root_model(&bytes, &mut root_backup_ids)?
         } else {
             deserialize_xml::<ModelDocument<Option<serde::de::IgnoredAny>>>(&bytes, XmlRole::Model)?
                 .into_resource_document()
         };
+        document.inherit_metadata_names();
         document.validate()?;
 
         let relationship_part = relationship_part(&path)?;

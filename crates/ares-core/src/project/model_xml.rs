@@ -35,6 +35,17 @@ impl ModelDocument<Option<serde::de::IgnoredAny>> {
 }
 
 impl<B> ModelDocument<B> {
+    pub(crate) fn inherit_metadata_names(&mut self) {
+        let mut current = String::new();
+        for item in &mut self.metadata {
+            if item.name.is_empty() {
+                item.name.clone_from(&current);
+            } else {
+                current.clone_from(&item.name);
+            }
+        }
+    }
+
     pub(crate) fn validate(&self) -> Result<(), SliceError> {
         for object in &self.resources.objects {
             match (&object.mesh, &object.components) {
@@ -79,7 +90,7 @@ impl ModelUnit {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct ModelMetadata {
-    #[serde(rename = "@name")]
+    #[serde(rename = "@name", default)]
     pub name: String,
     #[serde(rename = "$text", default)]
     pub value: String,
@@ -95,7 +106,7 @@ pub(crate) struct Resources {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct MaterialColorGroup {
-    #[serde(rename = "@id")]
+    #[serde(rename = "@id", default)]
     pub id: i32,
     #[serde(rename = "color", default)]
     pub colors: Vec<MaterialColor>,
@@ -103,13 +114,13 @@ pub(crate) struct MaterialColorGroup {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct MaterialColor {
-    #[serde(rename = "@color")]
+    #[serde(rename = "@color", default)]
     pub color: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct ModelObject {
-    #[serde(rename = "@id")]
+    #[serde(rename = "@id", default)]
     pub id: u32,
     #[serde(rename = "@name", default)]
     pub name: String,
@@ -125,6 +136,7 @@ pub(crate) struct ModelObject {
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ModelObjectType {
     #[default]
+    #[serde(alias = "")]
     Model,
     Other,
 }
