@@ -18,6 +18,9 @@ pub(crate) mod smoke_overrides;
 #[path = "vendor_inventory.rs"]
 pub(crate) mod vendor_inventory;
 
+#[cfg(target_os = "linux")]
+#[path = "cli_bbl_old_wrapping.rs"]
+mod cli_bbl_old_wrapping;
 #[path = "cli_compatible_expression_group.rs"]
 pub(crate) mod cli_compatible_expression_group;
 #[cfg(target_os = "linux")]
