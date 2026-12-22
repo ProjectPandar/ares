@@ -1,6 +1,7 @@
 //! `TreeModelVolumes::getPlaceableAreas/calculatePlaceables`.
 
 use super::TreeModelVolumes;
+use crate::TreeSupportDiagnostic;
 use crate::geometry::{
     ClipperError, Coord, FillRule, JoinType, Polygon, difference_polygons_paths,
     offset_expolygons_paths, union_ex,
@@ -14,6 +15,11 @@ impl TreeModelVolumes<'_> {
     ) -> Result<&[Polygon], ClipperError> {
         let radius = self.radii.ceil(original_radius, true);
         if self.placeable_areas_cache.area(radius, layer).is_none() {
+            if self.precalculated
+                && let Some(report) = self.tree_support_diagnostic
+            {
+                report(TreeSupportDiagnostic::NotPrecalculatedPlaceableAreas { radius, layer });
+            }
             if original_radius == 0 {
                 // Source returns collision on this miss, even if it also filled the landing cache.
                 return self.collision(0, layer, true);

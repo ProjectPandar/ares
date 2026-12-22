@@ -8,7 +8,7 @@ use serde_json::{Number, Value};
 
 use crate::{OptionValueKind, SliceError};
 
-use super::{SliceOptions, registry::option_definition};
+use super::{SliceOptions, registry::option_definition, scalar_float_prefix};
 use float_or_percent::{FloatOrPercentMerge, merged_float_or_percent_array};
 pub use second::MultiToMulti2Update;
 
@@ -277,18 +277,11 @@ fn default_float_value(key: &str) -> Result<f64, SliceError> {
         .default_value
         .split(',')
         .next()
-        .unwrap_or(definition.default_value)
-        .trim();
-    let value = first
-        .parse::<f64>()
-        .map_err(|_| SliceError::InvalidInput(format!("{key} default must be a float")))?;
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(SliceError::InvalidInput(format!(
-            "{key} default must be finite"
-        )))
-    }
+        .unwrap_or(definition.default_value);
+    scalar_float_prefix(first)
+        .and_then(|prefix| prefix.parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| SliceError::InvalidInput(format!("{key} default must be a float")))
 }
 
 fn float_value(value: f64, key: &str) -> Result<Value, SliceError> {

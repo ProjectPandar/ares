@@ -3,7 +3,7 @@ use crate::{
     SliceError,
     options::{
         NozzleVolumeType, OrcaInt, OrcaInts, ProjectSettings,
-        project_config_views::ProjectConfigViews,
+        project_config_views::ProjectConfigViews, scalar_int_prefix,
     },
     project::raw_settings::ProjectSettingsRaw,
 };
@@ -19,8 +19,12 @@ pub(crate) fn update_static_filament_maps(
         .get("extruder_max_nozzle_count")
         .and_then(|v| v.token())
         .is_some_and(|wire| {
-            wire.split(';')
-                .any(|v| v == "nil" || v.parse::<i32>().is_ok_and(|count| count > 1))
+            wire.split(';').any(|v| {
+                v == "nil"
+                    || scalar_int_prefix(v)
+                        .and_then(|prefix| prefix.parse::<i32>().ok())
+                        .is_some_and(|count| count > 1)
+            })
         });
     let mixed = raw
         .get("filament_is_mixed")

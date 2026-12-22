@@ -1,4 +1,4 @@
-//! `PrintObject::combine_infill` (`PrintObject.cpp:4166-4291`).
+//! `PrintObject::combine_infill` (`PrintObject.cpp:4965-5105`).
 
 use crate::{
     CancelToken, FloatOrPercent, OrcaFloats, ProcessInfillPattern, RegionOptions, SliceError,
@@ -28,7 +28,7 @@ struct LayerConfig {
     area_threshold: f64,
     layer_id: usize,
     layer_height: f64,
-    flows: PerimeterFlows,
+    flows: Option<PerimeterFlows>,
 }
 
 struct CombinedGeometry<'a> {
@@ -105,13 +105,19 @@ fn layer_configs(
     scale: CoordinateScale,
 ) -> Result<Vec<LayerConfig>, SliceError> {
     let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
+    let (post_regions, _) = prelude.object.object.as_parts();
+    let (plan, _, regions) = post_regions.as_parts();
+    let layer_count = plan.layers.len();
     prelude
         .object
         .records
         .iter()
-        .map(|input| {
-            let input = input.as_ref().expect("combined fill has an aligned input");
-            let options = prelude.object.region_options(input);
+        .enumerate()
+        .map(|(index, input)| {
+            let fallback_options = regions[index / layer_count].as_parts().1;
+            let options = input.as_ref().map_or(fallback_options, |input| {
+                prelude.object.region_options(input)
+            });
             let kind = if (options.sparse_infill_density.0 - 100.0).abs() < EPSILON {
                 RegionSurfaceKind::InternalSolid
             } else {
@@ -131,20 +137,30 @@ fn layer_configs(
             } else {
                 nozzle
             };
+            let planned = &plan.layers[index % layer_count];
+            let (layer_id, layer_height, flows, area_threshold) = match input {
+                Some(input) => (
+                    input.layer_id,
+                    input.layer_height,
+                    Some(PerimeterFlows {
+                        perimeter_flow: input.perimeter_flow,
+                        ext_perimeter_flow: input.ext_perimeter_flow,
+                        overhang_flow: input.overhang_flow,
+                        solid_infill_flow: input.solid_infill_flow,
+                    }),
+                    infill_area_threshold(input.solid_infill_flow, scale),
+                ),
+                None => (planned.id, planned.height, None, 0.0),
+            };
             Ok(LayerConfig {
                 active: options.infill_combination.0 && options.sparse_infill_density.0 != 0.0,
                 kind,
                 pattern,
                 maximum_height,
-                area_threshold: infill_area_threshold(input.solid_infill_flow, scale),
-                layer_id: input.layer_id,
-                layer_height: input.layer_height,
-                flows: PerimeterFlows {
-                    perimeter_flow: input.perimeter_flow,
-                    ext_perimeter_flow: input.ext_perimeter_flow,
-                    overhang_flow: input.overhang_flow,
-                    solid_infill_flow: input.solid_infill_flow,
-                },
+                area_threshold,
+                layer_id,
+                layer_height,
+                flows,
             })
         })
         .collect()
@@ -207,6 +223,12 @@ fn combine_group(
     scale: CoordinateScale,
 ) -> Result<(), SliceError> {
     let top = count - 1;
+    let Some(top_flows) = configs[top].flows else {
+        return Ok(());
+    };
+    if configs[..top].iter().any(|config| config.flows.is_none()) {
+        return Ok(());
+    }
     let kind = configs[top].kind;
     let mut intersection = surfaces_of_kind(record(records, 0), kind);
     for index in 1..=top {
@@ -228,8 +250,8 @@ fn combine_group(
     } else {
         0.5
     };
-    let clearance = 0.5_f32 * configs[top].flows.perimeter_flow.scaled_width(scale) as f32
-        + factor * configs[top].flows.solid_infill_flow.scaled_width(scale) as f32;
+    let clearance = 0.5_f32 * top_flows.perimeter_flow.scaled_width(scale) as f32
+        + factor * top_flows.solid_infill_flow.scaled_width(scale) as f32;
     let clearance = offset_expolygons(&intersection, clearance, JoinType::Miter, 3.0)
         .map_err(geometry_error)?;
     let thickness = configs

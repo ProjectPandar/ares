@@ -1,6 +1,6 @@
 use serde_json::{Number, Value};
 
-use super::registry;
+use super::{registry, scalar_float_prefix, scalar_int_prefix};
 use crate::{OptionValueKind, SliceError};
 
 pub(super) fn resize_array(values: &mut Vec<Value>, target_size: usize, default: Value) {
@@ -33,17 +33,21 @@ pub(super) fn default_array_member(key: &str) -> Result<Value, SliceError> {
                 .trim()
                 .to_owned(),
         )),
-        OptionValueKind::Int | OptionValueKind::Ints | OptionValueKind::IntsNullable => definition
-            .default_value
-            .split(',')
-            .next()
-            .unwrap_or(definition.default_value)
-            .trim()
-            .parse::<i32>()
-            .map(Value::from)
-            .map_err(|_| {
-                SliceError::InvalidInput(format!("{key} default must be an integer array member"))
-            }),
+        OptionValueKind::Int | OptionValueKind::Ints | OptionValueKind::IntsNullable => {
+            let first = definition
+                .default_value
+                .split(',')
+                .next()
+                .unwrap_or(definition.default_value);
+            scalar_int_prefix(first)
+                .and_then(|prefix| prefix.parse::<i32>().ok())
+                .map(Value::from)
+                .ok_or_else(|| {
+                    SliceError::InvalidInput(format!(
+                        "{key} default must be an integer array member"
+                    ))
+                })
+        }
         OptionValueKind::Bool | OptionValueKind::Bools | OptionValueKind::BoolsNullable => {
             default_bool(definition.default_value, key)
         }
@@ -60,14 +64,12 @@ pub(super) fn default_array_member(key: &str) -> Result<Value, SliceError> {
 }
 
 fn default_number(default_value: &str, key: &str) -> Result<Value, SliceError> {
-    let first = default_value
-        .split(',')
-        .next()
-        .unwrap_or(default_value)
-        .trim();
-    let value = first.parse::<f64>().map_err(|_| {
-        SliceError::InvalidInput(format!("{key} default must be a numeric array member"))
-    })?;
+    let first = default_value.split(',').next().unwrap_or(default_value);
+    let value = scalar_float_prefix(first)
+        .and_then(|prefix| prefix.parse::<f64>().ok())
+        .ok_or_else(|| {
+            SliceError::InvalidInput(format!("{key} default must be a numeric array member"))
+        })?;
     Number::from_f64(value).map(Value::Number).ok_or_else(|| {
         SliceError::InvalidInput(format!(
             "{key} default must be a finite numeric array member"

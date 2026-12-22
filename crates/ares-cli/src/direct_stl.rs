@@ -2,7 +2,7 @@ use std::{io, path::Path};
 
 use ares_core::{
     GenerationMetadata, LoadSettingsRequest, LoadSettingsSliceRequest, SliceError, SlicedPlate,
-    SlicedStlPlate, SlicerContext,
+    SlicedStlPlate,
 };
 
 use crate::{
@@ -15,6 +15,7 @@ use crate::{
 pub(crate) mod arrange;
 
 pub(crate) mod clone_objects;
+mod context;
 mod export_settings;
 pub(crate) mod filament_ids;
 pub(crate) mod ground;
@@ -162,15 +163,7 @@ pub(super) async fn run(
         crate::cli_info::print_text(text)?;
     }
     let mut sliced_plate = SlicedPlate::default();
-    let context = crate::custom_gcodes::load_direct_stl(
-        SlicerContext::new(0)
-            .with_max_triangle_count(args.mtcpp.unwrap_or_default())
-            .with_no_check(args.no_check)
-            .with_allow_mix_temp(args.allow_mix_temp)
-            .with_slicedata_capture(args.export_slicedata.is_some()),
-        args,
-        &output,
-    )?;
+    let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?;
     let mut export_after = None;
     let mut completed = Vec::new();
     let context = context.with_cli_path_conflict_check();

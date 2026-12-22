@@ -74,7 +74,8 @@ pub(super) async fn export_stl(
                 overrides,
             ),
             (None, 0),
-            SlicerContext::new(0),
+            SlicerContext::new(0)
+                .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
             false,
         )
         .map_err(|failure| *failure.error)?
@@ -105,7 +106,8 @@ pub(super) async fn export_stl(
         model,
         stl_slice_request(filename, presets, placement, sliced_plate, overrides),
         GenerationMetadata::default(),
-        SlicerContext::new(0),
+        SlicerContext::new(0)
+            .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
     )
     .await?;
     if let Some(path) = loose_gcode

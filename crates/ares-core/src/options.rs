@@ -71,7 +71,8 @@ pub(crate) use validation::slot_is_mixed;
 mod arc_fitting;
 pub use arc_fitting::ArcFittingMode;
 pub use decode::{
-    decode_config_value, decode_config_value_by_key, scalar_float_prefix, scalar_int_prefix,
+    cxx_stof, decode_config_value, decode_config_value_by_key, scalar_float_prefix,
+    scalar_int_prefix,
 };
 use defaults::*;
 pub use encode::{encode_config_value, encode_config_value_by_key};
