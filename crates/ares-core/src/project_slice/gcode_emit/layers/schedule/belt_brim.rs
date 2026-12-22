@@ -15,15 +15,9 @@ pub(super) fn schedule(
 ) {
     merged.retain(|(_, entry)| {
         let object = entry.object_index;
-        let prints_object = entry.object_layer.is_some_and(|layer| {
-            brims[object]
-                .as_ref()
-                .is_some_and(|brim| !brim.by_layer[layer].paths.is_empty())
-                || objects[object][layer]
-                    .islands
-                    .iter()
-                    .any(|island| !island.entities.is_empty())
-        });
+        let prints_object = entry
+            .object_layer
+            .is_some_and(|layer| object_layer_prints_something(objects, brims, object, layer));
         let prints_support = entry
             .support_layer
             .is_some_and(|layer| !support[object][layer].support_fills.is_empty());
@@ -53,4 +47,19 @@ pub(super) fn schedule(
             raw_zs.push(band.print_z);
         }
     }
+}
+
+pub(super) fn object_layer_prints_something(
+    objects: &[Vec<OrderedExtrusionLayer>],
+    brims: &[Option<BeltBrimPlan>],
+    object: usize,
+    layer: usize,
+) -> bool {
+    brims[object]
+        .as_ref()
+        .is_some_and(|brim| !brim.by_layer[layer].paths.is_empty())
+        || objects[object][layer]
+            .islands
+            .iter()
+            .any(|island| !island.entities.is_empty())
 }

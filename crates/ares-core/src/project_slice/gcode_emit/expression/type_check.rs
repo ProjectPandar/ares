@@ -171,7 +171,7 @@ pub(super) fn assigned(variable: &Value, operand: &Operand) -> Result<Value, Fai
         Value::Bool(_) | Value::OptionBool(_) => {
             Err((operand.start, "Right side is not a boolean expression"))
         }
-        Value::Nil | Value::List(_) => Ok(operand.value.clone()),
+        Value::Nil | Value::List(_) | Value::Percent(_) => Ok(operand.value.clone()),
     }
 }
 

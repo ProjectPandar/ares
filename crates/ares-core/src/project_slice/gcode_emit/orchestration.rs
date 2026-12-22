@@ -145,7 +145,7 @@ pub(in crate::project_slice) fn emit_to_sink(
             .remaining
             .belt_printer
             .0;
-        let sequential_count = schedule.m73_layer_count(belt);
+        let sequential_count = schedule.m73_layer_count();
         if belt {
             sequential_count
         } else {

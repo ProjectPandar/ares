@@ -6,6 +6,7 @@ use super::Value;
 enum Scalar {
     Bool,
     Int,
+    FloatOrPercent,
     /// `coFloat`, `coPercent` and their vectors: the number without its `%`.
     Float,
     /// `coString`, `coEnum` and `coStrings`: the serialized text.
@@ -26,12 +27,14 @@ pub(super) fn parse_value(
     let (scalar, nullable) = match kind {
         Some(Kind::Int) => return parse_scalar(raw, Scalar::Int),
         Some(Kind::Float | Kind::Percent) => return parse_scalar(raw, Scalar::Float),
+        Some(Kind::FloatOrPercent) => return parse_scalar(raw, Scalar::FloatOrPercent),
         Some(Kind::String | Kind::Enum) => return parse_scalar(raw, Scalar::Text),
         Some(Kind::Bool) => return untyped_list(raw, Scalar::Bool),
         Some(Kind::Ints) => (Scalar::Int, false),
         Some(Kind::IntsNullable) => (Scalar::Int, true),
         Some(Kind::Floats | Kind::Percents) => (Scalar::Float, false),
         Some(Kind::FloatsNullable | Kind::PercentsNullable) => (Scalar::Float, true),
+        Some(Kind::FloatsOrPercents) => (Scalar::FloatOrPercent, true),
         Some(Kind::Bools) => (Scalar::Bool, false),
         Some(Kind::BoolsNullable) => (Scalar::Bool, true),
         Some(Kind::Strings) => (Scalar::Text, false),
@@ -88,6 +91,14 @@ fn parse_scalar(raw: &str, scalar: Scalar) -> Value {
             .trim_end_matches('%')
             .parse()
             .map_or_else(|_| untyped(raw), Value::Number),
+        Scalar::FloatOrPercent => {
+            if let Some(percent) = raw.strip_suffix('%')
+                && let Ok(value) = percent.parse()
+            {
+                return Value::Percent(value);
+            }
+            raw.parse().map_or_else(|_| untyped(raw), Value::Number)
+        }
         Scalar::Text => Value::String(raw.to_owned()),
         Scalar::Bool | Scalar::Untyped => untyped(raw),
     }

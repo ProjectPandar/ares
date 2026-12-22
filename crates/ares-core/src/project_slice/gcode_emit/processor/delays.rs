@@ -1,4 +1,4 @@
-use super::motion_util::word;
+use super::motion_util::{command_word, word};
 
 pub(super) fn command_delay(code: &str) -> Option<f64> {
     // GCodeProcessor.cpp:5430–5436: SYNC T synchronizes with additional seconds.
@@ -25,8 +25,8 @@ pub(super) fn command_delay(code: &str) -> Option<f64> {
             return Some(milliseconds * 0.001);
         }
     }
-    // OrcaSlicer/src/libslic3r/GCode/GCodeProcessor.cpp:6367-6375.
-    if code.starts_with("G29") && !code.starts_with("G29.") {
+    // GCodeProcessor.cpp:6388-6397; dispatch `:2851` recognizes the exact word `G29`.
+    if command_word(code) == "G29" {
         return Some(260.0);
     }
     // OrcaSlicer/src/libslic3r/GCode/GCodeProcessor.cpp:5150-5157.
