@@ -23,6 +23,8 @@ mod tests;
 mod timelapse;
 #[path = "stock_presets/tiq8_shrinkage.rs"]
 mod tiq8_shrinkage;
+#[path = "stock_presets/tree_support_placeable_stdout.rs"]
+mod tree_support_placeable_stdout;
 
 fn export(
     runner: &OrcaRunner,
