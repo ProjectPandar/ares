@@ -98,6 +98,9 @@ pub(in crate::project_slice) fn resolve(
         Err(error) => return Err(SliceError::SliceData(error)),
     };
     let object = validate::validate(&object, source, resolved_object)?;
+    if object.layers.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(object))
 }
 

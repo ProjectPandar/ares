@@ -207,15 +207,9 @@ pub(super) fn validate(
     source: &ProjectObject,
     resolved: &ResolvedProjectObject,
 ) -> Result<ConvertedObject, SliceError> {
-    if object.layers.is_empty() {
-        return Err(unsupported(
-            "slicedata field 'layers' is empty; Native re-slices zero-layer cached objects \
-             (Print.cpp:3382-3411, 7001-7048)",
-        ));
-    }
     let (base_raft_layers, interface_raft_layers) = parameters::raft_layer_split(&resolved.object);
     let raft_layers = base_raft_layers + interface_raft_layers;
-    if raft_layers > 0 && object.support_layers.is_empty() {
+    if !object.layers.is_empty() && raft_layers > 0 && object.support_layers.is_empty() {
         return Err(unsupported(
             "slicedata field 'support_layers' is empty while raft_layers is enabled; Native \
              marks support generation done for loaded objects and indexes seam-placer layer \
