@@ -5,6 +5,7 @@ mod probe_clone;
 pub use cancel::CancelToken;
 mod rng;
 mod status;
+mod tree_support;
 pub use cli_arrange::CliArrangeMode;
 pub(crate) use cli_arrange::CliLoadPlacement;
 pub(crate) use rng::Mt19937;
@@ -36,6 +37,12 @@ pub enum GCodeDiagnostic<'a> {
     HybridNozzle,
 }
 
+/// Reports tree-support warnings emitted by the shipping profile path.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TreeSupportDiagnostic {
+    NotPrecalculatedPlaceableAreas { radius: i64, layer: usize },
+}
+
 type GCodeFilename<'a> = (&'a str, &'a std::cell::OnceCell<Result<String, String>>);
 
 /// Execution-local state for one project slice.
@@ -51,6 +58,7 @@ pub struct SlicerContext<'a> {
     include_warning_statuses: bool,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
+    pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
     pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
@@ -93,6 +101,7 @@ impl<'a> SlicerContext<'a> {
             include_warning_statuses: false,
             validation_warning: None,
             gcode_diagnostic: None,
+            tree_support_diagnostic: None,
             gcode_filename: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,

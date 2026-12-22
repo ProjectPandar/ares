@@ -83,6 +83,7 @@ pub(in crate::project_slice::support_material) fn generate(
         input.slicing.zero_gap_interface_top,
         input.scale,
     );
+    let tree_support_diagnostic = context.tree_support_diagnostic();
     let mut volumes = TreeModelVolumes::new(
         &config,
         input.slices,
@@ -90,7 +91,8 @@ pub(in crate::project_slice::support_material) fn generate(
         input.bed.clone(),
         input.scale,
     )
-    .map_err(error)?;
+    .map_err(error)?
+    .with_tree_support_diagnostic(tree_support_diagnostic);
     if let Some(floor) = input.floor {
         volumes.belt_floor = input
             .planned

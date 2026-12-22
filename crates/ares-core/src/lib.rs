@@ -213,7 +213,7 @@ pub use slice_error::{
 };
 pub use slicer_context::{
     CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SlicerContext,
-    SlicingStatus,
+    SlicingStatus, TreeSupportDiagnostic,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

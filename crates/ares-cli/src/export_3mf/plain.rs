@@ -55,7 +55,8 @@ pub(super) fn export(
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
-        .with_cli_load_placement(true);
+        .with_cli_load_placement(true)
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     let processed = project.slice_plain_3mf_for_export(
         LoadSettingsSliceRequest {
             filename,
