@@ -15,7 +15,7 @@ gap and is not part of this grouping work.
 
 Two conclusions govern the port:
 
-- `group_algo_with_time` is not ported. W2's checked-in evidence and a fresh
+- `group_algo_with_time` is not ported. Checked-in fixture evidence and a fresh
   Native probe show the option is observationally inert in the 2.5.0 CLI
   grouping context because the print-time table it reads is never populated.
 - Every refused context below has a deterministic Native result in both
@@ -321,7 +321,7 @@ inventory.
   eligible for porting under the UB rule; nothing in F1-F6 needs to stay
   refused for nondeterminism.
 
-### `group_algo_with_time` (W2 finding, do not port)
+### `group_algo_with_time` (inert in the CLI path, do not port)
 
 Twenty-two checked-in parity fixture archives embed
 `"group_algo_with_time": "1"` in `Metadata/project_settings.config`, plus
@@ -353,7 +353,7 @@ and executable body (after dropping the configuration block) unless noted.
 | four-PLA H2C static | exit 0; `2,2,2,1`; nozzle `3,2,1,0` | reference |
 | four-PLA H2C dynamic | exit 0; same maps, different executable body | dynamic is active |
 | two-/four-PLA H2C + `has_filament_switcher=1` | exit 0; same maps/body as static | body differs only in config comment |
-| two-PLA H2C + `group_algo_with_time=1` | exit 0; same map/body as static | W2 confirmation |
+| two-PLA H2C + `group_algo_with_time=1` | exit 0; same map/body as static | confirmed inert |
 | no-rack dual-head by-object Auto For Match PLA | exit 0; `2,2`; nozzle `1,1`; volume `0,0` | success path |
 | same with TPU | exit 0; `2,2`; nozzle `1,0`; volume `0,0` | Ares currently stale map |
 | H2C by-object Auto For Match | exit 156; `Empty ams filament in For-Match mode.` | error path |
