@@ -17,6 +17,8 @@ mod bridge_width_controls;
 mod c1_thresholds;
 #[path = "print_validation/compacted_tower.rs"]
 mod compacted_tower;
+#[path = "print_validation/compacted_tower_post_plan.rs"]
+mod compacted_tower_post_plan;
 #[path = "print_validation/entries.rs"]
 mod entries;
 #[path = "print_validation/generated_tower_bottom.rs"]
