@@ -228,14 +228,14 @@ fn write_package(
     if let Some(custom_gcodes) = custom_gcodes {
         entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));
     }
-    // bbs_3mf.cpp:6690,6716: stored layer-height profiles and brim ear points precede the project settings.
+    // bbs_3mf.cpp:6690,6711,6716: stored layer-height profiles, layer config ranges and brim ear
+    // points precede the project settings.
     entries.extend(stored_members);
     entries.extend(custom_member);
     // bbs_3mf.cpp:6749: the custom G-codes go in before the project settings.
     entries.extend(scene.and_then(scene::SceneLayout::custom_gcodes));
     entries.push((SETTINGS.to_owned(), settings));
     if let Some(scene) = scene {
-        entries.extend(scene.layer_height_profiles());
         entries.extend(scene.cut_information()?);
     }
     let (slice_info, filament_sequence) = if let Some(sliced) = sliced {
