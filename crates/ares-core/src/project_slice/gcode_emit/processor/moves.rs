@@ -7,7 +7,7 @@ pub(super) mod dynamics;
 mod extrusion;
 pub(super) mod insert;
 mod timing;
-use extrusion::move_type;
+pub(in crate::project_slice::gcode_emit::processor) use extrusion::move_type;
 pub(super) mod tags;
 
 use super::estimate::options_z::Corrector;
@@ -333,6 +333,10 @@ impl<'a> MoveRecorder<'a> {
         };
         self.options_z.vertex(&vertex);
         self.moves.push(vertex);
+    }
+
+    pub(super) fn move_count(&self) -> usize {
+        self.moves.len()
     }
 
     /// `finalize` wipe sizes (`:2689-2695`); `gcode_id` moves from processor

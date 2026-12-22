@@ -84,6 +84,20 @@ impl MotionState {
         }
     }
 
+    pub(in crate::project_slice::gcode_emit::processor) fn update_position_known_from_axes(
+        &mut self,
+        axes: [bool; 3],
+    ) {
+        if self.relative || self.processing_homing_move {
+            return;
+        }
+        for (axis, present) in axes.into_iter().enumerate() {
+            if present {
+                self.axis_position_known[axis] = self.axis_origin_known[axis];
+            }
+        }
+    }
+
     pub(super) fn set_position(&mut self, code: &str) {
         let e = word(code, 'E');
         let position = ['X', 'Y', 'Z'].map(|letter| word(code, letter));
@@ -94,6 +108,7 @@ impl MotionState {
                 self.position[2],
                 self.e_position,
             ];
+            self.axis_origin_known = self.axis_position_known;
             return;
         }
         if let Some(value) = e {
@@ -102,6 +117,7 @@ impl MotionState {
         for (axis, value) in position.into_iter().enumerate() {
             if let Some(value) = value {
                 self.origin[axis] = self.position[axis] - f64::from(value as f32 * self.units);
+                self.axis_origin_known[axis] = self.axis_position_known[axis];
             }
         }
     }

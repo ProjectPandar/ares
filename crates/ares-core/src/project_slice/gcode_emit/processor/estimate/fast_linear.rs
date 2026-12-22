@@ -2,6 +2,7 @@
 
 use super::{
     super::{
+        exclusion_volume_check::{ExclusionRecordedMotion, ExclusionVolumePathChecker},
         filament_change::FilamentChange,
         motion::MotionState,
         motion_util::scan_linear_line,
@@ -21,6 +22,7 @@ pub(super) struct FastLinearContext<'r, 'a> {
     pub(super) used_filaments: &'r mut UsedFilaments<'a>,
     pub(super) printable_area: &'r mut PrintableAreaTracker,
     pub(super) filaments: &'r mut FilamentChange<'a>,
+    pub(super) exclusion: &'r mut ExclusionVolumePathChecker,
     pub(super) g1_line_id: &'r mut usize,
     pub(super) saw_motion_command: &'r mut bool,
     pub(super) prepare_stage: bool,
@@ -59,6 +61,7 @@ pub(super) fn try_record<'a>(
     ctx.recorder.machine(ctx.state);
     let first_layer = ctx.recorder.is_first_layer();
     ctx.filaments.observe_non_tool_line(line);
+    let start_axis_known = ctx.state.axis_position_known;
     let motion_block = ctx.state.linear_motion(words);
     if words.f.is_some() {
         ctx.recorder.set_feedrate(ctx.state.feedrate, false);
@@ -71,6 +74,19 @@ pub(super) fn try_record<'a>(
             ctx.state.position[2],
             ctx.state.e_position,
         ];
+        ctx.exclusion.check_recorded(
+            &*ctx.state,
+            &*ctx.filaments,
+            ExclusionRecordedMotion {
+                start: line_start,
+                end,
+                start_axis_known,
+                end_axis_known: ctx.state.axis_position_known,
+                source: index + 1,
+                move_id: ctx.recorder.move_count(),
+                homing: false,
+            },
+        );
         let has_xy = block.delta[0] != 0.0 || block.delta[1] != 0.0;
         let extruding = !ctx.state.wiping && block.delta[3] > 0.0;
         if extruding {
