@@ -19,6 +19,7 @@ mod clone;
 mod clone_sort;
 mod current_plate;
 mod custom_gcodes;
+mod fill_bed;
 pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{

@@ -165,10 +165,9 @@ impl PlateList {
     }
 
     /// The item on the bed of the plate at `index`, its translation made plate-local.
-    fn move_to_plate_bed(&self, ap: &mut ArrangePolygon, index: usize) {
+    pub(in crate::plater) fn localize_onto_bed(&self, ap: &mut ArrangePolygon, index: usize) {
         let index = index as i32;
         let (row, col) = (index / self.cols as i32, index % self.cols as i32);
-        ap.bed_idx = index;
         ap.row = row;
         ap.col = col;
         let (stride_x, stride_y) = self.stride();
@@ -176,6 +175,12 @@ impl PlateList {
         let x = (ap.translation.x() as f64 - stride_x * f64::from(col) / SCALING_FACTOR) as i64;
         let y = (ap.translation.y() as f64 + stride_y * f64::from(row) / SCALING_FACTOR) as i64;
         ap.translation = Point::new(x, y);
+    }
+
+    /// The item on the bed of the plate at `index`, moved onto that bed.
+    fn move_to_plate_bed(&self, ap: &mut ArrangePolygon, index: usize) {
+        ap.bed_idx = index as i32;
+        self.localize_onto_bed(ap, index);
     }
 
     /// `postprocess_bed_index_for_current_plate` (`PartPlate.cpp:7913-7928`): the first bed is

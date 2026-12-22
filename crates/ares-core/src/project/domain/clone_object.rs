@@ -10,6 +10,7 @@
 //! `Model.cpp:1346-1354`), instance identify ids fresh (the export
 //! identity `next_identify_id` stands in for), names verbatim.
 
+use super::plater_edits::object_offset;
 use super::{Project, ProjectInstance, Transform3d};
 use std::collections::BTreeSet;
 
@@ -73,6 +74,74 @@ impl Project {
             .collect();
         clone.instances = instances;
         clone.import_instances = clone.instances.clone();
+        self.objects.push(clone);
+        for model in &mut self.models {
+            if let Some(position) = model.object_ids.iter().position(|id| *id == source_id) {
+                model.object_ids.insert(position + 1, object_id);
+            }
+        }
+        self.objects.len() - 1
+    }
+
+    /// `Model::add_object(const ModelObject&)` for fill-bed copies: exact model fields, fresh
+    /// object/volume/identify ids, instances copied field-for-field, and imported copies keeping
+    /// each instance's loaded frame.
+    pub(crate) fn append_fill_object(&mut self, source: usize, identify_base: u32) -> usize {
+        let source_instances = self.objects[source].instances.clone();
+        let source_imports = self.objects[source].import_instances.clone();
+        let source_id = self.objects[source].id;
+        let mut clone = self.objects[source].clone();
+        let object_id = self
+            .objects
+            .iter()
+            .map(|object| object.id)
+            .max()
+            .unwrap_or_default()
+            .saturating_add(1);
+        let mut next_volume_id = self
+            .objects
+            .iter()
+            .flat_map(|object| object.volumes.iter().map(|volume| volume.id))
+            .max()
+            .unwrap_or_default()
+            .saturating_add(1);
+        for volume in &mut clone.volumes {
+            volume.id = next_volume_id;
+            next_volume_id = next_volume_id.saturating_add(1);
+        }
+        clone.id = object_id;
+        clone.instances = source_instances
+            .iter()
+            .enumerate()
+            .map(|(index, instance)| {
+                instance.copy_with_identity([
+                    object_id,
+                    instance.instance_id,
+                    identify_base.saturating_add(index as u32),
+                ])
+            })
+            .collect();
+        clone.import_instances = if source_imports.is_empty() {
+            Vec::new()
+        } else {
+            clone
+                .instances
+                .iter()
+                .filter_map(|instance| {
+                    let source_instance = source_instances
+                        .iter()
+                        .find(|item| item.instance_id == instance.instance_id())?;
+                    let source_import = source_imports
+                        .iter()
+                        .find(|item| item.instance_id == instance.instance_id())?;
+                    let frame =
+                        object_offset(source_instance.transform(), source_import.transform());
+                    let mut imported = instance.clone();
+                    imported.transform = instance.transform().translated(frame);
+                    Some(imported)
+                })
+                .collect()
+        };
         self.objects.push(clone);
         for model in &mut self.models {
             if let Some(position) = model.object_ids.iter().position(|id| *id == source_id) {

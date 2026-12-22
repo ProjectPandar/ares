@@ -162,7 +162,7 @@ impl PlaterSession {
 
     /// A copy's instance id: one past every instance id the object had at load or has now, so a
     /// copy never takes a loaded instance's identity.
-    fn next_instance_id(&self, object: usize) -> u32 {
+    pub(in crate::plater) fn next_instance_id(&self, object: usize) -> u32 {
         let item = &self.project.objects()[object];
         self.loaded_instances
             .get(&item.id())
