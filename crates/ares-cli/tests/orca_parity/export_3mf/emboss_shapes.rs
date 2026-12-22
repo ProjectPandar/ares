@@ -3,6 +3,7 @@ use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use std::process::Command;
 
+use ares_core::{ConfigOverrides, PlaterSession};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
@@ -127,6 +128,84 @@ fn saved_emboss_text_shapes_export_and_round_trip_like_native() {
     }
 }
 
+#[test]
+fn scene_saved_emboss_text_shapes_round_trip_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let variants = [
+        ("full", emboss_fixture()),
+        ("text-only", fixture(None, Some(TEXT), false, false)),
+    ];
+    for (name, input) in variants {
+        let dir = root.join(format!("scene-{name}"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("input.3mf"), &input).unwrap();
+
+        let native_reference = native_export(&runner, &dir, "input.3mf", "native-reference");
+        write_archive(&dir.join("native-reference.3mf"), &native_reference);
+        let reference_reexport = native_export(
+            &runner,
+            &dir,
+            "native-reference.3mf",
+            "native-reference-reexport",
+        );
+
+        let saved = PlaterSession::load(input.clone())
+            .unwrap()
+            .save_project(&ConfigOverrides::default())
+            .unwrap_or_else(|error| panic!("scene save {name} in {dir:?}: {error}"));
+        fs::write(dir.join("saved.3mf"), &saved).unwrap();
+        let native_saved = native_export(&runner, &dir, "saved.3mf", "native-saved");
+        compare_archive_members(&reference_reexport, &native_saved, &dir.join("saved.3mf"));
+
+        let direct =
+            ares_core::export_project_3mf(&ares_core::load_project(&input).unwrap()).unwrap();
+        fs::write(dir.join("direct.3mf"), &direct).unwrap();
+        compare_archive_members(
+            &archive_members(&dir.join("saved.3mf")),
+            &archive_members(&dir.join("direct.3mf")),
+            &dir.join("direct.3mf"),
+        );
+
+        let web = ares_wasm::PlaterSession::from_bytes(input.clone(), "input.3mf".into())
+            .unwrap()
+            .save_project(None)
+            .unwrap();
+        fs::write(dir.join("web.3mf"), &web).unwrap();
+        compare_archive_members(
+            &archive_members(&dir.join("saved.3mf")),
+            &archive_members(&dir.join("web.3mf")),
+            &dir.join("web.3mf"),
+        );
+
+        let resaved = PlaterSession::load(saved.clone())
+            .unwrap()
+            .save_project(&ConfigOverrides::default())
+            .unwrap();
+        fs::write(dir.join("resaved.3mf"), &resaved).unwrap();
+        let native_resaved = native_export(&runner, &dir, "resaved.3mf", "native-resaved");
+        write_archive(&dir.join("native-saved.3mf"), &native_saved);
+        let native_saved_reexport =
+            native_export(&runner, &dir, "native-saved.3mf", "native-saved-reexport");
+        compare_archive_members(
+            &native_saved_reexport,
+            &native_resaved,
+            &dir.join("resaved.3mf"),
+        );
+
+        let native_gcode = run_slice(runner.bin(), &dir, "saved.3mf", "native-slice");
+        let ares_gcode = run_slice(
+            Path::new(env!("CARGO_BIN_EXE_ares")),
+            &dir,
+            "saved.3mf",
+            "ares-slice",
+        );
+        golden::compare_ordered_bytes_generator_only(&native_gcode, &ares_gcode).unwrap();
+    }
+}
+
 fn run_slice(bin: &Path, root: &Path, input: &str, dir: &str) -> Vec<u8> {
     let output_dir = root.join(dir);
     fs::create_dir_all(&output_dir).unwrap();
@@ -145,6 +224,41 @@ fn run_slice(bin: &Path, root: &Path, input: &str, dir: &str) -> Vec<u8> {
         String::from_utf8_lossy(&output.stderr)
     );
     fs::read(output_dir.join("plate_1.gcode")).unwrap()
+}
+
+fn native_export(
+    runner: &OrcaRunner,
+    root: &Path,
+    input: &str,
+    label: &str,
+) -> Vec<(String, Vec<u8>)> {
+    let cwd = root.join(label);
+    fs::create_dir_all(&cwd).unwrap();
+    fs::copy(root.join(input), cwd.join("input.3mf")).unwrap();
+    let result = Command::new(runner.bin())
+        .current_dir(&cwd)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(["--arrange", "0", "--export-3mf", "export.3mf", "input.3mf"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "Native export failed in {cwd:?}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    archive_members(&cwd.join("export.3mf"))
+}
+
+fn write_archive(path: &Path, members: &[(String, Vec<u8>)]) {
+    let mut writer = ZipWriter::new(fs::File::create(path).unwrap());
+    for (name, bytes) in members {
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(bytes).unwrap();
+    }
+    writer.finish().unwrap();
 }
 
 fn emboss_fixture() -> Vec<u8> {
