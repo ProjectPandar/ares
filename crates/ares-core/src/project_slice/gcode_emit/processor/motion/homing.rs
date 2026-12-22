@@ -3,6 +3,16 @@
 
 use super::MotionState;
 
+fn mark_axis(byte: u8, homed: &mut [bool; 3]) {
+    let axis = match byte.to_ascii_uppercase() {
+        b'X' => 0,
+        b'Y' => 1,
+        b'Z' => 2,
+        _ => return,
+    };
+    homed[axis] = true;
+}
+
 pub(super) fn homed_axes(code: &str) -> [bool; 3] {
     let mut homed = [false; 3];
     let raw = code.split(';').next().unwrap_or_default();
@@ -12,7 +22,9 @@ pub(super) fn homed_axes(code: &str) -> [bool; 3] {
                 .bytes()
                 .all(|byte| matches!(byte.to_ascii_uppercase(), b'X' | b'Y' | b'Z'));
         if compact_axes {
-            homed = [true; 3];
+            for byte in word.bytes() {
+                mark_axis(byte, &mut homed);
+            }
             continue;
         }
         let bytes = word.as_bytes();
@@ -21,12 +33,7 @@ pub(super) fn homed_axes(code: &str) -> [bool; 3] {
         if !numeric_axis_word {
             continue;
         }
-        match bytes[0].to_ascii_uppercase() {
-            b'X' => homed[0] = true,
-            b'Y' => homed[1] = true,
-            b'Z' => homed[2] = true,
-            _ => {}
-        }
+        mark_axis(bytes[0], &mut homed);
     }
     homed
 }
