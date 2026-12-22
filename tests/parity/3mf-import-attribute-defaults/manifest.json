@@ -1,0 +1,14 @@
+{
+  "sha256": {
+    "colorgroup-no-color-attr.3mf": "ee2ea1b17d3b2f39598e6cafa45d2996da879d35c492bc54216dd4ba7547a82f",
+    "colorgroup-no-id.3mf": "bcafc6ad3108d39341a93a447224f38a791b952418b94b383f39f3c5902a193c",
+    "colorgroup-pid-extruder2.3mf": "5f9b012e448dd179799dc1a79a265f1ffe5169ebd843485b12d5296b9a06b6a9",
+    "control.3mf": "adb38ee8df9485a864135007753fb935aedf7883fe37f910109f20145f3c7be2",
+    "metadata-after-named-missing.3mf": "34baaa48a1cfba4ba98b1c813e17fc68e60f71d1771f373136bf9d5a55c83724",
+    "metadata-name-empty.3mf": "81dd186c4e5118cd7c88dfff028eb79ce27c35e4fd69213a192a31ae083caf19",
+    "metadata-no-name.3mf": "e869d2004966872daff7c1d5fb41162d1ff708c05e3452a4a8ce0ffdc369e767",
+    "object-id-missing.3mf": "a51a4cf0d45992c739ef16ae3e4a16383647bfd5fe65cd2347cf1235f4efafa9",
+    "object-type-empty.3mf": "b6e4f4de5df2e9fada9092cf84f6753a6c73ae9d2cd7caf1f4765acce8f14126",
+    "triangle-pid-material-attrs.3mf": "eba257dbe63e0d8279b82300636977e1b3091550d3f36606366797a7af6abfe9"
+  }
+}
