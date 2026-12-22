@@ -1,0 +1,13 @@
+{
+  "sha256": {
+    "build-item-p-path-control.3mf": "e57bee364e896ee0085a6d7df22f03222239faab8484a76c590f838ca56f6153",
+    "component-missing-referenced.3mf": "5046eeb798890638c1a2f6cd557bee1d8c0380af44918428ac49e3eee213b7a5",
+    "component-unauthorized-referenced.3mf": "10ff6e86d4a24a8456e0143ec128ea4b1f53c74447cab5d65d372048b7d4b61a",
+    "component-unauthorized-unreferenced.3mf": "5c7b43396d915526b33813a4a7cc9fa4322c00af4b5d7e98795ebbd97b3c235d",
+    "control.3mf": "53d2311af69883a0b540179564fb56463e3edab61b196cab1d458de095edeffb",
+    "nested-production-submodel-control.3mf": "e4ba10f4796f062f711a4f939bf5aa158c364bd563cfe9f76ebd183fdf5b79f5",
+    "submodel-p-path-component-authorized-different.3mf": "66b436fcde5510ac3dfdd204cf1e5667fde5d589371b318b3cf91b48c940d177",
+    "submodel-p-path-component-unauthorized.3mf": "03e4e439e43aeabc4a877d46691679a2f4e774396a200267bdec12812f0cfe80",
+    "unreferenced-missing-component.3mf": "ccd9d615c1fe6e2e706f1d754921f2b73540918c1f6abb69003a3e9c9e0a320a"
+  }
+}

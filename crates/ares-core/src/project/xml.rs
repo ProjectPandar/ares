@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
 use quick_xml::{
-    NsReader, Writer, XmlVersion,
+    NsReader, XmlVersion,
     events::{BytesStart, Event},
     name::ResolveResult,
 };
@@ -14,6 +14,7 @@ use super::xml_characters::{is_legal_character, is_xml11_restricted};
 
 mod attribute;
 mod element;
+mod ignore;
 mod model;
 mod role;
 
@@ -78,9 +79,9 @@ fn validate_xml<'a>(
     }
 
     let mut reader = configured_reader(input);
-    let mut rewritten: Option<Vec<u8>> = None;
-    let mut copied_up_to = 0usize;
+    let mut rewrite = ignore::Rewrite::new(input, role);
     let mut depth = 0usize;
+    let mut skipped = ignore::Ignored::default();
     let mut root_seen = false;
     let mut root_closed = false;
     let mut declaration_seen = false;
@@ -95,19 +96,27 @@ fn validate_xml<'a>(
         let (namespace, event) = reader
             .read_resolved_event()
             .map_err(|error| invalid_xml(role, error))?;
+        let was_ignoring = skipped.active();
+        let mut drop_event = was_ignoring;
         let mut needs_rewrite = false;
         match event.borrow() {
             Event::Start(element) => {
+                let ignored = skipped.start(role, depth, &element, &namespace);
                 if depth == 0 {
                     begin_root(role, &namespace, &element, &mut root_seen, root_closed)?;
-                } else {
+                } else if !ignored {
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
-                let ids = backup_ids
-                    .as_deref_mut()
-                    .filter(|_| capture_backup_id(in_resources, depth, &element));
-                needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
-                if depth == 1 {
+                if ignored {
+                    validate_attributes(role, (&reader, &element), version, None)?;
+                    drop_event = true;
+                } else {
+                    let ids = backup_ids
+                        .as_deref_mut()
+                        .filter(|_| capture_backup_id(in_resources, depth, &element));
+                    needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
+                }
+                if depth == 1 && !ignored {
                     in_resources = element.name().as_ref() == b"resources";
                 }
                 depth = depth
@@ -121,21 +130,31 @@ fn validate_xml<'a>(
                 }
             }
             Event::Empty(element) => {
+                let ignored = skipped.empty(role, depth, &element, &namespace);
                 if depth == 0 {
                     begin_root(role, &namespace, &element, &mut root_seen, root_closed)?;
                     root_closed = true;
-                } else {
+                } else if !ignored {
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
-                let ids = backup_ids
-                    .as_deref_mut()
-                    .filter(|_| capture_backup_id(in_resources, depth, &element));
-                needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
+                if ignored {
+                    validate_attributes(role, (&reader, &element), version, None)?;
+                    drop_event = true;
+                } else {
+                    let ids = backup_ids
+                        .as_deref_mut()
+                        .filter(|_| capture_backup_id(in_resources, depth, &element));
+                    needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
+                }
             }
             Event::End(_) => {
                 depth = depth
                     .checked_sub(1)
                     .ok_or_else(|| invalid_xml(role, "unmatched closing element"))?;
+                if was_ignoring {
+                    skipped.end();
+                    drop_event = true;
+                }
                 if depth == 0 {
                     root_closed = true;
                 } else if depth == 1 {
@@ -182,37 +201,23 @@ fn validate_xml<'a>(
             Event::Eof => break,
             Event::Comment(_) | Event::PI(_) => {}
         }
-        if needs_rewrite {
-            let after_pos = reader.buffer_position() as usize;
-            let tag_offset = input[prev_pos..after_pos]
-                .iter()
-                .position(|&b| b == b'<')
-                .expect("start/empty XML event begins with '<'");
-            let tag_start = prev_pos + tag_offset;
-            let buf = rewritten.get_or_insert_with(|| Vec::with_capacity(input.len()));
-            buf.extend_from_slice(&input[copied_up_to..tag_start]);
-            let view = match &event {
-                Event::Start(element) => Event::Start(attribute::literal_view(role, element)),
-                Event::Empty(element) => Event::Empty(attribute::literal_view(role, element)),
-                _ => unreachable!("only start/empty tags rewrite attributes"),
-            };
-            Writer::new(&mut *buf)
-                .write_event(view)
-                .expect("writing XML into a Vec cannot fail");
-            copied_up_to = after_pos;
+        if drop_event || needs_rewrite {
+            rewrite.event(
+                prev_pos..reader.buffer_position() as usize,
+                match (drop_event, was_ignoring) {
+                    (false, _) => ignore::Action::Rewrite,
+                    (true, true) => ignore::Action::DropWithinIgnored,
+                    (true, false) => ignore::Action::DropTag,
+                },
+                &event,
+            );
         }
     }
 
-    if !root_seen || !root_closed || depth != 0 {
+    if !root_seen || !root_closed || depth != 0 || skipped.active() {
         return Err(invalid_xml(role, "missing or unclosed root element"));
     }
-    Ok(match rewritten {
-        Some(mut buf) => {
-            buf.extend_from_slice(&input[copied_up_to..]);
-            Cow::Owned(buf)
-        }
-        None => Cow::Borrowed(input),
-    })
+    Ok(rewrite.finish())
 }
 
 fn begin_root(
@@ -269,8 +274,6 @@ fn validate_attributes(
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
 ) -> Result<bool, SliceError> {
     let mut needs_rewrite = false;
-    let mut required_extensions = None;
-    let mut namespace_bindings = Vec::new();
     let mut object_backup = backup_ids.is_some().then(model::ObjectBackup::default);
     for (index, attribute) in element.attributes().enumerate() {
         if index >= MAX_ATTRIBUTES {
@@ -311,16 +314,6 @@ fn validate_attributes(
         if let Some(object_backup) = &mut object_backup {
             object_backup.attribute(key_bytes, &value);
         }
-        if role == XmlRole::Model && key_bytes == b"requiredextensions" {
-            required_extensions = Some(value.into_owned());
-        } else if role == XmlRole::Model
-            && let Some(prefix) = key_bytes.strip_prefix(b"xmlns:")
-        {
-            namespace_bindings.push((prefix.to_vec(), value.into_owned()));
-        }
-    }
-    if role == XmlRole::Model && element.local_name().as_ref() == b"model" {
-        model::validate_required_extensions(required_extensions.as_deref(), &namespace_bindings)?;
     }
     if let Some(ids) = backup_ids
         && let Some((id, backup_id)) = object_backup.and_then(model::ObjectBackup::finish)

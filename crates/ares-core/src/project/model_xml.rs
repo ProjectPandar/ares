@@ -5,8 +5,6 @@ use crate::SliceError;
 use super::transform::Transform3d;
 use build_transform::BuildTransform;
 
-pub(crate) const PRODUCTION_NAMESPACE: &str =
-    "http://schemas.microsoft.com/3dmanufacturing/production/2015/06";
 pub(crate) const MATERIAL_NAMESPACE: &str =
     "http://schemas.microsoft.com/3dmanufacturing/material/2015/02";
 
@@ -37,17 +35,21 @@ impl ModelDocument<Option<serde::de::IgnoredAny>> {
 }
 
 impl<B> ModelDocument<B> {
+    pub(crate) fn inherit_metadata_names(&mut self) {
+        let mut current = String::new();
+        for item in &mut self.metadata {
+            if item.name.is_empty() {
+                item.name.clone_from(&current);
+            } else {
+                current.clone_from(&item.name);
+            }
+        }
+    }
+
     pub(crate) fn validate(&self) -> Result<(), SliceError> {
         for object in &self.resources.objects {
-            match (&object.mesh, &object.components) {
-                (Some(mesh), None) => mesh.validate(self.unit.millimeter_factor())?,
-                (None, Some(_)) => {}
-                _ => {
-                    return Err(SliceError::InvalidInput(format!(
-                        "project object {} must contain exactly one mesh or components element",
-                        object.id
-                    )));
-                }
+            if let Some(mesh) = &object.mesh {
+                mesh.validate_vertices(self.unit.millimeter_factor())?;
             }
         }
         Ok(())
@@ -81,7 +83,7 @@ impl ModelUnit {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct ModelMetadata {
-    #[serde(rename = "@name")]
+    #[serde(rename = "@name", default)]
     pub name: String,
     #[serde(rename = "$text", default)]
     pub value: String,
@@ -97,7 +99,7 @@ pub(crate) struct Resources {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct MaterialColorGroup {
-    #[serde(rename = "@id")]
+    #[serde(rename = "@id", default)]
     pub id: i32,
     #[serde(rename = "color", default)]
     pub colors: Vec<MaterialColor>,
@@ -105,13 +107,13 @@ pub(crate) struct MaterialColorGroup {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct MaterialColor {
-    #[serde(rename = "@color")]
+    #[serde(rename = "@color", default)]
     pub color: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub(crate) struct ModelObject {
-    #[serde(rename = "@id")]
+    #[serde(rename = "@id", default)]
     pub id: u32,
     #[serde(rename = "@name", default)]
     pub name: String,
@@ -127,6 +129,7 @@ pub(crate) struct ModelObject {
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ModelObjectType {
     #[default]
+    #[serde(alias = "")]
     Model,
     Other,
 }
@@ -138,7 +141,7 @@ pub(crate) struct Mesh {
 }
 
 impl Mesh {
-    fn validate(&self, millimeter_factor: f32) -> Result<(), SliceError> {
+    pub(crate) fn validate_vertices(&self, millimeter_factor: f32) -> Result<(), SliceError> {
         if self.vertices.vertices.is_empty() || self.triangles.triangles.is_empty() {
             return Ok(());
         }
@@ -153,6 +156,10 @@ impl Mesh {
                 "project mesh vertices must be finite".to_owned(),
             ));
         }
+        Ok(())
+    }
+
+    pub(crate) fn validate_indices(&self) -> Result<(), SliceError> {
         let vertex_count = self.vertices.vertices.len();
         if self.triangles.triangles.iter().any(|triangle| {
             [triangle.v1, triangle.v2, triangle.v3]

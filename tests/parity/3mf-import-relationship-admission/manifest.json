@@ -1,0 +1,10 @@
+{
+  "sha256": {
+    "control.3mf": "caada94b2d2fcf2a1407a48c846121cf7df289ba5ee45c94cec1bb04cd224cd3",
+    "duplicate-rel-id.3mf": "29fd3bb184e85d1773d77cd2b6f94c7bff43cfaf861960a8841443dccc1c3804",
+    "orphan-model-rels.3mf": "0430df6a3f7a5f4479e075f0cbaa79333677be0e4ff1644d8856de0d4e7a6e7c",
+    "package-rels-extra-submodel.3mf": "cbc214c1f76f743740631d492ee13fc945dfeb2db39e108595dcb29c96b0b810",
+    "rels-alternate-model-type.3mf": "a16d0deaeddbe497e3b96130eb130e8bb1474665be0d6fd0a81944e7a67db7f4",
+    "submodel-rels-ignored.3mf": "929b584183e8d76223065f4ccad6bc20fd59509f4536bcf74b8155ca92574e32"
+  }
+}

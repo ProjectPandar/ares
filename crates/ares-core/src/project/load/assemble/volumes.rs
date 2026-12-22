@@ -32,43 +32,11 @@ pub(super) fn collect_volumes(
             continue;
         };
         files.insert(model.path.as_str().to_owned());
-        if let Some(mesh) = &object.mesh {
-            if mesh.vertices.vertices.is_empty() || mesh.triangles.triangles.is_empty() {
-                continue;
-            }
-            let mut selected = volume_metadata::select(parts, output.len(), object.id)?;
-            // bbs_3mf.cpp:2386-2400 clamps multi-volume part extruders.
-            if let Some(max_filament_id) = saved_filament_limit {
-                normalize_loaded_extruder(&mut selected.region_overrides.extruder, max_filament_id);
-            }
-            selected.name = volume_name(selected.name, object_name, &mut unnamed_count);
-            let prepared = mesh_prepare::prepare(
-                mesh,
-                model.document.unit,
-                accumulated,
-                selected.mesh_statistics,
-            );
-            let mut volume = ProjectVolume::new(
-                model.path.as_str().to_owned(),
-                object.id,
-                prepared.mesh,
-                prepared.transform,
-                (
-                    selected.name,
-                    selected.volume_type,
-                    selected.region_overrides,
-                    selected.source_transform,
-                ),
-            );
-            let key = selected
-                .mesh_shared_id
-                .filter(|key| *key != -1)
-                .unwrap_or(object.id as i32);
-            volume.set_mesh_preparation(prepared.init_shift, accumulated, key);
-            volume.set_precise_seam(selected.precise_seam);
-            volume.source_provenance = selected.source_provenance;
-            output.push(volume);
-        } else if let Some(components) = &object.components {
+        if let Some(components) = object
+            .components
+            .as_ref()
+            .filter(|components| !components.components.is_empty())
+        {
             // _generate_current_object_list (bbs_3mf.cpp:5171–5209) counts children before enqueueing.
             component_references = component_references.saturating_add(components.components.len());
             if component_references > MAX_COMPONENT_REFERENCES {
@@ -91,7 +59,47 @@ pub(super) fn collect_volumes(
                     accumulated.then(component.transform),
                 ));
             }
+            continue;
         }
+        let Some(mesh) = &object.mesh else {
+            continue;
+        };
+        if mesh.vertices.vertices.is_empty() || mesh.triangles.triangles.is_empty() {
+            continue;
+        }
+        mesh.validate_indices()?;
+        let mut selected = volume_metadata::select(parts, output.len(), object.id)?;
+        // bbs_3mf.cpp:2386-2400 clamps multi-volume part extruders.
+        if let Some(max_filament_id) = saved_filament_limit {
+            normalize_loaded_extruder(&mut selected.region_overrides.extruder, max_filament_id);
+        }
+        selected.name = volume_name(selected.name, object_name, &mut unnamed_count);
+        let prepared = mesh_prepare::prepare(
+            mesh,
+            model.document.unit,
+            accumulated,
+            selected.mesh_statistics,
+        );
+        let mut volume = ProjectVolume::new(
+            model.path.as_str().to_owned(),
+            object.id,
+            prepared.mesh,
+            prepared.transform,
+            (
+                selected.name,
+                selected.volume_type,
+                selected.region_overrides,
+                selected.source_transform,
+            ),
+        );
+        let key = selected
+            .mesh_shared_id
+            .filter(|key| *key != -1)
+            .unwrap_or(object.id as i32);
+        volume.set_mesh_preparation(prepared.init_shift, accumulated, key);
+        volume.set_precise_seam(selected.precise_seam);
+        volume.source_provenance = selected.source_provenance;
+        output.push(volume);
     }
     // bbs_3mf.cpp:2386–2389 erases the sole loaded volume's extruder option.
     if let [volume] = output.as_mut_slice() {

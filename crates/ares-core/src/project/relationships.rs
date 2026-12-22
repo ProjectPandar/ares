@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use serde::Deserialize;
 
 use crate::SliceError;
@@ -14,6 +12,11 @@ pub(crate) const COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE: &str =
     "http://schemas.bambulab.com/package/2021/cover-thumbnail-middle";
 pub(crate) const COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE: &str =
     "http://schemas.bambulab.com/package/2021/cover-thumbnail-small";
+
+pub(crate) fn is_model_relationship_type(relationship_type: &str) -> bool {
+    relationship_type.starts_with("http://schemas.microsoft.com/3dmanufacturing/")
+        && relationship_type.ends_with("3dmodel")
+}
 
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(rename = "Relationships")]
@@ -33,33 +36,18 @@ pub(crate) struct Relationship {
 }
 
 impl Relationships {
-    pub(crate) fn validate_unique_ids(&self, owner: &PackagePath) -> Result<(), SliceError> {
-        let owner = if owner.as_str().is_empty() {
-            "package root"
-        } else {
-            owner.as_str()
-        };
-        let mut ids = BTreeSet::new();
-        for relationship in &self.relationships {
-            if !ids.insert(relationship.id.as_str()) {
-                return Err(SliceError::InvalidInput(format!(
-                    "project relationships owned by {owner:?} contain duplicate relationship ID {:?}",
-                    relationship.id
-                )));
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn resolve_required(
         &self,
         owner: &PackagePath,
         relationship_type: &str,
     ) -> Result<PackagePath, SliceError> {
-        let mut matching = self
-            .relationships
-            .iter()
-            .filter(|relationship| relationship.relationship_type == relationship_type);
+        let mut matching = self.relationships.iter().filter(|relationship| {
+            if relationship_type == MODEL_RELATIONSHIP_TYPE {
+                is_model_relationship_type(&relationship.relationship_type)
+            } else {
+                relationship.relationship_type == relationship_type
+            }
+        });
         // `_handle_start_relationship` (`bbs_3mf.cpp:5155-5162`): the
         // first matching relationship sets the start part; later ones
         // are sub-model paths, not root-selection errors.

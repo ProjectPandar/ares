@@ -57,7 +57,8 @@ pub(in crate::project) fn is_bbl_family_archive(input: &[u8]) -> Result<bool, Sl
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph = graph::load(&mut archive, &paths, root, None).map_err(|_| model_failure())?;
+    let graph = graph::load(&mut archive, &paths, root, &relationships, None)
+        .map_err(|_| model_failure())?;
     Ok(super::is_bbl_family_metadata(
         &graph.root().document.metadata,
     ))
@@ -77,7 +78,8 @@ fn read_archive(
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph = graph::load(&mut archive, &paths, root, None).map_err(|_| model_failure())?;
+    let graph = graph::load(&mut archive, &paths, root, &relationships, None)
+        .map_err(|_| model_failure())?;
     if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
         return Err(if strategy.contains(LoadStrategy::LOAD_CONFIG) {
             SliceError::UnsupportedProjectFeature("saved 3MF among positional inputs".into())

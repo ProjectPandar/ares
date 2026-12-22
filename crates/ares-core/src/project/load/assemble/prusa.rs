@@ -34,6 +34,7 @@ pub(in crate::project::load) fn prusa_domain(
     filename: &str,
     version: u32,
 ) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
+    validate_component_identities(graph).map_err(|_| failed())?;
     let config_path = PackagePath::entry(b"Metadata/Slic3r_PE_model.config")?;
     let config: PrusaConfig = if paths.contains(&config_path) {
         deserialize_xml(&archive.read(&config_path)?, XmlRole::ModelSettings)?
@@ -44,7 +45,7 @@ pub(in crate::project::load) fn prusa_domain(
     };
     let mut instances = Instances::new();
     for item in &graph.root().document.build.items {
-        let path = graph.component_target(graph.root(), item.path.as_deref())?;
+        let path = graph.component_target_authorized(graph.root(), item.path.as_deref())?;
         collect_instances(
             graph,
             (&path, item.object_id),
@@ -71,6 +72,7 @@ pub(in crate::project::load) fn prusa_domain(
             let Some(transforms) = instances.remove(&(model.path.clone(), source.id)) else {
                 continue;
             };
+            mesh.validate_indices().map_err(|_| failed())?;
             let default_name = object_name(&source.name, basename, ordinal, version);
             let geometry = ObjectSource {
                 path: &model.path,
@@ -125,7 +127,7 @@ fn collect_instances(
             .push((transform, printable));
     } else if let Some(components) = &object.components {
         for component in &components.components {
-            let target = graph.component_target(model, component.path.as_deref())?;
+            let target = graph.component_target_authorized(model, component.path.as_deref())?;
             collect_instances(
                 graph,
                 (&target, component.object_id),
@@ -328,6 +330,21 @@ fn make_volume(
             source_transform,
         ),
     ))
+}
+
+fn validate_component_identities(graph: &ModelGraph) -> Result<(), SliceError> {
+    for model in &graph.models {
+        for object in &model.document.resources.objects {
+            let Some(components) = &object.components else {
+                continue;
+            };
+            for component in &components.components {
+                let target = graph.component_target_authorized(model, component.path.as_deref())?;
+                graph.object(&target, component.object_id)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn failed() -> SliceError {

@@ -5,7 +5,7 @@ use crate::SliceError;
 use super::super::{
     PackagePath, ProjectArchive,
     model_xml::{ModelDocument, ModelObject},
-    relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
+    relationships::{Relationships, is_model_relationship_type},
     xml::{XmlRole, deserialize_root_model, deserialize_xml},
 };
 
@@ -116,7 +116,15 @@ impl ModelGraph {
         let Some(path) = path else {
             return Ok(owner.path.clone());
         };
-        let target = owner.path.resolve(path)?;
+        owner.path.resolve(path)
+    }
+
+    pub fn component_target_authorized(
+        &self,
+        owner: &LoadedModel,
+        path: Option<&str>,
+    ) -> Result<PackagePath, SliceError> {
+        let target = self.component_target(owner, path)?;
         if target != owner.path && !owner.authorized_targets.contains(&target) {
             return Err(SliceError::InvalidInput(format!(
                 "component path {:?} is not authorized by relationships owned by {:?}",
@@ -132,10 +140,23 @@ pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
     archive_paths: &BTreeSet<PackagePath>,
     root: PackagePath,
+    package_relationships: &Relationships,
     mut prefetched_root: Option<(PackagePath, Vec<u8>)>,
 ) -> Result<ModelGraph, SliceError> {
     let mut import_paths = BTreeMap::from([(String::new(), root.clone())]);
     let mut queue = VecDeque::from([root.clone()]);
+    let package_owner = PackagePath::root();
+    for relationship in package_relationships
+        .relationships
+        .iter()
+        .filter(|entry| is_model_relationship_type(&entry.relationship_type))
+    {
+        let target = package_owner.resolve(&relationship.target)?;
+        import_paths.insert(relationship.target.clone(), target.clone());
+        if target != root {
+            queue.push_back(target);
+        }
+    }
     let mut loaded_paths = BTreeSet::new();
     let mut models = Vec::new();
     let mut root_backup_ids = BTreeMap::new();
@@ -151,37 +172,38 @@ pub(super) fn load(
             Some((_, cached)) => std::mem::take(cached),
             None => archive.read(&path)?,
         };
-        let document = if path == root {
+        let mut document = if path == root {
             deserialize_root_model(&bytes, &mut root_backup_ids)?
         } else {
             deserialize_xml::<ModelDocument<Option<serde::de::IgnoredAny>>>(&bytes, XmlRole::Model)?
                 .into_resource_document()
         };
+        document.inherit_metadata_names();
         document.validate()?;
 
-        let relationship_part = relationship_part(&path)?;
-        let relationships = if archive_paths.contains(&relationship_part) {
-            let bytes = archive.read(&relationship_part)?;
-            deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships)?
-        } else {
-            Relationships {
-                relationships: Vec::new(),
-            }
-        };
-        relationships.validate_unique_ids(&path)?;
         let mut authorized_targets = BTreeSet::new();
-        for relationship in relationships
-            .relationships
-            .iter()
-            .filter(|entry| entry.relationship_type == MODEL_RELATIONSHIP_TYPE)
-        {
-            let target = path.resolve(&relationship.target)?;
-            import_paths.insert(relationship.target.clone(), target.clone());
-            authorized_targets.insert(target.clone());
-            queue.push_back(target);
+        if path == root {
+            let relationship_part = relationship_part(&path)?;
+            let relationships = if archive_paths.contains(&relationship_part) {
+                let bytes = archive.read(&relationship_part)?;
+                deserialize_xml::<Relationships>(&bytes, XmlRole::Relationships)?
+            } else {
+                Relationships {
+                    relationships: Vec::new(),
+                }
+            };
+            for relationship in relationships
+                .relationships
+                .iter()
+                .filter(|entry| is_model_relationship_type(&entry.relationship_type))
+            {
+                let target = path.resolve(&relationship.target)?;
+                import_paths.insert(relationship.target.clone(), target.clone());
+                authorized_targets.insert(target.clone());
+                queue.push_back(target);
+            }
         }
 
-        enqueue_component_targets(&path, &document, &authorized_targets, &mut queue)?;
         models.push(LoadedModel {
             path,
             document,
@@ -189,7 +211,6 @@ pub(super) fn load(
         });
     }
 
-    validate_archive_ownership(archive_paths)?;
     let mut identities = BTreeMap::new();
     for (model_index, model) in models.iter().enumerate() {
         for (object_index, object) in model.document.resources.objects.iter().enumerate() {
@@ -205,59 +226,12 @@ pub(super) fn load(
             }
         }
     }
-    let graph = ModelGraph {
+    Ok(ModelGraph {
         models,
         root_backup_ids,
         identities,
         import_paths,
-    };
-    validate_component_identities(&graph)?;
-    Ok(graph)
-}
-
-fn validate_component_identities(graph: &ModelGraph) -> Result<(), SliceError> {
-    for model in &graph.models {
-        for object in &model.document.resources.objects {
-            let Some(components) = &object.components else {
-                continue;
-            };
-            for component in &components.components {
-                let target = graph.component_target(model, component.path.as_deref())?;
-                graph.object(&target, component.object_id)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn enqueue_component_targets(
-    owner: &PackagePath,
-    document: &ModelDocument,
-    authorized_targets: &BTreeSet<PackagePath>,
-    queue: &mut VecDeque<PackagePath>,
-) -> Result<(), SliceError> {
-    for object in &document.resources.objects {
-        let Some(components) = &object.components else {
-            continue;
-        };
-        for component in &components.components {
-            let target = match component.path.as_deref() {
-                Some(component_path) => owner.resolve(component_path)?,
-                None => owner.clone(),
-            };
-            if target != *owner && !authorized_targets.contains(&target) {
-                return Err(SliceError::InvalidInput(format!(
-                    "component path {:?} is not authorized by relationships owned by {:?}",
-                    target.as_str(),
-                    owner.as_str()
-                )));
-            }
-            if target != *owner {
-                queue.push_back(target);
-            }
-        }
-    }
-    Ok(())
+    })
 }
 
 fn relationship_part(owner: &PackagePath) -> Result<PackagePath, SliceError> {
@@ -266,52 +240,6 @@ fn relationship_part(owner: &PackagePath) -> Result<PackagePath, SliceError> {
         None => format!("_rels/{}.rels", owner.as_str()),
     };
     PackagePath::entry(value.as_bytes())
-}
-
-fn validate_archive_ownership(archive_paths: &BTreeSet<PackagePath>) -> Result<(), SliceError> {
-    for path in archive_paths {
-        if !path.as_str().ends_with(".model.rels") {
-            continue;
-        }
-        let owner = relationship_owner(path)?;
-        if !archive_paths.contains(&owner) {
-            return Err(SliceError::InvalidInput(format!(
-                "project relationship part {:?} has no owning model",
-                path.as_str()
-            )));
-        }
-    }
-    Ok(())
-}
-
-fn relationship_owner(path: &PackagePath) -> Result<PackagePath, SliceError> {
-    let (directory, file) = if let Some(file) = path.as_str().strip_prefix("_rels/") {
-        (None, file)
-    } else if let Some((directory, file)) = path.as_str().rsplit_once("/_rels/") {
-        (Some(directory), file)
-    } else {
-        return Err(SliceError::InvalidInput(format!(
-            "project relationship part {:?} has no owning model",
-            path.as_str()
-        )));
-    };
-    let Some(owner_file) = file
-        .strip_suffix(".rels")
-        .filter(|file| !file.contains('/'))
-    else {
-        return Err(SliceError::InvalidInput(format!(
-            "project relationship part {:?} has no owning model",
-            path.as_str()
-        )));
-    };
-    PackagePath::entry(
-        directory
-            .map_or_else(
-                || owner_file.to_owned(),
-                |directory| format!("{directory}/{owner_file}"),
-            )
-            .as_bytes(),
-    )
 }
 
 /// `xml_unescape` (utils.cpp:1686-1720): only `&lt;`, `&gt;` and `&amp;`.
