@@ -326,6 +326,8 @@ mod outer_brim_width_quantization;
 mod sequential_fan_mover;
 #[path = "timelapse_photo_head_count.rs"]
 mod timelapse_photo_head_count;
+#[path = "timelapse_picker_remainder.rs"]
+mod timelapse_picker_remainder;
 #[path = "timelapse_tower_keepout.rs"]
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]

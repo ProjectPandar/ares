@@ -1,7 +1,7 @@
 //! `GCode.hpp::WipeTowerIntegration` and `GCode.cpp:1497–1534` Type2 cursor.
 use super::{Data, filament::at, wait_position::WaitPosition};
 use crate::{
-    SliceError, geometry::BoundingBox,
+    SliceError, geometry::CoordinateScale,
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 use std::rc::Rc;
@@ -33,8 +33,9 @@ impl Integration {
     pub(in crate::project_slice::gcode_emit) fn timelapse_footprint(
         &self,
         rotation_degrees: f32,
-    ) -> Option<(BoundingBox, [f32; 2])> {
-        let bounds = self.data.first_layer_bounds?;
+        scale: CoordinateScale,
+    ) -> ([[f64; 2]; 2], [f32; 2]) {
+        let bounds = self.data.bounding_box_mm(scale);
         let position = if self.data.type1 {
             // Print.cpp:5491–5494: Type1 applies its rib offset without rotation.
             let [x, y] = self.position;
@@ -45,7 +46,7 @@ impl Integration {
             let angle = std::f32::consts::PI * rotation_degrees / 180.0;
             super::postprocess::transform(self.data.rib_offset, self.position, angle)
         };
-        Some((bounds, position))
+        (bounds, position)
     }
 
     pub(in crate::project_slice::gcode_emit) fn used_filament(&self, tool: usize) -> f64 {

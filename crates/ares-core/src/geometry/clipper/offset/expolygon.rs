@@ -95,6 +95,21 @@ pub(crate) fn offset2_ex(
     kind: JoinType,
     limit: f64,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
+    offset2_ex_at(
+        polygons,
+        (first, second),
+        kind,
+        limit,
+        crate::geometry::CoordinateScale::Normal,
+    )
+}
+pub(crate) fn offset2_ex_at(
+    polygons: &[ExPolygon],
+    (first, second): (f32, f32),
+    kind: JoinType,
+    limit: f64,
+    scale: crate::geometry::CoordinateScale,
+) -> Result<Vec<ExPolygon>, ClipperError> {
     let first: c2::Paths64 = normalized(polygons, first, kind, limit);
     let mut paths = Vec::with_capacity(first.len());
     for path in &first {
@@ -106,7 +121,7 @@ pub(crate) fn offset2_ex(
         );
     }
     let tree: c2::PolyTree64 = closed(paths, second, kind, limit);
-    Ok(PolyTree::new(tree).into_expolygons(crate::geometry::CoordinateScale::Normal))
+    Ok(PolyTree::new(tree).into_expolygons(scale))
 }
 pub(crate) fn opening_ex(
     polygons: &[ExPolygon],
@@ -115,6 +130,15 @@ pub(crate) fn opening_ex(
     limit: f64,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     offset2_ex(polygons, -delta, delta, kind, limit)
+}
+pub(crate) fn opening_ex_at(
+    polygons: &[ExPolygon],
+    delta: f32,
+    kind: JoinType,
+    limit: f64,
+    scale: crate::geometry::CoordinateScale,
+) -> Result<Vec<ExPolygon>, ClipperError> {
+    offset2_ex_at(polygons, (-delta, delta), kind, limit, scale)
 }
 pub(crate) fn closing_ex(
     polygons: &[ExPolygon],

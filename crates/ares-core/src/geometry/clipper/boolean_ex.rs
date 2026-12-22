@@ -3,17 +3,24 @@ use super::{
     ClipOperation, ClipperError, FillRule, JoinType, backend, offset_expolygons, offset_paths,
     offset_paths_tree,
 };
-use crate::geometry::{ExPolygon, Polygon};
+use crate::geometry::{CoordinateScale, ExPolygon, Polygon};
 
 pub(crate) const SAFETY_OFFSET: f32 = 10.0;
 
+fn run_at(
+    subject: &[ExPolygon],
+    clip: &[ExPolygon],
+    kind: ClipOperation,
+    scale: CoordinateScale,
+) -> Result<Vec<ExPolygon>, ClipperError> {
+    Ok(backend::clip_tree(subject, clip, kind, FillRule::NonZero)?.into_expolygons(scale))
+}
 fn run(
     subject: &[ExPolygon],
     clip: &[ExPolygon],
     kind: ClipOperation,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
-    Ok(backend::clip_tree(subject, clip, kind, FillRule::NonZero)?
-        .into_expolygons(crate::geometry::CoordinateScale::Normal))
+    run_at(subject, clip, kind, CoordinateScale::Normal)
 }
 fn run_paths(
     subject: &[ExPolygon],
@@ -21,7 +28,7 @@ fn run_paths(
     kind: ClipOperation,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     Ok(backend::clip_tree(subject, clip, kind, FillRule::NonZero)?
-        .into_expolygons(crate::geometry::CoordinateScale::Normal))
+        .into_expolygons(CoordinateScale::Normal))
 }
 fn run_polygons(
     subject: &[Polygon],
@@ -29,13 +36,20 @@ fn run_polygons(
     kind: ClipOperation,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     Ok(backend::clip_tree(subject, clip, kind, FillRule::NonZero)?
-        .into_expolygons(crate::geometry::CoordinateScale::Normal))
+        .into_expolygons(CoordinateScale::Normal))
 }
 pub(crate) fn difference_ex(
     subject: &[ExPolygon],
     clip: &[ExPolygon],
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     run(subject, clip, ClipOperation::Difference)
+}
+pub(crate) fn difference_ex_at(
+    subject: &[ExPolygon],
+    clip: &[ExPolygon],
+    scale: CoordinateScale,
+) -> Result<Vec<ExPolygon>, ClipperError> {
+    run_at(subject, clip, ClipOperation::Difference, scale)
 }
 pub(crate) fn difference_ex_refs(
     subject: &[&ExPolygon],
@@ -51,6 +65,13 @@ pub(crate) fn intersection_ex(
     clip: &[ExPolygon],
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     run(subject, clip, ClipOperation::Intersection)
+}
+pub(crate) fn intersection_ex_at(
+    subject: &[ExPolygon],
+    clip: &[ExPolygon],
+    scale: CoordinateScale,
+) -> Result<Vec<ExPolygon>, ClipperError> {
+    run_at(subject, clip, ClipOperation::Intersection, scale)
 }
 pub(crate) fn intersection_ex_refs(
     subject: &[&ExPolygon],
@@ -86,9 +107,16 @@ pub(crate) fn union_expolygons(
     first: &[ExPolygon],
     second: &[ExPolygon],
 ) -> Result<Vec<ExPolygon>, ClipperError> {
+    union_expolygons_at(first, second, CoordinateScale::Normal)
+}
+pub(crate) fn union_expolygons_at(
+    first: &[ExPolygon],
+    second: &[ExPolygon],
+    scale: CoordinateScale,
+) -> Result<Vec<ExPolygon>, ClipperError> {
     Ok(
         backend::clip_tree((first, second), (), ClipOperation::Union, FillRule::NonZero)?
-            .into_expolygons(crate::geometry::CoordinateScale::Normal),
+            .into_expolygons(scale),
     )
 }
 pub(crate) fn difference_ex_polygons(
@@ -115,9 +143,17 @@ pub(crate) fn intersection_polygons_polygons_ex(
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     run_polygons(subject, clip, ClipOperation::Intersection)
 }
+
 pub(crate) fn intersection_polygons_ex(
     subject: &[Polygon],
     clip: &[ExPolygon],
+) -> Result<Vec<ExPolygon>, ClipperError> {
+    intersection_polygons_ex_at(subject, clip, CoordinateScale::Normal)
+}
+pub(crate) fn intersection_polygons_ex_at(
+    subject: &[Polygon],
+    clip: &[ExPolygon],
+    scale: CoordinateScale,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
     Ok(backend::clip_tree(
         subject,
@@ -125,8 +161,9 @@ pub(crate) fn intersection_polygons_ex(
         ClipOperation::Intersection,
         FillRule::NonZero,
     )?
-    .into_expolygons(crate::geometry::CoordinateScale::Normal))
+    .into_expolygons(scale))
 }
+
 pub(super) fn safety_offset_polygons(paths: &[Polygon]) -> Result<Vec<Polygon>, ClipperError> {
     offset_paths(paths, SAFETY_OFFSET, JoinType::Miter, 3.0)
 }

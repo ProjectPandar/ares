@@ -17,14 +17,6 @@ pub(super) use first_layer::{
     export_object_footprint, first_layer_bounds, first_layer_convex_hull, first_layer_object_center,
 };
 
-pub(super) fn model_bounds(
-    traversal: &PreparedPostClassicTraversal,
-) -> Option<(f64, f64, f64, f64)> {
-    let object = traversal.project.objects().first()?;
-    let (min, max) = instance_model_bounds(object, object.instances().first()?)?;
-    Some((min.x, min.y, max.x, max.y))
-}
-
 /// `ModelObject::instance_bounding_box` (Model.cpp:1782–1793).
 pub(super) fn instance_model_bounds(
     object: &ProjectObject,
