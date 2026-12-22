@@ -12,6 +12,8 @@ use crate::OrcaRunner;
 
 #[path = "filament_group_h2c_auto_flush/detailed_inventory.rs"]
 mod detailed_inventory;
+#[path = "filament_group_h2c_auto_flush/dynamic_map.rs"]
+mod dynamic_map;
 #[path = "filament_group_h2c_auto_flush/hybrid.rs"]
 mod hybrid;
 #[path = "filament_group_h2c_auto_flush/hybrid_failure.rs"]
