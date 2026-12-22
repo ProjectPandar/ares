@@ -1,31 +1,27 @@
-//! `Print.cpp:5225–5254::WipeTowerData::construct_mesh` bottom only;
+//! `Print.cpp:7213–7249::WipeTowerData::construct_mesh` bottom only;
 //! rendering meshes are outside the byte-output boundary.
 use super::super::{data::Data, plate_position, route::shared_printable_polygons};
-use super::{rounding, scaled};
+use super::{cone_base, rounding, scaled};
 use crate::{
     ProcessWipeTowerWallType, ProjectSettings, SliceError,
     geometry::{
         BoundingBox, ClipperError, CoordinateScale, JoinType, Point, Polygon,
-        difference_polygons_paths, intersection_polygons_paths, offset_paths,
+        difference_polygons_paths, intersection_polygons_paths, offset_paths, union_polygons_paths,
     },
     options::format_number,
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
+const EPSILON: f32 = 1e-4;
+
 impl Data {
-    /// `Print.cpp:5488–5489,5628–5644,7234–7243`: validate the generated Type1 rib bottom.
+    /// `Print.cpp:5628–5644`: validate the generated bottom for every tower/wall type.
     pub(in crate::project_slice::gcode_emit) fn validate_printable_bottom(
         &self,
         traversal: &PreparedPostClassicTraversal,
     ) -> Result<(), SliceError> {
         let settings = &traversal.resolved.views.full;
         let print = &settings.process.print;
-        if !self.type1
-            || print.wipe_tower_wall_type != ProcessWipeTowerWallType::Rib
-            || self.rib_length < 1e-4
-        {
-            return Ok(());
-        }
         let scale = traversal.scale;
         let geometry_error =
             |error| SliceError::InvalidInput(format!("wipe tower mesh bottom: {error:?}"));
@@ -35,14 +31,13 @@ impl Data {
         if bottom.points().is_empty() {
             return Ok(());
         }
-        let rib_offset = scaled(self.rib_offset, scale);
-        for point in bottom.points_mut() {
-            *point = Point::new(point.x() + rib_offset.x(), point.y() + rib_offset.y());
-        }
         let angle = std::f64::consts::PI * print.wipe_tower_rotation_angle.0 / 180.0;
         let (sin, cos) = angle.sin_cos();
         bottom.rotate(cos, sin);
-        let [x, y] = plate_position(traversal).map(|axis| (axis / scale.factor()).round() as i64);
+        let [tower_x, tower_y] = plate_position(traversal);
+        let (origin_x, origin_y) = traversal.project.plate_origin();
+        let [x, y] = [tower_x + origin_x, tower_y + origin_y]
+            .map(|axis| (axis / scale.factor()).round() as i64);
         for point in bottom.points_mut() {
             *point = Point::new(point.x() + x, point.y() + y);
         }
@@ -116,38 +111,46 @@ impl Data {
         settings: &ProjectSettings,
         scale: CoordinateScale,
     ) -> Result<Polygon, ClipperError> {
-        if self.width < 1e-4 || self.depth < 1e-4 || self.height < 1e-4 {
+        if self.width < EPSILON || self.depth < EPSILON || self.height < EPSILON {
             return Ok(Polygon::new(Vec::new()));
         }
         let print = &settings.process.print;
-        if print.wipe_tower_wall_type != ProcessWipeTowerWallType::Rib || self.rib_length < 1e-4 {
-            // Preserve the source's asymmetric four corners, not a brim rectangle.
-            return Ok(Polygon::new(
+        let is_rib = print.wipe_tower_wall_type == ProcessWipeTowerWallType::Rib;
+        let rib_short = self.rib_length < EPSILON;
+        let cone_angle =
+            if !self.type1 && print.wipe_tower_wall_type == ProcessWipeTowerWallType::Cone {
+                f64::from(print.wipe_tower_cone_angle.0 as f32)
+            } else {
+                0.0
+            };
+        if cone_angle > f64::from(EPSILON) && (!is_rib || rib_short) {
+            let mut bottom =
+                cone_base_polygon(self.width, self.depth, self.height, cone_angle, scale)?;
+            bottom = miter_offset(&bottom, self.brim_width, scale)?;
+            Ok(bottom)
+        } else if !is_rib || rib_short {
+            Ok(Polygon::new(
                 [
                     [-self.brim_width, -self.brim_width],
-                    [self.width + self.brim_width, 0.0],
+                    [self.width + self.brim_width, -self.brim_width],
                     [self.width + self.brim_width, self.depth + self.brim_width],
-                    [0.0, self.depth],
+                    [-self.brim_width, self.depth + self.brim_width],
                 ]
                 .map(|point| scaled(point, scale))
                 .to_vec(),
-            ));
+            ))
+        } else {
+            let mut bottom = self.rib_section(scale);
+            if print.wipe_tower_fillet_wall.0 {
+                bottom = rounding::round_polygon(&bottom, scale);
+            }
+            bottom = miter_offset(&bottom, self.brim_width, scale)?;
+            let rib_offset = scaled(self.rib_offset, scale);
+            for point in bottom.points_mut() {
+                *point = Point::new(point.x() + rib_offset.x(), point.y() + rib_offset.y());
+            }
+            Ok(bottom)
         }
-        let mut bottom = self.rib_section(scale);
-        if print.wipe_tower_fillet_wall.0 {
-            bottom = rounding::round_polygon(&bottom, scale);
-        }
-        let brim = offset_paths(
-            std::slice::from_ref(&bottom),
-            (f64::from(self.brim_width) / scale.factor()) as f32,
-            JoinType::Miter,
-            3.0,
-        )?;
-        if let Some(first) = brim.into_iter().next() {
-            bottom = first;
-        }
-        // Callers place this polygon in their own coordinate frame.
-        Ok(bottom)
     }
 
     /// `WipeTower.cpp:1364–1403::rib_section`, distinct from Type2's wall union.
@@ -189,4 +192,62 @@ impl Data {
         }
         Polygon::new(points)
     }
+}
+
+fn miter_offset(
+    polygon: &Polygon,
+    width: f32,
+    scale: CoordinateScale,
+) -> Result<Polygon, ClipperError> {
+    let offset = offset_paths(
+        std::slice::from_ref(polygon),
+        (f64::from(width) / scale.factor()) as f32,
+        JoinType::Miter,
+        3.0,
+    )?;
+    Ok(offset.into_iter().next().unwrap_or_else(|| polygon.clone()))
+}
+
+/// `WipeTower2.cpp:2157–2188::cone_base_polygon`.
+fn cone_base_polygon(
+    width: f32,
+    depth: f32,
+    height: f32,
+    angle: f64,
+    scale: CoordinateScale,
+) -> Result<Polygon, ClipperError> {
+    let width = f64::from(width);
+    let depth = f64::from(depth);
+    let height = f64::from(height);
+    let new_scale =
+        |x: f64, y: f64| Point::new((x / scale.factor()) as i64, (y / scale.factor()) as i64);
+    let box_polygon = Polygon::new(vec![
+        new_scale(0.0, 0.0),
+        new_scale(width, 0.0),
+        new_scale(width, depth),
+        new_scale(0.0, depth),
+    ]);
+    if angle <= f64::from(EPSILON)
+        || height <= f64::from(EPSILON)
+        || width <= f64::from(EPSILON)
+        || depth <= f64::from(EPSILON)
+    {
+        return Ok(box_polygon);
+    }
+    let (radius, x_scale) = cone_base(width, height, depth, angle);
+    if radius <= f64::from(EPSILON) {
+        return Ok(box_polygon);
+    }
+    let center = (width / 2.0, depth / 2.0);
+    let mut points = Vec::new();
+    let mut alpha = 0.0_f64;
+    while alpha < 2.0 * std::f64::consts::PI {
+        points.push(new_scale(
+            center.0 + radius * (alpha.cos() / x_scale),
+            center.1 + radius * alpha.sin(),
+        ));
+        alpha += std::f64::consts::PI / 20.0;
+    }
+    let union = union_polygons_paths(&[box_polygon.clone(), Polygon::new(points)])?;
+    Ok(union.into_iter().next().unwrap_or(box_polygon))
 }

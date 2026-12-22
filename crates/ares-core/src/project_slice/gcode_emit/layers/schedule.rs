@@ -156,7 +156,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .predecessor
         .predecessor;
     let settings = &traversal.resolved.views.full;
-
     empty_layers::check_print(traversal, &tool_ordering, belt_purge)?;
     tool_ordering.install_tower_support_layers(support);
     let sequential_layer_counts = object_counts::count(object_counts::Input {
@@ -360,6 +359,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         })?;
     if let Some(tower) = &tower {
         tower.validate_printable_bottom(traversal)?;
+        tower.validate_compacted_clearance(traversal)?;
     }
     tool_ordering.assign_custom_gcodes(traversal);
     // The prepared tower moves into emission state before the by-object layer pass.
