@@ -101,6 +101,35 @@ renders already insert `max_layer_z`, and the remaining
 `append_tcr` filament-end/start keys already arrive through the
 shared refresh.
 
+## Persistent ids at the initial filament-end render
+
+Upstream seeds `current_extruder`, `current_filament_id`,
+`current_extruder_id`, `current_nozzle_id` and `current_hotend` from the
+initial filament at print start (`GCode.cpp:3760-3764`). BBL
+`init_extruder` selects the non-support filament without updating those
+persistent names (`GCode.cpp:4418`); they are refreshed only when the
+first `set_extruder` completes (`GCode.cpp:4516-4520`, `:11003-11004`,
+`:11408-11410`). Therefore every `filament_end_gcode` rendered before
+that first `set_extruder` reads the initial filament's persistent ids,
+even though the writer is already on the non-support filament.
+
+Ares models the window with `EmitState::bbl_init_pending`
+(`motion/state.rs`) and publishes the persistent names through
+`motion/writer_state.rs::refresh_writer_state`. While `bbl_init_pending`
+is set, `refresh_writer_state` publishes the seeded initial filament's
+`current_extruder`, `current_filament_id`, `current_extruder_id`,
+`current_nozzle_id` and `current_hotend` instead of the writer's active
+ids. The BBL startup `filament_start_gcode` render keeps its
+dynamic overrides for `filament_extruder_id`, `current_filament_id`,
+`current_extruder_id` and `current_nozzle_id` (non-support filament),
+while its `current_extruder` remains the persistent initial filament
+(`GCode.cpp:4423-4424`). The first `set_extruder` clears
+`bbl_init_pending` after the refresh, matching `GCode.cpp:11408-11410`.
+
+Included: all persistent-id reads during the `bbl_init_pending` window,
+including the first `filament_end_gcode` render on the Type1 tower and
+non-tower paths. Deferred: none for these names.
+
 ## Witnesses
 
 Probe lines for the per-template key lists (`PrintConfig.cpp:13589-13636`)
@@ -124,15 +153,6 @@ Whole-G-code comparison in both Native lanes.
 
 ## Deferred
 
-- Initial-render persistent current ids: at the first filament-end
-  render (layer -1, tower and tower-off alike),
-  `current_filament_id`/`current_extruder` name the first-used
-  filament in Ares (the startup-seeded active id) where upstream's
-  persistent parser still names the seeded non-support filament
-  (`GCode.cpp:4418` `init_extruder(initial_non_support)`, then the
-  first `set_extruder` at `:4516-4520`). The witness fixtures
-  therefore do not probe those two keys; fixing the startup seeding
-  is a separate slice.
 - Layer-change accumulated mass: `curr_accumulated_mass` includes
   pre-first-layer extrusion in Ares (`layer_gcode.rs`
   `insert_layer_mass`) where upstream reports the mass accumulated
