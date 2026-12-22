@@ -10,8 +10,8 @@ use crate::project_slice::gcode_emit::wipe_tower::estimate::config::DynamicPrint
 use crate::{
     ProcessPrintSequence, ProjectFilamentMapMode, ProjectSettings, SliceError,
     options::{
-        filament_map_recommend, refresh_filament_map, update_static_filament_maps,
-        write_config_block,
+        StaticFilamentMapInput, filament_map_recommend, refresh_filament_map,
+        update_static_filament_maps, write_config_block,
     },
     project_slice::{
         belt::brim::BeltBrimPlan, island_print_order::OrderedExtrusionLayer,
@@ -172,14 +172,14 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             nozzle_groups = Some(groups);
             Some(views)
         } else {
-            update_static_filament_maps(
-                &mut traversal.resolved.filament_variant_checkpoint,
-                &traversal.resolved.views.full,
-                &traversal.project.documents().project_settings_raw,
-                &used,
+            update_static_filament_maps(StaticFilamentMapInput {
+                checkpoint: &mut traversal.resolved.filament_variant_checkpoint,
+                current: &traversal.resolved.views.full,
+                raw: &traversal.project.documents().project_settings_raw,
+                used: &used,
                 is_bbl,
-                tpu_split_map.as_ref(),
-            )?
+                tpu_split_map: tpu_split_map.as_ref(),
+            })?
         };
         assignments_published = static_views.is_some();
         if static_views.is_some()
