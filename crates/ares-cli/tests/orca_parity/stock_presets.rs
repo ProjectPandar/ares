@@ -5,6 +5,8 @@ use crate::{
 };
 use serde_json::Map;
 
+#[path = "stock_presets/config_numeric_prefix.rs"]
+mod config_numeric_prefix;
 #[path = "stock_presets/elegoo_m6211.rs"]
 mod elegoo_m6211;
 #[path = "stock_presets/imex_physical_extruder_map.rs"]
