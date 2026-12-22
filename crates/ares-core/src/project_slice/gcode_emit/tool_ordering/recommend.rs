@@ -105,13 +105,22 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         }
     }
     let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
-    let sequential_layers = (automatic && sequential && traversal.objects.len() > 1)
-        .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
-        .transpose()?;
+    let tpu_split_candidate = manual_group.is_none()
+        && !multiple_nozzles
+        && filament_map_recommend::used_tpu_map(current, &used, is_bbl).is_some();
+    let sequential_layers =
+        ((automatic || tpu_split_candidate) && sequential && traversal.objects.len() > 1)
+            .then(|| sequential_filament_layers(traversal, objects, support, raft, instances))
+            .transpose()?;
     let grouping_layers = sequential_layers.as_deref().unwrap_or(layers);
     if sequential_layers.is_some() {
         used = used_filaments(grouping_layers);
     }
+    let tpu_split_map = if manual_group.is_none() && !multiple_nozzles {
+        filament_map_recommend::used_tpu_map(current, &used, is_bbl)
+    } else {
+        None
+    };
     let mut nozzle_groups = None;
     let mut assignments_published = false;
     let single_head_auto = manual_group.is_none()
@@ -129,14 +138,11 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         || automatic
         || single_head_auto
         || non_bbl_multi_head_auto
+        || tpu_split_map.is_some()
     {
-        let changed = manual_group.is_none()
-            && !multiple_nozzles
-            && filament_map_recommend::apply_used_tpu_map(
-                &mut traversal.resolved.views.full,
-                &used,
-                is_bbl,
-            );
+        let changed = tpu_split_map
+            .as_ref()
+            .is_some_and(|map| *map != current.project.gcode.filament_map);
         // ToolOrdering.cpp:3054–3084 also writes static maps in Manual mode.
         let static_views = if let Some(group) = &manual_group {
             group.write_back(
@@ -172,6 +178,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
                 &traversal.project.documents().project_settings_raw,
                 &used,
                 is_bbl,
+                tpu_split_map.as_ref(),
             )?
         };
         assignments_published = static_views.is_some();

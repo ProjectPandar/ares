@@ -14,6 +14,7 @@ pub(crate) fn update_static_filament_maps(
     raw: &ProjectSettingsRaw,
     used: &[usize],
     is_bbl: bool,
+    tpu_split_map: Option<&OrcaInts>,
 ) -> Result<Option<ProjectConfigViews>, SliceError> {
     let multiple_nozzles = raw
         .get("extruder_max_nozzle_count")
@@ -54,49 +55,53 @@ pub(crate) fn update_static_filament_maps(
         })
         .collect::<Vec<_>>();
     // LayeredNozzleGroupResult::create stores the complete 0-based map.
-    let assignments: Vec<i32> = match current.project.gcode.filament_map_mode {
-        crate::ProjectFilamentMapMode::NozzleManual => return Ok(None),
-        crate::ProjectFilamentMapMode::Manual => current
-            .project
-            .gcode
-            .filament_map
-            .0
-            .iter()
-            .map(|id| id.0 - 1)
-            .collect(),
-        crate::ProjectFilamentMapMode::AutoForFlush
-        | crate::ProjectFilamentMapMode::AutoForMatch
-            if physical_count == 1 =>
-        {
-            vec![
-                current.printer.gcode.master_extruder_id.0 - 1;
-                current.filament.gcode.filament_colour.0.len()
-            ]
+    let assignments: Vec<i32> = if let Some(map) = tpu_split_map {
+        map.0.iter().map(|id| id.0 - 1).collect()
+    } else {
+        match current.project.gcode.filament_map_mode {
+            crate::ProjectFilamentMapMode::NozzleManual => return Ok(None),
+            crate::ProjectFilamentMapMode::Manual => current
+                .project
+                .gcode
+                .filament_map
+                .0
+                .iter()
+                .map(|id| id.0 - 1)
+                .collect(),
+            crate::ProjectFilamentMapMode::AutoForFlush
+            | crate::ProjectFilamentMapMode::AutoForMatch
+                if physical_count == 1 =>
+            {
+                vec![
+                    current.printer.gcode.master_extruder_id.0 - 1;
+                    current.filament.gcode.filament_colour.0.len()
+                ]
+            }
+            crate::ProjectFilamentMapMode::AutoForFlush
+            | crate::ProjectFilamentMapMode::AutoForMatch
+                if !is_bbl =>
+            {
+                let master = current.printer.gcode.master_extruder_id.0 - 1;
+                (0..current.filament.gcode.filament_colour.0.len())
+                    .map(|index| {
+                        if index < physical_count {
+                            index as i32
+                        } else {
+                            master
+                        }
+                    })
+                    .collect()
+            }
+            crate::ProjectFilamentMapMode::AutoForFlush
+            | crate::ProjectFilamentMapMode::AutoForMatch => current
+                .project
+                .gcode
+                .filament_map
+                .0
+                .iter()
+                .map(|id| id.0 - 1)
+                .collect(),
         }
-        crate::ProjectFilamentMapMode::AutoForFlush
-        | crate::ProjectFilamentMapMode::AutoForMatch
-            if !is_bbl =>
-        {
-            let master = current.printer.gcode.master_extruder_id.0 - 1;
-            (0..current.filament.gcode.filament_colour.0.len())
-                .map(|index| {
-                    if index < physical_count {
-                        index as i32
-                    } else {
-                        master
-                    }
-                })
-                .collect()
-        }
-        crate::ProjectFilamentMapMode::AutoForFlush
-        | crate::ProjectFilamentMapMode::AutoForMatch => current
-            .project
-            .gcode
-            .filament_map
-            .0
-            .iter()
-            .map(|id| id.0 - 1)
-            .collect(),
     };
     if assignments.is_empty() {
         return Ok(None);
