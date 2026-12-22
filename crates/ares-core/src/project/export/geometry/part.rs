@@ -1,7 +1,7 @@
 use super::Mesh;
 use crate::project::{
     PreciseSeamType, Transform3d,
-    model_settings::{MeshStatistics, Metadata, SourceProvenance},
+    model_settings::{EmbossShape, MeshStatistics, Metadata, SourceProvenance, TextConfiguration},
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +17,8 @@ pub(in crate::project::export) struct Part {
     pub metadata: Vec<Metadata>,
     pub precise_seam: Option<PreciseSeamType>,
     pub mesh_stat: Option<MeshStatistics>,
+    pub emboss_shape: Option<EmbossShape>,
+    pub text_configuration: Option<TextConfiguration>,
 }
 
 impl Part {

@@ -26,8 +26,6 @@ enum PartChild {
     Metadata(Metadata),
     #[serde(rename = "mesh_stat")]
     MeshStatistics(MeshStatistics),
-    #[serde(rename = "shape", alias = "text")]
-    ParametricShape,
     #[serde(other)]
     Other,
 }
@@ -44,19 +42,14 @@ impl<'de> Deserialize<'de> for PartSettings {
         } = PartSettingsWire::deserialize(deserializer)?;
         let mut metadata = Vec::new();
         let mut mesh_stat = None;
-        let mut has_parametric_shape = false;
         for child in children {
             match child {
                 PartChild::Metadata(entry) => metadata.push(entry),
                 PartChild::MeshStatistics(stat) => mesh_stat = Some(stat),
-                PartChild::ParametricShape => has_parametric_shape = true,
                 PartChild::Other => {}
             }
         }
-        let mut part = Self::from_ordered_metadata(id, subtype, metadata, mesh_stat)
-            .map_err(D::Error::custom)?;
-        part.has_parametric_shape = has_parametric_shape;
-        Ok(part)
+        Self::from_ordered_metadata(id, subtype, metadata, mesh_stat).map_err(D::Error::custom)
     }
 }
 
@@ -92,7 +85,8 @@ impl PartSettings {
             options,
             dormant_metadata,
             mesh_stat,
-            has_parametric_shape: false,
+            emboss_shape: None,
+            text_configuration: None,
         })
     }
 }

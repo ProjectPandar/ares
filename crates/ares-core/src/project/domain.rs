@@ -52,31 +52,27 @@ mod volume_offsets;
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
-pub use documents::PlateMetadata;
-pub(crate) use documents::{ConfigComposer, ProjectDocuments};
-pub(crate) use volume_offsets::normalize_volume_offsets;
-
+use super::model_settings::{EmbossShape, TextConfiguration};
 use super::{layer_config_ranges::LayerConfigRange, transform::Transform3d};
 use crate::{
     ProjectSettings,
     options::{ObjectOptionOverrides, RegionOptionOverrides},
 };
-
+pub use documents::PlateMetadata;
+pub(crate) use documents::{ConfigComposer, ProjectDocuments};
 pub(crate) use profile_input::SelectedProfile;
-
+pub(crate) use volume_offsets::normalize_volume_offsets;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point3d {
     pub x: f64,
     pub y: f64,
     pub z: f64,
 }
-
 impl Point3d {
     pub fn new(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
     }
 }
-
 #[derive(Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
@@ -274,6 +270,8 @@ pub struct ProjectVolume {
     mesh_preparation: shared_mesh::MeshPreparation,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
+    pub(in crate::project) emboss_shape: Option<EmbossShape>,
+    pub(in crate::project) text_configuration: Option<TextConfiguration>,
 }
 
 impl ProjectVolume {
@@ -310,6 +308,8 @@ impl ProjectVolume {
             region_overrides: metadata.2,
             source_transform: metadata.3,
             source_provenance: super::model_settings::SourceProvenance::default(),
+            emboss_shape: None,
+            text_configuration: None,
         }
     }
 
