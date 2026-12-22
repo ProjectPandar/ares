@@ -9,6 +9,7 @@ mod imex;
 mod layered_exclusion;
 mod layered_wrapping;
 mod mixed_temperature;
+mod mixed_tower_filament;
 mod sequential_clearance;
 
 pub(crate) use identity::project_is_bbl;
@@ -124,6 +125,7 @@ pub(crate) fn validate_applied_project(
         ));
     }
     validate_layer_templates(settings, bbl).map_err(into_validate)?;
+    mixed_tower_filament::validate(project, resolved, plate_number)?;
     bed_filament::validate(
         settings,
         bbl,
