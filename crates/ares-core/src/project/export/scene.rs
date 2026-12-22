@@ -88,7 +88,7 @@ pub(crate) fn write(
                     });
                     let mut part = geometry::model_part(volume);
                     if let Some(settings) = settings {
-                        retain_part_settings(&mut part, settings)?;
+                        retain_part_settings(&mut part, settings);
                     }
                     part.metadata
                         .extend(geometry::volume_config_metadata(volume)?);
@@ -151,17 +151,10 @@ fn shift_mesh_z(mesh: &mut geometry::Mesh, shift: f64) {
     }
 }
 
-fn retain_part_settings(
-    part: &mut geometry::Part,
-    settings: &PartSettings,
-) -> Result<(), SliceError> {
-    if settings.has_parametric_shape() {
-        return Err(unsupported("text or embossed shapes"));
-    }
+fn retain_part_settings(part: &mut geometry::Part, settings: &PartSettings) {
     part.apply_loaded_source(&settings.source_provenance);
     part.strip_source_directory();
     part.mesh_stat = settings.mesh_stat.clone();
-    Ok(())
 }
 
 pub(super) fn unsupported(reason: &str) -> SliceError {

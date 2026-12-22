@@ -143,12 +143,6 @@ pub(crate) struct PartSettings {
     pub text_configuration: Option<TextConfiguration>,
 }
 
-impl PartSettings {
-    pub(crate) fn has_parametric_shape(&self) -> bool {
-        self.emboss_shape.is_some() || self.text_configuration.is_some()
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(crate) struct Metadata {
     #[serde(rename = "@key")]
