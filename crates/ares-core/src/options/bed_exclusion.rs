@@ -1,11 +1,12 @@
 //! The bed-exclusion regions of a print config at v2.5.0-beta (`345efec64`): `BedExcludeRegion`
 //! (`PrintConfig.hpp:2545-2558`) and their resolution (`PrintConfig.cpp:13887-14369`). See
-//! `docs/architecture/web-plater-arrange-imex.md`, "A2b". The belt projection of material
-//! keep-outs (`project_bed_material_keepouts`, `:14089-14109`) is deferred with belts.
+//! `docs/architecture/web-plater-arrange-imex.md`, "A2b", and
+//! `docs/architecture/belt-arrangement-keepouts.md`.
 
 use crate::geometry::{Point, Polygon};
 use crate::{BedExcludeVolumeMode, DynamicPrintConfig};
 
+mod belt_projection;
 mod filament_map;
 pub(crate) mod intersection;
 
@@ -308,6 +309,7 @@ pub fn get_bed_excluded_regions_by_extruder(
     if inputs.collision_volumes_configured() && active_mode != BedExcludeVolumeMode::PerExtruder {
         append_volume_regions(&mut master, &inputs.shared, height);
     }
+    belt_projection::project_material_keepouts(&mut master, config);
     // `bed_exclusion_extruder_count` (`:14150-14156`).
     let count = inputs
         .nozzle_count
