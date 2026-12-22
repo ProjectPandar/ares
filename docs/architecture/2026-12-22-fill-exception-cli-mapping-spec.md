@@ -22,8 +22,10 @@ Authority: OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`).
   Only non-percent `Float(value <= 0)` uses the role auto width. This applies
   to locked-zag skin/skeleton widths and to standard role widths reached
   through `PrintRegion::flow`.
-- Both exact Flow spacing `SliceError::InvalidInput` messages map to the
-  `-100` family: stderr is the exception text plus one newline, `result.json`
+- Both Flow spacing exceptions, carried by
+  `SliceError::FlowSpacing(FlowSpacingError::NegativeSpacing | InvalidSpacing)`
+  with unchanged `Display` text, map to the `-100` family: stderr is the
+  exception text plus one newline, `result.json`
   uses the generic `CLI_SLICING_ERROR` string, and `return_code` is `-100`
   (POSIX exit 156). The diagnostic log records the plain per-plate exception
   line from `OrcaSlicer.cpp:7280-7281`.

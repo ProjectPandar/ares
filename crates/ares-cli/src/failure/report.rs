@@ -1,5 +1,7 @@
 use super::*;
 
+mod plate_metadata;
+
 impl CliFailure {
     pub(crate) fn assembly(
         error: ares_core::AssemblyError,

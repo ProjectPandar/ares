@@ -200,6 +200,20 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),
         SliceError::EmptyFirstLayers { .. } => family::empty_first_layers(output, error),
         // OrcaSlicer.cpp:6286–6291: generic slicing/export exceptions share -100.
+        SliceError::FlowSpacing(_) => family(
+            -100,
+            #[cfg(target_os = "linux")]
+            selected_plate_index,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            "Failed slicing the model. Please verify the slicing of all plates on Orca Slicer before uploading.",
+            format!("{error}\n"),
+        ),
         SliceError::Slicing {
             #[cfg(target_os = "linux")]
             plate_index,
