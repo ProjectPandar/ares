@@ -12,9 +12,8 @@ export const projectConfig = "Metadata/project_settings.config";
 export function saveProjectFixture({
   config,
   edited = false,
-  modifier = false,
   singleObject = false,
-}: { config?: string; edited?: boolean; modifier?: boolean; singleObject?: boolean } = {}): Buffer {
+}: { config?: string; edited?: boolean; singleObject?: boolean } = {}): Buffer {
   const input = unzipSync(readFileSync(new URL(`../../${CUBE_FIXTURE}`, import.meta.url)));
   const sourceModel = "3D/Objects/cube10.stl_1.model";
   const metadata = (key: string, value: string | number) => `<metadata key="${key}" value="${value}"/>`;
@@ -64,7 +63,7 @@ export function saveProjectFixture({
       ),
   );
   input[settingsPath] = strToU8(
-    `<config>${settings(2, 1, "Bracket", modifier ? "negative_part" : "normal_part")}${singleObject ? "" : settings(4, 3, "Shim", "normal_part")}${plate(1, "Bracket plate", instance(2, 0, 14))}${singleObject ? "" : plate(2, "Shim plate", instance(4, 0, 15) + instance(4, 1, 16))}</config>`,
+    `<config>${settings(2, 1, "Bracket", "normal_part")}${singleObject ? "" : settings(4, 3, "Shim", "normal_part")}${plate(1, "Bracket plate", instance(2, 0, 14))}${singleObject ? "" : plate(2, "Shim plate", instance(4, 0, 15) + instance(4, 1, 16))}</config>`,
   );
   const preset = unzipSync(readFileSync(new URL(`../../${PRESET_FIXTURE}`, import.meta.url)));
   const base = JSON.parse(strFromU8(preset[projectConfig]));
