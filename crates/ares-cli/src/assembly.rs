@@ -214,7 +214,16 @@ pub(super) async fn slice(
         Some(list) => Assembly::from_list(list, &inputs),
         None => Assembly::from_models(&inputs, &args.load_filament_ids),
     }
-    .map_err(failure)?
+    .map_err(|error| {
+        if let AssemblyError::Invalid(message) = &error
+            && message.starts_with("construct_assemble_list: ")
+        {
+            // OrcaSlicer.cpp:823-1094 logs errors and returns a failure code without stderr.
+            diagnostics.error(format_args!("{message}"));
+            return failure(error).with_stderr(String::new());
+        }
+        failure(error)
+    })?
     .with_arrange_options(
         args.allow_rotations,
         args.align_to_y_axis,

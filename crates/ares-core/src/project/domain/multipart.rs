@@ -32,6 +32,16 @@ impl ProjectVolume {
         name: &str,
         id: u32,
     ) -> Self {
+        Self::indexed_model_part_named(vertices, triangles, name, name, id)
+    }
+
+    pub(crate) fn indexed_model_part_named(
+        vertices: Vec<[f32; 3]>,
+        triangles: Vec<[u32; 3]>,
+        source_model_path: &str,
+        name: &str,
+        id: u32,
+    ) -> Self {
         // Model.cpp:2793–2809 centers a fresh volume and retains its offset.
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
@@ -51,7 +61,7 @@ impl ProjectVolume {
             })
             .collect();
         ProjectVolume::new(
-            name.to_owned(),
+            source_model_path.to_owned(),
             id,
             ProjectMesh::new(vertices, triangles, Vec::new()),
             Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2])),
