@@ -2,7 +2,7 @@
 //! applied height/width bounds, extruder addressing, then bed compatibility.
 mod adaptive_pa;
 mod bed_filament;
-mod compacted_tower;
+pub(crate) mod compacted_tower;
 mod estimated_tower;
 mod extrusion_width;
 mod identity;
@@ -10,6 +10,7 @@ mod imex;
 mod layered_exclusion;
 mod layered_wrapping;
 mod mixed_temperature;
+mod mixed_tower_filament;
 mod sequential_clearance;
 
 pub(crate) use identity::project_is_bbl;
@@ -125,6 +126,7 @@ pub(crate) fn validate_applied_project(
         ));
     }
     validate_layer_templates(settings, bbl).map_err(into_validate)?;
+    mixed_tower_filament::validate(project, resolved, plate_number)?;
     bed_filament::validate(
         settings,
         bbl,
@@ -132,8 +134,8 @@ pub(crate) fn validate_applied_project(
         plate_number,
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
-    estimated_tower::validate(project, resolved, plate_number)?;
-    let mut warnings = belt_brim_warnings(resolved);
+    let mut warnings = estimated_tower::validate(project, resolved, plate_number)?;
+    warnings.extend(belt_brim_warnings(resolved));
     warnings.extend(adaptive_pa::warnings(resolved));
     Ok(warnings)
 }

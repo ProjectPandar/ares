@@ -17,8 +17,12 @@ mod bridge_width_controls;
 mod c1_thresholds;
 #[path = "print_validation/compacted_tower.rs"]
 mod compacted_tower;
+#[path = "print_validation/compacted_tower_post_plan.rs"]
+mod compacted_tower_post_plan;
 #[path = "print_validation/entries.rs"]
 mod entries;
+#[path = "print_validation/generated_tower_bottom.rs"]
+mod generated_tower_bottom;
 #[path = "print_validation/layer_nozzle.rs"]
 mod layer_nozzle;
 #[path = "print_validation/layer_nozzle_controls.rs"]
@@ -31,6 +35,8 @@ mod maximum_width_controls;
 mod minimum_width;
 #[path = "print_validation/minimum_width_controls.rs"]
 mod minimum_width_controls;
+#[path = "print_validation/mixed_tower_filament.rs"]
+mod mixed_tower_filament;
 #[path = "print_validation/organic_support.rs"]
 mod organic_support;
 #[path = "print_validation/positive.rs"]
@@ -41,6 +47,8 @@ pub(crate) mod rejections;
 mod spiral_vase;
 #[path = "print_validation/tiq2_corner.rs"]
 pub(crate) mod tiq2_corner;
+#[path = "print_validation/tower_clearance_warnings.rs"]
+mod tower_clearance_warnings;
 
 use ares_core::{ConfigOverrides, SliceError};
 use serde_json::json;
