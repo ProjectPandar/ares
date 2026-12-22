@@ -46,6 +46,8 @@ mod rotation_advice;
 mod slicing_log;
 #[path = "direct_stl_slice/stock.rs"]
 mod stock;
+#[path = "direct_stl_slice/unported_import.rs"]
+mod unported_import;
 #[path = "direct_stl_slice/validation_log.rs"]
 mod validation_log;
 
