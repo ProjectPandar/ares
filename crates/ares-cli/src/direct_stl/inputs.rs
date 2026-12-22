@@ -181,6 +181,9 @@ pub(super) fn load_models(
                 path.display()
             )));
         }
+        if let Some(error) = ext.as_deref().and_then(crate::unsupported_model_format) {
+            return Err(CliFailure::Legacy(Box::new(error)));
+        }
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
         let read_obj = fresh && ext.as_deref() == Some("obj");
         let read_archive = fresh && multiple && ext.as_deref() == Some("3mf");

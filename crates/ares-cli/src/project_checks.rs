@@ -36,6 +36,20 @@ pub(crate) fn input_extension(path: &Path) -> Option<String> {
         .map(str::to_ascii_lowercase)
 }
 
+const ASSIMP_IMPORT_REFUSAL: &str = "Assimp import pipeline is not ported; byte-exact geometry requires Triangulate, PreTransformVertices, SortByPType, and vertex merge/compaction";
+const SVG_IMPORT_REFUSAL: &str = "NanoSVG/Clipper/OCCT import pipeline is not ported; byte-exact geometry requires NanoSVG curve flattening, Clipper offset/union, and OCCT prism tessellation";
+
+pub(crate) fn unsupported_model_format(extension: &str) -> Option<ares_core::SliceError> {
+    let (format, reason) = match extension {
+        "glb" => ("glb", ASSIMP_IMPORT_REFUSAL),
+        "gltf" => ("gltf", ASSIMP_IMPORT_REFUSAL),
+        "fbx" => ("fbx", ASSIMP_IMPORT_REFUSAL),
+        "svg" => ("svg", SVG_IMPORT_REFUSAL),
+        _ => return None,
+    };
+    Some(ares_core::SliceError::UnsupportedModelFormat { format, reason })
+}
+
 pub(crate) fn is_cad_extension(extension: &str) -> bool {
     matches!(extension, "step" | "stp")
 }
