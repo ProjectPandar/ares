@@ -11,7 +11,11 @@ use super::super::{
     Mesh, box_mesh, mesh_fixture, meshes::read_mesh, resaved_by_native, stock_presets,
 };
 use super::open_top_cube;
-use crate::{OrcaRunner, artifacts, case_support::cli_no_check::run};
+use crate::{
+    OrcaRunner, artifacts,
+    case_support::cli_no_check::{gcode, inventory, run},
+    native_wall_clock::result_comparison_bytes,
+};
 
 #[test]
 fn plain_3mf_export_with_repair_removes_duplicate_face_matches_native() {
@@ -105,31 +109,99 @@ fn plain_sliced_export_with_repair_removes_duplicate_face_matches_native() {
 }
 
 #[test]
-fn plain_3mf_repair_refusal_does_not_export_unrepaired_mesh() {
-    if OrcaRunner::from_env().unwrap().is_none() {
+fn plain_paint_conflict_export_with_repair_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
-    }
-    let root = tempdir("plain-export-refusal-");
+    };
+    let root = tempdir("plain-paint-conflict-export-");
     let input = root.join("plain.3mf");
     fs::write(&input, plain_paint_conflict_fixture()).unwrap();
-    let out = root.join("ares.3mf");
-    let argv: Vec<OsString> = [
-        OsString::from("--debug"),
-        OsString::from("0"),
-        OsString::from("--repair"),
-        OsString::from("--export-3mf"),
-        out.clone().into_os_string(),
-        input.into_os_string(),
-    ]
-    .to_vec();
-    let result = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
-    assert!(!result.status.success(), "{root:?}");
-    let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(
-        stderr.contains("mesh repair cannot remap facet paint state of a modified volume"),
-        "{stderr} at {root:?}"
+    let native = run_export(runner.bin(), &root, "native", &input, &["--repair"]);
+    assert_eq!(read_mesh(&native).1.len(), 12, "{root:?}");
+    let expected_xml = mesh_model_xml(&native);
+    assert!(expected_xml.contains("paint_seam="), "{root:?}");
+    let ares = run_export(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root,
+        "ares",
+        &input,
+        &["--repair"],
     );
-    assert!(!out.exists(), "{root:?}");
+    assert_eq!(read_mesh(&ares), read_mesh(&native), "{root:?}");
+    assert_eq!(mesh_model_xml(&ares), expected_xml, "{root:?}");
+}
+
+#[test]
+fn plain_paint_conflict_slice_with_repair_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempdir("plain-paint-conflict-slice-");
+    let input = root.join("plain.3mf");
+    fs::write(&input, plain_paint_conflict_fixture()).unwrap();
+    let mut argv: Vec<OsString> = [
+        "--debug",
+        "0",
+        "--orient",
+        "0",
+        "--slice",
+        "1",
+        "--repair",
+        "--outputdir",
+        "out",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    argv.extend(stock_presets());
+    argv.push(input.into_os_string());
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+
+    let native = run(runner.bin(), &root, "native", &argv);
+    assert_eq!(
+        native.status.code(),
+        Some(0),
+        "{} at {root:?}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert_eq!(
+        ares.status.code(),
+        native.status.code(),
+        "{} at {root:?}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
+    let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
+    let ares_report = fs::read(ares_cwd.join("out/result.json")).unwrap();
+    assert!(
+        result_comparison_bytes(&ares_report) == result_comparison_bytes(&native_report),
+        "complete report differs: {root:?}"
+    );
+    assert!(
+        gcode(&ares_cwd) == gcode(&native_cwd),
+        "G-code differs: {root:?}"
+    );
+}
+
+fn mesh_model_xml(path: &Path) -> String {
+    let mut archive = ZipArchive::new(Cursor::new(fs::read(path).unwrap())).unwrap();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        if !entry.name().ends_with(".model") {
+            continue;
+        }
+        let mut xml = String::new();
+        entry.read_to_string(&mut xml).unwrap();
+        if xml.contains("<mesh>") {
+            return xml;
+        }
+    }
+    panic!("no mesh model in {path:?}");
 }
 
 fn tempdir(prefix: &str) -> PathBuf {
