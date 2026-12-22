@@ -58,13 +58,32 @@ impl ProjectVolume {
         if faces == geometry.triangles && vertices.len() <= geometry.vertices.len() {
             return Ok(());
         }
-        // Cleanup dropped faces. Leaf facet paint transplants by face
-        // provenance (upstream remaps through its saved painting instead);
-        // split paint and conflicting duplicate paint keep the refusal.
-        let supported = remap_annotation(&self.mesh.supported_facets, &provenance)?;
-        let mmu = remap_annotation(&self.mesh.mmu_segmentation_facets, &provenance)?;
-        let fuzzy = remap_annotation(&self.mesh.fuzzy_skin_facets, &provenance)?;
-        let seam = remap_annotation(&self.mesh.seam_facets, &provenance)?;
+        let source_vertices: Vec<[f32; 3]> = geometry
+            .vertices
+            .iter()
+            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+            .collect();
+        let target_vertices: Vec<[f32; 3]> = vertices
+            .iter()
+            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+            .collect();
+        let remap_geometry = RemapGeometry {
+            source_vertices: &source_vertices,
+            source_triangles: &geometry.triangles,
+            target_vertices: &target_vertices,
+            target_triangles: &faces,
+        };
+        // Cleanup dropped faces. Leaf paint transplants by face provenance;
+        // split trees and conflicting duplicate paint use the spatial remap.
+        let supported =
+            remap_annotation(&self.mesh.supported_facets, &provenance, &remap_geometry)?;
+        let mmu = remap_annotation(
+            &self.mesh.mmu_segmentation_facets,
+            &provenance,
+            &remap_geometry,
+        )?;
+        let fuzzy = remap_annotation(&self.mesh.fuzzy_skin_facets, &provenance, &remap_geometry)?;
+        let seam = remap_annotation(&self.mesh.seam_facets, &provenance, &remap_geometry)?;
         let face_properties = remap_face_properties(&geometry.face_properties, &provenance);
         let replacement = Arc::new(geometry.with_triangles(vertices, faces, face_properties));
         self.mesh.supported_facets = supported;
@@ -77,13 +96,28 @@ impl ProjectVolume {
     }
 }
 
+struct RemapGeometry<'a> {
+    source_vertices: &'a [[f32; 3]],
+    source_triangles: &'a [[u32; 3]],
+    target_vertices: &'a [[f32; 3]],
+    target_triangles: &'a [[u32; 3]],
+}
+
 fn remap_annotation(
     annotation: &FacetsAnnotation,
     provenance: &[Vec<usize>],
+    geometry: &RemapGeometry<'_>,
 ) -> Result<FacetsAnnotation, SliceError> {
-    annotation.remap_onto(provenance).ok_or_else(|| {
-        unsupported("mesh repair cannot remap facet paint state of a modified volume")
-    })
+    if let Some(remapped) = annotation.remap_onto(provenance) {
+        return Ok(remapped);
+    }
+    crate::project::facets_annotation::remap_painting(
+        annotation,
+        geometry.source_vertices,
+        geometry.source_triangles,
+        geometry.target_vertices,
+        geometry.target_triangles,
+    )
 }
 
 fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> Vec<Box<str>> {

@@ -17,6 +17,7 @@ use crate::{
         },
         raw_settings::RawConfigValue,
     },
+    project_slice::gcode_emit::wipe_tower_estimate::expand_mixed_filaments,
 };
 
 pub(super) fn validate(
@@ -111,10 +112,6 @@ fn validate_per_filament(
     plate_index: u32,
 ) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
-    let has_collision_volumes = groups
-        .iter()
-        .flatten()
-        .any(BedExcludeRegion::is_collision_volume);
     let configured: Vec<i32> = resolved
         .applied_filament_map
         .0
@@ -128,16 +125,23 @@ fn validate_per_filament(
         automatic_map_resolved: true,
     };
     let raw = &project.documents().project_settings_raw;
+    let mixed: Vec<bool> = tokens(raw.get("filament_is_mixed"))
+        .map(|flag| matches!(flag.as_str(), "1" | "true"))
+        .collect();
+    let components: Vec<String> = raw.get("filament_mixed_components").map_or_else(
+        || vec![String::new()],
+        |value| tokens(Some(value)).collect(),
+    );
     for object in &resolved.objects {
         let source = &project.objects()[object.source_object_index];
         let input = object_usage_input(source, object);
         let mut filaments = Vec::new();
         append_object_filaments(&mut filaments, &input, false);
-        if has_collision_volumes && filaments.iter().any(|&f| is_mixed(raw, f)) {
-            return Err(SliceError::UnsupportedProjectFeature(
-                "mixed filament bed-exclusion expansion".to_owned(),
-            ));
-        }
+        let extruders: Vec<u32> = filaments.iter().map(|&filament| filament as u32).collect();
+        let filaments: Vec<usize> = expand_mixed_filaments(&extruders, &mixed, &components)
+            .into_iter()
+            .map(|filament| filament as usize)
+            .collect();
         for index in object
             .print_objects
             .iter()
@@ -186,11 +190,15 @@ fn collision_extruder(
     })
 }
 
-fn is_mixed(raw: &crate::project::raw_settings::ProjectSettingsRaw, filament_id: usize) -> bool {
-    raw.get("filament_is_mixed")
-        .and_then(|flags| flags.element(filament_id))
-        .and_then(RawConfigValue::token)
-        .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
+fn tokens(value: Option<&RawConfigValue>) -> impl Iterator<Item = String> + '_ {
+    value.into_iter().flat_map(|value| {
+        (0..value.len()).map(move |index| {
+            value
+                .element(index)
+                .and_then(RawConfigValue::token)
+                .unwrap_or_default()
+        })
+    })
 }
 
 fn intersects_any(
