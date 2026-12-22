@@ -22,6 +22,14 @@ mod top_wall;
 pub(super) mod types;
 pub(super) mod unsupported;
 
+pub(crate) fn is_perimeter_compatible(
+    a: &crate::RegionOptions,
+    b: &crate::RegionOptions,
+    filament_map: &[crate::OrcaInt],
+) -> bool {
+    groups::is_perimeter_compatible(a, b, filament_map)
+}
+
 pub(super) struct PreparedPostPerimeterInputs {
     pub(super) project: Project,
     pub(super) resolved: BoundedResolvedProjectConfig,

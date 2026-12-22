@@ -110,7 +110,7 @@ pub(crate) fn validate_applied_project(
     layered_exclusion::validate(project, resolved, plate_number, bbl)?;
     // Belt admission runs the same check after checking for active brim.
     if !settings.printer.remaining.belt_printer.0 {
-        validate_spiral_copies(resolved, plate_number)?;
+        validate_spiral_copies(project, resolved, plate_number)?;
     }
     sequential_clearance::validate(project, resolved, plate_number, bbl)?;
     crate::project_slice::validate_layer_heights(project, resolved, plate_number)?;
@@ -160,14 +160,16 @@ fn belt_brim_warnings(resolved: &BoundedResolvedProjectConfig) -> Vec<&'static s
         .collect()
 }
 
-// Print.cpp:2323–2330 counts instances of applied print objects, not model instances.
+// Print.cpp:2323–2347: copy count applies only outside ByObject; mixed
+// filaments and first-object region compatibility always apply.
 pub(crate) fn validate_spiral_copies(
+    project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     plate_number: u32,
 ) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
     let print = &settings.process.print;
-    if !print.spiral_mode.0 || print.print_sequence == ProcessPrintSequence::ByObject {
+    if !print.spiral_mode.0 {
         return Ok(());
     }
     let total_copies_count: usize = resolved
@@ -176,18 +178,58 @@ pub(crate) fn validate_spiral_copies(
         .flat_map(|object| &object.print_objects)
         .map(|object| object.instance_indices.len())
         .sum();
-    if total_copies_count > 1 {
-        return Err(SliceError::Validate {
-            kind: PrintValidationKind::Generic,
-            message: "Please select \"By object\" print sequence to print multiple objects in spiral vase mode."
+    if print.print_sequence != ProcessPrintSequence::ByObject && total_copies_count > 1 {
+        return Err(validation_error(
+            settings,
+            PrintValidationKind::Generic,
+            "Please select \"By object\" print sequence to print multiple objects in spiral vase mode."
                 .to_owned(),
-            plate_index: plate_number,
-            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
-        });
+            plate_number,
+        ));
+    }
+    let extruders = crate::project_slice::extruders::collect_project_object_extruders(
+        project.objects(),
+        &resolved.objects,
+        resolved.logical_filament_count,
+    );
+    let mixed = project
+        .documents()
+        .project_settings_raw
+        .get("filament_is_mixed");
+    let uses_mixed_filament = extruders.iter().flatten().any(|&slot| {
+        mixed
+            .and_then(|flags| flags.element(slot))
+            .and_then(|flag| flag.token())
+            .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
+    });
+    if uses_mixed_filament {
+        return Err(spiral_material_error(settings, plate_number));
+    }
+    if let Some(first) = resolved.objects.first()
+        && first.all_regions.len() > 1
+        && first.all_regions[1..].iter().any(|other| {
+            !crate::project_slice::is_perimeter_compatible(
+                &first.all_regions[0],
+                other,
+                &resolved.applied_filament_map.0,
+            )
+        })
+    {
+        return Err(spiral_material_error(settings, plate_number));
     }
     Ok(())
+}
+
+const SPIRAL_MATERIAL_ERROR: &str =
+    "Spiral (vase) mode does not work when an object contains more than one material.";
+
+fn spiral_material_error(settings: &ProjectSettings, plate_number: u32) -> SliceError {
+    validation_error(
+        settings,
+        PrintValidationKind::Generic,
+        SPIRAL_MATERIAL_ERROR.to_owned(),
+        plate_number,
+    )
 }
 
 fn into_validate_message(error: SliceError, settings: &ProjectSettings) -> SliceError {

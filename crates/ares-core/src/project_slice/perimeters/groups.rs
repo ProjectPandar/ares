@@ -10,6 +10,14 @@ use crate::{
 mod compatibility;
 pub(super) mod redistribute;
 
+pub(super) fn is_perimeter_compatible(
+    a: &crate::RegionOptions,
+    b: &crate::RegionOptions,
+    filament_map: &[crate::OrcaInt],
+) -> bool {
+    compatibility::is_compatible(a, b, filament_map)
+}
+
 #[derive(Clone)]
 pub(super) struct PerimeterGroup {
     pub(super) owner: RegionLayerIndex,

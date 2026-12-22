@@ -193,7 +193,11 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         if objects.clone().any(|object| object.object.enable_support.0) {
             return Err(unsupported("spiral_mode"));
         }
-        crate::print::validate::validate_spiral_copies(resolved, project.first_plate_id())?;
+        crate::print::validate::validate_spiral_copies(
+            project,
+            resolved,
+            project.first_plate_id(),
+        )?;
     }
     let two_slot_outer_brim = placements == 2
         && slots == 2
