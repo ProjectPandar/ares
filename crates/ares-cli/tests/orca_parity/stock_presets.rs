@@ -13,6 +13,8 @@ mod elegoo_m6211;
 mod imex_physical_extruder_map;
 #[path = "stock_presets/mainstream.rs"]
 mod mainstream;
+#[path = "stock_presets/support_layer_state.rs"]
+mod support_layer_state;
 #[path = "stock_presets/sweep.rs"]
 mod sweep;
 #[path = "stock_presets/tests.rs"]
