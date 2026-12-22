@@ -44,6 +44,16 @@ impl SliceOptions {
         }
     }
 
+    pub(super) fn scalar_percent_or_default(&self, key: &str) -> Result<f64, SliceError> {
+        match self.values.get(key) {
+            Some(value) => scalar_percent(value, key),
+            None => registry_default(key)?
+                .trim_end_matches('%')
+                .parse::<f64>()
+                .map_err(|_| SliceError::InvalidInput(format!("{key} default must be a number"))),
+        }
+    }
+
     pub(super) fn numeric_vector_or_default(&self, key: &str) -> Result<Vec<f64>, SliceError> {
         match self.values.get(key) {
             Some(value) => parse_numeric_vector(key, value),
@@ -103,6 +113,26 @@ fn scalar_f64(value: &Value, key: &str) -> Result<f64, SliceError> {
     }
 }
 
+fn scalar_percent(value: &Value, key: &str) -> Result<f64, SliceError> {
+    match value {
+        Value::Number(number) => number
+            .as_f64()
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| SliceError::InvalidInput(format!("{key} must be a finite number"))),
+        Value::String(text) => text
+            .trim()
+            .trim_end_matches('%')
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| SliceError::InvalidInput(format!("{key} must be a finite number"))),
+        _ => Err(SliceError::InvalidInput(format!(
+            "{key} must be a finite number"
+        ))),
+    }
+}
+
 fn scalar_i64(value: &Value, key: &str) -> Result<i64, SliceError> {
     match value {
         Value::Number(number) => number
@@ -120,6 +150,13 @@ fn scalar_i64(value: &Value, key: &str) -> Result<i64, SliceError> {
 fn bool_value(value: &Value, key: &str) -> Result<bool, SliceError> {
     match value {
         Value::Bool(value) => Ok(*value),
+        // `ConfigOptionBool::deserialize` (Config.hpp:1927-1948): only the
+        // first comma-separated trimmed token "0"/"1".
+        Value::String(text) => match text.split(',').next().unwrap_or_default().trim() {
+            "0" => Ok(false),
+            "1" => Ok(true),
+            _ => Err(SliceError::InvalidInput(format!("{key} must be a bool"))),
+        },
         _ => Err(SliceError::InvalidInput(format!("{key} must be a bool"))),
     }
 }
