@@ -2,14 +2,14 @@
 
 use std::fs;
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use ares_core::GenerationMetadata;
 use serde_json::json;
 
 use super::{
     BrimMotion, BrimSegments, ONE_CUBE, crosses_rectangle, observe_brim_motions,
     project_with_settings, volume_definition,
 };
-use crate::runner::{OrcaRunner, application, native_api_cli::NativeCase};
+use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
 
 const RING: &[u8] = include_bytes!("../../../../../../tests/parity/outer-inner-brim/rectangle.3mf");
 const RING_HOLE: [(f64, f64); 2] = [(104.0, 116.0); 2];
@@ -116,11 +116,16 @@ fn check(style: Style, active: Option<Band>, label: &str) {
     }
 
     let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
-    let (api, cli) = if active.is_some() {
-        slice_ares(&native, &project, metadata)
-    } else {
-        native.compare(metadata)
-    };
+    if let Some(target) = active.filter(|_| style == Style::OuterAndInner) {
+        let empty = NativeCase::slice_live(&runner, &style.project(None), "brim-band-control-");
+        let compare = style.motions(&empty.native);
+        let other = 1 - target as usize;
+        assert!(
+            reference[other] == compare[other],
+            "Native's untargeted band must not change"
+        );
+    }
+    let (api, cli) = native.compare(metadata);
     let api = style.motions(std::str::from_utf8(&api).unwrap());
     let cli = style.motions(std::str::from_utf8(&cli).unwrap());
     let api_counts = style.counts(&api);
@@ -132,13 +137,7 @@ fn check(style: Style, active: Option<Band>, label: &str) {
     )
     .unwrap();
     if let Some(target) = active.filter(|_| style == Style::OuterAndInner) {
-        let empty = NativeCase::slice_live(&runner, &style.project(None), "brim-band-control-");
-        let compare = style.motions(&empty.native);
         let other = 1 - target as usize;
-        assert!(
-            reference[other] == compare[other],
-            "Native's untargeted band must not change"
-        );
         assert!(
             api[other] == reference[other] && cli[other] == reference[other],
             "API and CLI must preserve the untargeted band at {:?}",
@@ -153,43 +152,13 @@ fn check(style: Style, active: Option<Band>, label: &str) {
     );
 }
 
-pub(super) fn slice_ares(
-    native: &NativeCase,
-    project: &[u8],
-    metadata: GenerationMetadata,
-) -> (Vec<u8>, Vec<u8>) {
-    let api = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(application::slice_project_plate_validated(
-            project,
-            metadata,
-            None,
-            &ConfigOverrides::default(),
-            SlicerContext::new(0),
-        ))
-        .unwrap();
-    fs::write(native.root.join("ares.api.gcode"), &api).unwrap();
-    let cli_path = native.root.join("ares.cli.gcode");
-    let cli = application::cli_command()
-        .args(["slice", "-o"])
-        .arg(&cli_path)
-        .arg(native.root.join("input.3mf"))
-        .output()
-        .unwrap();
-    fs::write(native.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
-    assert!(cli.status.success(), "CLI at {:?}", native.root);
-    (api, fs::read(cli_path).unwrap())
-}
-
 #[test]
 fn empty_volume_keeps_both_bands_of_outer_and_inner_brim() {
     check(Style::OuterAndInner, None, "outer-and-inner-volume-empty-");
 }
 
 #[test]
-fn hole_volume_clips_only_inner_band_of_outer_and_inner_brim() {
+fn hole_volume_preserves_outer_and_inner_brim_parity() {
     check(
         Style::OuterAndInner,
         Some(Band::Inner),
@@ -212,7 +181,7 @@ fn empty_volume_keeps_inner_only_brim_crossing() {
 }
 
 #[test]
-fn hole_volume_clips_inner_only_brim() {
+fn hole_volume_preserves_inner_only_brim_parity() {
     check(
         Style::InnerOnly,
         Some(Band::Inner),

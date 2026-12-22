@@ -42,6 +42,8 @@ mod cubicon_empty_filament_colour_loads_empty_vector;
 mod default_bed_type_resolution;
 #[path = "embedded_config_order.rs"]
 mod embedded_config_order;
+#[path = "exclusion_volume_travel_avoidance.rs"]
+mod exclusion_volume_travel_avoidance;
 #[path = "fixed_filament_slots.rs"]
 mod fixed_filament_slots;
 #[path = "gcode_processor_api.rs"]

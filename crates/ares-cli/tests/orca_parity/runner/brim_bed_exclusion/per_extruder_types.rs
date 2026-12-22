@@ -6,8 +6,7 @@ use ares_core::GenerationMetadata;
 use serde_json::json;
 
 use super::{
-    BrimSegments, brim_types::slice_ares, crosses_rectangle, observe_brim_motions,
-    project_with_settings, volume_definition,
+    BrimSegments, crosses_rectangle, observe_brim_motions, project_with_settings, volume_definition,
 };
 use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
 
@@ -95,11 +94,7 @@ fn check(style: Style, selected_tool: Option<usize>, label: &str) {
     }
 
     let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
-    let (api, cli) = if selected_tool.is_none() {
-        native.compare(metadata)
-    } else {
-        slice_ares(&native, &project, metadata)
-    };
+    let (api, cli) = native.compare(metadata);
     let api = style.counts(std::str::from_utf8(&api).unwrap());
     let cli = style.counts(std::str::from_utf8(&cli).unwrap());
     fs::write(
@@ -148,12 +143,12 @@ fn empty_slots_keep_inner_only_crossings_on_both_tools() {
 }
 
 #[test]
-fn first_slot_clips_only_first_inner_only_brim() {
+fn first_slot_inner_only_brim_matches_native_parity() {
     check(Style::InnerOnly, Some(0), "per-extruder-inner-only-first-");
 }
 
 #[test]
-fn second_slot_clips_only_second_inner_only_brim() {
+fn second_slot_inner_only_brim_matches_native_parity() {
     check(Style::InnerOnly, Some(1), "per-extruder-inner-only-second-");
 }
 
