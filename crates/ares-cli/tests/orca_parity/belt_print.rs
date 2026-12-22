@@ -29,6 +29,8 @@ mod multi_filament;
 mod normal_support;
 #[path = "belt_print/organic_support.rs"]
 mod organic_support;
+#[path = "belt_print/preview_state.rs"]
+mod preview_state;
 #[path = "belt_print/purge.rs"]
 mod purge;
 #[cfg(target_os = "linux")]
