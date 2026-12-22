@@ -139,20 +139,20 @@ impl CliFailure {
     }
 
     pub(crate) fn statistics_write(
-        path: &Path,
-        plate: u32,
+        _plate: u32,
+        _report: &ares_core::SlicedPlate,
         #[cfg(target_os = "linux")] output: &Path,
     ) -> Self {
         Self::Family(Box::new(FamilyFailure {
             return_code: -25,
             #[cfg(target_os = "linux")]
-            plate_index: plate,
+            plate_index: _plate,
             #[cfg(target_os = "linux")]
-            layer_height: 0.0,
+            layer_height: _report.layer_height,
             #[cfg(target_os = "linux")]
-            wall_loops: 0,
+            wall_loops: _report.wall_loops,
             #[cfg(target_os = "linux")]
-            sparse_infill_density: 0.0,
+            sparse_infill_density: _report.sparse_infill_density,
             #[cfg(target_os = "linux")]
             error_string: "Failed exporting the G-code statistics.".to_owned(),
             upward_machines: Vec::new(),
@@ -163,10 +163,7 @@ impl CliFailure {
             plate_warning: None,
             #[cfg(target_os = "linux")]
             completed: Vec::new(),
-            stderr: format!(
-                "plate {plate}: Failed to write the G-code statistics to {}.\n",
-                path.display()
-            ),
+            stderr: String::new(),
             #[cfg(target_os = "linux")]
             output: output.to_owned(),
         }))
