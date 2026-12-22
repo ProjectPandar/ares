@@ -154,6 +154,9 @@ mod manual_filament_admission;
 #[path = "multi_object_skirt.rs"]
 mod multi_object_skirt;
 #[cfg(test)]
+#[path = "native_affinity_tests.rs"]
+mod native_affinity_tests;
+#[cfg(test)]
 #[path = "native_availability_tests.rs"]
 mod native_availability_tests;
 #[cfg(test)]
