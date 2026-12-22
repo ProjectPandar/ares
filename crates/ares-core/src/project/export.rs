@@ -125,6 +125,7 @@ type PackageMetadata<'a> = (
     Option<MeshResources>,
     Option<String>,
     Option<(String, Vec<u8>)>,
+    Option<(String, Vec<u8>)>,
 );
 
 fn write_package(
@@ -140,6 +141,7 @@ fn write_package(
         saved_sharing,
         plate_bed_type,
         custom_member,
+        cut_information,
     ): PackageMetadata<'_>,
     scene: Option<&scene::SceneLayout<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
@@ -235,9 +237,6 @@ fn write_package(
     // bbs_3mf.cpp:6749: the custom G-codes go in before the project settings.
     entries.extend(scene.and_then(scene::SceneLayout::custom_gcodes));
     entries.push((SETTINGS.to_owned(), settings));
-    if let Some(scene) = scene {
-        entries.extend(scene.cut_information()?);
-    }
     let (slice_info, filament_sequence) = if let Some(sliced) = sliced {
         let slice_info = xml::slice_info_many(&sliced).into_bytes();
         let filament_sequence =
@@ -280,8 +279,9 @@ fn write_package(
             format!("{{{}}}", entries.join(",")).into_bytes(),
         )
     };
+    entries.push(("Metadata/model_settings.config".to_owned(), model_settings));
+    entries.extend(cut_information);
     entries.extend([
-        ("Metadata/model_settings.config".to_owned(), model_settings),
         ("Metadata/slice_info.config".to_owned(), slice_info),
         (
             "Metadata/filament_sequence.json".to_owned(),

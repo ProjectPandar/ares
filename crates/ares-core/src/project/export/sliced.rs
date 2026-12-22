@@ -1,9 +1,8 @@
 //! Sliced 3MF export (`OrcaSlicer.cpp:8383–8405`).
 
-use member::sliced_member;
-
 use super::super::{ArchiveLimits, CliPlatePlacement, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
+use member::sliced_member;
 
 mod records;
 use super::{
@@ -132,6 +131,7 @@ fn write_sliced_3mf_package(
             None,
             None,
             None,
+            model.cut_information,
         ),
         None,
     )

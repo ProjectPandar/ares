@@ -180,6 +180,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
                     None,
                     None,
                     None,
+                    model.cut_information,
                 ),
                 None,
             )
