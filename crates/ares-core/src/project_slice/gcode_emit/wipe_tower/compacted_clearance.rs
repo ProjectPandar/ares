@@ -1,6 +1,6 @@
 //! `Print.cpp:1499–1584`: post-plan compacted tower clearance from actual extrusions.
 
-use super::Data;
+use super::{Data, result::ToolChangeResult};
 use crate::{
     ProcessPrintSequence, SliceError,
     print::validate::compacted_tower::{ActualLayer, ActualTowerInput, validate_actual},
@@ -23,28 +23,7 @@ impl Data {
         let layers = self
             .changes
             .iter()
-            .map(|layer| {
-                let front = layer.first()?;
-                let sparse = layer.len() == 1 && front.initial_tool == front.new_tool;
-                let mut points = Vec::new();
-                if !sparse {
-                    for result in layer {
-                        for (index, extrusion) in result.extrusions.iter().enumerate() {
-                            let next = result.extrusions.get(index + 1);
-                            if extrusion.width == 0.0 && next.is_none_or(|next| next.width == 0.0) {
-                                continue;
-                            }
-                            points.push(extrusion.position);
-                        }
-                    }
-                }
-                Some(ActualLayer {
-                    sparse,
-                    layer_height: front.layer_height,
-                    print_z: front.print_z,
-                    points,
-                })
-            })
+            .map(|layer| actual_layer(layer))
             .collect();
         validate_actual(
             &traversal.project,
@@ -57,4 +36,41 @@ impl Data {
             },
         )
     }
+}
+
+fn actual_layer(layer: &[ToolChangeResult]) -> Option<ActualLayer> {
+    let front = layer.first()?;
+    let sparse = layer.len() == 1 && front.initial_tool == front.new_tool;
+    let points = if sparse {
+        Vec::new()
+    } else {
+        layer_points(layer)
+    };
+    Some(ActualLayer {
+        sparse,
+        layer_height: front.layer_height,
+        print_z: front.print_z,
+        points,
+    })
+}
+
+fn layer_points(layer: &[ToolChangeResult]) -> Vec<[f32; 2]> {
+    let mut points = Vec::new();
+    for result in layer {
+        points.extend(
+            result
+                .extrusions
+                .iter()
+                .enumerate()
+                .filter(|&(index, extrusion)| {
+                    extrusion.width != 0.0
+                        || result
+                            .extrusions
+                            .get(index + 1)
+                            .is_some_and(|next| next.width != 0.0)
+                })
+                .map(|(_, extrusion)| extrusion.position),
+        );
+    }
+    points
 }

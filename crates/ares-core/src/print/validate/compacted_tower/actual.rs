@@ -87,19 +87,7 @@ pub(crate) fn validate_actual(
             if instance.points().is_empty() {
                 continue;
             }
-            let mut max_rise = 0.0_f64;
-            for (i, layer) in input.layers.iter().enumerate() {
-                let Some(layer) = layer else {
-                    continue;
-                };
-                if layer.sparse {
-                    continue;
-                }
-                let rise = top.min(f64::from(layer.print_z)) - f64::from(tower_z[i]);
-                if rise > max_rise {
-                    max_rise = rise;
-                }
-            }
+            let max_rise = max_rise(top, &input.layers, &tower_z);
             let allowed = geometry::allowed_rise(&zone, &instance, max_rise, scale)?;
             if max_rise > allowed + EPSILON {
                 return Err(SliceError::Slicing {
@@ -117,14 +105,25 @@ pub(crate) fn validate_actual(
     Ok(())
 }
 
+fn max_rise(top: f64, layers: &[Option<ActualLayer>], tower_z: &[f32]) -> f64 {
+    layers
+        .iter()
+        .enumerate()
+        .filter_map(|(index, layer)| {
+            let layer = layer.as_ref()?;
+            (!layer.sparse).then_some(top.min(f64::from(layer.print_z)) - f64::from(tower_z[index]))
+        })
+        .fold(0.0_f64, f64::max)
+}
+
 fn compute_compacted_wipe_tower_z(layers: &[Option<ActualLayer>], base_z: f32) -> Vec<f32> {
     let mut tower_z = vec![base_z; layers.len()];
     let mut last = base_z;
     for (i, layer) in layers.iter().enumerate() {
-        if let Some(layer) = layer {
-            if !layer.sparse {
-                last += layer.layer_height;
-            }
+        if let Some(layer) = layer
+            && !layer.sparse
+        {
+            last += layer.layer_height;
         }
         tower_z[i] = last;
     }
