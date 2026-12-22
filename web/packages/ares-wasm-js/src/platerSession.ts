@@ -150,6 +150,25 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   ): Promise<PlaterLayout> => this.edit({ op: "align", alignType, parent, objects });
   distribute = (distributeType: "x" | "y" | "z", objects: readonly number[]): Promise<PlaterLayout> =>
     this.edit({ op: "distribute", distributeType, objects });
+  alignParts = (
+    object: number,
+    instance: number,
+    volumes: readonly number[],
+    mode: "instance" | "volume",
+    alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
+    parent: "selection" | "plate" = "selection",
+  ): Promise<PlaterLayout> => this.edit({ op: "alignParts", object, instance, volumes, mode, alignType, parent });
+  distributeParts = (
+    object: number,
+    instance: number,
+    volumes: readonly number[],
+    mode: "instance" | "volume",
+    distributeType: "x" | "y" | "z",
+  ): Promise<PlaterLayout> => this.edit({ op: "distributeParts", object, instance, volumes, mode, distributeType });
+  fillBedWithCopies = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>
+    this.edit({ op: "fillBedWithCopies", object, instance, settings });
+  fillBedWithInstances = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>
+    this.edit({ op: "fillBedWithInstances", object, instance, settings });
   dropObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "dropObject", object });
   togglePrintable = (object: number, instance: number | undefined): Promise<PlaterLayout> =>
     this.edit({ op: "togglePrintable", object, instance });

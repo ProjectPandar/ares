@@ -1,0 +1,192 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { PreviewServer } from "vite";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+import {
+  callOracle,
+  importAppFixture,
+  loadOracle,
+  normalizedProbe,
+  openApp,
+  openOracle,
+  oracleScene,
+  probeFromScene,
+  startOracleServer,
+  uiProbe,
+} from "./platerOpsOracle";
+
+const PLANAR = fileURLToPath(new URL("../../tests/parity/planar-cut/", import.meta.url));
+let server: PreviewServer;
+let url: string;
+
+test.beforeAll(async () => {
+  ({ server, url } = await startOracleServer(`${test.info().project.outputDir}/plater-cut-ui-page`));
+});
+
+test.afterAll(async () => {
+  await server?.close();
+});
+
+const objectList = (page: Page) => page.getByTestId("object-list");
+const objectRow = (page: Page) => objectList(page).locator(".object-row.object-nested").first();
+const volumeRows = (page: Page) => objectList(page).locator(".object-row.object-part[title]");
+const mainToolbar = (page: Page) => page.getByRole("toolbar", { name: "Main toolbar" });
+const gizmoToolbar = (page: Page) => page.getByRole("toolbar", { name: "Gizmos" });
+const cutButton = (page: Page) => gizmoToolbar(page).getByRole("button", { name: "Cut", exact: true });
+const cutPanel = (page: Page) => page.locator(".cut-panel");
+
+async function waitProbe(page: Page, expected: ReturnType<typeof normalizedProbe>) {
+  await expect.poll(async () => normalizedProbe(await uiProbe(page)), { timeout: 30_000 }).toEqual(expected);
+}
+
+async function openCut(page: Page) {
+  await cutButton(page).click();
+  await expect(cutPanel(page)).toBeVisible();
+}
+
+test("Cut separate from the panel on a multi-volume object matches core", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const name = "clone-multivolume.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await expect(cutButton(page)).toBeEnabled();
+  await openCut(page);
+  const panel = cutPanel(page);
+  await expect(panel.getByRole("heading", { name: "Cut", exact: true })).toBeVisible();
+  const position = panel.getByLabel("Cut position", { exact: true });
+  await expect(position).toBeEditable();
+  await position.fill("5");
+
+  const keepUpper = panel.getByLabel("Keep upper part", { exact: true });
+  const keepLower = panel.getByLabel("Keep lower part", { exact: true });
+  const placeUpper = panel.getByLabel("Place on cut upper part", { exact: true });
+  const placeLower = panel.getByLabel("Place on cut lower part", { exact: true });
+  const flipUpper = panel.getByLabel("Flip upper part", { exact: true });
+  const flipLower = panel.getByLabel("Flip lower part", { exact: true });
+  await expect(keepUpper).toBeChecked();
+  await expect(keepLower).toBeChecked();
+  await expect(placeUpper).toBeChecked();
+  await expect(placeLower).not.toBeChecked();
+  await expect(flipUpper).not.toBeChecked();
+  await expect(flipLower).not.toBeChecked();
+
+  await keepLower.uncheck();
+  await expect(placeLower).toBeDisabled();
+  await expect(flipLower).toBeDisabled();
+  await expect(placeUpper).toBeEnabled();
+  await keepLower.check();
+  await expect(placeLower).toBeEnabled();
+  await flipUpper.check();
+  await expect(placeUpper).not.toBeChecked();
+  await placeUpper.check();
+  await expect(flipUpper).not.toBeChecked();
+  await placeLower.check();
+  await expect(flipLower).not.toBeChecked();
+
+  const oracle = await browser.newPage();
+  try {
+    await openOracle(oracle, url);
+    await loadOracle(oracle, name, bytes);
+    const before = normalizedProbe(probeFromScene(await oracleScene(oracle)));
+    await callOracle(oracle, "cut", 0, 0, 5, true, true, { upper: "placeOnCut", lower: "placeOnCut" });
+    const after = normalizedProbe(probeFromScene(await oracleScene(oracle)));
+
+    await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
+    await expect(cutPanel(page)).toHaveCount(0);
+    await waitProbe(page, after);
+    const selected = await objectList(page).locator(".object-row:not(.plate-row)[aria-selected='true']").count();
+    expect(selected).toBe(2);
+
+    await page.keyboard.press("ControlOrMeta+z");
+    await waitProbe(page, before);
+    await page.keyboard.press("ControlOrMeta+y");
+    await waitProbe(page, after);
+  } finally {
+    await oracle.close();
+  }
+});
+
+test("Cut to parts from the panel on a multi-instance object matches core", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const name = "cut-prism.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await mainToolbar(page).getByRole("button", { name: "Add instance", exact: true }).click();
+  await expect.poll(async () => (await uiProbe(page)).objects[0].instances.length).toBe(2);
+  await expect(cutButton(page)).toBeDisabled();
+
+  await row.getByRole("button", { name: "Toggle parts" }).click();
+  const instance = objectList(page).locator(".object-row.object-part").filter({ hasText: "Instance 2" });
+  await instance.click();
+  await expect(instance).toHaveAttribute("aria-selected", "true");
+  await expect(cutButton(page)).toBeEnabled();
+  await openCut(page);
+  const panel = cutPanel(page);
+  await panel.getByLabel("Cut position", { exact: true }).fill("5");
+  const parts = panel.getByLabel("Cut to parts", { exact: true });
+  await parts.check();
+  await expect(panel.getByLabel("Keep upper part", { exact: true })).toBeChecked();
+  await expect(panel.getByLabel("Keep upper part", { exact: true })).toBeDisabled();
+  await expect(panel.getByLabel("Keep lower part", { exact: true })).toBeDisabled();
+  await expect(panel.getByLabel("Place on cut upper part", { exact: true })).toBeDisabled();
+
+  const oracle = await browser.newPage();
+  try {
+    await openOracle(oracle, url);
+    await loadOracle(oracle, name, bytes);
+    await callOracle(oracle, "increaseInstances", 0);
+    const before = normalizedProbe(probeFromScene(await oracleScene(oracle)));
+    await callOracle(oracle, "cut", 0, 1, 5, { keepAsParts: true });
+    const after = normalizedProbe(probeFromScene(await oracleScene(oracle)));
+
+    await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
+    await expect(cutPanel(page)).toHaveCount(0);
+    await waitProbe(page, after);
+    const selected = await objectList(page).locator(".object-row:not(.plate-row)[aria-selected='true']").count();
+    expect(selected).toBe(1);
+
+    await page.keyboard.press("ControlOrMeta+z");
+    await waitProbe(page, before);
+    await page.keyboard.press("ControlOrMeta+y");
+    await waitProbe(page, after);
+  } finally {
+    await oracle.close();
+  }
+});
+
+test("Cut toolbar is disabled for a volume row and multiple selected parts", async ({ page }) => {
+  test.setTimeout(120_000);
+  const name = "clone-multivolume.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(cutButton(page)).toBeEnabled();
+  await page.keyboard.press("c");
+  await expect(cutPanel(page)).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(cutPanel(page)).toHaveCount(0);
+  await row.getByRole("button", { name: "Toggle parts" }).click();
+  await expect(volumeRows(page)).toHaveCount(2);
+  await volumeRows(page).first().click();
+  await expect(volumeRows(page).first()).toHaveAttribute("aria-selected", "true");
+  await expect(cutButton(page)).toBeDisabled();
+  await page.keyboard.press("c");
+  await expect(cutPanel(page)).toHaveCount(0);
+  await volumeRows(page)
+    .nth(1)
+    .click({ modifiers: ["Control"] });
+  await expect(cutButton(page)).toBeDisabled();
+  await page.keyboard.press("c");
+  await expect(cutPanel(page)).toHaveCount(0);
+});

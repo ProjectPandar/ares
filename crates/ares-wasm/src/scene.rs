@@ -38,6 +38,9 @@ struct SceneObject<'a> {
     /// `ModelObject::is_mm_painted`: a model part has Color Painting.
     #[serde(rename = "mmPainted")]
     mm_painted: bool,
+    /// `ModelObject::is_cut`: valid cut information is attached.
+    #[serde(rename = "isCut")]
+    is_cut: bool,
 }
 
 #[derive(Serialize)]
@@ -257,6 +260,7 @@ fn pack_project_scene(
                 instances: scene_instances(object),
                 used_filaments: used_filaments(project, object),
                 mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
+                is_cut: object.is_cut(),
             }
         })
         .collect();
@@ -351,6 +355,7 @@ fn model_scene(model: &Model) -> SceneData {
             }],
             used_filaments: vec![1],
             mm_painted: false,
+            is_cut: false,
         }],
         plates: Vec::new(),
         settings: None,

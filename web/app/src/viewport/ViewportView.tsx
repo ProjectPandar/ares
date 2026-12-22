@@ -2,6 +2,7 @@ import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm"
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
+import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
 import {
   autoOrient,
@@ -59,7 +60,7 @@ function currentPlateScene(scene: Scene, index: number): Scene {
 }
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten" };
+const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
 
 export function ViewportView({
   scene,
@@ -188,7 +189,11 @@ export function ViewportView({
       }
       const mode = GIZMO_KEYS[key];
       if (!cmdDown(event) && mode) {
-        if (useApp.getState().selectedObject !== null) setGizmo((open) => (open === mode ? null : mode));
+        const state = useApp.getState();
+        const available =
+          state.selectedObject !== null &&
+          (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
+        if (available) setGizmo((open) => (open === mode ? null : mode));
         return;
       }
       const preset = VIEW_KEYS[event.key];

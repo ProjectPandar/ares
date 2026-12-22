@@ -13,9 +13,12 @@ import {
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
+import { partsSelection } from "../state/partsSelection";
 import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
+import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
+import { ObjectMenuSplit } from "./ObjectMenuSplit";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -72,7 +75,15 @@ export function ObjectMenu({
   const target = { object: objectId, volume, instance };
   const targets = selected.some((item) => sameTarget(item, target)) ? selected : [target];
   const object = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === objectId) ?? -1);
-  const sceneObjects = useApp((state) => state.scene?.objects);
+  const scene = useApp((state) => state.scene);
+  const sceneObjects = scene?.objects;
+  const slicing = useApp((state) => state.slice.status === "slicing");
+  const busy = useApp(
+    ({ slice, arranging, orienting, loadingFile }) =>
+      slice.status === "slicing" || arranging || orienting || loadingFile,
+  );
+  const parts = partsSelection(scene ?? null, targets);
+  const singleTarget = targets.length === 1 ? targets[0] : null;
   // Whole-object multi-selection, as object indices, for the multi-selection
   // menu's Center (GUI_Factories.cpp:2224); volume/instance targets keep the
   // single-target menu only (deferred volume mode).
@@ -99,8 +110,7 @@ export function ObjectMenu({
   // (GLGizmoAlignment.cpp:749-750). No first instance counts as on,
   // mirroring the core derivation.
   const multiAutoDrop = multiObjects.some((index) => sceneObjects?.[index]?.instances[0]?.auto_drop !== false);
-  const edits = instanceEdits(useApp((state) => state.scene?.objects.find(({ id }) => id === objectId)));
-  const slicing = useApp((state) => state.slice.status === "slicing");
+  const edits = instanceEdits(sceneObjects?.find(({ id }) => id === objectId));
   const plater = useApp((state) => state.plater);
   // Flush Options is the object menu's (GUI_Factories.cpp:2134), for one whole object the core shows it for.
   const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && object >= 0;
@@ -132,7 +142,12 @@ export function ObjectMenu({
       role="menu"
       aria-label="Object menu"
       aria-busy={wholeObject && flush?.object !== object}
-      style={{ left: position[0], top: position[1] }}
+      style={{
+        left: position[0],
+        top: position[1],
+        maxHeight: `calc(100vh - ${position[1] + 8}px)`,
+        overflowY: "auto",
+      }}
     >
       <FilamentAssignment targets={targets} onClose={onClose} />
       {wholeObject && flush?.object === object && flush.shown && (
@@ -200,6 +215,12 @@ export function ObjectMenu({
           >
             Set number of instances...
           </button>
+          <ObjectMenuFillBed
+            object={object}
+            instance={instance ?? 0}
+            disabled={busy || object < 0 || !edits.add || sceneObjects?.[object]?.isCut === true}
+            onClose={onClose}
+          />
           <div className="context-menu-label" role="presentation">
             Mirror:
           </div>
@@ -288,6 +309,10 @@ export function ObjectMenu({
           </button>
         </>
       )}
+      {parts && multiObjects.length <= 1 && (
+        <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
+      )}
+      {singleTarget && <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />}
       {multiObjects.length > 1 && (
         <>
           {/* MenuFactory::append_menu_item_center in multi_selection_menu (GUI_Factories.cpp:2224). */}

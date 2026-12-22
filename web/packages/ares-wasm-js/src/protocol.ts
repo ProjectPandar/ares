@@ -64,6 +64,24 @@ export type PlaterEdit =
       objects: readonly number[];
     }
   | { op: "distribute"; distributeType: "x" | "y" | "z"; objects: readonly number[] }
+  | {
+      op: "alignParts";
+      object: number;
+      instance: number;
+      volumes: readonly number[];
+      mode: "instance" | "volume";
+      alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
+      parent: "selection" | "plate";
+    }
+  | {
+      op: "distributeParts";
+      object: number;
+      instance: number;
+      volumes: readonly number[];
+      mode: "instance" | "volume";
+      distributeType: "x" | "y" | "z";
+    }
+  | { op: "fillBedWithCopies" | "fillBedWithInstances"; object: number; instance: number; settings: ArrangeSettings }
   | { op: "dropObject"; object: number }
   | { op: "togglePrintable"; object: number; instance: number | undefined }
   | { op: "setPrintable"; objects: readonly number[]; value: boolean }
