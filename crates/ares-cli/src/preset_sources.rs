@@ -12,6 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod bundles;
 mod export;
 pub(super) use export::{
     ExportPresets, read_filament_files, read_setting_files, read_stl_preset_files,
@@ -301,16 +302,17 @@ fn load_user_presets(
         "default".to_owned()
     };
     let root = datadir.join("user").join(user);
+    bundles::load_user_bundles(&root, sources)?;
     for (kind, directory) in [
-        (ProfileKind::Machine, "machine"),
         (ProfileKind::Process, "process"),
         (ProfileKind::Filament, "filament"),
+        (ProfileKind::Machine, "machine"),
     ] {
         let path = root.join(directory);
         if !path.is_dir() {
             continue;
         }
-        load_user_directory(&path, kind, sources)?;
+        load_user_directory(&path, kind, "", sources)?;
     }
     Ok(())
 }
@@ -318,11 +320,12 @@ fn load_user_presets(
 fn load_user_directory(
     directory: &Path,
     kind: ProfileKind,
+    prefix: &str,
     sources: &mut LoadedPresetSources,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let base = directory.join("base");
     if base.is_dir() {
-        load_user_directory(&base, kind, sources)?;
+        load_user_directory(&base, kind, prefix, sources)?;
     }
     let mut entries = Vec::new();
     for entry in fs::read_dir(directory)? {
@@ -334,7 +337,7 @@ fn load_user_directory(
             continue;
         };
         entries.push((
-            path.file_stem().unwrap().to_str().unwrap().to_owned(),
+            format!("{prefix}{}", path.file_stem().unwrap().to_str().unwrap()),
             json,
             identity,
         ));
