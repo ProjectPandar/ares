@@ -1,11 +1,10 @@
 //! Public parity for the first Type1 tower footprint and entry.
 use crate::{
     OrcaRunner,
-    runner::{application, native_api_cli::NativeCase},
+    runner::{change_script, native_api_cli::NativeCase},
 };
-use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use ares_core::GenerationMetadata;
 use std::{
-    fs,
     io::{Cursor, Write},
     path::Path,
 };
@@ -93,38 +92,16 @@ fn check(narrower: bool, prefix: &str, compare: fn(&str, &str, &str, &Path)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let input = enable_tower(narrower);
-    let case = NativeCase::slice(&runner, &input, prefix);
-    let api = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(application::slice_project_plate_validated(
-            &input,
-            GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
-            None,
-            &ConfigOverrides::default(),
-            SlicerContext::new(0),
-        ))
-        .unwrap();
-    fs::write(case.root.join("ares.api.gcode"), &api).unwrap();
-    let cli_path = case.root.join("ares.cli.gcode");
-    let cli = application::cli_command()
-        .args(["slice", "-o"])
-        .arg(&cli_path)
-        .arg(case.root.join("input.3mf"))
-        .output()
-        .unwrap();
-    assert!(
-        cli.status.success(),
-        "CLI slice at {:?}: {:?}",
-        case.root,
-        cli.status
+    let input = change_script::replace_change_filament(
+        &enable_tower(narrower),
+        "G1 Y256 F18000",
+        "G1 X0 Y256 F18000",
     );
-    let cli = fs::read_to_string(cli_path).unwrap();
+    let case = NativeCase::slice(&runner, &input, prefix);
+    let (api, cli) = case.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
     for (producer, output) in [
         ("API", std::str::from_utf8(&api).unwrap()),
-        ("CLI", cli.as_str()),
+        ("CLI", std::str::from_utf8(&cli).unwrap()),
     ] {
         compare(&case.native, output, producer, &case.root);
     }
