@@ -161,6 +161,29 @@ fn h2c_auto_flush_two_pla_cubes_match_native_without_prime_tower() {
 }
 
 #[test]
+fn h2c_auto_flush_two_pla_with_filament_switcher_matches_native() {
+    compare_switcher(
+        "h2c-auto-flush-two-filaments-switcher-",
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_two_filaments_no_tower.3mf"
+        )),
+        2,
+        ["2,1", "0,0", "1,0"],
+    );
+}
+
+#[test]
+fn h2c_auto_flush_four_pla_with_filament_switcher_matches_native() {
+    compare_switcher(
+        "h2c-auto-flush-four-pla-switcher-",
+        FOUR_PLA_PROJECT,
+        4,
+        ["2,2,2,1", "0,0,0,0", "3,2,1,0"],
+    );
+}
+
+#[test]
 fn h2c_auto_flush_with_twelve_equivalent_nozzles_matches_native() {
     let project = include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -224,6 +247,36 @@ fn h2c_auto_flush_tpu_and_two_pla_cubes_match_native() {
         )),
         3,
     );
+}
+
+fn compare_switcher(prefix: &str, project: &[u8], filaments: usize, expected: [&str; 3]) {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let update = json!({
+        "compatible_process_expression_group": vec![""; filaments],
+        "pellet_flow_coefficient": vec!["0.4157"; filaments],
+    });
+    let project = super::input::settings_variant(project, update.as_object().unwrap());
+    let overrides =
+        ares_core::ConfigOverrides::from_cli_json(br#"{"has_filament_switcher":"1"}"#).unwrap();
+    let native = NativeCase::slice_live_with_override(
+        &runner,
+        &project,
+        prefix,
+        &["--has-filament-switcher=1"],
+        overrides,
+    );
+    assert!(
+        native
+            .native
+            .lines()
+            .any(|line| line == "; has_filament_switcher = 1")
+    );
+    assert_eq!(maps(&native.native), expected);
+    native.compare(ares_core::GenerationMetadata::deterministic(
+        2026, 11, 10, 2, 0, 0,
+    ));
 }
 
 fn compare_cubes(prefix: &str, project: &[u8], count: usize) {
