@@ -14,6 +14,10 @@ const TPU_PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_tpu_and_two_pla.3mf"
 ));
+const SEQUENTIAL_OBJECT_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-sequential/by-object.3mf"
+));
 
 struct Witness {
     label: &'static str,
@@ -51,6 +55,13 @@ const TPU: Witness = Witness {
     stats: None,
     maps: ["2,2,1", "0,0,0", "1,1,0"],
 };
+const SEQUENTIAL: Witness = Witness {
+    label: "by-object",
+    selector: "1",
+    source: SEQUENTIAL_OBJECT_PROJECT,
+    stats: None,
+    maps: ["1,2", "0,1", "0,1"],
+};
 
 impl Witness {
     fn project(&self, mode: &str) -> Vec<u8> {
@@ -86,6 +97,11 @@ fn slice0_four_right3_rejects_empty_ams() {
 #[test]
 fn slice1_tpu_rejects_empty_ams() {
     compare_rejection(&TPU);
+}
+
+#[test]
+fn slice1_by_object_rejects_empty_ams() {
+    compare_rejection(&SEQUENTIAL);
 }
 
 #[test]
