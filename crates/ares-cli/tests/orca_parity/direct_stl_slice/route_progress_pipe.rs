@@ -102,7 +102,7 @@ fn saved_project_non_slicing_routes_pipe_progress() {
             0,
         ),
     ] {
-        check(&runner, &root, name, &project, &args, exit);
+        check(&runner, &root, (name, &project, &args, exit));
     }
 }
 
@@ -134,7 +134,7 @@ fn direct_stl_non_slicing_routes_pipe_progress() {
             0,
         ),
     ] {
-        check(&runner, &root, name, &input, &args, exit);
+        check(&runner, &root, (name, &input, &args, exit));
     }
 }
 
@@ -245,7 +245,7 @@ fn direct_stl_slice_routes_pipe_progress() {
     presets_slice0.extend(presets.iter().map(String::as_str));
     cases.push(("s_presets_slice0".to_owned(), join(presets_slice0), 0));
     for (name, args, exit) in cases {
-        check(&runner, &root, &name, &input, &args, exit);
+        check(&runner, &root, (&name, &input, &args, exit));
     }
     let other = file(&root, "second.stl", CUBE);
     let mut args = vec![
@@ -258,7 +258,7 @@ fn direct_stl_slice_routes_pipe_progress() {
     ];
     args.extend(presets);
     args.push(other.display().to_string());
-    check(&runner, &root, "s_two_presets_slice0", &input, &args, 206);
+    check(&runner, &root, ("s_two_presets_slice0", &input, &args, 206));
 }
 
 fn join(args: Vec<&str>) -> Vec<String> {
@@ -268,10 +268,7 @@ fn join(args: Vec<&str>) -> Vec<String> {
 fn check(
     runner: &OrcaRunner,
     root: &Path,
-    name: &str,
-    project: &Path,
-    args: &[String],
-    expected_exit: i32,
+    (name, project, args, expected_exit): (&str, &Path, &[String], i32),
 ) {
     let argv = args.iter().map(String::as_str).collect::<Vec<_>>();
     let ares_bin = Path::new(env!("CARGO_BIN_EXE_ares"));
