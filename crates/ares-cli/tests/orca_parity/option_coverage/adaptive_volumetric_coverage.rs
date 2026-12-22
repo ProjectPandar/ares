@@ -5,6 +5,8 @@ use serde_json::json;
 mod observation;
 #[path = "adaptive_volumetric_rejection.rs"]
 mod rejection;
+#[path = "adaptive_volumetric_zero_fit.rs"]
+mod zero_fit;
 
 const ENABLE: &str = "filament_adaptive_volumetric_speed";
 const MODEL: &str = "volumetric_speed_coefficients";
