@@ -1,8 +1,8 @@
 //! Multi-component decision procedure for `MeshRepair.cpp::repair_its`:
 //! a mesh partitions into vertex-connected shells, each shell takes
-//! the single-shell decisions, shells must not intersect each other,
-//! and the `resolve_shells` classification keeps, drops, or reverses
-//! them (applied in `admit.rs` in rebuild order).
+//! the single-shell decisions, crossing shells are solids, and the
+//! `resolve_shells` classification keeps, drops, or reverses them
+//! (applied in `admit.rs` in rebuild order).
 use std::collections::{HashMap, HashSet};
 
 use super::{
@@ -11,6 +11,7 @@ use super::{
 };
 
 mod admit;
+mod side;
 pub(super) use admit::admit_unchanged;
 
 struct Component {
@@ -101,7 +102,7 @@ fn classify_with(
     for faces in shells_faces {
         shells.push(build_shell(vertices, faces, filled)?);
     }
-    classify(vertices, &shells, &crossing_of(vertices, &shells))
+    Ok(classify(vertices, &shells, &crossing_of(vertices, &shells)))
 }
 
 /// Crossing pairs are solids (`MeshRepair.cpp:938-948`).
@@ -119,11 +120,7 @@ fn crossing_of(vertices: &[Vertex], shells: &[Component]) -> Vec<bool> {
 }
 
 /// Remove/reverse vectors of the `resolve_shells` classification (:952-971).
-fn classify(
-    vertices: &[Vertex],
-    shells: &[Component],
-    crossing: &[bool],
-) -> Result<Classification, SliceError> {
+fn classify(vertices: &[Vertex], shells: &[Component], crossing: &[bool]) -> Classification {
     let signs: Vec<i32> = shells
         .iter()
         .map(|s| if s.volume < 0.0 { -1 } else { 1 })
@@ -135,7 +132,7 @@ fn classify(
             1
         } else {
             let winding =
-                enclosing_winding(vertices, shells, (&signs, crossing), index, &shells[index])?;
+                enclosing_winding(vertices, shells, (&signs, crossing), index, &shells[index]);
             let solid_outside = winding != 0;
             let solid_inside = winding + signs[index] != 0;
             if solid_outside == solid_inside {
@@ -146,7 +143,7 @@ fn classify(
         };
         reverse[index] = target != signs[index];
     }
-    Ok(Classification { remove, reverse })
+    Classification { remove, reverse }
 }
 
 /// Convex half-plane test, absolute-volume flat test, and signed
@@ -227,25 +224,6 @@ fn contains(outer: ([f32; 3], [f32; 3]), inner: ([f32; 3], [f32; 3])) -> bool {
     (0..3).all(|k| outer.0[k] <= inner.0[k] && inner.1[k] <= outer.1[k])
 }
 
-/// Crossing shells refuse (`MeshRepair.cpp:938-948` keeps them; this
-/// port does not). Closed contact counts as crossing, as upstream's
-/// closed triangle intersection does.
-fn cross_check(vertices: &[Vertex], shells: &[Component]) -> Result<(), SliceError> {
-    for (index, a) in shells.iter().enumerate() {
-        for b in &shells[index + 1..] {
-            if !boxes_overlap(a.bbox, b.bbox) {
-                continue;
-            }
-            if shells_cross(vertices, a, b) {
-                return Err(unsupported(
-                    "STL repair requires intersection-free shells in a multi-shell mesh",
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
 fn shells_cross(vertices: &[Vertex], a: &Component, b: &Component) -> bool {
     a.faces.iter().any(|&fa| {
         b.faces.iter().any(|&fb| {
@@ -295,7 +273,7 @@ fn enclosing_winding(
     signs_crossing: (&[i32], &[bool]),
     index: usize,
     shell: &Component,
-) -> Result<i32, SliceError> {
+) -> i32 {
     let (signs, crossing) = signs_crossing;
     let enclosing: Vec<usize> = shells
         .iter()
@@ -304,18 +282,16 @@ fn enclosing_winding(
         .map(|(other, _)| other)
         .collect();
     if enclosing.is_empty() {
-        return Ok(0);
+        return 0;
     }
     let sample = sample_point(vertices, &shell.faces);
     let mut winding = 0;
     for other in enclosing {
-        winding += if winding_number(sample, vertices, &shells[other].faces)? != 0 {
-            if crossing[other] { 1 } else { signs[other] }
-        } else {
-            0
-        };
+        if side::bounded_side(sample, vertices, &shells[other].faces) {
+            winding += if crossing[other] { 1 } else { signs[other] };
+        }
     }
-    Ok(winding)
+    winding
 }
 /// Centroid of the largest-area face (`MeshRepair.cpp:886-897`).
 fn sample_point(vertices: &[Vertex], faces: &[Face]) -> [f64; 3] {
@@ -336,27 +312,4 @@ fn sample_point(vertices: &[Vertex], faces: &[Face]) -> [f64; 3] {
         }
     }
     best.1
-}
-
-/// Generalized winding number by solid angles; near a half-integer
-/// the sample lies on the surface and classification refuses.
-fn winding_number(point: [f64; 3], vertices: &[Vertex], faces: &[Face]) -> Result<i32, SliceError> {
-    let norm = |v: [f64; 3]| dot(v, v).sqrt();
-    let mut sum = 0.0;
-    for face in faces {
-        let [a, b, c] = face.map(|i| minus(vertices[i].map(f64::from), point));
-        let denominator = norm(a) * norm(b) * norm(c)
-            + dot(a, b) * norm(c)
-            + dot(b, c) * norm(a)
-            + dot(c, a) * norm(b);
-        sum += 2.0 * dot(a, cross(b, c)).atan2(denominator);
-    }
-    let value = sum / (4.0 * std::f64::consts::PI);
-    let rounded = value.round();
-    if (value - rounded).abs() > 0.25 {
-        return Err(unsupported(
-            "STL repair cannot classify a nested shell in a multi-shell mesh",
-        ));
-    }
-    Ok(rounded as i32)
 }
