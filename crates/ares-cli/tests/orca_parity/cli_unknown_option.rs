@@ -136,6 +136,62 @@ fn unknown_long_options_match_native() {
 }
 
 #[test]
+fn native_transform_flags_are_unknown_options() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for case in [
+        Case {
+            name: "cut",
+            args: &["--cut", "5", "saved.3mf"],
+            token: "cut",
+        },
+        Case {
+            name: "cut-x",
+            args: &["--cut-x", "5", "saved.3mf"],
+            token: "cut-x",
+        },
+        Case {
+            name: "cut-y",
+            args: &["--cut-y", "5", "saved.3mf"],
+            token: "cut-y",
+        },
+        Case {
+            name: "cut-grid",
+            args: &["--cut-grid", "20", "saved.3mf"],
+            token: "cut-grid",
+        },
+        Case {
+            name: "align-xy",
+            args: &["--align-xy", "100,100", "saved.3mf"],
+            token: "align-xy",
+        },
+        Case {
+            name: "copy",
+            args: &["--copy", "2", "saved.3mf"],
+            token: "copy",
+        },
+        Case {
+            name: "scale-to-fit",
+            args: &["--scale-to-fit", "100", "100", "100", "saved.3mf"],
+            token: "scale-to-fit",
+        },
+        Case {
+            name: "export-obj",
+            args: &["--export-obj", "saved.3mf"],
+            token: "export-obj",
+        },
+        Case {
+            name: "export-amf",
+            args: &["--export-amf", "saved.3mf"],
+            token: "export-amf",
+        },
+    ] {
+        compare_case(&runner, &case);
+    }
+}
+
+#[test]
 fn unknown_short_options_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

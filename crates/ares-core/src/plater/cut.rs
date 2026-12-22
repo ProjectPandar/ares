@@ -332,20 +332,25 @@ impl PlaterSession {
         )?;
         let removed = source.id();
         let first = objects.len() - 1;
-        let last = first + replacements.len();
 
-        let source_key = (object, instance);
         for plate in self
             .plates
             .plates
             .iter_mut()
             .chain([&mut self.plates.unprintable])
         {
-            if plate.instances.contains(&source_key) {
-                // `notify_object_removed` shifts the appended keys down with the model.
+            let members = plate
+                .instances
+                .iter()
+                .filter_map(|&(item, instance)| (item == object).then_some(instance))
+                .collect::<Vec<_>>();
+            if members.is_empty() {
+                continue;
+            }
+            for offset in 1..=replacements.len() {
                 plate
                     .instances
-                    .extend((first + 1..=last).map(|index| (index, 0)));
+                    .extend(members.iter().map(|&instance| (first + offset, instance)));
             }
         }
         self.plates.notify_object_removed(object);

@@ -14,6 +14,7 @@ mod connector;
 mod dowel;
 mod groove;
 mod install;
+mod multi;
 mod one_sided;
 mod oriented;
 mod snap;
@@ -32,22 +33,25 @@ impl ProjectObject {
                 self.id
             )));
         };
+        let single_solid = self.volumes.len() == 1
+            && self.volumes[0].volume_type == ProjectVolumeType::ModelPart
+            && !self.volumes[0].mesh.triangles().is_empty();
+        if !single_solid || self.instances.len() != 1 {
+            return match output {
+                CutOutput::Separate(_) | CutOutput::Parts => {
+                    self.cut_multi(instance, plane, output, (object_id, volume_id, label))
+                }
+                CutOutput::Groove(_) => Err(SliceError::InvalidInput(
+                    "Dovetail groove requires one solid volume and one instance".into(),
+                )),
+                CutOutput::Connectors(_) => Err(SliceError::InvalidInput(
+                    "connector cuts require one solid volume and one instance".into(),
+                )),
+            };
+        }
         let [volume] = self.volumes.as_slice() else {
-            return Err(SliceError::InvalidInput(
-                "planar cut requires one solid volume".into(),
-            ));
+            unreachable!();
         };
-        if volume.volume_type != ProjectVolumeType::ModelPart || volume.mesh.triangles().is_empty()
-        {
-            return Err(SliceError::InvalidInput(
-                "planar cut requires one solid volume".into(),
-            ));
-        }
-        if self.instances.len() != 1 {
-            return Err(SliceError::InvalidInput(
-                "planar cut requires a single instance".into(),
-            ));
-        }
 
         let instance_matrix = selected.transform();
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));

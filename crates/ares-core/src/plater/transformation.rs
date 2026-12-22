@@ -158,7 +158,7 @@ pub(super) fn without_offset(transform: Transform3d) -> Transform3d {
 /// `Transformation::get_matrix_no_scaling_factor` (`Geometry.cpp:647-652`) through
 /// `reset_scaling_factor` (`:624-628`) and `TransformationSVD` (`:779-791`):
 /// `T · U · Vᵀ · mirror`, a mirror taken out on X before the SVD and put back after it.
-pub(super) fn without_scaling_factor(transform: Transform3d) -> Transform3d {
+pub(crate) fn without_scaling_factor(transform: Transform3d) -> Transform3d {
     let mut m = linear(transform);
     let mirror = determinant(m) < 0.0;
     if mirror {
