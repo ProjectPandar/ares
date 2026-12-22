@@ -126,6 +126,103 @@ fn validated_s1plus_keeps_minimum_width_first_error() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn lockedzag_percent_zero_width_matches_native_flow_exception() {
+    use std::{ffi::OsString, path::Path};
+
+    use crate::{
+        artifacts,
+        case_support::{cli_inventory, cli_run},
+        native_wall_clock::result_comparison_bytes,
+        runner::OrcaRunner,
+    };
+
+    const LOCKED: &[u8] =
+        include_bytes!("../../../../tests/parity/sparse-pattern-solid-anchor/mk4-lockedzag.3mf");
+    const LOCKED_HASH: &str = "771fdc9fd6de5a094f1b2476b8e27e61e968efaeaa03de8a2ae471e4b7f7f39e";
+    let hash = Sha256::digest(LOCKED)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    assert_eq!(hash, LOCKED_HASH);
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("flow-lockedzag-zero-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("input.3mf");
+    fs::write(&input, LOCKED).unwrap();
+    let mut argv: Vec<OsString> = [
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "--skin-infill-line-width",
+        "0%",
+        "--skeleton-infill-line-width",
+        "0%",
+        "--sparse-infill-density",
+        "40%",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    argv.push(input.into_os_string());
+    fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
+    let native = cli_run(runner.bin(), &root, "native", &argv);
+    let ares = cli_run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    assert_eq!(native.status.code(), Some(156), "{root:?}");
+    assert_eq!(
+        native.stdout, b"run found error, return -100, exit...\n",
+        "{root:?}"
+    );
+    assert_eq!(
+        native.stderr,
+        b"Flow::spacing() produced negative spacing. Did you set some extrusion width too small?\n",
+        "{root:?}"
+    );
+    let expected_inventory = ["00000.log", "out/", "out/result.json"];
+    assert_eq!(cli_inventory(&native_cwd), expected_inventory, "{root:?}");
+    let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&native_report).unwrap();
+    assert_eq!(report["return_code"], -100, "{root:?}");
+    assert_eq!(report["plate_index"], 1, "{root:?}");
+    assert_eq!(report["layer_height"], 0.20000000298023224, "{root:?}");
+    assert_eq!(report["wall_loops"], 3, "{root:?}");
+    assert_eq!(report["sparse_infill_density"], 40.0, "{root:?}");
+    assert_eq!(
+        report["error_string"],
+        "Failed slicing the model. Please verify the slicing of all plates on Orca Slicer before uploading.",
+        "{root:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(native_cwd.join("00000.log")).unwrap(),
+        "found slicing or export error for partplate 1\n",
+        "{root:?}"
+    );
+
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    assert_eq!(cli_inventory(&ares_cwd), expected_inventory, "{root:?}");
+    let ares_report = fs::read(ares_cwd.join("out/result.json")).unwrap();
+    assert!(
+        result_comparison_bytes(&ares_report) == result_comparison_bytes(&native_report),
+        "complete report differs: {root:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(ares_cwd.join("00000.log")).unwrap(),
+        "found slicing or export error for partplate 1\n",
+        "{root:?}"
+    );
+}
+
 fn verify_error(prefix: &str, overrides_json: &[u8], expected: &str) {
     let overrides = ConfigOverrides::from_json(overrides_json).unwrap();
     let hash = Sha256::digest(INPUT)
