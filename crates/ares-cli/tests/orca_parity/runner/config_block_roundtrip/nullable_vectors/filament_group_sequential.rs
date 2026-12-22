@@ -25,7 +25,7 @@ fn h2c_sequential_grouping_by_layer_control_retains_the_same_assignment() {
 
 #[test]
 fn norack_sequential_auto_for_match_publishes_static_maps() {
-    let input = norack_match_project(BY_OBJECT);
+    let input = norack_project(BY_OBJECT, "Auto For Match", None);
     let runner = OrcaRunner::from_env()
         .unwrap()
         .expect("Native harness required");
@@ -54,7 +54,40 @@ fn norack_sequential_auto_for_match_publishes_static_maps() {
     ));
 }
 
-fn norack_match_project(source: &[u8]) -> Vec<u8> {
+#[test]
+fn norack_sequential_tpu_split_publishes_static_maps() {
+    let input = norack_project(BY_OBJECT, "Auto For Match", Some(["TPU", "TPU"]));
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let case = NativeCase::slice(&runner, &input, "norack-auto-match-by-object-tpu-");
+    for expected in [
+        "; print_sequence = by object",
+        "; extruder_max_nozzle_count = 1,1",
+        "; filament_map_mode = Auto For Match",
+        "; filament_type = TPU;TPU",
+        "; filament_map = 2,2",
+        "; filament_map_2 = 1,1",
+        "; filament_nozzle_map = 1,0",
+        "; filament_volume_map = 0,0",
+    ] {
+        assert!(
+            case.native.lines().any(|line| line == expected),
+            "{expected}"
+        );
+    }
+    for object in ["cube-1.stl", "cube-2.stl"] {
+        assert!(
+            case.native
+                .contains(&format!("; printing object {object} "))
+        );
+    }
+    case.compare(ares_core::GenerationMetadata::deterministic(
+        2026, 11, 10, 2, 0, 0,
+    ));
+}
+
+fn norack_project(source: &[u8], mode: &str, filament_type: Option<[&str; 2]>) -> Vec<u8> {
     let mut input = ZipArchive::new(Cursor::new(source)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..input.len() {
@@ -65,13 +98,16 @@ fn norack_match_project(source: &[u8]) -> Vec<u8> {
             "Metadata/project_settings.config" => {
                 let mut settings: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
                 settings["extruder_max_nozzle_count"] = json!(["1", "1"]);
-                settings["filament_map_mode"] = json!("Auto For Match");
+                settings["filament_map_mode"] = json!(mode);
+                if let Some(kind) = filament_type {
+                    settings["filament_type"] = json!(kind);
+                }
                 bytes = serde_json::to_vec(&settings).unwrap();
             }
             "Metadata/model_settings.config" => {
                 bytes = String::from_utf8(bytes)
                     .unwrap()
-                    .replace("value=\"Auto For Flush\"", "value=\"Auto For Match\"")
+                    .replace("value=\"Auto For Flush\"", &format!("value=\"{mode}\""))
                     .into_bytes();
             }
             _ => {}
