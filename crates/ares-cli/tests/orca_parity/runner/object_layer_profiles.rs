@@ -12,6 +12,8 @@ use crate::runner::{ExportedCase, OrcaRunner};
 mod adaptive;
 #[path = "object_layer_profiles/boundaries.rs"]
 mod boundaries;
+#[path = "object_layer_profiles/extruder_limits.rs"]
+mod extruder_limits;
 #[cfg(target_os = "linux")]
 #[path = "object_layer_profiles/organic_tree.rs"]
 mod organic_tree;
