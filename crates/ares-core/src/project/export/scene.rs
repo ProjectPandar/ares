@@ -54,12 +54,6 @@ pub(crate) fn write(
             if object.name().contains(['/', '\\', '\0']) {
                 return Err(invalid("object name cannot be used as a 3MF member name"));
             }
-            if !object.layer_config_ranges().is_empty() {
-                return Err(unsupported("layer ranges"));
-            }
-            if !object.brim_points.is_empty() {
-                return Err(unsupported("brim ear points"));
-            }
             let settings = docs
                 .objects
                 .iter()
@@ -141,7 +135,7 @@ pub(crate) fn write(
             Vec::new(),
             None,
             Vec::new(),
-            Vec::new(),
+            crate::project::layer_height_profiles::stored_members(project.objects())?,
             None,
             None,
             None,
@@ -281,10 +275,6 @@ impl<'a> SceneLayout<'a> {
                 template: text(raw, "template_custom_gcode"),
             },
         }
-    }
-
-    pub(super) fn layer_height_profiles(&self) -> Option<(String, Vec<u8>)> {
-        crate::project::layer_height_profiles::write(self.objects)
     }
 
     pub(super) fn cut_information(&self) -> Result<Option<(String, Vec<u8>)>, SliceError> {
