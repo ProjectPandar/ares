@@ -315,3 +315,67 @@ pub(crate) fn exact_incircle_f64(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64;
         .add(&lift(&pc).mul(&det2(&pa[0], &pa[1], &pb[0], &pb[1])));
     det.signum()
 }
+
+fn common_nonzero_exponent(values: &[f64]) -> i32 {
+    values
+        .iter()
+        .copied()
+        .filter(|&value| value != 0.0)
+        .map(|value| decompose_f64(value).2)
+        .min()
+        .unwrap_or(0)
+}
+
+fn scaled_big(x: f64, common: i32) -> Big {
+    let (neg, mantissa, exp) = decompose_f64(x);
+    Big::from_mantissa(mantissa, neg).shl_bits((exp - common) as u32)
+}
+
+fn scaled_point(p: [f64; 3], common: i32) -> [Big; 3] {
+    std::array::from_fn(|k| scaled_big(p[k], common))
+}
+
+fn scaled_difference(p: [f64; 3], q: [f64; 3], common: i32) -> [Big; 3] {
+    std::array::from_fn(|k| scaled_big(p[k], common).sub(&scaled_big(q[k], common)))
+}
+
+fn exact_det3(u: [Big; 3], v: [Big; 3], w: [Big; 3]) -> i32 {
+    let det = u[0]
+        .mul(&v[1].mul(&w[2]).sub(&v[2].mul(&w[1])))
+        .sub(&u[1].mul(&v[0].mul(&w[2]).sub(&v[2].mul(&w[0]))))
+        .add(&u[2].mul(&v[0].mul(&w[1]).sub(&v[1].mul(&w[0]))));
+    det.signum()
+}
+
+fn common4(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
+    common_nonzero_exponent(&[
+        a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2],
+    ])
+}
+
+/// Exact orientation sign over f64 points: sign of
+/// `det(b - a, c - a, d - a)`.
+pub(crate) fn exact_orient3d_f64(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
+    let common = common4(a, b, c, d);
+    exact_det3(
+        scaled_difference(b, a, common),
+        scaled_difference(c, a, common),
+        scaled_difference(d, a, common),
+    )
+}
+
+/// Exact orientation sign over f64 points and a direction vector:
+/// sign of `det(b - a, c - a, direction)`.
+pub(crate) fn exact_orient3d_dir_f64(
+    a: [f64; 3],
+    b: [f64; 3],
+    c: [f64; 3],
+    direction: [f64; 3],
+) -> i32 {
+    let common = common4(a, b, c, direction);
+    exact_det3(
+        scaled_difference(b, a, common),
+        scaled_difference(c, a, common),
+        scaled_point(direction, common),
+    )
+}
