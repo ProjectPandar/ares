@@ -12,6 +12,16 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintC
 
 type Items = Vec<(InstanceKey, ArrangePolygon)>;
 
+/// `is_belt_purge_prism` (`ArrangeJob.cpp:149-152`).
+fn is_belt_purge_prism(
+    settings: &crate::options::ProjectSettings,
+    object: &crate::ProjectObject,
+) -> bool {
+    crate::ObjectOptions::overlay(&settings.process.object, object.object_overrides(), &[])
+        .belt_purge_tower_object
+        .0
+}
+
 /// The job's `m_selected`, `m_unprintable` and `m_locked`, each item with its instance.
 #[derive(Default)]
 pub(super) struct Prepared {
@@ -97,7 +107,11 @@ impl PlaterSession {
     /// selected.
     pub(super) fn prepare_all(&self, config: &DynamicPrintConfig) -> Prepared {
         let mut prepared = Prepared::default();
+        let settings = self.project.settings();
         for (key, printable) in self.printable_keys() {
+            if is_belt_purge_prism(settings, &self.project.objects()[key.0]) {
+                continue;
+            }
             let mut ap = polygon::instance_arrange_polygon(&self.project, key);
             // `ArrangeJob.cpp:368-370`.
             self.set_bed_exclusion_extruders_for_all_plates(&mut ap, key, config);
@@ -124,7 +138,11 @@ impl PlaterSession {
         if self.plates.plates[current].instances.is_empty() {
             return prepared;
         }
+        let settings = self.project.settings();
         for (key, printable) in self.printable_keys() {
+            if is_belt_purge_prism(settings, &self.project.objects()[key.0]) {
+                continue;
+            }
             let bbox = instance_bounding_box(&self.project, key);
             let in_plate = self.plates.holds_or_reaches(current, key, &bbox);
             let mut ap = polygon::instance_arrange_polygon(&self.project, key);
