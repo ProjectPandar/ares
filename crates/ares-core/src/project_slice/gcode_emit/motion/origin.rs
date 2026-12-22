@@ -92,7 +92,7 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) {
+) -> Result<(), SliceError> {
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     let (dx, dy) = state.last_scaled_position;
     let distance = (dx as f64).hypot(dy as f64) * state.scale_factor;
@@ -100,14 +100,14 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     if distance >= state.options.retraction_minimum_travel {
         travel::retract_for_origin_travel(output, state);
     }
-    travel_to_origin(output, state);
+    travel_to_origin(output, state)
 }
 
 pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) {
+) -> Result<(), SliceError> {
     travel::transition_retract(output, state);
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     begin_path_travel(output, state, "", f64::INFINITY);
@@ -119,11 +119,25 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
         state.lifted_amount = lift;
         state.lifted = true;
     }
-    travel_to_origin(output, state);
+    travel_to_origin(output, state)
 }
 
 /// `GCodeWriter.cpp:980–1140`: consume the lift before choosing XY or XYZ.
-fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
+fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), SliceError> {
+    let origin_path = [
+        crate::geometry::Point::new(state.last_scaled_position.0, state.last_scaled_position.1),
+        crate::geometry::Point::new(0, 0),
+    ];
+    crate::project_slice::gcode_emit::motion::exclusion::check_travel(
+        state,
+        &origin_path,
+        state.layer_z,
+    )?;
+    crate::project_slice::gcode_emit::motion::exclusion::check_planned_travel(
+        state,
+        &origin_path,
+        state.layer_z,
+    )?;
     append_object_start(output, state);
 
     let (x, y) = state.offset;
@@ -188,4 +202,5 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
         }
     }
     state.template_lifted = false;
+    Ok(())
 }

@@ -69,6 +69,10 @@ pub(super) fn emit_needs_travel(
     // entry, before the first planning slot consumes it.
     let used_external_mp_once = state.use_external_mp_once;
     let mut route = plan_route(state, &geometry, first_x, first_y)?;
+    if state.exclusion_volumes.is_some() {
+        let path = local_route_path(state, &geometry, cursor, destination, &route);
+        crate::project_slice::gcode_emit::motion::exclusion::check_travel(state, &path, target_z)?;
+    }
     // `reset_once_modifiers` (`GCode.cpp:7429-7431`) clears both
     // once-modifiers immediately after the first planning slot, before
     // the retraction branch — the post-wipe re-plan (`:7444-7452`)
@@ -153,6 +157,14 @@ pub(super) fn emit_needs_travel(
                 route = replanned?;
                 Ok(())
             },
+        )?;
+    }
+    if route_reaches_minimum && !skip_retraction && state.exclusion_volumes.is_some() {
+        let current_cursor =
+            crate::project_slice::gcode_emit::motion::local_cursor(state, geometry);
+        let path = local_route_path(state, &geometry, current_cursor, destination, &route);
+        crate::project_slice::gcode_emit::motion::exclusion::check_planned_travel(
+            state, &path, target_z,
         )?;
     }
     if !had_pending_lift && state.pending_lift.is_some() {
@@ -270,6 +282,7 @@ pub(super) fn emit_needs_travel(
     let travel_set_layer_z = move_outcome.travel_set_layer_z || detour_set_layer_z;
     state.last_scaled_position = first_scaled;
     state.last_position_defined = true;
+    state.pending_start_position = None;
     state.positioned = true;
     state.current_feedrate = state.travel_feedrate;
 
@@ -294,6 +307,32 @@ pub(super) fn emit_needs_travel(
         restate_if_undefined,
         consumed_change_layer_flag,
     ))
+}
+
+fn local_route_path(
+    state: &EmitState,
+    geometry: &LayerGeometry<'_>,
+    cursor: crate::geometry::Point,
+    destination: crate::geometry::Point,
+    route: &[arc::Point],
+) -> Vec<crate::geometry::Point> {
+    let mut path = Vec::with_capacity(route.len() + 1);
+    path.push(cursor);
+    let interior = route.len().saturating_sub(1);
+    for point in &route[..interior] {
+        path.push(crate::geometry::Point::new(
+            geometry
+                .scale
+                .checked_scale_rounded(point.x - state.offset.0)
+                .expect("avoid-crossing waypoint stays in coord_t range"),
+            geometry
+                .scale
+                .checked_scale_rounded(point.y - state.offset.1)
+                .expect("avoid-crossing waypoint stays in coord_t range"),
+        ));
+    }
+    path.push(destination);
+    path
 }
 
 /// `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-928`): a lifted

@@ -7,6 +7,7 @@ mod belt_bands;
 mod belt_writer;
 pub(super) use belt_bands::{BeltBands, belt_fan_layers};
 pub(super) mod clip;
+pub(in crate::project_slice::gcode_emit) mod exclusion;
 mod extruder_registry;
 mod extruder_state;
 mod extrusion;
