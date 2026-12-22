@@ -125,6 +125,7 @@ pub(crate) fn run_direct_with_report(
         orient: args.orient == Some(1),
         arrange: args.arrange.core_mode(),
         arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
+        allow_multicolor_oneplate: args.arrange.allow_multicolor_oneplate,
         allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings

@@ -12,7 +12,7 @@ use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object,
 
 pub(crate) use mesh::Mesh;
 
-pub(super) use saved::is_saved_project;
+pub(super) use saved::{is_empty_saved_project, is_saved_project, saved_export};
 
 pub(super) fn load(
     input: &[u8],

@@ -31,8 +31,6 @@ pub(super) fn run(
             "--export-stl with --export-stls",
         ),
         (args.min_save.is_some(), "--min-save"),
-        (args.arrange.is_some_and(|value| value != 0), "--arrange"),
-        (args.orient.is_some_and(|value| value != 0), "--orient"),
         (args.plate.is_some(), "--plate"),
         (args.dump_moves.is_some(), "--dump-moves"),
         (args.overrides.is_some(), "--overrides"),
@@ -54,9 +52,14 @@ pub(super) fn run(
         datadir: args.datadir.as_deref(),
         repair: args.repair.unwrap_or_default(),
         convert_unit: false,
-        orient: false,
-        arrange: ares_core::CliArrangeMode::Disable,
-        arrange_options: (false, None),
+        orient: args.orient == Some(1),
+        arrange: match args.arrange {
+            Some(0) => ares_core::CliArrangeMode::Disable,
+            Some(1) => ares_core::CliArrangeMode::Force,
+            _ => ares_core::CliArrangeMode::Auto,
+        },
+        arrange_options: (args.allow_rotations, args.align_to_y_axis),
+        allow_multicolor_oneplate: args.allow_multicolor_oneplate,
         allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings
@@ -104,20 +107,22 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         })
         .collect::<Result<Vec<_>, CliFailure>>()?;
     args.technology?;
+    let saved_any = files
+        .iter()
+        .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
     if let Some((bytes, filename)) = files.first()
         && Path::new(filename)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && let Err(error @ SliceError::FileVersionNotSupported) =
+            ares_core::validate_project_version(bytes, args.allow_newer_file)
+        && !(saved_any && ares_core::saved_project_is_empty(bytes, filename))
     {
-        crate::check_positional_project_version(bytes, args.allow_newer_file, &report_path)?;
-    }
-    let saved_any = files
-        .iter()
-        .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
-    if saved_any && args.arrange.forced() {
-        return Err(failure(
-            StlExportFailure::Unsupported,
-            "unsupported STL export option --arrange".to_owned(),
+        return Err(crate::failure::slice_error_to_failure(
+            error,
+            &report_path,
+            #[cfg(target_os = "linux")]
+            0,
         ));
     }
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
@@ -131,8 +136,8 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
     });
     let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
-    // Only a replacement printer can change the saved bed placement.
-    let saved_presets = saved_any && !args.convert_unit && !args.load_settings.is_empty();
+    let saved_presets =
+        saved_any && (!args.load_settings.is_empty() || !args.load_filaments.is_empty());
     let loaded = if arranged || saved_presets {
         Some(load_presets(
             args.datadir,
@@ -158,7 +163,30 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
                 .to_string()
         })
         .collect::<Vec<_>>();
-    let artifacts = if let Some(loaded) = &loaded {
+    let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
+        let options = ares_core::SavedStlExportOptions {
+            convert_unit: args.convert_unit,
+            repair: args.repair,
+            orient: args.orient,
+            arrange: args.arrange.forced(),
+            allow_rotations: args.arrange_options.0,
+            allow_multicolor_oneplate: args.allow_multicolor_oneplate,
+        };
+        let input_path = source_paths.first().map_or("", String::as_str);
+        if let Some(loaded) = &loaded {
+            let settings = as_load_settings_files(&loaded.settings);
+            let filaments = as_load_settings_files(&loaded.filaments);
+            let presets = loaded.request(&settings, &filaments, &args.overrides);
+            ares_core::export_saved_stl_project(
+                input.as_slice(),
+                Some(&presets),
+                input_path,
+                options,
+            )
+        } else {
+            ares_core::export_saved_stl_project(input.as_slice(), None, input_path, options)
+        }
+    } else if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
         let presets = loaded.request(&settings, &filaments, &args.overrides);
@@ -199,6 +227,15 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         ares_core::export_stls(inputs.clone(), args.repair, args.orient)
     }
     .map_err(|err| {
+        if saved_any
+            && matches!(
+                &err,
+                SliceError::InvalidInput(message)
+                    if message == "The supplied file couldn't be read because it's empty."
+            )
+        {
+            return CliFailure::empty_selected_import(&args.inputs[0], &report_path, err);
+        }
         if is_preset_stage_error(&err) {
             return preset_stage_failure(err, &mut *args.diagnostics, &report_path);
         }

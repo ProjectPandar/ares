@@ -30,6 +30,17 @@ pub struct StlArrangeOptions {
     pub align_to_y_axis: Option<bool>,
 }
 
+/// Transform options for saved-project STL export.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SavedStlExportOptions {
+    pub convert_unit: bool,
+    pub repair: bool,
+    pub orient: bool,
+    pub arrange: bool,
+    pub allow_rotations: bool,
+    pub allow_multicolor_oneplate: Option<bool>,
+}
+
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
 /// `filename` is a source basename, not a path. This API performs no file I/O.
 /// Explicit repair keeps an original volume if no shell survives.
@@ -68,6 +79,33 @@ pub fn export_stls_with_presets<'a>(
 /// `Metadata/model_settings.config`), as opposed to a plain 3MF or STL.
 pub fn is_saved_project_input(input: &[u8], filename: &str) -> bool {
     geometry::is_saved_project(input, filename)
+}
+
+/// Whether the saved-project input contains an empty model.
+pub fn saved_project_is_empty(input: &[u8], filename: &str) -> bool {
+    geometry::is_empty_saved_project(input, filename)
+}
+
+/// Export one saved-project 3MF with its CLI transforms applied in upstream order.
+pub fn export_saved_stl_project(
+    input: &[u8],
+    presets: Option<&LoadSettingsRequest<'_>>,
+    input_path: &str,
+    options: SavedStlExportOptions,
+) -> Result<Vec<StlExport>, SliceError> {
+    geometry::saved_export(input, presets, input_path, options)?
+        .into_iter()
+        .enumerate()
+        .map(|(index, mesh)| {
+            let filename = mesh.output_filename(index);
+            let (vertices, faces) = mesh.placed_mesh();
+            Ok(StlExport {
+                filename,
+                bytes: write_binary(&vertices, &faces)?,
+                settings_parse_error: mesh.settings_parse_error,
+            })
+        })
+        .collect()
 }
 
 /// Export the merged objects of positional STL models, applying the

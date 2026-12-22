@@ -20,6 +20,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) orient: bool,
     pub(super) arrange: ares_core::CliArrangeMode,
     pub(super) arrange_options: (bool, Option<bool>),
+    pub(super) allow_multicolor_oneplate: Option<bool>,
     pub(super) allow_newer_file: bool,
     pub(super) load_settings: Vec<&'a str>,
     pub(super) load_filaments: Vec<&'a str>,
