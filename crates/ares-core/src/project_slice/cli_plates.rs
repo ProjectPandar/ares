@@ -68,12 +68,12 @@ impl From<SliceError> for CliPlateFailure {
 
 fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     (input, loaded): (&[u8], Option<Box<crate::project::LoadedProfileProject>>),
-    request: CliPlatesRequest<'_>,
+    (request, record_moves): (CliPlatesRequest<'_>, bool),
     metadata: GenerationMetadata,
     mut context: SlicerContext<'_>,
     (mut make_sink, mut on_complete): (
         impl FnMut(u32, usize, &SlicedPlate) -> Result<S, SliceError>,
-        impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
+        impl FnMut(u32, S, &SlicedPlate, &crate::GCodeProcessorResult) -> Result<(), SliceError>,
     ),
 ) -> Result<(), CliPlateFailure> {
     let CliPlatesRequest {
@@ -188,7 +188,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             current = plate;
             let mut sink = make_sink(plate, plate_count, &plate_report)?;
             let result = slice_plate_to_sink(
-                (metadata, false),
+                (metadata, record_moves),
                 (&mut context, &mut sink),
                 (Some(&mut plate_report), None),
                 None,
@@ -200,8 +200,8 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 },
             );
             loaded_report = plate_report;
-            result?;
-            on_complete(plate, sink, &loaded_report)?;
+            let streamed = result?;
+            on_complete(plate, sink, &loaded_report, &streamed.result)?;
         }
         Ok(())
     };

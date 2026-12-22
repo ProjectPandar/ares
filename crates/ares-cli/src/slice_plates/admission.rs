@@ -22,8 +22,6 @@ pub(super) fn admit<'a>(
         )
     };
     let mut admitted = CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
-    #[cfg(target_os = "linux")]
-    args.pipe.require_saved_project(&admitted)?;
     admitted.check_post_process(context).map_err(map_err)?;
     if args.repair {
         admitted.repair_volumes().map_err(map_err)?;

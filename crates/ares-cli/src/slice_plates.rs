@@ -219,67 +219,73 @@ pub(super) fn run(
             None => crate::gcode_file_sink::PlateSink::Discard,
         })
     };
-    let on_complete =
-        |plate, sink: crate::gcode_file_sink::PlateSink, report: &ares_core::SlicedPlate| {
-            let warning_failure = diagnostics.borrow_mut().as_deref_mut().map_or_else(
-                || {
-                    crate::failure::slicing::critical_failure(
-                        #[cfg(target_os = "linux")]
-                        &result_path,
-                        plate,
-                        report,
-                    )
-                    .map(|(failure, index)| {
-                        warning_prefix_len = index;
-                        failure
-                    })
-                },
-                |diagnostics| {
-                    crate::failure::slicing::check_direct(
-                        (diagnostics, args.no_check, args.strict),
-                        #[cfg(target_os = "linux")]
-                        &result_path,
-                        (plate, report),
-                        &[],
-                    )
-                    .err()
-                },
-            );
-            if let Some(failure) = warning_failure {
-                publish_failure = Some(failure);
-                return Err(SliceError::InvalidInput(
-                    "plate failed slicing admission".to_owned(),
-                ));
-            }
-            if let Err(error) = sink.commit() {
-                publish_failure = Some(CliFailure::slice_export_error(
+    let on_complete = |plate,
+                       sink: crate::gcode_file_sink::PlateSink,
+                       report: &ares_core::SlicedPlate,
+                       result: &ares_core::GCodeProcessorResult| {
+        let warning_failure = diagnostics.borrow_mut().as_deref_mut().map_or_else(
+            || {
+                crate::failure::slicing::critical_failure(
                     #[cfg(target_os = "linux")]
                     &result_path,
-                    #[cfg(target_os = "linux")]
                     plate,
-                    error,
-                ));
-                return Err(SliceError::InvalidInput("cannot export G-code".to_owned()));
-            }
-            let root = args.export_slicedata;
-            let call = (root, plate, &*result_path, report, debug_level >= 4);
-            crate::slice_cache::export_plate(call, &mut publish_failure)?;
-            #[cfg(target_os = "linux")]
-            pipe.plate_finished();
-            completed.push((plate, report.clone()));
-            time_limit::publish(time_limit::PublishState {
-                timer: &mut timer,
-                limit: args.time_limit,
-                output: &result_path,
-                diagnostics: &diagnostics,
-                completed: &mut completed,
-                time_limit_failure: &mut time_limit_failure,
-                publish_failure: &mut publish_failure,
-            })?;
-            Ok(())
-        };
-    let result = admitted.slice_plates_to_sink_with_count(
-        request,
+                    report,
+                )
+                .map(|(failure, index)| {
+                    warning_prefix_len = index;
+                    failure
+                })
+            },
+            |diagnostics| {
+                crate::failure::slicing::check_direct(
+                    (diagnostics, args.no_check, args.strict),
+                    #[cfg(target_os = "linux")]
+                    &result_path,
+                    (plate, report),
+                    &[],
+                )
+                .err()
+            },
+        );
+        if let Some(failure) = warning_failure {
+            publish_failure = Some(failure);
+            return Err(SliceError::InvalidInput(
+                "plate failed slicing admission".to_owned(),
+            ));
+        }
+        if let Err(error) = sink.commit() {
+            publish_failure = Some(CliFailure::slice_export_error(
+                #[cfg(target_os = "linux")]
+                &result_path,
+                #[cfg(target_os = "linux")]
+                plate,
+                error,
+            ));
+            return Err(SliceError::InvalidInput("cannot export G-code".to_owned()));
+        }
+        crate::statistics::write_batch_plate(
+            (directory, args.export_statistics, plate, result, report),
+            &mut publish_failure,
+        )?;
+        let root = args.export_slicedata;
+        let call = (root, plate, &*result_path, report, debug_level >= 4);
+        crate::slice_cache::export_plate(call, &mut publish_failure)?;
+        #[cfg(target_os = "linux")]
+        pipe.plate_finished();
+        completed.push((plate, report.clone()));
+        time_limit::publish(time_limit::PublishState {
+            timer: &mut timer,
+            limit: args.time_limit,
+            output: &result_path,
+            diagnostics: &diagnostics,
+            completed: &mut completed,
+            time_limit_failure: &mut time_limit_failure,
+            publish_failure: &mut publish_failure,
+        })?;
+        Ok(())
+    };
+    let result = admitted.slice_plates_to_sink_with_count_recorded(
+        (request, args.export_statistics),
         GenerationMetadata::default(),
         context,
         (make_sink, on_complete),
@@ -383,7 +389,7 @@ pub(super) fn run(
     #[cfg(target_os = "linux")]
     crate::result_json::write_plate_batch(
         &result_path,
-        (selection as u32, false),
+        (selection as u32, args.strict),
         warnings.take(),
         (&upward_report, &downward_report),
         &completed,
