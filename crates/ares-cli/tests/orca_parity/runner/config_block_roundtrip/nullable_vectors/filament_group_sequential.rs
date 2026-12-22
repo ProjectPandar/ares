@@ -25,7 +25,7 @@ fn h2c_sequential_grouping_by_layer_control_retains_the_same_assignment() {
 
 #[test]
 fn norack_sequential_auto_for_match_publishes_static_maps() {
-    let input = norack_project(BY_OBJECT, "Auto For Match", None);
+    let input = edited_project(BY_OBJECT, ["1", "1"], "Auto For Match", None);
     let runner = OrcaRunner::from_env()
         .unwrap()
         .expect("Native harness required");
@@ -56,7 +56,12 @@ fn norack_sequential_auto_for_match_publishes_static_maps() {
 
 #[test]
 fn norack_sequential_tpu_split_publishes_static_maps() {
-    let input = norack_project(BY_OBJECT, "Auto For Match", Some(["TPU", "TPU"]));
+    let input = edited_project(
+        BY_OBJECT,
+        ["1", "1"],
+        "Auto For Match",
+        Some(["TPU", "TPU"]),
+    );
     let runner = OrcaRunner::from_env()
         .unwrap()
         .expect("Native harness required");
@@ -87,7 +92,44 @@ fn norack_sequential_tpu_split_publishes_static_maps() {
     ));
 }
 
-fn norack_project(source: &[u8], mode: &str, filament_type: Option<[&str; 2]>) -> Vec<u8> {
+#[test]
+fn h2c_sequential_manual_keeps_configured_maps() {
+    let input = edited_project(BY_OBJECT, ["1", "6"], "Manual", None);
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
+    let case = NativeCase::slice(&runner, &input, "h2c-manual-by-object-");
+    for expected in [
+        "; print_sequence = by object",
+        "; extruder_max_nozzle_count = 1,6",
+        "; filament_map_mode = Manual",
+        "; filament_map = 1,2",
+        "; filament_map_2 = 0,1",
+        "; filament_nozzle_map = 0,1",
+        "; filament_volume_map = 0,0",
+    ] {
+        assert!(
+            case.native.lines().any(|line| line == expected),
+            "{expected}"
+        );
+    }
+    for object in ["cube-1.stl", "cube-2.stl"] {
+        assert!(
+            case.native
+                .contains(&format!("; printing object {object} "))
+        );
+    }
+    case.compare(ares_core::GenerationMetadata::deterministic(
+        2026, 11, 10, 2, 0, 0,
+    ));
+}
+
+fn edited_project(
+    source: &[u8],
+    max_nozzles: [&str; 2],
+    mode: &str,
+    filament_type: Option<[&str; 2]>,
+) -> Vec<u8> {
     let mut input = ZipArchive::new(Cursor::new(source)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..input.len() {
@@ -97,7 +139,7 @@ fn norack_project(source: &[u8], mode: &str, filament_type: Option<[&str; 2]>) -
         match file.name() {
             "Metadata/project_settings.config" => {
                 let mut settings: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-                settings["extruder_max_nozzle_count"] = json!(["1", "1"]);
+                settings["extruder_max_nozzle_count"] = json!(max_nozzles);
                 settings["filament_map_mode"] = json!(mode);
                 if let Some(kind) = filament_type {
                     settings["filament_type"] = json!(kind);
