@@ -4,7 +4,7 @@
 use crate::ExtrusionRole;
 
 use super::helpers::set_fan_line;
-use super::helpers::{LineMotion, split_line};
+use super::helpers::{LineMotion, e_digits, replace_word, split_line, xyz_digits};
 use super::{BufferData, FanMover, Kickstart};
 
 impl FanMover {
@@ -142,7 +142,7 @@ impl FanMover {
         self.buffer.push_back(data);
     }
 
-    /// `_put_in_middle_G1` (FanMover.cpp:124-140): split the buffered line
+    /// `_put_in_middle_G1` (FanMover.cpp:135-191): split the buffered line
     /// at `nb_sec` from its start, inserting the fan line between.
     pub(super) fn put_in_middle(&mut self, index: usize, nb_sec: f32, line: BufferData) {
         let item_time = self.buffer[index].time;
@@ -150,36 +150,57 @@ impl FanMover {
             self.buffer.insert(index + 1, line);
         } else if nb_sec < item_time * 0.1 || item_time == 0.0 {
             self.buffer.insert(index, line);
-        } else {
+        } else if self.buffer[index].raw.starts_with("G1 ") {
             let percent = nb_sec / item_time;
-            let (before_raw, after_raw) =
-                split_line(&mut self.buffer[index], percent, self.relative_e);
-            let before = BufferData::new(before_raw, nb_sec, -1, false);
-            let after_time = item_time - nb_sec;
-            // FanMover.cpp:131-142: advance the remaining item's start
-            // coordinates by the consumed prefix delta.
-            let (dx, dy, dz, de) = (
-                self.buffer[index].dx,
-                self.buffer[index].dy,
-                self.buffer[index].dz,
-                self.buffer[index].de,
-            );
-            self.buffer[index].x += dx * percent;
-            self.buffer[index].y += dy * percent;
-            self.buffer[index].z += dz * percent;
-            if !self.relative_e {
-                self.buffer[index].e += de * percent;
-            }
-            self.buffer[index].raw = after_raw;
-            self.buffer[index].time = after_time;
-            self.buffer[index].dx = dx * (1.0 - percent);
-            self.buffer[index].dy = dy * (1.0 - percent);
-            self.buffer[index].dz = dz * (1.0 - percent);
-            self.buffer[index].de = de * (1.0 - percent);
-            self.buffer.insert(index, line);
+            let before = self.split_middle_item(index, percent);
             self.buffer.insert(index, before);
-            self.buffer_time_size += 0.0;
+            self.buffer.insert(index, line);
+        } else {
+            self.buffer.insert(index, line);
         }
+    }
+
+    fn split_middle_item(&mut self, index: usize, percent: f32) -> BufferData {
+        let high_precision = self.line_high_precision(&self.buffer[index]);
+        let xyz_dp = xyz_digits(high_precision);
+        let e_dp = e_digits(high_precision);
+        let relative_e = self.relative_e;
+        let mut before = self.buffer[index].clone();
+        before.time *= percent;
+        self.buffer[index].time *= 1.0 - percent;
+        let item = &mut self.buffer[index];
+        if item.dx != 0.0 {
+            before.dx = item.dx * percent;
+            item.x += before.dx;
+            item.dx *= 1.0 - percent;
+            before.raw = replace_word(&before.raw, 'X', before.x + before.dx, xyz_dp);
+        }
+        if item.dy != 0.0 {
+            before.dy = item.dy * percent;
+            item.y += before.dy;
+            item.dy *= 1.0 - percent;
+            before.raw = replace_word(&before.raw, 'Y', before.y + before.dy, xyz_dp);
+        }
+        if item.dz != 0.0 {
+            before.dz = item.dz * percent;
+            item.z += before.dz;
+            item.dz *= 1.0 - percent;
+            before.raw = replace_word(&before.raw, 'Z', before.z + before.dz, xyz_dp);
+        }
+        if item.de == 0.0 {
+            return before;
+        }
+        before.de = item.de * percent;
+        if relative_e {
+            before.raw = replace_word(&before.raw, 'E', before.de, e_dp);
+            item.de *= 1.0 - percent;
+            item.raw = replace_word(&item.raw, 'E', item.de, e_dp);
+        } else {
+            item.e += before.de;
+            item.de *= 1.0 - percent;
+            before.raw = replace_word(&before.raw, 'E', before.e + before.de, e_dp);
+        }
+        before
     }
 
     /// `_print_in_middle_G1` (FanMover.cpp:193–235) emits the fan command
@@ -199,7 +220,14 @@ impl FanMover {
             self.append_fan_line(fan_line);
         } else if item.raw.starts_with("G1 ") {
             let percent = nb_sec / item.time;
-            let (before, after) = split_line(&mut item, percent, self.relative_e);
+            let high_precision = self.line_high_precision(&item);
+            let (before, after) = split_line(
+                &mut item,
+                percent,
+                self.relative_e,
+                xyz_digits(high_precision),
+                e_digits(high_precision),
+            );
             self.output.push_str(&before);
             self.output.push('\n');
             self.append_fan_line(fan_line);
