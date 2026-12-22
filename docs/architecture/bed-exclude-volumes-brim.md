@@ -73,7 +73,61 @@ legacy bed masks, and shared single-nozzle behavior unchanged. Automatic,
 layer-dependent, unresolved, multi-wall-filament, and mixed-filament
 mapping are outside this slice, as are toolhead-offset volumes, shared
 volumes on multi-nozzle printers, combined brims, belt printing,
-arrangement, support clipping, and travel routing.
+arrangement, and support clipping.
+
+## Travel avoidance
+
+`bed_exclude_volumes` and `extruder_bed_exclude_volumes` also feed
+`ExclusionVolumeTravelAvoidance` (`ExclusionVolumeTravelAvoidance.cpp:430–720`,
+`ExclusionVolumeGeometry.cpp`, `GCode.cpp:2858,4690,8397–8428,10435–10620`).
+The router keeps only `is_collision_volume()` regions, translates each
+extruder space by the plate origin minus that extruder's offset, expands the
+union of overlapping footprints by
+`max(SCALED_EPSILON, scale_(max(0.05, 0.1 * max_nozzle_diameter)))`, and
+shrinks the valid bed by the same clearance with the upstream union fallback.
+Legacy `bed_exclude_area` material keep-outs never constrain machine travel.
+
+Routing uses the upstream Z-interval and bounding-box prefilters, leaves
+travels unchanged when an endpoint lies inside an active obstacle, and runs
+up to `MAX_REROUTE_ITERATIONS = 16` detour replacements around intersected
+obstacles. Each detour is checked against the valid bed and all obstacles,
+then the final path is simplified and checked again. The router returns the
+replacement path only when the result reaches `Status::Rerouted`. A route
+failure in `DetourFailed`, `FinalPathInvalid`, or `IterationLimit` returns
+`SliceError::UnsupportedProjectFeature("bed_exclude_volumes travel avoidance:
+<detail>")`; other non-rerouted outcomes leave the travel unchanged.
+
+Travel integration preserves upstream retraction and planned-lift behavior:
+the initial route and `needs_retraction` recomputation, post-retraction wipe
+repositioning and second route, explicit-Z detour interpolation, pending
+startup positions obtained from the start G-code stream, origin travel,
+wipe-tower travels, and toolchange position capture/synchronization
+(`GCode.cpp:4690,8397–8428,11054,11472`; `GCodeWriter.cpp:1096–1215`). The
+destinations are `motion/exclusion.rs`,
+`motion/exclusion/geometry.rs`, `motion/exclusion/geometry/route.rs`,
+`motion/exclusion/geometry/route/detour.rs`, `motion/exclusion/scan.rs`,
+`motion/origin.rs`, `motion/path/start_travel.rs`,
+`motion/path/start_travel/approach.rs`,
+`motion/path/start_travel/approach/waypoints.rs`, and
+`motion/toolchange_position.rs`.
+
+Processor-side collision-volume path checking and its warning reporting are
+documented in `docs/architecture/exclusion-volume-path-check.md`; this slice
+owns travel routing only.
+
+Public coverage for rerouted travel lives in
+`crates/ares-core/tests/exclusion_volume_travel_avoidance.rs` and in the four
+Native-backed brim cases
+`brim_bed_exclusion::brim_types::hole_volume_preserves_outer_and_inner_brim_parity`,
+`brim_bed_exclusion::brim_types::hole_volume_preserves_inner_only_brim_parity`,
+`brim_bed_exclusion::per_extruder_types::first_slot_inner_only_brim_matches_native_parity`,
+and
+`brim_bed_exclusion::per_extruder_types::second_slot_inner_only_brim_matches_native_parity`.
+The brim cases compare brim counts and complete generator-line-only output
+from both the project API and `ares slice` with Native.
+
+Belt-specific collision-volume projection and combined-brim clipping remain
+outside this port; the brim-clipping behavior above is unchanged.
 
 ## Public output checks
 
