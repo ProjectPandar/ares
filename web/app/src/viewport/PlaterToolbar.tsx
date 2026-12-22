@@ -2,7 +2,9 @@ import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
-import { addPlate, autoOrient, changeInstances, MAX_PLATES, splitToObjects, splitToParts } from "../state/plates";
+import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
+import { splitToObjects, splitToParts } from "../state/platerOps";
+import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/ObjectMenu";
 import { filamentNames } from "../sidebar/options";
@@ -98,6 +100,7 @@ export function PlaterToolbar({
 }) {
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
+  const selection = useApp((state) => state.filamentSelection);
   const slicing = useApp((state) => state.slice.status === "slicing");
   const splitReady = useApp(
     ({ plater, loadingFile, arranging, orienting, slice }) =>
@@ -121,17 +124,11 @@ export function PlaterToolbar({
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
   const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
   const selectedObject = index >= 0 ? scene!.objects[index] : undefined;
-  const splitVolume = selectedObject?.volumes.findIndex(({ type }) => type === "ModelPart") ?? -1;
-  const canSplit = splitReady && !!selectedObject && selectedObject.instances.length === 1;
-  // ObjectList::is_splittable (GUI_ObjectList.cpp:3613): to objects needs more
-  // than one volume or a splittable first volume; to parts (object selected,
-  // GUI_ObjectList.cpp:3592) needs the single volume to be splittable.
-  const volumes = selectedObject?.volumes ?? [];
-  const canSplitObjects =
-    canSplit &&
-    volumes.some(({ type }) => type === "ModelPart") &&
-    (volumes.length > 1 || (volumes[0]?.splittable ?? false));
-  const canSplitParts = canSplit && volumes.length === 1 && (volumes[0]?.splittable ?? false) && splitVolume >= 0;
+  const splitTargets =
+    selection.length === 1 ? selection : selection.length === 0 && selected !== null ? [{ object: selected }] : [];
+  const split = splitReady ? splitAvailability(scene ?? null, splitTargets) : null;
+  const canSplitObjects = !!split?.toObjects;
+  const canSplitParts = !!split?.toParts;
   const edits = instanceEdits(selectedObject);
   const plates = scene?.plates.length ?? 0;
   const gizmos =
@@ -199,7 +196,7 @@ export function PlaterToolbar({
             icon="split_objects"
             themePair
             enabled={canSplitObjects}
-            onClick={() => void splitToObjects(index)}
+            onClick={() => split && void splitToObjects(split.object)}
           />
           <Item
             name="Split to parts"
@@ -207,7 +204,7 @@ export function PlaterToolbar({
             icon="split_parts"
             themePair
             enabled={canSplitParts}
-            onClick={() => void splitToParts(index, splitVolume)}
+            onClick={() => split && void splitToParts(split.object, split.volumeIndex)}
           />
           <Item
             name="Variable layer height"

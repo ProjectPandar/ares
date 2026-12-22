@@ -6,7 +6,7 @@
  * the states ahead. A new plater session (a loaded project) starts an empty stack
  * (`SnapshotType::ProjectSeparator`); the worker releases the old session's snapshots with it.
  */
-import type { SceneObject } from "@ares-slicer/wasm";
+import type { Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
@@ -18,27 +18,31 @@ interface Snapshot {
   selectedObject: number | null;
   selectedInstance: number | null;
   filamentSelection: FilamentSelection[];
+  /** The scene geometry and object list at the snapshot, for structural edits. */
+  scene: Scene;
 }
 
 let snapshots: Snapshot[] = [];
 /** The index of the shown state; `snapshots.length` while it is not saved (the topmost state). */
 let active = 0;
-/**
- * The objects of the loaded scene: an edit changes only instances and removes objects, so every
- * snapshot's objects are among them.
- */
-let loadedObjects: readonly SceneObject[] = [];
 
-useApp.subscribe(({ plater, scene }, previous) => {
+useApp.subscribe(({ plater }, previous) => {
   if (plater === previous.plater) return;
   snapshots = [];
   active = 0;
-  loadedObjects = scene?.objects ?? [];
 });
 
 function capture(name?: string): Snapshot {
-  const { plater, currentPlate, selectedObject, selectedInstance, filamentSelection } = useApp.getState();
-  return { id: plater!.takeSnapshot(), name, currentPlate, selectedObject, selectedInstance, filamentSelection };
+  const { plater, scene, currentPlate, selectedObject, selectedInstance, filamentSelection } = useApp.getState();
+  return {
+    id: plater!.takeSnapshot(),
+    name,
+    currentPlate,
+    selectedObject,
+    selectedInstance,
+    filamentSelection,
+    scene: scene!,
+  };
 }
 
 /** Saves the plater before an edit (`Plater::TakeSnapshot`). */
@@ -66,9 +70,17 @@ export async function redo() {
   await load(++active);
 }
 
+/** Drops the snapshot saved for an edit that failed before changing the plater. */
+export async function discardSnapshot() {
+  if (active === 0 || active !== snapshots.length) return;
+  const snapshot = snapshots.pop()!;
+  active = snapshots.length;
+  await useApp.getState().plater?.dropSnapshots([snapshot.id]);
+}
+
 async function load(index: number) {
-  const { id, currentPlate, selectedObject, selectedInstance, filamentSelection } = snapshots[index];
+  const { id, currentPlate, selectedObject, selectedInstance, filamentSelection, scene } = snapshots[index];
   const layout = await useApp.getState().plater!.loadSnapshot(id);
   useApp.setState({ selectedObject, selectedInstance, filamentSelection });
-  applyLayout(layout, currentPlate, loadedObjects);
+  applyLayout(layout, currentPlate, scene.objects, scene);
 }

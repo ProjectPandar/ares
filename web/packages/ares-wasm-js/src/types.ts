@@ -89,6 +89,8 @@ export interface SceneObject {
   usedFilaments: number[];
   /** `ModelObject::is_mm_painted`: a model part has Color Painting. */
   mmPainted: boolean;
+  /** `ModelObject::is_cut`: valid cut information is attached. */
+  isCut?: boolean;
 }
 
 export interface ScenePlate {
