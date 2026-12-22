@@ -14,6 +14,9 @@ use super::{
 };
 use crate::{OrcaRunner, artifacts, native_wall_clock::result_comparison_bytes, runner::repo_root};
 
+#[path = "cli_user_preset_bundles.rs"]
+mod cli_user_preset_bundles;
+
 #[derive(Clone, Copy)]
 enum Source {
     Selected,
