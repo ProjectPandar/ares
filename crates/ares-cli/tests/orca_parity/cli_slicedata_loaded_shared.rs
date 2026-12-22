@@ -309,7 +309,7 @@ fn slicedata_loaded_shared_missing_cache_falls_back_like_native() {
         "explicit shared fixture exports one cache"
     );
     let (shared_name, _) = &exported[0];
-    let variants: [(&str, Vec<(String, Vec<u8>)>); 2] = [
+    let variants = [
         ("empty-cache", Vec::new()),
         ("empty-file", vec![(shared_name.clone(), Vec::new())]),
     ];
