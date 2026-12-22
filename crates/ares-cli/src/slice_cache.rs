@@ -4,26 +4,46 @@ use ares_core::{SliceDataLoad, SliceError, SlicedPlate};
 
 use crate::failure::CliFailure;
 
-/// `OrcaSlicer.cpp:7093-7113`: a missing cache directory falls back to normal
-/// slicing; direct STL inputs keep refusing an existing cache payload.
-pub(crate) fn check_load(path: Option<&Path>) -> Result<(), CliFailure> {
-    let Some(path) = path else {
-        return Ok(());
+fn supported_payload(bytes: &[u8]) -> bool {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return false;
     };
-    if path.exists() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!(
-                "loading slicing cache data from {} is not supported",
-                path.display()
-            ),
-        )
-        .into());
+    if !value.is_object() {
+        return false;
     }
-    Ok(())
+    let mut supported = true;
+    check_polylines(&value, &mut supported);
+    supported
 }
 
-/// Reads `DIR/<plate>/obj_<id>.json` bytes without parsing; core validates them.
+fn check_polylines(value: &serde_json::Value, supported: &mut bool) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, child) in map {
+                if key == "polyline" && !child.is_object() {
+                    *supported = false;
+                    return;
+                }
+                check_polylines(child, supported);
+                if !*supported {
+                    return;
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                check_polylines(item, supported);
+                if !*supported {
+                    return;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Reads object-form `DIR/<plate>/obj_<id>.json` payloads; malformed payloads
+/// and the raw array-form polyline layout fall back to normal slicing.
 pub(crate) fn load_payload(root: Option<&Path>) -> SliceDataLoad {
     let Some(root) = root else {
         return SliceDataLoad::new();
@@ -49,7 +69,9 @@ pub(crate) fn load_payload(root: Option<&Path>) -> SliceDataLoad {
             else {
                 continue;
             };
-            if let Ok(bytes) = fs::read(file_entry.path()) {
+            if let Ok(bytes) = fs::read(file_entry.path())
+                && supported_payload(&bytes)
+            {
                 load.insert(plate, id, bytes);
             }
         }

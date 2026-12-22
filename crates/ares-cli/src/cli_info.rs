@@ -236,7 +236,11 @@ pub(super) fn run_export_stl_with_info(args: &mut DirectSliceArgs) -> Result<(),
 }
 
 pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
+    #[cfg(target_os = "linux")]
+    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let (text, upward_report) = info_text(&mut args)?;
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
     print_text(&text)?;
     #[cfg(target_os = "linux")]
     {
@@ -249,6 +253,8 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
             &upward_report,
             &[],
         );
+        #[cfg(target_os = "linux")]
+        pipe.finish_project();
     }
     #[cfg(not(target_os = "linux"))]
     let _ = upward_report;

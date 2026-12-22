@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use ares_core::{GCodeProcessorResult, ProcessedGCode};
+use ares_core::{GCodeProcessorResult, ProcessedGCode, SliceError, SlicedPlate};
 
 use crate::failure::CliFailure;
 
@@ -9,10 +9,11 @@ pub(super) fn write(
     processed: ProcessedGCode,
     export: bool,
     plate: u32,
+    report: &SlicedPlate,
 ) -> Result<(), CliFailure> {
     fs::write(output, processed.gcode)?;
     if export {
-        write_sidecar(output, &processed.result, plate)?;
+        write_sidecar(output, &processed.result, plate, report)?;
     }
     Ok(())
 }
@@ -21,16 +22,47 @@ pub(super) fn write_sidecar(
     output: &Path,
     result: &GCodeProcessorResult,
     plate: u32,
+    report: &SlicedPlate,
 ) -> Result<(), CliFailure> {
     let path = output.with_extension("statistics.json");
     let bytes = result.statistics().to_json_bytes()?;
     fs::write(&path, bytes).map_err(|_| {
         CliFailure::statistics_write(
-            &path,
             plate,
+            report,
             #[cfg(target_os = "linux")]
             output,
         )
     })?;
+    Ok(())
+}
+
+pub(super) fn write_batch_plate(
+    (directory, export, plate, result, report): (
+        Option<&Path>,
+        bool,
+        u32,
+        &GCodeProcessorResult,
+        &SlicedPlate,
+    ),
+    publish_failure: &mut Option<CliFailure>,
+) -> Result<(), SliceError> {
+    let Some(directory) = directory.filter(|path| !path.as_os_str().is_empty()) else {
+        return Ok(());
+    };
+    if !export {
+        return Ok(());
+    }
+    if let Err(failure) = write_sidecar(
+        &directory.join(format!("plate_{plate}.gcode")),
+        result,
+        plate,
+        report,
+    ) {
+        *publish_failure = Some(failure);
+        return Err(SliceError::InvalidInput(
+            "statistics export failed".to_owned(),
+        ));
+    }
     Ok(())
 }
