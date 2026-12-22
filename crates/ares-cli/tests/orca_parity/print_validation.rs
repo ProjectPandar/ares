@@ -37,6 +37,8 @@ mod organic_support;
 mod positive;
 #[path = "print_validation/rejections.rs"]
 pub(crate) mod rejections;
+#[path = "print_validation/spiral_vase.rs"]
+mod spiral_vase;
 #[path = "print_validation/tiq2_corner.rs"]
 pub(crate) mod tiq2_corner;
 
