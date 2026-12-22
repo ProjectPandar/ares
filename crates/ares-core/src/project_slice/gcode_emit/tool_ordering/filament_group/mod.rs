@@ -53,10 +53,11 @@ pub(super) fn check_scope(
         && (!manual || multiple_nozzles)
         && !tpu_outside_flush_solver;
     let sequential = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
-    // Print.cpp:3670–3743 runs the static no-rack Match fallback on collected
-    // sequential layers; multi-nozzle modes remain outside this slice.
+    // Print.cpp:3670–3743 runs the static no-rack Match fallback and the
+    // multi-nozzle Manual solver on collected sequential layers.
     let sequential_mode_supported = mode == ProjectFilamentMapMode::AutoForFlush
-        || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles);
+        || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles)
+        || (mode == ProjectFilamentMapMode::Manual && multiple_nozzles);
     if automatic
         && ((sequential && objects > 1 && !sequential_mode_supported)
             || !matches!(nozzle_diameters, 1 | 2))
