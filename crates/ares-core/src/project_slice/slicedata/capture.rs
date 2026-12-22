@@ -5,23 +5,17 @@ use crate::{SliceError, project_slice::island_print_order::PreparedPostIslandPri
 
 use super::{
     config_hash::region_config_hash,
-    model::{SliceDataFirstLayerGroup, SliceDataLayer, SliceDataLayerRegion, SliceDataObject},
+    model::{
+        SliceDataFirstLayerGroup, SliceDataLayer, SliceDataLayerRegion, SliceDataObject,
+        SliceDataSupportLayer,
+    },
 };
-use convert::{expolygon, expolygon_bbox, expolygons_bbox, surface};
+use convert::{expolygon, expolygon_bbox, expolygons_bbox, support_fills, surface};
 use entities::collect as collect_entities;
 
 pub(in crate::project_slice) fn capture(
     ordered: &PreparedPostIslandPrintOrder,
 ) -> Result<Vec<SliceDataObject>, SliceError> {
-    if ordered
-        .support_layers
-        .iter()
-        .any(|layers| !layers.is_empty())
-    {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "slicedata support_layers are not supported (Print.cpp:6760-6820)".to_owned(),
-        ));
-    }
     let traversal = &ordered
         .predecessor
         .predecessor
@@ -142,11 +136,34 @@ pub(in crate::project_slice) fn capture(
                 slices: slices.iter().map(expolygon).collect(),
             })
             .collect();
+        let support_layers = ordered
+            .support_layers
+            .get(object_index)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|layer| SliceDataSupportLayer {
+                layer: SliceDataLayer {
+                    print_z: layer.print_z,
+                    height: layer.height,
+                    slice_z: layer.slice_z,
+                    layer_id: layer.id,
+                    sliced_polygons: layer.slices.iter().map(expolygon).collect(),
+                    sliced_bboxes: layer.slices.iter().map(expolygon_bbox).collect(),
+                    overhang_polygons: Vec::new(),
+                    overhang_bbox: expolygons_bbox(&[]),
+                    layer_regions: Vec::new(),
+                },
+                interface_id: layer.interface_id,
+                support_type: if layer.inner_tree { 1 } else { 0 },
+                support_islands: layer.support_islands.iter().map(expolygon).collect(),
+                support_fills: support_fills(&layer.support_fills),
+            })
+            .collect();
         objects.push(SliceDataObject {
             name: project_object.name().to_owned(),
             identify_id,
             layers,
-            support_layers: Vec::new(),
+            support_layers,
             first_layer_groups,
         });
     }

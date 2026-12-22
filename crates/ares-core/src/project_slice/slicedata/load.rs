@@ -86,10 +86,9 @@ pub(in crate::project_slice) fn resolve(
     };
     let object = match read_object(bytes, &target) {
         Ok(object) => object,
-        Err(
-            error @ (SliceDataError::UnsupportedSupportLayers
-            | SliceDataError::UnsupportedBridgeEdges),
-        ) => return Err(SliceError::UnsupportedProjectFeature(error.to_string())),
+        Err(error @ SliceDataError::UnsupportedBridgeEdges) => {
+            return Err(SliceError::UnsupportedProjectFeature(error.to_string()));
+        }
         Err(error @ SliceDataError::InvalidVolumeIndex { .. }) => {
             // `Print.cpp:7086-7099`: Native returns CLI_IMPORT_CACHE_LOAD_FAILED;
             // the CLI probe falls back to normal slicing with the same result.
