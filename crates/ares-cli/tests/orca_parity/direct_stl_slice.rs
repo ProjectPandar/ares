@@ -6,6 +6,8 @@ use serde_json::Value;
 
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
 
+#[path = "direct_stl_slice/drc_import.rs"]
+mod drc_import;
 #[path = "direct_stl_slice/empty_print.rs"]
 mod empty_print;
 #[path = "direct_stl_slice/machine_preheating.rs"]
