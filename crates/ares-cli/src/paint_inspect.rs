@@ -12,11 +12,15 @@ use crate::{
 };
 
 pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
+    #[cfg(target_os = "linux")]
+    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let output = args.outputdir.clone().unwrap_or_default();
     let output = output.as_path();
     #[cfg(target_os = "linux")]
     let report = output.join("result.json");
     let (project, sources) = crate::inspect_load::load(&mut args, output)?;
+    #[cfg(target_os = "linux")]
+    pipe.loading_finished();
     write_summary(&project, &sources, output)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
@@ -26,6 +30,8 @@ pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
         &[],
         &[],
     );
+    #[cfg(target_os = "linux")]
+    pipe.finish_project();
     Ok(())
 }
 

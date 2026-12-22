@@ -134,8 +134,6 @@ pub(super) async fn run(
     {
         return Err(CliFailure::empty_selected_import(input, &output, error));
     }
-    #[cfg(target_os = "linux")]
-    pipe.require_saved_project(&project)?;
     let orient = args.orient == Some(1);
     project.check_post_process(&context).map_err(map_err)?;
     if args.repair == Some(true) {

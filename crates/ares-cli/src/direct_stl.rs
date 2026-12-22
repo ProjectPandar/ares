@@ -39,7 +39,7 @@ pub(super) async fn run(
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
     #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_direct(args)?;
+    let pipe = crate::progress_pipe::ProgressPipe::start_direct(args);
     let saved_slice = args.saved_project_slice();
     let strict_mode = args.strict_enabled();
     if !saved_slice {
@@ -171,6 +171,10 @@ pub(super) async fn run(
             Vec::new()
         } else {
             timer = time_limit::SliceTimer::start(limit);
+            #[cfg(target_os = "linux")]
+            let mut progress = pipe.prepare_slice();
+            #[cfg(target_os = "linux")]
+            let context = crate::progress_pipe::with_callback(context, &mut progress);
             let processed = if let Some(imported) = &imported {
                 ares_core::slice_imported_stl_with_defaults_processed_with_overrides(
                     imported,
@@ -259,6 +263,8 @@ pub(super) async fn run(
                     (&[], &[]),
                     &[],
                 );
+                #[cfg(target_os = "linux")]
+                pipe.finish_project();
                 return Ok(());
             } else if export_before_slice {
                 settings_export::write(&destination, &json?)?;
