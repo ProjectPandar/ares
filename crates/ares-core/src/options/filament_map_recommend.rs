@@ -8,7 +8,7 @@
 //! `gcode_emit::tool_ordering::recommend`. This early phase preserves their
 //! input maps; it only resolves the independent single-head route.
 
-use crate::{OrcaInt, ProjectFilamentMapMode, ProjectSettings};
+use crate::{OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings};
 
 /// OrcaSlicer.cpp:6937–6969: CLI auto-map preparation replaces per-head AMS counts.
 pub(crate) fn prepare_multi_extruder_cli_defaults(settings: &mut ProjectSettings) {
@@ -34,16 +34,16 @@ pub(crate) fn apply_recommended_filament_map(settings: &mut ProjectSettings) {
 
 /// ToolOrdering.cpp:1171-1173,1200-1206 and FilamentGroup.cpp:40-50.
 /// Used IDs have already passed collect_extruders and handle_dontcare.
-pub(crate) fn apply_used_tpu_map(
-    settings: &mut ProjectSettings,
+pub(crate) fn used_tpu_map(
+    settings: &ProjectSettings,
     used: &[usize],
     is_bbl: bool,
-) -> bool {
+) -> Option<OrcaInts> {
     if settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::Manual
         || settings.project.print.nozzle_diameter.0.len() != 2
         || !is_bbl
     {
-        return false;
+        return None;
     }
     let types = &settings.filament.gcode.filament_type.0;
     let tpu = used
@@ -52,18 +52,14 @@ pub(crate) fn apply_used_tpu_map(
         .filter(|&id| types.get(id).unwrap_or(&types[0]) == "TPU")
         .collect::<Vec<_>>();
     if tpu.is_empty() {
-        return false;
+        return None;
     }
     let master = settings.printer.gcode.master_extruder_id.0;
     let mut map = vec![OrcaInt(3 - master); settings.filament.gcode.filament_colour.0.len()];
     for id in tpu {
         map[id] = OrcaInt(master);
     }
-    if settings.project.gcode.filament_map.0 == map {
-        return false;
-    }
-    settings.project.gcode.filament_map.0 = map;
-    true
+    Some(OrcaInts(map))
 }
 
 /// ToolOrdering.cpp:102–115,3095: check used filaments only, on BBL only.

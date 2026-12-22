@@ -104,6 +104,7 @@ pub(crate) fn get_at<T: Copy>(values: &[T], index: usize) -> T {
 
 /// `DynamicPrintConfig`: the composed settings by key (`full_config()`), each value the token
 /// `serialize` writes; a key without one reads the registry default.
+#[derive(Clone)]
 pub struct DynamicPrintConfig {
     tokens: HashMap<String, String>,
     cache: RefCell<HashMap<String, ConfigValue>>,

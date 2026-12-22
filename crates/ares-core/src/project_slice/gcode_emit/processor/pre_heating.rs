@@ -3,11 +3,14 @@
 //! Physical nozzle ownership is borrowed from the retained grouping result.
 
 mod injector;
+mod parse;
 
 use std::collections::BTreeMap;
 
 use crate::ProjectSettings;
-use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
+use crate::project_slice::gcode_emit::tool_ordering::{
+    NozzleGroup, layered_group::LayeredNozzleGroupResult,
+};
 
 /// `(unsigned)-1`: a machine G-code tag that was not seen.
 const SENTINEL: u32 = u32::MAX;
@@ -61,12 +64,14 @@ impl ExtruderUsage {
 }
 
 /// The usage blocks of `run_post_process`, in output line ids after `remap_gcode_id`.
-struct UsageBlocks {
+struct UsageBlocks<'a> {
     filaments: Vec<FilamentUsage>,
     extruders: Vec<ExtruderUsage>,
     skippable: Vec<(u32, u32)>,
     start_end: u32,
     end_start: u32,
+    layered_group: Option<&'a LayeredNozzleGroupResult>,
+    current_layer_id: usize,
 }
 
 /// `TimeProcessor::InsertedLinesMap` restricted to the injector line types.
@@ -78,11 +83,16 @@ type InsertedLines = BTreeMap<u32, Vec<String>>;
 pub(super) fn inject_to_sink<'a>(
     (lines, line_map): (impl IntoIterator<Item = &'a str>, &[u32]),
     settings: &ProjectSettings,
-    (nozzle_group_result, nozzle_counts): (&[NozzleGroup], &[i64]),
+    (nozzle_group_result, nozzle_counts, layered_group): (
+        &[NozzleGroup],
+        &[i64],
+        Option<&LayeredNozzleGroupResult>,
+    ),
     (gcode, moves): (&[u8], &mut crate::gcode_processor::ChunkedMoves),
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<usize, crate::SliceError> {
-    let blocks = UsageBlocks::build(lines, settings, nozzle_group_result).remap(line_map);
+    let blocks =
+        UsageBlocks::build(lines, settings, nozzle_group_result, layered_group).remap(line_map);
     // `:2005-2014`: the injector reads a float prefix sum of the per-move times.
     let mut elapsed = 0.0_f32;
     let times = moves
@@ -94,7 +104,11 @@ pub(super) fn inject_to_sink<'a>(
         .collect::<Vec<_>>();
     let inserted = injector::Injector::new(
         settings,
-        (nozzle_group_result, nozzle_counts),
+        (
+            nozzle_group_result,
+            nozzle_counts,
+            layered_group.is_some_and(LayeredNozzleGroupResult::is_dynamic),
+        ),
         moves,
         &times,
         &blocks,
@@ -141,13 +155,14 @@ fn splice_to_sink(
     writer.finish()
 }
 
-impl UsageBlocks {
+impl<'a> UsageBlocks<'a> {
     /// `build_usage_blocks` over every raw processor input line (`:1689-1771,1824-1835`) and
     /// the machine bounds (`:1883-1908`).
-    fn build<'a>(
-        lines: impl IntoIterator<Item = &'a str>,
+    fn build<'b>(
+        lines: impl IntoIterator<Item = &'b str>,
         settings: &ProjectSettings,
         nozzle_group_result: &[NozzleGroup],
+        layered_group: Option<&'a LayeredNozzleGroupResult>,
     ) -> Self {
         let mut blocks = Self {
             filaments: Vec::new(),
@@ -156,8 +171,14 @@ impl UsageBlocks {
             skippable: Vec::new(),
             start_end: SENTINEL,
             end_start: SENTINEL,
+            layered_group,
+            current_layer_id: 0,
         };
         for (index, line) in lines.into_iter().enumerate() {
+            if line == super::super::tags::CHANGE_LAYER || line == super::super::tags::LAYER_CHANGE
+            {
+                blocks.current_layer_id += 1;
+            }
             blocks.line(line, index as u32 + 1, settings, nozzle_group_result);
         }
         if let Some(last) = blocks.filaments.last_mut() {
@@ -165,10 +186,24 @@ impl UsageBlocks {
         }
         if blocks.extruders.len() > 1 {
             let first = blocks.filaments.first().map_or(0, |block| block.filament);
-            let nozzle =
-                super::super::motion::tool_selection::nozzle(settings, first as usize) as i32;
+            let (nozzle, extruder) = match layered_group {
+                Some(group) => {
+                    let nozzle = group.first_nozzle_for_filament(first.max(0) as usize);
+                    (
+                        nozzle.map_or(-1, |nozzle| nozzle.group_id as i32),
+                        nozzle.map_or(-1, |nozzle| nozzle.extruder as i32),
+                    )
+                }
+                None => {
+                    let nozzle = super::super::motion::tool_selection::nozzle(
+                        settings,
+                        first.max(0) as usize,
+                    ) as i32;
+                    (nozzle, parse::extruder_of(nozzle, nozzle_group_result))
+                }
+            };
             let leading = &mut blocks.extruders[0];
-            leading.extruder = extruder_of(nozzle, nozzle_group_result);
+            leading.extruder = extruder;
             leading.start = UsageEdge {
                 filament: first,
                 nozzle,
@@ -206,15 +241,15 @@ impl UsageBlocks {
         let command = line.trim_start_matches([' ', '\t']);
         // `GCodeProcessor.cpp:1660-1686,1746-1771`: split usage around cross-head ramming.
         if let Some(rest) = command.strip_prefix("; NOZZLE_CHANGE_START ") {
-            if nozzle_change_edges(rest, id).is_some() {
+            if parse::nozzle_change_edges(rest, id).is_some() {
                 self.extruders.last_mut().unwrap().post_extrusion_start = id;
             }
             return;
         }
         if let Some(rest) = command.strip_prefix("; NOZZLE_CHANGE_END ") {
-            if let Some((old, new)) = nozzle_change_edges(rest, id) {
+            if let Some((old, new)) = parse::nozzle_change_edges(rest, id) {
                 self.extruders.last_mut().unwrap().end = old;
-                let extruder = extruder_of(new.nozzle, nozzle_group_result);
+                let extruder = parse::extruder_of(new.nozzle, nozzle_group_result);
                 self.extruders.push(ExtruderUsage::new(extruder, new));
             }
             return;
@@ -239,7 +274,7 @@ impl UsageBlocks {
         } else {
             None
         };
-        if let Some(selection) = selection.and_then(filament_change) {
+        if let Some(selection) = selection.and_then(parse::filament_change) {
             self.filament_change(selection, id, settings, nozzle_group_result);
         }
     }
@@ -258,14 +293,25 @@ impl UsageBlocks {
         if let Some(last) = self.filaments.last_mut() {
             last.upper = id;
         }
+        let layered = self.layered_group;
         let nozzle = if nozzle == -1 {
-            super::super::motion::tool_selection::nozzle(settings, filament as usize) as i32
+            match layered {
+                Some(group) => group
+                    .nozzle_for_filament(
+                        filament.max(0) as usize,
+                        i32::try_from(self.current_layer_id).unwrap_or(i32::MAX),
+                    )
+                    .map_or(-1, |nozzle| nozzle.group_id as i32),
+                None => {
+                    super::super::motion::tool_selection::nozzle(settings, filament as usize) as i32
+                }
+            }
         } else {
             nozzle
         };
         self.filaments.push(FilamentUsage {
             filament,
-            extruder: extruder_of(nozzle, nozzle_group_result),
+            extruder: parse::extruder_of(nozzle, nozzle_group_result),
             nozzle,
             lower: id,
             upper: SENTINEL,
@@ -296,75 +342,4 @@ impl UsageBlocks {
         remap(&mut self.end_start);
         self
     }
-}
-
-/// The four decimal IDs following a Type1 nozzle-change tag (`:1660-1670`).
-fn nozzle_change_edges(rest: &str, line: u32) -> Option<(UsageEdge, UsageEdge)> {
-    let mut fields = rest.split_ascii_whitespace();
-    let mut id = |tag: &str| {
-        let digits = fields.next()?.strip_prefix(tag)?;
-        if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        digits.parse::<i32>().ok()
-    };
-    let old_filament = id("OF")?;
-    let new_filament = id("NF")?;
-    let old_nozzle = id("ON")?;
-    let new_nozzle = id("NN")?;
-    Some((
-        UsageEdge {
-            filament: old_filament,
-            nozzle: old_nozzle,
-            line,
-        },
-        UsageEdge {
-            filament: new_filament,
-            nozzle: new_nozzle,
-            line,
-        },
-    ))
-}
-
-/// `get_valid_extruder_id` (`GCodeProcessor.cpp:2217-2223`) over the retained grouping.
-fn extruder_of(nozzle: i32, nozzle_group_result: &[NozzleGroup]) -> i32 {
-    nozzle_group_result
-        .get(nozzle as usize)
-        .map_or(0, |group| group.extruder as i32)
-}
-
-/// The `istringstream` reads after `T`, `;VT` or `M1020 … S`: a filament id in `0..255`, then
-/// the integer after the first later `H`, or -1 without one.
-fn filament_change(rest: &str) -> Option<(i32, i32)> {
-    let (Ok(filament), rest) = stream_int(rest)? else {
-        return None;
-    };
-    if !(0..255).contains(&filament) {
-        return None;
-    }
-    // C++11 stores 0 when no integer follows `H`, and the clamped value on overflow.
-    let nozzle = rest.split_once('H').map_or(-1, |(_, after)| {
-        stream_int(after).map_or(0, |(id, _)| id.unwrap_or_else(|clamped| clamped))
-    });
-    Some((filament, nozzle))
-}
-
-/// `std::istream >> int`: skips whitespace and reads an optional sign and digits. An
-/// out-of-range value fails the extraction and stores the clamped value (`Err`).
-fn stream_int(text: &str) -> Option<(Result<i32, i32>, &str)> {
-    let text = text.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == '\x0b');
-    let sign = usize::from(text.starts_with(['+', '-']));
-    let digits = text[sign..].bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 0 {
-        return None;
-    }
-    let end = sign + digits;
-    let value = text[..end].parse().map_err(|_| {
-        if text.starts_with('-') {
-            i32::MIN
-        } else {
-            i32::MAX
-        }
-    });
-    Some((value, &text[end..]))
 }

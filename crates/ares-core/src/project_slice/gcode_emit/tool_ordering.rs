@@ -6,14 +6,17 @@ mod custom_gcodes;
 mod first_layer;
 mod initialize;
 use initialize::{initialize_layers, initialize_layers_scoped, layer_index};
+pub(in crate::project_slice::gcode_emit) mod layered_group;
 pub(super) mod mixed;
 mod partitions;
 mod print_sequence;
 mod recommend;
 pub(super) use recommend::build_recommended;
+pub(in crate::project_slice::gcode_emit) use recommend::filament_group::dynamic::NozzleStatusRecorder;
 mod reorder;
 mod sequential;
 mod statistics;
+mod tower_support;
 
 pub(super) use sequential::build as build_sequential;
 
@@ -60,47 +63,10 @@ pub(super) struct ToolOrdering {
     last_layer_per_extruder: Vec<Option<f64>>,
     pub(super) first_extruder: Option<usize>,
     pub(super) tower_type: Option<crate::WipeTowerType>,
+    pub(super) layered_group: Option<layered_group::LayeredNozzleGroupResult>,
 }
 
 impl ToolOrdering {
-    /// `Print.cpp:5257-5289`: install a synthetic support layer for every
-    /// tower-only entry, not only the first contiguous run.
-    pub(super) fn install_tower_support_layers(
-        &mut self,
-        support: &mut [Vec<InstalledSupportLayer>],
-    ) {
-        if self.tower_type.is_none() {
-            return;
-        }
-        let tower_only =
-            |layer: &LayerTools| layer.has_wipe_tower && !layer.has_object && !layer.has_support;
-        // Upstream deliberately installs these in Print::objects().front().
-        let first = support.first_mut().expect("active print has an object");
-        for index in 0..self.layers.len() {
-            if !tower_only(&self.layers[index]) {
-                continue;
-            }
-            let previous_z = if index == 0 {
-                0.0
-            } else {
-                self.layers[index - 1].print_z
-            };
-            let layer = &mut self.layers[index];
-            layer.has_support = true;
-            if first
-                .iter()
-                .any(|support| (support.print_z - layer.print_z).abs() < 1e-4)
-            {
-                continue;
-            }
-            let insert = first.partition_point(|support| support.print_z < layer.print_z - 1e-4);
-            first.insert(
-                insert,
-                InstalledSupportLayer::for_wipe_tower(layer.print_z, layer.print_z - previous_z),
-            );
-        }
-    }
-
     /// `ToolOrdering::last_extruder` (`ToolOrdering.cpp:932-935`): the
     /// trailing extruder of the last non-empty layer.
     pub(super) fn last_extruder(&self) -> Option<usize> {
@@ -226,7 +192,7 @@ pub(super) fn build(
         OrderingScope::All => false,
     };
     let collected = collect_layers(traversal, objects, support, (raft, &[]), scope)?;
-    finish_layers(traversal, collected, (scoped, seeded))
+    finish_layers(traversal, collected, (scoped, seeded), None)
 }
 
 fn collect_layers(
@@ -365,15 +331,24 @@ fn finish_layers(
     traversal: &PreparedPostClassicTraversal,
     collected: CollectedLayers,
     (scoped, seeded): (bool, bool),
+    dynamic: Option<&[Vec<usize>]>,
 ) -> Result<ToolOrdering, crate::SliceError> {
     let mut layers = collected.layers;
     let object_bottom_z = collected.object_bottom_z;
-    reorder::apply(&mut layers, traversal, scoped, seeded)?;
+    if let Some(sequences) = dynamic {
+        for (layer, sequence) in layers.iter_mut().zip(sequences) {
+            layer.extruders.clone_from(sequence);
+        }
+    } else {
+        reorder::apply(&mut layers, traversal, scoped, seeded)?;
+    }
     let settings = &traversal.resolved.views.full;
     let max_height = max_layer_height(settings, collected.max_object_layer_height);
     partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     if partitions::insert_extruder(&mut layers, settings) {
-        reorder::apply(&mut layers, traversal, scoped, seeded)?;
+        if dynamic.is_none() {
+            reorder::apply(&mut layers, traversal, scoped, seeded)?;
+        }
         partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     }
     let requested =
@@ -394,5 +369,6 @@ fn finish_layers(
         last_layer_per_extruder,
         first_extruder,
         tower_type,
+        layered_group: None,
     })
 }

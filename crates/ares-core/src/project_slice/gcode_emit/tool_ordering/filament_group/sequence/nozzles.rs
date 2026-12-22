@@ -43,6 +43,16 @@ pub(super) fn sequences(context: &Context, map: &[usize]) -> (i32, Vec<Vec<usize
     let custom_enabled = !context.manual_multi_nozzle && !context.auto_multi_nozzle;
     let mut previous_extruder = 0;
     let mut previous_nozzle = [0; 2];
+    for (&head, nozzles) in &by_extruder {
+        if let Some(position) = nozzles.iter().position(|&nozzle| {
+            context
+                .nozzle_status
+                .get(&(context.nozzle_groups[nozzle].group_id as i32))
+                .is_some_and(|&filament| filament >= 0)
+        }) {
+            previous_nozzle[head] = position;
+        }
+    }
     let mut sequences = Vec::with_capacity(context.layers.len());
     for (layer, _) in context.layers.iter().enumerate() {
         if let Some(custom) = context.custom.get(&layer).filter(|_| custom_enabled) {

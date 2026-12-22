@@ -1,30 +1,55 @@
 //! `WipeTower.cpp:1489-1551,2921-2932,4513-4525`: writer acceleration state.
+use super::super::plan::Plan;
 use super::Writer;
 use crate::{FloatOrPercent, GCodeFlavor, ProjectSettings};
 use std::fmt::Write;
+
+fn normal_acceleration(settings: &ProjectSettings, slot: usize, first_layer: bool) -> f64 {
+    let object = &settings.process.object;
+    let values = if first_layer {
+        &object.initial_layer_acceleration
+    } else {
+        &object.default_acceleration
+    };
+    values.0.get(slot).map_or(0.0, |_| values.get_at(slot))
+}
+
+fn travel_acceleration(settings: &ProjectSettings, slot: usize, first_layer: bool) -> f64 {
+    let object = &settings.process.object;
+    let gcode = &settings.process.gcode;
+    if !first_layer {
+        let values = &object.travel_acceleration;
+        return values.0.get(slot).map_or(0.0, |_| values.get_at(slot));
+    }
+    if slot >= gcode.initial_layer_travel_acceleration.0.len() {
+        return 0.0;
+    }
+    let base = object.travel_acceleration.get_at(slot);
+    match gcode.initial_layer_travel_acceleration.get_at(slot) {
+        FloatOrPercent::Float(value) => value,
+        FloatOrPercent::Percent(value) => base * value.0 / 100.0,
+    }
+}
 
 impl Writer {
     pub(in super::super) fn configure_accelerations(
         &mut self,
         settings: &ProjectSettings,
         first_layer: bool,
+        plan: &Plan,
+        layer: usize,
     ) {
-        let object = &settings.process.object;
         let gcode = &settings.process.gcode;
         self.accelerations = (0..settings.filament.gcode.filament_colour.0.len())
             .map(|tool| {
-                let slot = crate::options::mapped_extruder_id(settings, tool);
-                let mut travel = object.travel_acceleration.get_at(slot);
-                let normal = if first_layer {
-                    travel = match gcode.initial_layer_travel_acceleration.get_at(slot) {
-                        FloatOrPercent::Float(value) => value,
-                        FloatOrPercent::Percent(value) => travel * value.0 / 100.0,
-                    };
-                    object.initial_layer_acceleration.get_at(slot)
-                } else {
-                    object.default_acceleration.get_at(slot)
-                };
-                [normal, travel].map(|value| (value + 0.5).floor() as u32)
+                let extruder = plan.extruder_id(tool, layer);
+                if extruder < 0 {
+                    return [0, 0];
+                }
+                let slot = extruder as usize;
+                let normal = normal_acceleration(settings, slot, first_layer);
+                let travel = travel_acceleration(settings, slot, first_layer);
+                [(normal + 0.5).floor() as u32, (travel + 0.5).floor() as u32]
             })
             .collect();
         self.max_acceleration = settings

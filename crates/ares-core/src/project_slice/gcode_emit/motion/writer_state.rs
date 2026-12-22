@@ -21,6 +21,10 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
 ) {
     state.initial_filaments.insert(config);
     config.insert(
+        "current_object_idx",
+        Value::Integer(state.current_object_idx as i64),
+    );
+    config.insert(
         "hold_chamber_temp_for_flat_print",
         Value::option_bool(state.hold_chamber_temp_for_flat_print),
     );
@@ -46,36 +50,39 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
     if let Some(tower) = &state.wipe_tower {
         tower.insert_placeholders(config);
     }
+    if let Some(group) = &state.layered_group {
+        let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
+        config.insert(
+            "filament_map",
+            Value::List(
+                group
+                    .extruder_map_1based(layer_id)
+                    .into_iter()
+                    .map(|value| Value::Integer(i64::from(value)))
+                    .collect(),
+            ),
+        );
+    }
     if state.extruder_selected {
-        crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(
-            config,
-            state.extruders.active_id(),
-        );
-        config.insert(
-            "current_extruder",
-            Value::Integer(state.extruders.active_id() as i64),
-        );
-        // GCode.cpp:11003-11004: persistent parser ids track the active
-        // filament slot and its physical extruder.
-        config.insert(
-            "current_filament_id",
-            Value::Integer(state.extruders.active_id() as i64),
-        );
+        // `GCode.cpp:11408-11419`: these persistent parser values track the
+        // requested filament id from the last `set_extruder`, while the writer
+        // may hold a different registered Extruder after the lower-bound
+        // lookup (`GCodeWriter.cpp:803-806`).
+        let requested = state.extruders.requested_id();
+        crate::project_slice::gcode_emit::placeholders::refresh_filament_aliases(config, requested);
+        config.insert("current_extruder", Value::Integer(requested as i64));
+        config.insert("current_filament_id", Value::Integer(requested as i64));
         config.insert(
             "current_extruder_id",
-            Value::Integer(
-                state
-                    .initial_filaments
-                    .extruder_id(state.extruders.active_id()),
-            ),
+            Value::Integer(state.initial_filaments.extruder_id(requested)),
         );
         config.insert(
             "current_nozzle_id",
-            Value::Integer(
-                state
-                    .initial_filaments
-                    .nozzle_id(state.extruders.active_id()),
-            ),
+            Value::Integer(if state.layered_group.is_some() {
+                state.current_nozzle_id
+            } else {
+                state.initial_filaments.nozzle_id(requested)
+            }),
         );
         config.insert(
             "current_hotend",

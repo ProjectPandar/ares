@@ -51,6 +51,10 @@ pub(super) fn append(
             state.initial_filaments.non_support(),
         ),
     )?;
+    // `GCode.cpp:5385-5389`: persistent parser values come from the writer
+    // refresh, then the per-call dynamic overrides win. The outgoing filament
+    // is the registered writer Extruder id, not the requested new filament.
+    motion::refresh_writer_state(&mut config, state);
     dynamic::insert(&mut config, state, old, filament, context)?;
     dynamic::insert_retractions(&mut config, state, old, filament, context);
     let mut injected = Vec::new();
@@ -60,7 +64,6 @@ pub(super) fn append(
     if injected.is_empty() || (runtime.manual_filament_change.0 && state.toolchange_count == 1) {
         return Ok(String::new());
     }
-    motion::refresh_writer_state(&mut config, state);
     if !state.extruder_selected || state.bbl_init_pending {
         // `GCode.cpp:2856`: the parser retains the initial logical tool
         // until the first set_extruder render has completed. BBL

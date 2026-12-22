@@ -1,108 +1,19 @@
-//! `GCodeProcessor::PreCoolingInjector` (`GCodeProcessor.cpp:2150-2529`) with static nozzle mapping.
+//! `GCodeProcessor::PreCoolingInjector` (`GCodeProcessor.cpp:2150-2529`).
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::iter::once;
 
-use super::{ExtruderUsage, FilamentUsage, InsertedLines, UsageBlocks, UsageEdge, extruder_of};
+use super::parse::extruder_of;
+use super::{InsertedLines, UsageBlocks};
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 use crate::{Nullable, NullableFloats, OrcaInts, ProjectSettings};
 
+mod windows;
+
+use windows::{FreeBlock, extruder_windows, filament_windows};
+
 /// `room_temperature` (`:2374`).
 const ROOM_TEMPERATURE: f32 = 25.0;
-
-/// `ExtruderFreeBlock` (`GCodeProcessor.hpp:964-976`): the partial interval ends at `lower`.
-struct FreeBlock {
-    extruder: i32,
-    lower: u32,
-    upper: u32,
-    partial_lower: u32,
-    last_filament: i32,
-    next_filament: i32,
-    last_nozzle: i32,
-    ignore_cooling_before_tower: bool,
-}
-
-/// `build_by_filament_blocks` (`:2431-2473`). No post-extrusion interval or tower cooling.
-fn filament_windows(blocks: &UsageBlocks) -> Vec<FreeBlock> {
-    let mut per_extruder = BTreeMap::<i32, Vec<FilamentUsage>>::new();
-    for block in &blocks.filaments {
-        per_extruder.entry(block.extruder).or_default().push(*block);
-    }
-    let frame = |lower, upper| FilamentUsage {
-        filament: -1,
-        extruder: -1,
-        nozzle: -1,
-        lower,
-        upper,
-    };
-    let start = frame(0, blocks.start_end);
-    let end = frame(blocks.end_start, u32::MAX);
-    let mut free_blocks = Vec::new();
-    for (extruder, usages) in per_extruder {
-        let framed = once(start)
-            .chain(usages)
-            .chain(once(end))
-            .collect::<Vec<_>>();
-        free_blocks.extend(framed.windows(2).map(|pair| FreeBlock {
-            extruder,
-            lower: pair[0].upper,
-            upper: pair[1].lower,
-            partial_lower: pair[0].upper,
-            last_filament: pair[0].filament,
-            next_filament: pair[1].filament,
-            last_nozzle: if pair[0].nozzle == -1 {
-                pair[1].nozzle
-            } else {
-                pair[0].nozzle
-            },
-            ignore_cooling_before_tower: true,
-        }));
-    }
-    free_blocks
-}
-
-/// `build_by_extruder_blocks` (`:2479-2529`): pair usages of the same physical extruder.
-fn extruder_windows(blocks: &UsageBlocks) -> Vec<FreeBlock> {
-    let mut per_extruder = BTreeMap::<i32, Vec<&ExtruderUsage>>::new();
-    for block in &blocks.extruders {
-        per_extruder.entry(block.extruder).or_default().push(block);
-    }
-    let boundary = |line| ExtruderUsage {
-        extruder: -1,
-        start: UsageEdge::machine(line),
-        end: UsageEdge::machine(line),
-        post_extrusion_start: line,
-        ignore_cooling_before_tower: false,
-    };
-    let start = boundary(blocks.start_end);
-    let end = boundary(blocks.end_start);
-    let mut free_blocks = Vec::new();
-    for (extruder, usages) in per_extruder {
-        let framed = once(&start)
-            .chain(usages)
-            .chain(once(&end))
-            .collect::<Vec<_>>();
-        free_blocks.extend(framed.windows(2).map(|pair| {
-            let (last, next) = (pair[0], pair[1]);
-            FreeBlock {
-                extruder,
-                lower: last.end.line,
-                upper: next.start.line,
-                partial_lower: last.post_extrusion_start,
-                last_filament: last.end.filament,
-                next_filament: next.start.filament,
-                last_nozzle: if last.end.nozzle == -1 {
-                    next.start.nozzle
-                } else {
-                    last.end.nozzle
-                },
-                ignore_cooling_before_tower: next.ignore_cooling_before_tower,
-            }
-        }));
-    }
-    free_blocks
-}
 
 /// One `add_M104_lines` call (`:2333-2370`).
 struct Command<'a> {
@@ -110,6 +21,7 @@ struct Command<'a> {
     temperature: i32,
     /// The next filament of an `M632 S<filament> W` … `M633` group around a heating line.
     skippable: Option<i32>,
+    next_nozzle: i32,
     comment: &'a str,
 }
 
@@ -117,6 +29,7 @@ pub(super) struct Injector<'a> {
     settings: &'a ProjectSettings,
     nozzle_group_result: &'a [NozzleGroup],
     nozzle_counts: &'a [i64],
+    dynamic_nozzle_map: bool,
     moves: &'a crate::gcode_processor::ChunkedMoves,
     times: &'a [f32],
     skippable: &'a [(u32, u32)],
@@ -128,10 +41,14 @@ impl<'a> Injector<'a> {
     /// `build_extruder_free_blocks` (`:2197-2206`).
     pub(super) fn new(
         settings: &'a ProjectSettings,
-        (nozzle_group_result, nozzle_counts): (&'a [NozzleGroup], &'a [i64]),
+        (nozzle_group_result, nozzle_counts, dynamic_nozzle_map): (
+            &'a [NozzleGroup],
+            &'a [i64],
+            bool,
+        ),
         moves: &'a crate::gcode_processor::ChunkedMoves,
         times: &'a [f32],
-        blocks: &'a UsageBlocks,
+        blocks: &'a UsageBlocks<'_>,
     ) -> Self {
         let mut free_blocks = if blocks.extruders.len() > 1 {
             extruder_windows(blocks)
@@ -143,6 +60,7 @@ impl<'a> Injector<'a> {
             settings,
             nozzle_group_result,
             nozzle_counts,
+            dynamic_nozzle_map,
             moves,
             times,
             skippable: &blocks.skippable,
@@ -258,6 +176,7 @@ impl<'a> Injector<'a> {
             extruder,
             temperature,
             skippable,
+            next_nozzle: block.next_nozzle,
             comment,
         };
         if let Some(drop) = post_drop {
@@ -338,8 +257,7 @@ impl<'a> Injector<'a> {
         heat
     }
 
-    /// `add_M104_lines` / `format_line_M104` (`:2333-2370`) with static nozzle mapping;
-    /// dynamic `H` and hotend-as-extruder addressing remain deferred.
+    /// `add_M104_lines` / `format_line_M104` (`:2333-2370`).
     fn add(&mut self, key: u32, command: Command<'_>) {
         let map = &self.settings.printer.gcode.physical_extruder_map.0;
         let physical = map
@@ -353,8 +271,15 @@ impl<'a> Injector<'a> {
                 .or_else(|| self.nozzle_counts.first())
                 .copied()
                 .unwrap_or(1);
-            let remap = if count > 1 { " N R" } else { "" };
-            lines.push(format!("M632 S{filament}{remap} W\n"));
+            let mut line = format!("M632 S{filament}");
+            if self.dynamic_nozzle_map {
+                line.push_str(&format!(" H{}", command.next_nozzle));
+            }
+            if count > 1 {
+                line.push_str(" N R");
+            }
+            line.push_str(" W\n");
+            lines.push(line);
         }
         lines.push("M400\n".to_owned());
         lines.push(format!(

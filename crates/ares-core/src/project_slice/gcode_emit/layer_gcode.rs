@@ -185,9 +185,10 @@ pub(super) fn append_layer_change(
         // `GCode.cpp:6113-6119`: the writer's current filament and its nozzle.
         let current = state.extruders.active_id();
         config.insert("current_filament_id", value::Value::Integer(current as i64));
+        let layer_id = i32::try_from(layer_index).unwrap_or(i32::MAX);
         config.insert(
             "current_nozzle_id",
-            value::Value::Integer(state.initial_filaments.nozzle_id(current)),
+            value::Value::Integer(state.placeholder_nozzle_id(current, layer_id)),
         );
         config.insert("layer_num", value::Value::Integer(layer_index as i64));
         config.insert("layer_z", value::Value::number(layer_z));

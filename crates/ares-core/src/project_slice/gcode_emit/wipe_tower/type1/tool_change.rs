@@ -12,7 +12,7 @@ impl Generator<'_> {
         solid_nozzle: bool,
     ) -> std::result::Result<Result, ClipperError> {
         self.nozzle_change.gcode.clear();
-        if self.plan.needs_ramming(self.current, new)
+        if self.plan.needs_ramming(self.current, new, self.index)
             && self
                 .plan
                 .is_valid_last_layer(self.current, self.index, self.z)

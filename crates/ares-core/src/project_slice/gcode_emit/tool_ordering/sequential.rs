@@ -24,7 +24,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
                     seed_extruder,
                 },
             )?;
-            let ordering = finish_layers(traversal, collected, (true, seeded))?;
+            let ordering = finish_layers(traversal, collected, (true, seeded), None)?;
             if ordering.first_extruder.is_some() {
                 seed_extruder = ordering.last_extruder();
             }
