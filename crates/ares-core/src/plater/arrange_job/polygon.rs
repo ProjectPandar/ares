@@ -207,7 +207,10 @@ fn bed_temperatures(settings: &ProjectSettings) -> Option<(&[crate::OrcaInt], &[
 
 /// `get_instance_arrange_poly` of the instance `key`; `bed_idx` 0 keeps an unarranged item's
 /// transformation.
-pub(super) fn instance_arrange_polygon(project: &Project, key: InstanceKey) -> ArrangePolygon {
+pub(in crate::plater) fn instance_arrange_polygon(
+    project: &Project,
+    key: InstanceKey,
+) -> ArrangePolygon {
     let settings = project.settings();
     let object = &project.objects()[key.0];
     let transform = object.instances()[key.1].transform();

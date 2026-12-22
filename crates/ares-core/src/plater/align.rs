@@ -347,3 +347,8 @@ impl PlaterSession {
 mod distribute;
 
 pub use distribute::DistributeType;
+
+#[path = "align/parts.rs"]
+mod parts;
+
+pub use parts::{PartsAlign, PartsSelectionMode};

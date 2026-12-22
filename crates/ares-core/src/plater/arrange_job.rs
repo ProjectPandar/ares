@@ -14,9 +14,9 @@ mod finalize;
 mod imex;
 mod nozzle_ids;
 mod object_skirt;
-mod params;
+pub(in crate::plater) mod params;
 pub(super) use params::shared_poly;
-mod polygon;
+pub(in crate::plater) mod polygon;
 pub(super) mod prepare;
 mod wipe_tower;
 
@@ -105,7 +105,7 @@ fn needs_wipe_tower(
 }
 
 /// The exclusion areas of `preprocess_exclude_areas` as fixed items on `num_plates` beds.
-fn exclusion_items(
+pub(in crate::plater) fn exclusion_items(
     settings: &ProjectSettings,
     full: &DynamicPrintConfig,
     num_plates: i32,
