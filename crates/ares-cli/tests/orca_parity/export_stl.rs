@@ -12,6 +12,12 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 mod arranged_unplaced;
 #[path = "export_stl/default_placement.rs"]
 mod default_placement;
+#[path = "export_stl/direct_format_helpers.rs"]
+mod direct_format_helpers;
+#[path = "export_stl/direct_formats.rs"]
+mod direct_formats;
+#[path = "export_stl/format_errors.rs"]
+mod format_errors;
 #[path = "export_stl/native_runner.rs"]
 mod native_runner;
 #[cfg(target_os = "linux")]
