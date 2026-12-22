@@ -53,7 +53,7 @@ pub(in crate::project_slice) fn encode_object(
     format: SliceDataFormat,
 ) -> Result<Vec<u8>, crate::SliceError> {
     export_slicedata(object, format).map_err(|error| match error {
-        SliceDataError::UnsupportedSupportLayers | SliceDataError::UnsupportedBridgeEdges => {
+        SliceDataError::UnsupportedBridgeEdges => {
             crate::SliceError::UnsupportedProjectFeature(error.to_string())
         }
         SliceDataError::NonFinite(_) => crate::SliceError::InvalidInput(error.to_string()),

@@ -226,7 +226,10 @@ pub(super) fn flow_role(kind: RegionSurfaceKind, solid: bool) -> FillFlowRole {
     }
 }
 
-fn prebaked_flow_ratio(region: &RegionOptions, role: ExtrusionRole) -> f64 {
+pub(in crate::project_slice) fn prebaked_flow_ratio(
+    region: &RegionOptions,
+    role: ExtrusionRole,
+) -> f64 {
     match role {
         ExtrusionRole::BottomSurface => region.bottom_solid_infill_flow_ratio.0,
         ExtrusionRole::InternalBridgeInfill => region.internal_bridge_flow.0,
