@@ -40,17 +40,14 @@ fn remap_tool_change(item: &mut CustomGCodeItem, change: SlotChange) -> bool {
     if item.kind != CustomGCodeType::ToolChange {
         return true;
     }
-    let Ok(slot) = i32::try_from(item.extruder) else {
-        return true;
-    };
     let replacement = match change {
         SlotChange::Remove { replacement, .. } => replacement,
         SlotChange::Insert { .. } => None,
     };
-    let Some(slot) = change.surviving(slot).or(replacement) else {
+    let Some(slot) = change.surviving(item.extruder).or(replacement) else {
         return false;
     };
-    item.extruder = slot as u32;
+    item.extruder = slot;
     true
 }
 

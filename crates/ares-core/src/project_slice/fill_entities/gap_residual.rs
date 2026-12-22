@@ -48,6 +48,11 @@ pub(super) fn append_residual(input: ResidualInput<'_>) -> Result<(), SliceError
         expolygon,
         scale,
     } = input;
+    // `FillBase.cpp:197-205,388-391`: residual gap interleaving uses the
+    // collection's effective order, including calibration and leaked order.
+    let no_sort = no_sort
+        || params.flowrate_special_order
+        || params.fill_order != crate::ProcessSurfaceFillOrder::Default;
     // FillBase.cpp:201-203: gap_fill_target gates the whole pass — `nowhere`
     // disables it entirely, and internal-solid surfaces require `everywhere`.
     // FillBase.cpp:236: bridge surfaces never receive gap fill.

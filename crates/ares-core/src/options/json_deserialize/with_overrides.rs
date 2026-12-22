@@ -43,17 +43,18 @@ pub(crate) fn deserialize_refreshed_config_with_overrides(
     overrides: &ConfigOverrides,
 ) -> Result<ProjectSettingsBuilder, String> {
     let values = decode_preset_values(input, false).map_err(|error| error.to_string())?;
-    project_deserialize::deserialize_project_builder_with_overrides(
-        RawConfigValue::Object(values),
-        overrides,
-    )
+    deserialize_project_builder_with_overrides(RawConfigValue::Object(values), overrides)
 }
 
 pub(crate) fn deserialize_project_builder_with_overrides(
     input: RawConfigValue,
     overrides: &ConfigOverrides,
 ) -> Result<ProjectSettingsBuilder, String> {
-    project_deserialize::deserialize_project_builder_with_overrides(input, overrides)
+    // Config application copies parsed values without another JSON-load
+    // composite pass (`Config.cpp:1151-1154`): authored embedded thumbnails
+    // were converted at archive load, and retained preset defaults keep
+    // their registered spelling.
+    project_deserialize::deserialize_config_map_with_overrides(input, overrides)
 }
 
 pub(crate) fn deserialize_preset_project_builder_with_overrides(
