@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
 use serde_json::json;
 
 use super::{
@@ -96,7 +96,7 @@ fn inside_ring_hole(point: [f64; 2]) -> bool {
         .all(|(value, (min, max))| min < value && value < max)
 }
 
-fn check(style: Style, active: Option<Band>, label: &str) {
+fn check(style: Style, active: Option<Band>, label: &str, refuses_travel_avoidance: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -116,6 +116,25 @@ fn check(style: Style, active: Option<Band>, label: &str) {
     }
 
     let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
+    if let Some(target) = active.filter(|_| style == Style::OuterAndInner) {
+        let empty = NativeCase::slice_live(&runner, &style.project(None), "brim-band-control-");
+        let compare = style.motions(&empty.native);
+        let other = 1 - target as usize;
+        assert!(
+            reference[other] == compare[other],
+            "Native's untargeted band must not change"
+        );
+    }
+    if refuses_travel_avoidance {
+        let feature = assert_travel_avoidance_refusal(&native, &project, metadata);
+        fs::write(
+            native.root.join("brim-crossings.json"),
+            serde_json::to_vec(&json!({"native": native_counts, "api_error": feature})).unwrap(),
+        )
+        .unwrap();
+        return;
+    }
+
     let (api, cli) = if active.is_some() {
         slice_ares(&native, &project, metadata)
     } else {
@@ -132,13 +151,7 @@ fn check(style: Style, active: Option<Band>, label: &str) {
     )
     .unwrap();
     if let Some(target) = active.filter(|_| style == Style::OuterAndInner) {
-        let empty = NativeCase::slice_live(&runner, &style.project(None), "brim-band-control-");
-        let compare = style.motions(&empty.native);
         let other = 1 - target as usize;
-        assert!(
-            reference[other] == compare[other],
-            "Native's untargeted band must not change"
-        );
         assert!(
             api[other] == reference[other] && cli[other] == reference[other],
             "API and CLI must preserve the untargeted band at {:?}",
@@ -151,6 +164,51 @@ fn check(style: Style, active: Option<Band>, label: &str) {
         "API and CLI brim band segments and volume crossings at {:?}",
         native.root,
     );
+}
+
+const TRAVEL_AVOIDANCE_FEATURE: &str = "bed_exclude_volumes travel avoidance";
+
+pub(super) fn assert_travel_avoidance_refusal(
+    native: &NativeCase,
+    project: &[u8],
+    metadata: GenerationMetadata,
+) -> String {
+    let api = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(application::slice_project_plate_validated(
+            project,
+            metadata,
+            None,
+            &ConfigOverrides::default(),
+            SlicerContext::new(0),
+        ));
+    let feature = match api {
+        Err(SliceError::UnsupportedProjectFeature(feature)) => {
+            assert_eq!(feature, TRAVEL_AVOIDANCE_FEATURE);
+            feature
+        }
+        Err(other) => panic!("unexpected API error at {:?}: {other:?}", native.root),
+        Ok(_) => panic!("API unexpectedly sliced at {:?}", native.root),
+    };
+    fs::write(native.root.join("ares.api.error"), format!("{feature}\n")).unwrap();
+    let cli_path = native.root.join("ares.cli.gcode");
+    let cli = application::cli_command()
+        .args(["slice", "-o"])
+        .arg(&cli_path)
+        .arg(native.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    fs::write(native.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
+    assert_eq!(cli.status.code(), Some(1), "CLI at {:?}", native.root);
+    assert_eq!(
+        String::from_utf8(cli.stderr).unwrap(),
+        format!("Error: unsupported project feature: {TRAVEL_AVOIDANCE_FEATURE}\n"),
+        "CLI at {:?}",
+        native.root
+    );
+    feature
 }
 
 pub(super) fn slice_ares(
@@ -185,15 +243,21 @@ pub(super) fn slice_ares(
 
 #[test]
 fn empty_volume_keeps_both_bands_of_outer_and_inner_brim() {
-    check(Style::OuterAndInner, None, "outer-and-inner-volume-empty-");
+    check(
+        Style::OuterAndInner,
+        None,
+        "outer-and-inner-volume-empty-",
+        false,
+    );
 }
 
 #[test]
-fn hole_volume_clips_only_inner_band_of_outer_and_inner_brim() {
+fn hole_volume_refuses_outer_and_inner_brim_until_travel_avoidance_ported() {
     check(
         Style::OuterAndInner,
         Some(Band::Inner),
         "outer-and-inner-volume-hole-",
+        true,
     );
 }
 
@@ -203,29 +267,36 @@ fn outside_volume_clips_only_outer_band_of_outer_and_inner_brim() {
         Style::OuterAndInner,
         Some(Band::Outer),
         "outer-and-inner-volume-outside-",
+        false,
     );
 }
 
 #[test]
 fn empty_volume_keeps_inner_only_brim_crossing() {
-    check(Style::InnerOnly, None, "inner-only-volume-empty-");
+    check(Style::InnerOnly, None, "inner-only-volume-empty-", false);
 }
 
 #[test]
-fn hole_volume_clips_inner_only_brim() {
+fn hole_volume_refuses_inner_only_brim_until_travel_avoidance_ported() {
     check(
         Style::InnerOnly,
         Some(Band::Inner),
         "inner-only-volume-hole-",
+        true,
     );
 }
 
 #[test]
 fn empty_volume_keeps_brim_ear_crossing() {
-    check(Style::Ears, None, "brim-ears-volume-empty-");
+    check(Style::Ears, None, "brim-ears-volume-empty-", false);
 }
 
 #[test]
 fn first_layer_volume_clips_brim_ear() {
-    check(Style::Ears, Some(Band::Outer), "brim-ears-volume-active-");
+    check(
+        Style::Ears,
+        Some(Band::Outer),
+        "brim-ears-volume-active-",
+        false,
+    );
 }

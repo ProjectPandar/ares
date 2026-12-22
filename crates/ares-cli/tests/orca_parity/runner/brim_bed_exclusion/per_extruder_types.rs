@@ -6,8 +6,9 @@ use ares_core::GenerationMetadata;
 use serde_json::json;
 
 use super::{
-    BrimSegments, brim_types::slice_ares, crosses_rectangle, observe_brim_motions,
-    project_with_settings, volume_definition,
+    BrimSegments,
+    brim_types::{assert_travel_avoidance_refusal, slice_ares},
+    crosses_rectangle, observe_brim_motions, project_with_settings, volume_definition,
 };
 use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
 
@@ -77,7 +78,7 @@ impl Style {
     }
 }
 
-fn check(style: Style, selected_tool: Option<usize>, label: &str) {
+fn check(style: Style, selected_tool: Option<usize>, label: &str, refuses_travel_avoidance: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -95,6 +96,15 @@ fn check(style: Style, selected_tool: Option<usize>, label: &str) {
     }
 
     let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
+    if refuses_travel_avoidance {
+        let feature = assert_travel_avoidance_refusal(&native, &project, metadata);
+        fs::write(
+            native.root.join("brim-crossings.json"),
+            serde_json::to_vec(&json!({"native": reference, "api_error": feature})).unwrap(),
+        )
+        .unwrap();
+        return;
+    }
     let (api, cli) = if selected_tool.is_none() {
         native.compare(metadata)
     } else {
@@ -121,6 +131,7 @@ fn empty_slots_keep_outer_and_inner_crossings_on_both_tools() {
         Style::OuterAndInner,
         None,
         "per-extruder-outer-inner-empty-",
+        false,
     );
 }
 
@@ -130,6 +141,7 @@ fn first_slot_clips_only_first_outer_and_inner_brim() {
         Style::OuterAndInner,
         Some(0),
         "per-extruder-outer-inner-first-",
+        false,
     );
 }
 
@@ -139,35 +151,51 @@ fn second_slot_clips_only_second_outer_and_inner_brim() {
         Style::OuterAndInner,
         Some(1),
         "per-extruder-outer-inner-second-",
+        false,
     );
 }
 
 #[test]
 fn empty_slots_keep_inner_only_crossings_on_both_tools() {
-    check(Style::InnerOnly, None, "per-extruder-inner-only-empty-");
+    check(
+        Style::InnerOnly,
+        None,
+        "per-extruder-inner-only-empty-",
+        false,
+    );
 }
 
 #[test]
-fn first_slot_clips_only_first_inner_only_brim() {
-    check(Style::InnerOnly, Some(0), "per-extruder-inner-only-first-");
+fn first_slot_inner_only_brim_refuses_until_travel_avoidance_ported() {
+    check(
+        Style::InnerOnly,
+        Some(0),
+        "per-extruder-inner-only-first-",
+        true,
+    );
 }
 
 #[test]
-fn second_slot_clips_only_second_inner_only_brim() {
-    check(Style::InnerOnly, Some(1), "per-extruder-inner-only-second-");
+fn second_slot_inner_only_brim_refuses_until_travel_avoidance_ported() {
+    check(
+        Style::InnerOnly,
+        Some(1),
+        "per-extruder-inner-only-second-",
+        true,
+    );
 }
 
 #[test]
 fn empty_slots_keep_ear_crossings_on_both_tools() {
-    check(Style::Ears, None, "per-extruder-ears-empty-");
+    check(Style::Ears, None, "per-extruder-ears-empty-", false);
 }
 
 #[test]
 fn first_slot_clips_only_first_brim_ear() {
-    check(Style::Ears, Some(0), "per-extruder-ears-first-");
+    check(Style::Ears, Some(0), "per-extruder-ears-first-", false);
 }
 
 #[test]
 fn second_slot_clips_only_second_brim_ear() {
-    check(Style::Ears, Some(1), "per-extruder-ears-second-");
+    check(Style::Ears, Some(1), "per-extruder-ears-second-", false);
 }
