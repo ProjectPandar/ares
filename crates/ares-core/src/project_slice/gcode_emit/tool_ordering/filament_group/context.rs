@@ -138,10 +138,6 @@ impl Context {
                 .copied()
                 .unwrap_or_default()
         });
-        let has_hybrid_head = nominal_volumes
-            .iter()
-            .take(heads)
-            .any(|volume| *volume == crate::NozzleVolumeType::Hybrid);
         let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, heads);
         let volumes = nominal_volumes.map(|volume| volume as i32);
         let mut used = layers
@@ -231,20 +227,6 @@ impl Context {
             }
         }
         remove_intersection(&mut limits);
-        // Leave incompatible effective inventories outside the zero-count
-        // and Hybrid parity slices; the bounded solver assumes a usable nozzle.
-        if auto_multi_nozzle
-            && (has_hybrid_head || inventory.has_empty_head())
-            && (nozzle_groups.is_empty()
-                || used.iter().any(|id| {
-                    !nozzle_groups.iter().any(|nozzle| {
-                        !limits[nozzle.extruder].contains(id)
-                            && !volume_limits[*id].contains(&nozzle.volume)
-                    })
-                }))
-        {
-            return Err(unsupported());
-        }
         let mut capacity = [0; 2];
         for (head, wire) in settings
             .project
