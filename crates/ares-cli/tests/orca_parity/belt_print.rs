@@ -2,6 +2,8 @@
 
 #[path = "belt_print/active_purge.rs"]
 mod active_purge;
+#[path = "belt_print/admission_remainder.rs"]
+mod admission_remainder;
 #[path = "belt_print/blocked_seam.rs"]
 mod blocked_seam;
 #[path = "belt_print/bounds.rs"]
@@ -13,6 +15,8 @@ mod brim_enforced_support;
 #[cfg(target_os = "linux")]
 #[path = "belt_print/brim_fallback_advisory.rs"]
 mod brim_fallback_advisory;
+#[path = "belt_print/by_object_purge.rs"]
+mod by_object_purge;
 #[path = "belt_print/contoured_toolpaths.rs"]
 mod contoured_toolpaths;
 #[path = "belt_print/gcode_remap.rs"]
@@ -29,6 +33,8 @@ mod multi_filament;
 mod normal_support;
 #[path = "belt_print/organic_support.rs"]
 mod organic_support;
+#[path = "belt_print/preview_state.rs"]
+mod preview_state;
 #[path = "belt_print/purge.rs"]
 mod purge;
 #[cfg(target_os = "linux")]
@@ -44,6 +50,8 @@ mod seam_visibility;
 mod skirt;
 #[path = "belt_print/spiral.rs"]
 mod spiral;
+#[path = "belt_print/spiral_support.rs"]
+mod spiral_support;
 #[cfg(target_os = "linux")]
 #[path = "belt_print/support_necessity.rs"]
 mod support_necessity;

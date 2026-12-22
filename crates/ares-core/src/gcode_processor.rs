@@ -204,6 +204,9 @@ pub struct GCodeProcessorResult {
     /// `GCodeProcessorResult::limit_filament_maps`: physical and geometric
     /// restrictions per filament slot (`GCodeProcessor.cpp:2938-3121`).
     pub limit_filament_maps: Vec<u64>,
+    /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`):
+    /// absolute `belt_slice_rotation_angle` header value, or zero without one.
+    pub belt_tilt_angle: f32,
 }
 
 impl GCodeProcessorResult {
