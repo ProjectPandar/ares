@@ -151,6 +151,8 @@ impl Object {
                 metadata: metadata.into_iter().collect(),
                 precise_seam: None,
                 mesh_stat: None,
+                emboss_shape: None,
+                text_configuration: None,
             }],
         })
     }
@@ -173,6 +175,8 @@ impl Object {
                 metadata: Vec::new(),
                 precise_seam: None,
                 mesh_stat: None,
+                emboss_shape: None,
+                text_configuration: None,
             }],
         }
     }

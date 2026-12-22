@@ -6,6 +6,7 @@ use crate::Transform3d;
 
 mod mesh_model;
 mod metadata;
+mod parametric;
 mod plate;
 mod plates;
 mod relationships;
@@ -158,6 +159,7 @@ pub(super) fn model_settings(
                 writeln!(out, "      <metadata key=\"source_file\" value=\"{filename}\"/>\n      <metadata key=\"source_object_id\" value=\"{source_object}\"/>\n      <metadata key=\"source_volume_id\" value=\"{source_volume}\"/>\n      <metadata key=\"source_offset_x\" value=\"{x}\"/>\n      <metadata key=\"source_offset_y\" value=\"{y}\"/>\n      <metadata key=\"source_offset_z\" value=\"{z}\"/>").unwrap();
             }
             write_metadata(&mut out, "      ", &part.metadata);
+            parametric::write(&mut out, part);
             let stats = part.mesh_stat.as_ref();
             let edges = stats.map_or(0, |stat| stat.edges_fixed);
             let degenerate = stats.map_or(0, |stat| stat.degenerate_facets);
@@ -288,4 +290,30 @@ fn source_offsets(part: &super::geometry::Part) -> [String; 3] {
     part.mesh
         .source_offset
         .map(|value| stream_number(value, digits))
+}
+
+pub(super) fn svg_members(objects: &[ObjectEntry<'_>]) -> Vec<(String, Vec<u8>)> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut members = Vec::new();
+    for object in objects {
+        for (_, _, _, part) in object.parts() {
+            let Some(svg) = part
+                .emboss_shape
+                .as_ref()
+                .and_then(|shape| shape.svg_file.as_ref())
+            else {
+                continue;
+            };
+            if svg.path_in_3mf.is_empty() {
+                continue;
+            }
+            let Some(data) = &svg.file_data else {
+                continue;
+            };
+            if seen.insert(svg.path_in_3mf.clone()) {
+                members.push((svg.path_in_3mf.clone(), data.clone()));
+            }
+        }
+    }
+    members
 }

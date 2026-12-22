@@ -1,10 +1,15 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, de::Error as _};
 
-use crate::Transform3d;
 use crate::options::{ObjectOptionOverrides, RegionOptionOverrides};
+use crate::{SliceError, Transform3d};
 
 mod object_metadata;
+pub(crate) mod parametric;
 mod part_metadata;
+use super::xml::{XmlRole, deserialize_xml};
+pub(crate) use parametric::{EmbossShape, TextConfiguration};
 pub(super) use part_metadata::SourceProvenance;
 
 // bbs_3mf.cpp:430: dormant config keys of a precise-seam volume.
@@ -39,6 +44,18 @@ pub(crate) struct ModelSettings {
     pub plates: Vec<PlateSettings>,
     #[serde(rename = "assemble")]
     pub assemble: Option<AssembleSettings>,
+}
+
+impl ModelSettings {
+    pub(crate) fn parse(
+        input: &[u8],
+        svg_files: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<Self, SliceError> {
+        let mut settings: Self = deserialize_xml(input, XmlRole::ModelSettings)?;
+        let payloads = parametric::parse(input)?;
+        parametric::attach(&mut settings, payloads, svg_files);
+        Ok(settings)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -122,7 +139,8 @@ pub(crate) struct PartSettings {
     // volume's final type is known (bbs_3mf.cpp:5438-5439,5467-5478).
     pub dormant_metadata: Vec<Metadata>,
     pub mesh_stat: Option<MeshStatistics>,
-    pub has_parametric_shape: bool,
+    pub emboss_shape: Option<EmbossShape>,
+    pub text_configuration: Option<TextConfiguration>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
