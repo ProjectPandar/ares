@@ -39,7 +39,11 @@ pub(crate) fn write_config_block(
         &views.full,
         plate_index,
         &entries,
-        raw_settings,
+        (
+            raw_settings.0,
+            raw_settings.1,
+            views.applied_filament_map.as_ref(),
+        ),
         &mut scratch,
     )?;
     write_runtime_tail(

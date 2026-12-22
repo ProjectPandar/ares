@@ -12,7 +12,14 @@ pub(in super::super) fn solve(context: &Context) -> Result<Vec<usize>, SliceErro
     let hashes = context
         .nozzle_groups
         .iter()
-        .map(|nozzle| nozzle_hash(nozzle.volume, usize::from(nozzle.group_id > 0)))
+        .map(|nozzle| {
+            let loaded = context
+                .nozzle_status
+                .get(&(nozzle.group_id as i32))
+                .copied()
+                .unwrap_or(-1);
+            nozzle_hash(nozzle.volume, usize::from(nozzle.group_id > 0), loaded)
+        })
         .collect::<Vec<_>>();
     if context.use_kmedoids {
         return Ok(super::super::kmedoids::solve(

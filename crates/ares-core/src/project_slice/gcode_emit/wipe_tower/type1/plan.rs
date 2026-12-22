@@ -2,11 +2,13 @@
 use super::super::estimate::nozzle_change_perimeter_width;
 use super::blocks::Block;
 use crate::geometry::GccIntHashMap;
-use crate::{Nullable, NullableFloats, ProjectSettings};
+use crate::project_slice::gcode_emit::tool_ordering::layered_group::LayeredNozzleGroupResult;
+use crate::{NullableFloats, ProjectSettings};
 use std::collections::BTreeMap;
 
 mod category;
 use category::{CategoryDepth, CategoryGap, minimum_depth};
+mod selectors;
 
 pub(super) struct Change {
     pub(super) old: usize,
@@ -50,6 +52,8 @@ pub(super) struct Plan {
     pub(super) framework: bool,
     pub(super) head_map: Vec<usize>,
     pub(super) nozzle_map: Vec<i64>,
+    gcode_nozzle_map: Vec<i64>,
+    layered: Option<LayeredNozzleGroupResult>,
     printable_height: NullableFloats,
     last_change_layer: Vec<Option<usize>>,
     pub(super) categories: Vec<i32>,
@@ -61,7 +65,11 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    pub(super) fn new(settings: &ProjectSettings, groups: Option<&crate::OrcaInts>) -> Self {
+    pub(super) fn new(
+        settings: &ProjectSettings,
+        groups: Option<&crate::OrcaInts>,
+        layered: Option<LayeredNozzleGroupResult>,
+    ) -> Self {
         use super::super::filament::at;
         let p = &settings.process.print;
         let g = &settings.filament.gcode;
@@ -103,6 +111,15 @@ impl Plan {
                     )
                 })
                 .collect(),
+            gcode_nozzle_map: settings
+                .project
+                .gcode
+                .filament_nozzle_map
+                .0
+                .iter()
+                .map(|id| i64::from(id.0))
+                .collect(),
+            layered,
             printable_height: settings.printer.remaining.extruder_printable_height.clone(),
             last_change_layer: vec![None; settings.project.print.nozzle_diameter.0.len()],
             categories: (0..count)
@@ -151,7 +168,7 @@ impl Plan {
         let length = super::super::plan::volume_to_length(volume, self.perimeter, height);
         let nozzle_perimeter = self.nozzle_perimeter;
         let opening = self.width - 2.0 * nozzle_perimeter;
-        let nozzle_length = self.nozzle_length((old, new), height);
+        let nozzle_length = self.nozzle_length((old, new), height, self.layers.len() - 1);
         let nozzle_depth = (nozzle_length / f64::from(opening)).ceil() as f32 * nozzle_perimeter;
         self.layers.last_mut().unwrap().changes.push(Change {
             old,
@@ -165,13 +182,13 @@ impl Plan {
         });
     }
 
-    fn nozzle_length(&self, (old, new): (usize, usize), height: f32) -> f64 {
-        if !self.needs_ramming(old, new) {
+    fn nozzle_length(&self, (old, new): (usize, usize), height: f32, layer: usize) -> f64 {
+        if !self.needs_ramming(old, new, layer) {
             return 0.0;
         }
         let perimeter = self.nozzle_perimeter;
         let flow = height * (perimeter - height * (1.0 - std::f32::consts::PI / 4.0)) / self.area;
-        f64::from(self.ramming[old].length[usize::from(self.same_extruder(old, new))])
+        f64::from(self.ramming[old].length[usize::from(self.same_extruder(old, new, layer))])
             / f64::from(flow)
     }
 
@@ -182,7 +199,8 @@ impl Plan {
             for change_idx in 0..self.layers[layer_idx].changes.len() {
                 let layer = &self.layers[layer_idx];
                 let change = &layer.changes[change_idx];
-                let nozzle_length = self.nozzle_length((change.old, change.new), layer.height);
+                let nozzle_length =
+                    self.nozzle_length((change.old, change.new), layer.height, layer_idx);
                 let lines = (nozzle_length / f64::from(nozzle_opening)).ceil() as f32;
                 let nozzle_gap = self.nozzle_gap(change.old, self.nozzle_perimeter);
                 let wipe_gap = self.purge_gap(change.new);
@@ -197,9 +215,10 @@ impl Plan {
     fn calc_block_infill_gap(&mut self) {
         let mut depths = BTreeMap::<i32, CategoryDepth>::new();
         let mut order = GccIntHashMap::default();
-        for layer in self.layers.iter().rev() {
+        for layer_idx in (0..self.layers.len()).rev() {
+            let layer = &self.layers[layer_idx];
             for change in &layer.changes {
-                self.record_nozzle_depth(change, (&mut depths, &mut order));
+                self.record_nozzle_depth(change, layer_idx, (&mut depths, &mut order));
                 let target = self.categories[change.new];
                 order.add(target, 0.0);
                 depths.entry(target).or_default().layer += change.depth - change.nozzle_depth;
@@ -231,62 +250,6 @@ impl Plan {
             .collect();
         self.replan_changes();
         self.spacing = 1.0;
-    }
-
-    pub(super) fn same_extruder(&self, old: usize, new: usize) -> bool {
-        self.head_map[old] == self.head_map[new]
-    }
-
-    pub(super) fn needs_ramming(&self, old: usize, new: usize) -> bool {
-        !self.same_extruder(old, new) || self.nozzle_map[old] != self.nozzle_map[new]
-    }
-
-    pub(super) fn reverse_travel_time(&self, old: usize, new: usize) -> Option<f32> {
-        let member = usize::from(self.same_extruder(old, new));
-        let time = self.ramming[old].time[member];
-        (time > 1e-4 && self.ramming[old].length[member] > 1e-4).then_some(time)
-    }
-
-    fn record_nozzle_depth(
-        &self,
-        change: &Change,
-        (depths, order): (&mut BTreeMap<i32, CategoryDepth>, &mut GccIntHashMap),
-    ) {
-        if !self.needs_ramming(change.old, change.new) {
-            return;
-        }
-        let source = self.categories[change.old];
-        order.add(source, 0.0);
-        let depth = depths.entry(source).or_default();
-        depth.ramming = true;
-        depth.reverse |= self.reverse_travel_time(change.old, change.new).is_some();
-        depth.layer += change.nozzle_depth;
-    }
-
-    // WipeTower.cpp:4496–4507: record both ends of each planned change per physical head.
-    fn set_nozzle_last_layer_id(&mut self) {
-        let layer_tools = self.layers.iter().enumerate().flat_map(|(layer, plan)| {
-            plan.changes
-                .iter()
-                .flat_map(|change| [change.old, change.new])
-                .map(move |tool| (layer, tool))
-        });
-        for (layer, tool) in layer_tools {
-            if let Some(&extruder) = self.head_map.get(tool)
-                && let Some(last) = self.last_change_layer.get_mut(extruder)
-            {
-                *last = Some(layer);
-            }
-        }
-    }
-
-    // WipeTower.cpp:5528–5533: a nil height (Native NaN) never rejects a layer.
-    pub(super) fn is_valid_last_layer(&self, tool: usize, layer: usize, z: f32) -> bool {
-        !self.head_map.get(tool).is_some_and(|&extruder| {
-            self.last_change_layer.get(extruder) == Some(&Some(layer))
-                && matches!(self.printable_height.0.get(extruder),
-                    Some(Nullable::Value(height)) if f64::from(z) > height.0)
-        })
     }
 
     pub(super) fn plan_tower_new(&mut self) {

@@ -11,11 +11,11 @@ pub(super) enum LayerType {
     AboveContact,
 }
 
-fn category_depths(layer: &Layer, plan: &Plan) -> GccIntHashMap {
+fn category_depths(layer: &Layer, layer_index: usize, plan: &Plan) -> GccIntHashMap {
     let ids = &plan.categories;
     let mut categories = GccIntHashMap::default();
     for change in &layer.changes {
-        if !plan.needs_ramming(change.old, change.new) {
+        if !plan.needs_ramming(change.old, change.new, layer_index) {
             categories.add(ids[change.new], change.depth);
         } else {
             categories.add(ids[change.old], change.nozzle_depth);
@@ -105,7 +105,8 @@ impl Plan {
         let depths = self
             .layers
             .iter()
-            .map(|layer| category_depths(layer, self))
+            .enumerate()
+            .map(|(layer_index, layer)| category_depths(layer, layer_index, self))
             .collect::<Vec<_>>();
         self.blocks.clear();
         for (layer, categories) in depths.iter().enumerate() {

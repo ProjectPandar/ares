@@ -6,6 +6,7 @@ use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTra
 use crate::{NozzleVolumeType, OrcaInts, ProjectSettings};
 
 // ToolOrdering.cpp:1503-1527: the physical groups retained by the grouping result.
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice::gcode_emit) struct NozzleGroup {
     pub(in crate::project_slice::gcode_emit) extruder: usize,
     pub(in crate::project_slice::gcode_emit) group_id: usize,

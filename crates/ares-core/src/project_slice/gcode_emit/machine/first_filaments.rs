@@ -1,5 +1,5 @@
 use crate::{
-    OrcaInts, ProcessPrintSequence, SliceError,
+    ProcessPrintSequence, SliceError,
     project_slice::{
         island_print_order::PreparedPostIslandPrintOrder,
         perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -12,7 +12,10 @@ use super::super::{
     value,
 };
 
+mod export;
+mod remap;
 mod used_mask;
+use remap::apply_physical_map;
 
 /// `ToolOrdering::cal_non_support_filaments` and the physical-hotend remap in
 /// `GCode.cpp:2721-2851`. Unused physical hotends remain `-1`.
@@ -33,7 +36,6 @@ pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     nozzle_diameters: Vec<f64>,
     nozzle_volume_types: Vec<&'static str>,
     initial_nozzle: i64,
-    non_support_nozzle: i64,
     nozzle_ids: Vec<i64>,
     unmapped_nozzle: i64,
     total_toolchanges: usize,
@@ -47,6 +49,14 @@ impl InitialFilaments {
 
     pub(in crate::project_slice::gcode_emit) fn initial(&self) -> usize {
         self.initial
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn initial_nozzle_id(&self) -> i64 {
+        self.initial_nozzle
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn initial_hotend(&self) -> i32 {
+        self.initial_hotend
     }
 
     pub(in crate::project_slice::gcode_emit) fn initial_bed_temperature(&self) -> i32 {
@@ -83,86 +93,6 @@ impl InitialFilaments {
             .copied()
             .unwrap_or(self.unmapped_nozzle)
     }
-
-    pub(in crate::project_slice::gcode_emit) fn non_support_nozzle_id(&self) -> i64 {
-        self.non_support_nozzle
-    }
-
-    pub(in crate::project_slice::gcode_emit) fn insert(&self, config: &mut value::Config) {
-        for name in ["initial_nozzle_id", "current_nozzle_id"] {
-            config.insert(name, value::Value::Integer(self.initial_nozzle));
-        }
-        // GCode.cpp:3763-3769: persistent parser state at print start.
-        for (name, id) in [
-            ("current_filament_id", self.initial as i64),
-            ("current_extruder_id", self.extruder_id(self.initial)),
-            ("initial_filament_id", self.initial as i64),
-            ("initial_no_support_filament_id", self.non_support as i64),
-            (
-                "bed_temperature_initial_layer_single",
-                i64::from(self.initial_bed_temperature),
-            ),
-            ("total_toolchanges", self.total_toolchanges as i64),
-        ] {
-            config.insert(name, value::Value::Integer(id));
-        }
-        if let Some(used) = &self.used_extruders {
-            config.insert("is_extruder_used", used.clone());
-        }
-        config.insert(
-            "nozzle_diameter_at_nozzle_id",
-            value::Value::List(
-                self.nozzle_diameters
-                    .iter()
-                    .copied()
-                    .map(value::Value::Number)
-                    .collect(),
-            ),
-        );
-        config.insert(
-            "nozzle_volume_types",
-            value::Value::List(
-                self.nozzle_volume_types
-                    .iter()
-                    .map(|name| value::Value::String((*name).to_owned()))
-                    .collect(),
-            ),
-        );
-        for (name, id) in [
-            ("initial_tool", self.initial),
-            ("initial_extruder", self.initial),
-            ("initial_no_support_tool", self.non_support),
-            ("initial_no_support_extruder", self.non_support),
-        ] {
-            config.insert(name, value::Value::Integer(id as i64));
-        }
-        config.insert(
-            "initial_no_support_hotend",
-            value::Value::Integer(i64::from(self.non_support_hotend)),
-        );
-        for name in ["first_tools", "first_filaments"] {
-            config.insert(name, as_value(&self.first));
-        }
-        for name in ["first_non_support_tools", "first_non_support_filaments"] {
-            config.insert(name, as_value(&self.first_non_support));
-        }
-        config.insert(
-            "first_non_support_hotend",
-            as_value(&self.first_non_support_hotends),
-        );
-    }
-
-    pub(super) fn insert_machine(&self, config: &mut value::Config) {
-        self.insert(config);
-        config.insert(
-            "current_extruder",
-            value::Value::Integer(self.initial as i64),
-        );
-        config.insert(
-            "current_hotend",
-            value::Value::Integer(i64::from(self.initial_hotend)),
-        );
-    }
 }
 
 pub(in crate::project_slice::gcode_emit) fn resolve(
@@ -198,13 +128,27 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             .and_then(|id| ordering.nozzle_groups.get(id))
     };
     let first_nozzle = |filament| {
-        nozzle(filament).map_or_else(|| extruder(filament), |group| group.group_id as i64)
+        ordering
+            .layered_group
+            .as_ref()
+            .and_then(|group| group.first_nozzle_for_filament(filament))
+            .map_or_else(
+                || {
+                    nozzle(filament)
+                        .map_or_else(|| extruder(filament), |group| group.group_id as i64)
+                },
+                |group| group.group_id as i64,
+            )
     };
     let no_group_result = manual.is_none() && ordering.nozzle_groups.is_empty();
     let unmapped_nozzle = if no_group_result { 0 } else { -1 };
     let nozzle_ids = (0..filament_map.0.len().max(nozzle_map.0.len()))
         .map(|filament| {
-            if no_group_result {
+            if let Some(group) = &ordering.layered_group {
+                group
+                    .nozzle_for_filament(filament, -1)
+                    .map_or(-1, |nozzle| nozzle.group_id as i64)
+            } else if no_group_result {
                 extruder(filament)
             } else {
                 nozzle(filament).map_or(-1, |group| group.group_id as i64)
@@ -291,7 +235,12 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             .0
             .starts_with("Bambu Lab")
         {
-            -1
+            ordering
+                .layered_group
+                .as_ref()
+                .filter(|group| group.is_dynamic())
+                .and_then(|group| group.first_nozzle_for_filament(filament))
+                .map_or(-1, |group| group.group_id as i32)
         } else {
             filament_map.0.get(filament).map_or(0, |value| value.0 - 1)
         }
@@ -323,6 +272,24 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             }
         })
     };
+    let volume_group_ids = if let Some(group) = &ordering.layered_group {
+        ordering
+            .grouped_filaments
+            .iter()
+            .flat_map(|&filament| {
+                group
+                    .nozzles_for_filament(filament)
+                    .into_iter()
+                    .map(|nozzle| nozzle.group_id)
+            })
+            .collect::<Vec<_>>()
+    } else {
+        ordering
+            .grouped_filaments
+            .iter()
+            .filter_map(|&filament| nozzle(filament).map(|group| group.group_id))
+            .collect::<Vec<_>>()
+    };
     let initial_bed_temperature =
         super::temperature::first_layer_bed_temperature(traversal, initial, &first_layer_tools);
     Ok(InitialFilaments {
@@ -331,7 +298,6 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         first_layer_tools,
         non_support,
         initial_nozzle: first_nozzle(initial),
-        non_support_nozzle: first_nozzle(non_support),
         nozzle_ids,
         unmapped_nozzle,
         initial_hotend: hotend(initial),
@@ -348,10 +314,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             .collect(),
         nozzle_volume_types: nozzle_volume_types_by_nozzle_id(
             (!no_group_result).then_some(&ordering.nozzle_groups),
-            ordering
-                .grouped_filaments
-                .iter()
-                .filter_map(|&filament| nozzle(filament).map(|group| group.group_id)),
+            volume_group_ids.into_iter(),
         ),
         used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
         // Sequential upstream leaves the global Print tool ordering empty.
@@ -360,34 +323,4 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
             ProcessPrintSequence::ByObject => 0,
         },
     })
-}
-
-fn int_at(values: &OrcaInts, index: usize) -> i32 {
-    values
-        .0
-        .get(index)
-        .or_else(|| values.0.first())
-        .map_or(0, |value| value.0)
-}
-
-fn apply_physical_map(filaments: Vec<i32>, physical_map: &OrcaInts) -> Vec<i32> {
-    let mut remapped = vec![-1; filaments.len()];
-    for (index, filament) in filaments.into_iter().enumerate() {
-        let target = int_at(physical_map, index);
-        if let Ok(target) = usize::try_from(target)
-            && target < remapped.len()
-        {
-            remapped[target] = filament;
-        }
-    }
-    remapped
-}
-
-fn as_value(filaments: &[i32]) -> value::Value {
-    value::Value::List(
-        filaments
-            .iter()
-            .map(|&filament| value::Value::Integer(i64::from(filament)))
-            .collect(),
-    )
 }

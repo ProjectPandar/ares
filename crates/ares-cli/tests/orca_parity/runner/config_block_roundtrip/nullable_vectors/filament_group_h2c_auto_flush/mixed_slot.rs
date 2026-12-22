@@ -56,6 +56,48 @@ fn active_mixed_slot_matches_native() {
 }
 
 #[test]
+fn by_object_active_mixed_slot_matches_native() {
+    let project = spaced_by_object_project();
+    let case = native_case(&project, "h2c-mixed-by-object-active-");
+    assert_eq!(maps(&case.native), ["2,1,1", "0,0,0", "1,0,1"]);
+    assert_eq!(half_height_records(&case.native), 0);
+    case.compare(GenerationMetadata::default());
+}
+
+fn spaced_by_object_project() -> Vec<u8> {
+    let update = json!({"print_sequence": "by object"});
+    let settings = settings_variant(ACTIVE, update.as_object().unwrap());
+    let mut source = zip::ZipArchive::new(Cursor::new(settings)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut member = source.by_index(index).unwrap();
+        let replacements: &[(&str, &str)] = match member.name() {
+            "3D/3dmodel.model" => &[("115.4 166 5", "65 100 5"), ("115.4 154 5", "250 225 5")],
+            "Metadata/model_settings.config" => &[
+                ("1 115.40000000000001 154 5", "1 250 225 5"),
+                ("1 115.40000000000001 166 5", "1 65 100 5"),
+            ],
+            _ => &[],
+        };
+        if replacements.is_empty() {
+            output.raw_copy_file(member).unwrap();
+            continue;
+        }
+        let mut text = String::new();
+        member.read_to_string(&mut text).unwrap();
+        output
+            .start_file(member.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        for (from, to) in replacements {
+            assert!(text.contains(from), "{from}");
+            text = text.replace(from, to);
+        }
+        output.write_all(text.as_bytes()).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
+
+#[test]
 fn sublayers_on_without_mixed_slots_match_native() {
     let case = native_sublayer_case(CONTROL, "h2c-mixed-sublayers-no-mix-");
     assert_eq!(maps(&case.native), ["2,1", "0,0", "1,0"]);

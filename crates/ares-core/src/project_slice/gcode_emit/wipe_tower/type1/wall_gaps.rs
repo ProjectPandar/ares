@@ -40,7 +40,10 @@ fn prepare_layer(generator: &mut Generator<'_>, layer_index: usize) {
         let block_start = block.start;
         let solid_toolchange = block.layer_types[layer_index] == super::blocks::LayerType::Contact;
         let mut process_depth = *depths.entry(new).or_insert(block_start);
-        if generator.plan.needs_ramming(change.old, change.new) {
+        if generator
+            .plan
+            .needs_ramming(change.old, change.new, layer_index)
+        {
             if old == new {
                 process_depth += nozzle_depth;
             } else if let Some(old_block) = generator

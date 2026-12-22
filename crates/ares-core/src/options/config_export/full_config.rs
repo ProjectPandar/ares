@@ -58,7 +58,11 @@ pub(super) fn write_entries(
     settings: &ProjectSettings,
     plate_index: usize,
     entries: &[ConfigEntry],
-    (raw_settings, composer): (&ProjectSettingsRaw, crate::project::ConfigComposer),
+    (raw_settings, composer, applied_filament_map): (
+        &ProjectSettingsRaw,
+        crate::project::ConfigComposer,
+        Option<&crate::OrcaInts>,
+    ),
     output: &mut Vec<u8>,
 ) -> Result<(), SliceError> {
     // GCode.cpp:8338-8351: serialize the applied FullPrintConfig, not a
@@ -224,7 +228,7 @@ pub(super) fn write_entries(
             false,
         );
     }
-    applied_filament_maps(settings, raw_settings, &mut lines);
+    applied_filament_maps(settings, raw_settings, applied_filament_map, &mut lines);
     // Print::apply also initializes preset identities absent from the CLI project.
     if composer == crate::project::ConfigComposer::CliRun
         && raw_settings.contains_key("filament_ids")
@@ -269,12 +273,14 @@ pub(super) fn write_entries(
 fn applied_filament_maps(
     settings: &ProjectSettings,
     raw: &ProjectSettingsRaw,
+    applied_filament_map: Option<&crate::OrcaInts>,
     lines: &mut Vec<(String, String)>,
 ) {
     use crate::options::project_variants::{
         NozzleInventory, canonical_variant, get_index_for_extruder, volume_variant,
     };
-    let filament_map = &settings.project.gcode.filament_map.0;
+    let filament_map =
+        applied_filament_map.map_or(&settings.project.gcode.filament_map.0, |map| &map.0);
     let extruders = &settings.printer.gcode.extruder_type.0;
     let volumes = &settings.project.gcode.nozzle_volume_type.0;
     let concrete_slots = NozzleInventory::read(raw)

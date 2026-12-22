@@ -44,6 +44,8 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
     // (`GCode.cpp:7736-7746`), so its write-back omits the offset.
     if is_bbl {
         super::super::motion::tool_selection::select(state, traversal, filament);
+        state.current_hotend = state.initial_filaments.initial_hotend();
+        state.current_nozzle_id = state.initial_filaments.initial_nozzle_id();
         state.bbl_init_pending = true;
     }
     // BBL renders this explicitly before `;VT` (`GCode.cpp:3143-3154`);
@@ -111,11 +113,7 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
         );
         config.insert(
             "current_nozzle_id",
-            super::super::value::Value::Integer(if is_bbl {
-                state.initial_filaments.non_support_nozzle_id()
-            } else {
-                state.initial_filaments.nozzle_id(filament)
-            }),
+            super::super::value::Value::Integer(state.placeholder_first_nozzle_id(filament)),
         );
         // Before the first change_layer, m_layer_index is -1
         // (`GCode.hpp:193`). The BBL startup dyn config overlays all
@@ -178,7 +176,13 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
             .into_iter()
             .any(|count| count > 1);
         if multiple_nozzles {
-            output.extend_from_slice(format!(";VT{initial} H-1\n").as_bytes());
+            let nozzle = state
+                .layered_group
+                .as_ref()
+                .filter(|group| group.is_dynamic())
+                .and_then(|group| group.first_nozzle_for_filament(initial))
+                .map_or(-1, |nozzle| nozzle.group_id as i64);
+            output.extend_from_slice(format!(";VT{initial} H{nozzle}\n").as_bytes());
         } else {
             output.extend_from_slice(format!(";VT{initial}\n").as_bytes());
         }

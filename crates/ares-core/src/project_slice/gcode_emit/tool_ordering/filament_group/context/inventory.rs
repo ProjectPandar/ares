@@ -51,12 +51,6 @@ impl Inventory {
         Self { by_head }
     }
 
-    pub(super) fn has_empty_head(&self) -> bool {
-        self.by_head
-            .iter()
-            .any(|groups| groups.iter().all(|&(_, count)| count == 0))
-    }
-
     // MultiNozzleUtils.cpp:25–40: order by head, diameter (one per head),
     // and volume; assign a dense ID only to each physical nozzle.
     pub(super) fn expand(&self, diameters: &crate::OrcaFloats) -> Vec<NozzleGroup> {

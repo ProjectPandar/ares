@@ -10,6 +10,14 @@ use super::{
 use crate::runner::{application, stages};
 
 const EMPTY_AMS: &str = "Empty ams filament in For-Match mode.";
+const TPU_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-flush-mechanisms/h2c_auto_flush_tpu_and_two_pla.3mf"
+));
+const SEQUENTIAL_OBJECT_PROJECT: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/filament-group-sequential/by-object.3mf"
+));
 
 struct Witness {
     label: &'static str,
@@ -39,6 +47,20 @@ const RIGHT_THREE: Witness = Witness {
     source: FOUR_PLA_PROJECT,
     stats: Some(["Standard#1", "Standard#3"]),
     maps: ["2,2,2,1", "0,0,0,0", "3,2,1,0"],
+};
+const TPU: Witness = Witness {
+    label: "tpu",
+    selector: "1",
+    source: TPU_PROJECT,
+    stats: None,
+    maps: ["2,2,1", "0,0,0", "1,1,0"],
+};
+const SEQUENTIAL: Witness = Witness {
+    label: "by-object",
+    selector: "1",
+    source: SEQUENTIAL_OBJECT_PROJECT,
+    stats: None,
+    maps: ["1,2", "0,1", "0,1"],
 };
 
 impl Witness {
@@ -70,6 +92,16 @@ fn slice0_four_right1_rejects_empty_ams() {
 #[test]
 fn slice0_four_right3_rejects_empty_ams() {
     compare_rejection(&RIGHT_THREE);
+}
+
+#[test]
+fn slice1_tpu_rejects_empty_ams() {
+    compare_rejection(&TPU);
+}
+
+#[test]
+fn slice1_by_object_rejects_empty_ams() {
+    compare_rejection(&SEQUENTIAL);
 }
 
 #[test]
