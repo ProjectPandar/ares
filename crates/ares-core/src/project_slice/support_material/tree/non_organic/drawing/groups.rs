@@ -26,10 +26,13 @@ pub(super) fn build_groups(
     extra_wall_areas: &[ExPolygon],
     collect_slices: bool,
     scale: CoordinateScale,
+    top_base_interface_layers: usize,
 ) -> Result<(), ClipperError> {
     let mut groups = Vec::with_capacity(
         areas.base.len() + areas.roof.len() + areas.floor.len() + areas.roof_first.len(),
     );
+    let first_base_roof_area = areas.first_base_roof_area;
+    let floor_interface_as_base = areas.floor_interface_as_base;
     for (kind, polygons) in [
         (AreaKind::Base, &mut areas.base),
         (AreaKind::Roof, &mut areas.roof),
@@ -43,11 +46,17 @@ pub(super) fn build_groups(
                 && !need_infill
                 && !extra_wall_areas.is_empty()
                 && overlaps(region, extra_wall_areas)?;
+            let interface_as_base = match kind {
+                AreaKind::Roof => index >= first_base_roof_area,
+                AreaKind::Floor => floor_interface_as_base,
+                AreaKind::RoofFirst => top_base_interface_layers > 0,
+                AreaKind::Base => false,
+            };
             groups.push(AreaGroup {
                 kind,
                 index,
                 interface_id: 0,
-                interface_as_base: kind == AreaKind::Floor && areas.floor_interface_as_base,
+                interface_as_base,
                 need_infill,
                 need_extra_wall,
             });
@@ -78,19 +87,14 @@ fn remove_small_holes(polygons: &mut [ExPolygon], scale: CoordinateScale) {
     }
 }
 
-pub(super) fn sequence_interfaces(
-    layers: &mut [LayerAreas],
-    interlaced: bool,
-    top_base_layers: usize,
-) {
+pub(super) fn sequence_interfaces(layers: &mut [LayerAreas], interlaced: bool) {
     let mut roof_id = 0;
     let mut floor_id = 0;
     for layer in layers {
         let mut roof = false;
         let mut floor = false;
         for group in &mut layer.groups {
-            let (has_roof, has_floor) =
-                assign_interface(group, roof_id, floor_id, interlaced, top_base_layers);
+            let (has_roof, has_floor) = assign_interface(group, roof_id, floor_id, interlaced);
             roof |= has_roof;
             floor |= has_floor;
         }
@@ -104,20 +108,18 @@ fn assign_interface(
     roof_id: usize,
     floor_id: usize,
     interlaced: bool,
-    top_base_layers: usize,
 ) -> (bool, bool) {
     match group.kind {
-        // TreeSupport.cpp:2585: every roof-first group is base when a
-        // top base interface layer exists, independent of roof counting.
         AreaKind::RoofFirst => {
-            group.interface_as_base = top_base_layers > 0;
+            if interlaced {
+                group.interface_id = roof_id;
+            }
             (true, false)
         }
         AreaKind::Roof => {
             if interlaced {
                 group.interface_id = roof_id;
             }
-            group.interface_as_base = top_base_layers > 0 && roof_id < top_base_layers;
             (true, false)
         }
         AreaKind::Floor => {

@@ -15,7 +15,9 @@ pub(in super::super) struct LayerAreas {
     pub(in super::super) height: f64,
     pub(in super::super) base: Vec<ExPolygon>,
     pub(in super::super) roof: Vec<ExPolygon>,
+    pub(in super::super) roof_base: Vec<ExPolygon>,
     pub(in super::super) roof_first: Vec<ExPolygon>,
+    pub(super) first_base_roof_area: usize,
     pub(super) roof_gap: Vec<ExPolygon>,
     pub(in super::super) floor: Vec<ExPolygon>,
     pub(super) floor_interface_as_base: bool,
@@ -30,6 +32,7 @@ pub(super) struct NodeDrawing<'a, 's> {
     pub(super) shapes: &'a NodeShapes<'s>,
     pub(super) collision: &'a mut DrawCollision<'s>,
     pub(super) top_interface_layers: usize,
+    pub(super) top_base_interface_layers: usize,
     pub(super) raft_layers: usize,
     pub(super) belt_floor: bool,
     pub(super) buildplate_only: bool,
@@ -65,7 +68,11 @@ impl NodeDrawing<'_, '_> {
                 && node.roof_layers_below > 1
                 && !node.is_sharp_tail
             {
-                output.roof.append(&mut area);
+                if node.roof_layers_below <= self.top_base_interface_layers as i32 {
+                    output.roof_base.append(&mut area);
+                } else {
+                    output.roof.append(&mut area);
+                }
             } else {
                 output.base.append(&mut area);
             }
