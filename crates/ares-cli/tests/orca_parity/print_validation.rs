@@ -41,6 +41,8 @@ mod positive;
 pub(crate) mod rejections;
 #[path = "print_validation/tiq2_corner.rs"]
 pub(crate) mod tiq2_corner;
+#[path = "print_validation/tower_clearance_warnings.rs"]
+mod tower_clearance_warnings;
 
 use ares_core::{ConfigOverrides, SliceError};
 use serde_json::json;
