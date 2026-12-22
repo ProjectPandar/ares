@@ -1,7 +1,7 @@
 # Non-finite feedrate is a typed slicing error
 
 Date: 2026-12-10
-Status: proposed for the direct-argv nullable-speed slice
+Status: implemented for the direct-argv nullable-speed slice in `crates/ares-core/src/slice_error.rs` (`SliceError::NonFiniteFeedrate`), `crates/ares-core/src/project_slice/gcode_emit/motion/format.rs`, and `crates/ares-cli/src/failure/mapping.rs`; parity tests are in `crates/ares-cli/tests/orca_parity/nonfinite_feedrate.rs`.
 
 ## Boundary
 
