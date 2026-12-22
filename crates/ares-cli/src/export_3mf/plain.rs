@@ -33,12 +33,17 @@ pub(super) fn export(
     (overrides, plate): (&ares_core::ConfigOverrides, &mut SlicedPlate),
     report: &Path,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let project = match CliPresetProject::open(bytes, args.allow_newer_file) {
+    let mut project = match CliPresetProject::open(bytes, args.allow_newer_file) {
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
     };
     if !project.is_plain_3mf() || ares_core::is_saved_project_input(bytes, filename) {
         return Err(super::unsupported_option(report, "--slice"));
+    }
+    if args.repair == Some(true)
+        && let Err(error) = project.repair_volumes()
+    {
+        return Ok(Err(error));
     }
     let Some(model) = project.project() else {
         return Err(super::unsupported_option(report, "--slice"));
