@@ -1,15 +1,16 @@
     while phase_index < phases.len() {
         let merged: &[(f64, schedule::LayerToPrint)] = phases[phase_index].merged;
         let phase = &phases[phase_index];
+        if by_object && active_phase != Some(phase_index) {
+            state.current_object = Some(phase.object); state.printed_objects.push(phase.object); active_phase = Some(phase_index);
+        }
         state.layer_object_labels = None;
         let tool_ordering: &super::tool_ordering::ToolOrdering = phases[phase_index].tool_ordering;
         if by_object && group_start == 0 {
             state.most_used_extruder = tool_ordering.most_used_extruder(traversal);
         }
         if group_start >= merged.len() {
-            phase_index += 1;
-            group_start = 0;
-            status_layer = 0;
+            phase_index += 1; group_start = 0; status_layer = 0;
             if let Some(phase) = phases.get(phase_index) {
                 // `GCode.cpp:3359–3367` disables power loss recovery between
                 // objects and resets the flag for the incoming second layer.
@@ -55,9 +56,7 @@
                 second_layer_done = false;
             }
             // GCode.cpp:4704–4737 resets the belt band, not m_last_layer_z.
-            if phase_index < phases.len() && state.belt.is_none() {
-                previous_layer_z = 0.0;
-            }
+            if phase_index < phases.len() && state.belt.is_none() { previous_layer_z = 0.0; }
             continue;
         }
         let group_z = merged[group_start].0;
@@ -267,7 +266,6 @@
                 chunk_perimeter_spacing,
             },
         )?;
-
         let has_tower = layer_tools.has_wipe_tower && state.wipe_tower.is_some();
         if has_tower {
             state.type2_entry_z = group::leading_print_z(traversal, &entries, support_layers)
@@ -278,7 +276,6 @@
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
         let mut final_entry = entries[0];
         let mut wrapping_inserted = false;
-
         for (tool, tool_entries) in &mut by_tool {
             cooling.hybrid.extrusion(*tool);
             if let Some(instances) = &filament_instances {

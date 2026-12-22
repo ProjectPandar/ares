@@ -3,45 +3,27 @@
 //! `docs/architecture/web-plater-arrange-imex.md`, "A2b", and
 //! `docs/architecture/belt-arrangement-keepouts.md`.
 
-use crate::geometry::{Point, Polygon};
+use crate::geometry::{CoordinateScale, Point, Polygon};
 use crate::{BedExcludeVolumeMode, DynamicPrintConfig};
 
+mod api;
 mod belt_projection;
 mod filament_map;
 pub(crate) mod intersection;
+mod model;
 
+pub use api::{
+    active_bed_exclude_volume_mode, has_bed_exclude_volumes, is_valid_bed_exclude_volumes_string,
+};
 pub(crate) use filament_map::is_auto_filament_map_mode;
 pub use filament_map::{ExclusionFilamentMap, bed_exclusion_extruder_for_filament};
 pub use intersection::model_part_intersects_region;
-
-/// `BedExcludeRegion::Purpose`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Purpose {
-    #[default]
-    MaterialKeepout,
-    CollisionVolume,
-}
-
-/// `BedExcludeRegion` (`PrintConfig.hpp:2545-2558`): a bed polygon kept clear between `z_min` and
-/// `z_max` mm.
-#[derive(Clone, Debug, PartialEq)]
-pub struct BedExcludeRegion {
-    pub polygon: Polygon,
-    pub z_min: f64,
-    pub z_max: f64,
-    pub purpose: Purpose,
-    pub has_z_range: bool,
-}
-
-impl BedExcludeRegion {
-    pub fn is_collision_volume(&self) -> bool {
-        self.purpose == Purpose::CollisionVolume
-    }
-}
+pub use model::{BedExcludeRegion, Purpose};
 
 /// `scale_(v)` into `Point(double, double)`, which rounds.
-fn scaled_point(x: f64, y: f64) -> Point {
-    Point::new((x / 1e-6).round() as i64, (y / 1e-6).round() as i64)
+fn scaled_point(x: f64, y: f64, scale: CoordinateScale) -> Point {
+    let factor = scale.factor();
+    Point::new((x / factor).round() as i64, (y / factor).round() as i64)
 }
 
 /// `Polygon::make_counter_clockwise`.
@@ -98,12 +80,16 @@ fn parse_z_range_token(token: &str, printable_height: f64, z: &mut ZRange) -> bo
 }
 
 /// `parse_exclude_polygon_points` (`:13940-13971`).
-fn parse_exclude_polygon_points(points: &str) -> Option<Polygon> {
+fn parse_exclude_polygon_points(points: &str, scale: CoordinateScale) -> Option<Polygon> {
     let mut parsed = Vec::new();
     for token in points.split(',') {
         let token = token.trim();
         let (x, y) = token.split_once('x').filter(|(_, y)| !y.contains('x'))?;
-        parsed.push(scaled_point(parse_double_token(x)?, parse_double_token(y)?));
+        parsed.push(scaled_point(
+            parse_double_token(x)?,
+            parse_double_token(y)?,
+            scale,
+        ));
     }
     if parsed.len() < 3 {
         return None;
@@ -113,11 +99,21 @@ fn parse_exclude_polygon_points(points: &str) -> Option<Polygon> {
 }
 
 /// `append_legacy_bed_exclude_regions` (`:13973-13989`).
-fn append_legacy_regions(out: &mut Vec<BedExcludeRegion>, points: &[[f64; 2]], height: f64) {
+fn append_legacy_regions(
+    out: &mut Vec<BedExcludeRegion>,
+    points: &[[f64; 2]],
+    height: f64,
+    scale: CoordinateScale,
+) {
     if points.len() < 3 {
         return;
     }
-    let polygon = Polygon::new(points.iter().map(|&[x, y]| scaled_point(x, y)).collect());
+    let polygon = Polygon::new(
+        points
+            .iter()
+            .map(|&[x, y]| scaled_point(x, y, scale))
+            .collect(),
+    );
     out.push(BedExcludeRegion {
         polygon: counter_clockwise(polygon),
         z_min: 0.0,
@@ -128,20 +124,29 @@ fn append_legacy_regions(out: &mut Vec<BedExcludeRegion>, points: &[[f64; 2]], h
 }
 
 /// `append_bed_exclusion_volume_regions` (`:13991-14054`).
-fn append_volume_regions(out: &mut Vec<BedExcludeRegion>, specs: &str, printable_height: f64) {
+fn append_volume_regions(
+    out: &mut Vec<BedExcludeRegion>,
+    specs: &str,
+    printable_height: f64,
+    scale: CoordinateScale,
+) {
     for spec in specs
         .split(['|', '\n'])
         .map(str::trim)
         .filter(|spec| !spec.is_empty())
     {
-        if let Some(region) = volume_region(spec, printable_height) {
+        if let Some(region) = volume_region(spec, printable_height, scale) {
             out.push(region);
         }
     }
 }
 
 /// One region specification of `append_bed_exclusion_volume_regions` (`:14004-14052`).
-fn volume_region(spec: &str, printable_height: f64) -> Option<BedExcludeRegion> {
+fn volume_region(
+    spec: &str,
+    printable_height: f64,
+    scale: CoordinateScale,
+) -> Option<BedExcludeRegion> {
     let mut z = ZRange {
         min: 0.0,
         max: printable_height,
@@ -170,7 +175,7 @@ fn volume_region(spec: &str, printable_height: f64) -> Option<BedExcludeRegion> 
         return None;
     }
     Some(BedExcludeRegion {
-        polygon: parse_exclude_polygon_points(points_field)?,
+        polygon: parse_exclude_polygon_points(points_field, scale)?,
         z_min: z.min,
         z_max: z.max,
         purpose: Purpose::CollisionVolume,
@@ -208,6 +213,7 @@ fn collision_volumes_configured(
 /// The keys the resolution reads, as `get_bed_excluded_regions_by_extruder` takes them
 /// (`:14213-14228`).
 struct Inputs {
+    scale: CoordinateScale,
     printable_height: f64,
     legacy_points: Vec<[f64; 2]>,
     shared: String,
@@ -219,7 +225,7 @@ struct Inputs {
 }
 
 impl Inputs {
-    fn read(config: &DynamicPrintConfig) -> Self {
+    fn read(config: &DynamicPrintConfig, scale: CoordinateScale) -> Self {
         let mode = match config.option("bed_exclude_volume_mode").key() {
             "toolhead_offset" => BedExcludeVolumeMode::ToolheadOffset,
             "per_extruder" => BedExcludeVolumeMode::PerExtruder,
@@ -227,6 +233,7 @@ impl Inputs {
         };
         let master = config.option("master_extruder_id").int();
         Self {
+            scale,
             printable_height: config.option("printable_height").float(),
             legacy_points: config.option("bed_exclude_area").points(),
             shared: config.option("bed_exclude_volumes").text().to_owned(),
@@ -258,7 +265,12 @@ fn resolve(
         BedExcludeVolumeMode::Shared => {}
         BedExcludeVolumeMode::PerExtruder => {
             if let Some(spec) = inputs.per_extruder.get(extruder_id) {
-                append_volume_regions(&mut regions, spec, inputs.printable_height.max(0.0));
+                append_volume_regions(
+                    &mut regions,
+                    spec,
+                    inputs.printable_height.max(0.0),
+                    inputs.scale,
+                );
             }
         }
         BedExcludeVolumeMode::ToolheadOffset => {
@@ -272,6 +284,7 @@ fn resolve(
             let delta = scaled_point(
                 offsets[extruder_id][0] - reference[0],
                 offsets[extruder_id][1] - reference[1],
+                inputs.scale,
             );
             for region in regions
                 .iter_mut()
@@ -295,7 +308,14 @@ fn resolve(
 pub fn get_bed_excluded_regions_by_extruder(
     config: &DynamicPrintConfig,
 ) -> Vec<Vec<BedExcludeRegion>> {
-    let inputs = Inputs::read(config);
+    get_bed_excluded_regions_by_extruder_at(config, CoordinateScale::Normal)
+}
+
+pub(crate) fn get_bed_excluded_regions_by_extruder_at(
+    config: &DynamicPrintConfig,
+    scale: CoordinateScale,
+) -> Vec<Vec<BedExcludeRegion>> {
+    let inputs = Inputs::read(config, scale);
     let active_mode = if inputs.collision_volumes_configured() {
         inputs.mode
     } else {
@@ -305,11 +325,11 @@ pub fn get_bed_excluded_regions_by_extruder(
     // even with collision volumes configured.
     let height = inputs.printable_height.max(0.0);
     let mut master = Vec::new();
-    append_legacy_regions(&mut master, &inputs.legacy_points, height);
+    append_legacy_regions(&mut master, &inputs.legacy_points, height, scale);
     if inputs.collision_volumes_configured() && active_mode != BedExcludeVolumeMode::PerExtruder {
-        append_volume_regions(&mut master, &inputs.shared, height);
+        append_volume_regions(&mut master, &inputs.shared, height, scale);
     }
-    belt_projection::project_material_keepouts(&mut master, config);
+    belt_projection::project_material_keepouts(&mut master, config, scale);
     // `bed_exclusion_extruder_count` (`:14150-14156`).
     let count = inputs
         .nozzle_count
@@ -324,11 +344,30 @@ pub fn get_bed_excluded_regions_by_extruder(
 /// `get_bed_excluded_regions(const DynamicPrintConfig&)` (`PrintConfig.cpp:14283-14286`) with
 /// `flatten_bed_excluded_regions` (`:14158-14185`).
 pub fn get_bed_excluded_regions(config: &DynamicPrintConfig) -> Vec<BedExcludeRegion> {
-    let mut groups = get_bed_excluded_regions_by_extruder(config);
+    flatten_bed_excluded_regions(
+        get_bed_excluded_regions_by_extruder(config),
+        active_bed_exclude_volume_mode(config),
+    )
+}
+
+pub(crate) fn get_bed_excluded_regions_at(
+    config: &DynamicPrintConfig,
+    scale: CoordinateScale,
+) -> Vec<BedExcludeRegion> {
+    flatten_bed_excluded_regions(
+        get_bed_excluded_regions_by_extruder_at(config, scale),
+        active_bed_exclude_volume_mode(config),
+    )
+}
+
+fn flatten_bed_excluded_regions(
+    mut groups: Vec<Vec<BedExcludeRegion>>,
+    mode: BedExcludeVolumeMode,
+) -> Vec<BedExcludeRegion> {
     if groups.is_empty() {
         return Vec::new();
     }
-    if active_bed_exclude_volume_mode(config) == BedExcludeVolumeMode::Shared {
+    if mode == BedExcludeVolumeMode::Shared {
         return groups.swap_remove(0);
     }
     // A shared legacy area is in every nozzle's group; it is flattened once.
@@ -344,40 +383,4 @@ pub fn get_bed_excluded_regions(config: &DynamicPrintConfig) -> Vec<BedExcludeRe
         flattened.push(region);
     }
     flattened
-}
-
-/// `is_valid_bed_exclude_volumes_string` (`PrintConfig.cpp:14298-14317`).
-pub fn is_valid_bed_exclude_volumes_string(value: &str, printable_height: f64) -> bool {
-    if value.is_empty() {
-        return true;
-    }
-    let mut found_nonempty = false;
-    for spec in value
-        .split(['|', '\n'])
-        .map(str::trim)
-        .filter(|spec| !spec.is_empty())
-    {
-        found_nonempty = true;
-        let mut parsed = Vec::new();
-        append_volume_regions(&mut parsed, spec, printable_height.max(0.0));
-        if parsed.len() != 1 {
-            return false;
-        }
-    }
-    found_nonempty
-}
-
-/// `has_bed_exclude_volumes(const DynamicPrintConfig&)` (`PrintConfig.cpp:14346-14355`).
-pub fn has_bed_exclude_volumes(config: &DynamicPrintConfig) -> bool {
-    Inputs::read(config).collision_volumes_configured()
-}
-
-/// `active_bed_exclude_volume_mode(const DynamicPrintConfig&)` (`PrintConfig.cpp:14364-14369`).
-pub fn active_bed_exclude_volume_mode(config: &DynamicPrintConfig) -> BedExcludeVolumeMode {
-    let inputs = Inputs::read(config);
-    if inputs.collision_volumes_configured() {
-        inputs.mode
-    } else {
-        BedExcludeVolumeMode::Shared
-    }
 }

@@ -3,10 +3,10 @@ mod layer;
 pub(in crate::project_slice::gcode_emit) use layer::{LayerBegin, begin_layer};
 mod object_labels;
 pub(in crate::project_slice::gcode_emit) use object_labels::*;
+mod travel;
+pub(in crate::project_slice::gcode_emit) use travel::begin_path_travel;
 
-use super::{
-    MotionOptions, arc, extruder_state, options::helpers::rounded_acceleration, set_accel_and_jerk,
-};
+use super::{MotionOptions, arc, extruder_state};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(in crate::project_slice::gcode_emit) enum LiftMode {
@@ -243,6 +243,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) traditional_timelapse_unsupported: bool,
     pub(in crate::project_slice::gcode_emit) timelapse_picker:
         super::super::timelapse_pos::PickerCache,
+    /// Current sequential object (`GCode.cpp:4701`) and the preceding
+    /// `m_printed_objects` history pushed at `:4714`.
+    pub(in crate::project_slice::gcode_emit) current_object: Option<usize>,
+    pub(in crate::project_slice::gcode_emit) printed_objects: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) farthest_point:
         super::super::layers::farthest::Context,
     /// `has_insert_timelapse_gcode` is a `process_layer` local upstream
@@ -336,63 +340,4 @@ impl EmitState {
     pub(in crate::project_slice::gcode_emit) fn xy_offset_f32(&self) -> [f32; 2] {
         [self.xy_offset.0 as f32, self.xy_offset.1 as f32]
     }
-}
-
-/// Measured narrowing of the resolved first-layer travel acceleration:
-/// truncate toward zero, then reduce modulo 2^32 (`GCode.cpp:10523-10527`).
-fn first_layer_travel_acceleration(value: f64) -> u32 {
-    value.trunc().rem_euclid(4_294_967_296.0) as u32
-}
-
-pub(in crate::project_slice::gcode_emit) fn begin_path_travel(
-    output: &mut Vec<u8>,
-    state: &mut EmitState,
-    destination_feature: &str,
-    travel_distance: f64,
-) {
-    let acceleration = if state.options.default_acceleration <= 0.0 {
-        None
-    } else if state.on_first_layer {
-        let initial_layer_travel_acceleration =
-            first_layer_travel_acceleration(state.options.initial_layer_travel_acceleration);
-        (initial_layer_travel_acceleration > 0)
-            .then_some(f64::from(initial_layer_travel_acceleration))
-    } else if travel_distance < state.options.short_travel_distance {
-        match destination_feature {
-            "Overhang wall" => (state.options.bridge_acceleration > 0.0)
-                .then_some(state.options.bridge_acceleration),
-            "Outer wall" => (state.options.outer_wall_acceleration > 0.0)
-                .then_some(state.options.outer_wall_acceleration),
-            _ => None,
-        }
-        .or((state.options.travel_acceleration > 0.0).then_some(state.options.travel_acceleration))
-    } else {
-        (state.options.travel_acceleration > 0.0).then_some(state.options.travel_acceleration)
-    };
-    let jerk = if state.on_first_layer {
-        if state.options.default_jerk > 0.0 && state.options.initial_layer_travel_jerk > 0.0 {
-            state.options.initial_layer_travel_jerk
-        } else {
-            0.0
-        }
-    } else if state.options.default_jerk <= 0.0 {
-        0.0
-    } else if travel_distance < state.options.short_travel_distance
-        && matches!(destination_feature, "Outer wall" | "Overhang wall")
-    {
-        if state.options.outer_wall_jerk > 0.0 {
-            state.options.outer_wall_jerk
-        } else {
-            0.0
-        }
-    } else {
-        state.options.travel_jerk
-    };
-    set_accel_and_jerk(
-        output,
-        state,
-        acceleration.map(rounded_acceleration).unwrap_or(0),
-        jerk,
-        true,
-    );
 }

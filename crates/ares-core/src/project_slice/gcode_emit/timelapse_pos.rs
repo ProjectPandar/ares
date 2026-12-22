@@ -1,363 +1,356 @@
-//! `TimelapsePosPicker` by-layer port (`GCode/TimelapsePosPicker.cpp`).
+//! `TimelapsePosPicker` port (`GCode/TimelapsePosPicker.cpp`).
 //!
-//! Corpus scope: `pick_pos_for_curr_layer` for by-layer prints — the
-//! safe area is the picture extruder's printable region minus the object
-//! projections (offset by `extruder_clearance_radius / 2`) and the camera
-//! limit areas (first-quadrant bboxes inflated by `√2 · (int(radius) / 2)`),
-//! opened by 5 mm, and the picked position is the boundary candidate with
-//! the minimum penalty: target-to-candidate L1 when engaged, otherwise
-//! `|curr − cand|₁ − ⅓ |cand|₁` (camera at the origin). Traditional by-layer
-//! picking also excludes the prepared wipe tower. Raft, rod limits and
-//! by-object picking remain outside this port.
+//! Covers current-layer picking for traditional by-layer and by-object
+//! prints (raft-adjusted instance boxes, camera limits, by-object rod
+//! exclusions and path collisions, liftable-extruder height gaps), smooth
+//! all-layer picking, and `get_is_clear_to_x0`.
 
-use crate::geometry::{self, BoundingBox, ClipperError, ExPolygon, Point, Polygon};
+use crate::geometry::{self, CoordinateScale, JoinType, Point, Polygon};
 use crate::options::Nullable;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
-use super::{footprint, wipe_tower};
+use super::wipe_tower;
 
+mod clear;
 mod object_exclusions;
-use object_exclusions::ObjectExclusions;
+mod pick;
+mod scene;
+
+use object_exclusions::{ExclusionSpec, ObjectExclusions, RodInput};
+use scene::Scene;
+
+const FILTER_THRESHOLD_MM: f64 = 5.0;
+
+/// `Slic3r::scale_`: runtime `SCALING_FACTOR` divisor (`libslic3r.h:106`).
+pub(super) fn scale_value(value: f64, scale: CoordinateScale) -> f64 {
+    value / scale.factor()
+}
+
+/// `coord_t(scale_(...))`: truncation to the runtime lattice.
+pub(super) fn scale_trunc(value: f64, scale: CoordinateScale) -> i64 {
+    scale_value(value, scale) as i64
+}
+
+/// `Point{scale_(x), scale_(y)}` selects `Point(double, double)`, which rounds.
+pub(super) fn scale_round(value: f64, scale: CoordinateScale) -> i64 {
+    scale_value(value, scale).round() as i64
+}
+
+/// `Point{unscale_(x), unscale_(y)}` rounds each coordinate.
+fn to_unscaled(point: Point, scale: CoordinateScale) -> (i32, i32) {
+    (
+        scale.unscale(point.x()).round() as i32,
+        scale.unscale(point.y()).round() as i32,
+    )
+}
 
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct PickerCache {
     exclusions: Option<ObjectExclusions>,
-    all_layer_pos: Option<(i32, i32)>,
+    all_layer_pos: Option<Point>,
 }
 
-const FILTER_THRESHOLD_MM: f64 = 5.0;
-const CANDIDATE_SEGMENT_MM: f64 = 5.0;
-
-/// Scaled millimeters (`Slic3r::scale_`, SCALING_FACTOR 1e-6). Upstream
-/// `coord_t(scale_(...))` sites truncate; `Point{scale_(...)}`
-/// brace-init selects `Point(double, double)`, which ROUNDS.
-fn scale(value: f64) -> i64 {
-    (value * 1.0e6) as i64
+pub(super) struct PickerInput<'a> {
+    pub(super) xy_offset: (f64, f64),
+    pub(super) tower: Option<&'a wipe_tower::Integration>,
+    pub(super) picture_extruder: usize,
+    pub(super) current_extruder: usize,
+    pub(super) layer_z: f64,
+    pub(super) current_object: Option<usize>,
+    pub(super) printed_objects: &'a [usize],
+    pub(super) writer_position: (f64, f64),
+    pub(super) target: Option<Point>,
+    pub(super) pick: bool,
+    pub(super) clear_to_x0: bool,
 }
 
-fn scale_round(value: f64) -> i64 {
-    (value * 1.0e6).round() as i64
+#[derive(Default)]
+pub(super) struct PickerOutput {
+    pub(super) position: Option<(i32, i32)>,
+    pub(super) clear_to_x0: bool,
 }
 
-/// `Point{unscale_(res.x()), unscale_(res.y())}` selects the
-/// `Point(double, double)` constructor — rounding, not truncation.
-fn unscale(value: i64) -> i64 {
-    (value as f64 * 1.0e-6).round() as i64
-}
-
-fn scaled_polygon(points: &[(f64, f64)]) -> Polygon {
-    Polygon::new(
-        points
-            .iter()
-            .map(|&(x, y)| Point::new(scale(x), scale(y)))
-            .collect(),
-    )
-}
-
-fn bounding_box_polygon(bounds: (f64, f64, f64, f64)) -> Polygon {
+pub(super) fn bounding_box_polygon(
+    bounds: (f64, f64, f64, f64),
+    scale: CoordinateScale,
+) -> Polygon {
     let (min_x, min_y, max_x, max_y) = bounds;
     Polygon::new(vec![
-        Point::new(scale_round(min_x), scale_round(min_y)),
-        Point::new(scale_round(max_x), scale_round(min_y)),
-        Point::new(scale_round(max_x), scale_round(max_y)),
-        Point::new(scale_round(min_x), scale_round(max_y)),
+        Point::new(scale_round(min_x, scale), scale_round(min_y, scale)),
+        Point::new(scale_round(max_x, scale), scale_round(min_y, scale)),
+        Point::new(scale_round(max_x, scale), scale_round(max_y, scale)),
+        Point::new(scale_round(min_x, scale), scale_round(max_y, scale)),
     ])
 }
 
-/// Camera limit (`get_limit_area_for_camera`, `TimelapsePosPicker.cpp:361-363`): the object bbox
-/// inflated by `√2 · (int(radius) / 2)`, constrained to the first quadrant. The member is an int
-/// (`TimelapsePosPicker.hpp:83`), so the clearance truncates and the halving is integer division.
-fn camera_limit_polygon(bounds: (f64, f64, f64, f64), clearance_radius: f64) -> Polygon {
-    let inflate = std::f64::consts::SQRT_2 * f64::from(clearance_radius as i32 / 2);
+/// Camera limit (`TimelapsePosPicker.cpp:353-367`): the first-instance bbox
+/// inflated by `sqrt(2) * (int(clearance) / 2)` in the first quadrant.
+pub(super) fn camera_limit_polygon(
+    bounds: (f64, f64, f64, f64),
+    clearance: f64,
+    scale: CoordinateScale,
+) -> Polygon {
+    let radius = (clearance as i32) / 2;
+    let inflate = std::f64::consts::SQRT_2 * f64::from(radius);
+    let clamp = |value: f64| scale_value(value, scale).max(0.0).round() as i64;
     let (min_x, min_y, max_x, max_y) = (
-        (bounds.0 - inflate).max(0.0),
-        (bounds.1 - inflate).max(0.0),
-        (bounds.2 + inflate).max(0.0),
-        (bounds.3 + inflate).max(0.0),
+        clamp(bounds.0 - inflate),
+        clamp(bounds.1 - inflate),
+        clamp(bounds.2 + inflate),
+        clamp(bounds.3 + inflate),
     );
     Polygon::new(vec![
         Point::new(0, 0),
-        Point::new(scale_round(max_x), scale_round(min_y)),
-        Point::new(scale_round(max_x), scale_round(max_y)),
-        Point::new(scale_round(min_x), scale_round(max_y)),
+        Point::new(max_x, min_y),
+        Point::new(max_x, max_y),
+        Point::new(min_x, max_y),
     ])
 }
 
-fn polygon_to_expolygon(polygon: Polygon) -> ExPolygon {
-    ExPolygon::new(polygon, Vec::new())
-}
-
-fn expolygon_contains(expolygon: &ExPolygon, point: Point) -> bool {
-    expolygon.contour().contains(&point)
-        && !expolygon.holes().iter().any(|hole| hole.contains(&point))
-}
-
-/// `pick_pos_internal` for by-layer mode (no path-collision check): the
-/// minimum-penalty boundary candidate.
-fn pick_pos_internal(
-    current: Point,
-    safe_areas: &[ExPolygon],
-    target: Option<Point>,
-) -> Option<(i64, i64)> {
-    if safe_areas
-        .iter()
-        .any(|area| expolygon_contains(area, current))
-    {
-        return Some((unscale(current.x()), unscale(current.y())));
-    }
-
-    let segment = scale(CANDIDATE_SEGMENT_MM) as f64;
-    let mut best: Option<(f64, Point)> = None;
-    let mut consider = |candidate: Point| {
-        // pick_pos_internal (:406–414) replaces the camera score only for an engaged target.
-        let penalty = match target {
-            Some(target) => {
-                ((target.x() - candidate.x()).abs() + (target.y() - candidate.y()).abs()) as f64
-            }
-            None => {
-                (current.x() - candidate.x()).abs() as f64
-                    + (current.y() - candidate.y()).abs() as f64
-                    - (candidate.x().abs() + candidate.y().abs()) as f64 / 3.0
-            }
-        };
-        if best.is_none_or(|(best_penalty, _)| penalty < best_penalty) {
-            best = Some((penalty, candidate));
-        }
-    };
-
-    for area in safe_areas {
-        let mut rings = Vec::with_capacity(1 + area.holes().len());
-        rings.push(area.contour().clone());
-        rings.extend(area.holes().iter().cloned());
-        for ring in rings {
-            consider_ring(&ring, segment, &mut consider);
-        }
-    }
-    best.map(|(_, point)| (unscale(point.x()), unscale(point.y())))
-}
-
-/// Boundary candidates from one ring (`TimelapsePosPicker.cpp::pick_pos_internal`).
-fn consider_ring(ring: &Polygon, segment: f64, consider: &mut impl FnMut(Point)) {
-    let points = ring.points();
-    for index in 0..points.len() {
-        let start = points[index];
-        let end = points[(index + 1) % points.len()];
-        let delta_x = end.x() - start.x();
-        let delta_y = end.y() - start.y();
-        let length_l1 = (delta_x.abs() + delta_y.abs()) as f64;
-        if length_l1 < segment {
-            consider(start);
-            continue;
-        }
-        let steps = (length_l1 / segment) as i64;
-        let step_x = (delta_x as f64 * segment / length_l1) as i64;
-        let step_y = (delta_y as f64 * segment / length_l1) as i64;
-        for step in 0..=steps {
-            consider(Point::new(
-                start.x() + step_x * step,
-                start.y() + step_y * step,
-            ));
-        }
-    }
-}
-
-/// `TimelapsePosPicker.cpp:106–121,274–291`: offset the translated, unrotated
-/// tower rectangle. The fake tower's position is truncated before scaling.
-fn tower_keepout(
-    (bounds, [x, y]): (BoundingBox, [f32; 2]),
-    factor: f64,
+/// `expand_object_projection` (`TimelapsePosPicker.cpp:289-309`): the
+/// radius is a float and the first offset ring is retained.
+pub(super) fn expand_object_projection(
+    poly: &Polygon,
+    by_object: bool,
+    higher_than_curr: bool,
     clearance: f64,
-) -> Result<Option<Polygon>, ClipperError> {
-    let x = scale_round(f64::from(x.trunc()));
-    let y = scale_round(f64::from(y.trunc()));
-    let convert = |coord| scale_round(coord as f64 * factor);
-    let (left, right) = (convert(bounds.min().x()) + x, convert(bounds.max().x()) + x);
-    let (bottom, top) = (convert(bounds.min().y()) + y, convert(bounds.max().y()) + y);
-    let rectangle = Polygon::new(vec![
-        Point::new(left, bottom),
-        Point::new(right, bottom),
-        Point::new(right, top),
-        Point::new(left, top),
-    ]);
-    let radius = (clearance * 0.5 * 1.0e6) as f32;
+    scale: CoordinateScale,
+) -> Result<Option<Polygon>, geometry::ClipperError> {
+    let radius = if by_object {
+        if higher_than_curr {
+            scale_value(clearance, scale) as f32
+        } else {
+            scale_value(clearance / 2.0, scale) as f32
+        }
+    } else {
+        scale_value(clearance / 2.0, scale) as f32
+    };
     Ok(
-        geometry::raw_offset_paths(&[rectangle], radius, geometry::JoinType::Miter, 3.0)?
+        geometry::raw_offset_paths(std::slice::from_ref(poly), radius, JoinType::Miter, 3.0)?
             .into_iter()
             .next(),
     )
 }
 
-/// The picture-extruder safe-area position; `None` leaves the default (0, 0) placeholders.
-pub(super) fn position(
-    (traversal, cache, xy_offset): (&PreparedPostClassicTraversal, &mut PickerCache, (f64, f64)),
-    tower: Option<&wipe_tower::Integration>,
-    (picture_extruder, current_extruder): (usize, usize),
-    layer_z: f64,
-    target: Option<Point>,
-) -> Option<(i32, i32)> {
+fn configured_height_gap(traversal: &PreparedPostClassicTraversal) -> Option<(usize, i32)> {
     let full = &traversal.resolved.views.full;
-    // `TimelapsePosPicker.cpp:37–39,515–518,591–595`: height gap for the non-liftable photo head.
-    let height_gap = if current_extruder != picture_extruder
-        && full.project.print.nozzle_diameter.0.len() > 1
-        && let [Nullable::Value(left), Nullable::Value(right), ..] = full
-            .printer
-            .remaining
-            .extruder_printable_height
-            .0
-            .as_slice()
-        && picture_extruder != usize::from(left.0 >= right.0)
-    {
-        (left.0 - right.0).abs() as i32 as f32
-    } else {
-        0.0
-    };
-    let print = &full.process.print;
-    if print.timelapse_type == crate::ProcessTimelapseType::Smooth {
-        // `pick_pos_for_all_layer` checks clearance before using the cached position (:585–599).
-        if print.print_sequence == crate::ProcessPrintSequence::ByObject
-            || layer_z < f64::from(height_gap)
-        {
-            return None;
-        }
-        return Some(*cache.all_layer_pos.get_or_insert_with(|| {
-            pick_by_layer(
-                traversal,
-                (&mut cache.exclusions, xy_offset, None),
-                None,
-                picture_extruder,
-                None,
-            )
-            .unwrap_or_default()
-        }));
-    }
-    // Layer::print_z stays double until the float z_low assignment (:155–159).
-    let z_low = (layer_z - f64::from(height_gap)) as f32;
-    if z_low <= 0.0 {
+    if full.project.print.nozzle_diameter.0.len() <= 1 {
         return None;
     }
-    let z_range = (z_low as i32, (layer_z as f32) as i32);
-    pick_by_layer(
-        traversal,
-        (&mut cache.exclusions, xy_offset, Some(z_range)),
-        tower,
-        picture_extruder,
-        target,
-    )
+    let values = &full.printer.remaining.extruder_printable_height.0;
+    if values.len() <= 1 {
+        return None;
+    }
+    let (Nullable::Value(first), Nullable::Value(second)) = (&values[0], &values[1]) else {
+        return None;
+    };
+    let first = first.0;
+    let second = second.0;
+    let gap = (first - second).abs() as i32;
+    let liftable: usize = if first < second { 0 } else { 1 };
+    Some((liftable, gap))
 }
 
-type LayerExclusionContext<'a> = (
-    &'a mut Option<ObjectExclusions>,
-    (f64, f64),
-    Option<(i32, i32)>,
-);
-
-fn pick_by_layer(
+pub(super) fn select(
     traversal: &PreparedPostClassicTraversal,
-    (exclusions, xy_offset, z_range): LayerExclusionContext<'_>,
-    tower: Option<&wipe_tower::Integration>,
-    picture_extruder: usize,
-    target: Option<Point>,
-) -> Option<(i32, i32)> {
-    let print = &traversal.resolved.views.full.process.print;
-    let printer = &traversal.resolved.views.full.printer;
-    let clearance_radius = printer.remaining.extruder_clearance_radius.0;
-    let bed = scaled_polygon(
-        &printer
-            .remaining
-            .printable_area
-            .0
-            .iter()
-            .map(|point| (point.x, point.y))
-            .collect::<Vec<_>>(),
-    );
-    let bed_exclude = scaled_polygon(
-        &printer
-            .remaining
-            .bed_exclude_area
-            .0
-            .iter()
-            .map(|point| (point.x, point.y))
-            .collect::<Vec<_>>(),
-    );
-
-    let tower = if print.timelapse_type == crate::ProcessTimelapseType::Traditional
-        && print.print_sequence == crate::ProcessPrintSequence::ByLayer
-        && let Some(footprint) = tower
-            .and_then(|tower| tower.timelapse_footprint(print.wipe_tower_rotation_angle.0 as f32))
+    cache: &mut PickerCache,
+    input: &PickerInput<'_>,
+) -> PickerOutput {
+    let full = &traversal.resolved.views.full;
+    let print = &full.process.print;
+    let scale = traversal.scale;
+    let by_object = print.print_sequence == crate::ProcessPrintSequence::ByObject;
+    let gap = configured_height_gap(traversal);
+    let applicable_gap = if input.current_extruder != input.picture_extruder
+        && gap.is_some_and(|(liftable, _)| input.picture_extruder != liftable)
     {
-        tower_keepout(footprint, traversal.scale.factor(), clearance_radius).ok()?
+        gap.map_or(0, |(_, gap)| gap) as f32
     } else {
-        None
+        0.0f32
     };
-    // TimelapsePosPicker.cpp:124: subtract the tower after the bed exclusions.
-    let mut printable = if let Some(tower) = tower {
-        let bed = geometry::difference_polygons_paths(&[bed], &[bed_exclude]).ok()?;
-        geometry::difference_polygons_ex(&bed, &[tower]).ok()?
-    } else {
-        geometry::difference_polygons_ex(&[bed], &[bed_exclude]).ok()?
+    let mut output = PickerOutput {
+        position: None,
+        clear_to_x0: true,
     };
-    if let Some(area) = printer
-        .remaining
-        .extruder_printable_area
-        .0
-        .get(picture_extruder)
-    {
-        let extruder_area = scaled_polygon(
-            &area
-                .iter()
-                .map(|point| (point.x, point.y))
-                .collect::<Vec<_>>(),
-        );
-        printable = geometry::intersection_polygons_ex(&[extruder_area], &printable).ok()?;
+    if input.clear_to_x0 {
+        output.clear_to_x0 = clear::is_clear_to_x0(&clear::ClearSpec {
+            traversal,
+            xy_offset: input.xy_offset,
+            clearance: full.printer.remaining.extruder_clearance_radius.0,
+            printed_objects: input.printed_objects,
+            layer_z: input.layer_z,
+            writer_position: input.writer_position,
+            by_object,
+        })
+        .unwrap_or(true);
     }
-
-    let (center, unplaceable) = if let Some(z_range) = z_range
-        && print.print_sequence == crate::ProcessPrintSequence::ByLayer
-        && traversal
-            .resolved
-            .objects
-            .iter()
-            .all(|obj| obj.object.raft_layers.0 == 0)
-    {
-        let exclusions = match exclusions {
-            Some(exclusions) => exclusions,
-            None => exclusions
-                .insert(ObjectExclusions::new(traversal, xy_offset, clearance_radius).ok()?),
-        };
-        (exclusions.center(), exclusions.on_layer(z_range).ok()?)
+    if !input.pick {
+        return output;
+    }
+    if print.timelapse_type == crate::ProcessTimelapseType::Smooth {
+        if !by_object && input.layer_z >= f64::from(applicable_gap) {
+            let point = *cache.all_layer_pos.get_or_insert_with(|| {
+                pick_all_layer(traversal, input).unwrap_or(Point::new(0, 0))
+            });
+            output.position = Some(to_unscaled(point, traversal.scale));
+        }
+        return output;
+    }
+    let height_gap = -applicable_gap;
+    let z_low = if height_gap < 0.0 {
+        (input.layer_z + f64::from(height_gap)) as f32
     } else {
-        single_box_exclusions(footprint::model_bounds(traversal)?, clearance_radius).ok()?
+        input.layer_z as f32
     };
-    let safe = geometry::difference_ex(&printable, &unplaceable).ok()?;
-    let safe = geometry::opening_ex(
-        &safe,
-        scale(FILTER_THRESHOLD_MM) as f32,
-        geometry::JoinType::Miter,
-        3.0,
+    let z_high = if height_gap < 0.0 {
+        input.layer_z as f32
+    } else {
+        (input.layer_z + f64::from(height_gap)) as f32
+    };
+    if z_low <= 0.0 {
+        return output;
+    }
+    output.position = pick_current_layer(
+        traversal,
+        cache,
+        input,
+        (z_low as i32, z_high as i32),
+        by_object,
     )
-    .ok()?;
-    if safe.is_empty() {
-        return None;
-    }
-
-    pick_pos_internal(center, &safe, target).map(|(x, y)| (x as i32, y as i32))
+    .map(|point| to_unscaled(point, scale));
+    output
 }
 
-fn single_box_exclusions(
-    bounds: (f64, f64, f64, f64),
-    clearance: f64,
-) -> Result<(Point, Vec<ExPolygon>), ClipperError> {
-    let projection = geometry::offset_expolygon(
-        &polygon_to_expolygon(bounding_box_polygon(bounds)),
-        scale(clearance * 0.5) as f32,
-        geometry::JoinType::Miter,
-        3.0,
-    )?;
-    let camera = camera_limit_polygon(bounds, clearance);
-    let unplaceable = geometry::union_expolygons(&projection, &[polygon_to_expolygon(camera)])?;
-    let center = Point::new(
-        scale_round((bounds.0 + bounds.2) * 0.5),
-        scale_round((bounds.1 + bounds.3) * 0.5),
-    );
-    Ok((center, unplaceable))
+fn pick_current_layer(
+    traversal: &PreparedPostClassicTraversal,
+    cache: &mut PickerCache,
+    input: &PickerInput<'_>,
+    z_range: (i32, i32),
+    by_object: bool,
+) -> Option<Point> {
+    let full = &traversal.resolved.views.full;
+    let clearance = full.printer.remaining.extruder_clearance_radius.0;
+    let scale = traversal.scale;
+    let scene = Scene::new(traversal, input.tower).ok()?;
+    let (center, unplaceable, path_collision) = if by_object {
+        let exclusions = ObjectExclusions::new(ExclusionSpec {
+            traversal,
+            xy_offset: input.xy_offset,
+            clearance,
+            object_list: input.printed_objects,
+            current_object: input.current_object,
+            by_object: true,
+            z_target: Some(input.layer_z as f32),
+        })
+        .ok()?;
+        let center = input.printed_objects.last().map_or_else(
+            || exclusions.center(),
+            |&object| object_exclusions::object_center(traversal, input.xy_offset, object),
+        );
+        let mut unplaceable = exclusions.unplaceable(z_range).ok()?;
+        let rod = object_exclusions::rod_limit_areas(&RodInput {
+            traversal,
+            xy_offset: input.xy_offset,
+            clearance,
+            object_list: input.printed_objects,
+            current_object: input.printed_objects.last().copied(),
+            layer_z: input.layer_z,
+            writer_position: input.writer_position,
+            plate_height: scene.plate_height(),
+            plate_width: scene.plate_width(),
+            bed: scene.bed(),
+        })
+        .ok()?;
+        if !rod.is_empty() {
+            unplaceable = geometry::union_expolygons_at(&unplaceable, &rod, scale).ok()?;
+        }
+        let subset = input
+            .printed_objects
+            .split_last()
+            .map_or(&[][..], |(_, prefix)| prefix);
+        let without = ObjectExclusions::new(ExclusionSpec {
+            traversal,
+            xy_offset: input.xy_offset,
+            clearance,
+            object_list: subset,
+            current_object: input.current_object,
+            by_object: true,
+            z_target: Some(input.layer_z as f32),
+        })
+        .ok()?;
+        let slices = without.layer_slices(z_range).ok()?;
+        let path_collision = if rod.is_empty() {
+            slices
+        } else {
+            geometry::union_expolygons_at(&slices, &rod, scale).ok()?
+        };
+        (center, unplaceable, path_collision)
+    } else {
+        if cache.exclusions.is_none() {
+            let all_objects: Vec<usize> = (0..traversal.objects.len()).collect();
+            let exclusions = ObjectExclusions::new(ExclusionSpec {
+                traversal,
+                xy_offset: input.xy_offset,
+                clearance,
+                object_list: &all_objects,
+                current_object: None,
+                by_object: false,
+                z_target: None,
+            })
+            .ok()?;
+            cache.exclusions = Some(exclusions);
+        }
+        let exclusions = cache.exclusions.as_ref()?;
+        (
+            exclusions.center(),
+            exclusions.unplaceable(z_range).ok()?,
+            Vec::new(),
+        )
+    };
+    let printable = scene.printable_for(input.picture_extruder);
+    let safe = geometry::difference_ex_at(&printable, &unplaceable, scale).ok()?;
+    let threshold = scale_value(FILTER_THRESHOLD_MM, scale) as f32;
+    let safe = geometry::opening_ex_at(&safe, threshold, JoinType::Miter, 3.0, scale).ok()?;
+    pick::pick_pos_internal(
+        pick::Scoring::new(center, input.target),
+        &safe,
+        &path_collision,
+        by_object,
+        scale,
+    )
+    .ok()
+}
+
+fn pick_all_layer(
+    traversal: &PreparedPostClassicTraversal,
+    input: &PickerInput<'_>,
+) -> Option<Point> {
+    let full = &traversal.resolved.views.full;
+    let clearance = full.printer.remaining.extruder_clearance_radius.0;
+    let scale = traversal.scale;
+    let all_objects: Vec<usize> = (0..traversal.objects.len()).collect();
+    let exclusions = ObjectExclusions::new(ExclusionSpec {
+        traversal,
+        xy_offset: input.xy_offset,
+        clearance,
+        object_list: &all_objects,
+        current_object: None,
+        by_object: false,
+        z_target: None,
+    })
+    .ok()?;
+    let unplaceable = exclusions.all_unplaceable().ok()?;
+    let scene = Scene::new(traversal, input.tower).ok()?;
+    let printable = scene.smooth_printable().ok()?;
+    let safe = geometry::difference_ex_at(&printable, &unplaceable, scale).ok()?;
+    let threshold = scale_value(FILTER_THRESHOLD_MM, scale) as f32;
+    let safe = geometry::opening_ex_at(&safe, threshold, JoinType::Miter, 3.0, scale).ok()?;
+    pick::pick_pos_internal(
+        pick::Scoring::new(exclusions.center(), None),
+        &safe,
+        &[],
+        false,
+        scale,
+    )
+    .ok()
 }
