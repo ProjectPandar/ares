@@ -191,9 +191,9 @@ pub(super) fn planned_layers_with_zaa(
     zaa_min_z: Option<f64>,
     parameters: &SlicingParameters,
 ) -> Result<Vec<PlannedLayer>, SliceError> {
-    if pairs.is_empty() {
-        return Err(invalid("object layer pair series is empty"));
-    }
+    // A thin object with a raft can produce no layer pairs. Keep the empty
+    // series so `prepare_post_top_empty_layers` reports the missing layers
+    // error (`PrintObjectSlice.cpp:958-959`) instead of an internal failure.
     // `new_layers` (`PrintObjectSlice.cpp:56-69`): the layer id starts
     // at `raft_layers()` and `print_z = hi + object_print_z_min` —
     // `hi` is object-relative, so the raft offset lands here and
