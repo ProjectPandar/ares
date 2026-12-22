@@ -62,20 +62,20 @@ control; for seam paint this also holds in the official lane.
 
 ## Deferred (stays refused after this slice)
 
-- Split-tree paint on a surviving face (brush-stroke partial paint): upstream
-  re-derives splits spatially; byte parity needs its own measurement.
-- Conflicting distinct paint across duplicate copies of one face: upstream
-  produces a split-tree cursor artifact, not a leaf transplant.
 - Everything `exact_cleanup` refuses today (multi-shell, open shell,
   opposite-coincident faces, self-intersecting or flat shells, single flipped
   facet refused at the closed-shell check before paint is consulted).
 - Non-model-part paint and texture/UV channels: no Ares analogue on this path
   (upstream resets/drops them in `reset_extra_facets`, `Model.cpp:2147-2162`).
 
+Split-tree paint and conflicting duplicate leaf paint were implemented
+subsequently by the spatial remap in
+[`cli-repair-paint-remap.md`](cli-repair-paint-remap.md).
+
 ## Failure mode
 
 Same named refusal as today (`UnsupportedProjectFeature`, existing message)
-for the deferred cases above; admitted cases slice normally. No
+for cleanup refusals; admitted cases slice normally. No
 warn-and-continue change.
 
 ## Witnesses
