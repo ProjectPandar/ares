@@ -14,7 +14,8 @@ writing, publishing, and cache-specific log wording stay out of scope.
   tags, and enum names, followed by `VendorMap` metadata and cached process,
   filament, and machine entries (`CachedPreset`: name, sub-path, typed config,
   inherits, includes, description, instantiation, setting ID, filament ID,
-  renamed-from list, trailing parse-error count).
+  renamed-from list); a cache-level parse-error count follows the three
+  collections.
 - `PresetCacheFormat.cpp:75-280`: values are typed by the dictionary; enum
   indices address the dictionary's enum-name table, while index 0 stores a raw
   integer. Nullable numeric/boolean vectors encode `nil` as NaN, `INT_MAX`,
@@ -27,14 +28,16 @@ writing, publishing, and cache-specific log wording stay out of scope.
 
 ## Ares destination
 
-- `crates/ares-core/src/profiles/catalog/cache.rs`: platform-neutral decoder
-  for the header, CRC, stamps, dictionary, vendor profile models, and preset
-  entries; reconstructs `ProfileDocument` fields and vendor model entries.
-- `crates/ares-core/src/profiles/catalog/{catalog.rs,document.rs,source_records.rs}`:
-  expose cache vendor loading to catalogs and loaded preset sources.
-- `crates/ares-cli/src/project_presets.rs` and `preset_sources.rs`: discover
-  `.json` or `.opc` vendor roots, keep the `OrcaFilamentLibrary` ordering, and
-  fall back to JSON when a cache is invalid.
+- `crates/ares-core/src/profiles/catalog/document/cache.rs` and its
+  `entries`/`values` submodules: platform-neutral decoder for the header,
+  CRC, stamps, dictionary, vendor profile models, and preset entries;
+  reconstructs `ProfileDocument` fields and vendor model entries.
+- `crates/ares-core/src/profiles/catalog/{catalog.rs,document.rs,source_records.rs}`
+  and `source_records/cache.rs`: expose cache vendor loading to catalogs and
+  loaded preset sources.
+- `crates/ares-cli/src/project_presets.rs`, `preset_sources.rs`, and their
+  `vendor.rs` submodules: discover `.json` or `.opc` vendor roots, keep the
+  `OrcaFilamentLibrary` ordering, and fall back to JSON when a cache is invalid.
 - Native-backed parity test: `cli_binary_preset_cache.rs` stages cache-only
   `data/system/{BBL,OrcaFilamentLibrary}.opc` and a local bundle preset
   inheriting a stock BBL process preset, plus the corrupt-cache JSON fallback
