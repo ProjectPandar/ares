@@ -12,6 +12,13 @@ const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
 const TREE_SUPPORT_FIXTURE: &str = "tests/parity/mk4-tree-support-default-short-edge/default.3mf";
 const NORMAL_SUPPORT_FIXTURE: &str = "tests/parity/support-continuity/floating-indep0.3mf";
 
+type ExportCase = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+);
+
 #[test]
 fn slicedata_export_bytes_match_native_on_default_profiles() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -51,7 +58,7 @@ fn slicedata_export_support_layers_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let cases: [(&str, &str, &[(&str, &str)], &[&str]); 6] = [
+    let cases: [ExportCase; 6] = [
         (
             "normal-support-compact",
             NORMAL_SUPPORT_FIXTURE,
