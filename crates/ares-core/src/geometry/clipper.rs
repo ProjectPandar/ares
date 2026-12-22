@@ -18,7 +18,7 @@ pub(crate) use boolean_paths::*;
 pub(crate) use offset::*;
 pub(crate) use point_in_polygon::point_in_polygon;
 pub(crate) use polyline::*;
-pub(crate) use polytree::{PolyTree, union_contours, union_ex};
+pub(crate) use polytree::{PolyTree, union_contours, union_ex, union_ex_at};
 pub(super) use simplify::simplify_polygons;
 pub(crate) use variable_offset::variable_offset_inner_ex;
 

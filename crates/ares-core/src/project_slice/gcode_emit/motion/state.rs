@@ -240,6 +240,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) traditional_timelapse_unsupported: bool,
     pub(in crate::project_slice::gcode_emit) timelapse_picker:
         super::super::timelapse_pos::PickerCache,
+    /// Current sequential object (`GCode.cpp:4701`) and the preceding
+    /// `m_printed_objects` history pushed at `:4714`.
+    pub(in crate::project_slice::gcode_emit) current_object: Option<usize>,
+    pub(in crate::project_slice::gcode_emit) printed_objects: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) farthest_point:
         super::super::layers::farthest::Context,
     /// `has_insert_timelapse_gcode` is a `process_layer` local upstream

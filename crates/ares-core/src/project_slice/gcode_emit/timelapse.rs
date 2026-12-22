@@ -161,17 +161,29 @@ fn append(
     // `:6535` otherwise keeps `DefaultTimelapsePos`.
     let uses_position =
         source.contains("timelapse_pos") || source.contains("has_timelapse_safe_pos");
-    let (x, y) = most_used
-        .filter(|_| !skip_pos_pick && uses_position)
-        .and_then(|picture_extruder| {
-            super::timelapse_pos::position(
-                (traversal, &mut state.timelapse_picker, state.xy_offset),
-                state.wipe_tower.as_ref(),
-                (picture_extruder, state.extruders.active_physical()),
-                layer.z,
-                state.farthest_point.farthest_point,
-            )
-        })
+    let uses_clear = source.contains("clear_to_x0");
+    let picker = (uses_position || uses_clear).then(|| {
+        super::timelapse_pos::select(
+            traversal,
+            &mut state.timelapse_picker,
+            &super::timelapse_pos::PickerInput {
+                xy_offset: state.xy_offset,
+                tower: state.wipe_tower.as_ref(),
+                picture_extruder: most_used.unwrap_or(0),
+                current_extruder: state.extruders.active_physical(),
+                layer_z: layer.z,
+                current_object: state.current_object,
+                printed_objects: &state.printed_objects,
+                writer_position: (state.x, state.y),
+                target: state.farthest_point.farthest_point,
+                pick: most_used.is_some() && !skip_pos_pick && uses_position,
+                clear_to_x0: uses_clear,
+            },
+        )
+    });
+    let (x, y) = picker
+        .as_ref()
+        .and_then(|picked| picked.position)
         .unwrap_or_default();
     config.insert(
         "timelapse_inline_photo",
@@ -187,13 +199,11 @@ fn append(
     );
     config.insert("timelapse_pos_x", value::Value::number(f64::from(x)));
     config.insert("timelapse_pos_y", value::Value::number(f64::from(y)));
-    // `get_is_clear_to_x0` (`TimelapsePosPicker.cpp:641-683`) only collects
-    // objects other than the current one while printing by object, so it is
-    // true by layer or with one object. Several by-object objects stay undefined.
-    let by_object = traversal.resolved.views.full.process.print.print_sequence
-        == crate::ProcessPrintSequence::ByObject;
-    if source.contains("clear_to_x0") && (!by_object || traversal.project.objects().len() == 1) {
-        config.insert("clear_to_x0", value::Value::option_bool(true));
+    if uses_clear {
+        config.insert(
+            "clear_to_x0",
+            value::Value::option_bool(picker.as_ref().is_none_or(|picked| picked.clear_to_x0)),
+        );
     }
 
     // Write-back validation precedes emission; render or validation

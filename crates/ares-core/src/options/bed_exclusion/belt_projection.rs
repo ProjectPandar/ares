@@ -2,7 +2,7 @@
 //! (`PrintConfig.cpp:14089-14109`).
 
 use super::{BedExcludeRegion, scaled_point};
-use crate::geometry::Polygon;
+use crate::geometry::{CoordinateScale, Polygon};
 use crate::{BeltRotationAxis, DynamicPrintConfig};
 
 fn physical_tilt(axis: BeltRotationAxis, angle_deg: f64) -> (f64, f64) {
@@ -17,6 +17,7 @@ fn physical_tilt(axis: BeltRotationAxis, angle_deg: f64) -> (f64, f64) {
 pub(super) fn project_material_keepouts(
     regions: &mut [BedExcludeRegion],
     config: &DynamicPrintConfig,
+    scale: CoordinateScale,
 ) {
     if !config.option("belt_printer").bool() {
         return;
@@ -30,6 +31,7 @@ pub(super) fn project_material_keepouts(
     let (tilt_x, tilt_y) = physical_tilt(axis, angle);
     let cos_x = tilt_x.to_radians().cos();
     let cos_y = tilt_y.to_radians().cos();
+    let factor = scale.factor();
     for region in regions
         .iter_mut()
         .filter(|region| !region.is_collision_volume())
@@ -40,8 +42,9 @@ pub(super) fn project_material_keepouts(
             .iter()
             .map(|point| {
                 scaled_point(
-                    point.x() as f64 * 1e-6 * cos_y,
-                    point.y() as f64 * 1e-6 * cos_x,
+                    point.x() as f64 * factor * cos_y,
+                    point.y() as f64 * factor * cos_x,
+                    scale,
                 )
             })
             .collect();
