@@ -77,6 +77,8 @@ const plater = {
     ),
   splitToObjects: (object: number) =>
     (session as unknown as { splitToObjects: (object: number) => Promise<unknown> }).splitToObjects(object),
+  increaseInstances: (object: number, num = 1) => session.increaseInstances(object, num),
+  setNumberOfCopies: (object: number, num: number) => session.setNumberOfCopies(object, num),
   splitToParts: (object: number, volume: number) =>
     (session as unknown as { splitToParts: (object: number, volume: number) => Promise<unknown> }).splitToParts(
       object,
