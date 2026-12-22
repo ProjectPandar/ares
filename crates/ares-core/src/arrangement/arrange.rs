@@ -103,6 +103,10 @@ pub(super) fn arrange(
         clearance_height_to_rod: f64::from(params.clearance_height_to_rod),
         printable_height: f64::from(params.printable_height),
         allow_multi_materials_on_same_plate: params.allow_multi_materials_on_same_plate,
+        is_belt: params.is_belt,
+        belt_axis: params.belt_axis,
+        belt_reversed: params.belt_reversed,
+        belt_tilt_slope: params.belt_tilt_slope,
     };
     let mut arranger = Arranger::new(bin.clone(), config.starting_point, objective);
     let shape_count = shapes.len();
@@ -140,7 +144,15 @@ pub(super) fn arrange(
 /// 857-870, 921-924`): the starting corner, alignment, rotations, the custom alignment point
 /// and the excluded and non-preferred regions as items.
 fn fill_config(bin: &Bin, params: &ArrangeParams) -> (PlacerConfig, Vec<Item>) {
-    let starting_point = if params.is_seq_print {
+    let starting_point = if params.is_belt {
+        if !params.belt_reversed {
+            Alignment::BottomLeft
+        } else if params.belt_axis == 1 {
+            Alignment::TopLeft
+        } else {
+            Alignment::BottomRight
+        }
+    } else if params.is_seq_print {
         Alignment::BottomLeft
     } else {
         Alignment::TopRight
@@ -195,10 +207,21 @@ fn fill_config(bin: &Bin, params: &ArrangeParams) -> (PlacerConfig, Vec<Item>) {
         region.inflate(scaled(params, -2.0 * EPSILON));
         regions.push(region);
     }
+    let beltbb = bin.bounding_box();
+    let mut belt_origin = beltbb.min;
+    if params.belt_reversed {
+        if params.belt_axis == 0 {
+            belt_origin = Point::new(beltbb.max.x(), belt_origin.y());
+        } else {
+            belt_origin = Point::new(belt_origin.x(), beltbb.max.y());
+        }
+    }
     let config = PlacerConfig {
         rotations,
         alignment,
         starting_point,
+        is_belt: params.is_belt,
+        belt_origin,
         best_object_pos,
         object_fn: ObjectFn::Bin { origin_pack },
         accuracy: params.accuracy,

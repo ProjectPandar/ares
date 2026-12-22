@@ -1,6 +1,8 @@
 //! `Arrange.cpp`'s `AutoArranger` (`:455-1090` at `345efec64`): the objective the placers
 //! minimize, its `before_packing` state and the item order.
 
+mod belt;
+
 use super::nest::bin::overfit_box;
 use super::nest::geometry::{NBox, distance, merge_boxes, shapes_box, shapes_convex_hull};
 use super::nest::item::Item;
@@ -19,6 +21,10 @@ pub(crate) struct ObjectiveParams {
     pub(crate) clearance_height_to_rod: f64,
     pub(crate) printable_height: f64,
     pub(crate) allow_multi_materials_on_same_plate: bool,
+    pub(crate) is_belt: bool,
+    pub(crate) belt_axis: i32,
+    pub(crate) belt_reversed: bool,
+    pub(crate) belt_tilt_slope: f32,
 }
 
 pub(crate) struct Arranger {
@@ -75,10 +81,6 @@ impl Arranger {
 
     fn is_big(&self, area: f64) -> bool {
         area / self.bin_area > BIG_ITEM_THRESHOLD
-    }
-
-    fn corner_packing(&self) -> bool {
-        self.starting_point == Alignment::BottomLeft
     }
 
     /// `before_packing` (`Arrange.cpp:878-903`).
@@ -209,14 +211,14 @@ impl Arranger {
             self.big_item_score(arena, item, fullbb, origin)
         } else if big && self.remaining.is_empty() {
             if self.corner_packing() {
-                self.dist_for_bottom_left(ibb, origin)
+                self.corner_bindist(ibb, origin)
             } else if self.pilebb.defined {
                 0.5 * self.norm(distance(ibb.center(), self.pilebb.center()))
             } else {
                 0.5 * self.norm(distance(ibb.center(), origin))
             }
         } else if self.corner_packing() {
-            self.dist_for_bottom_left(ibb, origin)
+            self.corner_bindist(ibb, origin)
         } else {
             0.8 * self.norm(distance(ibb.center(), bigbb.center()))
                 + 0.2 * self.norm(distance(ibb.center(), origin))
@@ -242,7 +244,7 @@ impl Arranger {
                 .fold(f64::MAX, f64::min),
         );
         if self.corner_packing() {
-            return 0.2 * dist + 0.8 * self.dist_for_bottom_left(ibb, origin);
+            return 0.2 * dist + 0.8 * self.corner_bindist(ibb, origin);
         }
         dist = 0.8 * dist + 0.2 * self.dist_to_bin(ibb, origin);
         let item_area = item.area();
@@ -310,6 +312,7 @@ impl Arranger {
         if !self.params.is_seq_print {
             score += (extruders.len() - before) as f64;
         }
+        score += self.belt_color_penalty(&packed, item, ibb);
         score
     }
 

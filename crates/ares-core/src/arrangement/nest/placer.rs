@@ -24,6 +24,8 @@ pub(crate) struct PlacerConfig {
     pub(crate) rotations: Vec<f64>,
     pub(crate) alignment: Alignment,
     pub(crate) starting_point: Alignment,
+    pub(crate) is_belt: bool,
+    pub(crate) belt_origin: Point,
     pub(crate) best_object_pos: Point,
     pub(crate) object_fn: ObjectFn,
     pub(crate) accuracy: f32,
@@ -100,7 +102,9 @@ impl Placer {
             return;
         }
         let binbb = self.bin.bounding_box();
-        let mut starting_point = if self.config.starting_point == Alignment::BottomLeft {
+        let mut starting_point = if self.config.is_belt {
+            self.config.belt_origin
+        } else if self.config.starting_point == Alignment::BottomLeft {
             binbb.min
         } else {
             binbb.center()
@@ -166,6 +170,14 @@ impl Placer {
         let (ci, cb) = match self.config.starting_point {
             Alignment::Center => (bb.center(), bin.center()),
             Alignment::BottomLeft => (bb.min, bin.min),
+            Alignment::BottomRight => (
+                Point::new(bb.max.x(), bb.min.y()),
+                Point::new(bin.max.x(), bin.min.y()),
+            ),
+            Alignment::TopLeft => (
+                Point::new(bb.min.x(), bb.max.y()),
+                Point::new(bin.min.x(), bin.max.y()),
+            ),
             Alignment::TopRight => (bb.max, bin.max),
             _ => (Point::new(0, 0), Point::new(0, 0)),
         };

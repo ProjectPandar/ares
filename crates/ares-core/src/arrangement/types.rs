@@ -122,8 +122,7 @@ impl ArrangePolygon {
     }
 }
 
-/// `ArrangeParams` (`Arrange.hpp:128-205`) without the GUI callbacks and the belt fields
-/// (belt arrangement is deferred).
+/// `ArrangeParams` (`Arrange.hpp:128-205`) without the GUI callbacks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArrangeParams {
     pub min_obj_distance: Coord,
@@ -144,6 +143,10 @@ pub struct ArrangeParams {
     pub object_skirt_offset: f32,
     pub nozzle_height: f32,
     pub printable_height: f32,
+    pub is_belt: bool,
+    pub belt_axis: i32,
+    pub belt_reversed: bool,
+    pub belt_tilt_slope: f32,
     /// `best_object_pos`: the pile's centre as a fraction of the bed.
     pub align_center: [f64; 2],
     pub excluded_regions: Vec<ArrangePolygon>,
@@ -173,6 +176,10 @@ impl Default for ArrangeParams {
             object_skirt_offset: 0.0,
             nozzle_height: 0.0,
             printable_height: 256.0,
+            is_belt: false,
+            belt_axis: 1,
+            belt_reversed: false,
+            belt_tilt_slope: 1.0,
             align_center: [0.5, 0.5],
             excluded_regions: Vec::new(),
             nonprefered_regions: Vec::new(),
