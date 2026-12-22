@@ -2,16 +2,14 @@ use super::error::{SliceDataError, SliceDataFormat};
 use super::json::{self, Value};
 use super::model::{
     SliceDataBBox, SliceDataEntity, SliceDataExPolygon, SliceDataFirstLayerGroup, SliceDataLayer,
-    SliceDataLayerRegion, SliceDataObject, SliceDataPath, SliceDataPoint, SliceDataSurface,
+    SliceDataLayerRegion, SliceDataObject, SliceDataPath, SliceDataPoint, SliceDataSupportLayer,
+    SliceDataSurface,
 };
 
 pub fn export_slicedata(
     object: &SliceDataObject,
     format: SliceDataFormat,
 ) -> Result<Vec<u8>, SliceDataError> {
-    if !object.support_layers.is_empty() {
-        return Err(SliceDataError::UnsupportedSupportLayers);
-    }
     if object
         .layers
         .iter()
@@ -40,7 +38,16 @@ fn object_json(object: &SliceDataObject) -> Result<Value, SliceDataError> {
                     .collect::<Result<Vec<_>, _>>()?,
             ),
         ),
-        ("support_layers", Value::Array(Vec::new())),
+        (
+            "support_layers",
+            Value::array(
+                object
+                    .support_layers
+                    .iter()
+                    .map(support_layer_json)
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        ),
         (
             "first_layer_groups",
             Value::array(object.first_layer_groups.iter().map(group_json)),
@@ -49,7 +56,11 @@ fn object_json(object: &SliceDataObject) -> Result<Value, SliceDataError> {
 }
 
 fn layer_json(layer: &SliceDataLayer) -> Result<Value, SliceDataError> {
-    Ok(Value::object([
+    Ok(Value::object(layer_fields(layer)?))
+}
+
+fn layer_fields(layer: &SliceDataLayer) -> Result<Vec<(&'static str, Value)>, SliceDataError> {
+    Ok(vec![
         ("print_z", Value::float(layer.print_z)),
         ("height", Value::float(layer.height)),
         ("slice_z", Value::float(layer.slice_z)),
@@ -77,7 +88,19 @@ fn layer_json(layer: &SliceDataLayer) -> Result<Value, SliceDataError> {
                     .collect::<Result<Vec<_>, _>>()?,
             ),
         ),
-    ]))
+    ])
+}
+
+fn support_layer_json(support: &SliceDataSupportLayer) -> Result<Value, SliceDataError> {
+    let mut fields = layer_fields(&support.layer)?;
+    fields.push(("interface_id", Value::uint(support.interface_id as u64)));
+    fields.push(("support_type", Value::int(support.support_type)));
+    fields.push((
+        "support_islands",
+        Value::array(support.support_islands.iter().map(expolygon_json)),
+    ));
+    fields.push(("support_fills", entity_json(&support.support_fills)?));
+    Ok(Value::object(fields))
 }
 
 fn region_json(region: &SliceDataLayerRegion) -> Result<Value, SliceDataError> {

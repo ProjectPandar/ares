@@ -99,6 +99,19 @@ pub(in crate::project_slice) fn prepare(
     }
 }
 
+pub(in crate::project_slice) fn prepare_loaded_layers(
+    layers: &mut [LayerFillEntities],
+    layer_slices: &[Vec<ExPolygon>],
+    scale: CoordinateScale,
+    capture_wiping: bool,
+) -> Vec<LayerExtrusionIslands> {
+    layers
+        .iter_mut()
+        .zip(layer_slices)
+        .map(|(layer, slices)| assign_layer(layer, slices, scale, capture_wiping))
+        .collect()
+}
+
 fn assign_all_objects(
     jobs: Vec<ObjectIslandJob<'_>>,
     scale: CoordinateScale,

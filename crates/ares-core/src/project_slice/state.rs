@@ -203,7 +203,6 @@ pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<&'static str>,
-    loaded_object: Option<super::slicedata::load::ConvertedObject>,
     report_config: ReportConfig,
 }
 
@@ -246,7 +245,7 @@ pub(super) fn apply_plate(
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,
     };
-    let loaded_object = super::slicedata::load::resolve(&project, &resolved, slicedata_load)?;
+    super::slicedata::load::resolve(&project, &resolved, slicedata_load)?;
     super::belt::admit(&project, &resolved)?;
     let validation_warnings = if validation.print {
         crate::print::validate::validate_applied_project(
@@ -280,7 +279,6 @@ pub(super) fn apply_plate(
         project,
         resolved,
         validation_warnings,
-        loaded_object,
         report_config,
     })
 }
@@ -300,7 +298,6 @@ impl AppliedPlate {
             project,
             resolved,
             validation_warnings,
-            loaded_object,
             report_config,
         } = self;
         // OrcaSlicer writes the config block into every sliced G-code and uses it
@@ -330,21 +327,6 @@ impl AppliedPlate {
             .enumerate()
             .filter_map(|(index, plan)| layout.keeps_full(index).then_some(plan))
             .collect();
-        if let Some(object) = loaded_object {
-            return Ok(ProjectSliceState {
-                project,
-                resolved,
-                config_block,
-                scale,
-                looped_objects: Vec::new(),
-                validation_warnings,
-                loaded: Some(super::slicedata::load::LoadedSlice {
-                    planned_objects,
-                    object,
-                }),
-                report_config,
-            });
-        }
         let projected_objects =
             prepare_projected_objects(project.objects(), &resolved.objects, planned_objects)?;
         let mut looped_objects = slice_projected_objects(

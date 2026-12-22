@@ -8,7 +8,8 @@ mod body_trees;
 pub(in crate::project_slice) mod line_spacing;
 mod preparation;
 pub(in crate::project_slice) use preparation::{
-    ObjectSpacing, SupportPreparation, object_spacings, prepare_octrees,
+    ObjectSpacing, SupportPreparation, object_spacings, object_spacings_with_nozzles,
+    prepare_octrees,
 };
 
 use crate::{
