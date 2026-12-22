@@ -72,6 +72,7 @@ pub(in crate::project::load) fn prusa_domain(
             let Some(transforms) = instances.remove(&(model.path.clone(), source.id)) else {
                 continue;
             };
+            mesh.validate_indices().map_err(|_| failed())?;
             let default_name = object_name(&source.name, basename, ordinal, version);
             let geometry = ObjectSource {
                 path: &model.path,

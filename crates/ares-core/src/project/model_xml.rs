@@ -48,15 +48,8 @@ impl<B> ModelDocument<B> {
 
     pub(crate) fn validate(&self) -> Result<(), SliceError> {
         for object in &self.resources.objects {
-            match (&object.mesh, &object.components) {
-                (Some(mesh), None) => mesh.validate(self.unit.millimeter_factor())?,
-                (None, Some(_)) => {}
-                _ => {
-                    return Err(SliceError::InvalidInput(format!(
-                        "project object {} must contain exactly one mesh or components element",
-                        object.id
-                    )));
-                }
+            if let Some(mesh) = &object.mesh {
+                mesh.validate_vertices(self.unit.millimeter_factor())?;
             }
         }
         Ok(())
@@ -148,7 +141,7 @@ pub(crate) struct Mesh {
 }
 
 impl Mesh {
-    fn validate(&self, millimeter_factor: f32) -> Result<(), SliceError> {
+    pub(crate) fn validate_vertices(&self, millimeter_factor: f32) -> Result<(), SliceError> {
         if self.vertices.vertices.is_empty() || self.triangles.triangles.is_empty() {
             return Ok(());
         }
@@ -163,6 +156,10 @@ impl Mesh {
                 "project mesh vertices must be finite".to_owned(),
             ));
         }
+        Ok(())
+    }
+
+    pub(crate) fn validate_indices(&self) -> Result<(), SliceError> {
         let vertex_count = self.vertices.vertices.len();
         if self.triangles.triangles.iter().any(|triangle| {
             [triangle.v1, triangle.v2, triangle.v3]
