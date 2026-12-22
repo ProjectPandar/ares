@@ -1,8 +1,10 @@
 mod archive;
 mod assemble;
 pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
+pub(super) use io::read_optional;
 mod colors;
 mod graph;
+mod io;
 mod mesh_prepare;
 mod metadata;
 mod previews;
@@ -26,8 +28,9 @@ use super::{
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
     slice_info::SliceInfo,
-    xml::{JsonRole, XmlRole, deserialize_json, deserialize_xml},
+    xml::{JsonRole, XmlRole, deserialize_xml},
 };
+use io::{read, read_json, read_xml};
 
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
@@ -166,16 +169,19 @@ fn load_project_from_archive(
         None => read_xml(archive, ROOT_RELATIONSHIPS_PATH, XmlRole::Relationships),
     }
     .map_err(model_read)?;
-    root_relationships
-        .validate_unique_ids(&PackagePath::root())
-        .map_err(model_read)?;
     let root_model = root_relationships
         .resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)
         .map_err(model_read)?;
     previews::validate_root_previews(&root_relationships)?;
 
-    let graph =
-        graph::load(archive, &archive_paths, root_model, prefetched_root).map_err(model_read)?;
+    let graph = graph::load(
+        archive,
+        &archive_paths,
+        root_model,
+        &root_relationships,
+        prefetched_root,
+    )
+    .map_err(model_read)?;
 
     let model_settings: ModelSettings = read_optional(archive, MODEL_SETTINGS_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::ModelSettings))
@@ -363,36 +369,4 @@ pub(crate) fn read_embedded_project_settings(
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
     Ok(read_project_settings(&mut archive)?.unwrap_or_default().0)
-}
-
-pub(super) fn read_optional(
-    archive: &mut ProjectArchive<'_>,
-    path: &str,
-) -> Result<Option<Vec<u8>>, SliceError> {
-    let path = PackagePath::entry(path.as_bytes())?;
-    if archive.paths().any(|entry| entry == &path) {
-        archive.read(&path).map(Some)
-    } else {
-        Ok(None)
-    }
-}
-
-fn read(archive: &mut ProjectArchive<'_>, path: &str) -> Result<Vec<u8>, SliceError> {
-    archive.read(&PackagePath::entry(path.as_bytes())?)
-}
-
-fn read_xml<T: serde::de::DeserializeOwned>(
-    archive: &mut ProjectArchive<'_>,
-    path: &str,
-    role: XmlRole,
-) -> Result<T, SliceError> {
-    deserialize_xml(&read(archive, path)?, role)
-}
-
-fn read_json<T: serde::de::DeserializeOwned>(
-    archive: &mut ProjectArchive<'_>,
-    path: &str,
-    role: JsonRole,
-) -> Result<T, SliceError> {
-    deserialize_json(&read(archive, path)?, role)
 }

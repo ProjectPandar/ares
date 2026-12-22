@@ -1,0 +1,8 @@
+{
+  "sha256": {
+    "control.3mf": "adb38ee8df9485a864135007753fb935aedf7883fe37f910109f20145f3c7be2",
+    "positive.3mf": "ec23d658e0c3457d6c877f0a7feaf9384aae1a1caf37df36824c9c99d201ff3d",
+    "positive-only.3mf": "64f31311fa2cd18ed8d0faead56a307b3cf4373845a158566f15d6915d62af96"
+  },
+  "changed_entry": "3D/3dmodel.model"
+}
