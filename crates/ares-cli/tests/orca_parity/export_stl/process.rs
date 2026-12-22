@@ -1,7 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
 };
 
 use crate::runner::{
@@ -88,7 +88,7 @@ fn backup_dir(tmp: &Path) -> PathBuf {
 // first preset after import but before merge (OrcaSlicer.cpp:2008,2217,2280-2283).
 #[cfg(unix)]
 fn run_after_import(command: &mut Command, dir: &Path) -> (Option<i32>, Vec<u8>) {
-    use std::{io::Write, os::unix::fs::OpenOptionsExt, sync::mpsc, thread};
+    use std::{io::Write, os::unix::fs::OpenOptionsExt, process::Stdio, sync::mpsc, thread};
 
     fs::create_dir_all(dir.join("report")).unwrap();
     let stdout_path = dir.with_extension("stdout");
