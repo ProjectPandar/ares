@@ -11,7 +11,7 @@ pub(crate) use execute::{
 };
 pub(crate) use expolygon::{
     closing_ex, offset_expolygon, offset_expolygon_refs_paths, offset_expolygons,
-    offset_expolygons_paths, offset2_ex, opening_ex,
+    offset_expolygons_paths, offset2_ex, opening_ex, opening_ex_at,
 };
 pub(crate) use opening::opening_paths;
 

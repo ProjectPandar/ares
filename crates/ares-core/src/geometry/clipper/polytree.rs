@@ -91,10 +91,14 @@ pub(crate) fn union_ex(
     polygons: &[Polygon],
     fill: FillRule,
 ) -> Result<Vec<ExPolygon>, ClipperError> {
-    Ok(
-        backend::clip_tree(polygons, (), ClipOperation::Union, fill)?
-            .into_expolygons(CoordinateScale::Normal),
-    )
+    union_ex_at(polygons, fill, CoordinateScale::Normal)
+}
+pub(crate) fn union_ex_at(
+    polygons: &[Polygon],
+    fill: FillRule,
+    scale: CoordinateScale,
+) -> Result<Vec<ExPolygon>, ClipperError> {
+    Ok(backend::clip_tree(polygons, (), ClipOperation::Union, fill)?.into_expolygons(scale))
 }
 
 pub(crate) fn union_contours(

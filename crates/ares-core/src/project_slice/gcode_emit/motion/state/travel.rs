@@ -1,0 +1,61 @@
+use super::super::{options::helpers::rounded_acceleration, set_accel_and_jerk};
+use super::EmitState;
+
+/// Measured narrowing of the resolved first-layer travel acceleration:
+/// truncate toward zero, then reduce modulo 2^32 (`GCode.cpp:10523-10527`).
+fn first_layer_travel_acceleration(value: f64) -> u32 {
+    value.trunc().rem_euclid(4_294_967_296.0) as u32
+}
+
+pub(in crate::project_slice::gcode_emit) fn begin_path_travel(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    destination_feature: &str,
+    travel_distance: f64,
+) {
+    let acceleration = if state.options.default_acceleration <= 0.0 {
+        None
+    } else if state.on_first_layer {
+        let initial_layer_travel_acceleration =
+            first_layer_travel_acceleration(state.options.initial_layer_travel_acceleration);
+        (initial_layer_travel_acceleration > 0)
+            .then_some(f64::from(initial_layer_travel_acceleration))
+    } else if travel_distance < state.options.short_travel_distance {
+        match destination_feature {
+            "Overhang wall" => (state.options.bridge_acceleration > 0.0)
+                .then_some(state.options.bridge_acceleration),
+            "Outer wall" => (state.options.outer_wall_acceleration > 0.0)
+                .then_some(state.options.outer_wall_acceleration),
+            _ => None,
+        }
+        .or((state.options.travel_acceleration > 0.0).then_some(state.options.travel_acceleration))
+    } else {
+        (state.options.travel_acceleration > 0.0).then_some(state.options.travel_acceleration)
+    };
+    let jerk = if state.on_first_layer {
+        if state.options.default_jerk > 0.0 && state.options.initial_layer_travel_jerk > 0.0 {
+            state.options.initial_layer_travel_jerk
+        } else {
+            0.0
+        }
+    } else if state.options.default_jerk <= 0.0 {
+        0.0
+    } else if travel_distance < state.options.short_travel_distance
+        && matches!(destination_feature, "Outer wall" | "Overhang wall")
+    {
+        if state.options.outer_wall_jerk > 0.0 {
+            state.options.outer_wall_jerk
+        } else {
+            0.0
+        }
+    } else {
+        state.options.travel_jerk
+    };
+    set_accel_and_jerk(
+        output,
+        state,
+        acceleration.map(rounded_acceleration).unwrap_or(0),
+        jerk,
+        true,
+    );
+}
