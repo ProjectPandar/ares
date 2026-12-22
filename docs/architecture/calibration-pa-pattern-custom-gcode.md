@@ -35,14 +35,16 @@ Upstream is OrcaSlicer v2.5.0, `40ecc66f7`. Citations give exact lines.
   from the generator timestamp), including the four `;CUSTOM_GCODE` entries
   and their `M900` payload lines.
 
-**Guards against upstream UB:**
-- A `ColorChange` item with `extruder < 1` is ignored when assigning layers:
-  upstream evaluates `extruder_printing_above[unsigned(extruder - 1)]`
-  (`ToolOrdering.cpp:3317`), an out-of-bounds index for a non-positive value.
+**Typed refusal for upstream UB:**
+- `ColorChange` and `ToolChange` items with `extruder < 1` are refused
+  with `SliceError::UnsupportedProjectFeature` on XML load, CLI JSON
+  replacement, and the public plate setter. Upstream indexes
+  `extruder_printing_above[unsigned(extruder - 1)]` for a `ColorChange`
+  (`ToolOrdering.cpp:3317`) and wraps non-positive `ToolChange` ids into
+  zero-based selectors (`Print.cpp:786-795`, `CustomGCode.cpp:103-113`).
   No shipped project uses such a value.
-- Negative `ToolChange` ids are skipped in the used-filament filters that
-  compare `extruder as usize <= filament_count`; upstream would wrap them
-  into huge unsigned selectors.
+- `Custom` items keep any signed `extruder` value, matching the defined
+  upstream ignore path (`CustomGCode.cpp:82-85`, `GCode.cpp:5721-5722`).
 
 **Deferred (no Native-backed CLI/3MF input):**
 - `CalibMode`/`Calib_Params` plumbing and all `GCode.cpp` calibration hooks.
