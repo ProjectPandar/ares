@@ -13,6 +13,8 @@ mod brim_enforced_support;
 #[cfg(target_os = "linux")]
 #[path = "belt_print/brim_fallback_advisory.rs"]
 mod brim_fallback_advisory;
+#[path = "belt_print/by_object_purge.rs"]
+mod by_object_purge;
 #[path = "belt_print/contoured_toolpaths.rs"]
 mod contoured_toolpaths;
 #[path = "belt_print/gcode_remap.rs"]
