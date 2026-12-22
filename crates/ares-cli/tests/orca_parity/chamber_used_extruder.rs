@@ -1,5 +1,5 @@
 //! GCode.cpp:3008–3013,3037,3130–3133,3498–3499: writer-used chamber reduction.
-//! Success-required public RED; failure inventory: chamber-used-extruder-spec.md.
+//! Success-required complete-output parity; failure inventory: chamber-used-extruder-spec.md.
 
 use crate::used_extruder_case::{Witness, preflight};
 

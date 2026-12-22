@@ -1,5 +1,5 @@
-//! PrintObjectSlice.cpp1033–1141,1227–1241 / FuzzySkin.cpp561–684,722–866 at8500fcdcc.
-//! Success-required public RED; failure inventory: painted-fuzzy-skin-spec.md.
+//! PrintObjectSlice.cpp:1033–1141,1227–1241 / FuzzySkin.cpp:561–684,722–866 at v2.5.0 40ecc66f7.
+//! Success-required complete-output parity; failure inventory: painted-fuzzy-skin-spec.md.
 
 use crate::runner::{
     native_api_cli::{NativeCase, sha},

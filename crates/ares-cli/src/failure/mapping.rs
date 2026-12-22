@@ -288,7 +288,6 @@ pub(crate) fn slice_error_to_failure_staged(
         | SliceError::SlicingWarningsRejected
         | SliceError::ModelRead(_)
         | SliceError::Plugin { .. }
-        | SliceError::ProjectSlicingIncomplete
         | SliceError::Canceled
         | SliceError::SliceData(_)
         | SliceError::UnsupportedProjectFeature(_) => CliFailure::Legacy(Box::new(error)),
