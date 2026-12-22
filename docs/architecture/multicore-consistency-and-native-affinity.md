@@ -136,8 +136,10 @@ Linux CI 子集使用仓库已有 authored 输入和显式配置，不靠 Native
 ## 7. 分离绑核与 Native cache identity
 
 当前 `scripts/ci/pin-runner.sh` 同时把测试与子进程钉到1CPU，且用 `nproc --all`
-选 CPU；`cache_identity.rs::identify` 将父测试进程的 available_parallelism放进
-Native producer components。在 Ares 使用 K CPU后，这个值不再代表 Native。
+选 CPU；`cache_identity.rs::identify` 将父测试进程的 available_parallelism 放进
+Native producer components。当前实现保留这个父进程键：当仓库 wrapper 把 Native
+钉到1CPU而父进程有K CPU时，键可能保守地高估 Native 可用CPU数，只造成 cache
+miss，不会把多CPU输出归入更小核数键。
 
 新模式要求：
 - pin-runner仅给 Ares测试/其AresCLI后代一个授权 K CPU子集，并声明其中一个
@@ -150,16 +152,20 @@ Native producer components。在 Ares 使用 K CPU后，这个值不再代表 Na
   原bin仍是 producer身份；外层CPU封装不是冒充另一供应商的 alias。
   本机制新增的 Ares-only 核数/捕获控制变量不得泄漏为 Native 的不同执行输入；
   原有Native语义环境保持，不增新的shell副作用或输出。实际差异必须被验收发现。
-- `cache_identity.rs` 的 parallelism来自与真实Native启动完全相同策略、已经
- 进入子 affinity的查询，不读取父进程核数，也不盲信一个环境变量写死1。
-  Native实际执行的子进程/exec前mask要有独立证据。CPU编号仍仅是运行证据，
-  不进入内容cache key；Native可用CPU数仍为1，既有schema和其他components不变。
+- `cache_identity.rs` 的 parallelism 保持来自父进程 available_parallelism，
+  不按 `ORCA_REPLAY_CPU` 查询子 affinity，也不把 selector 写死为1。外部
+  launcher 可能忽略 selector 并在多CPU运行；按 selector 查询会伪造单CPU键并
+  污染 cache。Native实际执行的子进程/exec前mask要有独立证据。CPU编号仍仅是
+  运行证据，不进入内容 cache key；既有 schema 和其他 components 不变。
 
-验收须证明：同一输入及 Native producer，父进程1CPU与KCPU两模式中 Native始终
-1CPU、producer/request key一致，同一既有entry热命中且所有存储产物hash不变；
-不能删缓存、改key版本、偷换launcher或靠重建导致“看起来相同”。另用确定性的
-真实Native公共调用验证两模式的原始输出相同，官方/seeded均覆盖。选择无隐式
-时钟的输出，既有时间策略不变；发现时间差异原样记录，不能新增归一化掩盖。
+验收须证明：同一输入及 Native producer，在 pin-runner 单CPU父进程模式中 Native
+始终1CPU、producer/request key一致，同一既有entry热命中且所有存储产物hash不变；
+不能删缓存、改key版本、偷换launcher或靠重建导致“看起来相同”。在父进程K CPU
+且仓库 wrapper 把 Native 钉到1CPU的实验中，须独立证明 Native 子进程实际为
+1CPU，同时 producer key 仍保守使用父进程 K CPU（允许 cache miss，不允许把
+多CPU输出归入更小键）。另用确定性的真实Native公共调用验证两模式的原始输出
+相同，官方/seeded均覆盖。选择无隐式时钟的输出，既有时间策略不变；发现时间
+差异原样记录，不能新增归一化掩盖。
 
 ## 8. 默认 FULL 的永久切换时点
 

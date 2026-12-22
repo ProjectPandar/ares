@@ -13,8 +13,9 @@
   这些只是扫描事实，不是用例数/去重数，也不是完整运行覆盖证明。
 - `runner/cache.rs` 的 export步骤是 Native，不是 Ares exporter。不能复用它的
   3MF产物冒充本门禁中的 Ares输出。
-- `runner/cache_identity.rs::identify` 当前记录父进程 available_parallelism；
-  `scripts/ci/pin-runner.sh` 当前测试/Native共用1CPU，不能直接改父mask后仍用该值。
+- `runner/cache_identity.rs::identify` 继续记录父进程 available_parallelism 作为
+  保守的 Native producer key；外部 launcher 可能不按 selector 绑核，不能据
+  selector 伪造单CPU键。`scripts/ci/pin-runner.sh` 当前测试/Native共用1CPU。
 - 官方启动入口、seeded入口、`runner/command.rs`、processor diagnostics、
   Node Native kernels以及 Python/GDB observer必须分别检查，不能只绑 seeded。
 
@@ -32,8 +33,8 @@ Native配方重写、ROOT `orca_parity.rs`注册改动、断言放宽、全量�
 |`scripts/ci/multicore-consistency.py`|CAS/ledger完整性检查、固定五次affinity执行、原始产物比较与summary；不调用Native|
 |`tests/parity/multicore-consistency/`|精简子集的显式请求manifest，引用已有authored inputs/config；不存Native输出或expected G-code|
 |`scripts/ci/pin-runner.sh`|选择授权CPU子集给Ares测试，导出其中一个Native CPU；原单CPU模式和新分离模式明确区分|
-|`scripts/ci/pin-native.sh`（拟定）|内部taskset/exec，仅约束Native；可单独查询进入实际子mask后的CPU数，不污染普通stdout/stderr|
-|`runner/cache_identity.rs`和Native调用适配层|查询同一Native执行策略的实际CPU数；不把父Ares核数放入Native producer key|
+|`scripts/ci/pin-native.sh`（拟定）|内部taskset/exec，仅约束Native；不对未验证的外部 launcher 推断单CPU身份|
+|`runner/cache_identity.rs`和Native调用适配层|保持父进程 available_parallelism 的保守 producer key；仓库 Native wrapper 负责把 Native 子进程钉到 selector CPU|
 |Linux Tier1与批次命令|CI精简集、批次全量集；记录coverage、mask、hash、首差异与Native cache证明|
 
 这是测试/adapter代码，不向 ares-core 注入文件I/O、环境追踪、mock或私有访问。
