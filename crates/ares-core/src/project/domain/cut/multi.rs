@@ -1,0 +1,363 @@
+//! Multi-volume and multi-instance planar cuts (`CutUtils.cpp:316-367`).
+
+use super::{
+    CutPart, Point3d, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType,
+    Transform3d, cut_vertex,
+};
+use crate::geometry::cut_mesh::{CutMesh, cut_mesh};
+use crate::plater::{CutOutput, CutPlane, transformation};
+use crate::{CutPlacementChoice, SliceError};
+
+mod modifiers;
+
+use modifiers::prune_extra_modifiers;
+
+struct ResultSpec<'a> {
+    selected_index: usize,
+    plane: &'a CutPlane,
+    placement: Option<(usize, CutPlacementChoice)>,
+    label: u32,
+}
+
+struct CutState {
+    from_cut: Transform3d,
+    instance_linear: Transform3d,
+    instance_to_cut: Transform3d,
+    has_frame: bool,
+    placements: Option<[Option<CutPlacementChoice>; 2]>,
+    next_id: u32,
+    upper: Vec<ProjectVolume>,
+    lower: Vec<ProjectVolume>,
+}
+
+impl CutState {
+    fn to_cut(&self, volume: &ProjectVolume) -> Transform3d {
+        if self.has_frame {
+            self.instance_to_cut
+                .then(self.instance_linear)
+                .then(volume.transform)
+        } else {
+            self.instance_to_cut
+                .then(self.instance_linear.then(volume.transform))
+        }
+    }
+
+    fn next_part(
+        &mut self,
+        part: CutMesh,
+        volume: &ProjectVolume,
+        suffix: Option<&str>,
+    ) -> Option<ProjectVolume> {
+        if part.triangles.is_empty() {
+            return None;
+        }
+        let mut cut = CutPart::new(part, (self.from_cut, self.has_frame), volume, self.next_id);
+        self.next_id += 1;
+        if let Some(suffix) = suffix {
+            cut.volume.name.push_str(suffix);
+        }
+        Some(cut.volume)
+    }
+
+    fn cut_solid(&mut self, volume: &ProjectVolume) -> Result<(), SliceError> {
+        let to_cut = self.to_cut(volume);
+        let mut triangles = volume.mesh.triangles().to_vec();
+        if to_cut.linear_determinant() < 0.0 {
+            for facet in &mut triangles {
+                facet.swap(1, 2);
+            }
+        }
+        let vertices = volume
+            .mesh
+            .vertices()
+            .iter()
+            .map(|&point| cut_vertex(to_cut, point, self.has_frame))
+            .collect();
+        let [upper, lower] = cut_mesh(vertices, &triangles, 0.0)?;
+        match self.placements {
+            None => self.push_parts(volume, upper, lower),
+            Some(placements) => self.push_separate(volume, placements, upper, lower),
+        }
+        Ok(())
+    }
+
+    fn push_parts(&mut self, volume: &ProjectVolume, upper: CutMesh, lower: CutMesh) {
+        let upper = self.next_part(upper, volume, Some("_A"));
+        self.upper.extend(upper);
+        let lower = self.next_part(lower, volume, Some("_B"));
+        self.upper.extend(lower);
+    }
+
+    fn push_separate(
+        &mut self,
+        volume: &ProjectVolume,
+        placements: [Option<CutPlacementChoice>; 2],
+        upper: CutMesh,
+        lower: CutMesh,
+    ) {
+        if placements[0].is_some() {
+            let part = self.next_part(upper, volume, None);
+            self.upper.extend(part);
+        }
+        if placements[1].is_some() {
+            let part = self.next_part(lower, volume, None);
+            self.lower.extend(part);
+        }
+    }
+
+    fn distribute_modifier(&mut self, volume: &ProjectVolume) {
+        let to_cut = self.to_cut(volume);
+        let (min_z, max_z) = volume.mesh.vertices().iter().fold(
+            (f64::INFINITY, f64::NEG_INFINITY),
+            |(min, max), &point| {
+                let z = to_cut.transform_point(point).z;
+                (min.min(z), max.max(z))
+            },
+        );
+        let (upper, lower) = modifier_sides(self.placements, (min_z, max_z));
+        let transform = self.instance_linear.then(volume.transform);
+        if upper {
+            let copy = modifier_volume(volume, self.next_id, transform);
+            self.next_id += 1;
+            self.upper.push(copy);
+        }
+        if lower {
+            let copy = modifier_volume(volume, self.next_id, transform);
+            self.next_id += 1;
+            self.lower.push(copy);
+        }
+    }
+}
+
+fn modifier_sides(
+    placements: Option<[Option<CutPlacementChoice>; 2]>,
+    (min_z, max_z): (f64, f64),
+) -> (bool, bool) {
+    let Some(placements) = placements else {
+        return (true, false);
+    };
+    let crossed = min_z <= 0.0 && max_z >= 0.0;
+    (
+        placements[0].is_some() && (min_z >= 0.0 || crossed),
+        placements[1].is_some() && (max_z <= 0.0 || crossed),
+    )
+}
+
+fn modifier_volume(volume: &ProjectVolume, id: u32, transform: Transform3d) -> ProjectVolume {
+    let mut copy = ProjectVolume::new(
+        volume.source_model_path.clone(),
+        id,
+        volume.mesh.clone(),
+        transform,
+        (
+            volume.name.clone(),
+            volume.volume_type,
+            volume.region_overrides.clone(),
+            volume.source_transform(),
+        ),
+    );
+    copy.cut_connector = volume.cut_connector;
+    copy.precise_seam = volume.precise_seam;
+    copy
+}
+
+impl ProjectObject {
+    pub(super) fn cut_multi(
+        &self,
+        selected_index: usize,
+        plane: &CutPlane,
+        output: CutOutput<'_>,
+        (object_id, volume_id, label): (u32, u32, u32),
+    ) -> Result<Vec<Self>, SliceError> {
+        if self
+            .volumes
+            .iter()
+            .any(|volume| volume.mesh.has_painted_facets())
+        {
+            return Err(SliceError::InvalidInput(
+                "painting is not supported on multi-volume or multi-instance cuts: native saves \
+                 painting before reset_extra_facets and restores it in Cut::finalize \
+                 (CutUtils.cpp:293-305, Model.cpp:2179-2205)"
+                    .into(),
+            ));
+        }
+        let selected = &self.instances[selected_index];
+        let instance_matrix = selected.transform();
+        let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
+        let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
+        let placements = match output {
+            CutOutput::Separate(placements) => Some(placements),
+            CutOutput::Parts => None,
+            CutOutput::Groove(_) | CutOutput::Connectors(_) => unreachable!(),
+        };
+        let mut state = CutState {
+            from_cut,
+            instance_linear: instance_matrix.without_translation(),
+            instance_to_cut,
+            has_frame: plane.has_frame(),
+            placements,
+            next_id: volume_id,
+            upper: Vec::new(),
+            lower: Vec::new(),
+        };
+        for volume in &self.volumes {
+            match volume.volume_type {
+                ProjectVolumeType::ModelPart if !volume.mesh.triangles().is_empty() => {
+                    state.cut_solid(volume)?;
+                }
+                ProjectVolumeType::ModelPart => {}
+                _ => state.distribute_modifier(volume),
+            }
+        }
+        let CutState {
+            upper,
+            lower,
+            placements,
+            ..
+        } = state;
+        let Some(placements) = placements else {
+            if upper.is_empty() {
+                return Err(SliceError::InvalidInput(
+                    "the cut would keep no result".into(),
+                ));
+            }
+            let spec = ResultSpec {
+                selected_index,
+                plane,
+                placement: None,
+                label,
+            };
+            return Ok(vec![self.cut_result(object_id, upper, spec)]);
+        };
+        let mut results = Vec::new();
+        for (side, (placement, volumes)) in [
+            (0usize, (placements[0], upper)),
+            (1usize, (placements[1], lower)),
+        ] {
+            let Some(choice) = placement else {
+                continue;
+            };
+            if volumes.is_empty() {
+                continue;
+            }
+            let result_index = results.len() as u32;
+            let id = object_id + result_index;
+            let spec = ResultSpec {
+                selected_index,
+                plane,
+                placement: Some((side, choice)),
+                label: label + result_index * self.instances.len() as u32,
+            };
+            results.push(self.cut_result(id, volumes, spec));
+        }
+        if results.is_empty() {
+            return Err(SliceError::InvalidInput(
+                "the cut would keep no result".into(),
+            ));
+        }
+        Ok(results)
+    }
+
+    fn cut_result(
+        &self,
+        object_id: u32,
+        mut volumes: Vec<ProjectVolume>,
+        spec: ResultSpec<'_>,
+    ) -> Self {
+        let mut instances = Vec::with_capacity(self.instances.len());
+        for (index, source) in self.instances.iter().enumerate() {
+            let mut result = source.clone();
+            result.object_id = object_id;
+            result.set_loaded_label(spec.label + index as u32);
+            result.auto_drop = true;
+            let source_transform = source.transform();
+            let rotation = instance_rotation(
+                source_transform,
+                index == spec.selected_index,
+                spec.plane,
+                spec.placement,
+            );
+            let base = transformation::without_scaling_factor(source_transform);
+            result.transform = transformation::with_rotation(base, rotation);
+            instances.push(result);
+        }
+        let min_z = instances
+            .first()
+            .map_or(0.0, |instance| model_part_min_z(instance, &volumes));
+        if min_z.is_finite() && min_z != 0.0 {
+            for instance in &mut instances {
+                instance.transform = instance
+                    .transform
+                    .pretranslated(Point3d::new(0.0, 0.0, -min_z));
+            }
+        }
+        if spec.placement.is_some() {
+            prune_extra_modifiers(&instances[spec.selected_index], &mut volumes);
+        }
+        let import_instances = instances.clone();
+        Self {
+            id: object_id,
+            backup_id: None,
+            cut_identity: None,
+            multi_groove: false,
+            volumes,
+            import_instances,
+            instances,
+            ..self.clone()
+        }
+    }
+}
+
+fn instance_rotation(
+    source_transform: Transform3d,
+    selected: bool,
+    plane: &CutPlane,
+    placement: Option<(usize, CutPlacementChoice)>,
+) -> [f64; 3] {
+    let Some((side, choice)) = placement else {
+        return keep_rotation(source_transform, selected);
+    };
+    if matches!(choice, CutPlacementChoice::KeepOrientation) {
+        return keep_rotation(source_transform, selected);
+    }
+    let placed = plane.placement(side, choice);
+    if selected {
+        return transformation::rotation(placed);
+    }
+    let rz = transformation::with_rotation(
+        Transform3d::IDENTITY,
+        [0.0, 0.0, transformation::rotation(source_transform)[2]],
+    );
+    transformation::rotation(rz.then(placed))
+}
+
+fn keep_rotation(source_transform: Transform3d, selected: bool) -> [f64; 3] {
+    if selected {
+        [0.0; 3]
+    } else {
+        [0.0, 0.0, transformation::rotation(source_transform)[2]]
+    }
+}
+
+fn model_part_min_z(instance: &ProjectInstance, volumes: &[ProjectVolume]) -> f64 {
+    let matrix = instance.transform();
+    let mut min_z = f64::INFINITY;
+    for volume in volumes
+        .iter()
+        .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+    {
+        let volume_matrix = matrix.then(volume.transform);
+        min_z = min_z.min(volume_min_z(volume_matrix, volume));
+    }
+    if min_z.is_finite() { min_z } else { 0.0 }
+}
+
+fn volume_min_z(matrix: Transform3d, volume: &ProjectVolume) -> f64 {
+    volume
+        .mesh
+        .vertices()
+        .iter()
+        .fold(f64::INFINITY, |min_z, &point| {
+            min_z.min(matrix.transform_point(point).z)
+        })
+}

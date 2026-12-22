@@ -23,7 +23,6 @@ import { orcaPlate, orcaPlateReference } from "./platerOracle";
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const prism = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
 const frustum = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
-const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const z = 5;
 const policies = { upper: [true, false], lower: [false, true], both: [true, true] } as const;
 const placementCases = [
@@ -362,19 +361,10 @@ for (const [label, args, message] of [
   ["invalid instance", [0, 99, z, true, false], /instance/i],
   ["no kept result", [0, 0, z, false, false], /keep|result|policy/i],
   ["non-finite plane", [0, 0, Number.NaN, true, false], /finite|plane|number|invalid type/i],
-  ["multiple volumes", [0, 0, z, true, false], /volume|solid/i],
 ] as const) {
   test(`Planar Cut rejects ${label} without changing the session`, async ({ page }) => {
-    if (label === "multiple volumes") {
-      await call(page, "loadMultipart", [...readFileSync(cube)]);
-    } else {
-      await loadSolid(page, prism);
-    }
+    await loadSolid(page, prism);
     const before = await call<PublicScene>(page, "scene");
-    if (label === "multiple volumes") {
-      expect(before.objects).toHaveLength(1);
-      expect(before.objects[0].volumes).toHaveLength(2);
-    }
     const error = await page.evaluate(async (values) => {
       try {
         await (window as unknown as { plater: Harness }).plater.cut(...values);

@@ -10,6 +10,8 @@ use crate::runner::{OrcaRunner, repo_root};
 
 #[path = "plater_brim_plate_origin.rs"]
 mod brim_plate_origin;
+#[path = "plater_cut.rs"]
+mod cut;
 #[path = "plater_delete_all.rs"]
 mod delete_all;
 #[path = "plater_delete_instance.rs"]
@@ -28,6 +30,8 @@ mod number_of_instances;
 mod plate_delete_all;
 #[path = "plater_plate_offset.rs"]
 mod plate_offset;
+#[path = "plater_split.rs"]
+mod split;
 #[path = "plater_tower_positions.rs"]
 mod tower_positions;
 #[path = "plater_transform.rs"]
