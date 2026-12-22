@@ -5,7 +5,7 @@ mod typed_store;
 
 use std::fmt;
 
-use super::ProjectSettings;
+use super::{ProjectSettings, scalar_int_prefix};
 use crate::project::raw_settings::ProjectSettingsRaw;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,7 +90,7 @@ pub(crate) fn normalize_fdm_1(settings: &mut ProjectSettings, raw: &ProjectSetti
 fn global_extruder(raw: &ProjectSettingsRaw) -> Option<i32> {
     raw.get("extruder")
         .and_then(|value| value.token())
-        .and_then(|token| token.parse::<i32>().ok())
+        .and_then(|token| scalar_int_prefix(&token)?.parse::<i32>().ok())
         .filter(|extruder| *extruder != 0)
 }
 

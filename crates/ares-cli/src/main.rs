@@ -168,7 +168,8 @@ async fn run_slice(args: &SliceArgs, warnings: &mut PositionalWarnings) -> Resul
     let mut context = args
         .project_actions
         .context(ares_core::SlicerContext::new(0))
-        .with_allow_mix_temp(args.allow_mix_temp);
+        .with_allow_mix_temp(args.allow_mix_temp)
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     if let Some(session) = &mut plugin_session {
         context = context.with_plugin_session(session);
     }

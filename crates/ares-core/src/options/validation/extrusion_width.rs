@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::SliceError;
 
-use super::super::SliceOptions;
+use super::super::{SliceOptions, scalar_float_prefix};
 use super::helpers::registry_default;
 
 const MAX_LINE_WIDTH_MULTIPLIER: f64 = 5.0;
@@ -128,20 +128,9 @@ fn parse_float_or_percent(key: &str, value: &Value) -> Result<FloatOrPercent, Sl
 }
 
 fn parse_float_or_percent_text(text: &str) -> Option<FloatOrPercent> {
-    let text = text.trim();
-    if let Some(percent) = text.strip_suffix('%') {
-        percent
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .map(|value| FloatOrPercent {
-                value,
-                percent: true,
-            })
-    } else {
-        text.parse::<f64>().ok().map(|value| FloatOrPercent {
-            value,
-            percent: false,
-        })
-    }
+    let value = scalar_float_prefix(text)?.parse::<f64>().ok()?;
+    Some(FloatOrPercent {
+        value,
+        percent: text.contains('%'),
+    })
 }

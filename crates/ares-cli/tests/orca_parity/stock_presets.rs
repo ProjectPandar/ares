@@ -5,12 +5,18 @@ use crate::{
 };
 use serde_json::Map;
 
+#[path = "stock_presets/config_numeric_prefix.rs"]
+mod config_numeric_prefix;
 #[path = "stock_presets/elegoo_m6211.rs"]
 mod elegoo_m6211;
 #[path = "stock_presets/imex_physical_extruder_map.rs"]
 mod imex_physical_extruder_map;
 #[path = "stock_presets/mainstream.rs"]
 mod mainstream;
+#[path = "stock_presets/ratrig_combine_infill.rs"]
+mod ratrig_combine_infill;
+#[path = "stock_presets/support_layer_state.rs"]
+mod support_layer_state;
 #[path = "stock_presets/sweep.rs"]
 mod sweep;
 #[path = "stock_presets/tests.rs"]
@@ -19,6 +25,8 @@ mod tests;
 mod timelapse;
 #[path = "stock_presets/tiq8_shrinkage.rs"]
 mod tiq8_shrinkage;
+#[path = "stock_presets/tree_support_placeable_stdout.rs"]
+mod tree_support_placeable_stdout;
 
 fn export(
     runner: &OrcaRunner,

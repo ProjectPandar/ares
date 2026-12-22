@@ -186,6 +186,7 @@ pub(super) fn export(
     let context = SlicerContext::new(0)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)

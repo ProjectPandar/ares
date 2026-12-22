@@ -11,6 +11,7 @@ mod wall;
 
 use super::super::layer_input::to_polygons;
 use super::organic::TreeSettings;
+use crate::TreeSupportDiagnostic;
 use crate::geometry::simplification::polygons_simplify;
 use crate::geometry::{ClipperError, Coord, CoordinateScale, ExPolygon, Polygon};
 pub(super) use avoidance::AvoidanceType;
@@ -34,6 +35,9 @@ pub(super) struct TreeModelVolumes<'a> {
     placeable_areas_cache: RadiusLayerPolygonCache,
     wall_restrictions_cache: RadiusLayerPolygonCache,
     wall_restrictions_cache_min: RadiusLayerPolygonCache,
+    // TreeModelVolumes.hpp:443: false until precalculate begins.
+    precalculated: bool,
+    tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
 }
 
 impl<'a> TreeModelVolumes<'a> {
@@ -88,7 +92,17 @@ impl<'a> TreeModelVolumes<'a> {
             placeable_areas_cache: RadiusLayerPolygonCache::default(),
             wall_restrictions_cache: RadiusLayerPolygonCache::default(),
             wall_restrictions_cache_min: RadiusLayerPolygonCache::default(),
+            precalculated: false,
+            tree_support_diagnostic: None,
         })
+    }
+
+    pub(super) fn with_tree_support_diagnostic(
+        mut self,
+        tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
+    ) -> Self {
+        self.tree_support_diagnostic = tree_support_diagnostic;
+        self
     }
 
     pub(super) fn collision(

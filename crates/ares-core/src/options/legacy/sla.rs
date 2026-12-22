@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Number, Value};
 
+use crate::options::scalar_float_prefix;
+
 pub(super) fn normalize_legacy_sla(values: &mut BTreeMap<String, Value>) -> Result<(), String> {
     normalize_correction(values, "relative_correction")?;
     normalize_correction(values, "material_correction")?;
@@ -45,17 +47,10 @@ fn parse_numeric_at_index(key: &str, value: &Value, index: usize) -> Result<f64,
         Value::String(text) => text
             .split([';', ','])
             .nth(index)
-            .map(str::trim)
-            .and_then(|part| {
-                if part.is_empty() {
-                    None
-                } else {
-                    part.parse().ok()
-                }
-            }),
+            .and_then(|part| scalar_float_prefix(part)?.parse::<f64>().ok()),
         Value::Array(values) => values.get(index).and_then(|value| match value {
             Value::Number(number) => number.as_f64(),
-            Value::String(text) => text.parse().ok(),
+            Value::String(text) => scalar_float_prefix(text)?.parse::<f64>().ok(),
             _ => None,
         }),
         _ => None,

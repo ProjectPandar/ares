@@ -11,8 +11,9 @@ use serde::Deserialize;
 use crate::SliceError;
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
-use super::super::SliceOptions;
+use super::super::{SliceOptions, scalar_float_prefix, scalar_int_prefix};
 use crate::OptionValueKind;
+use crate::options::decode::trim_c_locale_whitespace;
 use crate::options::format_number;
 use crate::options::registry::{self, OptionMetadata};
 
@@ -102,7 +103,7 @@ fn is_vector_kind(kind: OptionValueKind) -> bool {
 /// not a parseable numeric/nil token — upstream `set_deserialize` rejects it
 /// before the range loop, surfaced here as `InvalidInput`.
 fn parse_element(text: &str, int_kind: bool, key: &str) -> Result<LoadedElement, SliceError> {
-    let trimmed = text.trim();
+    let trimmed = trim_c_locale_whitespace(text);
     if trimmed.is_empty() || trimmed == "nil" {
         return Ok(LoadedElement {
             value: if int_kind { INT_NIL } else { f64::NAN },
@@ -110,11 +111,14 @@ fn parse_element(text: &str, int_kind: bool, key: &str) -> Result<LoadedElement,
             percent: false,
         });
     }
-    let percent = trimmed.ends_with('%');
-    let numeric = trimmed.strip_suffix('%').map_or(trimmed, str::trim);
+    let percent = trimmed.contains('%');
+    let numeric = if int_kind {
+        scalar_int_prefix(trimmed)
+    } else {
+        scalar_float_prefix(trimmed)
+    };
     numeric
-        .parse::<f64>()
-        .ok()
+        .and_then(|prefix| prefix.parse::<f64>().ok())
         .filter(|value| value.is_finite())
         .map(|value| LoadedElement {
             value,

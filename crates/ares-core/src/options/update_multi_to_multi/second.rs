@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Number, Value};
 
+use crate::options::scalar_float_prefix;
 use crate::{OptionValueKind, SliceError};
 
 use super::{SliceOptions, option_definition};
@@ -222,22 +223,18 @@ fn nullable_float_or_percent_array(
 }
 
 fn parse_float_or_percent(text: &str, key: &str) -> Result<NullableFloatOrPercent, SliceError> {
-    let text = text.trim();
-    let (text, percent) = text
-        .strip_suffix('%')
-        .map_or((text, false), |text| (text.trim(), true));
-    let value = text.parse::<f64>().map_err(|_| {
-        SliceError::InvalidInput(format!(
-            "{key} must contain finite FloatOrPercent values or nil"
-        ))
-    })?;
-    if value.is_finite() {
-        Ok(NullableFloatOrPercent::Value { value, percent })
-    } else {
-        Err(SliceError::InvalidInput(format!(
-            "{key} must contain finite FloatOrPercent values or nil"
-        )))
-    }
+    let value = scalar_float_prefix(text)
+        .and_then(|prefix| prefix.parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| {
+            SliceError::InvalidInput(format!(
+                "{key} must contain finite FloatOrPercent values or nil"
+            ))
+        })?;
+    Ok(NullableFloatOrPercent::Value {
+        value,
+        percent: text.contains('%'),
+    })
 }
 
 fn nullable_float_or_percent_value(
