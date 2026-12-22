@@ -133,8 +133,9 @@ pub(crate) fn validate_applied_project(
         plate_number,
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
-    estimated_tower::validate(project, resolved, plate_number)?;
-    Ok(belt_brim_warnings(resolved))
+    let mut warnings = estimated_tower::validate(project, resolved, plate_number)?;
+    warnings.extend(belt_brim_warnings(resolved));
+    Ok(warnings)
 }
 
 fn belt_brim_warnings(resolved: &BoundedResolvedProjectConfig) -> Vec<&'static str> {
