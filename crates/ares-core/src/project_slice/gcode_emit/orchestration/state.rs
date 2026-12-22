@@ -109,6 +109,9 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             )
         })
         .transpose()?;
+    let layered_group = schedule.tool_ordering.layered_group.clone();
+    let initial_nozzle_id = initial_filaments.initial_nozzle_id();
+    let initial_hotend = initial_filaments.initial_hotend();
     let mut state = motion::EmitState {
         belt: motion::BeltWriter::new(&traversal.resolved.views.full.printer.remaining),
         belt_fan_layers: motion::belt_fan_layers(traversal, initial_filaments.initial()),
@@ -160,6 +163,9 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         auto_lift: motion::auto_lift::AutoLift::prepare(traversal)
             .map_err(|error| SliceError::InvalidInput(format!("auto lift geometry: {error:?}")))?,
         extruders,
+        layered_group,
+        current_nozzle_id: initial_nozzle_id,
+        current_hotend: initial_hotend,
         initial_filaments,
         offset,
         origin,

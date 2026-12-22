@@ -1,4 +1,5 @@
 mod arc_accounting;
+mod colors;
 mod delays;
 mod elegoo;
 mod envelope;
@@ -19,6 +20,7 @@ mod time;
 mod used_filaments;
 mod virtual_motion;
 use crate::options::GCodeFlavor;
+pub(super) use colors::extruder_colors;
 use estimate::Estimate;
 use moves::{MoveRecorder, RecordMode};
 pub(super) use stats::DEFERRED_PLACEHOLDERS;
@@ -27,25 +29,6 @@ pub(super) const FIRST_M73_TAG: &str = ";_GP_FIRST_LINE_M73_PLACEHOLDER";
 pub(super) const LAST_M73_TAG: &str = ";_GP_LAST_LINE_M73_PLACEHOLDER";
 pub(super) const ESTIMATED_PRINTING_TIME_TAG: &str = ";_GP_ESTIMATED_PRINTING_TIME_PLACEHOLDER";
 pub(super) const TOTAL_LAYER_NUMBER_TAG: &str = ";_GP_TOTAL_LAYER_NUMBER_PLACEHOLDER";
-
-pub(super) fn extruder_colors(
-    filament: &crate::options::FilamentGCodeSourceOptions,
-) -> Vec<String> {
-    // `GCodeProcessorResult::extruder_colors`: `filament_colour` padded
-    // to `filaments_count`, missing/empty slots → `#FF8000`
-    // (`GCodeProcessor::apply_config`, `GCodeProcessor.cpp:2321-2343`).
-    (0..filament.filament_diameter.0.len())
-        .map(|id| {
-            filament
-                .filament_colour
-                .0
-                .get(id)
-                .filter(|value| !value.is_empty())
-                .cloned()
-                .unwrap_or_else(|| "#FF8000".to_string())
-        })
-        .collect::<Vec<_>>()
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct ProcessorLimits {
@@ -84,6 +67,9 @@ pub(super) struct ProcessorConfig<'a> {
     /// `nozzle_group_result.get_nozzle_from_id` consumed by `GCodeProcessor.cpp:2217-2223`.
     nozzle_group_result: &'a [crate::project_slice::gcode_emit::tool_ordering::NozzleGroup],
     nozzle_counts: &'a [i64],
+    layered_group: Option<
+        &'a crate::project_slice::gcode_emit::tool_ordering::layered_group::LayeredNozzleGroupResult,
+    >,
 }
 
 impl ProcessorLimits {
@@ -101,6 +87,7 @@ impl ProcessorLimits {
             pre_heating: false,
             nozzle_group_result: &[],
             nozzle_counts: &[1],
+            layered_group: None,
         }
     }
 }
@@ -152,6 +139,18 @@ impl<'a> ProcessorConfig<'a> {
     ) -> Self {
         Self {
             nozzle_group_result,
+            ..self
+        }
+    }
+
+    pub(super) fn layered_group(
+        self,
+        layered_group: Option<
+            &'a crate::project_slice::gcode_emit::tool_ordering::layered_group::LayeredNozzleGroupResult,
+        >,
+    ) -> Self {
+        Self {
+            layered_group,
             ..self
         }
     }
@@ -369,7 +368,11 @@ fn run_pass_two(
     let bytes_written = pre_heating::inject_to_sink(
         (pass.text.lines(), &line_map),
         config.settings,
-        (config.nozzle_group_result, config.nozzle_counts),
+        (
+            config.nozzle_group_result,
+            config.nozzle_counts,
+            config.layered_group,
+        ),
         (&intermediate, &mut full_result.moves),
         sink,
     )?;

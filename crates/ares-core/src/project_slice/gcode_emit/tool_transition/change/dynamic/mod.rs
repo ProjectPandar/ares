@@ -21,35 +21,35 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     let full = &context.traversal.resolved.views.full;
     let runtime = &context.traversal.resolved.views.runtime_gcode;
     let map = &full.project.gcode.filament_map.0;
-    // Static BBL hotend selectors are -1, distinct from physical nozzle IDs
-    // (`GCode.cpp:223-247,11068-11082`).
-    let hotend = |id: usize| {
-        if full
-            .printer
-            .remaining
-            .printer_model
-            .0
-            .starts_with("Bambu Lab")
-        {
-            -1
-        } else {
-            extruder_of(map, id) as i64
-        }
-    };
+    let is_bbl = full
+        .printer
+        .remaining
+        .printer_model
+        .0
+        .starts_with("Bambu Lab");
+    let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     for (name, number) in [
         ("previous_extruder", old.map_or(-1, |id| id as i64)),
         ("next_extruder", filament as i64),
-        ("current_hotend", old.map_or(-1, hotend)),
-        ("next_hotend", hotend(filament)),
+        (
+            "current_hotend",
+            old.map_or(-1, |id| {
+                i64::from(state.placeholder_hotend_id(is_bbl, id, layer_id))
+            }),
+        ),
+        (
+            "next_hotend",
+            i64::from(state.placeholder_hotend_id(is_bbl, filament, layer_id)),
+        ),
         ("current_filament_id", old.map_or(-1, |id| id as i64)),
         ("next_filament_id", filament as i64),
         (
             "current_nozzle_id",
-            old.map_or(-1, |id| state.initial_filaments.nozzle_id(id)),
+            old.map_or(-1, |id| state.placeholder_nozzle_id(id, layer_id)),
         ),
         (
             "next_nozzle_id",
-            state.initial_filaments.nozzle_id(filament),
+            state.placeholder_nozzle_id(filament, layer_id),
         ),
         ("layer_num", context.layer_num),
         ("toolchange_count", state.toolchange_count as i64),

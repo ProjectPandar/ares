@@ -2,6 +2,7 @@ mod config;
 mod layer;
 pub(in crate::project_slice::gcode_emit) use layer::{LayerBegin, begin_layer};
 mod object_labels;
+mod placeholders;
 pub(in crate::project_slice::gcode_emit) use object_labels::*;
 
 use super::{
@@ -74,6 +75,8 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) extruders: super::ExtruderRegistry,
     pub(in crate::project_slice::gcode_emit) initial_filaments:
         crate::project_slice::gcode_emit::machine::first_filaments::InitialFilaments,
+    pub(in crate::project_slice::gcode_emit) layered_group:
+        Option<super::super::tool_ordering::layered_group::LayeredNozzleGroupResult>,
     pub(in crate::project_slice::gcode_emit) offset: (f64, f64),
     /// `GCode::point_to_gcode` (`GCode.cpp:8124-8127`) evaluates
     /// `unscale(point) + m_origin - extruder_offset` strictly left-to-right;
@@ -100,6 +103,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// instead of the writer's active filament.
     pub(in crate::project_slice::gcode_emit) bbl_init_pending: bool,
     pub(in crate::project_slice::gcode_emit) current_hotend: i32,
+    pub(in crate::project_slice::gcode_emit) current_nozzle_id: i64,
     pub(in crate::project_slice::gcode_emit) toolchange_count: usize,
     pub(in crate::project_slice::gcode_emit) start_gcode_filament: Option<usize>,
     pub(in crate::project_slice::gcode_emit) start_gcode_sets_nozzle_temperature: bool,
@@ -141,6 +145,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// via `on_first_layer` (`id()==0 && bottom_z≈0`) and the over-raft
     /// flag below.
     pub(in crate::project_slice::gcode_emit) layer_index: usize,
+    pub(in crate::project_slice::gcode_emit) current_object_idx: usize,
     /// Current `m_layer`'s `id()==0 && abs(bottom_z)<EPSILON`, distinct
     /// from the global layer counter (`GCode.hpp:670`).
     pub(in crate::project_slice::gcode_emit) on_first_layer: bool,

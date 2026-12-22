@@ -1,14 +1,13 @@
 //! `GCode.cpp::collect_layers_to_print` object/support pairs and plate chunks.
 
 use super::{object::ObjectLabels, raft_schedule};
-use crate::project_slice::{
-    belt::brim::BeltBrimPlan, perimeters::classic::traversal::PreparedPostClassicTraversal,
-};
+use crate::project_slice::belt::brim::BeltBrimPlan;
 
 mod belt_brim;
 mod empty_layers;
 mod object_counts;
 mod pairs;
+mod raft;
 
 const EPSILON: f64 = 1e-4;
 
@@ -43,16 +42,6 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
 }
 
 impl Schedule {
-    // PrintObject::simplify_support_extrusion_path precedes conflict checking.
-    pub(in crate::project_slice::gcode_emit) fn simplify_raft(
-        &mut self,
-        traversal: &PreparedPostClassicTraversal,
-    ) {
-        if let Some(raft) = &mut self.raft {
-            raft_schedule::simplify_layers(traversal, &mut raft.layers);
-        }
-    }
-
     pub(in crate::project_slice::gcode_emit) fn layer_count(&self) -> usize {
         self.layer_count
     }
@@ -135,7 +124,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     } else {
         Vec::new()
     };
-    let mut tool_ordering = super::super::tool_ordering::build_recommended(
+    let (mut tool_ordering, scoped_orderings) = super::super::tool_ordering::build_recommended(
         &mut original
             .predecessor
             .predecessor
@@ -363,17 +352,18 @@ pub(in crate::project_slice::gcode_emit) fn build(
     }
     tool_ordering.assign_custom_gcodes(traversal);
     // The prepared tower moves into emission state before the by-object layer pass.
-    let scoped_orderings =
-        if settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject {
-            super::super::tool_ordering::build_sequential(
-                traversal,
-                objects,
-                support,
-                (raft.as_ref(), &belt_brim),
-            )?
-        } else {
-            Vec::new()
-        };
+    let scoped_orderings = if scoped_orderings.is_empty()
+        && settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject
+    {
+        super::super::tool_ordering::build_sequential(
+            traversal,
+            objects,
+            support,
+            (raft.as_ref(), &belt_brim),
+        )?
+    } else {
+        scoped_orderings
+    };
     Ok(Schedule {
         warnings,
         tower,

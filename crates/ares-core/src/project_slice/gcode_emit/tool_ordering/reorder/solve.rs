@@ -1,6 +1,6 @@
 //! `ToolOrderUtils.cpp` greedy, Hamilton path and one-layer forecast.
 
-pub(super) fn order(
+pub(crate) fn order(
     matrix: &[Vec<f32>],
     current: &[usize],
     next: &[usize],

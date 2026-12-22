@@ -26,23 +26,17 @@ pub(in crate::project_slice::gcode_emit) fn select(
     );
     state.extruder_selected = true;
     let config = &traversal.resolved.views.full;
-    state.current_hotend = if config
+    let is_bbl = config
         .printer
         .remaining
         .printer_model
         .0
-        .starts_with("Bambu Lab")
-    {
-        -1
-    } else {
-        config
-            .project
-            .gcode
-            .filament_map
-            .0
-            .get(filament)
-            .map_or(0, |value| value.0 - 1)
-    };
+        .starts_with("Bambu Lab");
+    let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
+    let hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
+    let nozzle = state.placeholder_nozzle_id(filament, layer_id);
+    state.current_hotend = hotend;
+    state.current_nozzle_id = nozzle;
 }
 
 pub(in crate::project_slice::gcode_emit) fn toolchange(
@@ -68,10 +62,7 @@ pub(in crate::project_slice::gcode_emit) fn toolchange(
     let supplied = suppress || custom_changes_tool(custom, prefix, filament);
     if !supplied {
         let command = if is_bbl && !runtime.manual_filament_change.0 {
-            format!(
-                "M1020 S{filament} H{}",
-                nozzle(&traversal.resolved.views.full, filament)
-            )
+            format!("M1020 S{filament} H{}", state.current_nozzle_id)
         } else {
             format!("{prefix}{filament}")
         };

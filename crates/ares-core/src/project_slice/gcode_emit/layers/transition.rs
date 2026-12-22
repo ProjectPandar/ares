@@ -97,7 +97,8 @@ fn restart_object(
     }: Transition<'_>,
 ) -> Result<(), crate::SliceError> {
     // `GCode.cpp:4697–4698`: the placeholder parser carries
-    // `current_object_idx` while processing printing_by_object_gcode.
+    // `current_object_idx` for the incoming object and later templates.
+    state.current_object_idx = finished_objects;
     let settings = &traversal.resolved.views.full;
     let raw = &settings.printer.gcode.printing_by_object_gcode.0;
     let mut config = super::super::placeholders::base_config(
@@ -116,10 +117,6 @@ fn restart_object(
         ),
     )?;
     motion::refresh_writer_state(&mut config, state);
-    config.insert(
-        "current_object_idx",
-        super::super::value::Value::Integer(finished_objects as i64),
-    );
     let name = "printing_by_object_gcode";
     let rendered = match super::super::template::render_for_filament(
         raw,

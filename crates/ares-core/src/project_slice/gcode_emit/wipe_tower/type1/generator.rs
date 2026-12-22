@@ -129,11 +129,25 @@ impl<'a> Generator<'a> {
 
     pub(super) fn writer(&self, tool: usize) -> Writer {
         let mut writer = self.new_writer(self.height, self.plan.perimeter, tool);
-        writer.configure_accelerations(self.settings, self.index == 0);
+        writer.configure_accelerations(self.settings, self.index == 0, &self.plan, self.index);
         writer.flow = self.flow;
         writer.max_e_speed = self.filaments[tool].max_e_speed;
         writer.set_y_shift(self.y_shift);
         writer
+    }
+
+    pub(super) fn physical_tool(&self, tool: usize) -> Option<i32> {
+        let extruder = self.plan.extruder_id(tool, self.index);
+        if extruder < 0 {
+            return None;
+        }
+        self.settings
+            .printer
+            .gcode
+            .physical_extruder_map
+            .0
+            .get(extruder as usize)
+            .map(|id| id.0)
     }
 
     pub(super) fn finish_result(&mut self, writer: Writer, tool: usize) -> Result {

@@ -161,6 +161,19 @@ pub(super) fn set_extruder(
     context: Context<'_>,
 ) -> Result<(), SliceError> {
     if !state.extruders.multiple() {
+        let is_bbl = context
+            .traversal
+            .resolved
+            .views
+            .full
+            .printer
+            .remaining
+            .printer_model
+            .0
+            .starts_with("Bambu Lab");
+        let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
+        state.current_hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
+        state.current_nozzle_id = state.placeholder_nozzle_id(filament, layer_id);
         append_filament(
             output,
             state,
@@ -292,9 +305,10 @@ fn append_filament(
         (layer_count, writer_temperatures, non_support),
     )?;
     motion::refresh_writer_state(&mut config, state);
+    let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     config.insert(
         "current_nozzle_id",
-        value::Value::Integer(state.initial_filaments.nozzle_id(filament)),
+        value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
     );
     if start {
         placeholders::refresh_filament_aliases(&mut config, filament);

@@ -1,6 +1,6 @@
 mod retract;
 
-use super::{GCodeOptions, ProjectSettings};
+use super::{GCodeOptions, OrcaInts, ProjectSettings};
 use crate::SliceError;
 
 #[derive(Debug, PartialEq)]
@@ -8,6 +8,9 @@ pub(crate) struct ProjectConfigViews {
     pub(crate) full: ProjectSettings,
     pub(crate) runtime: ProjectSettings,
     pub(crate) runtime_gcode: GCodeOptions,
+    /// The dynamic-support write-back updates `filament_map` directly and
+    /// leaves `filament_map_2` at its apply-time derivation (`Print.cpp:4834`).
+    pub(crate) applied_filament_map: Option<OrcaInts>,
 }
 
 pub(crate) fn resolve_project_config_views(
@@ -25,5 +28,6 @@ pub(crate) fn resolve_project_config_views(
         full,
         runtime,
         runtime_gcode,
+        applied_filament_map: None,
     })
 }

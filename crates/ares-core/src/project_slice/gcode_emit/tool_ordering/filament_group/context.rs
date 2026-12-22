@@ -10,8 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod inventory;
 mod limits;
+mod raw_options;
 use inventory::Inventory;
 use limits::{declaration_limits, expand_mixed_geometric_limits, remove_intersection};
+pub(super) use raw_options::apply_raw_options;
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
@@ -25,6 +27,7 @@ pub(super) struct Context {
     pub volumes: [i32; 2],
     pub capacity: [usize; 2],
     pub master: Option<usize>,
+    pub nozzle_status: BTreeMap<i32, i32>,
     pub custom: BTreeMap<usize, Vec<usize>>,
     pub load: [f32; 2],
     pub unload: [f32; 2],
@@ -35,6 +38,7 @@ pub(super) struct Context {
     pub auto_multi_nozzle: bool,
     pub physical_nozzle_groups: bool,
     pub use_kmedoids: bool,
+    pub dynamic: bool,
 }
 
 impl Context {
@@ -47,7 +51,7 @@ impl Context {
         checkpoint: &ProjectSettings,
         layers: &[LayerTools],
         geometric: Vec<BTreeSet<usize>>,
-        mut config: DynamicPrintConfig,
+        (mut config, nozzle_status): (DynamicPrintConfig, BTreeMap<i32, i32>),
     ) -> Result<Self, SliceError> {
         let settings = input.settings;
         let total = settings.filament.gcode.filament_colour.0.len();
@@ -62,29 +66,7 @@ impl Context {
                 "Flush volumes matrix do not match to the correct size!".to_owned(),
             ));
         }
-        let raw_tokens = input
-            .raw
-            .iter()
-            .collect::<Result<BTreeMap<_, _>, _>>()
-            .map_err(SliceError::InvalidInput)?;
-        for key in [
-            "enable_filament_dynamic_map",
-            "has_filament_switcher",
-            "filament_is_mixed",
-            "extruder_max_nozzle_count",
-            "extruder_nozzle_stats",
-        ] {
-            let default = crate::option_definition(key)
-                .expect("registered grouping option")
-                .default_wire_value;
-            config.set_deserialize_strict(
-                key,
-                raw_tokens
-                    .get(key)
-                    .and_then(Option::as_deref)
-                    .unwrap_or(default),
-            )?;
-        }
+        apply_raw_options(input.raw, &mut config)?;
         let maxima = config
             .option("extruder_max_nozzle_count")
             .ints()
@@ -98,13 +80,24 @@ impl Context {
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
         let mixed = config.option("filament_is_mixed");
         let has_filament_switcher = config.option("has_filament_switcher").bool();
-        if config.option("enable_filament_dynamic_map").bool()
-            || rejects_mixed_slots(settings, mixed.bools(), layers)
+        let mut used = layers
+            .iter()
+            .flat_map(|l| l.extruders.iter().copied())
+            .collect::<Vec<_>>();
+        used.sort_unstable();
+        used.dedup();
+        if rejects_mixed_slots(settings, mixed.bools(), layers)
             || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || !(heads == 2 || (heads == 1 && multiple_nozzles))
         {
             return Err(unsupported());
         }
+        // Print.cpp:5057–5072: the selector is active only for Auto For Flush
+        // on a multi-head machine without mixed slots.
+        let dynamic = config.option("enable_filament_dynamic_map").bool()
+            && mode == ProjectFilamentMapMode::AutoForFlush
+            && heads > 1
+            && !used.iter().any(|&id| mixed.bools().get(id) == Some(&true));
         if multiple_nozzles
             && mode == ProjectFilamentMapMode::AutoForMatch
             && (input.is_bbl || heads == 1)
@@ -140,12 +133,6 @@ impl Context {
         });
         let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, heads);
         let volumes = nominal_volumes.map(|volume| volume as i32);
-        let mut used = layers
-            .iter()
-            .flat_map(|l| l.extruders.iter().copied())
-            .collect::<Vec<_>>();
-        used.sort_unstable();
-        used.dedup();
         let manual_extruders = if manual_multi_nozzle {
             settings
                 .project
@@ -183,7 +170,8 @@ impl Context {
                 ProjectFilamentMapMode::AutoForFlush | ProjectFilamentMapMode::AutoForMatch
             )
             && !same_nozzle_groups(&nozzle_groups, &default_groups);
-        let use_kmedoids = super::enumeration::use_kmedoids(&nozzle_groups, used.len());
+        let use_kmedoids =
+            super::enumeration::use_kmedoids(&nozzle_groups, used.len(), &nozzle_status);
         let matrices = prepare_flush_matrices(settings, total, heads);
         let mut physical: [BTreeSet<usize>; 2] = Default::default();
         for &id in &used {
@@ -269,6 +257,7 @@ impl Context {
                 .checked_sub(1)
                 .and_then(|id| usize::try_from(id).ok())
                 .filter(|&id| id < heads),
+            nozzle_status,
             custom,
             load: [
                 settings.printer.gcode.machine_load_filament_time.0 as f32,
@@ -285,6 +274,7 @@ impl Context {
             auto_multi_nozzle,
             physical_nozzle_groups,
             use_kmedoids,
+            dynamic,
         })
     }
 }

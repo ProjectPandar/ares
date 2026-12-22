@@ -75,6 +75,7 @@ pub(super) fn finish_to_sink(
         .mass_locator(record_moves.then(|| super::object_mass::Locator::new(traversal)))
         .pre_heating(traversal.resolved.views.runtime_gcode.enable_pre_heating.0)
         .nozzle_groups(nozzle_groups)
+        .layered_group(state.layered_group.as_ref())
         .nozzle_counts(&nozzle_counts);
     config.diagnostics = context
         .gcode_diagnostic

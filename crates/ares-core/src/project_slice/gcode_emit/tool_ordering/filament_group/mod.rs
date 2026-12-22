@@ -1,16 +1,21 @@
 //! Static ToolOrdering → FilamentGroup → Print::update_filament_maps_to_config.
 mod context;
+pub(in crate::project_slice::gcode_emit) mod dynamic;
 mod enumeration;
 mod flow;
 mod kmedoids;
 mod sequence;
+mod sequential;
+pub(super) use sequential::plan as plan_sequential;
 
-use super::super::{LayerTools, NozzleGroup, print_sequence};
+use super::super::{
+    LayerTools, NozzleGroup, layered_group::LayeredNozzleGroupResult, print_sequence,
+};
 use crate::options::{project_config_views::ProjectConfigViews, refresh_filament_map};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{AmsTray, OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings, SliceError};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Input<'a> {
     pub(super) settings: &'a ProjectSettings,
@@ -18,6 +23,33 @@ pub(super) struct Input<'a> {
     pub(super) plate_index: u32,
     pub(super) is_bbl: bool,
     pub(super) filaments_by_head: &'a [&'a [AmsTray]],
+}
+
+#[derive(Default)]
+pub(in crate::project_slice::gcode_emit) struct DynamicOrder {
+    pub(in crate::project_slice::gcode_emit) sequences: Vec<Vec<usize>>,
+    pub(in crate::project_slice::gcode_emit) layered: LayeredNozzleGroupResult,
+}
+
+pub(super) struct Applied {
+    pub(super) views: ProjectConfigViews,
+    pub(super) groups: Vec<NozzleGroup>,
+    pub(super) dynamic: Option<DynamicOrder>,
+}
+
+pub(super) fn update_dynamic_options(
+    settings: &ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    mut config: DynamicPrintConfig,
+    used: &[usize],
+) -> Result<(DynamicPrintConfig, bool), SliceError> {
+    context::apply_raw_options(raw, &mut config)?;
+    let mixed = config.option("filament_is_mixed");
+    let enabled = config.option("enable_filament_dynamic_map").bool()
+        && settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush
+        && settings.project.print.nozzle_diameter.0.len() > 1
+        && !used.iter().any(|&id| mixed.bools().get(id) == Some(&true));
+    Ok((config, enabled))
 }
 
 pub(super) fn check_scope(
@@ -81,19 +113,71 @@ pub(super) fn apply(
     layers: &[LayerTools],
     geometry: Vec<BTreeSet<usize>>,
     config: DynamicPrintConfig,
-) -> Result<(ProjectConfigViews, Vec<NozzleGroup>), SliceError> {
+) -> Result<Applied, SliceError> {
+    apply_with(checkpoint, input, (layers, geometry), (config, None))
+}
+
+pub(super) fn apply_planned(
+    checkpoint: &mut ProjectSettings,
+    input: Input<'_>,
+    (layers, geometry, config, order): (
+        &[LayerTools],
+        Vec<BTreeSet<usize>>,
+        DynamicPrintConfig,
+        DynamicOrder,
+    ),
+) -> Result<Applied, SliceError> {
+    apply_with(checkpoint, input, (layers, geometry), (config, Some(order)))
+}
+
+fn apply_with(
+    checkpoint: &mut ProjectSettings,
+    input: Input<'_>,
+    (layers, geometry): (&[LayerTools], Vec<BTreeSet<usize>>),
+    (config, planned): (DynamicPrintConfig, Option<DynamicOrder>),
+) -> Result<Applied, SliceError> {
     let current = input.settings;
     let context = context::Context::build_filament_group_context(
-        &input, checkpoint, layers, geometry, config,
+        &input,
+        checkpoint,
+        layers,
+        geometry.clone(),
+        (config.clone(), BTreeMap::new()),
     )?;
-    let mut result = if context.manual_multi_nozzle {
+    let dynamic_order = if let Some(order) = planned {
+        Some(order)
+    } else if context.dynamic {
+        Some(
+            dynamic::plan(
+                &context,
+                (&input, checkpoint, &config),
+                (layers, &geometry),
+                false,
+                &dynamic::NozzleStatusRecorder::new(),
+            )?
+            .0,
+        )
+    } else {
+        None
+    };
+    let mut result = if let Some(order) = &dynamic_order {
+        order
+            .layered
+            .default_map()
+            .iter()
+            .map(|&nozzle| usize::try_from(nozzle).unwrap_or(usize::MAX))
+            .collect()
+    } else if context.manual_multi_nozzle {
         enumeration::solve_manual(&context)?
     } else if context.auto_multi_nozzle || context.physical_nozzle_groups {
         enumeration::solve_multi_nozzle(&context)
     } else {
         enumeration::solve(&context)
     };
-    if context.manual_multi_nozzle {
+    if dynamic_order.is_some() {
+        // Dynamic grouping has already produced the audited map; no static
+        // manual or master-preference post-pass applies.
+    } else if context.manual_multi_nozzle {
         check_manual_heads(&context, &result, current, input.plate_index)?;
     } else if current.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush {
         // ToolOrdering.cpp:1846–1855 applies master preference only in Flush mode.
@@ -130,7 +214,22 @@ pub(super) fn apply(
             })
             .collect(),
     );
-    if current.project.gcode.filament_map != heads
+    let dynamic_support = dynamic_order
+        .as_ref()
+        .is_some_and(|order| order.layered.is_dynamic());
+    if dynamic_support {
+        for id in 0..context.total {
+            heads.0[id] = result
+                .get(id)
+                .and_then(|&nozzle| result_groups.get(nozzle))
+                .map_or(OrcaInt(0), |nozzle| OrcaInt(nozzle.extruder as i32 + 1));
+        }
+        // Print.cpp:4834-4852: the dynamic-support branch publishes only the
+        // coarse extruder map directly; `filament_map_2` and the nozzle/volume
+        // maps stay at their apply-time values.
+        checkpoint.project.gcode.filament_map.clone_from(&heads);
+        refreshed.project.gcode.filament_map.clone_from(&heads);
+    } else if current.project.gcode.filament_map != heads
         || current.project.gcode.filament_volume_map != volumes
         || current.project.gcode.filament_nozzle_map != nozzles
     {
@@ -146,15 +245,24 @@ pub(super) fn apply(
         &refreshed,
         input.raw,
     )?;
+    if dynamic_support {
+        views.applied_filament_map = Some(current.project.gcode.filament_map.clone());
+    }
     // Config export reads the refreshed full view. Preserve the applied volume
     // vector when the source project supplied a short nullable vector.
-    views.full.project.gcode.filament_volume_map = volumes.clone();
-    if context.manual_multi_nozzle {
+    if !dynamic_support {
+        views.full.project.gcode.filament_volume_map = volumes.clone();
+    }
+    if context.manual_multi_nozzle && !dynamic_support {
         views.full.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime.project.gcode.filament_nozzle_map = nozzles.clone();
         views.runtime_gcode.filament_nozzle_map = nozzles;
     }
-    Ok((views, result_groups))
+    Ok(Applied {
+        views,
+        groups: result_groups,
+        dynamic: dynamic_order,
+    })
 }
 
 // ToolOrdering.cpp:1858–1873 checks the solver result against the Manual

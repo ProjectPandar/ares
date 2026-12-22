@@ -2,6 +2,7 @@
 
 mod groups;
 mod solve;
+pub(super) use solve::order as solve_order;
 
 use std::collections::BTreeMap;
 
@@ -86,7 +87,7 @@ fn nozzle_matrix(
         .collect()
 }
 
-fn custom_sequences(
+pub(super) fn custom_sequences(
     layers: &[LayerTools],
     settings: &ProjectSettings,
     ranges: &[&[OrcaInt]],

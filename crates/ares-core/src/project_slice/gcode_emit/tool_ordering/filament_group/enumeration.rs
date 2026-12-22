@@ -4,7 +4,9 @@ use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod manual;
+mod select_best;
 pub(super) use manual::solve as solve_manual;
+pub(super) use select_best::select_best_group_for_ams;
 
 #[derive(Clone)]
 pub(super) struct Remembered {
@@ -106,13 +108,17 @@ impl Memory {
     }
 }
 
-fn nozzle_hash(volume: i32, head: usize) -> u64 {
+fn nozzle_hash(volume: i32, head: usize, loaded_filament: i32) -> u64 {
     let mut hash = 14_695_981_039_346_656_037_u64;
     for value in [
         volume as u64 + 0xa5a5_a5a5_a5a5_a5a5,
         head as u64 + 0x5a5a_5a5a_5a5a_5a5a,
     ] {
         hash ^= value;
+        hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+    if loaded_filament >= 0 {
+        hash ^= loaded_filament as u64 + 0x3c3c_3c3c_3c3c_3c3c;
         hash = hash.wrapping_mul(1_099_511_628_211);
     }
     hash
@@ -144,11 +150,19 @@ pub(super) fn calc_one_change_budget(context: &Context) -> f64 {
 /// divisor is the product of factorials of the `fnv_hash_nozzle` classes
 /// (`:82-101`) with no loaded filament. Factorials saturate instead of
 /// overflowing (see `ard-filament-group-kmedoids.md`).
-pub(super) fn use_kmedoids(groups: &[NozzleGroup], used_count: usize) -> bool {
-    dedup_estimate(groups, used_count) >= 10_000
+pub(super) fn use_kmedoids(
+    groups: &[NozzleGroup],
+    used_count: usize,
+    nozzle_status: &BTreeMap<i32, i32>,
+) -> bool {
+    dedup_estimate(groups, used_count, nozzle_status) >= 10_000
 }
 
-fn dedup_estimate(groups: &[NozzleGroup], used_count: usize) -> i128 {
+fn dedup_estimate(
+    groups: &[NozzleGroup],
+    used_count: usize,
+    nozzle_status: &BTreeMap<i32, i32>,
+) -> i128 {
     let k = groups.len();
     if used_count == 0 || k == 0 {
         return 0;
@@ -165,7 +179,11 @@ fn dedup_estimate(groups: &[NozzleGroup], used_count: usize) -> i128 {
     }
     let mut classes: BTreeMap<u64, usize> = BTreeMap::new();
     for group in groups {
-        let hash = nozzle_hash(group.volume, usize::from(group.group_id > 0));
+        let loaded = nozzle_status
+            .get(&(group.group_id as i32))
+            .copied()
+            .unwrap_or(-1);
+        let hash = nozzle_hash(group.volume, usize::from(group.group_id > 0), loaded);
         *classes.entry(hash).or_insert(0) += 1;
     }
     let mut divisor: i128 = 1;
@@ -212,7 +230,14 @@ pub(super) fn solve_multi_nozzle(context: &Context) -> Vec<usize> {
     let hashes = context
         .nozzle_groups
         .iter()
-        .map(|nozzle| nozzle_hash(nozzle.volume, usize::from(nozzle.group_id > 0)))
+        .map(|nozzle| {
+            let loaded = context
+                .nozzle_status
+                .get(&(nozzle.group_id as i32))
+                .copied()
+                .unwrap_or(-1);
+            nozzle_hash(nozzle.volume, usize::from(nozzle.group_id > 0), loaded)
+        })
         .collect::<Vec<_>>();
     let mut seen = BTreeSet::new();
     let mut bits = vec![0_u64; nozzle_count];
@@ -298,7 +323,14 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
     let mut best_score = f64::MAX;
     let mut best_preference = 0;
     let mut primary = vec![context.master_seed(); context.total];
-    let hashes = std::array::from_fn::<_, 2, _>(|head| nozzle_hash(context.volumes[head], head));
+    let hashes = std::array::from_fn::<_, 2, _>(|head| {
+        let loaded = context
+            .nozzle_status
+            .get(&(head as i32))
+            .copied()
+            .unwrap_or(-1);
+        nozzle_hash(context.volumes[head], head, loaded)
+    });
     for mask in 0..(1_usize << context.used.len()) {
         let labels = (0..context.used.len())
             .map(|index| (mask >> index) & 1)
@@ -355,25 +387,4 @@ pub(super) fn solve(context: &Context) -> Vec<usize> {
         );
     }
     select_best_group_for_ams(context, primary, memory)
-}
-
-fn select_best_group_for_ams(
-    context: &Context,
-    primary: Vec<usize>,
-    mut memory: Memory,
-) -> Vec<usize> {
-    let remembered = std::iter::from_fn(|| memory.pop()).map(|candidate| {
-        let mut map = vec![0; context.total];
-        for (&id, head) in context.used.iter().zip(candidate.labels) {
-            map[id] = head;
-        }
-        map
-    });
-    // Final select_best_group_for_ams: a filament switcher returns the first
-    // candidate (FilamentGroup.cpp:482-483), and empty headless machine
-    // inventory also returns the first (:491-495).
-    std::iter::once(primary)
-        .chain(remembered)
-        .next()
-        .expect("primary grouping candidate")
 }
