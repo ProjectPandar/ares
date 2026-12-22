@@ -144,3 +144,6 @@ fn unsliced_saved_shared_mesh_support_enforcer_export_matches_native() {
         "tests/parity/saved-nonordinary-volumes/mixed.3mf",
     );
 }
+
+#[path = "scene_modifier_paint.rs"]
+mod scene_modifier_paint;
