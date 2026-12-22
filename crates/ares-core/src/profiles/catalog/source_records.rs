@@ -1,3 +1,4 @@
+mod cache;
 mod user;
 
 use serde::{Deserialize, de::value::MapDeserializer};

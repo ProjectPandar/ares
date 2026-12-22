@@ -12,7 +12,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod bundles;
 mod export;
+mod vendor;
 pub(super) use export::{
     ExportPresets, read_filament_files, read_setting_files, read_stl_preset_files,
 };
@@ -241,14 +243,14 @@ pub(super) fn load<'a>(
             let Some(root) = vendor_dir.parent() else {
                 continue;
             };
-            if !root.join(format!("{id}.json")).is_file() {
+            if !vendor::exists(root, id) {
                 continue;
             }
             let library = "OrcaFilamentLibrary";
-            if id != library && root.join(format!("{library}.json")).is_file() {
-                add_vendor(&mut sources, &mut loaded, root, library)?;
+            if id != library && vendor::exists(root, library) {
+                vendor::add_vendor(&mut sources, &mut loaded, root, library)?;
             }
-            add_vendor(&mut sources, &mut loaded, root, id)?;
+            vendor::add_vendor(&mut sources, &mut loaded, root, id)?;
             break;
         }
     }
@@ -261,25 +263,30 @@ fn load_user_presets(
     sources: &mut LoadedPresetSources,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let system = datadir.join("system");
-    let mut vendors = fs::read_dir(&system)
+    let paths = fs::read_dir(&system)
         .map_err(|error| export::directory_error(label, &system, error))?
         .map(|entry| entry.map(|entry| entry.path()))
         .collect::<Result<Vec<_>, _>>()?;
-    vendors.retain(|path| path.extension().and_then(|value| value.to_str()) == Some("json"));
-    vendors.sort_by_key(|path| {
-        (
-            path.file_stem().unwrap() != "OrcaFilamentLibrary",
-            path.clone(),
-        )
-    });
+    let mut stems = std::collections::BTreeMap::new();
+    for path in paths {
+        let ext = path.extension().and_then(|value| value.to_str());
+        if !matches!(ext, Some("json" | "opc")) {
+            continue;
+        }
+        let stem = path
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .unwrap()
+            .to_owned();
+        if ext == Some("json") || !stems.contains_key(&stem) {
+            stems.insert(stem, ());
+        }
+    }
+    let mut vendors: Vec<String> = stems.into_keys().collect();
+    vendors.sort_by_key(|id| (id != "OrcaFilamentLibrary", id.clone()));
     let mut loaded = BTreeSet::new();
-    for path in vendors {
-        add_vendor(
-            sources,
-            &mut loaded,
-            &system,
-            path.file_stem().unwrap().to_str().unwrap(),
-        )?;
+    for id in vendors {
+        vendor::add_vendor(sources, &mut loaded, &system, &id)?;
     }
     let app_config = datadir.join("OrcaSlicer.conf");
     let user = if app_config.is_file() {
@@ -301,16 +308,17 @@ fn load_user_presets(
         "default".to_owned()
     };
     let root = datadir.join("user").join(user);
+    bundles::load_user_bundles(&root, sources)?;
     for (kind, directory) in [
-        (ProfileKind::Machine, "machine"),
         (ProfileKind::Process, "process"),
         (ProfileKind::Filament, "filament"),
+        (ProfileKind::Machine, "machine"),
     ] {
         let path = root.join(directory);
         if !path.is_dir() {
             continue;
         }
-        load_user_directory(&path, kind, sources)?;
+        load_user_directory(&path, kind, "", sources)?;
     }
     Ok(())
 }
@@ -318,11 +326,12 @@ fn load_user_presets(
 fn load_user_directory(
     directory: &Path,
     kind: ProfileKind,
+    prefix: &str,
     sources: &mut LoadedPresetSources,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let base = directory.join("base");
     if base.is_dir() {
-        load_user_directory(&base, kind, sources)?;
+        load_user_directory(&base, kind, prefix, sources)?;
     }
     let mut entries = Vec::new();
     for entry in fs::read_dir(directory)? {
@@ -334,40 +343,12 @@ fn load_user_directory(
             continue;
         };
         entries.push((
-            path.file_stem().unwrap().to_str().unwrap().to_owned(),
+            format!("{prefix}{}", path.file_stem().unwrap().to_str().unwrap()),
             json,
             identity,
         ));
     }
     sources.add_user_directory(kind, &entries)?;
-    Ok(())
-}
-
-fn add_vendor(
-    sources: &mut LoadedPresetSources,
-    loaded: &mut BTreeSet<PathBuf>,
-    root: &Path,
-    id: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let manifest_path = root.join(format!("{id}.json"));
-    if !loaded.insert(manifest_path.clone()) {
-        return Ok(());
-    }
-    let manifest = VendorManifest::parse(id, &fs::read(manifest_path)?)?;
-    let vendor_dir = root.join(id);
-    let files = manifest
-        .sub_paths()
-        .map(|sub_path| {
-            let (bytes, identity) = read_file_with_identity(&vendor_dir.join(sub_path))?;
-            Ok::<_, io::Error>((sub_path.to_owned(), bytes, identity))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    sources.add_vendor_manifest(
-        manifest,
-        files.iter().map(|(sub_path, bytes, identity)| {
-            (sub_path.as_str(), bytes.as_slice(), identity.clone())
-        }),
-    )?;
     Ok(())
 }
 
