@@ -97,8 +97,8 @@ impl Context {
         let manual_multi_nozzle = multiple_nozzles && mode == ProjectFilamentMapMode::Manual;
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
         let mixed = config.option("filament_is_mixed");
+        let has_filament_switcher = config.option("has_filament_switcher").bool();
         if config.option("enable_filament_dynamic_map").bool()
-            || config.option("has_filament_switcher").bool()
             || rejects_mixed_slots(settings, mixed.bools(), layers)
             || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || !(heads == 2 || (heads == 1 && multiple_nozzles))
@@ -258,6 +258,11 @@ impl Context {
         }
         for value in &mut capacity {
             *value = (*value).max(1);
+        }
+        if has_filament_switcher {
+            for value in &mut capacity {
+                *value = (*value).max(total);
+            }
         }
         let custom = custom_sequences(settings, layers, input.plate_index)?;
         Ok(Self {

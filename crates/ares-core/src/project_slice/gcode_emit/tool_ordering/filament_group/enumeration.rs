@@ -369,8 +369,9 @@ fn select_best_group_for_ams(
         }
         map
     });
-    // Final select_best_group_for_ams: synthetic CLI filaments have no tray_name,
-    // so inventory is empty. Keep the first map without materializing the others.
+    // Final select_best_group_for_ams: a filament switcher returns the first
+    // candidate (FilamentGroup.cpp:482-483), and empty headless machine
+    // inventory also returns the first (:491-495).
     std::iter::once(primary)
         .chain(remembered)
         .next()
