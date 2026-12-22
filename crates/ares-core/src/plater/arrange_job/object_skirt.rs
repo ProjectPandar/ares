@@ -37,7 +37,7 @@ impl PlaterSession {
     /// The current plate's print: the objects with an instance on it, in model order, their own
     /// `line_width` and `support_filament` over the process ones, and `is_BBL_printer` from the
     /// vendor type (`is_bbl_vendor`).
-    pub(super) fn current_print_skirt_offset(&self) -> Result<f32, SliceError> {
+    pub(in crate::plater) fn current_print_skirt_offset(&self) -> Result<f32, SliceError> {
         let settings = self.project.settings();
         let objects: BTreeSet<usize> = self.plates.plates[self.current_plate]
             .instances

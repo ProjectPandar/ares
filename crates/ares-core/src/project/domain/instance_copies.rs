@@ -39,6 +39,31 @@ impl Project {
         object.instances.push(instance);
     }
 
+    /// Appends a copy of `source` (`ModelObject::add_instance(const ModelInstance&)`): the source
+    /// instance's fields under fresh ids, with its imported copy keeping the object's frame offset.
+    pub(crate) fn add_instance_copy(
+        &mut self,
+        object: usize,
+        source: usize,
+        [instance_id, identify_id]: [u32; 2],
+    ) {
+        let object = &mut self.objects[object];
+        let first = &object.instances[0];
+        let frame = object
+            .import_instances
+            .iter()
+            .find(|imported| imported.instance_id == first.instance_id)
+            .map(|imported| object_offset(first.transform, imported.transform));
+        let template = object.instances[source].clone();
+        let instance = template.copy_with_identity([object.id, instance_id, identify_id]);
+        if let Some(frame) = frame {
+            let mut imported = instance.clone();
+            imported.transform = instance.transform.translated(frame);
+            object.import_instances.push(imported);
+        }
+        object.instances.push(instance);
+    }
+
     /// `Model::delete_object(idx)`.
     pub(crate) fn delete_object(&mut self, object: usize) {
         self.objects.remove(object);

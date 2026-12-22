@@ -46,6 +46,22 @@ impl ProjectInstance {
         }
     }
 
+    /// `ModelInstance(ModelObject*, const ModelInstance&)` (`Model.hpp:1569-1576`): copies the
+    /// transformation, assemble frame, printable flag and object auto-drop, resets the print-volume
+    /// state to Inside, and gives the copy a fresh identity.
+    pub(crate) fn copy_with_identity(&self, identity: [u32; 3]) -> Self {
+        Self {
+            object_id: identity[0],
+            instance_id: identity[1],
+            label: InstanceLabel::Loaded(identity[2]),
+            printable: self.printable,
+            auto_drop: self.auto_drop,
+            transform: self.transform,
+            assemble: self.assemble.clone(),
+            print_volume_state: InstancePvs::Inside,
+        }
+    }
+
     pub(crate) fn unassigned(
         identity: [u32; 3],
         printable: bool,
