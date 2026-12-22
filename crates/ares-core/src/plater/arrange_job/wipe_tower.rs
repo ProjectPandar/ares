@@ -218,8 +218,10 @@ impl PlaterSession {
         let filaments = config.option("filament_colour").strings().len();
         let need = config.option("timelapse_type").key() == "1"
             || config.option("enable_wrapping_detection").bool();
-        // Belt printers are deferred (no `belt_printer` key); the plater shows a G-code 3MF never.
-        if !(config.option("enable_prime_tower").bool() && (need || filaments > 1)) {
+        // Classic wipe towers are suppressed on a belt printer.
+        if config.option("belt_printer").bool()
+            || !(config.option("enable_prime_tower").bool() && (need || filaments > 1))
+        {
             return Ok(shown);
         }
         let global_by_object = config.option("print_sequence").key() == "by object";
@@ -310,7 +312,7 @@ impl PlaterSession {
         selected: &[ArrangePolygon],
     ) -> Result<Vec<ArrangePolygon>, SliceError> {
         let mut items = Vec::new();
-        if !config.option("enable_prime_tower").bool() || params.is_seq_print {
+        if params.is_belt || !config.option("enable_prime_tower").bool() || params.is_seq_print {
             return Ok(items);
         }
         let need = needs_wipe_tower(self.project.settings(), params, selected);

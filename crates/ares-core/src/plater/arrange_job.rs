@@ -4,6 +4,7 @@
 //! prime tower, the IDEX/IQEX zones, locked plates, the nozzles' shared bed and the first-layer-scan
 //! calibration region. Per-object skirts are not ported yet; projects needing them are rejected.
 
+mod belt_regions;
 mod cli;
 pub(crate) use cli::{
     arrange_cli_assembly, arrange_cli_plain_project, arrange_cli_plain_project_with_order,
@@ -79,7 +80,7 @@ fn needs_wipe_tower(
     selected: &[ArrangePolygon],
 ) -> bool {
     let print = &settings.process.print;
-    if !print.enable_prime_tower.0 || params.is_seq_print {
+    if params.is_belt || !print.enable_prime_tower.0 || params.is_seq_print {
         return false;
     }
     if print.timelapse_type == ProcessTimelapseType::Smooth {
@@ -188,6 +189,9 @@ impl PlaterSession {
         };
         let mut params =
             params::arrange_params(project_settings, settings, skirt_offset, plate_sequence);
+        if matches!(origin, ArrangeOrigin::Gui) {
+            params::init_belt_params(project_settings, &mut params);
+        }
         let config = params::arrange_config(project_settings)?;
         let full = full_config(&self.project)?;
         let zones = self.plates.imex_zones(&self.project, &full);
@@ -233,6 +237,11 @@ impl PlaterSession {
                 self.cli_project_wipe_towers((&full, &zones), &mut positions)?;
             cli_tower_updated = updated;
             unselected.extend(towers);
+        }
+        if matches!(origin, ArrangeOrigin::Gui) {
+            let belt_items =
+                belt_regions::belt_region_items(&aps, &unselected, &full, &params, beds);
+            unselected.extend(belt_items);
         }
         let kept = match origin {
             // check_unprintable (`ArrangeJob.cpp:697-720`)

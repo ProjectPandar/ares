@@ -22,6 +22,8 @@ use crate::geometry::{ExPolygon, Point};
 pub(crate) enum Alignment {
     Center,
     BottomLeft,
+    BottomRight,
+    TopLeft,
     TopRight,
     DontAlign,
     UserDefined,
