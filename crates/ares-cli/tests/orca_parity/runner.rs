@@ -176,6 +176,9 @@ mod profile_entry;
 pub(crate) mod vg1_two_filament_inputs;
 #[cfg(target_os = "linux")]
 pub(crate) use profile_entry::placed_cube;
+#[cfg(test)]
+#[path = "runner/change_script.rs"]
+pub(crate) mod change_script;
 #[path = "runner/command.rs"]
 mod command;
 #[path = "runner/command_cache.rs"]

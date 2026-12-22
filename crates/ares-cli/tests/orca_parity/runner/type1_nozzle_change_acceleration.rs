@@ -1,15 +1,12 @@
-use std::{
-    fs,
-    io::{Cursor, Write},
-};
+use std::io::{Cursor, Write};
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use ares_core::GenerationMetadata;
 use serde_json::{Value, json};
 
 use crate::{
     CaseInputs, OrcaRunner,
     presets::VendorProfiles,
-    runner::{application, native_api_cli::NativeCase, repo_root},
+    runner::{application, change_script, native_api_cli::NativeCase, repo_root},
 };
 
 fn project(runner: &OrcaRunner, h2d: bool) -> Vec<u8> {
@@ -69,7 +66,16 @@ fn project(runner: &OrcaRunner, h2d: bool) -> Vec<u8> {
         changes["wipe_tower_y"] = json!(["220"]);
         changes["initial_layer_acceleration"] = json!(["500", "500", "500", "500"]);
     }
-    variant(&exported.project, changes)
+    let project = variant(&exported.project, changes);
+    if h2d {
+        change_script::replace_change_filament(&project, "G1 Y265 F18000", "G1 X0 Y265 F18000")
+    } else {
+        change_script::replace_change_filament(
+            &project,
+            "\"G90\n\";\n}\n",
+            "\"G90\n\";\n\"G1 X20 Y220 F1200\n\";\n}\n",
+        )
+    }
 }
 
 fn variant(source: &[u8], changes: Value) -> Vec<u8> {
@@ -91,26 +97,6 @@ fn variant(source: &[u8], changes: Value) -> Vec<u8> {
         }
     }
     output.finish().unwrap().into_inner()
-}
-
-fn first_diff(native: &str, ares: &str) -> Value {
-    let offset = native.bytes().zip(ares.bytes()).position(|(n, a)| n != a);
-    let Some(offset) =
-        offset.or_else(|| (native.len() != ares.len()).then(|| native.len().min(ares.len())))
-    else {
-        return Value::Null;
-    };
-    let line = native.as_bytes()[..offset]
-        .iter()
-        .filter(|&&byte| byte == b'\n')
-        .count();
-    let start = native.as_bytes()[..offset]
-        .iter()
-        .rposition(|&byte| byte == b'\n')
-        .map_or(0, |i| i + 1);
-    json!({"offset": offset, "line": line + 1, "column": offset - start + 1,
-        "native": native.split('\n').nth(line), "ares": ares.split('\n').nth(line),
-        "native_bytes": native.len(), "ares_bytes": ares.len()})
 }
 
 fn before_extrusion<'a>(gcode: &'a str, markers: (&str, &str), prefix: &str) -> Vec<&'a str> {
@@ -145,48 +131,13 @@ fn compare(
     expected: &str,
 ) -> (Vec<String>, Vec<String>) {
     let case = NativeCase::slice(runner, project, label);
-    let api = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(application::slice_project_plate_validated(
-            project,
-            GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
-            None,
-            &ConfigOverrides::default(),
-            SlicerContext::new(0),
-        ))
-        .unwrap();
-    fs::write(case.root.join("ares.api.gcode"), &api).unwrap();
-    let cli_path = case.root.join("ares.cli.gcode");
-    let cli = application::cli_command()
-        .args(["slice", "-o"])
-        .arg(&cli_path)
-        .arg(case.root.join("input.3mf"))
-        .output()
-        .unwrap();
-    fs::write(case.root.join("ares.cli.stdout"), &cli.stdout).unwrap();
-    fs::write(case.root.join("ares.cli.stderr"), &cli.stderr).unwrap();
-    assert!(
-        cli.status.success(),
-        "CLI at {:?}: {:?}",
-        case.root,
-        cli.status
-    );
-    let cli = fs::read_to_string(cli_path).unwrap();
+    let (api, cli) = case.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
     let api = std::str::from_utf8(&api).unwrap();
-    fs::write(
-        case.root.join("whole-file-first-diff.json"),
-        serde_json::to_vec_pretty(&json!({
-            "api": first_diff(&case.native, api), "cli": first_diff(&case.native, &cli),
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+    let cli = std::str::from_utf8(&cli).unwrap();
     let markers = ("; NOZZLE_CHANGE_START ", "; NOZZLE_CHANGE_END");
     let native = before_extrusion(&case.native, markers, prefix);
     assert_eq!(native, [expected], "Native: {:?}", case.root);
-    for text in [&case.native, api, &cli] {
+    for text in [case.native.as_str(), api, cli] {
         assert!(
             text.lines().any(|line| line == map),
             "physical map at {:?}",
@@ -199,7 +150,7 @@ fn compare(
             .map(str::to_owned)
             .collect()
     };
-    (extract(api), extract(&cli))
+    (extract(api), extract(cli))
 }
 
 #[test]
