@@ -37,9 +37,6 @@ fn empty_nozzle_inventory_on_no_rack_dual_head_matches_native() {
 }
 
 fn compare_rejection(witness: &Witness) {
-    let runner = OrcaRunner::from_env()
-        .unwrap()
-        .expect("Native harness required");
     let project = settings_variant(
         witness.source,
         json!({
@@ -49,8 +46,31 @@ fn compare_rejection(witness: &Witness) {
         .as_object()
         .unwrap(),
     );
+    let error = compare_slicing_failure(
+        &project,
+        &format!("h2c-empty-inventory-{}-", witness.label),
+        NO_VALID_NOZZLE,
+    );
+    assert!(matches!(
+        error,
+        SliceError::Slicing {
+            message,
+            plate_index: 1,
+            ..
+        } if message == NO_VALID_NOZZLE
+    ));
+}
+
+pub(super) fn compare_slicing_failure(
+    project: &[u8],
+    prefix: &str,
+    expected_message: &str,
+) -> SliceError {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("Native harness required");
     let root = tempfile::Builder::new()
-        .prefix(&format!("h2c-empty-inventory-{}-", witness.label))
+        .prefix(prefix)
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
@@ -75,7 +95,7 @@ fn compare_rejection(witness: &Witness) {
     .unwrap();
     assert_eq!(native.code, Some(if cfg!(unix) { 156 } else { -100 }));
     assert_eq!(native.stdout, b"run found error, return -100, exit...\n");
-    assert_eq!(native.stderr, format!("{NO_VALID_NOZZLE}\n").as_bytes());
+    assert_eq!(native.stderr, format!("{expected_message}\n").as_bytes());
     assert!(!out.join("plate_1.gcode").exists());
 
     let api = tokio::runtime::Builder::new_current_thread()
@@ -112,15 +132,7 @@ fn compare_rejection(witness: &Witness) {
     assert_eq!(cli.status.code(), native.code, "{root:?}");
     assert_eq!(cli.stdout, native.stdout);
     assert_eq!(cli.stderr, native.stderr);
-    assert!(
-        matches!(
-            api,
-            Err(SliceError::Slicing {
-                message,
-                plate_index: 1,
-                ..
-            }) if message == NO_VALID_NOZZLE
-        ),
-        "{root:?}"
-    );
+    let error = api.expect_err("slicing must fail");
+    assert_eq!(error.to_string(), expected_message, "{root:?}");
+    error
 }
