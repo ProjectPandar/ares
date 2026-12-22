@@ -9,13 +9,6 @@ pub(crate) struct PlainEmbedded {
     pub metadata: std::collections::BTreeMap<String, String>,
 }
 
-pub(crate) struct PlainLoadOptions {
-    pub(crate) allow_rotations: bool,
-    pub(crate) arrange_disabled: bool,
-    pub(crate) align_to_y_axis: Option<bool>,
-    pub(crate) orient: bool,
-}
-
 /// One retained build-item instance of a loaded plain object.
 pub(crate) struct PlainLoadedInstance {
     pub(crate) transform: Transform3d,
@@ -269,6 +262,9 @@ fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<Plai
         embedded,
         ..
     } = prepare_plain(input, filename)?;
+    if options.repair {
+        project.repair_volumes()?;
+    }
     let ground = !bbl_family;
     // The CLI arrange outcome (`OrcaSlicer.cpp:5619`): `need_arrange`
     // starts true (`:1545`), is cleared for bbl-family first files

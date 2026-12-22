@@ -84,6 +84,11 @@ pub(super) fn export(
     if let Err(error) = project.check_post_process() {
         return Ok(Err(error));
     }
+    if args.repair == Some(true)
+        && let Err(error) = project.repair_volumes()
+    {
+        return Ok(Err(error));
+    }
     warnings.record(&args.inputs[0], version_report, project.substitutions());
     let source = match project.take_upward_source() {
         Ok(source) => source,

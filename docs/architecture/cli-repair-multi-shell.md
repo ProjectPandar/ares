@@ -91,16 +91,16 @@ measured unchanged classes without claiming parity for them.
   (`project/export_stl.rs:310`); Native counterpart exists (repair
   transform before export). Mesh witness: binary STL facet triples
   ordered-equal to Native for the inverted-inner case.
-- Export-3MF route (`--repair --export-3mf`): Native counterpart
-  exists and applies repair (mesh measurement in the premise). Ares
-  applies no repair transform on this route (exported mesh equals the
-  loaded mesh, measured at base), so admission does not reach it;
-  for the unchanged inverted-inner case the exported meshes are
-  ordered-equal to Native because both are unchanged. Mesh witness
-  asserts that ordered equality for that case. Modified multi-shell
-  cases keep the pre-existing route divergence (Native drops or
-  reverses shells; Ares export-3mf writes the loaded mesh) — out of
-  scope here, unchanged from slice 1/2a behavior on this route.
+- Export-3MF route (`--repair --export-3mf`): Native applies the
+  same repair transform before export (`OrcaSlicer.cpp:4909,5246-5261`,
+  `Model.cpp:3029-3048`). Ares invokes `project.repair_volumes()` /
+  `ImportedStl::repair_volume()` on every export-3MF sub-route
+  (unsliced/sliced saved and plain 3MF, STL inputs;
+  `docs/architecture/export-3mf-repair-routes.md`). Unchanged
+  multi-shell cases pass unchanged; modified multi-shell cases that
+  need a repair class this port does not implement return the same
+  typed `UnsupportedProjectFeature` refusal as the slice route instead
+  of exporting the loaded mesh.
 
 ## Deferred (stays refused)
 
@@ -108,6 +108,8 @@ measured unchanged classes without claiming parity for them.
   shell removal, shell reversal (above). Admitting a changed result
   would need Native's CGAL renumbering of a modified export
   (`MeshRepair.cpp:1165-1180`), which this port does not reproduce.
+  Every repair route, including `--export-3mf`, returns the named
+  typed refusal rather than exporting the unchanged loaded mesh.
 - Crossing or touching shells (step 7 refusal).
 - Flat components (upstream drops them at `:1120`; refusing matches
   today's single-shell refusal).
