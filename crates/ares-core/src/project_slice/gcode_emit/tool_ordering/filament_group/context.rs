@@ -376,7 +376,10 @@ fn rejects_mixed_slots(settings: &ProjectSettings, flags: &[bool], layers: &[Lay
     }
     let print = &settings.process.print;
     if settings.project.gcode.filament_map_mode != ProjectFilamentMapMode::AutoForFlush
-        || print.print_sequence != ProcessPrintSequence::ByLayer
+        || !matches!(
+            print.print_sequence,
+            ProcessPrintSequence::ByLayer | ProcessPrintSequence::ByObject
+        )
     {
         return true;
     }

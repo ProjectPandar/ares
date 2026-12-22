@@ -49,8 +49,18 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     let template_rng = std::rc::Rc::new(std::cell::RefCell::new(
         crate::slicer_context::Mt19937::new(seed),
     ));
+    // `GCode.cpp:3646-3649,3676-3679`: sequential prints register the
+    // pre-resolution `Print::extruders()` set, while by-layer prints use
+    // the resolved `ToolOrdering::all_extruders()`.
+    let registered_extruders = if traversal.resolved.views.full.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject
+    {
+        super::super::tool_ordering::print_extruders(traversal)
+    } else {
+        schedule.tool_ordering.all_extruders().to_vec()
+    };
     let extruders = motion::ExtruderRegistry::new(
-        schedule.tool_ordering.all_extruders().to_vec(),
+        registered_extruders,
         &traversal.resolved.views.runtime_gcode,
         traversal
             .resolved

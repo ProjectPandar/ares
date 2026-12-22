@@ -22,6 +22,7 @@ struct SharedAxis {
 
 pub(in crate::project_slice::gcode_emit) struct ExtruderRegistry {
     active_id: usize,
+    requested_id: usize,
     ids: Vec<usize>,
     private: Vec<PrivateState>,
     shared: Vec<SharedAxis>,
@@ -37,6 +38,7 @@ impl Default for ExtruderRegistry {
     fn default() -> Self {
         Self {
             active_id: 0,
+            requested_id: 0,
             ids: vec![0],
             private: vec![PrivateState::default()],
             shared: vec![SharedAxis::default()],
@@ -76,6 +78,7 @@ impl ExtruderRegistry {
             .collect();
         Self {
             active_id: 0,
+            requested_id: 0,
             ids,
             private: vec![PrivateState::default(); count],
             shared: vec![SharedAxis::default(); physical_count],
@@ -95,6 +98,33 @@ impl ExtruderRegistry {
 
     pub(in crate::project_slice::gcode_emit) fn active_id(&self) -> usize {
         self.active_id
+    }
+
+    /// Last filament id requested by `set_extruder`, retained for the
+    /// persistent `current_*` placeholder values set at the end of
+    /// `GCode.cpp:11408-11413` (distinct from the writer's registered
+    /// Extruder id after the `lower_bound` lookup).
+    pub(in crate::project_slice::gcode_emit) fn requested_id(&self) -> usize {
+        self.requested_id
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn set_requested(&mut self, id: usize) {
+        self.requested_id = id;
+    }
+
+    /// `GCodeWriter::toolchange` / `init_extruder`: the first registered
+    /// Extruder whose id is not below the requested filament id
+    /// (`lower_bound_by_predicate`, `GCodeWriter.cpp:803-806,1667-1675`).
+    /// Upstream asserts an exact match and would dereference `end()` in
+    /// release for a request above the registered set; clamping to the
+    /// last registered id keeps that unported case total.
+    pub(in crate::project_slice::gcode_emit) fn registered_for(&self, filament: usize) -> usize {
+        self.ids
+            .iter()
+            .copied()
+            .find(|&id| id >= filament)
+            .or_else(|| self.ids.last().copied())
+            .unwrap_or(filament)
     }
 
     /// `m_writer.filament()->extruder_id()` (`Extruder.cpp:21-27`): the

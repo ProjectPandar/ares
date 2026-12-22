@@ -8,13 +8,18 @@ pub(in crate::project_slice::gcode_emit) fn select(
     traversal: &PreparedPostClassicTraversal,
     filament: usize,
 ) {
+    // `GCodeWriter::toolchange`: the writer activates the first registered
+    // Extruder at or above the requested filament id while the requested id
+    // still drives the emitted T command and persistent placeholders.
+    let registered = state.extruders.registered_for(filament);
     state.extruders.activate(
-        filament,
+        registered,
         &mut state.extruder,
         state.options.single_extruder_multi_material,
     );
-    state.options = MotionOptions::from_traversal(traversal, filament);
-    state.extruder_offset = super::super::offset::extruder(traversal, filament);
+    state.extruders.set_requested(filament);
+    state.options = MotionOptions::from_traversal(traversal, registered);
+    state.extruder_offset = super::super::offset::extruder(traversal, registered);
     state.offset = (
         state.origin.0 - state.extruder_offset.0,
         state.origin.1 - state.extruder_offset.1,
