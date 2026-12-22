@@ -10,6 +10,7 @@ use wasm_bindgen::prelude::*;
 use super::{PlaterSession, js_error};
 
 mod cut;
+mod parts;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
