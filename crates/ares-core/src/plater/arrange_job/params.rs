@@ -6,7 +6,9 @@ use super::ArrangeSettings;
 use crate::SliceError;
 use crate::arrangement::{ArrangeConfig, ArrangeParams, SCALING_FACTOR};
 use crate::geometry::{Point, Polygon, intersection_polygons_paths};
-use crate::options::{FloatOrPercent, ProcessDraftShield, ProcessPrintSequence, ProjectSettings};
+use crate::options::{
+    BeltRotationAxis, FloatOrPercent, ProcessDraftShield, ProcessPrintSequence, ProjectSettings,
+};
 
 /// `BED_SHRINK_SEQ_PRINT` (`Arrange.hpp:17`).
 const BED_SHRINK_SEQ_PRINT: f32 = 5.0;
@@ -19,6 +21,26 @@ fn scaled(value: f64) -> i64 {
 /// Whether the global print sequence is by object.
 pub(super) fn is_seq_print(settings: &ProjectSettings) -> bool {
     settings.process.print.print_sequence == ProcessPrintSequence::ByObject
+}
+
+/// `init_arrange_params` belt fields (`ArrangeJob.cpp:1011-1019`).
+pub(super) fn init_belt_params(settings: &ProjectSettings, params: &mut ArrangeParams) {
+    let printer = &settings.printer.remaining;
+    if !printer.belt_printer.0 {
+        return;
+    }
+    let axis = printer.belt_slice_rotation;
+    let angle = printer.belt_slice_rotation_angle.0;
+    let tilted = matches!(axis, BeltRotationAxis::X | BeltRotationAxis::Y) && angle.abs() > 1e-4;
+    params.is_belt = true;
+    params.belt_axis = if axis == BeltRotationAxis::Y { 0 } else { 1 };
+    params.belt_reversed = tilted && ((axis == BeltRotationAxis::Y) != (angle < 0.0));
+    params.belt_tilt_slope = if tilted {
+        let clamped = angle.abs().clamp(5.0, 90.0);
+        (1.0 / clamped.to_radians().tan()) as f32
+    } else {
+        0.0
+    };
 }
 
 /// `init_arrange_params` with the object skirt offset of the current plate's print. For the
