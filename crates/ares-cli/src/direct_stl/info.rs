@@ -16,6 +16,7 @@ pub(super) fn info_text(
             .map(|model| match model {
                 ares_core::CliModel::Stl(stl) => stl.print_info_text(),
                 ares_core::CliModel::Obj(_)
+                | ares_core::CliModel::Amf(_)
                 | ares_core::CliModel::Plain(_)
                 | ares_core::CliModel::Saved(_) => {
                     unreachable!("positional OBJ and 3MF slicing excludes --info")

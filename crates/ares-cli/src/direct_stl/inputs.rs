@@ -165,10 +165,30 @@ pub(super) fn load_models(
     let mut filename = String::new();
     for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
+        if path
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .ends_with(".amf.xml")
+        {
+            return Err(CliFailure::invalid_model_input(
+                path,
+                #[cfg(target_os = "linux")]
+                output,
+            )
+            .with_stderr(format!(
+                "{}: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.\n",
+                path.display()
+            )));
+        }
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
         let read_obj = fresh && ext.as_deref() == Some("obj");
         let read_archive = fresh && multiple && ext.as_deref() == Some("3mf");
-        if !read_obj && !read_archive && !matches!(ext.as_deref(), Some("stl" | "step" | "stp")) {
+        let read_amf = fresh && ext.as_deref() == Some("amf");
+        if !read_obj
+            && !read_archive
+            && !read_amf
+            && !matches!(ext.as_deref(), Some("stl" | "step" | "stp"))
+        {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "expected .stl, .step, or .stp input",
@@ -233,6 +253,18 @@ pub(super) fn load_models(
                 )
                 .with_stderr(format!("{}: {error}\n", path.display()))
             })?;
+            staged.push(StagedModel::Ready(model));
+        } else if read_amf {
+            let (model, _use_inches) = ares_core::CliModel::amf_with_diagnostic(&bytes, name)
+                .map_err(|error| {
+                    args.diagnostics.amf_load_error(&error);
+                    CliFailure::invalid_model_input(
+                        path,
+                        #[cfg(target_os = "linux")]
+                        output,
+                    )
+                    .with_stderr(format!("{}: {error}\n", path.display()))
+                })?;
             staged.push(StagedModel::Ready(model));
         } else if !is_cad && needs_import {
             let mut model = import_stl(&bytes, name, (path, output), args.convert_unit)?
