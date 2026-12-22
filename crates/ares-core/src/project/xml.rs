@@ -108,14 +108,13 @@ fn validate_xml<'a>(
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
                 if ignored {
-                    validate_attributes(role, (&reader, &element), version, None, false)?;
+                    validate_attributes(role, (&reader, &element), version, None)?;
                     drop_event = true;
                 } else {
                     let ids = backup_ids
                         .as_deref_mut()
                         .filter(|_| capture_backup_id(in_resources, depth, &element));
-                    needs_rewrite =
-                        validate_attributes(role, (&reader, &element), version, ids, true)?;
+                    needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
                 }
                 if depth == 1 && !ignored {
                     in_resources = element.name().as_ref() == b"resources";
@@ -139,14 +138,13 @@ fn validate_xml<'a>(
                     element::validate(role, element.local_name().as_ref(), &namespace)?;
                 }
                 if ignored {
-                    validate_attributes(role, (&reader, &element), version, None, false)?;
+                    validate_attributes(role, (&reader, &element), version, None)?;
                     drop_event = true;
                 } else {
                     let ids = backup_ids
                         .as_deref_mut()
                         .filter(|_| capture_backup_id(in_resources, depth, &element));
-                    needs_rewrite =
-                        validate_attributes(role, (&reader, &element), version, ids, true)?;
+                    needs_rewrite = validate_attributes(role, (&reader, &element), version, ids)?;
                 }
             }
             Event::End(_) => {
@@ -274,11 +272,8 @@ fn validate_attributes(
     (reader, element): (&NsReader<&[u8]>, &BytesStart<'_>),
     version: XmlVersion,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
-    validate_model_root: bool,
 ) -> Result<bool, SliceError> {
     let mut needs_rewrite = false;
-    let mut required_extensions = None;
-    let mut namespace_bindings = Vec::new();
     let mut object_backup = backup_ids.is_some().then(model::ObjectBackup::default);
     for (index, attribute) in element.attributes().enumerate() {
         if index >= MAX_ATTRIBUTES {
@@ -319,16 +314,6 @@ fn validate_attributes(
         if let Some(object_backup) = &mut object_backup {
             object_backup.attribute(key_bytes, &value);
         }
-        if role == XmlRole::Model && key_bytes == b"requiredextensions" {
-            required_extensions = Some(value.into_owned());
-        } else if role == XmlRole::Model
-            && let Some(prefix) = key_bytes.strip_prefix(b"xmlns:")
-        {
-            namespace_bindings.push((prefix.to_vec(), value.into_owned()));
-        }
-    }
-    if validate_model_root && role == XmlRole::Model && element.local_name().as_ref() == b"model" {
-        model::validate_required_extensions(required_extensions.as_deref(), &namespace_bindings)?;
     }
     if let Some(ids) = backup_ids
         && let Some((id, backup_id)) = object_backup.and_then(model::ObjectBackup::finish)

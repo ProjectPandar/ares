@@ -5,8 +5,6 @@ use crate::SliceError;
 use super::transform::Transform3d;
 use build_transform::BuildTransform;
 
-pub(crate) const PRODUCTION_NAMESPACE: &str =
-    "http://schemas.microsoft.com/3dmanufacturing/production/2015/06";
 pub(crate) const MATERIAL_NAMESPACE: &str =
     "http://schemas.microsoft.com/3dmanufacturing/material/2015/02";
 
