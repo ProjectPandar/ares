@@ -21,6 +21,10 @@ use super::cli_top_level_slice_actions::{MK4, X1C};
 #[path = "cli_slicedata_loaded.rs"]
 mod loaded;
 
+pub(super) fn with_settings(saved: &[u8], edits: &[(&str, &str)]) -> Vec<u8> {
+    loaded::with_settings(saved, edits)
+}
+
 pub(super) fn case_root(name: &str) -> PathBuf {
     let prefix = format!("cli-slicedata-load-{name}-");
     let mut builder = tempfile::Builder::new();

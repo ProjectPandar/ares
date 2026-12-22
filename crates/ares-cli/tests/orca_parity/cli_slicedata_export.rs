@@ -3,9 +3,14 @@
 
 use crate::runner::OrcaRunner;
 
-use super::cli_top_level_slice_actions::{Case, MK4, X1C, compare_case, compare_direct_case};
+use super::cli_slicedata_load::{case_root, save_project, with_settings};
+use super::cli_top_level_slice_actions::{
+    Case, MK4, X1C, compare_case, compare_direct_case, compare_saved_case,
+};
 
 const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
+const TREE_SUPPORT_FIXTURE: &str = "tests/parity/mk4-tree-support-default-short-edge/default.3mf";
+const NORMAL_SUPPORT_FIXTURE: &str = "tests/parity/support-continuity/floating-indep0.3mf";
 
 #[test]
 fn slicedata_export_bytes_match_native_on_default_profiles() {
@@ -38,6 +43,83 @@ fn slicedata_export_bytes_match_native_on_default_profiles() {
                 },
             );
         }
+    }
+}
+
+#[test]
+fn slicedata_export_support_layers_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let cases: [(&str, &str, &[(&str, &str)], &[&str]); 6] = [
+        (
+            "normal-support-compact",
+            NORMAL_SUPPORT_FIXTURE,
+            &[],
+            &["--debug", "0"],
+        ),
+        (
+            "normal-support-tab",
+            NORMAL_SUPPORT_FIXTURE,
+            &[],
+            &["--debug", "4"],
+        ),
+        (
+            "tree-support-compact",
+            TREE_SUPPORT_FIXTURE,
+            &[("support_style", "tree_slim")],
+            &["--debug", "0"],
+        ),
+        (
+            "tree-support-tab",
+            TREE_SUPPORT_FIXTURE,
+            &[("support_style", "tree_slim")],
+            &["--debug", "4"],
+        ),
+        (
+            "tree-support-raft-compact",
+            TREE_SUPPORT_FIXTURE,
+            &[("support_style", "tree_slim"), ("raft_layers", "2")],
+            &["--debug", "0"],
+        ),
+        (
+            "normal-support-raft-compact",
+            MK4,
+            &[("raft_layers", "2")],
+            &["--debug", "0"],
+        ),
+    ];
+    for (name, fixture, edits, debug_args) in cases {
+        let source_root = case_root(&format!("support-source-{name}"));
+        let saved = save_project(&runner, &source_root, fixture);
+        let saved = if edits.is_empty() {
+            saved
+        } else {
+            with_settings(&saved, edits)
+        };
+        let mut args = Vec::from(debug_args);
+        args.extend([
+            "--export-slicedata",
+            "out/cache",
+            "--slice",
+            "1",
+            "--outputdir",
+            "out",
+            "saved.3mf",
+        ]);
+        compare_saved_case(
+            &runner,
+            &Case {
+                name,
+                fixture,
+                args: &args,
+                ares_prefix: &[],
+                exit: 0,
+                stderr: false,
+                prepare: &["out/cache"],
+            },
+            &saved,
+        );
     }
 }
 
