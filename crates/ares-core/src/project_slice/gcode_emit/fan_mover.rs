@@ -93,8 +93,12 @@ impl FanMover {
         fan_kickstart: f64,
         only_overhangs: bool,
         relative_e: bool,
-        (flavor, gcode_comments, high_precision): (GCodeFlavor, bool, bool),
-        part_cooling_fan_min_pwm: i32,
+        (flavor, gcode_comments, high_precision, part_cooling_fan_min_pwm): (
+            GCodeFlavor,
+            bool,
+            bool,
+            i32,
+        ),
     ) -> Self {
         let delay = if fan_speedup_time > 0.0 {
             (fan_speedup_time as f32).max(0.01)
