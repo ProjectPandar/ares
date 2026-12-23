@@ -7,17 +7,17 @@ use crate::{
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
     settings_export::saved_export,
 };
-
 mod archive;
 mod model;
 mod options;
 mod plain;
+mod preflight;
 mod progress;
 mod saved;
 mod stl;
-
 use model::read_model;
 use options::unsupported_option;
+use preflight::{admit_saved_project, import_error, reject_later_project};
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
@@ -109,6 +109,8 @@ pub(super) async fn run_direct(
         (args.enable_timelapse, "--enable-timelapse"),
         (args.export_statistics, "--export-statistics"),
     ];
+    let version_report = preflight::report_path(args);
+    reject_later_project(args, arranged_stl, &version_report)?;
     options::reject_unsupported(&output, &unsupported)?;
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !arranged_stl {
@@ -122,11 +124,6 @@ pub(super) async fn run_direct(
         .iter()
         .map(|path| read_model(path, &output))
         .collect::<Result<Vec<_>, _>>()?;
-    let version_report = args
-        .outputdir
-        .as_deref()
-        .unwrap_or_else(|| Path::new("."))
-        .join("result.json");
     if let [(input, filename)] = models.as_slice()
         && !sliced
         && Path::new(filename)
@@ -135,22 +132,25 @@ pub(super) async fn run_direct(
     {
         crate::check_positional_project_version(input, args.allow_newer_file, &version_report)?;
     }
-    let import_error = |error, inputs: &[std::path::PathBuf]| {
-        CliFailure::import_or_export_error(
-            error,
-            inputs,
-            &output,
-            #[cfg(target_os = "linux")]
-            &version_report,
-        )
-    };
     let mut upward_report = Vec::new();
     let unsliced_project = if !stl && !sliced {
         let (input, filename) = &models[0];
-        let project = ares_core::CliUnsliced3mf::admit(input, filename)
-            .map_err(|error| import_error(error, &args.inputs))?;
+        let project =
+            ares_core::CliUnsliced3mf::admit(input, filename, args.project_actions.normative_check)
+                .map_err(|error| import_error(error, &args.inputs, &output, &version_report))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
         Some(project.with_volume_repair(args.repair == Some(true)))
+    } else {
+        None
+    };
+    let saved_project = if !stl && sliced && !plain_input {
+        let (input, _) = &models[0];
+        Some(admit_saved_project(
+            input,
+            args.allow_newer_file,
+            args.project_actions.normative_check,
+            &version_report,
+        )?)
     } else {
         None
     };
@@ -254,11 +254,11 @@ pub(super) async fn run_direct(
             ),
         )
     } else {
-        let (bytes, filename) = models.into_iter().next().unwrap();
-        let filename = filename.to_owned();
+        let (_, filename) = &models[0];
+        let project = saved_project.expect("sliced saved project was admitted");
         saved::export(
             args,
-            (&bytes, &filename),
+            (filename, project),
             presets,
             (warnings, &version_report, export_before_slice),
             (&mut upward_report, &mut completed, &overrides, &pipe),
@@ -322,14 +322,14 @@ pub(super) async fn run_direct(
                     .filament_support_palette_mismatch(support_count, palette_count);
                 slice_failure(err, &output, 0)
             }
-            SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
-                crate::failure::slice_error_to_failure(
-                    err,
-                    &version_report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            }
+            SliceError::PresetAdmission(_)
+            | SliceError::FileVersionNotSupported
+            | SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
+                err,
+                &version_report,
+                #[cfg(target_os = "linux")]
+                0,
+            ),
             SliceError::InvalidInput(detail)
                 if detail == "unsupported 3MF export option --orient"
                     || detail == "unsupported 3MF export option --arrange" =>
@@ -340,7 +340,7 @@ pub(super) async fn run_direct(
                 &version_report,
                 Some(&mut args.diagnostics),
             ),
-            other => import_error(other, &args.inputs),
+            other => import_error(other, &args.inputs, &output, &version_report),
         }
     })?;
     if !sliced || stl || plain_input {

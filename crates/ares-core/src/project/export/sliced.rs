@@ -2,7 +2,6 @@
 use super::super::{ArchiveLimits, CliPlatePlacement, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 use member::sliced_member;
-
 mod records;
 mod repair;
 use super::{
@@ -17,9 +16,7 @@ use crate::{
     profiles::{ProjectPresetRefresh, RetainedConnectionFields},
     project_slice::SavedArchiveConfig,
 };
-
 pub use member::export_sliced_3mf;
-
 mod custom_gcodes;
 mod member;
 mod object_ids;
@@ -28,7 +25,6 @@ mod selection;
 
 pub use object_ids::print_object_id;
 use object_ids::saved_print_object_id;
-
 struct PackageOptions<'a> {
     min_save: bool,
     full_saved_cli_slice: bool,
@@ -180,8 +176,16 @@ pub struct SavedSlicedReplacement<'a> {
 }
 
 impl<'a> CliSavedSlicedProject<'a> {
-    pub fn admit(input: &'a [u8], allow_newer_file: bool) -> Result<Self, SliceError> {
-        Self::open(input, !allow_newer_file, SavedArchiveConfig::Cli)
+    pub fn admit(
+        input: &'a [u8],
+        allow_newer_file: bool,
+        normative_check: bool,
+    ) -> Result<Self, SliceError> {
+        let project = Self::open(input, !allow_newer_file, SavedArchiveConfig::Cli)?;
+        if normative_check {
+            project.loaded.validate_post_process()?;
+        }
+        Ok(project)
     }
 
     fn open(
@@ -215,10 +219,6 @@ impl<'a> CliSavedSlicedProject<'a> {
 
     pub fn substitutions(&self) -> &[ConfigSubstitution] {
         self.loaded.substitutions()
-    }
-
-    pub fn check_post_process(&self) -> Result<(), SliceError> {
-        self.loaded.validate_post_process()
     }
 
     pub fn take_upward_source(&mut self) -> Result<Option<UpwardMachineSource>, SliceError> {

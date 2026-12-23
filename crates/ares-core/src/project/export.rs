@@ -87,7 +87,7 @@ pub fn export_3mf(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    CliUnsliced3mf::admit(input, filename)?.export(presets)
+    CliUnsliced3mf::admit(input, filename, true)?.export(presets)
 }
 
 /// The one loaded item the CLI and sliced exports keep: the opened file's `OrcaSlicer` tag.

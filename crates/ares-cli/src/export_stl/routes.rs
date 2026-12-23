@@ -104,5 +104,6 @@ pub(crate) fn run_direct_with_report(
         adopt_stl: all_stl,
         write_report,
         strict_mode,
+        normative_check: args.project_actions.normative_check,
     })
 }

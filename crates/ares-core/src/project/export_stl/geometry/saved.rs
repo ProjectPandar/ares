@@ -55,7 +55,7 @@ pub(crate) fn saved_export(
     input_path: &str,
     options: SavedStlExportOptions,
 ) -> Result<Vec<Mesh>, SliceError> {
-    let mut project = load_project(input, presets)?;
+    let mut project = load_project(input, presets, options.validate_post_process)?;
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }
@@ -83,6 +83,7 @@ pub(crate) fn saved_export(
 fn load_project(
     input: &[u8],
     presets: Option<&crate::LoadSettingsRequest<'_>>,
+    validate_post_process: bool,
 ) -> Result<crate::Project, SliceError> {
     if let Some(presets) = presets {
         // Preset replacement translates instances to the new bed before export.
@@ -92,7 +93,9 @@ fn load_project(
         if loaded.project().objects().is_empty() {
             return Err(invalid(EMPTY_MESSAGE));
         }
-        loaded.validate_post_process()?;
+        if validate_post_process {
+            loaded.validate_post_process()?;
+        }
         crate::profiles::project_for_3mf_export(
             (input, presets, &crate::ConfigOverrides::default()),
             Box::new(loaded),
@@ -101,7 +104,11 @@ fn load_project(
         )
         .map(|(project, _)| project)
     } else {
-        crate::load_project(input)
+        let project = crate::load_project(input)?;
+        if validate_post_process {
+            crate::project_slice::validate_post_process(&project)?;
+        }
+        Ok(project)
     }
 }
 

@@ -79,6 +79,7 @@ pub(super) fn run(
         adopt_stl: false,
         write_report,
         strict_mode: false,
+        normative_check: args.project_actions.normative_check,
     })
 }
 
@@ -110,6 +111,15 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         })
         .collect::<Result<Vec<_>, CliFailure>>()?;
     args.technology?;
+    for (bytes, filename) in files.iter().skip(1) {
+        if Path::new(filename)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+            && ares_core::is_bbl_family_3mf_input(bytes)
+        {
+            return Err(CliFailure::invalid_file_list_order(&report_path));
+        }
+    }
     let saved_any = files
         .iter()
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
@@ -183,6 +193,7 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
             arrange: args.arrange.forced(),
             allow_rotations: args.arrange_options.0,
             allow_multicolor_oneplate: args.allow_multicolor_oneplate,
+            validate_post_process: args.normative_check,
         };
         let input_path = source_paths.first().map_or("", String::as_str);
         if let Some(loaded) = &loaded {
@@ -255,6 +266,31 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
             SliceError::UnsupportedProjectFeature(reason) => failure(
                 StlExportFailure::Unsupported,
                 format!("unsupported {reason}"),
+            ),
+            SliceError::ModelRead(_) if args.inputs.len() == 1 => CliFailure::invalid_model_input(
+                &args.inputs[0],
+                #[cfg(target_os = "linux")]
+                &report_path,
+            ),
+            SliceError::InvalidInput(detail)
+                if args.inputs.len() == 1
+                    && matches!(
+                        crate::input_extension(&args.inputs[0]).as_deref(),
+                        Some("stl" | "3mf")
+                    )
+                    && detail.starts_with("invalid project model XML:") =>
+            {
+                CliFailure::invalid_model_input(
+                    &args.inputs[0],
+                    #[cfg(target_os = "linux")]
+                    &report_path,
+                )
+            }
+            SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
+                err,
+                &report_path,
+                #[cfg(target_os = "linux")]
+                0,
             ),
             _ => failure(StlExportFailure::Input, err.to_string()),
         }

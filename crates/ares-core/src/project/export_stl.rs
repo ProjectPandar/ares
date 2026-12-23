@@ -37,7 +37,7 @@ pub struct StlArrangeOptions {
 }
 
 /// Transform options for saved-project STL export.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct SavedStlExportOptions {
     pub convert_unit: bool,
     pub repair: bool,
@@ -45,6 +45,21 @@ pub struct SavedStlExportOptions {
     pub arrange: bool,
     pub allow_rotations: bool,
     pub allow_multicolor_oneplate: Option<bool>,
+    pub validate_post_process: bool,
+}
+
+impl Default for SavedStlExportOptions {
+    fn default() -> Self {
+        Self {
+            convert_unit: false,
+            repair: false,
+            orient: false,
+            arrange: false,
+            allow_rotations: false,
+            allow_multicolor_oneplate: None,
+            validate_post_process: true,
+        }
+    }
 }
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.

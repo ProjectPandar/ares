@@ -89,6 +89,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) adopt_stl: bool,
     pub(super) write_report: bool,
     pub(super) strict_mode: bool,
+    pub(super) normative_check: bool,
 }
 
 impl ExportPresets {

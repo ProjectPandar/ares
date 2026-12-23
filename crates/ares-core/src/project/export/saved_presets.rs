@@ -28,7 +28,11 @@ pub struct CliUnsliced3mf<'a> {
 }
 
 impl<'a> CliUnsliced3mf<'a> {
-    pub fn admit(input: &'a [u8], filename: &'a str) -> Result<Self, SliceError> {
+    pub fn admit(
+        input: &'a [u8],
+        filename: &'a str,
+        normative_check: bool,
+    ) -> Result<Self, SliceError> {
         if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
             return Err(invalid(
                 "export requires a source filename without a directory",
@@ -43,9 +47,11 @@ impl<'a> CliUnsliced3mf<'a> {
                 .any(|path| path.as_str() == "Metadata/model_settings.config")
             {
                 let loaded = LoadedProfileProject::open_for_export(&mut archive)?;
-                loaded.validate_post_process()?;
                 saved = Some((archive, Box::new(loaded)));
             }
+        }
+        if normative_check && let Some((_, loaded)) = &saved {
+            loaded.validate_post_process()?;
         }
         Ok(Self {
             input,
