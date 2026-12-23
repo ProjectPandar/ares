@@ -184,6 +184,8 @@ mod cli_load_defaultfila;
 mod cli_mtcpp;
 #[path = "cli_no_check.rs"]
 mod cli_no_check;
+#[path = "small_area_flow.rs"]
+mod small_area_flow;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
     cli_no_check::{inventory as cli_inventory, run as cli_run},
