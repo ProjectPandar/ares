@@ -37,9 +37,10 @@ Ares destination:
   STL in `project/domain/multipart/cli_stl.rs` and
   `project/domain/profile_input/stl.rs`, and preserved by
   `project/domain/multipart.rs::copy_stl_model`.
-- `crates/ares-core/src/plater/arrange_job.rs` sends the CLI global arrange
-  (saved project and plain input alike) through the CLI tower loop; only GUI
-  arrange uses `shown_towers` and `prepare_wipe_tower`.
+- `crates/ares-core/src/plater/arrange_job.rs` sends a CLI global arrange with
+  a non-empty used-filament set, and a saved-project CLI arrange, through the
+  CLI tower loop. Plain inputs without `--load-filament-ids` keep the existing
+  `shown_towers` / `prepare_wipe_tower` path; GUI arrange uses that path too.
 - `crates/ares-core/src/plater/arrange_job/wipe_tower.rs::cli_project_wipe_towers`
   implements the `used_filament_set` counts, tower eligibility, tower seed and
   `Towers::polygon` estimate. The seed reuses `tower_seed_position`.
