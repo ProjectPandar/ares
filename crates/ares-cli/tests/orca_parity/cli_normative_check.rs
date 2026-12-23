@@ -3,6 +3,8 @@
 mod export_route_edges;
 #[path = "cli_normative_check/export_routes.rs"]
 mod export_routes;
+#[path = "cli_normative_check/input_order.rs"]
+mod input_order;
 
 use std::{
     fs,
