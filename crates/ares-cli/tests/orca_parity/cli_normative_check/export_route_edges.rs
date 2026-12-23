@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use super::{CONTROL, project};
 use crate::{
+    golden::compare_ordered_bytes_generator_only,
     native_wall_clock::result_comparison_bytes,
     runner::{OrcaRunner, repo_root},
 };
@@ -116,15 +117,9 @@ fn compare_file(native: &[u8], ares: &[u8], path: &Path) {
             result_comparison_bytes(native),
             "result.json at {path:?}"
         );
-    } else if name == "settings.json" {
-        let native: Value = serde_json::from_slice(native).unwrap();
-        let ares: Value = serde_json::from_slice(ares).unwrap();
-        assert_eq!(ares["post_process"], native["post_process"], "post_process");
     } else if name.ends_with(".gcode") {
-        assert!(
-            !native.is_empty() && !ares.is_empty(),
-            "G-code missing at {path:?}"
-        );
+        compare_ordered_bytes_generator_only(native, ares)
+            .unwrap_or_else(|error| panic!("G-code at {path:?}: {error}"));
     } else if name.ends_with(".json") {
         let native: Value = serde_json::from_slice(native).unwrap();
         let ares: Value = serde_json::from_slice(ares).unwrap();
@@ -341,14 +336,10 @@ fn non_bbl_project_with_post_process_is_accepted() {
         true,
     );
     assert_eq!(native.code, Some(0));
-    for engine in ["native", "ares"] {
-        assert!(
-            fs::metadata(root.join(engine).join("cwd/out/exported.3mf"))
-                .unwrap()
-                .len()
-                > 0
-        );
-    }
+    crate::case_support::export_3mf_sliced::compare_sliced_archives(
+        &root.join("native/cwd/out/exported.3mf"),
+        &root.join("ares/cwd/out/exported.3mf"),
+    );
 
     let (native, _, _root) = pair(
         "nonbbl-settings",
