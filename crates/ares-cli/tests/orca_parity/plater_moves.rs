@@ -1,3 +1,5 @@
+use ares_core::{CoordinateType, PositionEdit};
+
 use super::*;
 
 #[test]
@@ -8,7 +10,17 @@ fn plater_move_with_drop_slices_like_native() {
         .translate_instance(0, 0, [35.0, -20.0, 7.0])
         .unwrap();
     assert_eq!(offset(&session, 0), [145.0, 90.0, 5.0]);
-    session.set_instance_position(0, 0, 1, 95.5).unwrap();
+    session
+        .set_instance_position(
+            0,
+            0,
+            PositionEdit {
+                axis: 1,
+                value: 95.5,
+            },
+            CoordinateType::World,
+        )
+        .unwrap();
     assert_eq!(offset(&session, 0), [145.0, 95.5, 5.0]);
     assert_plate_like_native("move", &session, 1);
 }

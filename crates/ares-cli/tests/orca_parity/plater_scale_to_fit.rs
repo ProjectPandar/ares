@@ -4,7 +4,7 @@
 //! Each object is first made 200 mm tall, so the fit is limited by the printable height and the
 //! slices stay small. The expected transforms follow the upstream math from the fixture's values.
 
-use ares_core::{PlaterSession, ScaleEdit, SliceError};
+use ares_core::{CoordinateType, PlaterSession, ScaleEdit, SliceError};
 
 use super::super::super::export;
 use super::super::{SINGLE, assert_plate_like_native, load, rewrite_archive};
@@ -51,6 +51,7 @@ fn make_tall(session: &mut PlaterSession, (object, instance): (usize, usize)) {
                 value: TALL,
                 uniform: false,
             },
+            CoordinateType::World,
         )
         .unwrap();
 }
@@ -188,6 +189,7 @@ fn set_size(session: &mut PlaterSession, axis: usize, value: f64) {
                 value,
                 uniform: false,
             },
+            CoordinateType::World,
         )
         .unwrap();
 }
