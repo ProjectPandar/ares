@@ -1,0 +1,81 @@
+# Mixed-filament CLI validation gates
+
+Upstream boundary: `OrcaSlicer.cpp` only (not `Print::validate`).
+
+## No-own-slot gate
+
+- Upstream: immediately after `m_print_config.normalize_fdm()` (`:4226`) and
+  before `resize_mixed_filament_metadata` (`:4243-4244`), the CLI rejects any
+  `filament_is_mixed[slot]` true for `slot >= filament_count`:
+  `OrcaSlicer.cpp:4229-4240`. It records `CLI_MIXED_FILAMENT_INVALID` (`-69`,
+  `Utils.hpp:90`) at plate index `0` with the family message
+  `OrcaSlicer.cpp:239`, then exits (`record_exit_reson` writes `result.json`;
+  `flush_and_exit` writes `run found error, return -69, exit...`).
+- Ares destination: `crates/ares-core/src/project_slice/state.rs::load_project_source`
+  immediately after the project load/normalize phase, gated to CLI-stage
+  checks, before `initialize_cli_project_config` truncates the mixed metadata.
+  `filament_count` is `Project::cli_filament_count()` (`filament_settings_id`
+  length); flags are the raw `filament_is_mixed` entries. `filament_is_mixed`
+  lists longer than the filament count are not truncated before the check.
+- Pure predicate: `filament_mixer::first_mixed_slot_without_own_filament`
+  (`/index` zero-based, first `is_mixed[i]` for `i >= filament_count`).
+
+## Per-plate component type gate
+
+- Upstream: inside the plate loop after the build-volume/triangle checks and
+  the TPU check (`OrcaSlicer.cpp:6680-6721`). The TPU status call is always
+  true in this tree (`src/slic3r/GUI/PartPlate.cpp:3702-3706`), so a plate with
+  two TPU filaments and a broken mixed slot reaches the mixed gate and exits
+  `-69`; Ares adds no TPU gate. The gate builds `physical_types` over
+  `num_physical = filament_count - count(is_mixed true)` using
+  `DynamicPrintConfig::get_filament_type` (`PrintConfig.cpp:10696-10768`:
+  support `PLA`/`PA` remaps to `PLA-S`/`PA-S`; empty becomes `PLA` at
+  `OrcaSlicer.cpp:6708-6710`), calls
+  `check_mixed_filament_type_consistency(is_mixed, components, physical_types)`
+  (`FilamentMixer.cpp:584-613`), and errors on the first zero-based mismatched
+  slot present in `part_plate->get_extruders_under_cli(true, config, false)`
+  (`OrcaSlicer.cpp:6712-6720`). `false` keeps mixed slots unexpanded in
+  `plate_slots`.
+- Pure function destination:
+  `crates/ares-core/src/filament_mixer/mod.rs::check_mixed_filament_type_consistency`
+  returning zero-based slot indices. Details kept from `FilamentMixer.cpp`:
+  non-mixed slots skipped; missing/empty component strings skipped; fewer
+  than two parsed components skipped; component `0` (deleted sentinel) and
+  components out of `filament_types` range skipped; all remaining types must
+  equal the first reference type.
+- Plate slots destination: `state/manual_filament.rs::used_slots(project)`,
+  the unexpanded sibling of the existing `used_filaments` (same
+  `PartPlate::get_extruders_under_cli` inputs: printable object volumes,
+  layer-range extruders, support/interface, six region selectors, plate
+  tool-change custom g-code; sorted and deduplicated before mixed expansion).
+  `used_filaments` keeps expanding from `used_slots`.
+- Ares check destination: `state/mixed_filament.rs::check_plate` called from
+  `state.rs::apply_plate` after `manual_filament::check` and before the
+  resolved-config / `Print::validate` stage, so the all-plate precheck
+  (`--slice 0`) rejects a broken second plate before any `plate_1.gcode` is
+  published, matching Native `OrcaSlicer.cpp:7054,7289-7290`.
+- Error/CLI mapping: new `SliceError::MixedFilamentInvalid { plate_index, stderr }`;
+  `failure/mapping.rs` maps it to `-69` with the `cli_errors` string from
+  `OrcaSlicer.cpp:239`, `plate_index` from the error (0 for the load gate,
+  selected plate id for the plate gate), empty stderr for the clean type gate,
+  and the `inherits_group` size warning when the load carries one
+  (`OrcaSlicer.cpp:1854`).
+
+## CLI-only boundary
+
+Ares adds `ProjectSource::cli_mixed_filament_checks` / `PlateValidation::cli_mixed_filament_checks`
+(default false). It is true only on CLI entry points (`slice_cli_project_plates`,
+`slice_saved_archive_plates`/CLI profile assembly routes, CLI loaded-settings
+slices); `slice_project`/`slice_project_plate*` core APIs keep slicing these
+projects. No rule is added to `print::validate`.
+
+## Included / deferred
+
+- Included: both CLI gates, exact `-69` family fields, stdout/stderr,
+  result.json and output-directory inventory; clean and warning no-own-slot,
+  type mismatch and matching/unused controls, second-plate failure on
+  `--slice 0`, two-TPU-plus-mixed ordering.
+- Deferred: emitting the `inherits_group` size warning on successful CLI
+  loads (currently only carried on the mixed-gate error path);
+  `check_mixed_filament_integrity` and delete-remap helpers (separate mixed
+  row).
