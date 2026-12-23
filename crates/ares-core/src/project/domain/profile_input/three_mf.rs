@@ -240,6 +240,7 @@ impl Project {
         project.prepare_import_scope(plate);
         project.settings = resolved;
         project.documents.project_settings_raw = merged;
+        project.apply_legacy_bbl_wrapping_disable();
         if project.merged_saved_first {
             project = crate::plater::reload_slice_plate_membership(project);
         }

@@ -53,13 +53,11 @@ pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
 use super::model_settings::{EmbossShape, TextConfiguration};
-use super::{layer_config_ranges::LayerConfigRange, transform::Transform3d};
-use crate::{
-    ProjectSettings,
-    options::{ObjectOptionOverrides, RegionOptionOverrides},
-};
+use super::transform::Transform3d;
+use crate::{ProjectSettings, options::RegionOptionOverrides};
 pub use documents::PlateMetadata;
 pub(crate) use documents::{ConfigComposer, ProjectDocuments};
+pub use object::{ProjectModel, ProjectObject};
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,6 +147,28 @@ impl Project {
     ) {
         self.documents.project_settings_raw = raw;
         self.settings = settings;
+        self.apply_legacy_bbl_wrapping_disable();
+    }
+
+    /// `OrcaSlicer.cpp:1547,1792,4287-4290`: a BBL-family 3MF older than 2.2.0
+    /// force-disables wrapping detection after presets and CLI overrides; a
+    /// missing or unreadable version stays at the default 0.0.0.
+    pub(crate) fn apply_legacy_bbl_wrapping_disable(&mut self) {
+        if !self.documents.bbl_family_3mf {
+            return;
+        }
+        let old = match self.documents.preset_file_version.as_deref() {
+            Some(version) => crate::project::preset_version::older_than(version, (2, 2, 0)),
+            None => true,
+        };
+        if !old {
+            return;
+        }
+        self.settings.process.gcode.enable_wrapping_detection.0 = false;
+        self.documents.project_settings_raw.insert(
+            "enable_wrapping_detection".to_owned(),
+            crate::project::raw_settings::RawConfigValue::Text("0".to_owned()),
+        );
     }
 
     pub fn settings(&self) -> &ProjectSettings {
@@ -163,49 +183,6 @@ impl Project {
     pub(crate) fn documents(&self) -> &ProjectDocuments {
         &self.documents
     }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProjectModel {
-    path: String,
-    object_ids: Vec<u32>,
-}
-
-impl ProjectModel {
-    pub(crate) fn new(path: String, object_ids: Vec<u32>) -> Self {
-        Self { path, object_ids }
-    }
-
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-
-    pub fn object_ids(&self) -> &[u32] {
-        &self.object_ids
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProjectObject {
-    source_model_path: String,
-    /// Split files this object's components referenced while loading.
-    pub(in crate::project) component_model_files: std::collections::BTreeSet<String>,
-    id: u32,
-    pub(in crate::project) backup_id: Option<i32>,
-    pub(in crate::project) cut_identity: Option<super::cut_information::CutIdentity>,
-    pub(in crate::project) multi_groove: bool,
-    name: String,
-    module: String,
-    object_overrides: ObjectOptionOverrides,
-    region_overrides: RegionOptionOverrides,
-    layer_config_ranges: Vec<LayerConfigRange>,
-    layer_height_profile: Vec<f64>,
-    volumes: Vec<ProjectVolume>,
-    instances: Vec<ProjectInstance>,
-    import_instances: Vec<ProjectInstance>,
-    pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
-    /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
-    pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
