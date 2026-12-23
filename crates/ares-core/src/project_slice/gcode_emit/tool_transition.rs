@@ -185,6 +185,7 @@ pub(super) fn set_extruder(
         )?;
         super::pressure_advance::append_selection(output, state, context.traversal, filament);
         motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
+        state.bbl_init_pending = false;
         if let Some(before) = position_before_toolchange.as_ref() {
             motion::synchronize_toolchange_position(state, before, &output[output_start..]);
         }
@@ -313,11 +314,6 @@ fn append_filament(
         (layer_count, writer_temperatures, non_support),
     )?;
     motion::refresh_writer_state(&mut config, state);
-    let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
-    config.insert(
-        "current_nozzle_id",
-        value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
-    );
     if start {
         placeholders::refresh_filament_aliases(&mut config, filament);
         config.insert("current_extruder", value::Value::Integer(filament as i64));
@@ -330,6 +326,11 @@ fn append_filament(
         config.insert(
             "current_extruder_id",
             value::Value::Integer(state.initial_filaments.extruder_id(filament)),
+        );
+        let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
+        config.insert(
+            "current_nozzle_id",
+            value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
         );
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));
