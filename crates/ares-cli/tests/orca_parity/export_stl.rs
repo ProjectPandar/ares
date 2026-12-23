@@ -10,6 +10,10 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 #[path = "export_stl/arranged_unplaced.rs"]
 mod arranged_unplaced;
+#[path = "export_stl/ascii_reader.rs"]
+mod ascii_reader;
+#[path = "export_stl/complete_import.rs"]
+mod complete_import;
 #[path = "export_stl/default_placement.rs"]
 mod default_placement;
 #[path = "export_stl/direct_format_helpers.rs"]
@@ -25,6 +29,12 @@ mod native_runner;
 mod nearby_edges;
 #[path = "export_stl/nest_compare.rs"]
 mod nest_compare;
+#[path = "export_stl/nonfinite_import.rs"]
+mod nonfinite_import;
+#[path = "export_stl/nonfinite_stats.rs"]
+mod nonfinite_stats;
+#[path = "export_stl/nonfinite_support.rs"]
+mod nonfinite_support;
 #[path = "export_stl/open_retained.rs"]
 mod open_retained;
 #[path = "export_stl/orient_repair.rs"]
