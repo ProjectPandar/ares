@@ -188,6 +188,8 @@ mod cli_mtcpp;
 mod cli_no_check;
 #[path = "cli_preset_parents.rs"]
 mod cli_preset_parents;
+#[path = "small_area_flow.rs"]
+mod small_area_flow;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
     cli_no_check::{inventory as cli_inventory, run as cli_run},
