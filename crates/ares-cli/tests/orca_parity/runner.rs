@@ -153,6 +153,9 @@ mod sweep_tool_filament;
 #[path = "runner/sweep_stl_loaded_filament_ids.rs"]
 mod sweep_stl_loaded_filament_ids;
 
+#[path = "runner/sweep_filament_dev_options.rs"]
+mod sweep_filament_dev_options;
+
 #[path = "runner/mesh_edge_pairing.rs"]
 mod mesh_edge_pairing;
 #[path = "runner/mesh_odd_order_admission.rs"]
