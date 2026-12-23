@@ -23,10 +23,14 @@ mod cli_binary_preset_cache;
 #[path = "cli_preset_names.rs"]
 mod cli_preset_names;
 
+#[path = "cli_untyped_presets.rs"]
+mod cli_untyped_presets;
+
 #[derive(Clone, Copy)]
 enum Source {
     Selected,
     ParentlessPrinter,
+    Untyped,
     Copy,
     WrongFolder,
     MissingSystem,
@@ -140,6 +144,26 @@ fn info_rejects_external_copy() {
 fn saved_info_requires_system_directory() {
     compare(true, &["--info"], Source::MissingSystem);
 }
+#[test]
+fn untyped_stl_to_project() {
+    compare(false, &["--export-3mf", "out/model.3mf"], Source::Untyped);
+}
+#[test]
+fn untyped_saved_to_settings() {
+    compare(
+        true,
+        &["--export-settings", "out/settings.json"],
+        Source::Untyped,
+    );
+}
+#[test]
+fn untyped_saved_to_stl() {
+    compare(true, &["--export-stl"], Source::Untyped);
+}
+#[test]
+fn untyped_stl_info() {
+    compare(false, &["--info"], Source::Untyped);
+}
 
 fn collection(data: &Path, fixtures: &Path, source: Source) -> [PathBuf; 3] {
     let user = data.join("user/chosen");
@@ -189,6 +213,9 @@ fn collection(data: &Path, fixtures: &Path, source: Source) -> [PathBuf; 3] {
         if kind == "filament" {
             child["filament_id"] = base["filament_id"].clone();
         }
+        if matches!(source, Source::Untyped) {
+            child.as_object_mut().unwrap().remove("type");
+        }
         let file = dir.join("child.json");
         fs::write(&file, child.to_string()).unwrap();
         file
@@ -230,7 +257,10 @@ fn compare(saved: bool, action: &[&str], source: Source) {
     let observe = |bin: &Path, engine: &str| {
         let output = run(bin, &root, engine, &args);
         let cwd = root.join(engine).join("cwd");
-        let success = matches!(source, Source::Selected | Source::ParentlessPrinter);
+        let success = matches!(
+            source,
+            Source::Selected | Source::ParentlessPrinter | Source::Untyped
+        );
         assert_eq!(
             output.status.code(),
             Some(if success { 0 } else { 251 }),
