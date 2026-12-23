@@ -80,7 +80,7 @@ impl CliPresetProject {
             settings: composed.profile.settings(),
             profile_raw: &composed.raw,
             filament_raws: &composed.filament_raws,
-            validate_post_process: true,
+            validate_post_process: false,
             enable_timelapse,
             load_names: Some(&names),
             retained_refresh: None,
