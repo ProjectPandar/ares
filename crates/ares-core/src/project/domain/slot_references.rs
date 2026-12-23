@@ -99,7 +99,7 @@ fn remap_plate_metadata(metadata: &mut [Metadata], change: SlotChange) {
     }
 }
 
-pub(super) fn remap_print_order(
+fn remap_print_order(
     key: &str,
     values: &[i32],
     ranges: usize,

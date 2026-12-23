@@ -120,23 +120,6 @@ impl Project {
                 raw.remove(key);
             }
         }
-        let ranges = raw
-            .get("other_layers_print_sequence_nums")
-            .and_then(RawConfigValue::token)
-            .and_then(|value| value.parse().ok())
-            .unwrap_or_default();
-        for key in ["first_layer_print_sequence", "other_layers_print_sequence"] {
-            if let Some(RawConfigValue::List(values)) = raw.get(key)
-                && let Some(ids) = values
-                    .iter()
-                    .map(|value| value.token()?.parse::<i32>().ok())
-                    .collect::<Option<Vec<_>>>()
-                && let Some(ids) =
-                    super::slot_references::remap_print_order(key, &ids, ranges, change)
-            {
-                set_values(&mut raw, key, ids.into_iter().map(text).collect());
-            }
-        }
         self.refresh_slot_settings(&raw)?;
         // No auto_calc_flushing_volumes runs for a mixed slot (`Plater.cpp:5042-5139`).
         if let SlotChange::Insert {
