@@ -66,6 +66,70 @@ fn all_plates_manual_map_slices_like_native() {
 }
 
 #[test]
+fn plate_two_disallowed_map_refused_like_native() {
+    compare(
+        "plate-two-refused",
+        TWO,
+        &[
+            "--slice",
+            "2",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "1,1,1",
+        ],
+    );
+}
+
+#[test]
+fn all_plates_disallowed_map_refused_like_native() {
+    compare(
+        "all-plates-refused",
+        TWO,
+        &[
+            "--slice",
+            "0",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "1,1,1",
+        ],
+    );
+}
+
+#[test]
+fn mixed_disallowed_mapping_reports_filament_index_like_native() {
+    compare(
+        "mixed-m2111",
+        MIXED,
+        &[
+            "--slice",
+            "1",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "2,1,1,1",
+        ],
+    );
+}
+
+#[test]
+fn mixed_wrong_flush_matrix_size_fails_like_native() {
+    compare(
+        "mixed-wrong-matrix",
+        MIXED,
+        &[
+            "--slice",
+            "1",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "2,2,1,1",
+        ],
+    );
+}
+
+#[test]
 fn mixed_component_map_slices_like_native() {
     compare(
         "mixed-passes",
