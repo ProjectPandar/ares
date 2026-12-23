@@ -5,7 +5,10 @@ mod tower;
 use super::*;
 use crate::project_slice::ArchiveSource;
 use crate::project_slice::island_print_order::PreparedPostIslandPrintOrder;
-use crate::{GCodeSink, GenerationMetadata, SliceError, SlicingNotificationType, StreamedGCode};
+use crate::{
+    GCodeSink, GenerationMetadata, PrintWarning, SliceError, SlicingNotificationType,
+    StreamedGCode, WarningLevel,
+};
 
 pub(in crate::project_slice) fn emit_to_sink(
     prepared: &mut PreparedPostIslandPrintOrder,
@@ -25,7 +28,8 @@ pub(in crate::project_slice) fn emit_to_sink(
     let instances = layers::instances::collect(traversal);
     let farthest_object_targets =
         layers::farthest::ObjectTargets::capture(traversal, &prepared.objects, &instances);
-    crate::project_slice::seam_placement::apply(prepared, context.cancel_ref())?;
+    let precise_seam_warning =
+        crate::project_slice::seam_placement::apply(prepared, context.cancel_ref())?;
     // `Print.cpp:3540-3550` detects auto-lift overhangs per object (`PrintObject.cpp:940`; Ares runs
     // the detection in `AutoLift::prepare`), then makes the skirt and brim (`Print.cpp:3638`).
     for _ in &prepared.objects {
@@ -128,6 +132,13 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     context.check_export_warnings(warnings)?;
     context.set_status(80, format_args!("Generating G-code"), 0);
+    if let Some(message) = precise_seam_warning {
+        context.record_export_warning(PrintWarning {
+            level: WarningLevel::NonCritical,
+            message_type: SlicingNotificationType::SlicingPreciseSeamWarning,
+            message,
+        });
+    }
     let sliced_layer_count = schedule.layer_count();
     // `m_layer_count` is mode-dependent (`GCode.cpp:2487-2528`): the
     // sequential by-object branch accumulates each object's layer count

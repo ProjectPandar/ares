@@ -5,6 +5,7 @@ mod mesh;
 pub(super) mod paint;
 mod placement;
 pub(super) mod precise_seam;
+mod precise_seam_warnings;
 mod runtime;
 mod sampling;
 mod short_edge_collapse;
@@ -48,7 +49,7 @@ pub(in crate::project_slice) use runtime::{
 pub(in crate::project_slice) fn apply(
     prepared: &mut PreparedPostIslandPrintOrder,
     cancel: &CancelToken,
-) -> Result<(), SliceError> {
+) -> Result<Option<String>, SliceError> {
     let predecessor = &prepared.predecessor;
     let traversal = &predecessor
         .predecessor
@@ -64,8 +65,23 @@ pub(in crate::project_slice) fn apply(
         &configurations,
         traversal.resolved.views.full.process.print.spiral_mode.0,
     );
+    let nozzle_diameter = traversal
+        .resolved
+        .views
+        .full
+        .project
+        .print
+        .nozzle_diameter
+        .0
+        .first()
+        .map_or(0.4, |value| value.0) as f32;
     if !placements.iter().any(Option::is_some) {
-        return Ok(());
+        return precise_seam_warnings::evaluate_without_placement(
+            &prepared.objects,
+            traversal,
+            nozzle_diameter,
+            cancel,
+        );
     }
 
     // `SeamPlacer.cpp::compute_global_occlusion` uses each PrintObject's
@@ -121,16 +137,7 @@ pub(in crate::project_slice) fn apply(
         .into_iter()
         .map(|slot| slot.and_then(|idx| built_visibilities[idx].as_ref().map(Arc::clone)))
         .collect::<Vec<_>>();
-    let nozzle_diameter = traversal
-        .resolved
-        .views
-        .full
-        .project
-        .print
-        .nozzle_diameter
-        .0
-        .first()
-        .map_or(0.4, |value| value.0) as f32;
+    let precise_warnings = precise_seam_warnings::register(traversal);
     let mut nearest_seam_plans = std::mem::take(&mut prepared.nearest_seam_plans);
     nearest_seam_plans.resize_with(placements.len(), Vec::new);
     apply_objects(
@@ -140,12 +147,16 @@ pub(in crate::project_slice) fn apply(
             placements: &placements,
             visibilities: &visibilities,
             nozzle_diameter,
+            precise_warnings: &precise_warnings,
             cancel,
         },
         &mut nearest_seam_plans,
     )?;
     prepared.nearest_seam_plans = nearest_seam_plans;
-    Ok(())
+    Ok(precise_seam_warnings::warning_text(
+        traversal,
+        &precise_warnings,
+    ))
 }
 
 /// Inputs from `SeamPlacer.cpp::SeamPlacer::init object choices and visibility`.
@@ -153,6 +164,7 @@ struct SeamObjectSettings<'a> {
     placements: &'a [Option<ProcessSeamPosition>],
     visibilities: &'a [Option<Arc<visibility::GlobalVisibility>>],
     nozzle_diameter: f32,
+    precise_warnings: &'a precise_seam::PreciseSeamWarnings,
     cancel: &'a CancelToken,
 }
 
@@ -163,6 +175,7 @@ fn apply_objects(
         placements,
         visibilities,
         nozzle_diameter,
+        precise_warnings,
         cancel,
     }: SeamObjectSettings<'_>,
     nearest_plans: &mut [Vec<NearestSeamLayer>],
@@ -185,6 +198,12 @@ fn apply_objects(
                     ProcessSeamPosition::Back | ProcessSeamPosition::Random
                 )
             {
+                precise_seam_warnings::evaluate_object_warnings(
+                    layers,
+                    traversal,
+                    object_index,
+                    (nozzle_diameter, precise_warnings, cancel),
+                )?;
                 return Ok(());
             }
             // SeamPlacer.cpp:1024-1032 consumes each physical Layer::slice_z.
@@ -210,7 +229,7 @@ fn apply_objects(
                 });
             let (precise_slices, weak_slices) = precise_seam::modifier_slices(
                 &traversal.project.objects()[source.source_object_index],
-                precise_transform,
+                (source.source_object_index, precise_transform),
                 traversal.scale,
                 &layer_zs,
                 cancel,
@@ -225,6 +244,7 @@ fn apply_objects(
                     paint: paint.as_ref(),
                     precise: &precise_slices,
                     weak: &weak_slices,
+                    warnings: precise_warnings,
                     cancel,
                 },
             )?;
