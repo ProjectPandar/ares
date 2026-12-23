@@ -1,11 +1,11 @@
 mod connectivity;
 mod nearby;
 mod normals;
+mod remove;
 mod shared_vertices;
 mod volume;
 
-use crate::{Point3, SliceError, Triangle};
-use connectivity::ImportTopology;
+use crate::{Point3, SliceError};
 pub(crate) use shared_vertices::index_vertices;
 
 const OPEN_EDGE: usize = usize::MAX;
@@ -17,95 +17,170 @@ pub(super) struct Facet {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Neighbors {
-    facet: [usize; 3],
-    vnot: [usize; 3],
+pub(super) struct Neighbors {
+    pub(super) facet: [usize; 3],
+    pub(super) vnot: [usize; 3],
 }
 
-pub(super) fn into_triangles(
-    mut facets: Vec<Facet>,
-) -> Result<(Vec<Triangle>, Option<f32>), SliceError> {
-    let had_removed = remove_repeated_corners(&mut facets);
-    // ADMesh connect.cpp:441-454 removes repeated-corner facets unconditionally.
-    let neighbors = if had_removed && !facets.is_empty() {
-        match connectivity::exact_neighbors(&facets) {
-            Some(links) => Some(ImportTopology::Closed(links)),
-            None => connectivity::repair_neighbors(&mut facets),
-        }
-    } else if had_removed {
-        None
-    } else {
-        connectivity::repair_neighbors(&mut facets)
-    };
-    let volume = match neighbors {
-        Some(ImportTopology::Closed(links)) => Some(finish_repair(&mut facets, links)),
-        Some(ImportTopology::Open {
-            mut candidate,
-            links,
-        }) => {
-            // Use the signed volume for orientation, not as a solid volume.
-            if finish_repair(&mut candidate, links).is_nan() {
-                if had_removed {
-                    return Err(degenerate_remainder_error(facets.len()));
-                }
-            } else {
-                facets = candidate;
-            }
-            None
-        }
-        None if had_removed => return Err(degenerate_remainder_error(facets.len())),
-        None => None,
-    };
-    Ok((triangles(facets), volume))
+pub(super) struct ReadStats {
+    pub(super) min: [f32; 3],
+    max: [f32; 3],
+    pub(super) shortest_edge: f32,
+    pub(super) bounding_diameter: f32,
+    first: bool,
 }
 
-fn degenerate_remainder_error(remaining: usize) -> SliceError {
-    SliceError::InvalidInput(format!(
-        "degenerate facet: repeated-corner facet removed on import but the remaining {remaining} facet(s) are outside the supported repair domain"
-    ))
-}
-
-fn remove_repeated_corners(facets: &mut Vec<Facet>) -> bool {
-    let mut removed = false;
-    let mut slot = 0;
-    // ADMesh connect.cpp:441–454 checks the replacement at this same slot.
-    while let Some(facet) = facets.get(slot) {
-        if repeated_corner(&facet.vertices) {
-            facets.swap_remove(slot);
-            removed = true;
-        } else {
-            slot += 1;
+impl ReadStats {
+    pub(super) fn new() -> Self {
+        Self {
+            min: [0.0; 3],
+            max: [0.0; 3],
+            shortest_edge: 0.0,
+            bounding_diameter: 0.0,
+            first: true,
         }
     }
-    removed
+
+    // admesh/stlinit.cpp:349-367 called after the NaN check at 297-310.
+    pub(super) fn record(&mut self, facet: &Facet) {
+        if self.first {
+            let first = coordinates(facet.vertices[0]);
+            self.min = first;
+            self.max = first;
+            self.shortest_edge = span(facet.vertices[0], facet.vertices[1]);
+            self.first = false;
+        }
+        for point in facet.vertices {
+            let point = coordinates(point);
+            for ((min, max), coordinate) in self.min.iter_mut().zip(&mut self.max).zip(point) {
+                *min = min.min(coordinate);
+                *max = max.max(coordinate);
+            }
+        }
+    }
+
+    pub(super) fn finish(mut self) -> Self {
+        let [x, y, z] = std::array::from_fn(|axis| self.max[axis] - self.min[axis]);
+        self.bounding_diameter = (x * x + (y * y + z * z)).sqrt();
+        self
+    }
 }
 
-fn repeated_corner(&[a, b, c]: &[Point3; 3]) -> bool {
+pub(super) struct State {
+    pub(super) facets: Vec<Facet>,
+    pub(super) neighbors: Vec<Neighbors>,
+    pub(super) connected: [isize; 3],
+    pub(super) degenerate_facets: usize,
+    pub(super) shortest_edge: f32,
+    pub(super) min: [f32; 3],
+    pub(super) bounding_diameter: f32,
+}
+
+pub(super) struct Repaired {
+    pub(super) vertices: Vec<[f32; 3]>,
+    pub(super) triangles: Vec<[u32; 3]>,
+    pub(super) volume: f32,
+}
+
+pub(super) fn into_mesh(facets: Vec<Facet>, stats: ReadStats) -> Result<Repaired, SliceError> {
+    if facets.is_empty() {
+        return Ok(Repaired {
+            vertices: Vec::new(),
+            triangles: Vec::new(),
+            volume: 0.0,
+        });
+    }
+    let mut state = State {
+        facets,
+        neighbors: Vec::new(),
+        connected: [0; 3],
+        degenerate_facets: 0,
+        shortest_edge: stats.shortest_edge,
+        min: stats.min,
+        bounding_diameter: stats.bounding_diameter,
+    };
+    // TriangleMesh.cpp:95-195, admesh/connect.cpp:508-650.
+    connectivity::exact(&mut state);
+    if state.facets.is_empty() {
+        return Err(degenerate_remainder_error());
+    }
+    let mut tolerance = state.shortest_edge;
+    let increment = state.bounding_diameter / 10000.0;
+    if state.connected[2] < state.facets.len() as isize {
+        for _ in 0..2 {
+            if state.connected[2] < state.facets.len() as isize {
+                nearby::connect(&mut state, tolerance)?;
+                tolerance += increment;
+            } else {
+                break;
+            }
+        }
+    }
+    if state.connected[2] < state.facets.len() as isize {
+        remove::unconnected(&mut state);
+    }
+    if state.facets.is_empty() {
+        if state.degenerate_facets > 0 {
+            return Err(degenerate_remainder_error());
+        }
+        return Err(SliceError::InvalidInput(
+            "Loading of a model file failed.".to_owned(),
+        ));
+    }
+    finish_normals(&mut state);
+    if state.degenerate_facets > 0 && !state.facets.is_empty() {
+        connectivity::exact(&mut state);
+    }
+    let (vertices, triangles) = shared_vertices::index_linked(&state.facets, &state.neighbors);
+    let volume = crate::its_volume::its_volume(&vertices, triangles.iter().copied());
+    Ok(Repaired {
+        vertices,
+        triangles,
+        volume,
+    })
+}
+
+impl State {
+    pub(super) fn record_neighbors(
+        &mut self,
+        previous: connectivity::Edge,
+        edge: connectivity::Edge,
+    ) {
+        connectivity::record_neighbors(&mut self.neighbors, &mut self.connected, previous, edge);
+    }
+}
+
+fn finish_normals(state: &mut State) {
+    normals::fix_directions(&mut state.facets, &mut state.neighbors);
+    for facet in &mut state.facets {
+        normals::check_normal(facet, true);
+    }
+    if volume::calculate(&state.facets) < 0.0 {
+        for index in 0..state.facets.len() {
+            normals::reverse_facet(&mut state.facets, &mut state.neighbors, index);
+            state.facets[index].normal = normals::calculate(&state.facets[index]);
+        }
+    }
+}
+
+fn degenerate_remainder_error() -> SliceError {
+    SliceError::InvalidInput(
+        "degenerate facet: repeated-corner facet removed on import but no facet remains".to_owned(),
+    )
+}
+
+pub(super) fn span(a: Point3, b: Point3) -> f32 {
+    let a = coordinates(a);
+    let b = coordinates(b);
+    (0..3)
+        .map(|axis| (a[axis] - b[axis]).abs())
+        .fold(0.0_f32, f32::max)
+}
+
+pub(super) fn repeated_corner(&[a, b, c]: &[Point3; 3]) -> bool {
     a == b || b == c || c == a
 }
 
-fn finish_repair(facets: &mut [Facet], mut neighbors: Vec<Neighbors>) -> f32 {
-    let volume = orient_facets(facets, &mut neighbors);
-    if volume < 0.0 {
-        for index in 0..facets.len() {
-            normals::reverse_facet(facets, &mut neighbors, index);
-            facets[index].normal = normals::calculate(&facets[index]);
-        }
-    }
-    volume.abs()
-}
-
-fn orient_facets(facets: &mut [Facet], neighbors: &mut [Neighbors]) -> f32 {
-    normals::fix_directions(facets, neighbors);
-    for facet in facets.iter_mut() {
-        normals::check_normal(facet, true);
-    }
-    volume::calculate(facets)
-}
-
-fn triangles(facets: Vec<Facet>) -> Vec<Triangle> {
-    facets
-        .into_iter()
-        .map(|facet| Triangle::new(facet.vertices))
-        .collect()
+pub(super) fn coordinates(point: Point3) -> [f32; 3] {
+    [point.x, point.y, point.z]
 }

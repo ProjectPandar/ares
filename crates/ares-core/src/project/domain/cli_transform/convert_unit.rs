@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use super::super::{
-    Point3d, Project, ProjectObject, ProjectVolumeType, StlUnit, print_info::its_volume,
-};
+use super::super::{Point3d, Project, ProjectObject, ProjectVolumeType, StlUnit};
 
 const METERS_VOLUME_THRESHOLD: f64 = 0.008;
 const INCHES_VOLUME_THRESHOLD: f64 = 8.0;
@@ -44,7 +42,8 @@ fn object_solid_volume(object: &ProjectObject) -> f32 {
             .iter()
             .map(|point| [point.x as f32, point.y as f32, point.z as f32])
             .collect();
-        let mesh_volume = its_volume(&vertices, volume.mesh().triangles());
+        let mesh_volume =
+            crate::its_volume::its_volume(&vertices, volume.mesh().triangles().iter().copied());
         let transform = match instance {
             Some(instance) => volume.transform().then(instance),
             None => volume.transform(),
