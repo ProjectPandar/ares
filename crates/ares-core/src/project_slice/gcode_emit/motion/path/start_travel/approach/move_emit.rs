@@ -95,13 +95,17 @@ pub(super) fn emit_approach_move(
         );
         travel_set_layer_z = true;
     } else if state.template_lifted
+        && !lifted_for_travel
         && state.lifted_amount > 0.0
         && !first_position
         && !travel_will_move_z(state, leg_z)
     {
         // Pure XY while still lifted: upstream's no-Z-change branch calls
         // `travel_to_xy(to_2d(point))` WITHOUT the comment
-        // (`GCodeWriter.cpp:771-780`).
+        // (`GCodeWriter.cpp:771-780`). A hop scheduled for this travel
+        // takes the `lifted_amount` XYZ branch below instead; the older
+        // template lift must not swallow it and leave a stale amount to
+        // subtract from the restored layer Z.
         travel_emit::xy_with_comment(
             output,
             state,
