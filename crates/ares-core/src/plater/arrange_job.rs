@@ -180,6 +180,7 @@ impl PlaterSession {
         };
         let cli_global = matches!((scope, &origin), (ArrangeScope::All, ArrangeOrigin::Cli));
         let cli_project = cli_global && saved_project;
+        let cli_tower_loop = cli_global;
         let project_settings = self.project.settings();
         let plate_sequence =
             current.map(|plate| prepare::real_print_sequence(&self.project, &self.plates, plate));
@@ -210,7 +211,7 @@ impl PlaterSession {
             .partition(|(_, ap)| !ap.poly.contour().points().is_empty());
         let aps: Vec<ArrangePolygon> = selected.iter().map(|(_, ap)| ap.clone()).collect();
         let mut positions = self.tower_positions();
-        let (mut unselected, mut cli_tower_updated) = if cli_global {
+        let (mut unselected, mut cli_tower_updated) = if cli_tower_loop {
             (Vec::new(), false)
         } else {
             let shown = self.shown_towers((&full, &zones), &mut positions)?;
@@ -232,9 +233,9 @@ impl PlaterSession {
         };
         let beds = current.map_or(exclusion_plates, |plate| plate as i32 + 1);
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
-        if cli_global {
+        if cli_tower_loop {
             let (towers, updated) =
-                self.cli_project_wipe_towers((&full, &zones), &mut positions)?;
+                self.cli_project_wipe_towers((&full, &zones), &mut positions, saved_project)?;
             cli_tower_updated = updated;
             unselected.extend(towers);
         }
@@ -331,7 +332,7 @@ impl PlaterSession {
         if !cli_project {
             self.place_new_towers(&full, &mut positions, plates_before)?;
         }
-        if !cli_project || cli_tower_updated {
+        if !cli_tower_loop || cli_tower_updated {
             self.wipe_tower = Some(positions);
         }
         Ok(())
