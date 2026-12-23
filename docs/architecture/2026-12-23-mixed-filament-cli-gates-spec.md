@@ -13,16 +13,34 @@ Upstream boundary: `OrcaSlicer.cpp` only (not `Print::validate`).
   `flush_and_exit` writes `run found error, return -69, exit...`).
 - Ares destination: `crates/ares-cli/src/first_3mf.rs` is the single CLI
   admission step for a saved first 3MF, called once from `main` for direct
-  actions and the `slice` subcommand and from `resident_slice`. It opens the
-  first positional 3MF through `CliPresetProject::open_3mf` (version check),
-  runs the normative `post_process` check (`OrcaSlicer.cpp:1800-1809`), emits
-  the `inherits_group` warning from the embedded pre-padding lengths
-  (`:1849-1859`), then runs the mixed-slot gate (`:4229-4240`) before any
-  transform, preset action or plate selection. On a gate error it computes
-  `upward_compatible_machine` (`:3005`) and maps the -69 report with the
-  route-independent output-directory `result.json`. The per-route warning and
-  gate calls are removed; the direct-STL load-settings gate stays separate
-  because that path has no saved first 3MF (`project/domain/profile_input/stl_settings.rs`).
+  actions and the `slice` subcommand and from `resident_slice`. It reads the
+  first positional 3MF once and returns an `Admission` holding the opened
+  `CliPresetProject` together with its bytes (`CliPresetProject` owns
+  `Arc<Vec<u8>>` through `open_3mf`); routes take that project instead of
+  reopening the archive (`main`/`slice_command`, `direct_project`,
+  `slice_plates/admission`, `cli_info::info_text`, `settings_export`,
+  `export_3mf/plain`, `export_stl` without replacement presets, `inspect_load`
+  for saved projects, and the resident session's first slice). The step runs
+  the version check, the normative `post_process` check
+  (`OrcaSlicer.cpp:1800-1809`), emits the `inherits_group` warning from the
+  embedded pre-padding lengths (`:1849-1859`), then runs the mixed-slot gate
+  (`:4229-4240`) before any transform, preset action or plate selection. On a
+  gate error it computes `upward_compatible_machine` (`:3005`) and maps the
+  -69 report with the route-independent output-directory `result.json`. The
+  resident session maps its refusal without a `result.json`
+  (`CliFailure::report_without_result`), matching its pre-admission behavior.
+  The per-route warning and gate calls are removed; the direct-STL load-settings
+  gate stays separate because that path has no saved first 3MF
+  (`project/domain/profile_input/stl_settings.rs`).
+- Routes that keep their own loader because their semantics differ from the
+  CLI `Reset`-default `LoadedProfileProject::open`: saved `--export-3mf`
+  (`CliUnsliced3mf`/`CliSavedSlicedProject` also carry the untouched
+  `ProjectArchive` and use `open_for_export` / `Preserve` connection-field
+  behavior), multi-input direct slicing (`CliModel::plain_3mf_selected` ->
+  `load_project_for_profiles` with no retained defaults), and
+  `--export-stl(s)` with replacement presets (`open_for_export`). They reuse
+  only where the project config is identical (plain 3MF, no-preset saved STL
+  export via `export_saved_stl_project_from_project`).
 - Core library CLI slice entry points (`slice_cli_project_plates` and its
   streaming/validated siblings) bypass the CLI binary; `state.rs::load_project_source`
   keeps the same shared `project::check_mixed_load` predicate after the upward
@@ -98,6 +116,7 @@ projects. No rule is added to `print::validate`.
   the independent `inherits_group` warning on successful loads, the shared
   saved-first-3MF CLI admission across direct slice/export-3mf/export-settings/
   export-stl(s)/info/multi-input routes and normative post_process ordering,
-  and direct-STL load-route gate parity.
+  single-open saved-first-3MF CLI admission in the shared `Admission` step,
+  no-file resident refusals, and direct-STL load-route gate parity.
 - Deferred: `check_mixed_filament_integrity` and delete-remap helpers (separate
   mixed row).
