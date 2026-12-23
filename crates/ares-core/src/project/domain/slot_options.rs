@@ -279,6 +279,26 @@ fn resize_preset_vectors(
     for (key, values) in updates {
         set_values(raw, &key, values);
     }
+    // PresetBundle.cpp:5655-5840: the first three lists start with the process and end with the printer.
+    for (key, first) in [
+        ("different_settings_to_system", 1),
+        ("inherits_group", 1),
+        ("compatible_machine_expression_group", 1),
+        ("compatible_process_expression_group", 0),
+    ] {
+        let Some(RawConfigValue::List(values)) = raw.get(key) else {
+            continue;
+        };
+        let filaments = first..first + old_count;
+        if let Some(entries) = values.get(filaments.clone()) {
+            let entries: Vec<_> = (0..count)
+                .filter_map(|index| Some(entries[previous(index)?].clone()))
+                .collect();
+            let mut values = values.clone();
+            values.splice(filaments, entries);
+            set_values(raw, key, values);
+        }
+    }
     if raw.contains_key("filament_self_index") {
         let ids = if has_groups {
             variants.iter().map(|&(slot, _)| text(slot)).collect()
