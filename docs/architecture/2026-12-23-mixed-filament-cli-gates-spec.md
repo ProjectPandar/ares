@@ -11,19 +11,26 @@ Upstream boundary: `OrcaSlicer.cpp` only (not `Print::validate`).
   `Utils.hpp:90`) at plate index `0` with the family message
   `OrcaSlicer.cpp:239`, then exits (`record_exit_reson` writes `result.json`;
   `flush_and_exit` writes `run found error, return -69, exit...`).
-- Ares destination: `crates/ares-core/src/project_slice/state.rs::load_project_source`
-  after the upward-report snapshot (`OrcaSlicer.cpp:3005`) and before loaded
-  config validation (`:4277`), gated to CLI-stage checks; the project load
-  already padded `filament_settings_id` to the palette, so `filament_count`
-  and the `inherits_group` length are captured from the loaded project's
-  `embedded_raw` before load mutates them (`project::embedded_mixed_metadata`).
+- Ares destination: `crates/ares-cli/src/first_3mf.rs` is the single CLI
+  admission step for a saved first 3MF, called once from `main` for direct
+  actions and the `slice` subcommand and from `resident_slice`. It opens the
+  first positional 3MF through `CliPresetProject::open_3mf` (version check),
+  runs the normative `post_process` check (`OrcaSlicer.cpp:1800-1809`), emits
+  the `inherits_group` warning from the embedded pre-padding lengths
+  (`:1849-1859`), then runs the mixed-slot gate (`:4229-4240`) before any
+  transform, preset action or plate selection. On a gate error it computes
+  `upward_compatible_machine` (`:3005`) and maps the -69 report with the
+  route-independent output-directory `result.json`. The per-route warning and
+  gate calls are removed; the direct-STL load-settings gate stays separate
+  because that path has no saved first 3MF (`project/domain/profile_input/stl_settings.rs`).
+- Core library CLI slice entry points (`slice_cli_project_plates` and its
+  streaming/validated siblings) bypass the CLI binary; `state.rs::load_project_source`
+  keeps the same shared `project::check_mixed_load` predicate after the upward
+  snapshot and before loaded config validation (`:4277`), using the embedded
+  lengths captured before padding (`project::embedded_mixed_metadata`).
   `filament_is_mixed` lists longer than that original count are kept by
-  `initialize_cli_loaded_project_config` until the gate reads them.
-- The same predicate also runs on the other CLI load routes that reach
-  `OrcaSlicer.cpp:4229-4240`: unsliced 3MF export (`--export-3mf`,
-  `--export-settings`, after the upward report is built) and direct STL
-  `--load-settings`/`--load-filaments` composition before mixed metadata is
-  resized (`project/domain/profile_input/stl_settings.rs`).
+  `initialize_cli_loaded_project_config` until the gate reads them. Core
+  `slice_project*` APIs keep `cli_mixed_filament_checks=false`.
 - Pure predicate: `filament_mixer::first_mixed_slot_without_own_filament`
   (`/index` zero-based, first `is_mixed[i]` for `i >= filament_count`).
 
@@ -69,10 +76,10 @@ Upstream boundary: `OrcaSlicer.cpp` only (not `Print::validate`).
   `failure/mapping.rs` maps it to `-69` with the `cli_errors` string from
   `OrcaSlicer.cpp:239` and `plate_index` from the error (0 for the load gate,
   selected plate id for the plate gate). The `inherits_group` size warning
-  (`OrcaSlicer.cpp:1854`) is independent of the gate and prints from the
-  general CLI load path whenever the embedded group length differs from
-  `filament_count + 2`, including successful slices; the error carries only
-  its code and plate.
+  (`OrcaSlicer.cpp:1854`) is independent of the gate and is emitted once from
+  `first_3mf` whenever the embedded group length differs from
+  `filament_count + 2`, including successful slices, exports and `--info`;
+  the error carries only its code and plate.
 
 ## CLI-only boundary
 
@@ -88,7 +95,9 @@ projects. No rule is added to `print::validate`.
   result.json and output-directory inventory; clean and warning no-own-slot,
   type mismatch and matching/unused controls, second-plate failure on
   `--slice 0`, two-TPU-plus-mixed ordering, mixed-before-manual map ordering,
-  the independent `inherits_group` warning on successful loads, and
-  `--export-3mf`, `--export-settings`, direct-STL load-route gate parity.
+  the independent `inherits_group` warning on successful loads, the shared
+  saved-first-3MF CLI admission across direct slice/export-3mf/export-settings/
+  export-stl(s)/info/multi-input routes and normative post_process ordering,
+  and direct-STL load-route gate parity.
 - Deferred: `check_mixed_filament_integrity` and delete-remap helpers (separate
   mixed row).
