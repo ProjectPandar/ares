@@ -10,7 +10,9 @@ use crate::{
     CliFailure, SliceArgs,
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
-    failure::{StlExportFailure, is_preset_stage_error, preset_stage_failure},
+    failure::{
+        StlExportFailure, is_preset_stage_error, preset_stage_failure, slice_error_to_failure,
+    },
     preset_sources::{as_load_settings_files, borrow_preset_labels},
 };
 
@@ -77,6 +79,7 @@ pub(super) fn run(
         adopt_stl: false,
         write_report,
         strict_mode: false,
+        normative_check: args.project_actions.normative_check,
     })
 }
 
@@ -202,6 +205,7 @@ pub(super) fn run_direct_with_report(
         adopt_stl: all_stl,
         write_report,
         strict_mode,
+        normative_check: args.project_actions.normative_check,
     })
 }
 
@@ -239,6 +243,22 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
     {
         crate::check_positional_project_version(bytes, args.allow_newer_file, &report_path)?;
+    }
+    let context = ares_core::SlicerContext::new(0).with_normative_check(args.normative_check);
+    for (bytes, filename) in &files {
+        if !filename.to_ascii_lowercase().ends_with(".3mf") {
+            continue;
+        }
+        if let Ok(project) = ares_core::CliPresetProject::open_3mf(bytes, args.allow_newer_file) {
+            project.check_post_process(&context).map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &report_path,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
+        }
     }
     let saved_any = files
         .iter()
@@ -292,7 +312,13 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         let filaments = as_load_settings_files(&loaded.filaments);
         let presets = loaded.request(&settings, &filaments, &args.overrides);
         if saved_presets {
-            ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
+            ares_core::export_stls_with_presets_normative(
+                inputs.clone(),
+                &presets,
+                args.repair,
+                args.orient,
+                args.normative_check,
+            )
         } else if args.convert_unit {
             ares_core::export_stls_arranged_with_unit_conversion(
                 inputs.clone(),

@@ -224,16 +224,16 @@ fn export_json(
         .actions
         .context(ares_core::SlicerContext::new(0))
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
-    let post_process = opened
-        .check_post_process(&context)
-        .map_err(io::Error::other);
-    if post_process.is_ok()
-        && let Some(warnings) = warnings
-    {
+    opened.check_post_process(&context).map_err(|error| {
+        slice_error_to_failure(
+            error,
+            request.report,
+            #[cfg(target_os = "linux")]
+            0,
+        )
+    })?;
+    if let Some(warnings) = warnings {
         warnings.record(request.input, request.report, opened.substitutions());
-    }
-    if explicit {
-        post_process?;
     }
     let source = opened.upward_source().map_err(io::Error::other)?;
     let mut upward_report = Vec::new();
@@ -273,7 +273,11 @@ fn export_json(
                 (&presets, request.overrides),
                 refresh.as_ref(),
                 catalog.as_ref(),
-                (request.uptodate, request.actions.skip_modified_gcodes),
+                (
+                    request.uptodate,
+                    request.actions.skip_modified_gcodes,
+                    request.actions.normative_check,
+                ),
             )
             .map_err(io::Error::other)?
     };
@@ -299,6 +303,7 @@ fn export_explicit(
             &files.request(&settings, &filaments, request.overrides),
             request.enable_timelapse,
             request.overrides,
+            request.actions.normative_check,
         )
         .map_err(|error| match error {
             SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {

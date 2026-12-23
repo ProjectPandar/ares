@@ -26,6 +26,7 @@ pub(super) fn saved_project(
     unit: Option<StlUnit>,
     repair: bool,
     presets: Option<&crate::LoadSettingsRequest<'_>>,
+    validate_post_process: bool,
 ) -> Result<Vec<Mesh>, SliceError> {
     if unit.is_some() {
         return Err(unsupported(
@@ -38,12 +39,15 @@ pub(super) fn saved_project(
         let mut archive =
             ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
         let loaded = crate::project::LoadedProfileProject::open_for_export(&mut archive)?;
-        loaded.validate_post_process()?;
+        if validate_post_process {
+            loaded.validate_post_process()?;
+        }
         crate::profiles::project_for_3mf_export(
             (input, presets, &crate::ConfigOverrides::default()),
             Box::new(loaded),
             None,
             None,
+            validate_post_process,
         )?
         .0
     } else {

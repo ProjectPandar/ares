@@ -68,7 +68,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
             }
             _ => None,
         };
-        let mut input_objects = geometry::load(input, filename, unit, false, None)?;
+        let mut input_objects = geometry::load(input, filename, (unit, false), (None, true))?;
         let input_path = input_paths
             .get(index)
             .cloned()

@@ -143,11 +143,33 @@ pub(super) async fn run_direct(
             &version_report,
         )
     };
+    let context = args
+        .project_actions
+        .context(ares_core::SlicerContext::new(0));
+    for (input, filename) in &models {
+        if !Path::new(filename)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        {
+            continue;
+        }
+        let opened = ares_core::CliPresetProject::open_3mf(input, args.allow_newer_file)
+            .map_err(|error| import_error(error, &args.inputs))?;
+        opened.check_post_process(&context).map_err(|error| {
+            crate::failure::slice_error_to_failure(
+                error,
+                &version_report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        })?;
+    }
     let mut upward_report = Vec::new();
     let unsliced_project = if !stl && !sliced {
         let (input, filename) = &models[0];
-        let project = ares_core::CliUnsliced3mf::admit(input, filename)
-            .map_err(|error| import_error(error, &args.inputs))?;
+        let project =
+            ares_core::CliUnsliced3mf::admit(input, filename, args.project_actions.normative_check)
+                .map_err(|error| import_error(error, &args.inputs))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
         Some(project.with_volume_repair(args.repair == Some(true)))
     } else {
@@ -321,14 +343,14 @@ pub(super) async fn run_direct(
                     .filament_support_palette_mismatch(support_count, palette_count);
                 slice_failure(err, &output, 0)
             }
-            SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
-                crate::failure::slice_error_to_failure(
-                    err,
-                    &version_report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            }
+            SliceError::PresetAdmission(_)
+            | SliceError::FileVersionNotSupported
+            | SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
+                err,
+                &version_report,
+                #[cfg(target_os = "linux")]
+                0,
+            ),
             SliceError::InvalidInput(detail)
                 if detail == "unsupported 3MF export option --orient"
                     || detail == "unsupported 3MF export option --arrange" =>

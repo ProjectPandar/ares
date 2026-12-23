@@ -217,10 +217,6 @@ impl<'a> CliSavedSlicedProject<'a> {
         self.loaded.substitutions()
     }
 
-    pub fn check_post_process(&self) -> Result<(), SliceError> {
-        self.loaded.validate_post_process()
-    }
-
     pub fn take_upward_source(&mut self) -> Result<Option<UpwardMachineSource>, SliceError> {
         self.loaded.take_upward_source()
     }

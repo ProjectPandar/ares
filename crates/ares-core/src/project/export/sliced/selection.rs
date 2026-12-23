@@ -175,7 +175,7 @@ impl CliSavedSlicedProject<'_> {
                 system_catalog: catalog.filter(|_| is_bbl && refresh.is_none()),
                 upward: Some(upward),
                 validate_print: true,
-                validate_post_process: true,
+                validate_post_process: context.normative_check(),
                 validate_config: true,
                 validate_loaded_config: true,
                 cli: true,

@@ -42,7 +42,16 @@ pub fn export_stls<'a>(
     repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, repair, false, orient, None)
+    export_models(
+        inputs,
+        ExportOptions {
+            repair,
+            convert_unit: false,
+            orient,
+            validate_post_process: true,
+        },
+        None,
+    )
 }
 
 /// Apply the explicit printer's bed geometry to saved projects before STL export.
@@ -52,7 +61,27 @@ pub fn export_stls_with_presets<'a>(
     repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, repair, false, orient, Some(presets))
+    export_stls_with_presets_normative(inputs, presets, repair, orient, true)
+}
+
+/// Export saved projects with the CLI normative embedded `post_process` check toggled.
+pub fn export_stls_with_presets_normative<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    presets: &LoadSettingsRequest<'_>,
+    repair: bool,
+    orient: bool,
+    validate_post_process: bool,
+) -> Result<Vec<StlExport>, SliceError> {
+    export_models(
+        inputs,
+        ExportOptions {
+            repair,
+            convert_unit: false,
+            orient,
+            validate_post_process,
+        },
+        Some(presets),
+    )
 }
 
 /// Whether the input is a saved-project 3MF (its archive carries
@@ -72,7 +101,16 @@ pub fn export_stls_with_unit_conversion<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, false, true, orient, None)
+    export_models(
+        inputs,
+        ExportOptions {
+            repair: false,
+            convert_unit: true,
+            orient,
+            validate_post_process: true,
+        },
+        None,
+    )
 }
 
 /// Export STL and plain 3MF inputs with the default arranged placement
@@ -153,13 +191,24 @@ pub fn export_stls_arranged_with_unit_conversion<'a>(
     )
 }
 
-fn export_models<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+struct ExportOptions {
     repair: bool,
     convert_unit: bool,
     orient: bool,
+    validate_post_process: bool,
+}
+
+fn export_models<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    options: ExportOptions,
     presets: Option<&LoadSettingsRequest<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
+    let ExportOptions {
+        repair,
+        convert_unit,
+        orient,
+        validate_post_process,
+    } = options;
     if orient && repair {
         return Err(unsupported("STL export orientation with repair"));
     }
@@ -225,14 +274,19 @@ fn export_models<'a>(
             // plain-decomposition orientation models. The inferred unit
             // converts first (`OrcaSlicer.cpp:4961-4972` before `:5278`);
             // the plain instance offset stays unscaled in the loader.
-            let meshes = geometry::load(input, filename, unit, false, None)?;
+            let meshes = geometry::load(input, filename, (unit, false), (None, true))?;
             if meshes.iter().any(|mesh| mesh.from_saved_project) {
                 return Err(unsupported("saved STL export does not support orientation"));
             }
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
-            objects.extend(geometry::load(input, filename, unit, repair, presets)?);
+            objects.extend(geometry::load(
+                input,
+                filename,
+                (unit, repair),
+                (presets, validate_post_process),
+            )?);
         }
     }
     // Orientation rotates volumes, then recenters and grounds

@@ -196,7 +196,7 @@ impl<'a> CliPresetProject<'a> {
         (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        (uptodate, skip_modified_gcodes): (bool, bool),
+        (uptodate, skip_modified_gcodes, validate_post_process): (bool, bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
         let loaded = self
             .loaded
@@ -210,6 +210,7 @@ impl<'a> CliPresetProject<'a> {
             loaded,
             retained,
             catalog,
+            validate_post_process,
         )?;
         export_prepared_settings(
             &project,
@@ -226,6 +227,7 @@ impl<'a> CliPresetProject<'a> {
         request: &LoadSettingsRequest<'_>,
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
+        validate_post_process: bool,
     ) -> Result<Vec<u8>, SliceError> {
         if !self.is_bbl_family_3mf() {
             return Err(SliceError::InvalidInput(
@@ -245,7 +247,7 @@ impl<'a> CliPresetProject<'a> {
             settings: composed.profile.settings(),
             profile_raw: &composed.raw,
             filament_raws: &composed.filament_raws,
-            validate_post_process: true,
+            validate_post_process,
             enable_timelapse,
             load_names: Some(&names),
             retained_refresh: None,
