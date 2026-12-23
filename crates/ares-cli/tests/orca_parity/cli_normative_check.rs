@@ -1,4 +1,6 @@
 #![cfg(target_os = "linux")]
+#[path = "cli_normative_check/export_routes.rs"]
+mod export_routes;
 
 use std::{
     fs,
