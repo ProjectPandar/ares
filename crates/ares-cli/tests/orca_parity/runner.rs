@@ -141,6 +141,12 @@ mod stock_exhaust_placement;
 #[path = "runner/stock_exhaust_pwm_vector.rs"]
 mod stock_exhaust_pwm_vector;
 
+#[path = "runner/sweep_cli_support.rs"]
+mod sweep_cli_support;
+
+#[path = "runner/sweep_spiral_vase_narrow.rs"]
+mod sweep_spiral_vase_narrow;
+
 #[path = "runner/mesh_edge_pairing.rs"]
 mod mesh_edge_pairing;
 #[path = "runner/mesh_odd_order_admission.rs"]
