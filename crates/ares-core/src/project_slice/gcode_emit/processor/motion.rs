@@ -182,6 +182,7 @@ impl MotionState {
                 e_delta: self.e_position - start_e,
                 feedrate: self.feedrate,
                 gcode_flavor: self.gcode_flavor,
+                units: self.units,
             },
         ) else {
             push_linear(self, block, out);

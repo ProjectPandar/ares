@@ -49,14 +49,24 @@ impl MotionState {
         if !acceleration && self.gcode_flavor == GCodeFlavor::Repetier {
             return;
         }
-        let factor = if acceleration
-            || matches!(
-                self.gcode_flavor,
-                GCodeFlavor::MarlinLegacy
-                    | GCodeFlavor::MarlinFirmware
-                    | GCodeFlavor::Klipper
-                    | GCodeFlavor::Smoothie
-            ) {
+        let factor = if acceleration {
+            if self.units == 25.4
+                && !matches!(
+                    self.gcode_flavor,
+                    GCodeFlavor::RepRapSprinter | GCodeFlavor::RepRapFirmware
+                )
+            {
+                25.4
+            } else {
+                1.0
+            }
+        } else if matches!(
+            self.gcode_flavor,
+            GCodeFlavor::MarlinLegacy
+                | GCodeFlavor::MarlinFirmware
+                | GCodeFlavor::Klipper
+                | GCodeFlavor::Smoothie
+        ) {
             1.0
         } else {
             MMMIN_TO_MMSEC
