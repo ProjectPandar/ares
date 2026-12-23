@@ -40,8 +40,7 @@ impl PlaterSession {
         displacement: [f64; 3],
         coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
-        let _ = coordinates;
-        self.translate_instances_in(&[(object, instance)], displacement, CoordinateType::World)
+        self.translate_instances_in(&[(object, instance)], displacement, coordinates)
     }
 
     /// [`translate_instances`](Self::translate_instances) in `coordinates`.

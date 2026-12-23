@@ -145,8 +145,13 @@ impl PlaterSession {
         factor: [f64; 3],
         coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
-        let _ = coordinates;
-        self.scale_instance(object, instance, factor)
+        self.check(object, instance)?;
+        self.scale_and_drop(
+            (object, instance),
+            (factor, TransformationType::Relative),
+            coordinates,
+        );
+        Ok(())
     }
 
     /// `GizmoObjectManipulation::do_scale` (`:463-481`) with `limit_scaling_ratio` (`:484-490`),

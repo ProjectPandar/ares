@@ -46,14 +46,14 @@ fn size((min, max): ([f64; 3], [f64; 3])) -> [f64; 3] {
     std::array::from_fn(|axis| max[axis] - min[axis])
 }
 
+fn columns(matrix: Matrix3) -> [[f64; 3]; 3] {
+    std::array::from_fn(|axis| [matrix[0][axis], matrix[1][axis], matrix[2][axis]])
+}
+
 /// `Selection::get_bounding_box_in_reference_system(Instance)` (`Selection.cpp:1126-1196`):
 /// the box along the instance's rotation axes, without its scale or mirror factor (`:1139-1142`).
-fn object_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
+fn oriented_box(project: &Project, key: InstanceKey, axes: &[[f64; 3]; 3]) -> ([f64; 3], [f64; 3]) {
     let transform = selection::instance_transform(project, key);
-    let basis = transformation::without_scaling_factor(transform).without_translation();
-    let basis = linear(basis);
-    let axes: [[f64; 3]; 3] =
-        std::array::from_fn(|axis| [basis[0][axis], basis[1][axis], basis[2][axis]]);
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in project.objects()[key.0].volumes() {
         let world = transform.then(volume.transform());
@@ -68,7 +68,24 @@ fn object_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
             }
         }
     }
-    size(bbox)
+    let center_local: [f64; 3] = std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]));
+    let center: [f64; 3] = std::array::from_fn(|row| {
+        axes[0][row] * center_local[0]
+            + axes[1][row] * center_local[1]
+            + axes[2][row] * center_local[2]
+    });
+    (center, size(bbox))
+}
+
+fn object_axes(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
+    let transform = selection::instance_transform(project, key);
+    columns(linear(
+        transformation::without_scaling_factor(transform).without_translation(),
+    ))
+}
+
+fn object_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
+    oriented_box(project, key, &object_axes(project, key)).1
 }
 
 /// `Selection::get_full_unscaled_instance_local_bounding_box` (`Selection.cpp:1088-1105`):
@@ -246,15 +263,25 @@ impl PlaterSession {
         coordinates: CoordinateType,
     ) -> Result<InstanceFrame, SliceError> {
         self.check(object, instance)?;
-        let _ = coordinates;
         let key = (object, instance);
-        let center = transformation::get_offset(selection::instance_transform(&self.project, key));
+        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let (axes, move_axes) = match coordinates {
+            CoordinateType::World => (identity, identity),
+            CoordinateType::Object => (
+                object_axes(&self.project, key),
+                columns(linear(transformation::rotation_matrix(
+                    selection::instance_transform(&self.project, key),
+                ))),
+            ),
+        };
+        let (center, size) = oriented_box(&self.project, key, &axes);
+        let pivot = selection::selection_bounding_box_center(&self.project, &BTreeSet::from([key]));
         Ok(InstanceFrame {
             center,
-            pivot: center,
-            size: [0.0; 3],
-            axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            move_axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            pivot,
+            size,
+            axes,
+            move_axes,
         })
     }
 }

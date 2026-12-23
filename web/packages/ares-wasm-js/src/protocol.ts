@@ -297,6 +297,14 @@ export type WorkerRequest =
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
   | {
       id: number;
+      kind: "platerInstanceFrame";
+      sessionId: number;
+      object: number;
+      instance: number;
+      coordinates: CoordinateType;
+    }
+  | {
+      id: number;
       kind: "platerScaleAndSize";
       sessionId: number;
       object: number;
