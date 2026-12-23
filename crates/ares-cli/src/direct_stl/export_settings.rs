@@ -75,3 +75,28 @@ pub(super) fn reject_stdout_conflicts(
     }
     Ok(())
 }
+
+pub(super) fn early_route(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    warnings: &mut crate::PositionalWarnings,
+) -> Result<bool, CliFailure> {
+    let Some(destination) = args.export_settings.clone() else {
+        return Ok(false);
+    };
+    let saved_input = (args.inputs.len() == 1).then(|| args.inputs[0].clone());
+    if let Some(input) = saved_input.as_deref()
+        && args.selection.is_none()
+        && input
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+    {
+        args.diagnostics.startup_version();
+        let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
+        crate::settings_export::run(input, &destination, args, &overrides, warnings)?;
+        return Ok(true);
+    }
+    reject_stdout_conflicts(&destination, args, output)?;
+    Ok(false)
+}

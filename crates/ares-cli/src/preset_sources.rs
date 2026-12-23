@@ -1,8 +1,8 @@
 //! Host half of PresetBundle.cpp:614–650, 654–688 source-manifest loading.
-use crate::{args::DirectSliceArgs, failure::CliFailure};
+use crate::{args::DirectSliceArgs, diagnostics::DiagnosticLog, failure::CliFailure};
 use ares_core::{
     CliFilamentMaps, ConfigOverrides, LoadSettingsFile, LoadedPresetSources,
-    PresetInheritanceSource, ProfileKind, SourceIdentity, VendorManifest,
+    PresetInheritanceSource, ProfileKind, SliceError, SourceIdentity, VendorManifest,
     preset_inheritance_source,
 };
 use serde_json::Value;
@@ -218,8 +218,8 @@ pub(super) fn load<'a>(
         match source {
             None => continue,
             Some(PresetInheritanceSource::User) => {
-                if !users_loaded && let Some(datadir) = datadir {
-                    load_user_presets(datadir, file.label, &mut sources)?;
+                if !users_loaded {
+                    load_user_presets(datadir.unwrap_or(Path::new("")), file.label, &mut sources)?;
                     users_loaded = true;
                 }
                 continue;
@@ -307,7 +307,10 @@ fn load_user_presets(
     } else {
         "default".to_owned()
     };
-    let root = datadir.join("user").join(user);
+    // PresetBundle.cpp:1424 joins strings: without --datadir this is `/user`, not a relative path.
+    let mut root = datadir.as_os_str().to_owned();
+    root.push("/user");
+    let root = PathBuf::from(root).join(user);
     bundles::load_user_bundles(&root, sources)?;
     for (kind, directory) in [
         (ProfileKind::Process, "process"),
@@ -352,23 +355,43 @@ fn load_user_directory(
     Ok(())
 }
 
-pub(super) fn sources_for_slice<'a>(
+/// Loads the collections, then checks the types in the order of the upstream file loops
+/// (`OrcaSlicer.cpp:2233-2241,2430-2434`).
+pub(super) fn sources_for_slice(
     datadir: Option<&Path>,
-    files: impl Iterator<Item = LoadSettingsFile<'a>>,
+    (settings, filaments): (&[LoadSettingsFile<'_>], &[LoadSettingsFile<'_>]),
+    log: Option<&mut DiagnosticLog>,
     output: &Path,
     #[cfg(target_os = "linux")] plate: u32,
-) -> Result<LoadedPresetSources, crate::failure::CliFailure> {
-    load(datadir, files).map_err(|error| match error.downcast::<ares_core::SliceError>() {
-        Ok(error) => crate::failure::slice_error_to_failure(
-            *error,
+) -> Result<LoadedPresetSources, CliFailure> {
+    let slice_failure = |error| {
+        crate::failure::slice_error_to_failure(
+            error,
             output,
             #[cfg(target_os = "linux")]
             plate,
-        ),
-        Err(error) => crate::failure::CliFailure::config_file_error(
+        )
+    };
+    let files = settings.iter().chain(filaments).copied();
+    let sources = load(datadir, files.clone()).map_err(|error| match error.downcast() {
+        Ok(error) => slice_failure(*error),
+        Err(error) => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]
             output,
             format!("{error}\n"),
         ),
-    })
+    })?;
+    for (index, file) in files.enumerate() {
+        match file.config_type(&sources) {
+            Err(error @ SliceError::PresetAdmission(_)) => return Err(slice_failure(error)),
+            Ok(kind) if index >= settings.len() && kind != "filament" => {
+                if let Some(log) = log {
+                    log.unknown_config_type_in_filaments(&kind, file.label);
+                }
+                return Err(CliFailure::invalid_preset_file(output));
+            }
+            _ => {}
+        }
+    }
+    Ok(sources)
 }

@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::{LoadSettingsFile, parse_file};
+use super::{LoadSettingsFile, LoadedPresetSources, parse_file};
 use crate::{
     NativeRefreshPresets, UpwardMachineSource,
     profiles::project_selection::filament_name_conversion,
@@ -49,7 +49,11 @@ impl UpwardMachineSource {
     /// for all pending slots. An unreadable index interrupts discovery.
     pub fn visit_project_presets<'a>(
         &'a self,
-        (settings, filaments): (&[LoadSettingsFile<'_>], &[LoadSettingsFile<'_>]),
+        (settings, filaments, sources): (
+            &[LoadSettingsFile<'_>],
+            &[LoadSettingsFile<'_>],
+            Option<&LoadedPresetSources>,
+        ),
         refresh: Option<&NativeRefreshPresets>,
         manifests: impl IntoIterator<Item = Option<Vec<u8>>>,
         mut visit: impl FnMut(ProjectPresetLookup<'a>),
@@ -57,7 +61,7 @@ impl UpwardMachineSource {
         let mut machine = false;
         let mut process = false;
         for file in settings {
-            let Ok((kind, document)) = parse_file(file) else {
+            let Ok((kind, document)) = parse_file(file, sources) else {
                 return;
             };
             match kind.as_str() {

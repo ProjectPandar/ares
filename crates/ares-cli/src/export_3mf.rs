@@ -233,7 +233,7 @@ pub(super) async fn run_direct(
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
             source,
-            (presets.settings, presets.filaments),
+            (presets.settings, presets.filaments, presets.loaded_sources),
             (refresh.as_ref(), catalog.as_ref()),
             None,
         );

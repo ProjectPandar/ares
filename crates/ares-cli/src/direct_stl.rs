@@ -52,20 +52,8 @@ pub(super) async fn run(
             &output,
         ));
     }
-    if let Some(destination) = args.export_settings.clone() {
-        let saved_input = (args.inputs.len() == 1).then(|| args.inputs[0].clone());
-        if let Some(input) = saved_input.as_deref()
-            && args.selection.is_none()
-            && input
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-        {
-            args.diagnostics.startup_version();
-            let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
-            return settings_export::run(input, &destination, args, &overrides, warnings);
-        }
-        export_settings::reject_stdout_conflicts(&destination, args, &output)?;
+    if export_settings::early_route(args, &output, warnings)? {
+        return Ok(());
     }
     args.diagnostics.startup_version();
     clone_objects::admit(args, &output)?;
@@ -239,7 +227,8 @@ pub(super) async fn run(
         }
         let loaded_sources = crate::preset_sources::sources_for_slice(
             args.datadir.as_deref(),
-            settings.iter().chain(&filaments).copied(),
+            (&settings, &filaments),
+            Some(&mut args.diagnostics),
             &output,
             #[cfg(target_os = "linux")]
             0,

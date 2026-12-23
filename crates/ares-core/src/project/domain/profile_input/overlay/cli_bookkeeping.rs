@@ -12,6 +12,8 @@ pub(super) struct DifferentSettingsContext<'a> {
     pub(super) loaded_kinds: (bool, bool),
     pub(super) switch_compatible_printers: bool,
     pub(super) loaded_process: Option<&'a str>,
+    pub(super) machine_different: Option<&'a str>,
+    pub(super) filament_different: &'a [String],
 }
 
 impl DifferentSettingsContext<'_> {
@@ -25,17 +27,17 @@ impl DifferentSettingsContext<'_> {
     fn slot(&self, index: usize) -> RawConfigValue {
         let (has_process, has_machine) = self.loaded_kinds;
         if index == 0 {
-            if has_process {
-                return RawConfigValue::Text(self.loaded_process.unwrap_or_default().to_owned());
-            }
-            let existing = self
-                .embedded
-                .and_then(|value| value.element(0))
-                .and_then(|value| match value {
-                    RawConfigValue::Text(text) => Some(text.as_str()),
-                    _ => None,
-                })
-                .unwrap_or("");
+            let existing = if has_process {
+                self.loaded_process.unwrap_or_default()
+            } else {
+                self.embedded
+                    .and_then(|value| value.element(0))
+                    .and_then(|value| match value {
+                        RawConfigValue::Text(text) => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .unwrap_or("")
+            };
             let mut keys: Vec<String> = existing
                 .split(';')
                 .filter(|key| !key.is_empty())
@@ -44,16 +46,21 @@ impl DifferentSettingsContext<'_> {
             if self.switch_compatible_printers
                 && !keys.iter().any(|key| key == "compatible_printers")
             {
-                keys.insert(0, "compatible_printers".to_owned());
+                keys.push("compatible_printers".to_owned());
             }
             return RawConfigValue::Text(keys.join(";"));
         }
         if index == self.len - 1 {
             if has_machine {
-                return RawConfigValue::Text(String::new());
+                return RawConfigValue::Text(self.machine_different.unwrap_or_default().to_owned());
             }
-        } else if self.slots.source(index - 1).is_some() {
-            return RawConfigValue::Text(String::new());
+        } else if let Some(source) = self.slots.source(index - 1) {
+            return RawConfigValue::Text(
+                self.filament_different
+                    .get(source)
+                    .cloned()
+                    .unwrap_or_default(),
+            );
         }
         self.embedded
             .and_then(|value| value.element(index))

@@ -152,6 +152,8 @@ mod cli_bed_filament;
 mod cli_convert_unit;
 #[path = "cli_debug_logfile.rs"]
 mod cli_debug_logfile;
+#[path = "cli_different_settings.rs"]
+mod cli_different_settings;
 #[path = "cli_empty_layer_warning.rs"]
 mod cli_empty_layer_warning;
 #[path = "cli_enable_timelapse.rs"]
@@ -184,6 +186,8 @@ mod cli_load_defaultfila;
 mod cli_mtcpp;
 #[path = "cli_no_check.rs"]
 mod cli_no_check;
+#[path = "cli_preset_parents.rs"]
+mod cli_preset_parents;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
     cli_no_check::{inventory as cli_inventory, run as cli_run},

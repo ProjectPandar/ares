@@ -18,11 +18,11 @@ mod project;
 pub(crate) use project::project_for_3mf_export;
 
 use self::preset_names::load_settings_preset_names;
-use super::catalog::{Catalog, ComposedSelection, ProfileDocument};
+use super::catalog::{Catalog, ComposedSelection, LoadedPresetSources, ProfileDocument};
 use super::{ProfileKind, ProfileSelection};
 use crate::{
-    InputFormat, SliceError,
-    profiles::SourceIdentity,
+    InputFormat, PresetAdmissionError, PresetAdmissionReason, SliceError,
+    profiles::{SourceIdentity, project_selection::cli_different_settings},
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -37,17 +37,16 @@ pub struct LoadSettingsFile<'a> {
 }
 
 impl LoadSettingsFile<'_> {
-    /// Classify a replacement before loading the installation catalog. The
-    /// normal settings loop still reports invalid files in argument order.
-    pub fn is_process(&self) -> bool {
-        parse_file(self).is_ok_and(|(kind, _)| kind == "process")
+    /// The file's `type`, or the one its collection resolves (`OrcaSlicer.cpp:2233-2241`).
+    pub fn config_type(&self, sources: &LoadedPresetSources) -> Result<String, SliceError> {
+        parse_file(self, Some(sources)).map(|(kind, _)| kind)
     }
 }
 
 /// The parsed halves of one list, preserving upstream ordering
 /// (`OrcaSlicer.cpp:1344,:1352` read each list once, `;`-separated).
 pub struct LoadSettingsRequest<'a> {
-    pub loaded_sources: Option<&'a super::catalog::LoadedPresetSources>,
+    pub loaded_sources: Option<&'a LoadedPresetSources>,
     pub settings: &'a [LoadSettingsFile<'a>],
     pub filaments: &'a [LoadSettingsFile<'a>],
     pub overrides: &'a crate::ConfigOverrides,
@@ -71,7 +70,7 @@ pub(crate) fn export_settings(
     // CLI::run inserts selected machine/process identity and the process's
     // compatibility list separately from update_full_config (:2304,:2344-2346,:3381).
     for file in request.settings {
-        let (kind, document) = parse_file(file)?;
+        let (kind, document) = parse_file(file, request.loaded_sources)?;
         if document
             .inherits
             .as_ref()
@@ -105,7 +104,7 @@ pub(crate) fn export_settings(
             }
         }
     }
-    let (_, filament) = parse_file(&request.filaments[0])?;
+    let (_, filament) = parse_file(&request.filaments[0], request.loaded_sources)?;
     raw.insert_strings(
         "filament_ids",
         &[super::catalog::document_text(&filament, "filament_id")],
@@ -116,9 +115,13 @@ pub(crate) fn export_settings(
 
 /// Parses and validates one preset file exactly like the `load_config_file`
 /// lambda (`OrcaSlicer.cpp:2205-2260`): `from` must be `system|User|user`
-/// and `type` must be a known kind.
-fn parse_file(file: &LoadSettingsFile<'_>) -> Result<(String, ProfileDocument), SliceError> {
-    let document = metadata::parse(file.json).map_err(|error| {
+/// and `type` must be a known kind. A file without `type` keeps an empty
+/// `document.kind` beside the type found in `sources`.
+fn parse_file(
+    file: &LoadSettingsFile<'_>,
+    sources: Option<&LoadedPresetSources>,
+) -> Result<(String, ProfileDocument), SliceError> {
+    let (document, typed) = metadata::parse(file.json).map_err(|error| {
         SliceError::InvalidPresetFile(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
@@ -131,6 +134,21 @@ fn parse_file(file: &LoadSettingsFile<'_>) -> Result<(String, ProfileDocument), 
             "CLI::run:file {}'s from {from} unsupported",
             file.label
         )));
+    }
+    if !typed {
+        let system = super::catalog::document_text(&document, "from") == "system";
+        let kind = sources
+            .zip(file.source_identity)
+            .ok_or(PresetAdmissionReason::TypeUnresolved)
+            .and_then(|(sources, identity)| sources.file_kind(system, identity))
+            .map_err(|reason| {
+                SliceError::PresetAdmission(PresetAdmissionError {
+                    kind: String::new(),
+                    source: file.label.to_owned(),
+                    reason,
+                })
+            })?;
+        return Ok((kind.to_owned(), document));
     }
     // `ProfileKind::parse` rejects unknown `type` values with the
     // catalog's own text; the load-settings loop's message differs only
@@ -148,7 +166,7 @@ pub fn validate_stl_export_presets(request: &LoadSettingsRequest<'_>) -> Result<
         .iter()
         .filter(|file| !file.label.is_empty())
     {
-        let (kind, document) = parse_file(file)?;
+        let (kind, document) = parse_file(file, request.loaded_sources)?;
         if kind != "filament" {
             return Err(invalid("expected a filament preset".to_owned()));
         }
@@ -180,17 +198,18 @@ pub(crate) fn compose_project_load_settings(
     let mut names = load_settings_preset_names(request, &catalog, direct_stl)?;
     names.embedded = project::retained_config((input, embedded_raw), request, &names)?;
     let sparse = direct_stl && request.filaments.iter().any(|file| file.label.is_empty());
-    let (mut composed, loaded_indices) = compose_with_project(
+    let (mut composed, loaded_indices, filament_different) = compose_with_project(
         request,
         names.embedded.as_ref(),
         catalog,
         (direct_stl, sparse, stl_slice_overlay),
     )?;
+    names.filament_different = filament_different;
     if !direct_stl {
         project::decode_filament_string_vectors(&mut composed.filament_raws)?;
-        if loaded_indices.iter().copied().ne(0..loaded_indices.len()) {
-            names.filament_indices = loaded_indices;
-        }
+    }
+    if loaded_indices.iter().copied().ne(0..loaded_indices.len()) {
+        names.filament_indices = loaded_indices;
     }
     Ok((composed, names))
 }
@@ -209,15 +228,16 @@ fn compose_with_project(
     embedded: Option<&crate::project::raw_settings::ProjectSettingsRaw>,
     mut catalog: Catalog,
     (direct_stl, sparse, stl_slice_overlay): (bool, bool, bool),
-) -> Result<(ComposedSelection, Vec<usize>), SliceError> {
+) -> Result<(ComposedSelection, Vec<usize>, Vec<String>), SliceError> {
     let mut machine: Option<String> = None;
     let mut process: Option<String> = None;
     let mut flattened = true;
     for file in request.settings {
-        let (kind, document) = parse_file(file)?;
+        let (kind, document) = parse_file(file, request.loaded_sources)?;
         let profile_kind = ProfileKind::parse(&kind)?;
         if profile_kind != ProfileKind::Filament {
-            flattened &= document.inherits.as_deref().is_none_or(str::is_empty);
+            flattened &=
+                !document.kind.is_empty() && document.inherits.as_deref().is_none_or(str::is_empty);
         }
         let (document, _) =
             catalog.admit_document(profile_kind, document, file.label, file.source_identity)?;
@@ -251,11 +271,12 @@ fn compose_with_project(
     let mut filament_slots = Vec::new();
     let mut authored_ids = Vec::new();
     let mut loaded_indices = Vec::new();
+    let mut filament_different = Vec::new();
     for (slot, file) in request.filaments.iter().enumerate() {
         if file.json.is_empty() {
             continue;
         }
-        let (kind, document) = parse_file(file)?;
+        let (kind, document) = parse_file(file, request.loaded_sources)?;
         if kind != "filament" {
             return Err(invalid(format!(
                 "CLI::run: unknown config type {kind} of file {} in load-filaments",
@@ -264,12 +285,18 @@ fn compose_with_project(
         }
         // OrcaSlicer.cpp:2238–2255,3616–3622 takes the ID from the explicit file.
         authored_ids.push(super::catalog::document_text(&document, "filament_id"));
-        let (document, _) = catalog.admit_document(
+        let (document, parent) = catalog.admit_document(
             ProfileKind::Filament,
             document,
             file.label,
             file.source_identity,
         )?;
+        filament_different.push(
+            parent
+                .map(|parent| cli_different_settings(&document.fields, parent))
+                .transpose()?
+                .unwrap_or_default(),
+        );
         filament_slots.push(catalog.push_filament_slot(document, slot, file.source_identity)?);
         loaded_indices.push(slot);
     }
@@ -297,5 +324,5 @@ fn compose_with_project(
     for (index, (slot, authored)) in loaded_indices.iter().zip(authored_ids).enumerate() {
         ids[if sparse { *slot } else { index }] = authored;
     }
-    Ok((composed, loaded_indices))
+    Ok((composed, loaded_indices, filament_different))
 }

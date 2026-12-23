@@ -100,11 +100,8 @@ pub(super) fn export(
         .then(|| {
             crate::preset_sources::sources_for_slice(
                 args.datadir.as_deref(),
-                presets
-                    .settings
-                    .iter()
-                    .chain(presets.filaments.iter())
-                    .copied(),
+                (presets.settings, presets.filaments),
+                Some(&mut args.diagnostics),
                 version_report,
                 #[cfg(target_os = "linux")]
                 1,
@@ -147,7 +144,7 @@ pub(super) fn export(
         .or_else(|| catalog_refresh.as_ref()?.system_catalog.as_ref());
     args.diagnostics.project_vendors(
         source.as_ref(),
-        (presets.settings, presets.filaments),
+        (presets.settings, presets.filaments, loaded_sources.as_ref()),
         (refresh.as_ref(), catalog),
         Some(&resources),
     );

@@ -4,8 +4,8 @@ use std::{
 };
 
 use ares_core::{
-    CliPresetProject, LoadSettingsFile, LoadSettingsRequest, NativeRefreshFile,
-    NativeRefreshPresets, PresetCatalogHandle, ProfileKind, UpwardMachineSource,
+    CliPresetProject, LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources,
+    NativeRefreshFile, NativeRefreshPresets, PresetCatalogHandle, ProfileKind, UpwardMachineSource,
 };
 
 use crate::{
@@ -72,8 +72,11 @@ pub(super) fn load_for_project(
 pub(super) fn load_for_replacement(
     mut inputs: RefreshInputs<'_>,
     admitted: &mut CliPresetProject<'_>,
-    settings: &[LoadSettingsFile<'_>],
-    filaments: &[LoadSettingsFile<'_>],
+    (settings, filaments, sources): (
+        &[LoadSettingsFile<'_>],
+        &[LoadSettingsFile<'_>],
+        &LoadedPresetSources,
+    ),
 ) -> Result<(Option<NativeRefreshPresets>, bool), CliFailure> {
     let mut refresh = if inputs.settings.is_some()
         && let Some(source) = admitted
@@ -96,7 +99,9 @@ pub(super) fn load_for_replacement(
         && admitted.is_bbl_family_3mf()
         && filaments.is_empty()
         && let [file] = settings
-        && file.is_process()
+        && file
+            .config_type(sources)
+            .is_ok_and(|kind| kind == "process")
     {
         let resources = crate::installed_resources::resolve(inputs.resources_dir)?;
         refresh = Some(NativeRefreshPresets {

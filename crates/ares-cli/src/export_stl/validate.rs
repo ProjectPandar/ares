@@ -110,6 +110,7 @@ impl ExportPresets {
                 &as_load_settings_files(&self.settings),
                 // Vendor lookup indexes the original slots, including empty labels.
                 &as_load_settings_files(&self.filaments),
+                Some(&self.sources),
             ),
             (None, None),
             Some(&resources),

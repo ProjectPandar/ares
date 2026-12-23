@@ -13,7 +13,8 @@ pub enum PresetInheritanceSource {
     System,
 }
 
-/// Classifies the source of a preset's nonempty `inherits` link.
+/// Classifies the collections a preset file resolves through: those of its nonempty
+/// `inherits` link, or of its type probe when `type` is missing (`OrcaSlicer.cpp:2118-2152`).
 pub fn preset_inheritance_source(
     json: &str,
 ) -> Result<Option<PresetInheritanceSource>, crate::SliceError> {
@@ -26,20 +27,25 @@ pub fn preset_inheritance_source(
             inherits: Option<Value>,
             #[serde(default)]
             from: Option<Value>,
+            #[serde(default, rename = "type")]
+            kind: Option<Value>,
         }
         let header: Header = serde_json::from_str(json).map_err(invalid_json)?;
-        return Ok(if has_parent(header.inherits.as_ref()) {
-            header
-                .from
-                .as_ref()
-                .and_then(|from| classify_from(from, true))
-        } else {
-            None
-        });
+        return Ok(
+            if has_parent(header.inherits.as_ref()) || header.kind.is_none() {
+                header
+                    .from
+                    .as_ref()
+                    .and_then(|from| classify_from(from, true))
+            } else {
+                None
+            },
+        );
     }
 
     let fields = last_wins_object(json).map_err(invalid_json)?;
-    if !has_parent(fields.get("inherits")) {
+    let typed = fields.keys().any(|key| key.eq_ignore_ascii_case("type"));
+    if typed && !has_parent(fields.get("inherits")) {
         return Ok(None);
     }
     Ok(from_marker(&fields)

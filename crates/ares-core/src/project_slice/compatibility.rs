@@ -62,12 +62,15 @@ impl PresetDescriptor {
 pub(crate) struct LoadedPresetNames {
     pub machine: Option<PresetDescriptor>,
     pub printer_model: String,
+    pub machine_different: Option<String>,
     pub process: Option<PresetDescriptor>,
     pub process_different: Option<String>,
     pub embedded: Option<ProjectSettingsRaw>,
     pub direct_stl_machine: Option<ProjectSettingsRaw>,
     /// Zero-based saved-project slots in file order when the selection has holes.
     pub filament_indices: Vec<usize>,
+    /// One diff string per loaded filament file, in loaded order.
+    pub filament_different: Vec<String>,
 }
 
 /// Ports `OrcaSlicer.cpp:2922–3004` across all four machine/process branches.
