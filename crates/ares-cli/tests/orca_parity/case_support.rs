@@ -34,6 +34,9 @@ mod cli_filament_map_mode;
 mod cli_non_bbl_multi_extruder_trivial_map;
 #[path = "cli_normative_check.rs"]
 mod cli_normative_check;
+#[cfg(target_os = "linux")]
+#[path = "cli_nozzle_override_cases.rs"]
+mod cli_nozzle_override_cases;
 #[cfg(unix)]
 #[path = "cli_nozzle_volume_type.rs"]
 mod cli_nozzle_volume_type;
