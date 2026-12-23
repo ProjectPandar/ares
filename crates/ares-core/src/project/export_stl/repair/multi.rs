@@ -135,7 +135,8 @@ fn shells_cross(vertices: &[Vertex], a: &Component, b: &Component) -> bool {
 
 /// Closed triangle-triangle contact by separating axes over both
 /// face normals and all edge crosses, in f64 over exact f32 inputs.
-/// Only ever adds refusals on top of the exact proper test.
+/// Contacts mark both shells as crossing solids instead of dropped or
+/// reversed shells.
 fn closed_touch(vertices: &[Vertex], a: Face, b: Face) -> bool {
     let points = |face: Face| face.map(|i| vertices[i].map(f64::from));
     let (ta, tb) = (points(a), points(b));
