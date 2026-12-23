@@ -14,7 +14,6 @@ use crate::{
         canonical_point, canonical_point_group, canonical_scalar_point, escape_scalar_string,
         flush_matrix, format_number, json_deserialize,
     },
-    profiles::is_connection_option,
 };
 
 /// Produce the standalone Orca `--export-settings` document for a saved FFF 3MF.
@@ -150,7 +149,10 @@ pub(crate) fn export_loaded_settings(
     // OrcaSlicer.cpp:4250–4259: apply FullPrintConfig before the final layout of
     // per-variant vectors. The retained preset values already loaded take precedence.
     for definition in option_definitions() {
-        if definition.full_config_default && !raw.contains_key(definition.key) {
+        if definition.full_config_default
+            && !raw.contains_key(definition.key)
+            && !crate::profiles::is_connection_option(definition.key)
+        {
             let value = json_deserialize::decode(definition.kind, definition.default_wire_value)
                 .map_err(|error| {
                     SliceError::InvalidInput(format!("{}: {error}", definition.key))
@@ -174,9 +176,7 @@ pub(crate) fn export_loaded_settings(
         ),
     ]);
     for definition in option_definitions() {
-        if let Some(value) = raw.get(definition.key)
-            && !is_connection_option(definition.key)
-        {
+        if let Some(value) = raw.get(definition.key) {
             let value = setting(definition.key, definition.kind, value).map_err(|error| {
                 SliceError::InvalidInput(format!("{}: {error}", definition.key))
             })?;

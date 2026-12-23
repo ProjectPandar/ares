@@ -31,6 +31,7 @@ pub(crate) fn project_for_3mf_export(
             LoadedPresetNames {
                 machine: None,
                 printer_model: String::new(),
+                machine_different: None,
                 process: None,
                 process_different: None,
                 embedded: Some(match &embedded_raw {
@@ -39,6 +40,7 @@ pub(crate) fn project_for_3mf_export(
                 }),
                 direct_stl_machine: None,
                 filament_indices: Vec::new(),
+                filament_different: Vec::new(),
             },
         )
     } else {

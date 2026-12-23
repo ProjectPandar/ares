@@ -21,10 +21,11 @@ const RESERVED: [&str; 11] = [
     "renamed_from",
 ];
 
-pub(super) fn parse(json: &str) -> serde_json::Result<ProfileDocument> {
+/// The document and whether the file names its type.
+pub(super) fn parse(json: &str) -> serde_json::Result<(ProfileDocument, bool)> {
     // Config.cpp:932–941 parses the JSON object before dispatching its keys.
     let Ok(fields) = last_wins_object(json) else {
-        return serde_json::from_str(json);
+        return serde_json::from_str(json).map(|document| (document, true));
     };
 
     let mut canonical = BTreeMap::new();
@@ -40,5 +41,7 @@ pub(super) fn parse(json: &str) -> serde_json::Result<ProfileDocument> {
             }
         }
     }
-    ProfileDocument::deserialize(MapDeserializer::new(canonical.into_iter()))
+    let typed = canonical.contains_key("type");
+    let document = ProfileDocument::deserialize(MapDeserializer::new(canonical.into_iter()))?;
+    Ok((document, typed))
 }

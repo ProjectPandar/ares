@@ -14,7 +14,7 @@ use crate::{
     project::raw_settings::ProjectSettingsRaw,
 };
 
-fn kind_name(kind: ProfileKind) -> &'static str {
+pub(super) fn kind_name(kind: ProfileKind) -> &'static str {
     match kind {
         ProfileKind::Machine => "machine",
         ProfileKind::Process => "process",
@@ -23,6 +23,8 @@ fn kind_name(kind: ProfileKind) -> &'static str {
 }
 
 impl Catalog {
+    /// A document without a type was probed as `kind`; its config always comes from the
+    /// collection (`OrcaSlicer.cpp:2121-2123`).
     pub(in crate::profiles) fn admit_document(
         &self,
         kind: ProfileKind,
@@ -30,7 +32,7 @@ impl Catalog {
         source: &str,
         source_identity: Option<&SourceIdentity>,
     ) -> Result<(ProfileDocument, Option<&ProjectSettingsRaw>), SliceError> {
-        if document.inherits.as_deref().is_none_or(str::is_empty) {
+        if !document.kind.is_empty() && document.inherits.as_deref().is_none_or(str::is_empty) {
             return Ok((document, None));
         }
         let Some(source_identity) = source_identity else {
@@ -66,10 +68,10 @@ impl Catalog {
                 reason: PresetAdmissionReason::Ambiguous,
             }));
         }
-        // PresetBundle.cpp:581–605 replaces the config, not the CLI's explicit type.
+        // PresetBundle.cpp:581–605 replaces the config, not the CLI's type.
         let mut resolved = admitted.record.document.clone();
-        resolved.kind = document.kind;
-        Ok((resolved, admitted.process_parent.as_ref()))
+        resolved.kind = kind_name(kind).to_owned();
+        Ok((resolved, admitted.parent.as_ref()))
     }
 
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {

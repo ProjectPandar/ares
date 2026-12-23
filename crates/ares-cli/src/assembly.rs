@@ -272,7 +272,8 @@ pub(super) async fn slice(
     let loaded_sources = if force_arrange {
         Some(sources_for_slice(
             args.datadir.as_deref(),
-            settings.iter().chain(&filaments).copied(),
+            (&settings, &filaments),
+            None,
             destination,
             #[cfg(target_os = "linux")]
             0,

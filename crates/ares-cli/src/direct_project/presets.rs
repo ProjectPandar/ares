@@ -36,7 +36,7 @@ impl ProjectPresets<'_> {
         {
             diagnostics.project_vendors(
                 source.as_ref(),
-                (&[], &[]),
+                (&[], &[], None),
                 (refresh.as_deref(), catalog.as_deref()),
                 None,
             );
