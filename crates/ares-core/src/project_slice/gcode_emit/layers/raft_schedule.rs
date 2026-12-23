@@ -105,8 +105,8 @@ pub(super) fn build(
         plans[object_index] = stream.plans;
         layers[object_index] = plans[object_index]
             .iter()
-            .filter_map(|plan| materialize_layer(plan, scale))
-            .collect();
+            .map(|plan| materialize_layer(plan, scale))
+            .collect::<Result<Vec<_>, _>>()?;
     }
     if entries.is_empty() {
         return Ok(None);
@@ -125,7 +125,7 @@ pub(super) fn build(
 fn materialize_layer(
     plan: &RaftLayerPlan,
     scale: crate::geometry::CoordinateScale,
-) -> Option<crate::project_slice::island_print_order::OrderedExtrusionLayer> {
+) -> Result<crate::project_slice::island_print_order::OrderedExtrusionLayer, crate::SliceError> {
     use crate::ExtrusionRole;
     use crate::project_slice::fill_entities::{
         FillExtrusionCollection, FillExtrusionEntity, FillExtrusionPath,
@@ -152,10 +152,8 @@ fn materialize_layer(
 
     // `support_fills.entities` (`SupportCommon.cpp:1476-1520`): the flange
     // regions are `no_sort` collections, tree loops are oriented paths.
-    let entities = raft_layer_entities(&plan.polygons, plan.spec, scale).ok()?;
-    if entities.is_empty() {
-        return None;
-    }
+    let entities = raft_layer_entities(&plan.polygons, plan.spec, scale)
+        .map_err(crate::project_slice::raft::raft_geometry_error)?;
     let entities: Vec<_> = entities
         .into_iter()
         .map(|entity| match entity {
@@ -176,15 +174,19 @@ fn materialize_layer(
             }
         })
         .collect();
-    Some(
+    Ok(
         crate::project_slice::island_print_order::OrderedExtrusionLayer {
             tool_regions: Vec::new(),
-            islands: vec![OrderedExtrusionIsland {
-                infill_regions: vec![0; entities.len()],
-                infill_collections: (0..entities.len()).collect(),
-                perimeter_regions: Vec::new(),
-                entities,
-            }],
+            islands: if entities.is_empty() {
+                Vec::new()
+            } else {
+                vec![OrderedExtrusionIsland {
+                    infill_regions: vec![0; entities.len()],
+                    infill_collections: (0..entities.len()).collect(),
+                    perimeter_regions: Vec::new(),
+                    entities,
+                }]
+            },
         },
     )
 }
