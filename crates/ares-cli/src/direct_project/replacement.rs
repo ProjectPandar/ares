@@ -24,7 +24,7 @@ pub(super) struct Options<'a> {
 }
 
 pub(super) fn slice(
-    (input, mut admitted, plate, output): (&Path, CliPresetProject<'_>, u32, &Path),
+    (input, mut admitted, plate, output): (&Path, CliPresetProject, u32, &Path),
     options: Options<'_>,
     context: SlicerContext<'_>,
     sliced_plate: &mut SlicedPlate,

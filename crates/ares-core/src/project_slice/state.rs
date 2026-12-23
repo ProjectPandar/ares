@@ -9,6 +9,7 @@ use crate::{
 
 mod entry;
 mod manual_filament;
+mod mixed_filament;
 mod placement;
 mod print_volume;
 mod probe;
@@ -56,6 +57,11 @@ pub(super) fn load_project_source(
     let old_clearance = saved
         .filter(|_| source.plate.is_some_and(|id| id > 0))
         .map(|loaded| placement::saved_clearance(loaded.project()));
+    let embedded_mixed_meta = source
+        .loaded
+        .as_deref()
+        .and_then(crate::project::LoadedProfileProject::embedded_raw)
+        .map(crate::project::embedded_mixed_metadata);
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -96,6 +102,13 @@ pub(super) fn load_project_source(
     // Earlier load/post-process/compatibility failures do not reach this snapshot.
     if let Some(upward) = source.upward {
         upward.commit()?;
+    }
+    if source.cli_mixed_filament_checks {
+        let filament_count = embedded_mixed_meta.map_or_else(
+            || project.cli_filament_count(),
+            |(filament_count, _)| filament_count,
+        );
+        crate::project::check_mixed_load(&project, filament_count)?;
     }
     if let Some(sync) = source.hub_ams {
         sync.apply(&mut project, &mut preparation)?;
@@ -237,6 +250,9 @@ pub(super) fn apply_plate(
             project.reapply_plate_cli_overrides(overrides);
         }
         project.apply_cli_filament_maps(overrides)?;
+    }
+    if validation.cli_mixed_filament_checks {
+        mixed_filament::check_plate(&project, plate_id)?;
     }
     if validation.cli_manual_filament_check {
         manual_filament::check(&project)?;

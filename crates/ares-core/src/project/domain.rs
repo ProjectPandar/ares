@@ -14,6 +14,7 @@ mod filament_remap;
 mod flushing_volumes;
 mod layer_height_profile;
 mod mesh;
+pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
 mod placement;

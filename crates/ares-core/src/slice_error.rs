@@ -1,59 +1,9 @@
 use std::fmt;
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum PresetAdmissionReason {
-    NotFound,
-    Ambiguous,
-    TypeAmbiguous,
-    TypeUnresolved,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PresetAdmissionError {
-    pub kind: String,
-    pub source: String,
-    pub reason: PresetAdmissionReason,
-}
-
-impl fmt::Display for PresetAdmissionError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.reason {
-            PresetAdmissionReason::NotFound => {
-                f.write_str("Preset was not found in the loaded bundle")
-            }
-            PresetAdmissionReason::Ambiguous => f.write_str("Preset identity is ambiguous"),
-            PresetAdmissionReason::TypeAmbiguous => f.write_str("Preset type is ambiguous"),
-            PresetAdmissionReason::TypeUnresolved => {
-                f.write_str("Preset type could not be resolved")
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PrintValidationKind {
-    Generic,
-    FilamentNotMatchBedType,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FlowSpacingError {
-    NegativeSpacing,
-    InvalidSpacing,
-}
-
-impl fmt::Display for FlowSpacingError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NegativeSpacing => f.write_str(
-                "Flow::spacing() produced negative spacing. Did you set some extrusion width too small?",
-            ),
-            Self::InvalidSpacing => f.write_str(
-                "Invalid spacing supplied to Flow::with_spacing(), check your layer height and extrusion width.",
-            ),
-        }
-    }
-}
+mod slicing;
+mod support;
+mod types;
+pub use types::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SliceError {
@@ -237,6 +187,10 @@ pub enum SliceError {
     FilamentNotSupportedByMappedExtruder {
         plate_index: u32,
     },
+    /// `CLI_MIXED_FILAMENT_INVALID` (`OrcaSlicer.cpp:4229-4240,6680-6721`).
+    MixedFilamentInvalid {
+        plate_index: u32,
+    },
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
     Canceled,
@@ -381,6 +335,9 @@ impl fmt::Display for SliceError {
             Self::FilamentNotSupportedByMappedExtruder { .. } => {
                 f.write_str("Some filaments cannot be printed on the extruder mapped to.")
             }
+            Self::MixedFilamentInvalid { .. } => f.write_str(
+                "A mixed filament is invalid: its components are different filament types, or it has no filament of its own.",
+            ),
             Self::Canceled => f.write_str("Background processing has been canceled"),
             Self::GcodePathConflict([first, second]) => {
                 write!(f, "Found gcode path conflicts between object {first} and {second}")

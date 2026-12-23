@@ -35,7 +35,7 @@ pub(crate) fn technology_without_presets(
 
 /// `OrcaSlicer.cpp:1982-1990` input-file printer-technology comparison.
 pub(crate) fn reject_technology_mismatch(
-    project: &ares_core::CliPresetProject<'_>,
+    project: &ares_core::CliPresetProject,
     overrides: &ares_core::ConfigOverrides,
     input: &Path,
     _output: &Path,

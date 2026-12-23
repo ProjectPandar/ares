@@ -1,4 +1,4 @@
-use std::{ffi::OsStr, fs, io, path::Path};
+use std::{ffi::OsStr, fs, io, path::Path, sync::Arc};
 
 use ares_core::{CliInspectOptions, Project};
 
@@ -10,6 +10,7 @@ use crate::{
 pub(super) fn load(
     args: &mut DirectSliceArgs,
     output: &Path,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(Project, Vec<String>), CliFailure> {
     let report = output.join("result.json");
     if let Some(message) = args.saved_transform.take_ground_error() {
@@ -35,38 +36,57 @@ pub(super) fn load(
         #[cfg(target_os = "linux")]
         0,
     )?;
-    let mut inputs: Vec<(Vec<u8>, String)> = Vec::with_capacity(args.inputs.len());
+    let mut inputs: Vec<(Arc<Vec<u8>>, String)> = Vec::with_capacity(args.inputs.len());
     let mut sources: Vec<String> = Vec::with_capacity(args.inputs.len());
-    for input_path in &args.inputs {
-        let input = fs::read(input_path).map_err(|error| {
-            if error.kind() == io::ErrorKind::NotFound {
-                CliFailure::missing_input(
-                    input_path,
+    let mut preloaded = None;
+    for (index, input_path) in args.inputs.iter().enumerate() {
+        let (preloaded_bytes, preloaded_project) = if index == 0 {
+            admission.take_saved_with_bytes()
+        } else {
+            (None, None)
+        };
+        if let Some(project) = preloaded_project {
+            preloaded = project.into_project().map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &report,
                     #[cfg(target_os = "linux")]
-                    &output.join("plate_1.gcode"),
+                    0,
                 )
-            } else {
-                error.into()
-            }
-        })?;
+            })?;
+        }
+        let input = match preloaded_bytes {
+            Some(bytes) => bytes,
+            None => Arc::new(fs::read(input_path).map_err(|error| {
+                if error.kind() == io::ErrorKind::NotFound {
+                    CliFailure::missing_input(
+                        input_path,
+                        #[cfg(target_os = "linux")]
+                        &output.join("plate_1.gcode"),
+                    )
+                } else {
+                    error.into()
+                }
+            })?),
+        };
         let filename = input_path
             .file_name()
             .map(source_string)
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "input.stl".to_owned());
-        if crate::input_extension(input_path).as_deref() == Some("3mf")
+        if index > 0
+            && crate::input_extension(input_path).as_deref() == Some("3mf")
             && ares_core::is_saved_project_input(&input, &filename)
         {
-            ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file).map_err(
-                |error| {
+            ares_core::CliPresetProject::open_3mf(Arc::clone(&input), args.allow_newer_file)
+                .map_err(|error| {
                     slice_error_to_failure(
                         error,
                         &report,
                         #[cfg(target_os = "linux")]
                         0,
                     )
-                },
-            )?;
+                })?;
         }
         inputs.push((input, filename));
         let resolved = crate::positional_warnings::resolve_input(input_path);
@@ -85,6 +105,7 @@ pub(super) fn load(
         orient: args.orient == Some(1),
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
+        preloaded,
     };
     let project = ares_core::load_cli_inspect_project_with_options(
         &refs,

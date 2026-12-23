@@ -230,6 +230,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 overrides,
                 system_catalog,
                 cli: true,
+                cli_mixed_filament_checks: true,
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
@@ -254,6 +255,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     enable_timelapse,
                 )),
                 cli: true,
+                cli_mixed_filament_checks: true,
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::Catalog { json, uptodate } => with_profile_source(
@@ -347,6 +349,7 @@ fn prepare_plates(
                 state::PlateValidation {
                     print: true,
                     cli: true,
+                    cli_mixed_filament_checks: true,
                     max_triangle_count: context.max_triangle_count,
                     cli_manual_filament_check: context.cli_manual_filament_check,
                     arranged_without_rotations: loaded.arranged_without_rotations,

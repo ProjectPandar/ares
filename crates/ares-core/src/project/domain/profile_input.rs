@@ -89,8 +89,20 @@ impl Project {
     ) {
         let raw = &mut self.documents.project_settings_raw;
         // OrcaSlicer.cpp:4243-4244: both arguments are loaded logical slots.
+        // Keep trailing mixed flags so the CLI load gate can still see a slot
+        // that has no filament of its own.
         if filament_count > 0 {
-            resize_mixed_filament_metadata(raw, filament_count, filament_count);
+            let flags = raw
+                .get("filament_is_mixed")
+                .map_or(0, crate::project::raw_settings::RawConfigValue::len);
+            let orphan =
+                (filament_count..flags).any(|slot| crate::options::slot_is_mixed(raw, slot));
+            let keep = if orphan {
+                flags.max(filament_count)
+            } else {
+                filament_count
+            };
+            resize_mixed_filament_metadata(raw, keep, keep);
         }
         if upward_compatible_machine && !raw.contains_key("upward_compatible_machine") {
             raw.insert_strings(

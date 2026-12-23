@@ -80,6 +80,7 @@ pub(super) fn early_route(
     args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<bool, CliFailure> {
     let Some(destination) = args.export_settings.clone() else {
         return Ok(false);
@@ -94,7 +95,7 @@ pub(super) fn early_route(
     {
         args.diagnostics.startup_version();
         let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
-        crate::settings_export::run(input, &destination, args, &overrides, warnings)?;
+        crate::settings_export::run((input, &destination), args, &overrides, warnings, admission)?;
         return Ok(true);
     }
     reject_stdout_conflicts(&destination, args, output)?;

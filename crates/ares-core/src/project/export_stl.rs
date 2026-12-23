@@ -103,7 +103,22 @@ pub fn export_saved_stl_project(
     input_path: &str,
     options: SavedStlExportOptions,
 ) -> Result<Vec<StlExport>, SliceError> {
-    geometry::saved_export(input, presets, input_path, options)?
+    finish_saved_meshes(geometry::saved_export(input, presets, input_path, options)?)
+}
+
+/// Export an already-opened saved project without reparsing the archive.
+pub fn export_saved_stl_project_from_project(
+    project: Project,
+    input_path: &str,
+    options: SavedStlExportOptions,
+) -> Result<Vec<StlExport>, SliceError> {
+    finish_saved_meshes(geometry::saved_export_from_project(
+        project, input_path, options,
+    )?)
+}
+
+fn finish_saved_meshes(meshes: Vec<geometry::Mesh>) -> Result<Vec<StlExport>, SliceError> {
+    meshes
         .into_iter()
         .enumerate()
         .map(|(index, mesh)| {

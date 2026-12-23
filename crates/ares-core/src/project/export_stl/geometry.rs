@@ -10,7 +10,9 @@ use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object,
 
 pub(crate) use mesh::{FormatMesh, Mesh};
 
-pub(super) use saved::{is_empty_saved_project, is_saved_project, saved_export};
+pub(super) use saved::{
+    is_empty_saved_project, is_saved_project, saved_export, saved_export_from_project,
+};
 
 pub(super) fn load(
     input: &[u8],

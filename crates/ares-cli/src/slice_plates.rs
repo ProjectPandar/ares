@@ -1,4 +1,4 @@
-use std::{cell::RefCell, fs, io, path::Path, rc::Rc};
+use std::{cell::RefCell, fs, io, path::Path, rc::Rc, sync::Arc};
 
 use ares_core::{
     CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings, CliUpwardMachine, ConfigOverrides,
@@ -20,8 +20,7 @@ pub(super) use options::{PlateOptions, output_directory};
 
 pub(super) fn run(
     mut args: PlateOptions<'_>,
-    selection: i32,
-    input: &[u8],
+    (selection, input, preloaded): (i32, Arc<Vec<u8>>, Option<ares_core::CliPresetProject>),
     overrides: &ConfigOverrides,
     (context, warnings, output_name): (
         SlicerContext<'_>,
@@ -34,7 +33,8 @@ pub(super) fn run(
     let debug_level = args.diagnostics.as_ref().map_or(0, |log| log.debug_level());
     let filename = options::model_filename(args.input)?;
     let loaded_files = args.load_settings.is_some() || args.load_filaments.is_some();
-    let mut admitted = admission::admit(&args, input, &result_path, overrides, &context)?;
+    let mut admitted =
+        admission::admit(&args, (input, preloaded), &result_path, overrides, &context)?;
     let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());
     let catalog = args

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::gcode_processor::CustomGCodeItem;
 use crate::plugin::{PluginCapability, PluginSliceSession, SlicingPipelineStep};
 use crate::project::raw_settings::RawConfigValue;
@@ -40,38 +42,47 @@ enum SliceRoute {
 
 /// Retains the completed export before the final G-code hook for one project and plate.
 pub struct ResidentProjectSlice {
-    input: Vec<u8>,
+    input: Arc<Vec<u8>>,
     plate: Option<u32>,
     catalog: Option<PresetCatalogHandle>,
     route: SliceRoute,
     max_export_bytes: usize,
     plugins: PluginSliceSession,
     checkpoint: Option<PristineExport>,
+    preloaded_cli: Option<CliPresetProject>,
 }
 
 impl ResidentProjectSlice {
     #[must_use]
     pub fn new(
-        input: Vec<u8>,
+        input: impl Into<Arc<Vec<u8>>>,
         plate: Option<u32>,
         catalog: Option<PresetCatalogHandle>,
         max_export_bytes: usize,
     ) -> Self {
         Self {
-            input,
+            input: input.into(),
             plate,
             catalog,
             route: SliceRoute::Direct,
             max_export_bytes,
             plugins: PluginSliceSession::new(Vec::new()),
             checkpoint: None,
+            preloaded_cli: None,
         }
+    }
+
+    /// Reuse the session-start CLI admission project for the first slice.
+    #[must_use]
+    pub fn with_preloaded_cli(mut self, project: CliPresetProject) -> Self {
+        self.preloaded_cli = Some(project);
+        self
     }
 
     /// Uses the saved-project loader and frozen resources of the embedded CLI route.
     #[must_use]
     pub fn new_saved_cli(
-        input: Vec<u8>,
+        input: impl Into<Arc<Vec<u8>>>,
         plate: Option<u32>,
         catalog: Option<PresetCatalogHandle>,
         machine_full: Option<Vec<u8>>,
@@ -130,7 +141,7 @@ impl ResidentProjectSlice {
         let (output, custom_gcodes) = match &self.route {
             SliceRoute::Direct => {
                 slice_project_plate_processed_validated_with_custom_gcodes(
-                    &self.input,
+                    self.input.as_slice(),
                     DirectProjectSliceRequest {
                         plate: self.plate,
                         overrides: &overrides,
@@ -142,7 +153,10 @@ impl ResidentProjectSlice {
                 .await?
             }
             SliceRoute::SavedCli { machine_full } => {
-                let mut admitted = CliPresetProject::open(&self.input, false)?;
+                let mut admitted = match self.preloaded_cli.take() {
+                    Some(project) => project,
+                    None => CliPresetProject::open(Arc::clone(&self.input), false)?,
+                };
                 admitted.check_post_process(&context)?;
                 let source = admitted.take_upward_source()?;
                 let output = admitted.slice_project(

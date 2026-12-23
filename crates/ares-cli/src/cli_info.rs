@@ -2,7 +2,7 @@
 //! prints each loaded object's `ModelObject::print_info` text
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
-use std::{fs, io, io::Write, path::Path};
+use std::{fs, io, io::Write, path::Path, sync::Arc};
 
 use crate::{
     args::DirectSliceArgs,
@@ -63,6 +63,7 @@ pub(super) async fn dispatch_none(
     mut direct: DirectSliceArgs,
     order: (bool, bool),
     warnings: &mut crate::PositionalWarnings,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     if direct.help && direct.help_only() {
         #[cfg(target_os = "linux")]
@@ -93,29 +94,34 @@ pub(super) async fn dispatch_none(
         return crate::assembly::slice(&args, &mut diagnostics).await;
     }
     if direct.export_stl {
-        return run_export_stl_with_info(&mut direct);
+        return run_export_stl_with_info(&mut direct, admission);
     }
     if direct.inspect_mesh.is_some() {
-        return crate::mesh_inspect::run(direct);
+        return crate::mesh_inspect::run(direct, admission);
     }
     if direct.info && direct.selection.is_none() {
         if direct.export_3mf.is_some()
             || direct.export_settings.is_some()
             || direct.export_stls.is_some()
         {
-            print_info_only(&mut direct)?;
+            print_info_only(&mut direct, admission)?;
             direct.info = false;
         } else {
-            return run(direct);
+            return run(direct, admission);
         }
     }
     match direct.export_3mf.clone().as_deref() {
-        Some(output) => crate::export_3mf::run_direct(&mut direct, output, warnings, order.0).await,
-        None => crate::direct_stl::run(&mut direct, order.0, order.1, warnings).await,
+        Some(output) => {
+            crate::export_3mf::run_direct(&mut direct, output, warnings, order.0, admission).await
+        }
+        None => crate::direct_stl::run(&mut direct, order.0, order.1, warnings, admission).await,
     }
 }
 
-fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFailure> {
+fn info_text(
+    args: &mut DirectSliceArgs,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
@@ -123,18 +129,8 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFai
     let mut text = String::new();
     let mut upward_report = Vec::new();
     let input_paths = args.inputs.clone();
-    for input_path in input_paths.iter().rev() {
-        let input = fs::read(input_path).map_err(|error| {
-            if error.kind() == io::ErrorKind::NotFound {
-                CliFailure::missing_input(
-                    input_path,
-                    #[cfg(target_os = "linux")]
-                    &output.join("plate_1.gcode"),
-                )
-            } else {
-                error.into()
-            }
-        })?;
+    for index in (0..input_paths.len()).rev() {
+        let input_path = &input_paths[index];
         let filename = input_path
             .file_name()
             .and_then(|name| name.to_str())
@@ -155,6 +151,27 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFai
             )
         };
         let extension = crate::input_extension(input_path);
+        let (preloaded_bytes, preloaded_project) =
+            if index == 0 && extension.as_deref() == Some("3mf") {
+                admission.take_with_bytes()
+            } else {
+                (None, None)
+            };
+        let input_arc = match preloaded_bytes {
+            Some(bytes) => bytes,
+            None => Arc::new(fs::read(input_path).map_err(|error| {
+                if error.kind() == io::ErrorKind::NotFound {
+                    CliFailure::missing_input(
+                        input_path,
+                        #[cfg(target_os = "linux")]
+                        &output.join("plate_1.gcode"),
+                    )
+                } else {
+                    error.into()
+                }
+            })?),
+        };
+        let input = input_arc.as_slice();
         if extension.as_deref() == Some("stl") && has_presets && loaded.is_none() {
             let presets = ExportPresets::load_stl(args, &report)?;
             presets.validate(&report)?;
@@ -163,8 +180,14 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFai
         }
         match extension.as_deref() {
             Some("3mf") => {
-                let opened = ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file)
-                    .map_err(load_error)?;
+                let opened = match preloaded_project {
+                    Some(project) => project,
+                    None => ares_core::CliPresetProject::open_3mf(
+                        input_arc.clone(),
+                        args.allow_newer_file,
+                    )
+                    .map_err(load_error)?,
+                };
                 let source = opened.upward_source().map_err(|error| {
                     slice_error_to_failure(
                         error,
@@ -184,7 +207,7 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFai
                         let settings = as_load_settings_files(&presets.settings);
                         let filaments = as_load_settings_files(&presets.filaments);
                         ares_core::load_cli_inspect_project_with_overrides(
-                            &[(&input, filename)],
+                            &[(input, filename)],
                             Some(&presets.sources),
                             &settings,
                             &filaments,
@@ -192,7 +215,7 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFai
                         )
                     }
                     None => {
-                        ares_core::load_cli_inspect_project(&[(&input, filename)], None, &[], &[])
+                        ares_core::load_cli_inspect_project(&[(input, filename)], None, &[], &[])
                     }
                 }
                 .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
@@ -222,23 +245,32 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFai
     Ok((text, upward_report))
 }
 
-pub(super) fn print_info_only(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
-    let (text, _) = info_text(args)?;
+pub(super) fn print_info_only(
+    args: &mut DirectSliceArgs,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
+    let (text, _) = info_text(args, admission)?;
     print_text(&text)
 }
 
-pub(super) fn run_export_stl_with_info(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
+pub(super) fn run_export_stl_with_info(
+    args: &mut DirectSliceArgs,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
     if args.info {
-        print_info_only(args)?;
+        print_info_only(args, admission)?;
         args.info = false;
     }
-    crate::export_stl::run_direct(args)
+    crate::export_stl::run_direct(args, admission)
 }
 
-pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
+pub(super) fn run(
+    mut args: DirectSliceArgs,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let (text, upward_report) = info_text(&mut args)?;
+    let (text, upward_report) = info_text(&mut args, admission)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     print_text(&text)?;

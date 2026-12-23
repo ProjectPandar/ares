@@ -35,6 +35,7 @@ pub(super) async fn run(
     export_before_slice: bool,
     info_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
@@ -52,7 +53,7 @@ pub(super) async fn run(
             &output,
         ));
     }
-    if export_settings::early_route(args, &output, warnings)? {
+    if export_settings::early_route(args, &output, warnings, admission)? {
         return Ok(());
     }
     args.diagnostics.startup_version();
@@ -81,7 +82,7 @@ pub(super) async fn run(
             )
             .into());
         }
-        return crate::direct_project::run(args, export_before_slice, warnings).await;
+        return crate::direct_project::run(args, export_before_slice, warnings, admission).await;
     }
     let selection = match inputs::slice_selection(args, &output) {
         Ok(selection) => selection,

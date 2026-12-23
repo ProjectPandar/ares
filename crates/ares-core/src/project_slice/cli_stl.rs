@@ -236,6 +236,7 @@ fn precheck(
                 state::PlateValidation {
                     print: source.validate_print,
                     cli: true,
+                    cli_mixed_filament_checks: source.cli_mixed_filament_checks,
                     max_triangle_count: context.max_triangle_count,
                     allow_mix_temp: context.allow_mix_temp(),
                     arranged_without_rotations,

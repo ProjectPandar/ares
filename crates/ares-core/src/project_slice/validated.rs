@@ -66,7 +66,7 @@ pub async fn slice_cli_project_plate_with_refresh(
     )
 }
 
-impl crate::CliPresetProject<'_> {
+impl crate::CliPresetProject {
     pub fn slice_project(
         self,
         request: CliProjectSliceRequest<'_>,
@@ -77,7 +77,14 @@ impl crate::CliPresetProject<'_> {
         ),
         context: SlicerContext<'_>,
     ) -> Result<ProcessedGCode, SliceError> {
-        slice_cli_project(self.into_parts(), request, metadata, presets, context)
+        let (input, loaded) = self.into_parts();
+        slice_cli_project(
+            (input.as_slice(), loaded),
+            request,
+            metadata,
+            presets,
+            context,
+        )
     }
 }
 
@@ -154,6 +161,7 @@ pub async fn slice_project_plate_validated_with_catalog(
             validate_post_process: input.has_embedded_3mf(),
             allow_mix_temp: false,
             cli: true,
+            cli_mixed_filament_checks: false,
             validate_config: true,
             validate_loaded_config: true,
             skip_modified_gcodes: false,
@@ -230,6 +238,7 @@ pub async fn slice_project_plate_processed_validated_with_custom_gcodes(
             validate_post_process: input.has_embedded_3mf(),
             allow_mix_temp: false,
             cli: true,
+            cli_mixed_filament_checks: false,
             validate_config: true,
             validate_loaded_config: true,
             skip_modified_gcodes: false,
@@ -365,6 +374,7 @@ fn slice_project_plate_with_archive_loaded(
             skip_modified_gcodes: false,
             allow_mix_temp: false,
             cli: true,
+            cli_mixed_filament_checks: true,
             orient: false,
             upward,
             sliced_plate,

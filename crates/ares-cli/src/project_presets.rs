@@ -99,7 +99,7 @@ pub(super) enum Entry<'a> {
 pub(super) fn slice(
     args: &SliceArgs,
     entry: Entry<'_>,
-    mut admitted: ares_core::CliPresetProject<'_>,
+    mut admitted: ares_core::CliPresetProject,
     overrides: &ares_core::ConfigOverrides,
     (context, _warnings): (ares_core::SlicerContext<'_>, &mut crate::PositionalWarnings),
 ) -> Result<(), CliFailure> {
@@ -238,7 +238,7 @@ pub(super) fn slice(
 
 pub(super) fn slice_embedded(
     args: &SliceArgs,
-    mut admitted: ares_core::CliPresetProject<'_>,
+    mut admitted: ares_core::CliPresetProject,
     resources: &Path,
     overrides: &ares_core::ConfigOverrides,
     (context, _warnings): (ares_core::SlicerContext<'_>, &mut crate::PositionalWarnings),

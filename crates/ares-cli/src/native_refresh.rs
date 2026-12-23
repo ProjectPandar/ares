@@ -35,7 +35,7 @@ pub(super) fn requested(args: &SliceArgs) -> bool {
 
 pub(super) fn load_admitted(
     args: &SliceArgs,
-    input: &ares_core::CliPresetProject<'_>,
+    input: &ares_core::CliPresetProject,
     load_filaments: &[&str],
 ) -> Result<Option<NativeRefreshPresets>, CliFailure> {
     if !requested(args) {
@@ -71,7 +71,7 @@ pub(super) fn load_for_project(
 
 pub(super) fn load_for_replacement(
     mut inputs: RefreshInputs<'_>,
-    admitted: &mut CliPresetProject<'_>,
+    admitted: &mut CliPresetProject,
     (settings, filaments, sources): (
         &[LoadSettingsFile<'_>],
         &[LoadSettingsFile<'_>],

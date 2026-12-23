@@ -6,7 +6,7 @@ use super::options::PlateOptions;
 use crate::failure::CliFailure;
 
 pub(super) fn load(
-    (args, output, admitted): (&PlateOptions<'_>, &Path, &CliPresetProject<'_>),
+    (args, output, admitted): (&PlateOptions<'_>, &Path, &CliPresetProject),
     (source, input): (&Option<UpwardMachineSource>, UpwardMachineInput<'_>),
 ) -> Result<Vec<DownwardMachine>, CliFailure> {
     let identity = admitted.saved_printer_identity();

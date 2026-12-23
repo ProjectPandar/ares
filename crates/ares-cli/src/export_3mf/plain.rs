@@ -28,16 +28,19 @@ pub(super) fn candidate(args: &DirectSliceArgs) -> bool {
 
 pub(super) fn export(
     args: &mut DirectSliceArgs,
-    (bytes, filename): (&[u8], &str),
+    (bytes, filename, preloaded): (Vec<u8>, &str, Option<CliPresetProject>),
     presets: LoadSettingsRequest<'_>,
     (overrides, plate): (&ares_core::ConfigOverrides, &mut SlicedPlate),
     report: &Path,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let mut project = match CliPresetProject::open(bytes, args.allow_newer_file) {
-        Ok(project) => project,
-        Err(error) => return Ok(Err(error)),
+    let mut project = match preloaded {
+        Some(project) => project,
+        None => match CliPresetProject::open(bytes, args.allow_newer_file) {
+            Ok(project) => project,
+            Err(error) => return Ok(Err(error)),
+        },
     };
-    if !project.is_plain_3mf() || ares_core::is_saved_project_input(bytes, filename) {
+    if !project.is_plain_3mf() || ares_core::is_saved_project_input(project.input(), filename) {
         return Err(super::unsupported_option(report, "--slice"));
     }
     if args.repair == Some(true)

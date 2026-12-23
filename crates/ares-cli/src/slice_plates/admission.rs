@@ -1,17 +1,17 @@
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use ares_core::{CliPresetProject, ConfigOverrides, SlicerContext};
 
 use super::PlateOptions;
 use crate::failure::CliFailure;
 
-pub(super) fn admit<'a>(
+pub(super) fn admit(
     args: &PlateOptions<'_>,
-    input: &'a [u8],
+    (input, preloaded): (Arc<Vec<u8>>, Option<CliPresetProject>),
     result_path: &Path,
     overrides: &ConfigOverrides,
     context: &SlicerContext<'_>,
-) -> Result<CliPresetProject<'a>, CliFailure> {
+) -> Result<CliPresetProject, CliFailure> {
     let map_err = |error| {
         CliFailure::positional_project_load_error(
             error,
@@ -21,7 +21,10 @@ pub(super) fn admit<'a>(
             args.report_plate,
         )
     };
-    let mut admitted = CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
+    let mut admitted = match preloaded {
+        Some(project) => project,
+        None => CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?,
+    };
     admitted.check_post_process(context).map_err(map_err)?;
     if args.repair {
         admitted.repair_volumes().map_err(map_err)?;
@@ -38,7 +41,7 @@ pub(super) fn plate_vendors(
     ),
     (source, admitted, output): (
         Option<&ares_core::UpwardMachineSource>,
-        &CliPresetProject<'_>,
+        &CliPresetProject,
         &Path,
     ),
 ) -> Result<(), CliFailure> {

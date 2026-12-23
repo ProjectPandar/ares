@@ -132,7 +132,7 @@ impl ProgressPipe {
 
     pub(super) fn begin_selected_project<'a>(
         &'a self,
-        project: &CliPresetProject<'_>,
+        project: &CliPresetProject,
         index: u32,
     ) -> Option<impl FnMut(&SlicingStatus<'_>) + use<'a>> {
         // OrcaSlicer.cpp:5291–5295 rejects the selection before preparing to slice.

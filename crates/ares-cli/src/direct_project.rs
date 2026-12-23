@@ -9,7 +9,7 @@ use ares_core::{
     CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, ProcessedGCode,
     SliceError, SlicedPlate, UpwardMachineInput,
 };
-use std::{cell::RefCell, fs, io};
+use std::cell::RefCell;
 
 mod context;
 mod errors;
@@ -23,6 +23,7 @@ pub(super) async fn run(
     args: &mut DirectSliceArgs,
     export_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     crate::data_dir::ensure(args.datadir.as_deref());
     let selection = guards::selection(args);
@@ -53,17 +54,8 @@ pub(super) async fn run(
                 .flatten()
                 .any(|label| !label.is_empty())
         });
-    let bytes = match fs::read(&args.inputs[0]) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Err(CliFailure::missing_input(
-                &args.inputs[0],
-                #[cfg(target_os = "linux")]
-                &output,
-            ));
-        }
-        Err(error) => return Err(error.into()),
-    };
+    let (bytes_arc, preloaded_project) = guards::read_input(args, &output, admission)?;
+    let bytes = bytes_arc.as_slice();
     errors::reject_saved_stl_flags(
         (&args.clone_objects, &args.load_filament_ids),
         &mut args.diagnostics,
@@ -108,8 +100,7 @@ pub(super) async fn run(
                 #[cfg(target_os = "linux")]
                 pipe,
             },
-            selection,
-            &bytes,
+            (selection, bytes_arc.clone(), preloaded_project),
             &overrides,
             (
                 context
@@ -126,7 +117,12 @@ pub(super) async fn run(
         );
     }
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
-    let mut project = CliPresetProject::open_3mf(&bytes, args.allow_newer_file).map_err(map_err)?;
+    let mut project = match preloaded_project {
+        Some(project) => project,
+        None => {
+            CliPresetProject::open_3mf(bytes_arc.clone(), args.allow_newer_file).map_err(map_err)?
+        }
+    };
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
     if files == (None, None)
         && let Some(loaded) = project.project()
@@ -191,7 +187,7 @@ pub(super) async fn run(
         overrides: &overrides,
         context: &context,
     };
-    let load = slicedata::resolve(args, &bytes, plate, &presets, probe);
+    let load = slicedata::resolve(args, bytes, plate, &presets, probe);
     let mut downward_machines = Vec::new();
     let targets = presets.downward_targets(&project, (args, &output))?;
     let context = crate::custom_gcodes::load(

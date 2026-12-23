@@ -8,13 +8,16 @@ pub(crate) fn requested(args: &SliceArgs) -> bool {
     args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some()
 }
 
-pub(crate) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
+pub(crate) fn run_direct(
+    args: &mut DirectSliceArgs,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = args
         .selection
         .is_none()
         .then(|| crate::progress_pipe::ProgressPipe::start_project(args));
-    let result = super::run_direct_with_report(args, true);
+    let result = super::run_direct_with_report(args, true, admission);
     #[cfg(target_os = "linux")]
     if result.is_ok()
         && let Some(pipe) = pipe
@@ -28,6 +31,7 @@ pub(crate) fn run_direct(args: &mut DirectSliceArgs) -> Result<(), CliFailure> {
 pub(crate) fn run_direct_with_report(
     args: &mut DirectSliceArgs,
     write_report: bool,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let raw = args.arrange.disabled(); // OrcaSlicer.cpp:5051-5066: `--arrange 0` keeps raw placement.
@@ -80,29 +84,34 @@ pub(crate) fn run_direct_with_report(
         crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
     let overrides = std::mem::take(&mut args.print_overrides);
     let strict_mode = args.strict_enabled();
-    super::export(ExportRequest {
-        diagnostics: &mut args.diagnostics,
-        inputs: &args.inputs,
-        outputdir,
-        export_stls: args.export_stls.as_deref(),
-        datadir: args.datadir.as_deref(),
-        repair: args.repair == Some(true),
-        convert_unit: args.convert_unit,
-        orient: args.orient == Some(1),
-        arrange: args.arrange.core_mode(),
-        arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
-        allow_multicolor_oneplate: args.arrange.allow_multicolor_oneplate,
-        allow_newer_file: args.allow_newer_file,
-        load_settings: args
-            .load_settings
-            .as_deref()
-            .map(borrow_preset_labels)
-            .unwrap_or_default(),
-        load_filaments: borrow_preset_labels(args.load_filaments.as_deref().unwrap_or_default()),
-        technology,
-        overrides,
-        adopt_stl: all_stl,
-        write_report,
-        strict_mode,
-    })
+    super::export(
+        ExportRequest {
+            diagnostics: &mut args.diagnostics,
+            inputs: &args.inputs,
+            outputdir,
+            export_stls: args.export_stls.as_deref(),
+            datadir: args.datadir.as_deref(),
+            repair: args.repair == Some(true),
+            convert_unit: args.convert_unit,
+            orient: args.orient == Some(1),
+            arrange: args.arrange.core_mode(),
+            arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
+            allow_multicolor_oneplate: args.arrange.allow_multicolor_oneplate,
+            allow_newer_file: args.allow_newer_file,
+            load_settings: args
+                .load_settings
+                .as_deref()
+                .map(borrow_preset_labels)
+                .unwrap_or_default(),
+            load_filaments: borrow_preset_labels(
+                args.load_filaments.as_deref().unwrap_or_default(),
+            ),
+            technology,
+            overrides,
+            adopt_stl: all_stl,
+            write_report,
+            strict_mode,
+        },
+        admission,
+    )
 }

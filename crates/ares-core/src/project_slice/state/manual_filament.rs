@@ -40,8 +40,8 @@ pub(super) fn check(project: &Project) -> Result<(), SliceError> {
     Ok(())
 }
 
-/// PartPlate::get_extruders_under_cli (PartPlate.cpp:3247–3415).
-fn used_filaments(project: &Project) -> Vec<i32> {
+/// PartPlate::get_extruders_under_cli (PartPlate.cpp:3247–3415) before mixed expansion.
+pub(super) fn used_slots(project: &Project) -> Vec<i32> {
     let settings = project.settings();
     let mut used = Vec::new();
     for object in project.objects() {
@@ -64,12 +64,18 @@ fn used_filaments(project: &Project) -> Vec<i32> {
                     .then_some(item.extruder)
             }),
     );
+    used.sort_unstable();
+    used.dedup();
+    used
+}
+
+/// PartPlate::get_extruders_under_cli (PartPlate.cpp:3247–3415).
+fn used_filaments(project: &Project) -> Vec<i32> {
     let raw = &project.documents().project_settings_raw;
     let mixed = raw.get("filament_is_mixed");
     let components = raw.get("filament_mixed_components");
-    used.sort_unstable();
-    used.dedup();
-    used.into_iter()
+    used_slots(project)
+        .into_iter()
         .flat_map(|id| {
             let token = |values: Option<&RawConfigValue>| {
                 let index = usize::try_from(id).ok()?.checked_sub(1)?;

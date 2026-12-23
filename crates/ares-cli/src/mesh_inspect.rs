@@ -12,14 +12,17 @@ use crate::{args::DirectSliceArgs, failure::CliFailure};
 const NOTE: &str = "Lengths in mm. bbox_object and the plane normals and centers are in object coordinates: the parts as currently transformed, without the instance transformation. --ground-face-normal and --ground-face-point take values in these coordinates. area_mm2 uses instance 0's scale, bbox_world is instance 0 on the plate.";
 const MAX_PLANES: usize = 8;
 
-pub(super) fn run(mut args: DirectSliceArgs) -> Result<(), CliFailure> {
+pub(super) fn run(
+    mut args: DirectSliceArgs,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let output = args.outputdir.clone().unwrap_or_default();
     let output = output.as_path();
     #[cfg(target_os = "linux")]
     let report = output.join("result.json");
-    let (project, sources) = crate::inspect_load::load(&mut args, output)?;
+    let (project, sources) = crate::inspect_load::load(&mut args, output, admission)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     write_project_summary(&project, &sources)?;

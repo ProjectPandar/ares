@@ -72,7 +72,7 @@ impl ProjectPresets<'_> {
 
     pub(super) fn downward_targets(
         &self,
-        project: &CliPresetProject<'_>,
+        project: &CliPresetProject,
         (args, output): (&DirectSliceArgs, &Path),
     ) -> Result<Vec<ares_core::DownwardMachine>, CliFailure> {
         let identity = project.saved_printer_identity();
@@ -89,7 +89,7 @@ impl ProjectPresets<'_> {
     }
 }
 
-fn replacement_upward(project: &CliPresetProject<'_>) -> Result<Vec<String>, CliFailure> {
+fn replacement_upward(project: &CliPresetProject) -> Result<Vec<String>, CliFailure> {
     let source = project
         .upward_source()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
@@ -112,7 +112,7 @@ fn select_upward_report(
 }
 
 pub(super) fn load<'a>(
-    project: &mut CliPresetProject<'_>,
+    project: &mut CliPresetProject,
     args: &DirectSliceArgs,
     files: (Option<&'a [String]>, Option<&'a [String]>),
     #[cfg(target_os = "linux")] output: &Path,

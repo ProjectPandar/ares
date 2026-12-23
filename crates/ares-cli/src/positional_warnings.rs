@@ -52,6 +52,12 @@ impl PositionalWarnings {
     }
 }
 
+pub(super) fn report_mixed_load_warning(warning: Option<String>) {
+    if let Some(warning) = warning {
+        eprint!("{warning}");
+    }
+}
+
 // resolve_cli_input_path (libslic3r/utils.cpp:1577–1588): preserve empty,
 // open-protocol, and absolute arguments; otherwise complete against the
 // invocation directory and collapse relative components without filesystem access.

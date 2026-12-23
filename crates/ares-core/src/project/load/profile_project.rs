@@ -102,6 +102,20 @@ impl LoadedProfileProject {
         crate::project_slice::validate_post_process(&self.project)
     }
 
+    pub(crate) fn check_mixed_filament_load(&self) -> Result<(), SliceError> {
+        let Some(raw) = &self.embedded_raw else {
+            return Ok(());
+        };
+        let (filament_count, _) = crate::project::embedded_mixed_metadata(raw);
+        crate::project::check_mixed_load(&self.project, filament_count)
+    }
+
+    pub(crate) fn mixed_load_warning(&self) -> Option<String> {
+        let (filament_count, entries) =
+            crate::project::embedded_mixed_metadata(self.embedded_raw.as_ref()?);
+        crate::project::inherits_group_warning(filament_count, entries)
+    }
+
     pub(crate) fn open(input: &[u8], check_version: bool) -> Result<Self, SliceError> {
         let data = load_project_raw(
             input,
