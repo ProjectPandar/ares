@@ -190,6 +190,8 @@ mod cli_no_check;
 mod cli_preset_admission;
 #[path = "cli_preset_parents.rs"]
 mod cli_preset_parents;
+#[path = "cli_third_party_copies.rs"]
+mod cli_third_party_copies;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
     cli_no_check::{inventory as cli_inventory, run as cli_run},
