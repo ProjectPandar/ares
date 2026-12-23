@@ -47,6 +47,7 @@ mod xml_characters;
 
 pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
+pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
     CliModel, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance,
     ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,
@@ -62,9 +63,11 @@ pub use export::{
     export_sliced_3mf, print_object_id, validate_stl_preset_stages,
 };
 pub use export_stl::{
-    StlExport, export_stl, export_stls, export_stls_arranged,
-    export_stls_arranged_with_source_paths, export_stls_arranged_with_unit_conversion,
-    export_stls_with_presets, export_stls_with_unit_conversion, is_saved_project_input,
+    SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project, export_stl,
+    export_stls_arranged_with_source_paths,
+    export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
+    export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
+    is_saved_project_input, saved_project_is_empty,
 };
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,

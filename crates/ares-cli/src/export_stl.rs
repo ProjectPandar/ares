@@ -1,23 +1,21 @@
-use std::{
-    fs,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::{fs, io::Write, path::Path};
 
 use ares_core::{ConfigOverrides, SliceError};
 
 use crate::{
     CliFailure, SliceArgs,
-    args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
     failure::{StlExportFailure, is_preset_stage_error, preset_stage_failure},
-    preset_sources::{as_load_settings_files, borrow_preset_labels},
+    preset_sources::as_load_settings_files,
 };
 
 mod routes;
 mod validate;
+pub(super) use routes::run_direct_with_report;
 pub(crate) use routes::{requested, run_direct};
-use validate::{ExportRequest, load_presets, reject_unsupported, stl_failure};
+use validate::{
+    ExportRequest, load_presets, reject_unloadable_inputs, reject_unsupported, stl_failure,
+};
 
 pub(super) fn run(
     args: &SliceArgs,
@@ -25,6 +23,7 @@ pub(super) fn run(
     write_report: bool,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
+    reject_unloadable_inputs(&args.inputs, outputdir)?;
     let unsupported = [
         (
             args.export_stl.is_none() && args.export_stls.is_none(),
@@ -35,8 +34,6 @@ pub(super) fn run(
             "--export-stl with --export-stls",
         ),
         (args.min_save.is_some(), "--min-save"),
-        (args.arrange.is_some_and(|value| value != 0), "--arrange"),
-        (args.orient.is_some_and(|value| value != 0), "--orient"),
         (args.plate.is_some(), "--plate"),
         (args.dump_moves.is_some(), "--dump-moves"),
         (args.overrides.is_some(), "--overrides"),
@@ -57,10 +54,15 @@ pub(super) fn run(
         export_stls: args.export_stls.as_deref(),
         datadir: args.datadir.as_deref(),
         repair: args.repair.unwrap_or_default(),
-        convert_unit: false,
-        orient: false,
-        arrange: ares_core::CliArrangeMode::Disable,
-        arrange_options: (false, None),
+        convert_unit: args.convert_unit,
+        orient: args.orient == Some(1),
+        arrange: match args.arrange {
+            Some(0) => ares_core::CliArrangeMode::Disable,
+            Some(1) => ares_core::CliArrangeMode::Force,
+            _ => ares_core::CliArrangeMode::Auto,
+        },
+        arrange_options: (args.allow_rotations, args.align_to_y_axis),
+        allow_multicolor_oneplate: args.allow_multicolor_oneplate,
         allow_newer_file: args.allow_newer_file,
         load_settings: args
             .load_settings
@@ -77,131 +79,6 @@ pub(super) fn run(
         adopt_stl: false,
         write_report,
         strict_mode: false,
-    })
-}
-
-pub(super) fn run_direct_with_report(
-    args: &mut DirectSliceArgs,
-    write_report: bool,
-) -> Result<(), CliFailure> {
-    let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
-    let plural = args.export_stls.is_some();
-    let raw = args.arrange.disabled(); // OrcaSlicer.cpp:5051-5066: `--arrange 0` keeps raw placement.
-    let blocked = |input: &PathBuf| {
-        let ext = input.extension();
-        !ext.is_some_and(|e| e.eq_ignore_ascii_case("stl"))
-            && !ext.is_some_and(|e| e.eq_ignore_ascii_case("3mf"))
-    };
-    if !plural && let Some(input) = args.inputs.iter().find(|input| blocked(input)) {
-        // Upstream dispatches by extension (Model.cpp read_from_file): the
-        // unknown-format error is only its final else. Formats it loads but
-        // this route does not port yet stay a loud deferral instead.
-        let extension = input
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        const DEFERRED: &[&str] = &[
-            "obj", "amf", "3mf", "svg", "drc", "glb", "gltf", "fbx", "step", "stp", "oltp", "usd",
-            "usda", "usdc", "usdz", "abc", "ply",
-        ];
-        let label = if input
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-            .ends_with(".amf.xml")
-        {
-            "amf.xml"
-        } else {
-            extension.as_str()
-        };
-        if label == "amf.xml" || DEFERRED.contains(&extension.as_str()) {
-            return Err(stl_failure(
-                &outputdir.join("result.stl"),
-                StlExportFailure::Unsupported,
-                format!("unsupported STL export input format .{label}: deferred"),
-            ));
-        }
-        return Err(CliFailure::export_failure(
-            #[cfg(target_os = "linux")]
-            &outputdir.join("result.stl"),
-            (-6, "The input model file to the slicer can not be parsed."),
-            format!(
-                "{}: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.\n",
-                input.display()
-            ),
-        ));
-    }
-    // OrcaSlicer.cpp:1545,5051-5066: only an explicit --arrange 0 disables
-    // the default arrange; omitted/auto values keep it armed. The
-    // singular and plural actions share the pipeline (`:6398-6412`), so
-    // the arranged route also serves plural STL and plain 3MF inputs.
-    let all_stl = args.inputs.iter().all(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-    });
-    let all_stl_or_plain = args.inputs.iter().all(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("3mf"))
-    });
-    let arrange_default = !args.arrange.disabled() && all_stl_or_plain;
-    let plain_raw_convert = raw && !all_stl && args.inputs.iter().all(|input| !blocked(input));
-    let plain_arranged_convert = arrange_default && !all_stl;
-    reject_unsupported(
-        outputdir,
-        &[
-            (args.arrange.forced() && !arrange_default, "--arrange"),
-            (
-                args.orient.is_some_and(|value| value != 0) && !all_stl_or_plain,
-                "--orient",
-            ),
-            (args.export_statistics, "--export-statistics"),
-            (args.mtcpp.is_some(), "--mtcpp"),
-            (args.enable_timelapse, "--enable-timelapse"),
-            (args.uptodate, "--uptodate"),
-            (args.uptodate_settings.is_some(), "--uptodate-settings"),
-            (args.uptodate_filaments.is_some(), "--uptodate-filaments"),
-            (args.load_defaultfila, "--load-defaultfila"),
-            (args.filament_map.is_some(), "--filament-map"),
-            (args.filament_nozzle_map.is_some(), "--filament-nozzle-map"),
-            (args.filament_volume_map.is_some(), "--filament-volume-map"),
-            (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
-            (
-                args.convert_unit && !all_stl && !plain_raw_convert && !plain_arranged_convert,
-                "--convert-unit",
-            ),
-        ],
-    )?;
-    let technology =
-        crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
-    let overrides = std::mem::take(&mut args.print_overrides);
-    let strict_mode = args.strict_enabled();
-    export(ExportRequest {
-        diagnostics: &mut args.diagnostics,
-        inputs: &args.inputs,
-        outputdir,
-        export_stls: args.export_stls.as_deref(),
-        datadir: args.datadir.as_deref(),
-        repair: args.repair == Some(true),
-        convert_unit: args.convert_unit,
-        orient: args.orient == Some(1),
-        arrange: args.arrange.core_mode(),
-        arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
-        allow_newer_file: args.allow_newer_file,
-        load_settings: args
-            .load_settings
-            .as_deref()
-            .map(borrow_preset_labels)
-            .unwrap_or_default(),
-        load_filaments: borrow_preset_labels(args.load_filaments.as_deref().unwrap_or_default()),
-        technology,
-        overrides,
-        adopt_stl: all_stl,
-        write_report,
-        strict_mode,
     })
 }
 
@@ -233,35 +110,40 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         })
         .collect::<Result<Vec<_>, CliFailure>>()?;
     args.technology?;
+    let saved_any = files
+        .iter()
+        .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
     if let Some((bytes, filename)) = files.first()
         && Path::new(filename)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+        && let Err(error @ SliceError::FileVersionNotSupported) =
+            ares_core::validate_project_version(bytes, args.allow_newer_file)
+        && !(saved_any && ares_core::saved_project_is_empty(bytes, filename))
     {
-        crate::check_positional_project_version(bytes, args.allow_newer_file, &report_path)?;
-    }
-    let saved_any = files
-        .iter()
-        .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
-    if saved_any && args.arrange.forced() {
-        return Err(failure(
-            StlExportFailure::Unsupported,
-            "unsupported STL export option --arrange".to_owned(),
+        return Err(crate::failure::slice_error_to_failure(
+            error,
+            &report_path,
+            #[cfg(target_os = "linux")]
+            0,
         ));
     }
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
         let extension = Path::new(filename).extension();
-        extension
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("3mf"))
+        extension.is_some_and(|ext| {
+            ["stl", "oltp", "3mf", "obj", "amf", "drc"]
+                .iter()
+                .any(|name| ext.eq_ignore_ascii_case(name))
+        })
     });
     let all_stl = files.iter().all(|(_, filename)| {
         Path::new(filename)
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
     });
     let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
-    // Only a replacement printer can change the saved bed placement.
-    let saved_presets = saved_any && !args.convert_unit && !args.load_settings.is_empty();
+    let saved_presets =
+        saved_any && (!args.load_settings.is_empty() || !args.load_filaments.is_empty());
     let loaded = if arranged || saved_presets {
         Some(load_presets(
             args.datadir,
@@ -287,39 +169,85 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
                 .to_string()
         })
         .collect::<Vec<_>>();
-    let artifacts = if let Some(loaded) = &loaded {
+    let inputs_paths = inputs
+        .iter()
+        .copied()
+        .zip(&source_paths)
+        .map(|((input, filename), path)| (input, filename, path.as_str()))
+        .collect::<Vec<_>>();
+    let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
+        let options = ares_core::SavedStlExportOptions {
+            convert_unit: args.convert_unit,
+            repair: args.repair,
+            orient: args.orient,
+            arrange: args.arrange.forced(),
+            allow_rotations: args.arrange_options.0,
+            allow_multicolor_oneplate: args.allow_multicolor_oneplate,
+        };
+        let input_path = source_paths.first().map_or("", String::as_str);
+        if let Some(loaded) = &loaded {
+            let settings = as_load_settings_files(&loaded.settings);
+            let filaments = as_load_settings_files(&loaded.filaments);
+            let presets = loaded.request(&settings, &filaments, &args.overrides);
+            ares_core::export_saved_stl_project(
+                input.as_slice(),
+                Some(&presets),
+                input_path,
+                options,
+            )
+        } else {
+            ares_core::export_saved_stl_project(input.as_slice(), None, input_path, options)
+        }
+    } else if let Some(loaded) = &loaded {
         let settings = as_load_settings_files(&loaded.settings);
         let filaments = as_load_settings_files(&loaded.filaments);
         let presets = loaded.request(&settings, &filaments, &args.overrides);
         if saved_presets {
             ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
         } else if args.convert_unit {
-            ares_core::export_stls_arranged_with_unit_conversion(
-                inputs.clone(),
+            ares_core::export_stls_arranged_with_unit_conversion_and_source_paths(
+                inputs_paths.clone(),
                 presets,
                 args.arrange,
-                args.orient,
-                args.arrange_options,
+                ares_core::StlArrangeOptions {
+                    orient: args.orient,
+                    repair: args.repair,
+                    allow_rotations: args.arrange_options.0,
+                    align_to_y_axis: args.arrange_options.1,
+                },
             )
         } else {
             ares_core::export_stls_arranged_with_source_paths(
-                inputs
-                    .iter()
-                    .copied()
-                    .zip(&source_paths)
-                    .map(|((input, filename), path)| (input, filename, path.as_str())),
+                inputs_paths.clone(),
                 presets,
                 args.arrange,
-                args.orient,
-                args.arrange_options,
+                ares_core::StlArrangeOptions {
+                    orient: args.orient,
+                    repair: args.repair,
+                    allow_rotations: args.arrange_options.0,
+                    align_to_y_axis: args.arrange_options.1,
+                },
             )
         }
     } else if args.convert_unit {
-        ares_core::export_stls_with_unit_conversion(inputs.clone(), args.orient)
+        ares_core::export_stls_with_unit_conversion_and_source_paths(
+            inputs_paths.clone(),
+            args.repair,
+            args.orient,
+        )
     } else {
-        ares_core::export_stls(inputs.clone(), args.repair, args.orient)
+        ares_core::export_stls_with_source_paths(inputs_paths.clone(), args.repair, args.orient)
     }
     .map_err(|err| {
+        if saved_any
+            && matches!(
+                &err,
+                SliceError::InvalidInput(message)
+                    if message == "The supplied file couldn't be read because it's empty."
+            )
+        {
+            return CliFailure::empty_selected_import(&args.inputs[0], &report_path, err);
+        }
         if is_preset_stage_error(&err) {
             return preset_stage_failure(err, &mut *args.diagnostics, &report_path);
         }

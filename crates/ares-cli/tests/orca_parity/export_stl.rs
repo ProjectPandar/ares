@@ -12,6 +12,12 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 mod arranged_unplaced;
 #[path = "export_stl/default_placement.rs"]
 mod default_placement;
+#[path = "export_stl/direct_format_helpers.rs"]
+mod direct_format_helpers;
+#[path = "export_stl/direct_formats.rs"]
+mod direct_formats;
+#[path = "export_stl/format_errors.rs"]
+mod format_errors;
 #[path = "export_stl/native_runner.rs"]
 mod native_runner;
 #[cfg(target_os = "linux")]
@@ -21,6 +27,8 @@ mod nearby_edges;
 mod nest_compare;
 #[path = "export_stl/open_retained.rs"]
 mod open_retained;
+#[path = "export_stl/orient_repair.rs"]
+mod orient_repair;
 #[path = "export_stl/plain_arranged.rs"]
 mod plain_arranged;
 #[path = "export_stl/plain_arranged_convert_unit.rs"]
@@ -39,6 +47,8 @@ mod plain_build_fallback;
 mod plain_components;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
+#[path = "export_stl/plain_instances.rs"]
+mod plain_instances;
 #[path = "export_stl/plain_loader_routes.rs"]
 mod plain_loader_routes;
 #[path = "export_stl/plain_multi_convert_unit.rs"]
@@ -75,6 +85,10 @@ mod repeated_corner_closed;
 mod rotation;
 #[path = "export_stl/saved_project.rs"]
 mod saved_project;
+#[path = "export_stl/saved_project_actions.rs"]
+mod saved_project_actions;
+#[path = "export_stl/saved_project_helpers.rs"]
+mod saved_project_helpers;
 #[path = "export_stl/tall_arranged.rs"]
 mod tall_arranged;
 #[path = "export_stl/unconnected_closed.rs"]
@@ -147,11 +161,6 @@ fn cli_stl_export_rejects_deferred_actions_geometry_and_write_errors() {
             &["--export-3mf", "out.3mf", "Valid.stl"][..],
             2,
             "unexpected argument '--export-3mf'",
-        ),
-        (
-            &["--export-stl", "--arrange", "1", "Valid.stl"][..],
-            254,
-            "--arrange",
         ),
         (
             &["--export-stls", "not-dir", "Valid.stl"][..],

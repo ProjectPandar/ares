@@ -2,6 +2,65 @@ use std::path::{Path, PathBuf};
 
 use ares_core::{ConfigOverrides, UpwardMachineInput, UpwardMachineSource};
 
+const UNKNOWN_FORMAT: &str =
+    "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
+const LOAD_FAILED: &str = "Loading of a model file failed.";
+
+pub(super) fn reject_unloadable_inputs(
+    inputs: &[PathBuf],
+    outputdir: &Path,
+) -> Result<(), CliFailure> {
+    for input in inputs {
+        let name = input
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let extension = input
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if name.ends_with(".amf.xml") {
+            return Err(unloadable(input, outputdir, UNKNOWN_FORMAT));
+        }
+        match extension.as_str() {
+            "stl" | "3mf" | "obj" | "amf" | "drc" => continue,
+            "oltp" => {
+                let Ok(bytes) = std::fs::read(input) else {
+                    continue;
+                };
+                if !ares_core::validate_oltp_stl(&bytes) {
+                    return Err(unloadable(input, outputdir, LOAD_FAILED));
+                }
+            }
+            "svg" | "glb" | "gltf" | "fbx" => {
+                let error = crate::unsupported_model_format(&extension)
+                    .expect("unported format mapping covers matched extensions");
+                return Err(stl_failure(
+                    &outputdir.join("result.stl"),
+                    StlExportFailure::Unsupported,
+                    error.to_string(),
+                ));
+            }
+            _ => return Err(unloadable(input, outputdir, UNKNOWN_FORMAT)),
+        }
+    }
+    Ok(())
+}
+
+fn unloadable(input: &Path, outputdir: &Path, message: &str) -> CliFailure {
+    #[cfg(not(target_os = "linux"))]
+    let _ = outputdir;
+    let resolved = crate::positional_warnings::resolve_input(input);
+    CliFailure::export_failure(
+        #[cfg(target_os = "linux")]
+        &outputdir.join("result.stl"),
+        (-6, "The input model file to the slicer can not be parsed."),
+        format!("{}: {message}\n", resolved.display()),
+    )
+}
+
 use crate::{
     CliFailure,
     diagnostics::DiagnosticLog,
@@ -20,6 +79,7 @@ pub(super) struct ExportRequest<'a> {
     pub(super) orient: bool,
     pub(super) arrange: ares_core::CliArrangeMode,
     pub(super) arrange_options: (bool, Option<bool>),
+    pub(super) allow_multicolor_oneplate: Option<bool>,
     pub(super) allow_newer_file: bool,
     pub(super) load_settings: Vec<&'a str>,
     pub(super) load_filaments: Vec<&'a str>,

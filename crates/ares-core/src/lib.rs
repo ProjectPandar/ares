@@ -180,19 +180,20 @@ pub use project::{
     AmfLoadError, CliModel, CliSavedSlicedProject, CliUnsliced3mf, ConfigSubstitution,
     CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata,
     Point3d, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume,
-    ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement, StlExport, StlUnit,
-    ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d,
-    UpwardMachineInput, UpwardMachineSource, export_3mf, export_arranged_sliced_3mf,
-    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
-    export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
-    export_imported_stl_3mf_with_refresh, export_project_3mf, export_project_settings,
-    export_project_settings_with_catalog, export_saved_sliced_3mf,
-    export_saved_sliced_3mf_with_gcode, export_sliced_3mf, export_stl, export_stls,
-    export_stls_arranged, export_stls_arranged_with_source_paths,
-    export_stls_arranged_with_unit_conversion, export_stls_with_presets,
-    export_stls_with_unit_conversion, import_three_mf, is_saved_project_input, load_project,
-    paint_summary, paint_summary_json, print_object_id, project_config_substitutions,
-    replace_invalid_utf8, validate_project_version, validate_stl_preset_stages,
+    ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions,
+    StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,
+    ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource, export_3mf,
+    export_arranged_sliced_3mf, export_imported_stl_3mf,
+    export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
+    export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
+    export_project_3mf, export_project_settings, export_project_settings_with_catalog,
+    export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
+    export_sliced_3mf, export_stl, export_stls_arranged_with_source_paths,
+    export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
+    export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
+    import_three_mf, is_saved_project_input, load_project, paint_summary, paint_summary_json,
+    print_object_id, project_config_substitutions, replace_invalid_utf8, saved_project_is_empty,
+    validate_project_version, validate_stl_preset_stages,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
@@ -241,6 +242,12 @@ impl InputFormat {
             Self::Unknown
         }
     }
+}
+
+/// Whether `input` is a loadable `.oltp`: `load_stl(..., 256)` succeeds and
+/// the resulting mesh has facets (`Model.cpp:355-356`; `Format/STL.cpp:18-30`).
+pub fn validate_oltp_stl(input: &[u8]) -> bool {
+    stl::load_oltp(input).is_ok_and(|(model, _)| !model.triangles().is_empty())
 }
 
 pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {

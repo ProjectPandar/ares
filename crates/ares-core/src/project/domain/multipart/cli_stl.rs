@@ -84,7 +84,7 @@ impl CliModel {
             Self::Saved(_) => unreachable!("saved project must be first"),
             Self::Obj(volume) | Self::Drc(volume) => {
                 let transform = volume.on_bed_transform();
-                objects.push(mesh_object(*volume, transform));
+                objects.push(mesh_object(*volume, transform, true, true));
             }
         }
     }
@@ -93,15 +93,29 @@ impl CliModel {
 fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
     let transform = model.ground_transform();
     let count = usize::from(model.cli_clone_count);
-    let extras = model.extra_instance_transforms().to_vec();
+    let primary_printable = model.instance_printable;
+    let primary_auto_drop = model.instance_auto_drop;
+    let extras: Vec<_> = model
+        .extra_instance_transforms()
+        .iter()
+        .enumerate()
+        .map(|(index, &transform)| {
+            (
+                transform,
+                model.extra_instance_printable[index],
+                model.extra_instance_auto_drop[index],
+            )
+        })
+        .collect();
+    let filament_slot = model.cli_filament_slot;
     for (copy, volume) in std::iter::repeat_n(model.volume, count).enumerate() {
-        let mut object = mesh_object(volume, transform);
-        for extra in &extras {
+        let mut object = mesh_object(volume, transform, primary_printable, primary_auto_drop);
+        for &(extra, printable, auto_drop) in &extras {
             object
                 .instances
-                .push(ProjectInstance::new([1, 0, 0], true, true, *extra));
+                .push(ProjectInstance::new([1, 0, 0], printable, auto_drop, extra));
         }
-        object.region_overrides.extruder = model.cli_filament_slot;
+        object.region_overrides.extruder = filament_slot;
         if count > 1 {
             object.name = format!("{}_{}", object.name, copy + 1);
         }
@@ -109,12 +123,20 @@ fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
     }
 }
 
-fn mesh_object(volume: ProjectVolume, transform: crate::Transform3d) -> ProjectObject {
+fn mesh_object(
+    volume: ProjectVolume,
+    transform: crate::Transform3d,
+    printable: bool,
+    auto_drop: bool,
+) -> ProjectObject {
     let name = volume.name.clone();
     let mut object = stl_object(&name, 0, volume);
-    object
-        .instances
-        .push(ProjectInstance::new([1, 0, 0], true, true, transform));
+    object.instances.push(ProjectInstance::new(
+        [1, 0, 0],
+        printable,
+        auto_drop,
+        transform,
+    ));
     object
 }
 
