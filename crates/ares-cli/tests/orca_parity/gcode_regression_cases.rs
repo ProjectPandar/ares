@@ -214,3 +214,6 @@ mod by_object_ooze_cooldown;
 
 #[path = "inch_mode_limits_and_arcs.rs"]
 mod inch_mode_limits_and_arcs;
+
+#[path = "by_object_restart_temperature.rs"]
+mod by_object_restart_temperature;
