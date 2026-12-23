@@ -57,6 +57,9 @@ mod concentric_ironing_order;
 #[path = "concentric_sparse_forced_order.rs"]
 mod concentric_sparse_forced_order;
 #[cfg(test)]
+#[path = "concentric_sparse_gap_zero.rs"]
+mod concentric_sparse_gap_zero;
+#[cfg(test)]
 #[path = "concentric_top_forced_order.rs"]
 mod concentric_top_forced_order;
 #[path = "concentric_top_order.rs"]
