@@ -200,7 +200,19 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
     ),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
-    let project = crate::plater::initialize_slice_plates(project);
+    let mut project = crate::plater::initialize_slice_plates(project);
+    if !project
+        .documents()
+        .project_settings_raw
+        .contains_key("flush_volumes_matrix")
+        && project
+            .documents()
+            .project_settings_raw
+            .contains_key("filament_colour")
+        && let Some((context, overrides)) = preparation
+    {
+        project.prepare_cli_flush_matrix(context, overrides)?;
+    }
     let project = crate::plater::fit_slice_wipe_tower(project, plate)?;
     apply_plate(
         project.select_plate(plate)?,

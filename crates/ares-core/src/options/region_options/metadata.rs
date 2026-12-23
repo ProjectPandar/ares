@@ -2,8 +2,6 @@
 
 use crate::options::OrcaFloatOrPercentsNullable;
 
-use std::{iter::Peekable, str::Chars};
-
 use serde::{
     Deserialize,
     de::value::{BorrowedStrDeserializer, Error as ValueError},
@@ -90,7 +88,7 @@ impl RegionMetadataCodec for OrcaInts {
 
 impl RegionMetadataCodec for OrcaString {
     fn deserialize_metadata(value: &str) -> Result<Self, String> {
-        unescape_string_cstyle(value).map(Self)
+        crate::options::model_config_deserialize::wire::decode_scalar_string(value).map(Self)
     }
 }
 
@@ -100,91 +98,6 @@ impl RegionMetadataCodec for OrcaStrings {
     }
 }
 
-fn unescape_string_cstyle(value: &str) -> Result<String, String> {
-    let mut input = value.chars();
-    let mut output = String::with_capacity(value.len());
-    while let Some(character) = input.next() {
-        if character != '\\' {
-            output.push(character);
-            continue;
-        }
-        output.push(unescape_character(
-            input
-                .next()
-                .ok_or_else(|| "trailing escape in Orca string".to_owned())?,
-        ));
-    }
-    Ok(output)
-}
-
 pub(crate) fn unescape_strings_cstyle(value: &str) -> Result<Vec<String>, String> {
-    if value.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut input = value.chars().peekable();
-    let mut output = Vec::new();
-    loop {
-        while matches!(input.peek(), Some(' ' | '\t')) {
-            input.next();
-        }
-        let Some(&first) = input.peek() else {
-            return Ok(output);
-        };
-
-        let item = if first == '"' {
-            input.next();
-            read_quoted_string(&mut input)?
-        } else {
-            read_unquoted_string(&mut input)
-        };
-        output.push(item);
-
-        if first == '"' {
-            while matches!(input.peek(), Some(' ' | '\t')) {
-                input.next();
-            }
-        }
-        match input.next() {
-            None => return Ok(output),
-            Some(';') if input.peek().is_none() => {
-                output.push(String::new());
-                return Ok(output);
-            }
-            Some(';') => {}
-            Some(_) => return Err("expected semicolon after quoted Orca string".to_owned()),
-        }
-    }
-}
-
-fn read_quoted_string(input: &mut Peekable<Chars<'_>>) -> Result<String, String> {
-    let mut output = String::new();
-    loop {
-        match input.next() {
-            Some('"') => return Ok(output),
-            Some('\\') => {
-                output.push(unescape_character(input.next().ok_or_else(|| {
-                    "trailing escape in quoted Orca string".to_owned()
-                })?))
-            }
-            Some(character) => output.push(character),
-            None => return Err("unterminated quoted Orca string".to_owned()),
-        }
-    }
-}
-
-fn read_unquoted_string(input: &mut Peekable<Chars<'_>>) -> String {
-    let mut output = String::new();
-    while input.peek().is_some_and(|character| *character != ';') {
-        output.push(input.next().unwrap());
-    }
-    output
-}
-
-fn unescape_character(character: char) -> char {
-    match character {
-        'r' => '\r',
-        'n' => '\n',
-        other => other,
-    }
+    crate::options::model_config_deserialize::wire::decode_string_vector(value)
 }
