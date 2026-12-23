@@ -1,7 +1,4 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
 
 use crate::CliFailure;
 
@@ -26,13 +23,6 @@ pub(super) fn read_model<'a>(
         .and_then(|name| name.to_str())
         .ok_or_else(|| failed("invalid source filename".to_owned()))?;
     Ok((input, filename))
-}
-
-pub(super) fn read_models<'a>(
-    paths: &'a [PathBuf],
-    output: &Path,
-) -> Result<Vec<(Vec<u8>, &'a str)>, CliFailure> {
-    paths.iter().map(|path| read_model(path, output)).collect()
 }
 
 pub(super) fn version_report(args: &crate::args::DirectSliceArgs) -> PathBuf {

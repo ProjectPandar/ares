@@ -177,6 +177,7 @@ pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,
     slice_with_profiles_validated,
 };
+pub use project::is_bbl_family_3mf_input;
 pub use project::{
     AmfLoadError, CliModel, CliSavedSlicedProject, CliUnsliced3mf, ConfigSubstitution,
     CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata,
