@@ -19,7 +19,11 @@ impl CliPresetProject {
                 catalog,
             );
         };
-        let (project, preparation) = loaded.into_direct_project(overrides)?;
+        let (project, preparation) = if loaded.is_bbl_family_3mf() {
+            loaded.into_direct_project(overrides)?
+        } else {
+            loaded.into_unretained_project(overrides)?
+        };
         export_loaded_project_settings(project, preparation, Some(catalog))
     }
 
