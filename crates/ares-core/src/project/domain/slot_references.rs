@@ -2,8 +2,12 @@ use super::Project;
 use crate::{
     OrcaInt,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
+    options::NozzleVolumeType,
     plater::SlotChange,
-    project::{model_settings::Metadata, plate_config::parse_int_list},
+    project::{
+        model_settings::Metadata,
+        plate_config::{parse_int_list, parse_plate_filament_map, parse_plate_volume_map},
+    },
 };
 
 impl Project {
@@ -30,8 +34,13 @@ impl Project {
             info.gcodes
                 .retain_mut(|item| remap_tool_change(item, change));
         }
+        // `PartPlate.cpp:5914-5927`: the first extruder's flow, Hybrid as Standard.
+        let volume = match self.settings.project.gcode.nozzle_volume_type.0.first() {
+            None | Some(NozzleVolumeType::Hybrid) => NozzleVolumeType::Standard,
+            Some(&volume) => volume,
+        };
         for plate in &mut self.documents.model_settings.plates {
-            remap_plate_metadata(&mut plate.metadata, change);
+            remap_plate_metadata(&mut plate.metadata, change, volume as i32);
         }
     }
 }
@@ -51,7 +60,7 @@ fn remap_tool_change(item: &mut CustomGCodeItem, change: SlotChange) -> bool {
     true
 }
 
-fn remap_plate_metadata(metadata: &mut [Metadata], change: SlotChange) {
+fn remap_plate_metadata(metadata: &mut [Metadata], change: SlotChange, volume: i32) {
     let ranges = metadata
         .iter()
         .rfind(|item| item.key == "other_layers_print_sequence_nums")
@@ -59,31 +68,23 @@ fn remap_plate_metadata(metadata: &mut [Metadata], change: SlotChange) {
         .unwrap_or_default();
     for item in metadata {
         let updated = match item.key.as_str() {
-            "first_layer_print_sequence" | "other_layers_print_sequence" => {
-                let Some(ids) = parse_int_list(&item.value) else {
-                    continue;
-                };
-                remap_print_order(&item.key, &ids, ranges, change)
+            "first_layer_print_sequence" => parse_int_list(&item.value).map(|mut order| {
+                change.remap_order(&mut order, true);
+                order
+            }),
+            "other_layers_print_sequence" => {
+                parse_int_list(&item.value).and_then(|values| remap_ranges(&values, ranges, change))
             }
-            key @ ("filament_maps"
-            | "filament_map"
-            | "filament_nozzle_map"
-            | "filament_volume_map") => {
-                let Some(mut values) = parse_int_list(&item.value) else {
-                    continue;
-                };
-                match change {
-                    SlotChange::Insert { at, .. } => {
-                        let default = i32::from(matches!(key, "filament_maps" | "filament_map"));
-                        values.insert((at as usize - 1).min(values.len()), default);
-                    }
-                    SlotChange::Remove { at, .. } if at as usize <= values.len() => {
-                        values.remove(at as usize - 1);
-                    }
-                    SlotChange::Remove { .. } => continue,
-                }
-                Some(values)
+            "filament_maps" | "filament_map" => {
+                parse_plate_filament_map(&item.value).map(|mut map| {
+                    change.remap_map(&mut map, 1, 1);
+                    map
+                })
             }
+            "filament_volume_maps" => parse_plate_volume_map(&item.value).map(|mut map| {
+                change.remap_map(&mut map, volume, NozzleVolumeType::Standard as i32);
+                map
+            }),
             _ => continue,
         };
         if let Some(values) = updated {
@@ -96,35 +97,21 @@ fn remap_plate_metadata(metadata: &mut [Metadata], change: SlotChange) {
     }
 }
 
-pub(super) fn remap_print_order(
-    key: &str,
-    values: &[i32],
-    ranges: usize,
-    change: SlotChange,
-) -> Option<Vec<i32>> {
-    let mut remapped = Vec::new();
-    let order = |ids: &[i32]| {
-        let mut slots = ids
-            .iter()
-            .filter_map(|slot| change.surviving(*slot))
-            .collect::<Vec<_>>();
-        if let SlotChange::Insert { at, .. } = change {
-            slots.push(at);
-        }
-        slots
-    };
-    if key == "first_layer_print_sequence" {
-        if !values.is_empty() && values[0] != 0 {
-            return Some(order(values));
-        }
-    } else if ranges != 0 && values.len().is_multiple_of(ranges) && values.len() / ranges >= 2 {
-        for range in values.chunks_exact(values.len() / ranges) {
-            remapped.extend_from_slice(&range[..2]);
-            remapped.extend(order(&range[2..]));
-        }
-        return Some(remapped);
+/// The flat ranges, `begin end order..` each, split as `get_other_layers_print_sequence` does
+/// (`ParameterUtils.cpp:11-34`): equal widths, without the remainder.
+fn remap_ranges(values: &[i32], ranges: usize, change: SlotChange) -> Option<Vec<i32>> {
+    let width = values.len().checked_div(ranges)?;
+    if width < 2 {
+        return None;
     }
-    None
+    let mut remapped = Vec::with_capacity(values.len() + ranges);
+    for range in values.chunks_exact(width).take(ranges) {
+        let mut order = range[2..].to_vec();
+        change.remap_order(&mut order, false);
+        remapped.extend_from_slice(&range[..2]);
+        remapped.extend(order);
+    }
+    Some(remapped)
 }
 
 fn remap_assignment(slot: &mut Option<OrcaInt>, change: SlotChange) {
