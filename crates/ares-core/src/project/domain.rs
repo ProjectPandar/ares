@@ -154,16 +154,18 @@ impl Project {
         self.apply_legacy_bbl_wrapping_disable();
     }
 
-    /// `OrcaSlicer.cpp:1792,4287-4290`: a BBL-family 3MF older than 2.2.0
-    /// force-disables wrapping detection after presets and CLI overrides.
+    /// `OrcaSlicer.cpp:1547,1792,4287-4290`: a BBL-family 3MF older than 2.2.0
+    /// force-disables wrapping detection after presets and CLI overrides; a
+    /// missing or unreadable version stays at the default 0.0.0.
     pub(crate) fn apply_legacy_bbl_wrapping_disable(&mut self) {
         if !self.documents.bbl_family_3mf {
             return;
         }
-        let Some(version) = self.documents.preset_file_version.as_deref() else {
-            return;
+        let old = match self.documents.preset_file_version.as_deref() {
+            Some(version) => crate::project::preset_version::older_than(version, (2, 2, 0)),
+            None => true,
         };
-        if !crate::project::preset_version::older_than(version, (2, 2, 0)) {
+        if !old {
             return;
         }
         self.settings.process.gcode.enable_wrapping_detection.0 = false;
