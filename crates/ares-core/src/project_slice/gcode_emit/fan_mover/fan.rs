@@ -19,7 +19,9 @@ impl FanMover {
             self.process_delayed_fan(raw, fan_speed);
         } else if self.kickstart <= 0.0 {
             // Nothing to do — printed in the buffer as other lines are.
-        } else if let Some(kick) = &mut self.current_kickstart {
+        } else if let Some(kick) = &mut self.current_kickstart
+            && kick.time > 0.0
+        {
             if self.back_buffer_fan_speed >= fan_speed {
                 self.current_kickstart = None;
             } else {
@@ -36,7 +38,12 @@ impl FanMover {
             let kickstart_duration =
                 self.kickstart * f32::from(fan_speed - self.back_buffer_fan_speed) / 100.0;
             self.push_buffer(
-                BufferData::new(set_fan_line(100, self.gcode_comments), 0.0, fan_speed, true),
+                BufferData::new(
+                    set_fan_line(100, self.gcode_comments, self.part_cooling_fan_min_pwm),
+                    0.0,
+                    fan_speed,
+                    true,
+                ),
                 &LineMotion::default(),
                 self.position,
                 self.e_position,
@@ -61,11 +68,14 @@ impl FanMover {
                 self.print_in_middle(
                     0,
                     (self.buffer_time_size - f64::from(self.nb_seconds_delay)) as f32,
-                    &set_fan_line(100, self.gcode_comments),
+                    &set_fan_line(100, self.gcode_comments, self.part_cooling_fan_min_pwm),
                 );
             } else {
-                self.output
-                    .push_str(&set_fan_line(100, self.gcode_comments));
+                self.output.push_str(&set_fan_line(
+                    100,
+                    self.gcode_comments,
+                    self.part_cooling_fan_min_pwm,
+                ));
             }
             let kickstart_duration =
                 self.kickstart * f32::from(fan_speed - self.front_buffer_fan_speed) / 100.0;

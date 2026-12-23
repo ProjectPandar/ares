@@ -4,37 +4,51 @@ use super::{FanMover, helpers::LineMotion};
 
 impl FanMover {
     pub(super) fn process_g_command(&mut self, command: &str, motion: &mut LineMotion) -> f64 {
-        let mut time = 0.0;
-        let number: i32 = command[1..].parse().unwrap_or(-1);
+        let number = atoi_prefix(&command[1..]);
         if number == 0 || number == 1 {
-            time = self.linear_motion_time(motion);
+            self.linear_motion_time(motion)
+        } else {
+            0.0
         }
-        time
     }
 
     fn linear_motion_time(&self, motion: &mut LineMotion) -> f64 {
-        let mut time = 0.0;
         let (dx, dy, dz) = (
-            motion.x.map_or(0.0, |value| value - self.position[0]),
-            motion.y.map_or(0.0, |value| value - self.position[1]),
-            motion.z.map_or(0.0, |value| value - self.position[2]),
+            f64::from(motion.dx),
+            f64::from(motion.dy),
+            f64::from(motion.dz),
         );
-        motion.dx = dx;
-        motion.dy = dy;
-        motion.dz = dz;
-        let (dx, dy, dz) = (f64::from(dx), f64::from(dy), f64::from(dz));
         let dist_sq = dx * dx + dy * dy + dz * dz;
         if dist_sq > 0.0 {
             let dist = dist_sq.sqrt();
             motion.dist = dist as f32;
             if self.current_speed > 0.0 {
-                time = dist / self.current_speed;
+                return dist / self.current_speed;
             }
         }
-        time
+        0.0
     }
 
-    pub(super) fn track_motion(&mut self, motion: &mut LineMotion) {
+    pub(super) fn prepare_motion(&self, motion: &mut LineMotion) {
+        if let Some(x) = motion.x {
+            motion.dx = x - self.position[0];
+        }
+        if let Some(y) = motion.y {
+            motion.dy = y - self.position[1];
+        }
+        if let Some(z) = motion.z {
+            motion.dz = z - self.position[2];
+        }
+        if let Some(e) = motion.e {
+            motion.de = if self.relative_e {
+                e
+            } else {
+                e - self.e_position
+            };
+        }
+    }
+
+    pub(super) fn commit_reader(&mut self, motion: &LineMotion) {
         if let Some(x) = motion.x {
             self.position[0] = x;
         }
@@ -45,16 +59,35 @@ impl FanMover {
             self.position[2] = z;
         }
         if let Some(e) = motion.e {
-            motion.de = if self.relative_e {
-                e
-            } else {
-                e - self.e_position
-            };
-            self.e_position = if self.relative_e {
-                self.e_position + e
-            } else {
-                e
-            };
+            self.e_position = e;
         }
+    }
+}
+
+fn atoi_prefix(text: &str) -> i32 {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+        index += 1;
+    }
+    let mut sign = 1_i64;
+    if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
+        if bytes[index] == b'-' {
+            sign = -1;
+        }
+        index += 1;
+    }
+    let start = index;
+    let mut value = 0_i64;
+    while index < bytes.len() && bytes[index].is_ascii_digit() {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(i64::from(bytes[index] - b'0'));
+        index += 1;
+    }
+    if index == start {
+        0
+    } else {
+        (value * sign).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
     }
 }

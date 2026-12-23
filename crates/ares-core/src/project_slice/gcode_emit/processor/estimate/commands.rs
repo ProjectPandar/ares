@@ -153,8 +153,7 @@ pub(super) fn synchronizes_planner(
     {
         return false;
     }
-    is_command(command, "M0")
-        || is_command(command, "M1")
+    is_command(command, "M1")
         || ((is_command(command, "M400")
             || is_command(command, "M109")
             || is_command(command, "VM109")

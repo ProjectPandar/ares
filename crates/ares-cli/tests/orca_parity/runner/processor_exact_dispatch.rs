@@ -54,6 +54,18 @@ fn append_before_layer_gcode(input: &[u8], suffix: &str) -> Vec<u8> {
     })
 }
 
+fn set_layer_change_gcode(input: &[u8], template: &str) -> Vec<u8> {
+    let template = template.to_owned();
+    rewrite_archive(input, move |name, source| {
+        if name != "Metadata/project_settings.config" {
+            return None;
+        }
+        let mut settings: Value = serde_json::from_str(source).unwrap();
+        settings["layer_change_gcode"] = json!(template);
+        Some(settings.to_string())
+    })
+}
+
 #[test]
 fn lowercase_m204_matches_native_timing() {
     let runner = OrcaRunner::from_env()
@@ -109,6 +121,34 @@ fn marlin_set_velocity_limit_is_ignored_like_native() {
     let project = append_before_layer_gcode(STOCK, "SET_VELOCITY_LIMIT ACCEL=20000\n");
     let case = NativeCase::slice_live(&runner, &project, "marlin-setvel-ignored-");
     assert!(case.native.contains("\nSET_VELOCITY_LIMIT ACCEL=20000\n"));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn m0_between_moves_is_ignored_like_native() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("official v2.5.0 slicing oracle");
+    let project = set_layer_change_gcode(
+        KLIPPER,
+        "{if layer_num == 0}\nG1 X0 Y0 F6000\nG1 X50 Y0 F12000\nM0\nG1 X100 Y0 F12000\nG1 X150 Y0 F6000\n{endif}\n",
+    );
+    let case = NativeCase::slice_live(&runner, &project, "m0-between-moves-");
+    assert!(case.native.contains("\nM0\n"));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn m1_between_moves_synchronizes_like_native() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("official v2.5.0 slicing oracle");
+    let project = set_layer_change_gcode(
+        KLIPPER,
+        "{if layer_num == 0}\nG1 X0 Y0 F6000\nG1 X50 Y0 F12000\nM1\nG1 X100 Y0 F12000\nG1 X150 Y0 F6000\n{endif}\n",
+    );
+    let case = NativeCase::slice_live(&runner, &project, "m1-between-moves-");
+    assert!(case.native.contains("\nM1\n"));
     case.compare(GenerationMetadata::default());
 }
 
