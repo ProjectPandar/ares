@@ -6,7 +6,7 @@ use ares_core::UpwardMachineSource;
 use crate::failure::CliFailure;
 
 pub(super) fn prepare_replacement_upward(
-    project: &mut ares_core::CliPresetProject<'_>,
+    project: &mut ares_core::CliPresetProject,
     resources: Option<&Path>,
     refresh: Option<&ares_core::NativeRefreshPresets>,
 ) -> Result<(), CliFailure> {
