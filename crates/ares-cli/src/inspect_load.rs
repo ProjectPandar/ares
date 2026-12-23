@@ -57,16 +57,16 @@ pub(super) fn load(
         if crate::input_extension(input_path).as_deref() == Some("3mf")
             && ares_core::is_saved_project_input(&input, &filename)
         {
-            let opened = ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file)
-                .map_err(|error| {
+            ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file).map_err(
+                |error| {
                     slice_error_to_failure(
                         error,
                         &report,
                         #[cfg(target_os = "linux")]
                         0,
                     )
-                })?;
-            crate::positional_warnings::report_mixed_load_warning(opened.mixed_load_warning());
+                },
+            )?;
         }
         inputs.push((input, filename));
         let resolved = crate::positional_warnings::resolve_input(input_path);

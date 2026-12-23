@@ -141,7 +141,6 @@ pub(super) async fn run_direct(
         let (input, filename) = &models[0];
         let project = ares_core::CliUnsliced3mf::admit(input, filename)
             .map_err(|error| import_error(error, &args.inputs))?;
-        crate::positional_warnings::report_mixed_load_warning(project.mixed_load_warning());
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
         Some(project.with_volume_repair(args.repair == Some(true)))
     } else {
@@ -224,13 +223,6 @@ pub(super) async fn run_direct(
         let request = saved_export(args, &version_report, &overrides);
         let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
-        if let Err(error) = project.check_mixed_filament_load() {
-            return Err(crate::failure::mixed_filament_load_failure(
-                error,
-                &version_report,
-                upward_report,
-            ));
-        }
         args.diagnostics.project_vendors(
             source,
             (presets.settings, presets.filaments, presets.loaded_sources),

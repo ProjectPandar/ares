@@ -12,6 +12,7 @@ mod downward;
 mod export_3mf;
 mod export_stl;
 mod failure;
+mod first_3mf;
 mod gcode_file_sink;
 mod hub_ams;
 mod inspect_load;
@@ -35,6 +36,7 @@ mod settings_export;
 mod slice_cache;
 mod slice_plates;
 mod statistics;
+mod strict_only;
 use std::{fs, io};
 
 use args::{Commands, SliceArgs, require_single_input};
@@ -65,33 +67,45 @@ async fn main() {
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict_enabled();
     let mut warnings = PositionalWarnings::default();
-    let result = match cli.command {
-        Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(&args) => {
-            Err(plugin::unsupported_route().into())
-        }
-        Some(Commands::Slice(args)) => cli_actions::run_slice_command(&args, &mut warnings).await,
-        Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
-        None if cli.direct.export_stl && cli.direct.selection.is_some() => {
-            cli_actions::run_direct_export_stl_slice(
-                &mut cli.direct,
-                (export_before_slice, info_before_slice),
-                &mut warnings,
-            )
-            .await
-        }
-        None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
-            cli_info::run_export_stl_with_info(&mut cli.direct)
-        }
-        None if cli.direct.inspect_mesh.is_some() => mesh_inspect::run(cli.direct),
-        None if cli.direct.inspect_paint.is_some() => paint_inspect::run(cli.direct),
-        None if cli.direct.strict_only_route() => run_strict_only(&mut cli.direct),
-        None => {
-            cli_info::dispatch_none(
-                cli.direct,
-                (export_before_slice, info_before_slice),
-                &mut warnings,
-            )
-            .await
+    let preflight = match &cli.command {
+        Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(args) => Ok(()),
+        Some(Commands::Slice(args)) => first_3mf::admit_slice(args),
+        Some(Commands::AresSliceSession(_)) => Ok(()),
+        None => first_3mf::admit_direct(&cli.direct),
+    };
+    let result = if let Err(failure) = preflight {
+        Err(failure)
+    } else {
+        match cli.command {
+            Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(&args) => {
+                Err(plugin::unsupported_route().into())
+            }
+            Some(Commands::Slice(args)) => {
+                cli_actions::run_slice_command(&args, &mut warnings).await
+            }
+            Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
+            None if cli.direct.export_stl && cli.direct.selection.is_some() => {
+                cli_actions::run_direct_export_stl_slice(
+                    &mut cli.direct,
+                    (export_before_slice, info_before_slice),
+                    &mut warnings,
+                )
+                .await
+            }
+            None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
+                cli_info::run_export_stl_with_info(&mut cli.direct)
+            }
+            None if cli.direct.inspect_mesh.is_some() => mesh_inspect::run(cli.direct),
+            None if cli.direct.inspect_paint.is_some() => paint_inspect::run(cli.direct),
+            None if cli.direct.strict_only_route() => strict_only::run(&mut cli.direct),
+            None => {
+                cli_info::dispatch_none(
+                    cli.direct,
+                    (export_before_slice, info_before_slice),
+                    &mut warnings,
+                )
+                .await
+            }
         }
     };
     if let Err(failure) = result {
@@ -102,25 +116,6 @@ async fn main() {
             strict_mode,
         );
     }
-}
-
-fn run_strict_only(args: &mut args::DirectSliceArgs) -> Result<(), CliFailure> {
-    let output = args.outputdir.clone().unwrap_or_default();
-    let report = output.join("result.json");
-    #[cfg(not(target_os = "linux"))]
-    let _ = &report;
-    if !args.inputs.is_empty() {
-        let _ = crate::inspect_load::load(args, &output)?;
-    }
-    #[cfg(target_os = "linux")]
-    result_json::write_action_result(
-        &report,
-        (0, "Success."),
-        (0, args.strict_enabled()),
-        &[],
-        &[],
-    );
-    Ok(())
 }
 
 async fn run_slice(args: &SliceArgs, warnings: &mut PositionalWarnings) -> Result<(), CliFailure> {
@@ -249,7 +244,6 @@ async fn run_slice(args: &SliceArgs, warnings: &mut PositionalWarnings) -> Resul
         let admitted =
             ares_core::CliPresetProject::open(&input, args.allow_newer_file).map_err(map_err)?;
         admitted.check_post_process(&context).map_err(map_err)?;
-        crate::positional_warnings::report_mixed_load_warning(admitted.mixed_load_warning());
         failure::reject_technology_mismatch(&admitted, &overrides, args.input(), args.output())?;
         warnings.record(args.input(), args.output(), admitted.substitutions());
         if let Some(catalog) = &args.project_preset_catalog

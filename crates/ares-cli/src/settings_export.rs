@@ -241,23 +241,14 @@ fn export_json(
     if explicit {
         post_process?;
     }
-    crate::positional_warnings::report_mixed_load_warning(opened.mixed_load_warning());
     let source = opened.upward_source().map_err(io::Error::other)?;
     let mut upward_report = Vec::new();
-    let check_mixed =
-        |opened: &CliPresetProject<'_>, upward: &[String]| -> Result<(), CliFailure> {
-            opened.check_mixed_filament_load().map_err(|error| {
-                crate::failure::mixed_filament_load_failure(error, request.report, upward.to_vec())
-            })
-        };
     let json = if explicit && opened.is_bbl_family_3mf() {
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, None)?;
         }
-        check_mixed(&opened, &upward_report)?;
         export_explicit(opened, request, diagnostics)?
     } else if !opened.is_bbl_family_3mf() {
-        check_mixed(&opened, &upward_report)?;
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
         opened
@@ -275,7 +266,6 @@ fn export_json(
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         }
-        check_mixed(&opened, &upward_report)?;
         if let Some(log) = diagnostics {
             log.project_vendors(
                 source,

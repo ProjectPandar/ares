@@ -64,6 +64,12 @@ struct Session {
 }
 
 pub(super) async fn run(args: Args) -> Result<(), CliFailure> {
+    crate::first_3mf::admit(
+        std::slice::from_ref(&args.input),
+        false,
+        true,
+        std::path::Path::new("result.json"),
+    )?;
     let mut session = Session::open(args)?;
     let mut events = io::stdout().lock();
     send(&mut events, json!({"event": "ready"}))?;
@@ -101,7 +107,6 @@ impl Session {
         }
         let input = fs::read(&args.input)?;
         let mut admitted = CliPresetProject::open(&input, false).map_err(io::Error::other)?;
-        crate::positional_warnings::report_mixed_load_warning(admitted.mixed_load_warning());
         let source = admitted.take_upward_source().map_err(io::Error::other)?;
         let resources = crate::installed_resources::resolve(args.resources_dir.as_deref())?;
         let machine = crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
