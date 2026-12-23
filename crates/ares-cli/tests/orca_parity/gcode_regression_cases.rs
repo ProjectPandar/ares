@@ -205,3 +205,15 @@ mod lightning_smoothing;
 mod sparse_infill_smoothing;
 #[path = "trapezoidal_smoothing.rs"]
 mod trapezoidal_smoothing;
+
+#[path = "firmware_retraction_feedrate.rs"]
+mod firmware_retraction_feedrate;
+
+#[path = "by_object_ooze_cooldown.rs"]
+mod by_object_ooze_cooldown;
+
+#[path = "inch_mode_limits_and_arcs.rs"]
+mod inch_mode_limits_and_arcs;
+
+#[path = "by_object_restart_temperature.rs"]
+mod by_object_restart_temperature;
