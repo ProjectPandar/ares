@@ -1,5 +1,4 @@
 use std::{
-    collections::VecDeque,
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
@@ -22,6 +21,7 @@ fn two_heads_saved_switcher_flag_is_cleared_on_cli_slice() {
         TWO_HEADS,
         "has_filament_switcher",
         "1",
+        true,
     );
 }
 
@@ -32,6 +32,7 @@ fn two_heads_saved_dynamic_map_flag_is_cleared_on_cli_slice() {
         TWO_HEADS,
         "enable_filament_dynamic_map",
         "1",
+        true,
     );
 }
 
@@ -42,6 +43,7 @@ fn two_heads_saved_switcher_flag_is_cleared_on_slice_zero() {
         TWO_HEADS,
         "has_filament_switcher",
         "0",
+        true,
     );
 }
 
@@ -52,6 +54,7 @@ fn two_heads_saved_dynamic_map_flag_is_cleared_on_slice_zero() {
         TWO_HEADS,
         "enable_filament_dynamic_map",
         "0",
+        true,
     );
 }
 
@@ -62,6 +65,7 @@ fn right_tpu_saved_switcher_flag_is_cleared_on_cli_slice() {
         RIGHT_TPU,
         "has_filament_switcher",
         "1",
+        false,
     );
 }
 
@@ -72,6 +76,7 @@ fn right_tpu_saved_dynamic_map_flag_is_cleared_on_cli_slice() {
         RIGHT_TPU,
         "enable_filament_dynamic_map",
         "1",
+        false,
     );
 }
 
@@ -82,6 +87,7 @@ fn right_tpu_saved_switcher_flag_is_cleared_on_slice_zero() {
         RIGHT_TPU,
         "has_filament_switcher",
         "0",
+        false,
     );
 }
 
@@ -92,15 +98,23 @@ fn right_tpu_saved_dynamic_map_flag_is_cleared_on_slice_zero() {
         RIGHT_TPU,
         "enable_filament_dynamic_map",
         "0",
+        false,
     );
 }
 
-fn compare(label: &str, plain: &[u8], key: &str, slice: &str) {
+fn compare(label: &str, plain: &[u8], key: &str, slice: &str, explicit_x: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         crate::native_environment::skipped("saved switcher flags need a Native oracle");
         return;
     };
     let saved = with_flag(plain, key);
+    let (plain, saved) = if explicit_x {
+        (with_explicit_x(plain), with_explicit_x(&saved))
+    } else {
+        (plain.to_vec(), saved)
+    };
+    let plain = plain.as_slice();
+    let saved = saved.as_slice();
     let work = runner.work_dir();
     let (plain_output, plain_path) = direct_slice(work, &format!("{label}plain"), plain, slice);
     assert!(
@@ -109,7 +123,7 @@ fn compare(label: &str, plain: &[u8], key: &str, slice: &str) {
         String::from_utf8_lossy(&plain_output.stderr)
     );
     let plain_gcode = read_gcode(plain_path);
-    let (saved_output, saved_path) = direct_slice(work, &format!("{label}saved"), &saved, slice);
+    let (saved_output, saved_path) = direct_slice(work, &format!("{label}saved"), saved, slice);
     assert!(
         saved_output.status.success(),
         "{label}saved kept the saved flag: {}",
@@ -120,24 +134,22 @@ fn compare(label: &str, plain: &[u8], key: &str, slice: &str) {
     assert!(saved_gcode.contains("; enable_filament_dynamic_map = 0\n"));
     assert_eq!(saved_gcode, plain_gcode);
 
-    let native_saved = NativeCase::slice_live(&runner, &saved, &format!("{label}native-saved-"));
+    let native_saved = NativeCase::slice_live(&runner, saved, &format!("{label}native-saved-"));
     let native_plain = NativeCase::slice_live(&runner, plain, &format!("{label}native-plain-"));
     assert_eq!(
         without_generated_line(&native_saved.native),
         without_generated_line(&native_plain.native),
         "{label} Native kept the saved flag"
     );
-    // The edited copy must differ from Native exactly as the plain copy
-    // does: no fuzzy allowance, the whole line difference is compared.
     assert_eq!(
-        line_difference(&saved_gcode, &native_saved.native),
-        line_difference(&plain_gcode, &native_plain.native),
-        "{label} saved-vs-Native difference changed"
+        without_generated_line(&saved_gcode),
+        without_generated_line(&native_saved.native),
+        "{label} saved full output"
     );
     assert_eq!(
-        line_difference(&native_saved.native, &saved_gcode),
-        line_difference(&native_plain.native, &plain_gcode),
-        "{label} Native-vs-saved difference changed"
+        without_generated_line(&plain_gcode),
+        without_generated_line(&native_plain.native),
+        "{label} plain full output"
     );
 }
 
@@ -172,6 +184,24 @@ fn with_flag(project: &[u8], key: &str) -> Vec<u8> {
     })
 }
 
+fn with_explicit_x(project: &[u8]) -> Vec<u8> {
+    rewrite_project(project, |member, bytes| {
+        if member != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+        let script = settings["change_filament_gcode"].as_str().unwrap();
+        assert_eq!(
+            script.matches("G1 Y265 F18000").count(),
+            1,
+            "expected exactly one unqualified final Y move"
+        );
+        settings["change_filament_gcode"] =
+            json!(script.replacen("G1 Y265 F18000", "G1 X100 Y265 F18000", 1));
+        serde_json::to_vec(&settings).unwrap()
+    })
+}
+
 fn rewrite_project(input: &[u8], edit_member: impl Fn(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8> {
     let mut reader = zip::ZipArchive::new(Cursor::new(input)).unwrap();
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -194,19 +224,4 @@ fn without_generated_line(gcode: &str) -> Vec<&str> {
         .lines()
         .filter(|line| !line.starts_with("; generated by OrcaSlicer"))
         .collect()
-}
-
-/// Lines of `first` left over after cancelling against `second`, in
-/// order of first appearance. The `; generated by` line is dropped.
-fn line_difference(first: &str, second: &str) -> Vec<String> {
-    let mut pool: VecDeque<&str> = without_generated_line(second).into_iter().collect();
-    let mut only = Vec::new();
-    for line in without_generated_line(first) {
-        if let Some(position) = pool.iter().position(|candidate| *candidate == line) {
-            pool.remove(position);
-        } else {
-            only.push(line.to_owned());
-        }
-    }
-    only
 }
