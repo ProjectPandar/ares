@@ -18,6 +18,12 @@ const H2D: &[u8] = include_bytes!(
 );
 const K1: &[u8] =
     include_bytes!("../../../../tests/parity/flush-volumes-matrix-cli/k1-single-pla.3mf");
+const K1_HEAD1: &[u8] = include_bytes!(
+    "../../../../tests/parity/flush-volumes-matrix-cli/k1-single-pla-head1-only.3mf"
+);
+const X2D: &[u8] = include_bytes!(
+    "../../../../tests/parity/filament-group-flush-geometry/x2d_pla_auto_map_first_head_area_excludes_left_object.3mf"
+);
 const CORE_ONE: &[u8] =
     include_bytes!("../../../../tests/parity/flush-volumes-matrix-cli/core-one-single-pla.3mf");
 const MATRIX_ERROR: &str = "Flush volumes matrix do not match to the correct size!";
@@ -149,6 +155,57 @@ fn h2d_flush_volumes_matrix_cli_four_entries_match_native() {
 #[test]
 fn k1_nozzle_diameter_override_preserves_saved_flush_matrix() {
     compare_row("k1-two-nozzles", K1, &["--nozzle-diameter", "0.4,0.4"]);
+}
+
+#[test]
+fn h2d_nozzle_diameter_fewer_nozzles_matches_native_refusal() {
+    compare_row("h2d-fewer-nozzles", H2D, &["--nozzle-diameter", "0.4"]);
+}
+
+#[test]
+fn k1_two_nozzles_with_nozzle_volume_type_matches_native() {
+    compare_row(
+        "k1-two-nozzles-volume-type",
+        K1,
+        &[
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "--nozzle-volume-type",
+            "Standard,Standard",
+        ],
+    );
+}
+
+#[test]
+fn k1_head1_only_manual_map_with_nozzle_override_matches_native() {
+    compare_row(
+        "k1-head1-manual-map",
+        K1_HEAD1,
+        &[
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "2",
+        ],
+    );
+}
+
+#[test]
+fn x2d_fewer_nozzles_manual_map_refusal_matches_native() {
+    compare_row(
+        "x2d-manual-fewer",
+        X2D,
+        &[
+            "--nozzle-diameter",
+            "0.4",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "1,1,1",
+        ],
+    );
 }
 
 #[test]
