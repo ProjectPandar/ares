@@ -295,8 +295,9 @@ impl Estimate {
                 );
                 continue;
             }
-            let arc_internal = matches!(command, "G2" | "G3")
-                .then(|| arc_internal_g1_lines(code, command, &state));
+            let arc = matches!(command, "G2" | "G3");
+            let arc_admitted = arc && super::motion::arc::admits(code);
+            let arc_internal = arc_admitted.then(|| arc_internal_g1_lines(code, command, &state));
             let arc_start = state.position;
             let start_axis_known = state.axis_position_known;
             state.motions_indexed(code, &mut motion_blocks);
@@ -316,13 +317,14 @@ impl Estimate {
                 &mut state,
                 (&mut seam_vertices, &mut cache_eligible),
             );
-            let arc = matches!(command, "G2" | "G3");
             let end_axis_known = state.axis_known_after(arc, start_axis_known);
-            if matches!(command, "G10" | "G11") || word(code, 'F').is_some() {
+            if matches!(command, "G10" | "G11")
+                || (!arc || arc_admitted) && word(code, 'F').is_some()
+            {
                 recorder.set_feedrate(state.feedrate, arc);
             }
             let base_id =
-                g1_line_id + usize::from(matches!(command, "G0" | "G1" | "G28" | "G2" | "G3"));
+                g1_line_id + usize::from(matches!(command, "G0" | "G1" | "G28") || arc_admitted);
             let mut start = line_start;
             let last_segment = motion_blocks.len().saturating_sub(1);
             let mut rewritten = None;
@@ -371,7 +373,7 @@ impl Estimate {
                 state.position[2] = z;
                 seams.set_last_vertex_z(z);
             }
-            g1_line_id = base_id + if arc { arc_internal.unwrap_or(0) } else { 0 };
+            g1_line_id = base_id + arc_internal.unwrap_or(0);
             saw_motion_command |= is_progress_motion(code);
         }
         timing.finish(recorder);

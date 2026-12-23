@@ -1,5 +1,5 @@
 use super::motion::MotionState;
-use super::motion::arc::parse_arc;
+use super::motion::arc::{admits, parse_arc};
 use super::motion_util::{precise_word, word};
 use crate::geometry::arc_welder::arc_discretization_steps;
 
@@ -11,6 +11,9 @@ use crate::geometry::arc_welder::arc_discretization_steps;
 /// `arc_discretization_steps`) so the id accounting can never disagree
 /// with the block-generating segment count.
 pub(super) fn arc_internal_g1_lines(code: &str, command: &str, state: &MotionState) -> usize {
+    if !admits(code) {
+        return 0;
+    }
     let start = state.position;
     let (end_x, end_y) = (precise_word(code, 'X'), precise_word(code, 'Y'));
     let end_x = end_x.map_or(start[0], |value| {

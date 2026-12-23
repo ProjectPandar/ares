@@ -64,7 +64,14 @@ impl MotionState {
             let words = scan_linear_code(code, precise);
             return self.linear_motion(words);
         }
+        if command == "M132" {
+            reset_m132_origins(&mut self.origin, code);
+            return None;
+        }
         if !matches!(command, "G2" | "G3") {
+            return None;
+        }
+        if !arc::admits(code) {
             return None;
         }
         if let Some(value) = word(code, 'F') {
@@ -268,5 +275,16 @@ impl MotionState {
             },
             e_only,
         })
+    }
+}
+
+fn reset_m132_origins(origin: &mut [f64; 4], code: &str) {
+    let trimmed = code.trim_start_matches([' ', '\t']);
+    let rest = trimmed.split_once([' ', '\t']).map_or("", |(_, rest)| rest);
+    let words = super::super::gcode_reader::parse_axis_words(rest.as_bytes());
+    for (letter, axis) in [(b'X', 0), (b'Y', 1), (b'Z', 2), (b'E', 3)] {
+        if words.raw_present(letter) {
+            origin[axis] = 0.0;
+        }
     }
 }

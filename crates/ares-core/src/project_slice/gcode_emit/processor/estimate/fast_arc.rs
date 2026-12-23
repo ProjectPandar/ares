@@ -3,8 +3,11 @@
 
 use super::{
     super::{
-        exclusion_volume_check::ExclusionRecordedMotion, motion::arc::center_from_radius,
-        motion_util::MMMIN_TO_MMSEC, moves::RecordedMotion, used_filaments::UsedFilaments,
+        exclusion_volume_check::ExclusionRecordedMotion,
+        motion::arc::{admits, center_from_radius},
+        motion_util::MMMIN_TO_MMSEC,
+        moves::RecordedMotion,
+        used_filaments::UsedFilaments,
     },
     Metadata,
     fast_linear::{FastLinearContext, record_extruding_printable_area},
@@ -90,6 +93,7 @@ pub(super) fn try_record<'a>(
         || (bytes[2] != b' ' && bytes[2] != b'\t')
         || ctx.state.units != 1.0
         || ctx.state.origin != [0.0; 4]
+        || !admits(line)
     {
         return false;
     }

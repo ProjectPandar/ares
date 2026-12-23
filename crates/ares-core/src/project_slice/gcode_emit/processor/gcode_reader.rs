@@ -2,6 +2,7 @@
 //! (`GCodeReader.cpp:63-130`, `GCodeProcessor.cpp:6447-6481,3958-3964`).
 
 use super::motion::MotionState;
+use super::motion_util::parse_numeric_word;
 
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct AxisWords {
@@ -49,7 +50,7 @@ pub(in crate::project_slice::gcode_emit) fn parse_axis_words(rest: &[u8]) -> Axi
             .and_then(|end| {
                 std::str::from_utf8(&rest[start..end])
                     .ok()
-                    .and_then(|text| text.parse::<f64>().ok())
+                    .and_then(parse_numeric_word)
                     .map(|value| (end, value))
             });
         if let Some((end, value)) = parsed {
@@ -86,9 +87,7 @@ pub(in crate::project_slice::gcode_emit) fn scan_startup_position(
             continue;
         };
         let code = raw.split(';').next().unwrap_or_default().trim();
-        if let Some(command) = code.split_whitespace().next() {
-            scan_startup_command(&mut state, code, command);
-        }
+        state.motion(code);
     }
     StartupPosition {
         x: state.position[0],
@@ -96,41 +95,6 @@ pub(in crate::project_slice::gcode_emit) fn scan_startup_position(
         z: state.position[2],
         xy_known: state.axis_position_known[0] && state.axis_position_known[1],
         z_known: state.axis_position_known[2],
-    }
-}
-
-fn scan_startup_command(state: &mut MotionState, code: &str, command: &str) {
-    let words = || parse_axis_words(&code.as_bytes()[command.len()..]);
-    match command {
-        "G2" | "G3" => {
-            if arc_has_fitting(&words()) {
-                state.motion(code);
-            }
-        }
-        "M132" => {
-            let words = words();
-            for (letter, axis) in [(b'X', 0), (b'Y', 1), (b'Z', 2)] {
-                state.origin[axis] = if words.raw_present(letter) {
-                    0.0
-                } else {
-                    state.origin[axis]
-                };
-            }
-        }
-        _ => {
-            state.motion(code);
-        }
-    }
-}
-
-fn arc_has_fitting(words: &AxisWords) -> bool {
-    if words.raw_present(b'R') {
-        words.value(b'R').is_some_and(|radius| radius != 0.0)
-    } else if words.raw_present(b'I') || words.raw_present(b'J') {
-        (!words.raw_present(b'I') || words.has(b'I'))
-            && (!words.raw_present(b'J') || words.has(b'J'))
-    } else {
-        false
     }
 }
 
