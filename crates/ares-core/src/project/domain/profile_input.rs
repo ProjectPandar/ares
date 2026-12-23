@@ -110,6 +110,9 @@ impl Project {
                 &self.settings.printer.remaining.upward_compatible_machine.0,
             );
         }
+        if !raw.contains_key("print_compatible_printers") {
+            raw.insert_strings("print_compatible_printers", &[]);
+        }
         resize_cli_preset_groups(raw, filament_count + 2, false);
     }
 
