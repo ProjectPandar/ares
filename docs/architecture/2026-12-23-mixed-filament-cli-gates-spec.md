@@ -12,11 +12,13 @@ Upstream boundary: `OrcaSlicer.cpp` only (not `Print::validate`).
   `OrcaSlicer.cpp:239`, then exits (`record_exit_reson` writes `result.json`;
   `flush_and_exit` writes `run found error, return -69, exit...`).
 - Ares destination: `crates/ares-core/src/project_slice/state.rs::load_project_source`
-  immediately after the project load/normalize phase, gated to CLI-stage
-  checks, before `initialize_cli_project_config` truncates the mixed metadata.
-  `filament_count` is `Project::cli_filament_count()` (`filament_settings_id`
-  length); flags are the raw `filament_is_mixed` entries. `filament_is_mixed`
-  lists longer than the filament count are not truncated before the check.
+  after the upward-report snapshot (`OrcaSlicer.cpp:3005`) and before loaded
+  config validation (`:4277`), gated to CLI-stage checks; the project load
+  already padded `filament_settings_id` to the palette, so `filament_count`
+  and the `inherits_group` length are captured from the loaded project's
+  `embedded_raw` before load mutates them. `filament_is_mixed` lists longer
+  than that original count are kept by
+  `initialize_cli_loaded_project_config` until the gate reads them.
 - Pure predicate: `filament_mixer::first_mixed_slot_without_own_filament`
   (`/index` zero-based, first `is_mixed[i]` for `i >= filament_count`).
 

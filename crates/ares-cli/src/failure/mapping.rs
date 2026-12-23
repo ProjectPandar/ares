@@ -197,6 +197,24 @@ pub(crate) fn slice_error_to_failure_staged(
             "Some filaments cannot be printed on the extruder mapped to.",
             String::new(),
         ),
+        SliceError::MixedFilamentInvalid {
+            #[cfg(target_os = "linux")]
+            plate_index,
+            stderr,
+        } => family(
+            -69,
+            #[cfg(target_os = "linux")]
+            plate_index,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            "A mixed filament is invalid: its components are different filament types, or it has no filament of its own.",
+            stderr,
+        ),
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),
         SliceError::EmptyFirstLayers { .. } => family::empty_first_layers(output, error),
         // OrcaSlicer.cpp:6286–6291: generic slicing/export exceptions share -100.
