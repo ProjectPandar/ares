@@ -18,6 +18,7 @@ pub(crate) struct PressureEqualizerPass {
     smoothing_external_perimeter_only: bool,
     max_segment_length: f32,
     use_relative_e_distances: bool,
+    high_precision: bool,
     lines: Vec<GCodeLine>,
     /// `!m_layer_results.empty()`: a processed layer is held back.
     pending: bool,
@@ -33,6 +34,7 @@ impl PressureEqualizerPass {
         smoothing_external_perimeter_only: bool,
         filament_diameters_mm: &[f64],
         use_relative_e_distances: bool,
+        high_precision: bool,
     ) -> Self {
         let per_role = RateSlope {
             positive: (slope * 60.0 * 60.0) as f32,
@@ -50,6 +52,7 @@ impl PressureEqualizerPass {
             smoothing_external_perimeter_only,
             max_segment_length: segment_length as f32,
             use_relative_e_distances,
+            high_precision,
             lines: Vec::new(),
             pending: false,
         }
@@ -160,6 +163,7 @@ impl PressureEqualizerPass {
                 line,
                 self.max_segment_length,
                 self.use_relative_e_distances,
+                self.high_precision,
             );
         }
         self.lines.drain(..count);

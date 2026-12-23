@@ -1,5 +1,6 @@
 //! `ExportLines::update` M73 lookup over `g1_times_cache` (`GCodeProcessor.cpp:771-810`, `:1241-1252`, `:1458-1471`).
 
+use super::super::motion_util::command_word;
 use super::export_cache;
 
 #[derive(Clone, Copy)]
@@ -82,13 +83,7 @@ impl ProgressElapsedCursor {
         line: &str,
         cache: &[export_cache::Entry],
     ) -> Option<Snapshot> {
-        let command = line
-            .split(';')
-            .next()
-            .unwrap_or_default()
-            .split_whitespace()
-            .next()
-            .unwrap_or_default();
+        let command = command_word(line.split(';').next().unwrap_or_default().trim());
         if !matches!(command, "G0" | "G1" | "G2" | "G3" | "G28") {
             return None;
         }
