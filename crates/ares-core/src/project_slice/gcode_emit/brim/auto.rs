@@ -212,9 +212,6 @@ pub(super) fn auto_group_area(
             group_bbox[2],
             (context.spacing, context.scale),
         );
-        if outer_width <= 0.0 {
-            continue;
-        }
         let one = crate::brims::outer::area(
             std::slice::from_ref(polygon),
             context.gap,

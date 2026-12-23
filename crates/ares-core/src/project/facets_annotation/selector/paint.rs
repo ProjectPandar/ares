@@ -2,7 +2,7 @@
 //! `bucket_fill_select_triangles` (:547-618), `seed_fill_apply_on_triangles` (:2076-2087) with
 //! `remove_useless_children` (:1236-1272), and `serialize` (:1717-1800).
 
-use super::{Selector, Triangle};
+use super::{Selector, Triangle, normalized};
 use crate::project::facets_annotation::{FacetsAnnotation, push_state};
 use std::collections::VecDeque;
 
@@ -26,17 +26,15 @@ pub(super) fn inside(point: [f32; 3], [p1, p2, p3]: [[f32; 3]; 3]) -> bool {
         .all(|&coordinate| (0. ..=1.).contains(&coordinate))
 }
 
-/// `its_face_normal`: the unit normal of a mesh triangle.
+/// `its_face_normal` (`TriangleMesh.hpp:349-352`): the unit normal of a mesh triangle.
 fn normal([a, b, c]: [[f32; 3]; 3]) -> [f32; 3] {
     let u = std::array::from_fn::<f32, 3, _>(|axis| b[axis] - a[axis]);
     let v = std::array::from_fn::<f32, 3, _>(|axis| c[axis] - a[axis]);
-    let n = [
+    normalized([
         u[1] * v[2] - u[2] * v[1],
         u[2] * v[0] - u[0] * v[2],
         u[0] * v[1] - u[1] * v[0],
-    ];
-    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-    n.map(|value| value / length)
+    ])
 }
 
 impl Selector {

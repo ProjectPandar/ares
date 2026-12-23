@@ -1,7 +1,7 @@
 //! TriangleSelector.cpp::TriangleCursor (:2369-2494), Barycentric (:220-244),
 //! and segments_intersect_proj (:3020-3037).
 
-use super::{Selector, Triangle, Vector, cross, dot, normalized, scale, sub};
+use super::{Selector, Triangle, Vector, cross, dot, normalized, scale, squared_norm, sub};
 
 /// `TriangleCursor::tolerance`.
 pub(super) const TOLERANCE: f32 = 0.01;
@@ -78,7 +78,8 @@ fn point_to_line_dist(point: Vector, a: Vector, b: Vector) -> f32 {
     let direction = normalized(sub(b, a));
     let diff = sub(point, a);
     let perpendicular = sub(diff, scale(direction, dot(direction, diff)));
-    dot(perpendicular, perpendicular).sqrt()
+    // `ParametrizedLine.h:81-90` uses `squaredNorm()` here.
+    squared_norm(perpendicular).sqrt()
 }
 
 pub(super) struct TriangleCursor {
