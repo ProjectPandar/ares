@@ -1,11 +1,26 @@
-use crate::SliceError;
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SmallAreaInfillFlowCompensation {
     model: Option<PchipModel>,
     bottom_supported: bool,
     internal_supported: bool,
     top_supported: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SmallAreaFlowError {
+    Native(String),
+    NonFiniteLength,
+}
+
+impl SmallAreaFlowError {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Native(message) => message.clone(),
+            Self::NonFiniteLength => {
+                "Small Area Flow Compensation: Non-finite extrusion length cannot be interpolated deterministically".to_owned()
+            }
+        }
+    }
 }
 
 impl SmallAreaInfillFlowCompensation {
@@ -23,7 +38,7 @@ impl SmallAreaInfillFlowCompensation {
         bottom_supported: bool,
         internal_supported: bool,
         top_supported: bool,
-    ) -> Result<Self, SliceError> {
+    ) -> Result<Self, SmallAreaFlowError> {
         Ok(Self {
             model: Some(PchipModel::new(parse_points(entries)?)),
             bottom_supported,
@@ -60,89 +75,249 @@ impl Default for SmallAreaInfillFlowCompensation {
     }
 }
 
-fn parse_points(entries: Vec<String>) -> Result<Vec<(f64, f64)>, SliceError> {
+fn parse_points(entries: Vec<String>) -> Result<Vec<(f64, f64)>, SmallAreaFlowError> {
     let mut points = Vec::new();
-    for entry in entries {
-        let entry = entry.trim();
-        if entry.is_empty() {
+    for line in entries {
+        let Some((first, rest)) = line.split_once(',') else {
+            if line.is_empty() {
+                continue;
+            }
+            let first = line.trim();
+            if first.is_empty() {
+                continue;
+            }
+            parse_stod(first).map_err(|()| parse_error(&line))?;
+            continue;
+        };
+        let first = first.trim();
+        if first.is_empty() {
             continue;
         }
-        let mut fields = entry.split(',').map(str::trim);
-        let Some(length) = fields.next() else {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model entries must be length,factor"
-                    .to_owned(),
-            ));
-        };
-        let Some(factor) = fields.next() else {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model entries must be length,factor"
-                    .to_owned(),
-            ));
-        };
-        if fields.next().is_some() {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model entries must be length,factor"
-                    .to_owned(),
-            ));
+        let length = parse_stod(first).map_err(|()| parse_error(&line))?;
+        if rest.is_empty() {
+            continue;
         }
-        let length = length.parse::<f64>().map_err(|_| {
-            SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model contains invalid length".to_owned(),
-            )
-        })?;
-        let factor = factor.parse::<f64>().map_err(|_| {
-            SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model contains invalid factor".to_owned(),
-            )
-        })?;
-        if !length.is_finite() || !factor.is_finite() {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model values must be finite".to_owned(),
-            ));
-        }
+        let second = rest.split_once(',').map_or(rest, |(second, _)| second);
+        let factor = parse_stod(second).map_err(|()| parse_error(&line))?;
         points.push((length, factor));
     }
     validate_points(&points)?;
+    if points.iter().any(|(length, _)| length.is_nan()) {
+        return Err(SmallAreaFlowError::NonFiniteLength);
+    }
     Ok(points)
 }
 
-fn validate_points(points: &[(f64, f64)]) -> Result<(), SliceError> {
-    if points.len() < 2 {
-        return Err(SliceError::InvalidInput(
-            "small_area_infill_flow_compensation_model needs at least two points".to_owned(),
-        ));
-    }
-    if points[0].0 != 0.0 {
-        return Err(SliceError::InvalidInput(
-            "small_area_infill_flow_compensation_model first small-area extrusion length must be 0"
+fn parse_error(line: &str) -> SmallAreaFlowError {
+    SmallAreaFlowError::Native(format!(
+        "Small Area Flow Compensation: Error parsing data point in small area infill compensation model: {line}\n"
+    ))
+}
+
+fn nearly_equal(a: f64, b: f64) -> bool {
+    a.next_down() <= b && a.next_up() >= b
+}
+
+fn validate_points(points: &[(f64, f64)]) -> Result<(), SmallAreaFlowError> {
+    if let Some((first, _)) = points.first()
+        && !nearly_equal(*first, 0.0)
+    {
+        return Err(SmallAreaFlowError::Native(
+            "Small Area Flow Compensation: First extrusion length for small area infill compensation model must be 0"
                 .to_owned(),
         ));
     }
     for window in points.windows(2) {
-        if window[1].0 == 0.0 {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model only allows the first small-area extrusion length to be 0"
+        if nearly_equal(window[1].0, 0.0) {
+            return Err(SmallAreaFlowError::Native(
+                "Small Area Flow Compensation: Only the first extrusion length for small area infill compensation model can be 0"
                     .to_owned(),
             ));
         }
         if window[1].0 <= window[0].0 {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model lengths must increase".to_owned(),
-            ));
-        }
-        if window[1].1 <= window[0].1 {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model flow factors must increase".to_owned(),
+            return Err(SmallAreaFlowError::Native(
+                "Small Area Flow Compensation: Extrusion lengths for subsequent points must be increasing"
+                    .to_owned(),
             ));
         }
     }
-    if points.last().map(|point| point.1) != Some(1.0) {
-        return Err(SliceError::InvalidInput(
-            "small_area_infill_flow_compensation_model final flow factor must be 1.0".to_owned(),
+    for window in points.windows(2) {
+        if window[1].1 <= window[0].1 {
+            return Err(SmallAreaFlowError::Native(
+                "Small Area Flow Compensation: Flow compensation factors must strictly increase with extrusion length"
+                    .to_owned(),
+            ));
+        }
+    }
+    if let Some((_, factor)) = points.last()
+        && !nearly_equal(*factor, 1.0)
+    {
+        return Err(SmallAreaFlowError::Native(
+            "Small Area Flow Compensation: Final compensation factor for small area infill flow compensation model must be 1.0"
+                .to_owned(),
+        ));
+    }
+    if points.len() < 2 {
+        return Err(SmallAreaFlowError::Native(
+            "Input vectors must have the same size and contain at least two points.".to_owned(),
         ));
     }
     Ok(())
+}
+
+fn is_c_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
+}
+
+/// C++ `std::stod` uses `strtod`: numeric prefix, hex floats, inf/nan, and
+/// out-of-range (overflow or underflow to zero) exceptions.
+fn parse_stod(text: &str) -> Result<f64, ()> {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() && is_c_space(bytes[index]) {
+        index += 1;
+    }
+    let start = index;
+    if index >= bytes.len() {
+        return Err(());
+    }
+    let negative = match bytes[index] {
+        b'+' => {
+            index += 1;
+            false
+        }
+        b'-' => {
+            index += 1;
+            true
+        }
+        _ => false,
+    };
+    let rest = &text[index..];
+    if rest.len() >= 3 && rest.as_bytes()[..3].eq_ignore_ascii_case(b"inf") {
+        return Ok(if negative {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        });
+    }
+    if rest.len() >= 3 && rest.as_bytes()[..3].eq_ignore_ascii_case(b"nan") {
+        return Ok(if negative { -f64::NAN } else { f64::NAN });
+    }
+    if index + 1 < bytes.len() && bytes[index] == b'0' && matches!(bytes[index + 1], b'x' | b'X') {
+        return parse_hex_float(text, start, index + 2, negative);
+    }
+    let mut saw_digit = false;
+    while index < bytes.len() && bytes[index].is_ascii_digit() {
+        saw_digit = true;
+        index += 1;
+    }
+    if index < bytes.len() && bytes[index] == b'.' {
+        index += 1;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            saw_digit = true;
+            index += 1;
+        }
+    }
+    if !saw_digit {
+        return Err(());
+    }
+    let mantissa_end = index;
+    if index < bytes.len() && matches!(bytes[index], b'e' | b'E') {
+        let mut exponent = index + 1;
+        if exponent < bytes.len() && matches!(bytes[exponent], b'+' | b'-') {
+            exponent += 1;
+        }
+        let digits = exponent;
+        while exponent < bytes.len() && bytes[exponent].is_ascii_digit() {
+            exponent += 1;
+        }
+        if exponent > digits {
+            index = exponent;
+        }
+    }
+    let token = &text[start..index];
+    let value: f64 = token.parse().map_err(|_| ())?;
+    if !value.is_finite() {
+        return Err(());
+    }
+    if value == 0.0
+        && text[start..mantissa_end]
+            .bytes()
+            .any(|byte| (b'1'..=b'9').contains(&byte))
+    {
+        return Err(());
+    }
+    Ok(value)
+}
+
+fn parse_hex_float(text: &str, start: usize, mut index: usize, negative: bool) -> Result<f64, ()> {
+    let bytes = text.as_bytes();
+    let mut value = 0.0_f64;
+    let mut fractional = 0_i32;
+    let mut saw_digit = false;
+    let mut after_dot = false;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'.' && !after_dot {
+            after_dot = true;
+            index += 1;
+            continue;
+        }
+        let digit = match byte {
+            b'0'..=b'9' => byte - b'0',
+            b'a'..=b'f' => byte - b'a' + 10,
+            b'A'..=b'F' => byte - b'A' + 10,
+            _ => break,
+        };
+        saw_digit = true;
+        value = value * 16.0 + f64::from(digit);
+        if after_dot {
+            fractional += 4;
+        }
+        index += 1;
+    }
+    if !saw_digit {
+        return parse_stod_decimal_prefix(text, start, index);
+    }
+    let mut exponent = 0_i32;
+    if index < bytes.len() && matches!(bytes[index], b'p' | b'P') {
+        let mut cursor = index + 1;
+        let mut sign = 1_i32;
+        if cursor < bytes.len() && matches!(bytes[cursor], b'+' | b'-') {
+            if bytes[cursor] == b'-' {
+                sign = -1;
+            }
+            cursor += 1;
+        }
+        let digits = cursor;
+        let mut parsed = 0_i32;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
+            parsed = parsed
+                .saturating_mul(10)
+                .saturating_add(i32::from(bytes[cursor] - b'0'));
+            cursor += 1;
+        }
+        if cursor > digits {
+            exponent = sign.saturating_mul(parsed);
+        }
+    }
+    let mut result = value * 2_f64.powi(exponent.saturating_sub(fractional));
+    if !result.is_finite() {
+        return Err(());
+    }
+    if result == 0.0 && value != 0.0 {
+        return Err(());
+    }
+    if negative {
+        result = -result;
+    }
+    Ok(result)
+}
+
+fn parse_stod_decimal_prefix(text: &str, start: usize, index: usize) -> Result<f64, ()> {
+    // `0x` without hex digits falls back to strtod parsing the leading `0`.
+    let token = &text[start..index.saturating_sub(1)];
+    token.parse().map_err(|_| ())
 }
 
 #[derive(Clone, Debug, PartialEq)]
