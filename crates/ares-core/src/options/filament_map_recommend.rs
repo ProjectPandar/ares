@@ -11,23 +11,26 @@
 use crate::{OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings};
 
 /// OrcaSlicer.cpp:6937–6969: CLI auto-map preparation replaces per-head AMS counts.
-pub(crate) fn prepare_multi_extruder_cli_defaults(settings: &mut ProjectSettings) {
-    let count = settings.project.print.nozzle_diameter.0.len();
-    if count <= 1 || settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::Manual {
+pub(crate) fn prepare_multi_extruder_cli_defaults(
+    settings: &mut ProjectSettings,
+    extruder_count: usize,
+) {
+    if extruder_count <= 1
+        || settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::Manual
+    {
         return;
     }
-    settings.project.gcode.extruder_ams_count.0 = vec!["1#0|4#1".to_owned(); count];
+    settings.project.gcode.extruder_ams_count.0 = vec!["1#0|4#1".to_owned(); extruder_count];
 }
 
-pub(crate) fn apply_recommended_filament_map(settings: &mut ProjectSettings) {
-    if settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::Manual {
+pub(crate) fn apply_recommended_filament_map(
+    settings: &mut ProjectSettings,
+    extruder_count: usize,
+) {
+    if extruder_count != 1 {
         return;
     }
     let filament_count = settings.filament.gcode.filament_colour.0.len().max(1);
-    let nozzle_count = settings.project.print.nozzle_diameter.0.len();
-    if nozzle_count != 1 {
-        return;
-    }
     let master = settings.printer.gcode.master_extruder_id.0;
     settings.project.gcode.filament_map.0 = vec![OrcaInt(master); filament_count];
 }

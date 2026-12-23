@@ -16,6 +16,7 @@ pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) shrinkage_z: f64,
     pub(crate) usage: BoundedProjectUsage,
     pub(crate) print_object_count: usize,
+    pub(crate) new_extruder_count: usize,
     pub(crate) objects: Vec<ResolvedProjectObject>,
 }
 

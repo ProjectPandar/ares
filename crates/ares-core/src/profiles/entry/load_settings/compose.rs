@@ -1,4 +1,7 @@
-use crate::SliceError;
+use crate::{
+    SliceError, options::flush_matrix::PreparationContext,
+    project::raw_settings::ProjectSettingsRaw,
+};
 
 use super::{LoadSettingsSliceRequest, with_load_settings_source};
 
@@ -25,4 +28,33 @@ pub(crate) fn compose_project_for_model<T>(
             body(project)
         },
     )
+}
+
+pub(super) fn export_stl_settings_project(
+    source: &crate::project_slice::ProjectSource<'_>,
+    has_presets: bool,
+) -> Result<Vec<u8>, SliceError> {
+    let (project, preparation) = if has_presets {
+        crate::project_slice::load_profile_project_with_stages_and_preparation(source)?
+    } else {
+        let project = crate::project_slice::load_profile_project(source)?;
+        (
+            project,
+            PreparationContext::capture(&ProjectSettingsRaw::default(), source.overrides)?,
+        )
+    };
+    project.settings().validate_loaded_config(
+        &project.documents().project_settings_raw,
+        source.validate_print,
+    )?;
+    let mut raw = project.documents().project_settings_raw.clone();
+    let mut settings = project.settings().clone();
+    // OrcaSlicer.cpp:3857-4023 computes the flush values before the action loop.
+    crate::options::flush_matrix::prepare_stl_settings_export(
+        &mut settings,
+        &mut raw,
+        &preparation,
+        source.overrides,
+    )?;
+    crate::project::export_loaded_settings(raw, project.cli_filament_count())
 }

@@ -59,13 +59,21 @@ fn independent_heads_reject_a_wrong_size_matrix_without_a_rebuild_trigger() {
     fs::rename(&out, work.join("native")).unwrap();
     fs::create_dir(&out).unwrap();
     let actual = run_ares(work);
-    assert!(!actual.status.success(), "{work:?}");
+    assert_eq!(actual.status.code(), Some(156), "{work:?}");
     assert!(!out.join("plate_1.gcode").exists(), "{work:?}");
     assert_eq!(
-        String::from_utf8_lossy(&actual.stderr).trim(),
-        format!("Error: {MATRIX_ERROR}"),
+        String::from_utf8_lossy(&actual.stdout).trim(),
+        "run found error, return -100, exit...",
         "{work:?}"
     );
+    assert_eq!(
+        String::from_utf8_lossy(&actual.stderr).trim(),
+        MATRIX_ERROR,
+        "{work:?}"
+    );
+    let report: Value =
+        serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
+    assert_eq!(report["return_code"], -100, "{work:?}");
 }
 
 #[test]

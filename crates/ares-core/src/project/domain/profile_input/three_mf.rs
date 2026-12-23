@@ -60,7 +60,7 @@ impl Project {
             ..
         } = profile;
         project.apply_plater_edits(edits);
-        let preparation = preparation.for_overrides(overrides);
+        let mut preparation = preparation.for_overrides(overrides);
         let embedded_raw = project.documents.project_settings_raw.clone();
         // The CLI composite entry checks the embedded
         // post_process before the profile overlay (`OrcaSlicer.cpp:1682-1690`).
@@ -192,6 +192,7 @@ impl Project {
             ""
         };
         super::cli_machine_limits::apply(&mut merged, load_names, original_printer);
+        preparation.bind_loaded_nozzle_count(&merged)?;
         // User overrides apply last (`Config.cpp:461`).
         overrides.apply(&mut merged)?;
         // The one-colour prime-tower rule is CLI::run's alone (OrcaSlicer.cpp:2531-2535,

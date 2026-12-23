@@ -8,6 +8,8 @@ use crate::{
     print::validate::project_is_bbl,
 };
 
+pub(crate) use super::prepared_source;
+
 use super::{
     ValidatedMaterializedProject,
     candidates::{resolve_project_candidates, resolve_project_objects},
@@ -37,31 +39,19 @@ pub(crate) fn resolve_bounded_project_config_with_preparation(
     context: &crate::options::flush_matrix::PreparationContext,
     overrides: &crate::ConfigOverrides,
 ) -> Result<BoundedResolvedProjectConfig, SliceError> {
+    let new_extruder_count = context.extruder_count(project.settings());
     resolve_with_observer(
         project,
-        prepared_source(project, context, overrides)?,
+        super::prepared_source(project, context, overrides)?,
+        new_extruder_count,
         &mut NoopObserver,
     )
-}
-
-pub(crate) fn prepared_source(
-    project: &Project,
-    context: &crate::options::flush_matrix::PreparationContext,
-    overrides: &crate::ConfigOverrides,
-) -> Result<ProjectSettings, SliceError> {
-    let mut source = project.settings().clone();
-    crate::options::flush_matrix::prepare(
-        &mut source,
-        &project.documents().project_settings_raw,
-        context,
-        overrides,
-    )?;
-    Ok(source)
 }
 
 fn resolve_with_observer(
     project: &Project,
     mut normalized_source: ProjectSettings,
+    new_extruder_count: usize,
     observer: &mut impl PhaseObserver,
 ) -> Result<BoundedResolvedProjectConfig, SliceError> {
     normalize_fdm_1(
@@ -241,11 +231,17 @@ fn resolve_with_observer(
     // Temporary applied-map snapshot until ToolOrdering runs after validation.
     let applied_filament_map = first.project.gcode.filament_map.clone();
     if first.project.gcode.filament_map_mode != crate::ProjectFilamentMapMode::NozzleManual {
-        crate::options::filament_map_recommend::prepare_multi_extruder_cli_defaults(&mut first);
-        // ToolOrdering::initialize re-derives the map before G-code export
-        // (ToolOrdering.cpp:1288-1303; Print::update_filament_maps_to_config).
-        crate::options::filament_map_recommend::apply_recommended_filament_map(&mut first);
+        crate::options::filament_map_recommend::prepare_multi_extruder_cli_defaults(
+            &mut first,
+            new_extruder_count,
+        );
     }
+    // ToolOrdering::initialize re-derives the map before G-code export
+    // (ToolOrdering.cpp:1288-1303; Print::update_filament_maps_to_config).
+    crate::options::filament_map_recommend::apply_recommended_filament_map(
+        &mut first,
+        new_extruder_count,
+    );
     // PrintApply.cpp:1379–1386 and BeltTransform.hpp::physical_tilt.
     let printer = &mut first.printer.remaining;
     if printer.belt_printer.0 {
@@ -277,6 +273,7 @@ fn resolve_with_observer(
         shrinkage_z: compensation.1,
         usage,
         print_object_count,
+        new_extruder_count,
         objects,
     })
 }

@@ -18,6 +18,12 @@ const H2D: &[u8] = include_bytes!(
 );
 const K1: &[u8] =
     include_bytes!("../../../../tests/parity/flush-volumes-matrix-cli/k1-single-pla.3mf");
+const K1_HEAD1: &[u8] = include_bytes!(
+    "../../../../tests/parity/flush-volumes-matrix-cli/k1-single-pla-head1-only.3mf"
+);
+const X2D: &[u8] = include_bytes!(
+    "../../../../tests/parity/filament-group-flush-geometry/x2d_pla_auto_map_first_head_area_excludes_left_object.3mf"
+);
 const CORE_ONE: &[u8] =
     include_bytes!("../../../../tests/parity/flush-volumes-matrix-cli/core-one-single-pla.3mf");
 const MATRIX_ERROR: &str = "Flush volumes matrix do not match to the correct size!";
@@ -101,7 +107,7 @@ fn compare_row(label: &str, input: &[u8], flags: &[&str]) {
 fn short_flush_volumes_matrix_rebuild_is_rejected_with_typed_error() {
     let root = artifact_dir();
     let cwd = root.join("ares/cwd");
-    fs::create_dir_all(&cwd).unwrap();
+    fs::create_dir_all(cwd.join("out")).unwrap();
     fs::write(cwd.join("input.3mf"), H2D).unwrap();
     let code = invoke_cli(
         Path::new(env!("CARGO_BIN_EXE_ares")),
@@ -117,14 +123,21 @@ fn short_flush_volumes_matrix_rebuild_is_rejected_with_typed_error() {
         ],
     );
     let context = format!("short-matrix; {root:?}");
-    assert_eq!(code, Some(1), "{context}");
+    assert_eq!(code, Some(156), "{context}");
+    assert_eq!(
+        String::from_utf8_lossy(&fs::read(root.join("ares/stdout.log")).unwrap()),
+        "run found error, return -100, exit...\n",
+        "{context}"
+    );
     assert_eq!(
         String::from_utf8_lossy(&fs::read(root.join("ares/stderr.log")).unwrap()),
-        format!("Error: {MATRIX_ERROR}\n"),
+        format!("{MATRIX_ERROR}\n"),
         "{context}"
     );
     assert!(!cwd.join("out/plate_1.gcode").exists(), "{context}");
-    assert!(!cwd.join("out/result.json").exists(), "{context}");
+    let report = fs::read_to_string(cwd.join("out/result.json")).unwrap();
+    assert!(report.contains("\"return_code\": -100"), "{context}");
+    assert!(report.contains("\"plate_index\": 1"), "{context}");
 }
 
 #[test]
@@ -143,6 +156,64 @@ fn h2d_flush_volumes_matrix_cli_four_entries_match_native() {
         "h2d-four",
         H2D,
         &["--flush-volumes-matrix", "0.5,0.6,0.7,0.8"],
+    );
+}
+
+#[test]
+fn k1_nozzle_diameter_override_preserves_saved_flush_matrix() {
+    compare_row("k1-two-nozzles", K1, &["--nozzle-diameter", "0.4,0.4"]);
+}
+
+#[test]
+fn h2d_nozzle_diameter_fewer_nozzles_matches_native_refusal() {
+    compare_row("h2d-fewer-nozzles", H2D, &["--nozzle-diameter", "0.4"]);
+}
+
+#[test]
+fn k1_two_nozzles_with_nozzle_volume_type_matches_native() {
+    compare_row(
+        "k1-two-nozzles-volume-type",
+        K1,
+        &[
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "--nozzle-volume-type",
+            "Standard,Standard",
+        ],
+    );
+}
+
+#[test]
+fn k1_head1_only_manual_map_with_nozzle_override_matches_native() {
+    compare_row(
+        "k1-head1-manual-map",
+        K1_HEAD1,
+        &[
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "2",
+        ],
+    );
+}
+
+#[test]
+fn x2d_fewer_nozzles_manual_map_refusal_matches_native() {
+    compare_row(
+        "x2d-manual-fewer",
+        X2D,
+        &[
+            "--debug",
+            "0",
+            "--nozzle-diameter",
+            "0.4",
+            "--filament-map-mode",
+            "Manual",
+            "--filament-map",
+            "1,1,1",
+        ],
     );
 }
 

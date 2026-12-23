@@ -121,7 +121,7 @@ pub(super) fn facts(
         _ => &traversal.resolved.views.runtime_gcode.filament_volume_map,
     };
     let resolved_volume_map = volumes.0.iter().map(|id| id.0).collect();
-    let extruder_count = settings.project.print.nozzle_diameter.0.len();
+    let extruder_count = traversal.resolved.new_extruder_count;
     // Print.cpp:3612–3627,5250–5253. Sequential plates without a tower
     // build only the per-object orderings. The plate ordering stays empty.
     let sequential = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
