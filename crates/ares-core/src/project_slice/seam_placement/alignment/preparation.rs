@@ -23,7 +23,7 @@ use super::{
 use crate::project_slice::seam_placement::{
     candidate_penalty,
     paint::SeamPaint,
-    precise_seam::{StrongModifier, WeakModifier},
+    precise_seam::{PreciseSeamWarnings, StrongModifier, WeakModifier},
     visibility,
 };
 
@@ -33,6 +33,7 @@ pub(in crate::project_slice::seam_placement) struct PreparationInput<'a> {
     pub(in crate::project_slice::seam_placement) paint: Option<&'a SeamPaint>,
     pub(in crate::project_slice::seam_placement) precise: &'a [StrongModifier],
     pub(in crate::project_slice::seam_placement) weak: &'a [WeakModifier],
+    pub(in crate::project_slice::seam_placement) warnings: &'a PreciseSeamWarnings,
     pub(in crate::project_slice::seam_placement) cancel: &'a CancelToken,
 }
 
@@ -49,6 +50,7 @@ pub(in crate::project_slice::seam_placement) fn prepare(
         paint,
         precise,
         weak,
+        warnings,
         cancel,
     } = input;
     let placement = traversal
@@ -94,6 +96,7 @@ pub(in crate::project_slice::seam_placement) fn prepare(
                 paint,
                 precise,
                 weak,
+                warnings,
                 layer_id: index,
                 cancel,
             },
@@ -211,6 +214,7 @@ struct LayerPreparation<'a> {
     paint: Option<&'a SeamPaint>,
     precise: &'a [StrongModifier],
     weak: &'a [WeakModifier],
+    warnings: &'a PreciseSeamWarnings,
     layer_id: usize,
     cancel: &'a CancelToken,
 }
@@ -228,6 +232,7 @@ fn prepare_layer(
         paint,
         precise,
         weak,
+        warnings,
         layer_id,
         cancel,
     } = preparation;
@@ -254,6 +259,7 @@ fn prepare_layer(
             strong: precise,
             weak,
             layer_id,
+            warnings,
         },
     )?;
     let candidate_count = candidates.points.len();

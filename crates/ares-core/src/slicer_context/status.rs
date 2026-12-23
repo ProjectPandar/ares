@@ -86,6 +86,10 @@ impl<'a> SlicerContext<'a> {
         self.pending_export_warnings.push(warning);
     }
 
+    pub(crate) fn pending_export_warnings(&self) -> &[crate::PrintWarning] {
+        &self.pending_export_warnings
+    }
+
     pub(crate) fn prepend_pending_export_warnings(
         &mut self,
         warnings: &mut Vec<crate::PrintWarning>,
