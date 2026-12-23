@@ -6,7 +6,7 @@
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_6};
 
-use ares_core::{PlaterSession, ScaleEdit};
+use ares_core::{CoordinateType, PlaterSession, ScaleEdit};
 
 use super::{SINGLE, about_x, about_z, assert_plate_like_native, load, rotation_about_offset};
 
@@ -50,7 +50,7 @@ fn long_boxes(axis: usize) -> PlaterSession {
         value: 20.0,
         uniform: false,
     };
-    session.set_size(0, 0, edit).unwrap();
+    session.set_size(0, 0, edit, CoordinateType::World).unwrap();
     session
 }
 
