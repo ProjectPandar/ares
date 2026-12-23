@@ -24,6 +24,20 @@ pub(crate) fn slice_error_to_failure(
     )
 }
 
+pub(crate) fn mixed_filament_load_failure(
+    error: SliceError,
+    output: &Path,
+    upward: Vec<String>,
+) -> CliFailure {
+    slice_error_to_failure(
+        error,
+        output,
+        #[cfg(target_os = "linux")]
+        0,
+    )
+    .with_upward_report(upward)
+}
+
 pub(crate) fn slice_error_to_failure_staged(
     error: SliceError,
     output: &Path,
@@ -195,6 +209,23 @@ pub(crate) fn slice_error_to_failure_staged(
             0.0,
             #[cfg(target_os = "linux")]
             "Some filaments cannot be printed on the extruder mapped to.",
+            String::new(),
+        ),
+        SliceError::MixedFilamentInvalid {
+            #[cfg(target_os = "linux")]
+            plate_index,
+        } => family(
+            -69,
+            #[cfg(target_os = "linux")]
+            plate_index,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            "A mixed filament is invalid: its components are different filament types, or it has no filament of its own.",
             String::new(),
         ),
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),

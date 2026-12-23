@@ -1,7 +1,7 @@
 use crate::{ConfigOverrides, Project, SliceError, SliceOptions};
 
 /// CLI inspect and paint-summary load options (`OrcaSlicer.cpp:4830-5619`).
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 pub struct CliInspectOptions<'a> {
     pub loaded_sources: Option<&'a crate::LoadedPresetSources>,
     pub transforms: &'a [crate::CliSavedProjectTransform],
@@ -11,6 +11,7 @@ pub struct CliInspectOptions<'a> {
     pub orient: bool,
     pub ensure_on_bed: bool,
     pub repair: bool,
+    pub preloaded: Option<Project>,
 }
 
 /// Loads one or more direct inputs for CLI inspection without slicing them:
@@ -61,8 +62,9 @@ pub fn load_cli_inspect_project_with_options(
     preset_settings: &[crate::LoadSettingsFile<'_>],
     preset_filaments: &[crate::LoadSettingsFile<'_>],
     overrides: &ConfigOverrides,
-    options: CliInspectOptions<'_>,
+    mut options: CliInspectOptions<'_>,
 ) -> Result<Project, SliceError> {
+    let mut preloaded = options.preloaded.take();
     if inputs.is_empty() {
         return Err(SliceError::EmptyInput);
     }
@@ -74,7 +76,13 @@ pub fn load_cli_inspect_project_with_options(
             .and_then(|ext| ext.to_str());
         let model = match extension {
             Some(ext) if ext.eq_ignore_ascii_case("3mf") => {
-                crate::CliModel::plain_3mf_selected(input, filename, index == 0, None)?
+                if index == 0
+                    && let Some(project) = preloaded.take()
+                {
+                    crate::CliModel::Saved(Box::new(project))
+                } else {
+                    crate::CliModel::plain_3mf_selected(input, filename, index == 0, None)?
+                }
             }
             Some(ext) if ext.eq_ignore_ascii_case("obj") => crate::CliModel::obj(input, filename)?,
             _ => crate::ImportedStl::read(input, filename)?.into(),

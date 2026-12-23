@@ -63,3 +63,63 @@ pub(crate) fn format_mixed_ratios(weights: &[i32]) -> String {
         .collect::<Vec<_>>()
         .join(",")
 }
+
+/// `OrcaSlicer.cpp:4229-4240`: first mixed slot past the loaded filament count.
+pub(crate) fn first_mixed_slot_without_own_filament(
+    is_mixed: &[bool],
+    filament_count: usize,
+) -> Option<usize> {
+    is_mixed
+        .iter()
+        .enumerate()
+        .skip(filament_count)
+        .find_map(|(slot, &mixed)| mixed.then_some(slot))
+}
+
+/// `FilamentMixer.cpp:584-613`: zero-based mixed slots whose components mix types.
+pub(crate) fn check_mixed_filament_type_consistency(
+    is_mixed: &[bool],
+    components: &[String],
+    filament_types: &[String],
+) -> Vec<usize> {
+    let mut mismatched = Vec::new();
+    for (slot, &mixed) in is_mixed.iter().enumerate() {
+        if !mixed {
+            continue;
+        }
+        let Some(text) = components.get(slot) else {
+            continue;
+        };
+        if text.is_empty() {
+            continue;
+        }
+        let parsed =
+            crate::project_slice::gcode_emit::wipe_tower::estimate::parse_mixed_components(text);
+        if parsed.len() < 2 {
+            continue;
+        }
+        let mut reference: Option<&str> = None;
+        let mut mismatch = false;
+        for component in parsed {
+            if component == 0 {
+                continue;
+            }
+            let index = (component - 1) as usize;
+            let Some(kind) = filament_types.get(index) else {
+                continue;
+            };
+            match reference {
+                None => reference = Some(kind),
+                Some(reference) if kind != reference => {
+                    mismatch = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        if mismatch {
+            mismatched.push(slot);
+        }
+    }
+    mismatched
+}
