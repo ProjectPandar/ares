@@ -226,6 +226,7 @@ pub(super) fn prepare_profile_slice(
         state::PlateValidation {
             print: project.validate_print,
             cli: profile.full_fff_config.is_none(),
+            cli_mixed_filament_checks: project.cli_mixed_filament_checks,
             max_triangle_count: project.max_triangle_count,
             allow_mix_temp: project.allow_mix_temp,
             cli_manual_filament_check,

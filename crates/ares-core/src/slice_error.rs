@@ -227,6 +227,11 @@ pub enum SliceError {
     FilamentNotSupportedByMappedExtruder {
         plate_index: u32,
     },
+    /// `CLI_MIXED_FILAMENT_INVALID` (`OrcaSlicer.cpp:4229-4240,6680-6721`).
+    MixedFilamentInvalid {
+        plate_index: u32,
+        stderr: String,
+    },
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
     Canceled,
@@ -360,6 +365,9 @@ impl fmt::Display for SliceError {
             Self::FilamentNotSupportedByMappedExtruder { .. } => {
                 f.write_str("Some filaments cannot be printed on the extruder mapped to.")
             }
+            Self::MixedFilamentInvalid { .. } => f.write_str(
+                "A mixed filament is invalid: its components are different filament types, or it has no filament of its own.",
+            ),
             Self::Canceled => f.write_str("Background processing has been canceled"),
             Self::GcodePathConflict([first, second]) => {
                 write!(f, "Found gcode path conflicts between object {first} and {second}")
