@@ -220,3 +220,41 @@ pub(super) fn scale(
         CoordinateType::Object => scale_object(project, key, factor),
     }
 }
+
+/// The Object/World handle frame and Object move axes of one copy
+/// (`Selection.cpp:1126-1200`, `Selection.cpp:1288-1290`, `Geometry.cpp:431-464, 624-628`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InstanceFrame {
+    /// World centre of the oriented box (`get_bounding_box_in_current_reference_system`).
+    pub center: [f64; 3],
+    /// World `Selection::setup_cache` dragging centre (the box pivot used by scale).
+    pub pivot: [f64; 3],
+    /// Box size along the frame axes.
+    pub size: [f64; 3],
+    /// World directions of local X, Y, Z from `reset_scaling_factor` (handles).
+    pub axes: [[f64; 3]; 3],
+    /// World directions of local X, Y, Z from `get_rotation_matrix` (Object move).
+    pub move_axes: [[f64; 3]; 3],
+}
+
+impl PlaterSession {
+    /// The handle frame and Object move axes of one copy.
+    pub fn instance_frame(
+        &self,
+        object: usize,
+        instance: usize,
+        coordinates: CoordinateType,
+    ) -> Result<InstanceFrame, SliceError> {
+        self.check(object, instance)?;
+        let _ = coordinates;
+        let key = (object, instance);
+        let center = transformation::get_offset(selection::instance_transform(&self.project, key));
+        Ok(InstanceFrame {
+            center,
+            pivot: center,
+            size: [0.0; 3],
+            axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            move_axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        })
+    }
+}

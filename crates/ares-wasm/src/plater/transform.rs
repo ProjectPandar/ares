@@ -10,6 +10,7 @@ use super::{PlaterSession, js_error};
 
 mod coordinates;
 mod cut;
+mod handles;
 mod parts;
 
 #[derive(Serialize)]
@@ -44,15 +45,22 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// A world move by `displacement` `[x, y, z]` (`Selection::translate`, `GLCanvas3D::do_move`).
+    /// A move by `displacement` `[x, y, z]` in `coordinate` (`Selection::translate`,
+    /// `GLCanvas3D::do_move`).
     pub fn translate(
         &mut self,
         object: usize,
         instance: usize,
         displacement: Vec<f64>,
+        coordinate: &str,
     ) -> Result<(), JsValue> {
         self.session
-            .translate_instance(object, instance, vector(&displacement)?)
+            .translate_instance_in(
+                object,
+                instance,
+                vector(&displacement)?,
+                coordinates::coordinate_type(coordinate)?,
+            )
             .map_err(js_error)
     }
 
@@ -101,16 +109,22 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// A scale gizmo drag step by relative world factors `[x, y, z]` (`GLGizmoScale3D`,
-    /// `GLCanvas3D::do_scale`).
+    /// A scale gizmo drag step by relative factors `[x, y, z]` in `coordinate`
+    /// (`GLGizmoScale3D`, `GLCanvas3D::do_scale`).
     pub fn scale(
         &mut self,
         object: usize,
         instance: usize,
         factor: Vec<f64>,
+        coordinate: &str,
     ) -> Result<(), JsValue> {
         self.session
-            .scale_instance(object, instance, vector(&factor)?)
+            .scale_instance_in(
+                object,
+                instance,
+                vector(&factor)?,
+                coordinates::coordinate_type(coordinate)?,
+            )
             .map_err(js_error)
     }
 

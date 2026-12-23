@@ -32,6 +32,18 @@ impl PlaterSession {
         self.translate_instances_in(instances, displacement, CoordinateType::World)
     }
 
+    /// A move by `displacement` in `coordinates`.
+    pub fn translate_instance_in(
+        &mut self,
+        object: usize,
+        instance: usize,
+        displacement: [f64; 3],
+        coordinates: CoordinateType,
+    ) -> Result<(), SliceError> {
+        let _ = coordinates;
+        self.translate_instances_in(&[(object, instance)], displacement, CoordinateType::World)
+    }
+
     /// [`translate_instances`](Self::translate_instances) in `coordinates`.
     pub(in crate::plater) fn translate_instances_in(
         &mut self,

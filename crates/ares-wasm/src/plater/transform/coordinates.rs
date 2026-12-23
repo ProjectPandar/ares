@@ -46,7 +46,7 @@ impl ScaleEditJson {
     }
 }
 
-fn coordinate_type(value: &str) -> Result<CoordinateType, JsValue> {
+pub(super) fn coordinate_type(value: &str) -> Result<CoordinateType, JsValue> {
     match value {
         "world" => Ok(CoordinateType::World),
         "object" => Ok(CoordinateType::Object),

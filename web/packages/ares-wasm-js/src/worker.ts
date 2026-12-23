@@ -236,6 +236,13 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [[...sessions.get(request.sessionId)!.boundingSphere(request.object, request.instance)], []];
     case "platerAbsoluteRotation":
       return [[...sessions.get(request.sessionId)!.absoluteRotation(request.object, request.instance)], []];
+    case "platerInstanceFrame":
+      return [
+        JSON.parse(
+          sessions.get(request.sessionId)!.instanceFrame(request.object, request.instance, request.coordinates),
+        ),
+        [],
+      ];
     case "platerScaleAndSize": {
       const values = sessions
         .get(request.sessionId)!

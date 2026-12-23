@@ -28,14 +28,14 @@ export type { CutArgs, CutEdit } from "./cutProtocol.js";
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
   | { op: "autoOrient"; selectedObject: number | null; currentPlate: number | null }
-  | { op: "translate"; object: number; instance: number; displacement: Vec3 }
+  | { op: "translate"; object: number; instance: number; displacement: Vec3; coordinates: CoordinateType }
   | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number; coordinates: CoordinateType }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
   | CutEdit
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
-  | { op: "scale"; object: number; instance: number; factor: Vec3 }
+  | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }

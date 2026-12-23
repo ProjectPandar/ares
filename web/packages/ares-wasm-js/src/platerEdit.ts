@@ -8,7 +8,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "autoOrient":
       return session.autoOrient(edit.selectedObject, edit.currentPlate);
     case "translate":
-      return session.translate(edit.object, edit.instance, new Float64Array(edit.displacement));
+      return session.translate(edit.object, edit.instance, new Float64Array(edit.displacement), edit.coordinates);
     case "setPosition":
       return session.setPosition(
         edit.object,
@@ -33,7 +33,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "setSize":
       return session.setSize(edit.object, edit.instance, JSON.stringify(edit.edit), edit.coordinates);
     case "scale":
-      return session.scale(edit.object, edit.instance, new Float64Array(edit.factor));
+      return session.scale(edit.object, edit.instance, new Float64Array(edit.factor), edit.coordinates);
     case "mirror":
       return session.mirror(edit.object, edit.instance, edit.axis);
     case "scaleToFit":

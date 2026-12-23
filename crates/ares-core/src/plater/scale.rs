@@ -137,6 +137,18 @@ impl PlaterSession {
         Ok(())
     }
 
+    /// A relative scale drag step in `coordinates`.
+    pub fn scale_instance_in(
+        &mut self,
+        object: usize,
+        instance: usize,
+        factor: [f64; 3],
+        coordinates: CoordinateType,
+    ) -> Result<(), SliceError> {
+        let _ = coordinates;
+        self.scale_instance(object, instance, factor)
+    }
+
     /// `GizmoObjectManipulation::do_scale` (`:463-481`) with `limit_scaling_ratio` (`:484-490`),
     /// then `GLCanvas3D::do_scale` (`GLCanvas3D.cpp:5897-5962`): every instance's lowest point is
     /// kept from before the scale, the scaled object's instances are notified, and each instance

@@ -157,6 +157,15 @@ export interface ScaleAndSize {
   size: [number, number, number];
 }
 
+/** The handle frame and Object move axes of one copy (`Selection.cpp:1126-1200`, `Geometry.cpp:431-464`). */
+export interface InstanceFrame {
+  center: [number, number, number];
+  pivot: [number, number, number];
+  size: [number, number, number];
+  axes: [[number, number, number], [number, number, number], [number, number, number]];
+  moveAxes: [[number, number, number], [number, number, number], [number, number, number]];
+}
+
 /** The arrange settings popup (`GLCanvas3D::ArrangeSettings`); `distance` 0 spaces items automatically. */
 export interface ArrangeSettings {
   /** mm. */
