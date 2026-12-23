@@ -132,6 +132,9 @@ pub(crate) struct SliceArgs {
     /// Apply exact mesh cleanup before STL export.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
     pub(crate) repair: Option<bool>,
+    /// Infer meters or inches and convert the model to millimeters.
+    #[arg(long)]
+    pub(crate) convert_unit: bool,
     /// Write plate_<n>.gcode in this directory for the --slice action or an export action.
     #[arg(long, requires = "action")]
     pub(crate) outputdir: Option<PathBuf>,
@@ -199,6 +202,7 @@ impl super::DirectSliceArgs {
             export_stl: self.export_stl.then_some(true),
             export_stls: self.export_stls,
             repair: self.repair,
+            convert_unit: self.convert_unit,
             outputdir: self.outputdir,
             min_save: self.min_save.then_some(1),
             load_slicedata: self.load_slicedata,

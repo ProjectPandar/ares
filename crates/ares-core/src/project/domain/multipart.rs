@@ -20,6 +20,15 @@ pub(super) fn stl_volume(
     Ok((stl_model_volume(&model, name, id), solid_volume))
 }
 
+pub(super) fn stl_oltp_volume(
+    input: &[u8],
+    name: &str,
+    id: u32,
+) -> Result<(ProjectVolume, Option<f32>), SliceError> {
+    let (model, solid_volume) = crate::stl::load_oltp(input)?;
+    Ok((stl_model_volume(&model, name, id), solid_volume))
+}
+
 pub(super) fn stl_model_volume(model: &crate::Model, name: &str, id: u32) -> ProjectVolume {
     let (vertices, triangles) = crate::stl::index_vertices(model.triangles());
     ProjectVolume::indexed_model_part(vertices, triangles, name, id)
@@ -256,5 +265,46 @@ impl Project {
             1,
             self.objects.iter().map(|o| [o.id, 0, o.id]).collect(),
         )];
+    }
+}
+
+impl super::stl_units::ImportedStl {
+    /// Loaded OBJ/AMF geometry with its centered volume frame and grounded
+    /// instances, as produced by the direct format loader.
+    pub(crate) fn from_format(
+        (vertices, faces, transform): (&[[f32; 3]], &[[usize; 3]], Transform3d),
+        solid_volume: f32,
+        name: &str,
+        instances: &[Transform3d],
+    ) -> Self {
+        let vertices = vertices
+            .iter()
+            .map(|p| Point3d::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])))
+            .collect();
+        let triangles = faces
+            .iter()
+            .map(|face| face.map(|index| index as u32))
+            .collect();
+        let volume = ProjectVolume::new(
+            name.to_owned(),
+            0,
+            ProjectMesh::new(vertices, triangles, Vec::new()),
+            transform,
+            (
+                name.to_owned(),
+                ProjectVolumeType::ModelPart,
+                Default::default(),
+                Transform3d::IDENTITY,
+            ),
+        );
+        let mut instances = instances.iter().copied();
+        let first = instances.next().unwrap_or(Transform3d::IDENTITY);
+        let extra: Vec<Transform3d> = instances.collect();
+        let mut imported = Self::from_volume(volume, Some(solid_volume));
+        imported.instance_transform = first;
+        imported.extra_instance_printable = vec![true; extra.len()];
+        imported.extra_instance_auto_drop = vec![true; extra.len()];
+        imported.extra_instance_transforms = extra;
+        imported
     }
 }
