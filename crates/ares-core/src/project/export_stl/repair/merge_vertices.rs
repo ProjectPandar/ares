@@ -1,153 +1,50 @@
 //! Boundary reconstruction between `orient_soup` and `fill_holes`
 //! (`MeshRepair.cpp:1046–1065`, CGAL `merge_border_vertices.h`).
 
-use std::collections::{HashMap, HashSet, hash_map::Entry};
+use std::collections::{HashMap, HashSet};
 
-use super::{Face, Vertex, orient};
+use super::{Face, Vertex, surface::Surface};
 
-/// A simple boundary can share a vertex with a closed fan. Split such
-/// fans before closing cracks or filling holes (MeshRepair.cpp:1034–1065).
-pub(super) fn prepare_open(
-    vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
-    provenance: &mut Vec<Vec<usize>>,
-) -> Option<Vec<Vec<usize>>> {
-    if super::oriented_manifold(faces).is_none() {
-        *faces = orient::orient_cleaned(vertices, faces, true)?;
-    }
-    prepare_split(vertices, faces, provenance)
-}
-
-pub(super) fn rings(faces: &[Face]) -> Option<Vec<Vec<usize>>> {
-    boundary(faces)?.cycles()
-}
-
-/// Each border halfedge has a unique target after fan splitting. Keep
-/// that index as its identity until all successor swaps are complete.
-struct Boundary {
-    order: Vec<usize>,
-    next: HashMap<usize, usize>,
-}
-
-/// Single-use edges in first-use order represent CGAL's border halfedges
-/// in mesh order, directed opposite their incident face.
-fn boundary(faces: &[Face]) -> Option<Boundary> {
-    let mut uses = HashMap::new();
-    let mut edges = Vec::new();
-    let directed = faces.iter().flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)]);
-    for (from, to) in directed {
-        match uses.entry((from.min(to), from.max(to))) {
-            Entry::Vacant(entry) => {
-                entry.insert(edges.len());
-                edges.push(Some((from, to)));
-            }
-            Entry::Occupied(entry) => {
-                if edges[*entry.get()].take()? != (to, from) {
-                    return None;
-                }
-            }
-        }
-    }
-    let mut next = HashMap::new();
-    let mut order = Vec::new();
-    for (from, to) in edges.into_iter().flatten() {
-        if next.insert(to, from).is_some() {
-            return None;
-        }
-        order.push(from);
-    }
-    Some(Boundary { order, next })
-}
-
-impl Boundary {
-    /// Re-scan the mesh after a rejoin. The next unvisited halfedge in
-    /// mesh order starts each loop (CGAL `border.h:247–262`).
-    fn cycles(&self) -> Option<Vec<Vec<usize>>> {
-        let mut visited = HashSet::new();
-        let mut rings = Vec::new();
-        for &start in &self.order {
-            if visited.contains(&start) {
-                continue;
-            }
-            let mut ring = Vec::new();
-            let mut current = start;
-            while visited.insert(current) {
-                ring.push(current);
-                current = *self.next.get(&current)?;
-            }
-            if current != start || ring.len() < 3 {
-                return None;
-            }
-            rings.push(ring);
-        }
-        (visited.len() == self.order.len()).then_some(rings)
-    }
-}
-
-pub(super) fn prepare_split(
-    vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
-    provenance: &mut Vec<Vec<usize>>,
-) -> Option<Vec<Vec<usize>>> {
-    super::cracks::close(vertices, faces, provenance)?;
-    let saved_faces = faces.clone();
-    let saved_provenance = provenance.clone();
-    super::degenerate::remove(vertices, faces, provenance);
-    let mut border = match boundary(faces) {
-        Some(border) => border,
-        None => {
-            // Border degenerate faces can leave two border edges on one
-            // vertex, which this face-list boundary has no target key for.
-            // Keep the faces so the existing open fill path can still
-            // classify and drop flat shells instead of refusing.
-            *faces = saved_faces;
-            *provenance = saved_provenance;
-            boundary(faces)?
-        }
-    };
-    let rings = border.cycles()?;
+/// Rejoin vertices the orientation split, so each gap is one loop
+/// (`:1064`). Returns the loops as border edges.
+pub(super) fn rejoin(vertices: &[Vertex], surface: &mut Surface) -> Vec<Vec<usize>> {
     let mut neighbours = None;
     let mut remap = HashMap::new();
-    for ring in &rings {
-        for group in candidates(vertices, ring) {
-            let adjacency = neighbours.get_or_insert_with(|| neighbours_of(faces));
-            merge_group(ring, &group, &mut border, adjacency, &mut remap);
+    for cycle in surface.cycles() {
+        let targets: Vec<_> = cycle
+            .iter()
+            .map(|&edge| kept(&remap, surface.ends(edge).1))
+            .collect();
+        let pairs = candidates(vertices, &targets)
+            .into_iter()
+            .flat_map(|group| {
+                let first = group[0];
+                group.into_iter().skip(1).map(move |other| (first, other))
+            });
+        for (first, other) in pairs {
+            let adjacency = neighbours.get_or_insert_with(|| neighbours_of(&surface.faces));
+            if !merge_into(adjacency, targets[first], targets[other]) {
+                continue;
+            }
+            remap.insert(targets[other], targets[first]);
+            surface.free_vertices.push(targets[other]);
+            let next = |i: usize| surface.borders[&cycle[i]].next;
+            let (left, right) = (next(first), next(other));
+            surface.link(cycle[first], right);
+            surface.link(cycle[other], left);
         }
     }
-    if remap.is_empty() {
-        return Some(rings);
+    for vertex in surface.faces.iter_mut().flatten() {
+        *vertex = kept(&remap, *vertex);
     }
-    let mut rejoined = border.cycles()?;
-    for vertex in faces
-        .iter_mut()
-        .flatten()
-        .chain(rejoined.iter_mut().flatten())
-    {
-        if let Some(&kept) = remap.get(vertex) {
-            *vertex = kept;
-        }
-    }
-    Some(rejoined)
+    surface.cycles()
 }
 
-fn merge_group(
-    ring: &[usize],
-    group: &[usize],
-    border: &mut Boundary,
-    neighbours: &mut HashMap<usize, HashSet<usize>>,
-    remap: &mut HashMap<usize, usize>,
-) {
-    let kept = ring[group[0]];
-    for &position in &group[1..] {
-        let other = ring[position];
-        if merge_into(neighbours, kept, other) {
-            remap.insert(other, kept);
-            let [Some(left), Some(right)] = border.next.get_disjoint_mut([&kept, &other]) else {
-                unreachable!("distinct targets in a boundary cycle");
-            };
-            std::mem::swap(left, right);
-        }
+fn kept(remap: &HashMap<usize, usize>, mut vertex: usize) -> usize {
+    while let Some(&next) = remap.get(&vertex) {
+        vertex = next;
     }
+    vertex
 }
 
 fn neighbours_of(faces: &[Face]) -> HashMap<usize, HashSet<usize>> {
@@ -161,10 +58,13 @@ fn neighbours_of(faces: &[Face]) -> HashMap<usize, HashSet<usize>> {
     neighbours
 }
 
-/// Skip a null edge or a pair with a common neighbour. Earlier merges
+/// Skip one vertex, a null edge or a pair with a common neighbour. Earlier merges
 /// change the neighbours consulted by later candidates on the same mesh.
 fn merge_into(neighbours: &mut HashMap<usize, HashSet<usize>>, kept: usize, other: usize) -> bool {
-    if neighbours[&kept].contains(&other) || !neighbours[&kept].is_disjoint(&neighbours[&other]) {
+    if kept == other
+        || neighbours[&kept].contains(&other)
+        || !neighbours[&kept].is_disjoint(&neighbours[&other])
+    {
         return false;
     }
     for adjacent in neighbours.remove(&other).expect("boundary vertex") {

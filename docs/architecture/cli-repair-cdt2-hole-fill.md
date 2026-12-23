@@ -1,5 +1,8 @@
 # Spec — CDT2 phase of hole filling on the sliced repair route
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Upstream boundary
 
 `fill_holes` (`MeshRepair.cpp:761-837`) extracts boundary cycles

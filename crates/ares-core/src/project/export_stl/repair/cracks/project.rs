@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use super::{Cycle, Edge, Face, Point, cross, distance_squared, dot, minus, snap::Locks};
+use super::super::surface::{Border, add_vertex};
+use super::{Cycle, Edge, Face, Point, Surface, cross, distance_squared, dot, minus, snap::Locks};
 
 struct Source {
     vertex: usize,
@@ -77,7 +78,7 @@ pub(super) fn projections(
     let edges: Vec<_> = cycles
         .iter()
         .flatten()
-        .filter(|e| !locks.edges.contains(&e.to))
+        .filter(|e| !locks.edges.contains(&e.id))
         .collect();
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -119,10 +120,11 @@ pub(super) fn projections(
             }
         }
     }
+    // split_edges walks a map ordered by halfedge (:1136).
     let mut splits = BTreeMap::new();
     for s in queries {
         if let Some(c) = s.best {
-            let split = splits.entry(c.edge).or_insert_with(|| Split {
+            let split = splits.entry(edges[c.edge].id).or_insert_with(|| Split {
                 edge: *edges[c.edge],
                 vertices: Vec::new(),
             });
@@ -162,7 +164,7 @@ fn valid_move(points: &[Point], faces: &[Face], incident: &[usize], v: usize, p:
 /// The added triangle inherits the source face's paint group (:898-930).
 pub(super) fn split(
     points: &mut Vec<Point>,
-    faces: &mut Vec<Face>,
+    surface: &mut Surface,
     provenance: &mut Vec<Vec<usize>>,
     splits: Vec<Split>,
 ) {
@@ -170,46 +172,76 @@ pub(super) fn split(
         return;
     }
     let mut incident = vec![Vec::new(); points.len()];
-    for (i, f) in faces.iter().enumerate() {
+    for (i, f) in surface.faces.iter().enumerate() {
         for &v in f {
             incident[v].push(i);
         }
     }
     for mut split in splits {
-        let Edge { mut from, to, .. } = split.edge;
+        let Edge {
+            id, mut from, to, ..
+        } = split.edge;
         let distance = |p| distance_squared(points[from], p);
         split
             .vertices
             .sort_by(|a, b| distance(a.1).total_cmp(&distance(b.1)));
         for (v, projection) in split.vertices {
-            let Some(&face) = incident[to].iter().find(|&&i| faces[i].contains(&from)) else {
-                continue;
-            };
-            let Some(&c) = faces[face].iter().find(|&&i| i != from && i != to) else {
-                continue;
-            };
+            // The face runs to, from, c.
+            let (face, k) = surface.corner(id);
+            let c = surface.faces[face][(k + 2) % 3];
+            let [_, from_c, c_to]: [usize; 3] =
+                std::array::from_fn(|i| surface.edges[face][(k + i) % 3]);
             let (a, b) = (points[from], points[to]);
             let p = project(projection, a, b);
-            if v == c || p == a || p == b || !valid_move(points, faces, &incident[v], v, p) {
+            if v == c || p == a || p == b || !valid_move(points, &surface.faces, &incident[v], v, p)
+            {
                 continue;
             }
             let Some(first) = diagonal([p, a, points[c], b]) else {
                 continue;
             };
-            let added = points.len();
             points[v] = p;
-            points.push(p);
-            let (kept, extra) = if first {
-                ([c, to, added], [added, from, c])
+            let added = add_vertex(points, &mut surface.free_vertices, p);
+            let split_off = surface.add_edge();
+            let diagonal = surface.add_edge();
+            let extra_index = surface.faces.len();
+            let (kept, kept_edges, extra, extra_edges) = if first {
+                (
+                    [c, to, added],
+                    [c_to, id, diagonal],
+                    [added, from, c],
+                    [split_off, from_c, diagonal],
+                )
             } else {
-                ([to, added, from], [from, c, to])
+                (
+                    [to, added, from],
+                    [id, split_off, diagonal],
+                    [from, c, to],
+                    [from_c, c_to, diagonal],
+                )
             };
-            faces[face] = kept;
-            incident.push(vec![face]);
-            for i in extra {
-                incident[i].push(faces.len());
+            surface.faces[face] = kept;
+            surface.edges[face] = kept_edges;
+            surface.faces.push(extra);
+            surface.edges.push(extra_edges);
+            let prev = surface.borders[&id].prev;
+            let border = Border {
+                face,
+                next: id,
+                prev,
+            };
+            surface.borders.insert(split_off, border);
+            surface.link(prev, split_off);
+            surface.link(split_off, id);
+            for edge in extra_edges {
+                let border = surface.borders.get_mut(&edge);
+                border.into_iter().for_each(|b| b.face = extra_index);
             }
-            faces.push(extra);
+            incident.resize_with(points.len(), Vec::new);
+            incident[added].push(face);
+            for i in extra {
+                incident[i].push(extra_index);
+            }
             provenance.push(provenance[face].clone());
             from = added;
         }
