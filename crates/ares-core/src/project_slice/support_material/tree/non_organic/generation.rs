@@ -93,7 +93,7 @@ pub(in crate::project_slice::support_material) fn generate(
     let resolution = f64::from(0.2_f32);
     let interface_nozzle = super::super::super::project::region::nozzle(
         object.support_interface_filament.0,
-        tree.nozzles,
+        tree.nozzles.by_extruder,
     );
     let support_width = absolute(object.support_line_width, interface_nozzle);
     let support_width = if support_width > 0.0 {
@@ -183,7 +183,7 @@ pub(in crate::project_slice::support_material) fn generate(
         bottoms: input.bottoms,
         raft_layers: raft_count,
         top_z_distance,
-        line_width: absolute(object.support_line_width, tree.nozzles.0[0].0),
+        line_width: absolute(object.support_line_width, tree.nozzles.by_extruder.0[0].0),
         support_width,
         bottom_gap: tree.slicing.gap_object_support,
         nominal_height: object.layer_height.0,

@@ -1,10 +1,11 @@
 //! `PrintObject::combine_infill` (`PrintObject.cpp:4965-5105`).
 
 use crate::{
-    CancelToken, FloatOrPercent, OrcaFloats, ProcessInfillPattern, RegionOptions, SliceError,
+    CancelToken, FloatOrPercent, ProcessInfillPattern, RegionOptions, SliceError,
     geometry::{
         CoordinateScale, ExPolygon, JoinType, difference_ex, intersection_ex, offset_expolygons,
     },
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         perimeters::{
             classic::traversal::PostClassicTraversalPrintObject,
@@ -42,7 +43,7 @@ struct CombinedGeometry<'a> {
 pub(super) fn apply(
     object: &mut PreparedSurfaceTypeObject,
     traversal: &PostClassicTraversalPrintObject,
-    nozzles: &OrcaFloats,
+    nozzles: NozzleDiameters<'_>,
     scale: CoordinateScale,
     cancel: &CancelToken,
 ) -> Result<(), SliceError> {
@@ -101,7 +102,7 @@ pub(super) fn apply(
 
 fn layer_configs(
     traversal: &PostClassicTraversalPrintObject,
-    nozzles: &OrcaFloats,
+    nozzles: NozzleDiameters<'_>,
     scale: CoordinateScale,
 ) -> Result<Vec<LayerConfig>, SliceError> {
     let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
@@ -128,9 +129,9 @@ fn layer_configs(
             } else {
                 options.sparse_infill_pattern
             };
-            let nozzle = selected_nozzle(nozzles, options.sparse_infill_filament_id.0).min(
-                selected_nozzle(nozzles, options.internal_solid_filament_id.0),
-            );
+            let nozzle = nozzles
+                .for_filament(options.sparse_infill_filament_id.0)
+                .min(nozzles.for_filament(options.internal_solid_filament_id.0));
             let configured = absolute_height(options, nozzle);
             let maximum_height = if configured > 0.0 {
                 configured.min(nozzle)
@@ -164,15 +165,6 @@ fn layer_configs(
             })
         })
         .collect()
-}
-
-fn selected_nozzle(nozzles: &OrcaFloats, selector: i32) -> f64 {
-    let index = selector
-        .checked_sub(1)
-        .and_then(|index| usize::try_from(index).ok())
-        .filter(|index| *index < nozzles.0.len())
-        .unwrap_or(0);
-    nozzles.0[index].0
 }
 
 fn absolute_height(options: &RegionOptions, nozzle: f64) -> f64 {

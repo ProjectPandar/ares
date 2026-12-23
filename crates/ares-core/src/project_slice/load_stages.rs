@@ -383,7 +383,9 @@ pub(super) fn prepare_post_interlocking(
         region_slices::interlocking::apply(
             object,
             &resolved.object,
-            &prepared.resolved.views.full.project.print.nozzle_diameter,
+            prepared
+                .resolved
+                .nozzle_diameters(&prepared.resolved.applied_filament_map),
             prepared.scale,
         )?;
     }

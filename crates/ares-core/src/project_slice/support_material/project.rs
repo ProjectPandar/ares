@@ -40,6 +40,9 @@ pub(in crate::project_slice) fn generate(
         traversal.resolved.logical_filament_count,
     );
     let settings = &traversal.resolved.views.full;
+    let nozzles = traversal
+        .resolved
+        .nozzle_diameters(&traversal.resolved.applied_filament_map);
     let scale = traversal.scale;
     let max_object_layers = traversal
         .objects
@@ -140,6 +143,7 @@ pub(in crate::project_slice) fn generate(
                                 fills: &prepared.objects[index][layer_index],
                             },
                             settings,
+                            nozzles,
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()
@@ -193,6 +197,7 @@ pub(in crate::project_slice) fn generate(
         let slicing = &plan.slicing_parameters;
         let flows = resolve_support_flows(
             settings,
+            nozzles,
             object,
             slicing.first_print_layer_height,
             slicing.layer_height,
@@ -240,8 +245,7 @@ pub(in crate::project_slice) fn generate(
                 .iter()
                 .map(|region| region.options.clone())
                 .collect::<Vec<_>>();
-            let nozzles = &settings.project.print.nozzle_diameter;
-            let first_nozzle = nozzles.0[0].0;
+            let first_nozzle = settings.project.print.nozzle_diameter.0[0].0;
             let extrusion_width = match object.line_width {
                 FloatOrPercent::Float(width) => width,
                 FloatOrPercent::Percent(percent) => first_nozzle * percent.0 / 100.0,
@@ -317,7 +321,7 @@ pub(in crate::project_slice) fn generate(
             continue;
         }
         let (height_min, extrusion_width, bottom_interface_height) = grid::dimensions(
-            settings,
+            (settings, nozzles),
             object,
             plan,
             (parameters.interface_flow, bridge_flow_ratio),

@@ -20,10 +20,11 @@ use super::{
     nodes, output, pathing,
 };
 use crate::{
-    ObjectOptions, OrcaFloats, RegionOptions, SliceError,
+    ObjectOptions, RegionOptions, SliceError,
     geometry::{
         ClipperError, Coord, CoordinateScale, ExPolygon, JoinType, Point, Polygon, offset_paths,
     },
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         belt::floor_context::BeltFloorContext,
         layers::PlannedLayer,
@@ -44,7 +45,7 @@ pub(in crate::project_slice::support_material) struct TreeInput<'a> {
     pub(in crate::project_slice::support_material) object: &'a ObjectOptions,
     pub(in crate::project_slice::support_material) flows: &'a SupportFlows,
     pub(in crate::project_slice::support_material) regions: &'a [RegionOptions],
-    pub(in crate::project_slice::support_material) nozzles: &'a OrcaFloats,
+    pub(in crate::project_slice::support_material) nozzles: NozzleDiameters<'a>,
     pub(in crate::project_slice::support_material) resolution: f64,
     pub(in crate::project_slice::support_material) slicing: &'a SlicingParameters,
     pub(in crate::project_slice::support_material) parameters: &'a ToolpathParameters,

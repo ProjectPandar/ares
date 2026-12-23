@@ -60,6 +60,9 @@ pub(super) fn build(
         ));
     }
     let settings = &traversal.resolved.views.full;
+    let nozzle_diameters = traversal
+        .resolved
+        .nozzle_diameters(&traversal.resolved.applied_filament_map);
     let options = &traversal
         .resolved
         .objects
@@ -84,7 +87,7 @@ pub(super) fn build(
                 initial_layer_width: settings.process.print.initial_layer_line_width,
                 region: &region.options,
                 object: options,
-                nozzle_diameters: &settings.project.print.nozzle_diameter,
+                nozzle_diameters,
             };
             let solid_flow = resolve_role_flow(context, PerimeterFlowRole::SolidInfill)?;
             let record = object.records[slot].as_ref();

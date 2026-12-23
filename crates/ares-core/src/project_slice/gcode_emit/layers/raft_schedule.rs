@@ -61,7 +61,10 @@ impl RaftSchedule {
 }
 
 pub(super) fn build(
-    settings: &crate::ProjectSettings,
+    (settings, nozzles): (
+        &crate::ProjectSettings,
+        crate::print::nozzle_diameters::NozzleDiameters<'_>,
+    ),
     objects: &[crate::ObjectOptions],
     first_layer_lslices: &[Option<&[crate::geometry::ExPolygon]>],
     slicing_parameters: &[&crate::project_slice::parameters::SlicingParameters],
@@ -83,7 +86,7 @@ pub(super) fn build(
             .flatten()
             .unwrap_or(&[]);
         let Some(stream) = build_project_raft(
-            settings,
+            (settings, nozzles),
             &objects[object_index],
             slicing_parameters[object_index],
             lslices,

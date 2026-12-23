@@ -84,7 +84,12 @@ pub(in crate::project_slice) fn capture(
         let parameters = traversal.objects[object_index].slicing_parameters();
         let first_layer = traversal.objects[object_index].slices(0).unwrap_or(&[]);
         let Some(stream) = build_project_raft(
-            &traversal.resolved.views.full,
+            (
+                &traversal.resolved.views.full,
+                traversal
+                    .resolved
+                    .nozzle_diameters(&traversal.resolved.applied_filament_map),
+            ),
             object,
             parameters,
             first_layer,

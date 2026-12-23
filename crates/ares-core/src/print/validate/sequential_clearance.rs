@@ -9,7 +9,10 @@ use crate::{
         BoundingBox, CoordinateScale, JoinType, Point, Polygon, convex_hull,
         intersection_polygons_paths, offset_paths,
     },
-    print::object_skirt::{FirstObject, object_skirt_offset},
+    print::{
+        nozzle_diameters::NozzleDiameters,
+        object_skirt::{FirstObject, object_skirt_offset},
+    },
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
@@ -99,7 +102,12 @@ pub(super) fn validate(
         line_width: first.object.line_width,
         support_filament: first.object.support_filament.0,
     });
-    let (skirt, _) = object_skirt_offset(settings, first, short, is_bbl)?;
+    let nozzles = NozzleDiameters {
+        by_extruder: &settings.project.print.nozzle_diameter,
+        filament_map: &resolved.applied_filament_map,
+        is_bbl,
+    };
+    let (skirt, _) = object_skirt_offset(settings, first, short, nozzles)?;
     let radius = settings.printer.remaining.extruder_clearance_radius.0;
     let distance = if short {
         2.0_f64.max(f64::from(skirt)) - 0.1

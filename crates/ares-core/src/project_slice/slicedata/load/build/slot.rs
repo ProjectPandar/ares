@@ -118,7 +118,7 @@ pub(in crate::project_slice) fn build_slot(
             })?,
     ];
     let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
-    let nozzle_diameters = &resolved.views.full.project.print.nozzle_diameter;
+    let nozzle_diameters = resolved.nozzle_diameters(&resolved.applied_filament_map);
     let spiral_mode = resolved.views.full.process.print.spiral_mode.0;
     let flows = crate::project_slice::perimeters::preflight::preflight_perimeter_flows(
         std::slice::from_ref(&compensated),
@@ -189,7 +189,7 @@ pub(in crate::project_slice) fn build_slot(
     let top_surfaces = top_surfaces::extract_one(&surface_object, &traversal_object);
     let object_spacing =
         crate::project_slice::fill_entities::adaptive::object_spacings_with_nozzles(
-            nozzle_diameters,
+            nozzle_diameters.by_extruder,
             &traversal_object
                 .predecessor
                 .predecessor

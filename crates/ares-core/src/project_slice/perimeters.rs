@@ -183,7 +183,7 @@ pub(super) fn finish_post_perimeter_inputs(
         });
     }
     let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
-    let nozzle_diameters = &resolved.views.full.project.print.nozzle_diameter;
+    let nozzle_diameters = resolved.nozzle_diameters(&resolved.applied_filament_map);
     let spiral_mode = resolved.views.full.process.print.spiral_mode.0;
     let flows = preflight_perimeter_flows(
         &objects,

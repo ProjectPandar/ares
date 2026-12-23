@@ -190,11 +190,10 @@ impl BrimPlan {
         } else {
             print.initial_layer_line_width
         };
-        let nozzles = &full.project.print.nozzle_diameter.0;
-        let nozzle = nozzles
-            .get(region.outer_wall_filament_id.0 as usize - 1)
-            .unwrap_or(&nozzles[0])
-            .0 as f32;
+        let nozzle = traversal
+            .resolved
+            .nozzle_diameters(&full.project.gcode.filament_map)
+            .for_filament(region.outer_wall_filament_id.0) as f32;
         let flow =
             build_nonbridging_flow(width, print.initial_layer_print_height.0 as f32, nozzle)?;
         let scale = traversal.scale;

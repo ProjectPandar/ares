@@ -14,8 +14,9 @@
 //! estimator consumes one layer later.
 
 use crate::{
-    CancelToken, OrcaFloats, SliceError,
+    CancelToken, SliceError,
     geometry::CoordinateScale,
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         gcode_emit::motion::{CurlEstimate, CurledLine, ExternalEntityPoints, estimate_object},
         island_print_order::{
@@ -50,7 +51,9 @@ pub(in crate::project_slice) fn estimate(
         .predecessor
         .predecessor;
     let scale = traversal.scale;
-    let nozzle_diameters = &traversal.resolved.views.full.project.print.nozzle_diameter;
+    let nozzle_diameters = traversal
+        .resolved
+        .nozzle_diameters(&traversal.resolved.applied_filament_map);
     let ordered_objects = &prepared.objects;
     crate::parallel::par_range_map_ordered_try(ordered_objects.len(), cancel, |object_index| {
         let layers = &ordered_objects[object_index];
@@ -94,7 +97,7 @@ pub(in crate::project_slice) fn estimate(
 fn resolve_region_widths(
     input: &crate::project_slice::perimeters::types::PostPerimeterInputPrintObject,
     object: &crate::ObjectOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
     layers: &[OrderedExtrusionLayer],
 ) -> Result<Vec<Option<f32>>, SliceError> {
     let mut widths = Vec::new();
@@ -123,7 +126,7 @@ fn ensure_region_width(
     (region_index, layer_index): (usize, usize),
     input: &crate::project_slice::perimeters::types::PostPerimeterInputPrintObject,
     object: &crate::ObjectOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<(), SliceError> {
     if widths.get(region_index).and_then(|&w| w).is_some() {
         return Ok(());

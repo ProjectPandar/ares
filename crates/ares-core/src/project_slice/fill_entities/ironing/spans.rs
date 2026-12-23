@@ -1,4 +1,5 @@
-use crate::{ObjectOptions, OrcaFloats, OrcaInts, ProcessRegionSourceOptions, SliceError};
+use crate::print::nozzle_diameters::NozzleDiameters;
+use crate::{ObjectOptions, ProcessRegionSourceOptions, SliceError};
 use crate::{
     geometry::{CoordinateScale, ExPolygon},
     project_slice::{
@@ -20,9 +21,7 @@ pub(crate) struct SpanGeneration<'a> {
     pub(crate) layer_slices: &'a [ExPolygon],
     pub(crate) object: &'a ObjectOptions,
     pub(crate) default_region: &'a ProcessRegionSourceOptions,
-    pub(crate) nozzles: &'a OrcaFloats,
-    pub(crate) filament_map: &'a OrcaInts,
-    pub(crate) is_bbl: bool,
+    pub(crate) nozzles: NozzleDiameters<'a>,
     pub(crate) scale: CoordinateScale,
 }
 
@@ -56,8 +55,6 @@ pub(crate) fn append_spans(input: SpanGeneration<'_>) -> Result<(), SliceError> 
                 dont_alternate_fill_direction: false,
                 object: input.object,
                 nozzles: input.nozzles,
-                filament_map: input.filament_map,
-                is_bbl: input.is_bbl,
                 layer: input.layer,
                 last_layer,
                 spiral_mode: record_input.spiral_mode,

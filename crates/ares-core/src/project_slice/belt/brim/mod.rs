@@ -212,7 +212,11 @@ fn generate(
     let flow = build_nonbridging_flow(
         width,
         print.initial_layer_print_height.0 as f32,
-        full.project.print.nozzle_diameter.0[0].0 as f32,
+        // `Print::brim_flow`, Print.cpp:3085.
+        traversal
+            .resolved
+            .nozzle_diameters(&full.project.gcode.filament_map)
+            .for_filament(region.outer_wall_filament_id.0) as f32,
     )
     .expect("validated initial layer flow");
     let spacing = scale.unscale(flow.scaled_spacing(scale));
