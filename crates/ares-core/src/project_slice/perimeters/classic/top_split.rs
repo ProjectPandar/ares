@@ -141,7 +141,15 @@ fn prepare_surface(
         });
     }
 
-    let first = first_outer::apply(&surface.polygons, record, scale)?;
+    let mut first = first_outer::apply(&surface.polygons, record, scale)?;
+    if record.spiral_mode && (first.normal.len() > 1 || first.smaller.len() > 1) {
+        crate::geometry::keep_largest_contour_only(&mut first.normal);
+        if first.normal.is_empty() {
+            crate::geometry::keep_largest_contour_only(&mut first.smaller);
+        } else {
+            first.smaller.clear();
+        }
+    }
     if first.normal.is_empty() && first.smaller.is_empty() {
         return Ok(PreparedTopSplitSurface {
             source_index: surface.source_index,

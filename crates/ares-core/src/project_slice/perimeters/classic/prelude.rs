@@ -189,6 +189,7 @@ fn finish_record(
     };
     let surfaces = prepare_surfaces(object, record, config)?;
     Ok(ClassicPreludeRecord {
+        spiral_mode: record.spiral_mode,
         perimeter_width,
         perimeter_spacing,
         external_width,
