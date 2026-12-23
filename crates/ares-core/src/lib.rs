@@ -109,16 +109,17 @@ pub use options::{
     scalar_int_prefix,
 };
 pub use plater::{
-    ArrangeScope, ArrangeSettings, CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove,
-    CutOneSidedConnector, CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlug,
-    CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit,
-    FilamentSlots, FilamentTarget, FlushData, FlushNozzle, FlushingVolumes, LayOnFacePlane,
-    LayerHeightProfileEdit, LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter,
-    NozzleCountRow, NozzleCountState, PaintTool, PaintedFacets, PlateFilamentGrouping,
-    PlateGrouping, PlateSequences, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice,
-    PlaterSnapshot, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit,
-    SlotPalette, StlFile, StlImportOptions, lay_on_face_planes, lay_on_face_rotation,
-    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
+    ArrangeScope, ArrangeSettings, CoordinateType, CutConnectorEntry, CutDowel, CutDowelShape,
+    CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
+    CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag,
+    FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle,
+    FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence,
+    LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState,
+    PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences, PlaterEdits,
+    PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit, ProcessExtruderSwitch,
+    PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette, StlFile, StlImportOptions,
+    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{PrintWarning, SlicingNotificationType, WarningLevel};

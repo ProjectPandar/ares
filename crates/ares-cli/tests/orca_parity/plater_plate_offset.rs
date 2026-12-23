@@ -2,7 +2,7 @@
 //! `GCode::set_gcode_offset`, `Print.cpp:4000-4010` at v2.5.0-beta `345efec64`). See
 //! `docs/architecture/gcode-plate-offset.md`.
 
-use ares_core::{PlaterSession, ScaleEdit};
+use ares_core::{CoordinateType, PlaterSession, ScaleEdit};
 
 use super::{SINGLE, STRIDE, assert_plate_like_native, load};
 
@@ -16,6 +16,7 @@ fn set_size(session: &mut PlaterSession, object: usize, axis: usize, value: f64)
                 value,
                 uniform: false,
             },
+            CoordinateType::World,
         )
         .unwrap();
 }
