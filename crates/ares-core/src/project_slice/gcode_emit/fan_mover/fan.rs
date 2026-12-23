@@ -154,7 +154,7 @@ impl FanMover {
             let percent = nb_sec / item_time;
             let before = self.split_middle_item(index, percent);
             self.buffer.insert(index, before);
-            self.buffer.insert(index, line);
+            self.buffer.insert(index + 1, line);
         } else {
             self.buffer.insert(index, line);
         }
