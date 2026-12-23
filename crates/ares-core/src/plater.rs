@@ -44,7 +44,7 @@ mod printable;
 pub use lay_on_face::{
     GroundFace, GroundFaceOutcome, LayOnFacePlane, lay_on_face_planes, lay_on_face_rotation,
 };
-pub(crate) use lay_on_face::{apply_ground_face, apply_ground_face_project, lay_on_face_instance};
+pub(crate) use lay_on_face::{apply_ground_face, apply_ground_face_project, flatten_instance};
 mod physical_slots;
 pub(crate) use physical_slots::{NewSlot, SlotChange};
 mod flushing_volumes;

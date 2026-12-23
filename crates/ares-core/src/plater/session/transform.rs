@@ -3,10 +3,11 @@
 
 use std::collections::BTreeSet;
 
-use super::{Model, PlaterSession};
+use super::{Model, PlaterSession, keys};
 use crate::SliceError;
+use crate::plater::flatten_instance;
 use crate::plater::plate_list::InstanceKey;
-use crate::plater::{lay_on_face_instance, selection};
+use crate::plater::selection::{self, SyncRotationType};
 
 impl PlaterSession {
     /// A move by `displacement` in world coordinates: `Selection::translate`
@@ -30,11 +31,11 @@ impl PlaterSession {
         let selected = self.selected(instances)?;
         selection::translate_selection(&mut self.project, &selected, displacement);
         for key in selected {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), key);
+            self.notify(key);
+        }
+        for key in keys(&self.project) {
             if selection::drop_after_move(&mut self.project, key) {
-                self.plates
-                    .notify_instance_update(&Model(&mut self.project), key);
+                self.notify(key);
             }
         }
         Ok(())
@@ -61,22 +62,15 @@ impl PlaterSession {
         rotation: [f64; 3],
     ) -> Result<(), SliceError> {
         let selected = self.selected(instances)?;
-        let min_zs: Vec<f64> = selected
-            .iter()
-            .map(|&key| selection::instance_bounding_box(&self.project, key).0[2])
-            .collect();
+        let min_zs = self.min_zs();
         selection::rotate(&mut self.project, &selected, rotation);
-        for (key, min_z) in selected.into_iter().zip(min_zs) {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), key);
-            if selection::drop_after_transform(&mut self.project, key, min_z) {
-                self.plates
-                    .notify_instance_update(&Model(&mut self.project), key);
-            }
-        }
+        let objects = selected.into_iter().map(|(object, _)| object).collect();
+        self.finish_transform(&objects, min_zs);
         Ok(())
     }
 
+    /// Lay on Face: `Selection::flattening_rotate` (`Selection.cpp:1445-1470`), then
+    /// `GLCanvas3D::do_rotate`, which takes the object as not sinking (`GLCanvas3D.cpp:5831-5836`).
     pub fn lay_on_face(
         &mut self,
         object: usize,
@@ -84,11 +78,57 @@ impl PlaterSession {
         normal: [f64; 3],
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
-        let key = (object, instance);
-        lay_on_face_instance(&mut self.project, object, instance, normal);
+        let mut min_zs = self.min_zs();
+        for (key, min_z) in &mut min_zs {
+            if key.0 == object {
+                *min_z = selection::SINKING_Z_THRESHOLD;
+            }
+        }
+        let old = self.instance_transform(object, instance)?;
+        flatten_instance(&mut self.project, object, instance, normal);
+        selection::synchronize_unselected_instances(
+            &mut self.project,
+            &[((object, instance), old)],
+            SyncRotationType::General,
+        );
+        self.finish_transform(&BTreeSet::from([object]), min_zs);
+        Ok(())
+    }
+
+    /// Every instance's lowest point before a rotation or scale (`GLCanvas3D.cpp:5827-5842`).
+    pub(in crate::plater) fn min_zs(&self) -> Vec<(InstanceKey, f64)> {
+        keys(&self.project)
+            .into_iter()
+            .map(|key| {
+                let min_z = selection::instance_bounding_box(&self.project, key).0[2];
+                (key, min_z)
+            })
+            .collect()
+    }
+
+    /// What `do_rotate`, `do_scale` and `do_mirror` share after the edit (`GLCanvas3D.cpp:5882-5905`):
+    /// the plates learn of every instance of the edited objects, and each instance on the plater
+    /// drops onto the bed unless it stays sinking.
+    pub(in crate::plater) fn finish_transform(
+        &mut self,
+        objects: &BTreeSet<usize>,
+        min_zs: Vec<(InstanceKey, f64)>,
+    ) {
+        for &object in objects {
+            for instance in 0..self.project.objects()[object].instances().len() {
+                self.notify((object, instance));
+            }
+        }
+        for (key, min_z) in min_zs {
+            if selection::drop_after_transform(&mut self.project, key, min_z) {
+                self.notify(key);
+            }
+        }
+    }
+
+    fn notify(&mut self, key: InstanceKey) {
         self.plates
             .notify_instance_update(&Model(&mut self.project), key);
-        Ok(())
     }
 
     fn selected(&self, instances: &[(usize, usize)]) -> Result<BTreeSet<InstanceKey>, SliceError> {
