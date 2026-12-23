@@ -1,12 +1,11 @@
-use crate::project_slice::perimeters::classic::materialize::Polyline3;
 use crate::{
     ProcessSurfaceFillOrder, SliceError,
     geometry::{
-        CoordinateScale, ExPolygon, JoinType, ThickPolyline, intersection_ex_with_safety_offset,
-        offset_expolygon,
+        Coord, CoordinateScale, ExPolygon, JoinType, ThickPolyline,
+        intersection_ex_with_safety_offset, offset_expolygon, to_thick_polylines,
     },
     project_slice::{
-        group_fills::SurfaceFill,
+        group_fills::{SurfaceFill, SurfaceFillParams},
         perimeters::{
             classic::{
                 gap_extrusion::{GapFillEntity, variable_width},
@@ -138,33 +137,20 @@ pub(super) fn append_configured(
                 3.0,
             )
             .map_err(geometry_error)?;
+            let materialized_role = match params.extrusion_role {
+                crate::ExtrusionRole::TopSolidInfill => MaterializedRole::TopSolidInfill,
+                crate::ExtrusionRole::BottomSurface => MaterializedRole::BottomSurface,
+                crate::ExtrusionRole::InternalInfill => MaterializedRole::InternalInfill,
+                _ => MaterializedRole::SolidInfill,
+            };
             let mut entities: Vec<FillExtrusionEntity> = Vec::new();
             for domain in generation_domains {
-                let polylines = crate::fill::concentric_sparse::fill_concentric_sparse(
+                entities.extend(sparse_domain_entities(
                     &domain,
-                    params.spacing,
-                    (
-                        &crate::fill::FillParams {
-                            density: density_fraction,
-                            multiline: params.multiline,
-                            dont_adjust: false,
-                        },
-                        params.smooth_factor,
-                        params.resolution,
-                    ),
-                    params.loop_clipping,
-                    scale,
-                )
-                .map_err(geometry_error)?;
-                // The thick-line fallback stores integer min_spacing, then
-                // variable_width reconstructs the constant-width run's flow
-                // (FillConcentric.cpp:141-145, VariableWidth.cpp:205).
-                let width = spacing as f32 * scale.factor() as f32
-                    + params.flow.height * (1.0 - 0.25 * std::f64::consts::PI) as f32;
-                let mut flow = params.flow.with_width(width)?;
-                // Same bottom/internal-bridge pre-bake as materialized_flow.
-                flow.mm3_per_mm *= params.flow_ratio;
-                append_sparse_paths(&mut entities, polylines, params.extrusion_role, flow);
+                    spacing,
+                    &params,
+                    (density_fraction, materialized_role, scale),
+                )?);
             }
             if entities.is_empty() {
                 continue;
@@ -254,23 +240,63 @@ pub(super) fn append_configured(
     Ok(())
 }
 
-/// Fixed-width sparse runs (`FillConcentric.cpp:141-145`, `VariableWidth.cpp:205`).
-fn append_sparse_paths(
-    entities: &mut Vec<FillExtrusionEntity>,
-    polylines: Vec<crate::geometry::Polyline>,
-    role: crate::ExtrusionRole,
-    flow: crate::project_slice::perimeters::types::Flow,
-) {
-    entities.extend(polylines.into_iter().map(|polyline| {
-        FillExtrusionEntity::Path(super::FillExtrusionPath {
-            polyline: Polyline3::from_xy(polyline, Vec::new()),
-            z_contoured: false,
-            role,
-            mm3_per_mm: flow.mm3_per_mm,
-            width: flow.width,
-            height: flow.height,
-        })
-    }));
+fn sparse_domain_entities(
+    domain: &ExPolygon,
+    spacing: Coord,
+    params: &SurfaceFillParams,
+    (density_fraction, materialized_role, scale): (f32, MaterializedRole, CoordinateScale),
+) -> Result<Vec<FillExtrusionEntity>, SliceError> {
+    let polylines = crate::fill::concentric_sparse::fill_concentric_sparse(
+        domain,
+        params.spacing,
+        (
+            &crate::fill::FillParams {
+                density: density_fraction,
+                multiline: params.multiline,
+                dont_adjust: false,
+            },
+            params.smooth_factor,
+            params.resolution,
+            params.fill_order,
+        ),
+        params.loop_clipping,
+        scale,
+    )
+    .map_err(geometry_error)?;
+    // FillBase.cpp:207-209 / VariableWidth.cpp:228-244: the thick-line
+    // fallback converts the constant-width rings through variable_width,
+    // which wraps closed runs in ExtrusionLoop and leaves open runs as
+    // ExtrusionPath.
+    let thick = to_thick_polylines(polylines, spacing as f64);
+    let keep_order = params.fill_order != ProcessSurfaceFillOrder::Default;
+    Ok(
+        variable_width::convert_with_role(&thick, params.flow, scale, materialized_role)?
+            .entities
+            .into_iter()
+            .map(|entity| materialize_sparse_entity(entity, params.flow_ratio, keep_order))
+            .collect(),
+    )
+}
+
+fn materialize_sparse_entity(
+    mut entity: GapFillEntity,
+    flow_ratio: f64,
+    keep_order: bool,
+) -> FillExtrusionEntity {
+    if flow_ratio != 1.0 {
+        match &mut entity {
+            GapFillEntity::Path(path) => path.mm3_per_mm *= flow_ratio,
+            GapFillEntity::Loop(paths) => {
+                for path in paths {
+                    path.mm3_per_mm *= flow_ratio;
+                }
+            }
+        }
+    }
+    if keep_order && let GapFillEntity::Path(path) = &mut entity {
+        path.can_reverse = false;
+    }
+    FillExtrusionEntity::VariableWidth(entity)
 }
 
 fn polygon_aabb(polygon: &crate::geometry::Polygon) -> Option<[i64; 4]> {

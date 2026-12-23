@@ -5,8 +5,8 @@
 use crate::{SliceError, geometry::Point};
 
 use super::{
-    PreparedPerimeter, StrongModifier, StrongSeamTarget, TOLERANCE_LINEAR, TOLERANCE_SQUARED,
-    extract::extract_perimeter_segments,
+    PreciseSeamWarnings, PreparedPerimeter, StrongModifier, StrongSeamTarget, TOLERANCE_LINEAR,
+    TOLERANCE_SQUARED, extract::extract_perimeter_segments,
 };
 
 fn squared_distance(a: Point, b: Point) -> i64 {
@@ -94,14 +94,14 @@ pub(super) fn refine_at_vertex(point_idx: usize, direction: i32, perimeter: &mut
 
 /// Inserts the seam point of the first strong modifier with a usable
 /// segment on this perimeter and returns it, or `None`
-/// (`PreciseSeam.cpp:695-752`; warning recording omitted in this slice).
-/// `perimeter` is the mutable candidate polygon (no closing repeat);
-/// `prepared` must describe it before any change.
+/// (`PreciseSeam.cpp:695-752`). `perimeter` is the mutable candidate
+/// polygon (no closing repeat); `prepared` must describe it before any change.
 pub(in crate::project_slice) fn insert_strong_seam_point(
     strong: &[StrongModifier],
     perimeter: &mut Vec<Point>,
     prepared: &PreparedPerimeter,
     layer_id: usize,
+    warnings: &PreciseSeamWarnings,
 ) -> Result<Option<Point>, SliceError> {
     if strong.is_empty() || !prepared.valid {
         return Ok(None);
@@ -112,12 +112,17 @@ pub(in crate::project_slice) fn insert_strong_seam_point(
             continue;
         };
         let extracted = extract_perimeter_segments(prepared, regions, mode)?;
+        warnings.record_extraction(modifier.key, mode, &extracted);
         // Full containment leaves no intersection to place the point on.
         if extracted.full_containment {
+            warnings.mark_full_containment(mode);
             continue;
         }
         if extracted.segments.is_empty() {
             continue;
+        }
+        if extracted.segments.len() > 1 {
+            warnings.mark_multiple_intersections(mode);
         }
         // Lengths are compared exactly: for a symmetric modifier the chosen
         // face may alternate between layers, which is accepted. Slice
