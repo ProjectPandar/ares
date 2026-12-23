@@ -111,6 +111,7 @@ impl Project {
         })?
         .resolve();
         self.documents.project_settings_raw = raw;
+        self.apply_legacy_bbl_wrapping_disable();
         Ok(())
     }
 }

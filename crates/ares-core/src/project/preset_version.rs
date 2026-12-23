@@ -94,6 +94,29 @@ pub(crate) fn parse(value: &str) -> Option<String> {
     Some(result)
 }
 
+/// Semver ordering for the legacy BBL wrapping-disable gate
+/// (`OrcaSlicer.cpp:1792`: `file_version < Semver(2, 2, 0)`).
+pub(crate) fn older_than(value: &str, target: (i32, i32, i32)) -> bool {
+    let Some(normalized) = parse(value) else {
+        return false;
+    };
+    let number = normalized.split('+').next().unwrap_or(normalized.as_str());
+    let (core, prerelease) = match number.split_once('-') {
+        Some((core, _)) => (core, true),
+        None => (number, false),
+    };
+    let mut parts = core.split('.');
+    let parse_part = |part: Option<&str>| part.and_then(|value| value.parse::<i32>().ok());
+    let (Some(major), Some(minor), Some(patch)) = (
+        parse_part(parts.next()),
+        parse_part(parts.next()),
+        parse_part(parts.next()),
+    ) else {
+        return false;
+    };
+    (major, minor, patch) < target || ((major, minor, patch) == target && prerelease)
+}
+
 fn major_minor(value: &str) -> Option<(i32, i32)> {
     let normalized = parse(value)?;
     let mut parts = normalized.split('.');
