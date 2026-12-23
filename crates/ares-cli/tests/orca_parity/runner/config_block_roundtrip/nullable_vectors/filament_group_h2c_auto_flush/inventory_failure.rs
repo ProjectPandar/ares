@@ -76,7 +76,7 @@ pub(super) fn compare_slicing_failure(
         .keep();
     let input = root.join("input.3mf");
     let out = root.join("native");
-    fs::write(&input, &project).unwrap();
+    fs::write(&input, project).unwrap();
     fs::create_dir(&out).unwrap();
     let native = stages::run_live(
         runner.bin(),
