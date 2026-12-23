@@ -54,7 +54,8 @@ pub(super) fn run(
     let (settings, source, machine_full) = if loaded_files {
         loaded_sources = sources_for_slice(
             args.datadir,
-            settings.iter().chain(&filaments).copied(),
+            (&settings, &filaments),
+            args.diagnostics.as_deref_mut(),
             &result_path,
             #[cfg(target_os = "linux")]
             args.report_plate,
@@ -74,8 +75,11 @@ pub(super) fn run(
                 output: &result_path,
             },
             &mut admitted,
-            if catalog.is_none() { &settings } else { &[] },
-            &filaments,
+            (
+                if catalog.is_none() { &settings } else { &[] },
+                &filaments,
+                &loaded_sources,
+            ),
         )?;
         (
             CliPlatesSettings::Files {
@@ -202,9 +206,7 @@ pub(super) fn run(
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
-    let prepare_parent = || {
-        crate::gcode_file_sink::prepare_parent(directory, diagnostics.borrow_mut().as_deref_mut())
-    };
+    let prepare_parent = || options::prepare_parent(directory, &diagnostics);
     let make_sink = |plate, _count, _report: &ares_core::SlicedPlate| {
         #[cfg(target_os = "linux")]
         pipe.select_saved_plate(plate, _count);

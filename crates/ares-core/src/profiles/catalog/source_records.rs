@@ -1,4 +1,5 @@
 mod cache;
+mod preset_type;
 mod user;
 
 use serde::{Deserialize, de::value::MapDeserializer};
@@ -23,8 +24,8 @@ pub struct LoadedPresetSources {
 #[derive(Clone)]
 pub(super) struct SourceRecord {
     pub(super) record: Record,
-    // OrcaSlicer.cpp:2187,3374–3376: only a non-system process uses this diff.
-    pub(super) process_parent: Option<ProjectSettingsRaw>,
+    // Resolved parent config of a loaded user preset, used for the CLI diff columns.
+    pub(super) parent: Option<ProjectSettingsRaw>,
 }
 
 impl LoadedPresetSources {
@@ -49,7 +50,7 @@ impl LoadedPresetSources {
                 direct: true,
                 vendor_parent: None,
             },
-            process_parent: None,
+            parent: None,
         });
         Ok(())
     }
@@ -163,7 +164,8 @@ impl LoadedPresetSources {
                 .inherits
                 .as_deref()
                 .filter(|name| !name.is_empty());
-            let parent = inherits.and_then(|name| self.user_parent_position(&record, name));
+            let parent =
+                inherits.and_then(|name| user::parent_position(&self.catalog, &record, name));
             if inherits.is_some() && parent.is_none() {
                 continue;
             }
@@ -172,11 +174,7 @@ impl LoadedPresetSources {
             {
                 record.document.inherits = Some(parent_name.clone());
             }
-            documents.push((
-                record,
-                authored_name,
-                parent.filter(|_| kind == ProfileKind::Process),
-            ));
+            documents.push((record, authored_name, parent));
         }
         for (record, _, _) in &documents {
             self.catalog.push_import(record.document.clone())?;
@@ -186,28 +184,16 @@ impl LoadedPresetSources {
                 self.catalog.index[&(Scope::User, record.kind, record.document.name.clone())];
             let raw = resolved_fields(&self.catalog, position, record.kind)?;
             record.document.fields = raw.into_entries();
+            record.document.preserve_default_thumbnails =
+                keeps_default_thumbnails(record.kind, &self.catalog.resolved_layers(position)?);
             record.document.name = authored_name;
             record.direct = true;
-            self.loaded.push(SourceRecord {
-                record,
-                process_parent: inherited_parent
-                    .map(|position| resolved_fields(&self.catalog, position, ProfileKind::Process))
-                    .transpose()?,
-            });
+            let parent = inherited_parent
+                .map(|position| resolved_fields(&self.catalog, position, record.kind))
+                .transpose()?;
+            self.loaded.push(SourceRecord { record, parent });
         }
         Ok(())
-    }
-
-    fn user_parent_position(&self, record: &Record, name: &str) -> Option<usize> {
-        let exact = self.catalog.parent_position(record, name);
-        if exact.is_some() || record.kind != ProfileKind::Process {
-            return exact;
-        }
-        // PresetBundle.cpp:8485–8487 ignores malformed rename lists.
-        self.catalog
-            .system_preset_renames(record.kind)
-            .filter_map(Result::ok)
-            .find_map(|(position, names)| names.iter().any(|old| old == name).then_some(position))
     }
 
     pub fn native_refresh_file(
@@ -312,10 +298,7 @@ impl LoadedPresetSources {
             let record = &self.catalog.records[*position];
             let mut document = record.document.clone();
             let layers = self.catalog.resolved_layers(*position)?;
-            document.preserve_default_thumbnails = record.kind == ProfileKind::Machine
-                && !layers
-                    .iter()
-                    .any(|layer| layer.fields.contains_key("thumbnails"));
+            document.preserve_default_thumbnails = keeps_default_thumbnails(record.kind, &layers);
             let mut raw = ProjectSettingsRaw::default();
             raw.extend(super::super::project_refresh::default_preset_fields(
                 record.kind,
@@ -348,11 +331,22 @@ impl LoadedPresetSources {
                     direct: true,
                     vendor_parent: None,
                 },
-                process_parent: None,
+                parent: None,
             });
         }
         Ok(())
     }
+}
+
+// PrintConfig.cpp:10046-10073 rewrites only an authored value; the default keeps its spelling.
+fn keeps_default_thumbnails(
+    kind: ProfileKind,
+    layers: &[std::borrow::Cow<'_, ProfileDocument>],
+) -> bool {
+    kind == ProfileKind::Machine
+        && !layers
+            .iter()
+            .any(|layer| layer.fields.contains_key("thumbnails"))
 }
 
 fn resolved_fields(
