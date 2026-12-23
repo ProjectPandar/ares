@@ -18,6 +18,7 @@ mod stl;
 
 use model::version_report;
 use options::unsupported_option;
+
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
