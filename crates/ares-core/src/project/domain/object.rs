@@ -1,7 +1,50 @@
-use super::{
-    LayerConfigRange, ObjectOptionOverrides, ProjectInstance, ProjectObject, ProjectVolume,
-    RegionOptionOverrides,
+use super::{ProjectInstance, ProjectVolume};
+use crate::{
+    ObjectOptionOverrides, RegionOptionOverrides, project::layer_config_ranges::LayerConfigRange,
 };
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectModel {
+    pub(super) path: String,
+    pub(super) object_ids: Vec<u32>,
+}
+
+impl ProjectModel {
+    pub(crate) fn new(path: String, object_ids: Vec<u32>) -> Self {
+        Self { path, object_ids }
+    }
+
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    pub fn object_ids(&self) -> &[u32] {
+        &self.object_ids
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectObject {
+    pub(super) source_model_path: String,
+    /// Split files this object's components referenced while loading.
+    pub(in crate::project) component_model_files: std::collections::BTreeSet<String>,
+    pub(super) id: u32,
+    pub(in crate::project) backup_id: Option<i32>,
+    pub(in crate::project) cut_identity: Option<crate::project::cut_information::CutIdentity>,
+    pub(in crate::project) multi_groove: bool,
+    pub(super) name: String,
+    pub(super) module: String,
+    pub(super) object_overrides: ObjectOptionOverrides,
+    pub(super) region_overrides: RegionOptionOverrides,
+    pub(super) layer_config_ranges: Vec<LayerConfigRange>,
+    pub(super) layer_height_profile: Vec<f64>,
+    pub(super) volumes: Vec<ProjectVolume>,
+    pub(super) instances: Vec<ProjectInstance>,
+    pub(super) import_instances: Vec<ProjectInstance>,
+    pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
+    /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
+    pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
+}
 
 impl ProjectObject {
     pub(crate) fn new(
