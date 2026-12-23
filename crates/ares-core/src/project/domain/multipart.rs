@@ -16,8 +16,12 @@ pub(super) fn stl_volume(
     name: &str,
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
-    let (model, solid_volume) = crate::load_stl_model(input)?;
-    Ok((stl_model_volume(&model, name, id), solid_volume))
+    let loaded = crate::load_stl_model(input)?;
+    if loaded.has_non_finite_vertex() {
+        return Err(SliceError::NonFiniteStlGeometry);
+    }
+    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    Ok((volume, Some(loaded.volume)))
 }
 
 pub(super) fn stl_oltp_volume(
@@ -25,12 +29,20 @@ pub(super) fn stl_oltp_volume(
     name: &str,
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
-    let (model, solid_volume) = crate::stl::load_oltp(input)?;
-    Ok((stl_model_volume(&model, name, id), solid_volume))
+    let loaded = crate::stl::load_oltp(input)?;
+    if loaded.has_non_finite_vertex() {
+        return Err(SliceError::NonFiniteStlGeometry);
+    }
+    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    Ok((volume, Some(loaded.volume)))
 }
 
-pub(super) fn stl_model_volume(model: &crate::Model, name: &str, id: u32) -> ProjectVolume {
-    let (vertices, triangles) = crate::stl::index_vertices(model.triangles());
+pub(super) fn stl_model_volume(
+    vertices: Vec<[f32; 3]>,
+    triangles: Vec<[u32; 3]>,
+    name: &str,
+    id: u32,
+) -> ProjectVolume {
     ProjectVolume::indexed_model_part(vertices, triangles, name, id)
 }
 

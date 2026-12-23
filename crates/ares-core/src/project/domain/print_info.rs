@@ -194,7 +194,7 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         max,
         size,
         facets: triangles.len(),
-        volume: its_volume(vertices, triangles),
+        volume: crate::its_volume::its_volume(vertices, triangles.iter().copied()),
         open_edges: neighbors
             .iter()
             .flat_map(|slots| slots.iter())
@@ -202,38 +202,6 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
             .count(),
         parts: count_patches(&neighbors),
     }
-}
-
-/// `its_volume`: signed area-times-height accumulation in float, fanned from the
-/// triangle's first vertex against the mesh's first vertex.
-pub(super) fn its_volume(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> f32 {
-    let Some(p0) = vertices.first().copied() else {
-        return 0.0;
-    };
-    let mut volume = 0.0f32;
-    for triangle in triangles {
-        let a = vertices[triangle[0] as usize];
-        let b = vertices[triangle[1] as usize];
-        let c = vertices[triangle[2] as usize];
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let cross = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        let norm = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
-        let area = 0.5 * norm;
-        let height = if norm > 0.0 {
-            (cross[0] / norm) * (a[0] - p0[0])
-                + (cross[1] / norm) * (a[1] - p0[1])
-                + (cross[2] / norm) * (a[2] - p0[2])
-        } else {
-            0.0
-        };
-        volume += (area * height) / 3.0;
-    }
-    volume
 }
 
 /// Opposite-direction face neighbors per edge slot (`its_triangle_edge` order:

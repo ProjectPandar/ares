@@ -1,7 +1,8 @@
 use crate::Point3d;
 use crate::project::{ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit, Transform3d};
 
-use super::{Face, FormatMesh, Mesh, SliceError, Vertex, its_volume};
+use super::{Face, FormatMesh, Mesh, SliceError, Vertex};
+use crate::its_volume::its_volume;
 
 pub(super) fn load_obj(
     input: &[u8],
@@ -118,7 +119,7 @@ fn object_solid_volume(volumes: &[ProjectVolume], first: Option<Transform3d>) ->
     volumes.iter().fold(0.0f32, |total, volume| {
         let vertices = volume_vertices(volume);
         let faces = volume_faces(volume);
-        let stat = f64::from(its_volume(&vertices, &faces))
+        let stat = f64::from(its_volume(&vertices, faces.iter().copied()))
             * volume.transform().linear_determinant().abs()
             * instance_det;
         total + stat as f32

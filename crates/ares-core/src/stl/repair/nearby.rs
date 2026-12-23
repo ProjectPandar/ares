@@ -1,7 +1,7 @@
 use std::collections::{HashMap, hash_map::Entry};
 
-use super::connectivity::{Edge, coordinates, is_closed, record_neighbors};
-use super::{Facet, Neighbors, OPEN_EDGE};
+use super::connectivity::Edge;
+use super::{OPEN_EDGE, State, coordinates};
 use crate::Point3;
 
 type Cell = [i32; 3];
@@ -13,40 +13,21 @@ struct Grid {
 }
 
 impl Grid {
-    // stlinit.cpp:310–313 and connect.cpp:54–59, then TriangleMesh.cpp:114–137.
-    fn passes(facets: &[Facet]) -> [Self; 2] {
-        let mut min = [f32::INFINITY; 3];
-        let mut max = [f32::NEG_INFINITY; 3];
-        let mut shortest = f32::INFINITY;
-        let edges = facets.iter().flat_map(|facet| {
-            let [a, b, c] = facet.vertices.map(coordinates);
-            [(a, b), (b, c), (c, a)]
-        });
-        for (point, next) in edges {
-            let mut span = 0.0_f32;
-            for axis in 0..3 {
-                min[axis] = min[axis].min(point[axis]);
-                max[axis] = max[axis].max(point[axis]);
-                span = span.max((point[axis] - next[axis]).abs());
-            }
-            shortest = shortest.min(span);
-        }
-        let [x, y, z] = std::array::from_fn(|axis| max[axis] - min[axis]);
-        let increment = (x * x + (y * y + z * z)).sqrt() / 10_000.0;
-        [shortest, shortest + increment].map(|tolerance| Self { min, tolerance })
+    // admesh/connect.cpp:91-97: float-to-int32 cell index.
+    fn cell(&self, point: Point3) -> Cell {
+        let point = coordinates(point);
+        std::array::from_fn(|axis| cell_component((point[axis] - self.min[axis]) / self.tolerance))
     }
+}
 
-    fn cell(&self, point: Point3) -> Option<Cell> {
-        let mut key = [0; 3];
-        for (axis, coordinate) in coordinates(point).into_iter().enumerate() {
-            let grid = (coordinate - self.min[axis]) / self.tolerance;
-            // ADMesh's float-to-i32 conversion is undefined outside this domain.
-            if !(0.0..2_147_483_648.0).contains(&grid) {
-                return None;
-            }
-            key[axis] = grid as i32;
-        }
-        Some(key)
+// Native's cast outside the int32 range is undefined; all such quotients and
+// NaN map to i32::MIN. With tolerance zero every quotient is infinite or NaN,
+// so both endpoints share one cell and the pass skips every edge.
+fn cell_component(value: f32) -> i32 {
+    if value.is_nan() || !(-2_147_483_648.0..2_147_483_648.0).contains(&value) {
+        i32::MIN
+    } else {
+        value as i32
     }
 }
 
@@ -56,29 +37,25 @@ struct Waiting {
     second: Option<Edge>,
 }
 
-// connect.cpp:87–113,177–239,481–506. Rebuild the table for each pass.
-pub(super) fn connect(facets: &mut [Facet], neighbors: &mut [Neighbors]) -> Option<bool> {
-    let mut matched = false;
-    for grid in Grid::passes(facets) {
-        matched |= scan_grid(facets, neighbors, &grid)?;
-        if neighbors.iter().all(is_closed) {
-            break;
-        }
-    }
-    Some(matched)
+// connect.cpp:87-113,177-239,481-506. Rebuild the table for each pass.
+pub(super) fn connect(state: &mut State, tolerance: f32) -> Result<(), crate::SliceError> {
+    let grid = Grid {
+        min: state.min,
+        tolerance,
+    };
+    scan_grid(state, &grid)
 }
 
-fn scan_grid(facets: &mut [Facet], neighbors: &mut [Neighbors], grid: &Grid) -> Option<bool> {
-    let mut matched = false;
+fn scan_grid(state: &mut State, grid: &Grid) -> Result<(), crate::SliceError> {
     let mut waiting = HashMap::new();
-    for index in 0..facets.len() {
-        let vertices = facets[index].vertices;
+    for index in 0..state.facets.len() {
+        let vertices = state.facets[index].vertices;
         for slot in 0..3 {
-            if neighbors[index].facet[slot] != OPEN_EDGE {
+            if state.neighbors[index].facet[slot] != OPEN_EDGE {
                 continue;
             }
-            let a = grid.cell(vertices[slot])?;
-            let b = grid.cell(vertices[(slot + 1) % 3])?;
+            let a = grid.cell(vertices[slot]);
+            let b = grid.cell(vertices[(slot + 1) % 3]);
             if a == b {
                 continue;
             }
@@ -88,12 +65,11 @@ fn scan_grid(facets: &mut [Facet], neighbors: &mut [Neighbors], grid: &Grid) -> 
                 backwards: a > b,
             };
             if let Some(previous) = pair(&mut waiting, [a.min(b), a.max(b)], edge) {
-                weld(edge, previous, facets, neighbors)?;
-                matched = true;
+                weld(state, edge, previous)?;
             }
         }
     }
-    Some(matched)
+    Ok(())
 }
 
 fn pair(waiting: &mut HashMap<Key, Waiting>, key: Key, edge: Edge) -> Option<Edge> {
@@ -121,14 +97,9 @@ fn pair(waiting: &mut HashMap<Key, Waiting>, key: Key, edge: Edge) -> Option<Edg
     }
 }
 
-// connect.cpp:277–337,409–425. Select both endpoint writes before changing coordinates.
-fn weld(
-    current: Edge,
-    previous: Edge,
-    facets: &mut [Facet],
-    neighbors: &mut [Neighbors],
-) -> Option<()> {
-    record_neighbors(previous, current, neighbors);
+// connect.cpp:227-331,340-425. Select both endpoint writes before changing coordinates.
+fn weld(state: &mut State, current: Edge, previous: Edge) -> Result<(), crate::SliceError> {
+    state.record_neighbors(previous, current);
     let endpoints = |edge: Edge| {
         let first = edge.slot;
         let second = (first + 1) % 3;
@@ -141,12 +112,12 @@ fn weld(
     let changes = std::array::from_fn::<_, 2, _>(|end| {
         let a = endpoints(current)[end];
         let b = endpoints(previous)[end];
-        let from = facets[current.facet].vertices[a];
-        let to = facets[previous.facet].vertices[b];
+        let from = state.facets[current.facet].vertices[a];
+        let to = state.facets[previous.facet].vertices[b];
         if from == to {
             None
-        } else if neighbors[current.facet].facet[a] == OPEN_EDGE
-            && neighbors[current.facet].facet[(a + 2) % 3] == OPEN_EDGE
+        } else if state.neighbors[current.facet].facet[a] == OPEN_EDGE
+            && state.neighbors[current.facet].facet[(a + 2) % 3] == OPEN_EDGE
         {
             Some((current, a, to))
         } else {
@@ -156,33 +127,33 @@ fn weld(
     for (edge, corner, point) in changes.into_iter().flatten() {
         let opposite = (edge.slot + 2) % 3;
         let vnot = opposite + 3 * usize::from((opposite + 2) % 3 == corner);
-        propagate(facets, neighbors, edge.facet, vnot, point)?;
+        propagate(state, edge.facet, vnot, point)?;
     }
-    Some(())
+    Ok(())
 }
 
-// connect.cpp:340–407 follows one side of the fan using its existing links.
+// connect.cpp:340-407 follows one side of the fan using its existing links.
 fn propagate(
-    facets: &mut [Facet],
-    neighbors: &[Neighbors],
+    state: &mut State,
     seed: usize,
     mut vnot: usize,
     point: Point3,
-) -> Option<()> {
+) -> Result<(), crate::SliceError> {
     let mut index = seed;
     let mut backwards = false;
     // There are six encoded corner states in each of two directions per facet.
-    for _ in 0..facets.len().saturating_mul(12) {
+    let bound = state.facets.len().saturating_mul(12);
+    for _ in 0..bound {
         let flipped = vnot >= 3;
         let pivot = (vnot + if flipped == backwards { 1 } else { 2 }) % 3;
         backwards ^= flipped;
         let slot = if backwards { pivot } else { vnot % 3 };
-        facets[index].vertices[pivot] = point;
-        vnot = neighbors[index].vnot[slot];
-        index = neighbors[index].facet[slot];
+        state.facets[index].vertices[pivot] = point;
+        vnot = state.neighbors[index].vnot[slot];
+        index = state.neighbors[index].facet[slot];
         if index == OPEN_EDGE || index == seed {
-            return Some(());
+            return Ok(());
         }
     }
-    None
+    Err(crate::SliceError::StlRepairCycle)
 }
