@@ -50,6 +50,21 @@ pub(crate) fn resolve_bounded_project_config(
     phases::resolve_bounded_project_config(project)
 }
 
+pub(crate) fn prepared_source(
+    project: &Project,
+    context: &crate::options::flush_matrix::PreparationContext,
+    overrides: &crate::ConfigOverrides,
+) -> Result<ProjectSettings, SliceError> {
+    let mut source = project.settings().clone();
+    crate::options::flush_matrix::prepare(
+        &mut source,
+        &project.documents().project_settings_raw,
+        context,
+        overrides,
+    )?;
+    Ok(source)
+}
+
 fn invalid_option(key: &str) -> SliceError {
     SliceError::InvalidInput(format!("invalid Orca option {key}"))
 }
