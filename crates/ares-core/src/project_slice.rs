@@ -360,7 +360,7 @@ struct PreparedPostClosing {
     config_block: Option<Vec<u8>>,
     scale: CoordinateScale,
     objects: Vec<closing::PostClosingPrintObject>,
-    validation_warnings: Vec<&'static str>,
+    validation_warnings: Vec<String>,
     loaded: Option<slicedata::load::LoadedSlice>,
 }
 
@@ -371,6 +371,6 @@ struct PreparedPostRegions {
     scale: CoordinateScale,
     objects: Vec<region_slices::PostRegionPrintObject>,
     painting: Vec<region_slices::painted::ObjectRegions>,
-    validation_warnings: Vec<&'static str>,
+    validation_warnings: Vec<String>,
     loaded: Option<slicedata::load::LoadedSlice>,
 }

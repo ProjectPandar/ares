@@ -1,10 +1,10 @@
 //! `colliding_bed_exclusion` (`Print.cpp:170-216`) on the layered path
-//! (`layered_print_cleareance_valid`, `Print.cpp:1625-1638`): legacy
+//! (`layered_print_cleareance_valid`, `Print.cpp:1625-1633`): legacy
 //! keep-outs and per-extruder collision volumes, first hit returns.
 
 use crate::{
-    DynamicPrintConfig, ProcessPrintSequence, Project, ProjectFilamentMapMode, ProjectObject,
-    ProjectSettings, ProjectVolumeType, SliceError,
+    DynamicPrintConfig, Project, ProjectFilamentMapMode, ProjectObject, ProjectSettings,
+    ProjectVolumeType, SliceError,
     bed_exclusion::{
         BedExcludeRegion, ExclusionFilamentMap, bed_exclusion_extruder_for_filament,
         get_bed_excluded_regions_by_extruder, model_part_intersects_region,
@@ -12,27 +12,29 @@ use crate::{
     geometry::{CoordinateScale, Point, Polygon},
     project::{
         effective_config::{
-            types::BoundedResolvedProjectConfig,
+            types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
             usage::{append_object_filaments, object_usage_input},
         },
         raw_settings::RawConfigValue,
     },
 };
 
-pub(super) fn validate(
+pub(super) struct Exclusion {
+    groups: Vec<Vec<BedExcludeRegion>>,
+    automatic: bool,
+    is_bbl: bool,
+}
+
+pub(super) fn prepare(
     project: &Project,
     resolved: &BoundedResolvedProjectConfig,
-    plate_index: u32,
     is_bbl: bool,
-) -> Result<(), SliceError> {
+) -> Result<Option<Exclusion>, SliceError> {
     let settings = &resolved.views.full;
-    if settings.process.print.print_sequence != ProcessPrintSequence::ByLayer {
-        return Ok(());
-    }
     let config = DynamicPrintConfig::new(settings)?;
     let mut groups = get_bed_excluded_regions_by_extruder(&config);
     if groups.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let (ox, oy) = project.plate_origin();
     let origin = point(ox, oy)?;
@@ -53,29 +55,28 @@ pub(super) fn validate(
         mode,
         ProjectFilamentMapMode::Manual | ProjectFilamentMapMode::NozzleManual
     );
-    if automatic && is_bbl {
-        validate_auto(project, resolved, &groups, plate_index)
-    } else {
-        validate_per_filament(project, resolved, &groups, is_bbl, plate_index)
-    }
+    Ok(Some(Exclusion {
+        groups,
+        automatic,
+        is_bbl,
+    }))
 }
 
-fn validate_auto(
-    project: &Project,
-    resolved: &BoundedResolvedProjectConfig,
-    groups: &[Vec<BedExcludeRegion>],
-    plate_index: u32,
-) -> Result<(), SliceError> {
-    let settings = &resolved.views.full;
-    for object in &resolved.objects {
+impl Exclusion {
+    pub(super) fn check(
+        &self,
+        context: &super::layered_clearance::Context<'_>,
+        object: &ResolvedProjectObject,
+        instance_index: usize,
+    ) -> Result<(), SliceError> {
+        let project = context.project;
+        let resolved = context.resolved;
+        let plate_index = context.plate_number;
+        let settings = &resolved.views.full;
         let source = &project.objects()[object.source_object_index];
-        for index in object
-            .print_objects
-            .iter()
-            .flat_map(|print_object| &print_object.instance_indices)
-        {
-            let instance = &source.instances()[*index];
-            if intersects_any(source, instance.transform(), &groups[0], false) {
+        let instance = &source.instances()[instance_index];
+        if self.automatic && self.is_bbl {
+            if intersects_any(source, instance.transform(), &self.groups[0], false) {
                 return Err(message(
                     settings,
                     plate_index,
@@ -85,7 +86,8 @@ fn validate_auto(
                     ),
                 ));
             }
-            if groups
+            if self
+                .groups
                 .iter()
                 .all(|group| intersects_any(source, instance.transform(), group, true))
             {
@@ -98,38 +100,26 @@ fn validate_auto(
                     ),
                 ));
             }
+            return Ok(());
         }
-    }
-    Ok(())
-}
-
-fn validate_per_filament(
-    project: &Project,
-    resolved: &BoundedResolvedProjectConfig,
-    groups: &[Vec<BedExcludeRegion>],
-    is_bbl: bool,
-    plate_index: u32,
-) -> Result<(), SliceError> {
-    let settings = &resolved.views.full;
-    let has_collision_volumes = groups
-        .iter()
-        .flatten()
-        .any(BedExcludeRegion::is_collision_volume);
-    let configured: Vec<i32> = resolved
-        .applied_filament_map
-        .0
-        .iter()
-        .map(|slot| slot.0)
-        .collect();
-    let map = ExclusionFilamentMap {
-        configured: &configured,
-        mode: settings.project.gcode.filament_map_mode,
-        is_bambu: is_bbl,
-        automatic_map_resolved: true,
-    };
-    let raw = &project.documents().project_settings_raw;
-    for object in &resolved.objects {
-        let source = &project.objects()[object.source_object_index];
+        let has_collision_volumes = self
+            .groups
+            .iter()
+            .flatten()
+            .any(BedExcludeRegion::is_collision_volume);
+        let configured: Vec<i32> = resolved
+            .applied_filament_map
+            .0
+            .iter()
+            .map(|slot| slot.0)
+            .collect();
+        let map = ExclusionFilamentMap {
+            configured: &configured,
+            mode: settings.project.gcode.filament_map_mode,
+            is_bambu: self.is_bbl,
+            automatic_map_resolved: true,
+        };
+        let raw = &project.documents().project_settings_raw;
         let input = object_usage_input(source, object);
         let mut filaments = Vec::new();
         append_object_filaments(&mut filaments, &input, false);
@@ -138,38 +128,31 @@ fn validate_per_filament(
                 "mixed filament bed-exclusion expansion".to_owned(),
             ));
         }
-        for index in object
-            .print_objects
-            .iter()
-            .flat_map(|print_object| &print_object.instance_indices)
-        {
-            let instance = &source.instances()[*index];
-            if intersects_any(source, instance.transform(), &groups[0], false) {
-                return Err(message(
-                    settings,
-                    plate_index,
-                    &format!(
-                        "{} is too close to exclusion area. There may be collisions when printing.\n",
-                        source.name()
-                    ),
-                ));
-            }
-            if let Some(extruder) =
-                collision_extruder(source, instance.transform(), &filaments, &map, groups)
-            {
-                return Err(message(
-                    settings,
-                    plate_index,
-                    &format!(
-                        "{} intersects a collision volume for extruder {}.\n",
-                        source.name(),
-                        extruder
-                    ),
-                ));
-            }
+        if intersects_any(source, instance.transform(), &self.groups[0], false) {
+            return Err(message(
+                settings,
+                plate_index,
+                &format!(
+                    "{} is too close to exclusion area. There may be collisions when printing.\n",
+                    source.name()
+                ),
+            ));
         }
+        if let Some(extruder) =
+            collision_extruder(source, instance.transform(), &filaments, &map, &self.groups)
+        {
+            return Err(message(
+                settings,
+                plate_index,
+                &format!(
+                    "{} intersects a collision volume for extruder {}.\n",
+                    source.name(),
+                    extruder
+                ),
+            ));
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn collision_extruder(

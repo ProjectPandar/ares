@@ -36,7 +36,7 @@ pub(super) struct PreparedPostPerimeterInputs {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostPerimeterInputPrintObject>,
-    pub(super) validation_warnings: Vec<&'static str>,
+    pub(super) validation_warnings: Vec<String>,
     pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
 }
 
