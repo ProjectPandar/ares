@@ -15,6 +15,15 @@ pub enum StlUnit {
     Inches,
 }
 
+/// One plain 3MF build-item instance: its placement, print flag and
+/// object-wide auto-drop carrier.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PlainInstance {
+    pub(crate) transform: Transform3d,
+    pub(crate) printable: bool,
+    pub(crate) auto_drop: bool,
+}
+
 impl StlUnit {
     pub(in crate::project) fn infer_from_solid_volume(solid_volume: f32) -> Option<Self> {
         let volume = f64::from(solid_volume);
@@ -67,15 +76,26 @@ pub struct ImportedStl {
     pub(super) cli_filament_slot: Option<crate::OrcaInt>,
     solid_volume: Option<f32>,
     cli_source_offset: Option<[f32; 3]>,
-    instance_transform: Transform3d,
-    extra_instance_transforms: Vec<Transform3d>,
+    pub(super) instance_transform: Transform3d,
+    pub(super) extra_instance_transforms: Vec<Transform3d>,
+    pub(super) instance_printable: bool,
+    pub(super) instance_auto_drop: bool,
+    pub(super) extra_instance_printable: Vec<bool>,
+    pub(super) extra_instance_auto_drop: Vec<bool>,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_skip_fresh_stl: bool,
 }
 
 impl ImportedStl {
     pub fn read(input: &[u8], filename: &str) -> Result<Self, SliceError> {
-        let (volume, solid_volume) = super::multipart::stl_volume(input, filename, 0)?;
+        let oltp = filename
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("oltp"));
+        let (volume, solid_volume) = if oltp {
+            super::multipart::stl_oltp_volume(input, filename, 0)?
+        } else {
+            super::multipart::stl_volume(input, filename, 0)?
+        };
         Ok(Self::from_volume(volume, solid_volume))
     }
 
@@ -120,7 +140,7 @@ impl ImportedStl {
         Self::from_volume(volume, Some(solid_volume))
     }
 
-    fn from_volume(volume: ProjectVolume, solid_volume: Option<f32>) -> Self {
+    pub(super) fn from_volume(volume: ProjectVolume, solid_volume: Option<f32>) -> Self {
         // CLI::run puts the imported instance on the bed before it scales the
         // volume (OrcaSlicer.cpp:1978,4961–4972).
         let instance_transform = volume.on_bed_transform();
@@ -132,6 +152,10 @@ impl ImportedStl {
             cli_source_offset: None,
             instance_transform,
             extra_instance_transforms: Vec::new(),
+            instance_printable: true,
+            instance_auto_drop: true,
+            extra_instance_printable: Vec::new(),
+            extra_instance_auto_drop: Vec::new(),
             cli_ensure_on_bed: false,
             cli_skip_fresh_stl: false,
         }
@@ -196,19 +220,29 @@ impl ImportedStl {
     #[must_use]
     pub fn with_plain_instance(mut self, instance: Transform3d) -> Self {
         self.instance_transform = instance;
+        self.instance_printable = true;
+        self.instance_auto_drop = true;
         self.extra_instance_transforms.clear();
+        self.extra_instance_printable.clear();
+        self.extra_instance_auto_drop.clear();
         self
     }
 
     /// Plain 3MF decomposition with repeated build items: the first
     /// instance is the grounded primary frame and the rest follow in
     /// build-item order.
-    pub(crate) fn with_plain_instances(mut self, instances: Vec<Transform3d>) -> Self {
+    pub(crate) fn with_plain_instances(mut self, instances: Vec<PlainInstance>) -> Self {
         let mut instances = instances.into_iter();
-        self.instance_transform = instances
+        let primary = instances
             .next()
             .expect("plain meshes carry at least one instance");
-        self.extra_instance_transforms = instances.collect();
+        self.instance_transform = primary.transform;
+        self.instance_printable = primary.printable;
+        self.instance_auto_drop = primary.auto_drop;
+        let extra: Vec<_> = instances.collect();
+        self.extra_instance_transforms = extra.iter().map(|instance| instance.transform).collect();
+        self.extra_instance_printable = extra.iter().map(|instance| instance.printable).collect();
+        self.extra_instance_auto_drop = extra.iter().map(|instance| instance.auto_drop).collect();
         self
     }
 
@@ -267,6 +301,35 @@ impl ImportedStl {
             return None;
         }
         StlUnit::infer_from_solid_volume(self.solid_volume?)
+    }
+
+    /// Replace the volume mesh after export repair while keeping the loaded
+    /// volume offset and instance grounding (`OrcaSlicer.cpp:5246-5258`).
+    pub(crate) fn replace_volume_mesh(&mut self, vertices: &[[f32; 3]], faces: &[[usize; 3]]) {
+        let vertices = vertices
+            .iter()
+            .map(|point| {
+                Point3d::new(
+                    f64::from(point[0]),
+                    f64::from(point[1]),
+                    f64::from(point[2]),
+                )
+            })
+            .collect();
+        let triangles = faces
+            .iter()
+            .map(|face| {
+                face.map(|index| {
+                    u32::try_from(index).expect("STL export mesh vertex index fits in u32")
+                })
+            })
+            .collect();
+        self.volume.mesh = ProjectMesh::new(vertices, triangles, Vec::new());
+        self.volume.mesh_preparation = MeshPreparation::new(
+            &self.volume.mesh,
+            self.volume.transform,
+            self.volume.id as i32,
+        );
     }
 
     /// Scale the imported mesh and its offset, recording its source unit.

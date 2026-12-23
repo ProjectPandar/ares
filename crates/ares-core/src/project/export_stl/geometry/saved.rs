@@ -1,10 +1,11 @@
 use crate::project::ProjectVolumeType;
 
-use super::super::invalid;
+use super::super::{SavedStlExportOptions, invalid};
 use super::{Face, Mesh, SliceError, StlUnit, Vertex, leaf_name, unsupported};
 use crate::project::{ArchiveLimits, ProjectArchive};
 
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
+const EMPTY_MESSAGE: &str = "The supplied file couldn't be read because it's empty.";
 
 pub(crate) fn is_saved_project(input: &[u8], filename: &str) -> bool {
     if !filename
@@ -21,6 +22,11 @@ pub(crate) fn is_saved_project(input: &[u8], filename: &str) -> bool {
         .any(|path| path.as_str().eq_ignore_ascii_case(MODEL_SETTINGS))
 }
 
+pub(crate) fn is_empty_saved_project(input: &[u8], filename: &str) -> bool {
+    is_saved_project(input, filename)
+        && crate::load_project(input).is_ok_and(|project| project.objects().is_empty())
+}
+
 pub(super) fn saved_project(
     input: &[u8],
     unit: Option<StlUnit>,
@@ -32,40 +38,78 @@ pub(super) fn saved_project(
             "saved STL export does not support unit conversion",
         ));
     }
-    let mut project = if let Some(presets) = presets {
-        // OrcaSlicer.cpp:4414–4443,4602–4690 translates instances to the new bed
-        // before either the 3MF or the STL writer visits the model.
+    saved_export(
+        input,
+        presets,
+        "",
+        SavedStlExportOptions {
+            repair,
+            ..SavedStlExportOptions::default()
+        },
+    )
+}
+
+pub(crate) fn saved_export(
+    input: &[u8],
+    presets: Option<&crate::LoadSettingsRequest<'_>>,
+    input_path: &str,
+    options: SavedStlExportOptions,
+) -> Result<Vec<Mesh>, SliceError> {
+    let mut project = load_project(input, presets)?;
+    if project.objects().is_empty() {
+        return Err(invalid(EMPTY_MESSAGE));
+    }
+    // OrcaSlicer.cpp applies convert_unit before repair, orient and arrange.
+    if options.convert_unit {
+        project
+            .apply_cli_saved_transforms(None, &[crate::CliSavedProjectTransform::ConvertUnit])?;
+    }
+    if options.repair {
+        project.repair_volumes()?;
+    }
+    if options.orient {
+        crate::plater::apply_cli_orientation(&mut project, None)?;
+    }
+    if options.arrange {
+        project = crate::plater::arrange_cli_saved_project(
+            project,
+            options.allow_rotations,
+            options.allow_multicolor_oneplate,
+        )?;
+    }
+    saved_meshes(&project, input_path)
+}
+
+fn load_project(
+    input: &[u8],
+    presets: Option<&crate::LoadSettingsRequest<'_>>,
+) -> Result<crate::Project, SliceError> {
+    if let Some(presets) = presets {
+        // Preset replacement translates instances to the new bed before export.
         let mut archive =
             ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
         let loaded = crate::project::LoadedProfileProject::open_for_export(&mut archive)?;
+        if loaded.project().objects().is_empty() {
+            return Err(invalid(EMPTY_MESSAGE));
+        }
         loaded.validate_post_process()?;
         crate::profiles::project_for_3mf_export(
             (input, presets, &crate::ConfigOverrides::default()),
             Box::new(loaded),
             None,
             None,
-        )?
-        .0
+        )
+        .map(|(project, _)| project)
     } else {
-        crate::load_project(input)?
-    };
-    if project.objects().is_empty() {
-        return Err(unsupported("saved STL export requires at least one object"));
+        crate::load_project(input)
     }
-    if project.unsupported_cut_information {
-        return Err(unsupported(
-            "saved STL export does not support cut information",
-        ));
-    }
-    // OrcaSlicer.cpp:5246–5259 repairs each volume before Model.cpp:1675–1702
-    // merges parts and instances, so shell selection stays local to each volume.
-    if repair {
-        project.repair_volumes()?;
-    }
+}
+
+fn saved_meshes(project: &crate::Project, input_path: &str) -> Result<Vec<Mesh>, SliceError> {
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
         let name = object.name().to_owned();
-        if !leaf_name(&name) {
+        if !name.is_empty() && !leaf_name(&name) {
             return Err(unsupported("saved STL export requires a named object"));
         }
         let mut vertices: Vec<Vertex> = Vec::new();
@@ -86,7 +130,8 @@ pub(super) fn saved_project(
             offset: [0.0; 3],
             unit_converted: false,
             plain_instances: Vec::new(),
-            input_file: String::new(),
+            format: None,
+            input_file: input_path.to_owned(),
             from_saved_project: true,
             bbl_family: false,
             settings_parse_error: None,
@@ -103,11 +148,6 @@ fn append_volume(
 ) -> Result<(), SliceError> {
     if volume.volume_type() != ProjectVolumeType::ModelPart || volume.precise_seam().is_some() {
         return Ok(());
-    }
-    if volume.cut_connector.is_some() {
-        return Err(unsupported(
-            "saved STL export does not support cut information",
-        ));
     }
     let mesh_data = volume.mesh();
     let part_vertices: Vec<Vertex> = mesh_data
@@ -131,6 +171,7 @@ fn append_volume(
         offset: [0.0; 3],
         unit_converted: false,
         plain_instances: Vec::new(),
+        format: None,
         input_file: String::new(),
         from_saved_project: true,
         bbl_family: false,
