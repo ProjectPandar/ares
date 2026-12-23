@@ -12,6 +12,7 @@ mod archive;
 mod model;
 mod options;
 mod plain;
+mod preflight;
 mod saved;
 mod stl;
 
@@ -143,27 +144,7 @@ pub(super) async fn run_direct(
             &version_report,
         )
     };
-    let context = args
-        .project_actions
-        .context(ares_core::SlicerContext::new(0));
-    for (input, filename) in &models {
-        if !Path::new(filename)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-        {
-            continue;
-        }
-        let opened = ares_core::CliPresetProject::open_3mf(input, args.allow_newer_file)
-            .map_err(|error| import_error(error, &args.inputs))?;
-        opened.check_post_process(&context).map_err(|error| {
-            crate::failure::slice_error_to_failure(
-                error,
-                &version_report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
-    }
+    preflight::check_post_process(args, &models, (&output, &version_report))?;
     let mut upward_report = Vec::new();
     let unsliced_project = if !stl && !sliced {
         let (input, filename) = &models[0];
