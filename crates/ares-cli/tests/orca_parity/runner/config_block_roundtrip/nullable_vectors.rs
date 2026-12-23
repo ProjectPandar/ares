@@ -39,6 +39,8 @@ mod input;
 mod machine_envelope;
 #[path = "nullable_vectors/mapped_nozzle.rs"]
 mod mapped_nozzle;
+#[path = "nullable_vectors/mixed_nozzle_diameter.rs"]
+mod mixed_nozzle_diameter;
 #[path = "nullable_vectors/multihead_snapshot.rs"]
 mod multihead_snapshot;
 #[path = "nullable_vectors/non_bbl_auto_map.rs"]
