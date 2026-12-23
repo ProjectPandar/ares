@@ -69,6 +69,9 @@ pub(super) fn finish_to_sink(
     let limits = processor::ProcessorLimits::from_traversal(traversal, state.tags.is_bbl());
     let mut config = limits
         .with_settings(settings)
+        .retraction(processor::RetractionValues::from_gcode(
+            &traversal.resolved.views.runtime_gcode,
+        ))
         .writer_extruders(state.extruders.ids().to_vec())
         .tower_statistics(tower_statistics)
         .recording_moves(record_moves)

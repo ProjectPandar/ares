@@ -2,6 +2,7 @@ mod retract;
 
 use super::{GCodeOptions, OrcaInts, ProjectSettings};
 use crate::SliceError;
+pub(crate) use retract::effective_retraction;
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct ProjectConfigViews {

@@ -146,6 +146,30 @@ pub(super) fn apply(
     Ok(())
 }
 
+pub(crate) fn effective_retraction(settings: &ProjectSettings) -> [super::super::OrcaFloats; 4] {
+    let map = &settings.project.gcode.filament_map.0;
+    let overrides = &settings.filament.retract_overrides;
+    let mut values = [
+        settings.project.gcode.retraction_length.clone(),
+        settings.project.gcode.retract_restart_extra.clone(),
+        settings.project.gcode.retraction_speed.clone(),
+        settings.project.gcode.deretraction_speed.clone(),
+    ];
+    apply_nullable(&mut values[0].0, &overrides.filament_retraction_length, map);
+    apply_nullable(
+        &mut values[1].0,
+        &overrides.filament_retract_restart_extra,
+        map,
+    );
+    apply_nullable(&mut values[2].0, &overrides.filament_retraction_speed, map);
+    apply_nullable(
+        &mut values[3].0,
+        &overrides.filament_deretraction_speed,
+        map,
+    );
+    values
+}
+
 fn apply_nullable<T: Clone>(
     machine: &mut Vec<T>,
     filament: &[Nullable<T>],

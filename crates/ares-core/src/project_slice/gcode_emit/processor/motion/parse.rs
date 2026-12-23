@@ -112,38 +112,24 @@ impl MotionState {
         let e_only = xyz_distance <= f64::EPSILON;
         let distance;
         {
-            // R fitting takes precedence (`GCodeProcessor.cpp:4557-4592`):
-            // the center/radius come from `ArcWelder::arc_center`.
-            let (i, j, radius) = match word(code, 'R').filter(|r| *r != 0.0) {
-                Some(r) => {
-                    match arc::center_from_radius([old[0], old[1]], [next[0], next[1]], r, !is_g2) {
-                        Some(center) => (
-                            center[0] - old[0],
-                            center[1] - old[1],
-                            ((old[0] - center[0]).powi(2) + (old[1] - center[1]).powi(2)).sqrt(),
-                        ),
-                        None => (0.0, 0.0, 0.0),
-                    }
-                }
-                None => {
-                    let i = word(code, 'I').unwrap_or(0.0);
-                    let j = word(code, 'J').unwrap_or(0.0);
-                    (i, j, (i * i + j * j).sqrt())
-                }
-            };
+            let (i, j) = arc::relative_center(
+                code,
+                [old[0], old[1]],
+                [next[0], next[1]],
+                is_g2,
+                self.units,
+            )
+            .unwrap_or((0.0, 0.0));
+            let center = [old[0] + f64::from(i), old[1] + f64::from(j)];
+            let start_radius = [old[0] - center[0], old[1] - center[1]];
+            let radius =
+                (start_radius[0] * start_radius[0] + start_radius[1] * start_radius[1]).sqrt();
             let same_xy = delta[0].abs() <= f64::EPSILON && delta[1].abs() <= f64::EPSILON;
             let mut sweep = if same_xy {
                 0.0
             } else {
-                let start = (-j).atan2(-i);
-                let end = (delta[1] - j).atan2(delta[0] - i);
-                let mut sweep = end - start;
-                sweep = match (is_g2, sweep >= 0.0, sweep <= 0.0) {
-                    (true, true, _) => sweep - 2.0 * PI,
-                    (false, _, true) => sweep + 2.0 * PI,
-                    _ => sweep,
-                };
-                sweep
+                let end_radius = [next[0] - center[0], next[1] - center[1]];
+                arc::sweep(start_radius, end_radius, is_g2)
             };
             let turns = word(code, 'P').unwrap_or(0.0);
             let turns = if same_xy && turns == 0.0 { 1.0 } else { turns } * 2.0 * PI;

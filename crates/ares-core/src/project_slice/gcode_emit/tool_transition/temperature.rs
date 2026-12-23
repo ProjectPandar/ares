@@ -8,9 +8,18 @@ pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>)
         return;
     }
     let id = state.extruders.active_id();
+    // Print.cpp:3612-3627: by-object without a wipe tower leaves
+    // m_tool_ordering empty, so OozePrevention::pre_toolchange never sees
+    // a last use (GCode.cpp:481-514).
+    let by_object_without_tower = full.process.print.print_sequence
+        == crate::ProcessPrintSequence::ByObject
+        && !crate::project::effective_config::usage::has_wipe_tower(
+            full,
+            full.filament.gcode.filament_diameter.0.len(),
+        );
     // GCode.cpp:481–495: another filament can still need the outgoing heater.
     let mut is_last_use = false;
-    if let Some(ordering) = context.tool_ordering
+    if let Some(ordering) = context.tool_ordering.filter(|_| !by_object_without_tower)
         && !ordering.layers.is_empty()
     {
         let printer = &full.printer.gcode;
