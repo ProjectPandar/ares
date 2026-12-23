@@ -24,11 +24,11 @@ const INPUT: &str = "input.3mf";
 const STL: &str = "model.stl";
 const SCRIPT: &str = "echo post-process-store-only";
 
-struct Observed {
-    code: Option<i32>,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
-    files: BTreeMap<PathBuf, Vec<u8>>,
+pub(super) struct Observed {
+    pub(super) code: Option<i32>,
+    pub(super) stdout: Vec<u8>,
+    pub(super) stderr: Vec<u8>,
+    pub(super) files: BTreeMap<PathBuf, Vec<u8>>,
 }
 
 fn rewrite_zip(input: &[u8], edit: impl Fn(&str, &[u8]) -> Option<Vec<u8>>) -> Vec<u8> {
@@ -60,13 +60,13 @@ fn non_bbl_with_script() -> Vec<u8> {
     })
 }
 
-fn damaged_with_script() -> Vec<u8> {
+pub(super) fn damaged_with_script() -> Vec<u8> {
     rewrite_zip(&project(CONTROL, &[SCRIPT]), |name, _bytes| {
         (name == "3D/3dmodel.model").then(|| b"<model><broken".to_vec())
     })
 }
 
-fn signal(bin: &Path, cwd: &Path, tmp: &Path, argv: &[&str]) -> Observed {
+pub(super) fn signal(bin: &Path, cwd: &Path, tmp: &Path, argv: &[&str]) -> Observed {
     fs::create_dir_all(tmp).unwrap();
     let artifacts = cwd.parent().unwrap();
     let appdir = crate::orca_job_appdir::job_appdir(artifacts.join("app"));
@@ -109,7 +109,7 @@ fn gather(root: &Path, dir: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) {
     }
 }
 
-fn compare_file(native: &[u8], ares: &[u8], path: &Path) {
+pub(super) fn compare_file(native: &[u8], ares: &[u8], path: &Path) {
     let name = path.to_string_lossy();
     if name == "result.json" || name.ends_with("/result.json") {
         assert_eq!(
