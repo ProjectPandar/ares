@@ -92,10 +92,12 @@ travels unchanged when an endpoint lies inside an active obstacle, and runs
 up to `MAX_REROUTE_ITERATIONS = 16` detour replacements around intersected
 obstacles. Each detour is checked against the valid bed and all obstacles,
 then the final path is simplified and checked again. The router returns the
-replacement path only when the result reaches `Status::Rerouted`. A route
-failure in `DetourFailed`, `FinalPathInvalid`, or `IterationLimit` returns
-`SliceError::UnsupportedProjectFeature("bed_exclude_volumes travel avoidance:
-<detail>")`; other non-rerouted outcomes leave the travel unchanged.
+replacement path only when the result reaches `Status::Rerouted`. Every other
+outcome (`Unchanged`, `EndpointInside`, `DetourFailed`, `FinalPathInvalid`,
+`IterationLimit`, and the remaining non-rerouted statuses) keeps the original
+travel unchanged; `GCode.cpp:10505-10516` only tests `result.rerouted()`, so
+slicing continues and the processor path check reports any remaining
+intersection as a warning.
 
 Travel integration preserves upstream retraction and planned-lift behavior:
 the initial route and `needs_retraction` recomputation, post-retraction wipe
@@ -105,11 +107,14 @@ wipe-tower travels, and toolchange position capture/synchronization
 (`GCode.cpp:4690,8397–8428,11054,11472`; `GCodeWriter.cpp:1096–1215`). The
 destinations are `motion/exclusion.rs`,
 `motion/exclusion/geometry.rs`, `motion/exclusion/geometry/route.rs`,
-`motion/exclusion/geometry/route/detour.rs`, `motion/exclusion/scan.rs`,
-`motion/origin.rs`, `motion/path/start_travel.rs`,
+`motion/exclusion/geometry/route/detour.rs`,
+`processor/gcode_reader.rs`, `motion/origin.rs`,
+`motion/path/start_travel.rs`,
 `motion/path/start_travel/approach.rs`,
 `motion/path/start_travel/approach/waypoints.rs`, and
-`motion/toolchange_position.rs`.
+`motion/toolchange_position.rs`. Startup positions reuse the processor's
+`MotionState` through the shared `processor/gcode_reader.rs` word scanner and
+G28 axis parser instead of a separate parser.
 
 Processor-side collision-volume path checking and its warning reporting are
 documented in `docs/architecture/exclusion-volume-path-check.md`; this slice
@@ -124,7 +129,11 @@ Native-backed brim cases
 and
 `brim_bed_exclusion::per_extruder_types::second_slot_inner_only_brim_matches_native_parity`.
 The brim cases compare brim counts and complete generator-line-only output
-from both the project API and `ares slice` with Native.
+from both the project API and `ares slice` with Native. The no-detour case
+`brim_bed_exclusion::no_detour::no_detour_keeps_original_travel_and_reports_conflict_like_native`
+covers a full-width first-layer band that leaves no detour: both engines
+keep slicing, match the complete output and `result.json`, and emit the same
+processor path-conflict warning on the progress pipe.
 
 Belt-specific collision-volume projection and combined-brim clipping remain
 outside this port; the brim-clipping behavior above is unchanged.
