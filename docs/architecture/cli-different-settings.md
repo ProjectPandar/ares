@@ -33,8 +33,10 @@ a printer switch, and emit the empty connection keys in `--export-settings`.
 - `crates/ares-core/src/project/domain/profile_input/overlay/cli_bookkeeping.rs`
   and `stl_settings.rs`: write those strings into the printer and loaded
   filament columns, and append `compatible_printers` after the process keys.
-- `crates/ares-core/src/project/settings_export.rs`: include the connection
-  options among the full-config defaults instead of filtering them out.
+- `crates/ares-core/src/project/settings_export.rs`: keep connection options
+  that a loaded config already carries instead of filtering them out, while
+  leaving absent ones out of full-config default completion as upstream
+  `FullPrintConfig` does.
 
 ## Deferred
 

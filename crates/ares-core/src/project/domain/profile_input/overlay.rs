@@ -328,6 +328,12 @@ pub(super) fn merged_profile_raw(
             loaded_process: profile
                 .load_names
                 .and_then(|names| names.process_different.as_deref()),
+            machine_different: profile
+                .load_names
+                .and_then(|names| names.machine_different.as_deref()),
+            filament_different: profile
+                .load_names
+                .map_or(&[][..], |names| names.filament_different.as_slice()),
         }
         .entry(),
     );

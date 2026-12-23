@@ -22,7 +22,7 @@ use super::catalog::{Catalog, ComposedSelection, LoadedPresetSources, ProfileDoc
 use super::{ProfileKind, ProfileSelection};
 use crate::{
     InputFormat, PresetAdmissionError, PresetAdmissionReason, SliceError,
-    profiles::SourceIdentity,
+    profiles::{SourceIdentity, project_selection::cli_different_settings},
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -198,17 +198,18 @@ pub(crate) fn compose_project_load_settings(
     let mut names = load_settings_preset_names(request, &catalog, direct_stl)?;
     names.embedded = project::retained_config((input, embedded_raw), request, &names)?;
     let sparse = direct_stl && request.filaments.iter().any(|file| file.label.is_empty());
-    let (mut composed, loaded_indices) = compose_with_project(
+    let (mut composed, loaded_indices, filament_different) = compose_with_project(
         request,
         names.embedded.as_ref(),
         catalog,
         (direct_stl, sparse, stl_slice_overlay),
     )?;
+    names.filament_different = filament_different;
     if !direct_stl {
         project::decode_filament_string_vectors(&mut composed.filament_raws)?;
-        if loaded_indices.iter().copied().ne(0..loaded_indices.len()) {
-            names.filament_indices = loaded_indices;
-        }
+    }
+    if loaded_indices.iter().copied().ne(0..loaded_indices.len()) {
+        names.filament_indices = loaded_indices;
     }
     Ok((composed, names))
 }
@@ -227,7 +228,7 @@ fn compose_with_project(
     embedded: Option<&crate::project::raw_settings::ProjectSettingsRaw>,
     mut catalog: Catalog,
     (direct_stl, sparse, stl_slice_overlay): (bool, bool, bool),
-) -> Result<(ComposedSelection, Vec<usize>), SliceError> {
+) -> Result<(ComposedSelection, Vec<usize>, Vec<String>), SliceError> {
     let mut machine: Option<String> = None;
     let mut process: Option<String> = None;
     let mut flattened = true;
@@ -270,6 +271,7 @@ fn compose_with_project(
     let mut filament_slots = Vec::new();
     let mut authored_ids = Vec::new();
     let mut loaded_indices = Vec::new();
+    let mut filament_different = Vec::new();
     for (slot, file) in request.filaments.iter().enumerate() {
         if file.json.is_empty() {
             continue;
@@ -283,12 +285,18 @@ fn compose_with_project(
         }
         // OrcaSlicer.cpp:2238–2255,3616–3622 takes the ID from the explicit file.
         authored_ids.push(super::catalog::document_text(&document, "filament_id"));
-        let (document, _) = catalog.admit_document(
+        let (document, parent) = catalog.admit_document(
             ProfileKind::Filament,
             document,
             file.label,
             file.source_identity,
         )?;
+        filament_different.push(
+            parent
+                .map(|parent| cli_different_settings(&document.fields, parent))
+                .transpose()?
+                .unwrap_or_default(),
+        );
         filament_slots.push(catalog.push_filament_slot(document, slot, file.source_identity)?);
         loaded_indices.push(slot);
     }
@@ -316,5 +324,5 @@ fn compose_with_project(
     for (index, (slot, authored)) in loaded_indices.iter().zip(authored_ids).enumerate() {
         ids[if sparse { *slot } else { index }] = authored;
     }
-    Ok((composed, loaded_indices))
+    Ok((composed, loaded_indices, filament_different))
 }
