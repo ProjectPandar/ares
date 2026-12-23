@@ -287,7 +287,7 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
-    pub(crate) fn report_validation_warnings(&mut self, warnings: &[&str]) {
+    pub(crate) fn report_validation_warnings(&mut self, warnings: &[String]) {
         if let Some(callback) = &mut self.validation_warning {
             for warning in warnings {
                 callback(warning);

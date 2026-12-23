@@ -61,3 +61,12 @@ fn all_plates_explicit_cli_maps_reach_project_settings() {
         &["--filament-map", "2,1", "--filament-nozzle-map", "1,0"],
     );
 }
+
+#[test]
+fn nozzle_diameter_override_keeps_project_settings_map_shape() {
+    compare_settings(
+        "flush-volumes-matrix-cli/k1-single-pla.3mf",
+        "1",
+        &["--nozzle-diameter", "0.4,0.4"],
+    );
+}

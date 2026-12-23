@@ -105,6 +105,7 @@ pub(in crate::project::domain) fn compose(
             ),
         );
     }
+    preparation.bind_loaded_nozzle_count(&raw)?;
     let settings = if overrides.is_empty() {
         // The composed profile raw is already the post-`handle_legacy`
         // view (`Config.cpp:577-579` normalizes every loaded preset at
