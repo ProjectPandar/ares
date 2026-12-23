@@ -13,7 +13,10 @@ use crate::{ProcessSupportStyle, SliceError};
 
 /// Project-path raft construction using native support flow selection.
 pub(in crate::project_slice) fn build_project_raft(
-    settings: &crate::ProjectSettings,
+    (settings, nozzles): (
+        &crate::ProjectSettings,
+        crate::print::nozzle_diameters::NozzleDiameters<'_>,
+    ),
     object: &crate::ObjectOptions,
     parameters: &crate::project_slice::parameters::SlicingParameters,
     first_layer_lslices: &[ExPolygon],
@@ -26,6 +29,7 @@ pub(in crate::project_slice) fn build_project_raft(
     let first_height = parameters.first_print_layer_height;
     let flows = crate::project_slice::perimeters::flow::resolve_support_flows(
         settings,
+        nozzles,
         object,
         first_height,
         parameters.layer_height,

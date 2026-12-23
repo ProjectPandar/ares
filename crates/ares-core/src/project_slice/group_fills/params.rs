@@ -6,9 +6,9 @@ pub(in crate::project_slice) use projection::{
 };
 
 use crate::{
-    FloatOrPercent, ObjectOptions, OrcaFloats, ProcessRegionSourceOptions, RegionOptions,
-    SliceError,
+    FloatOrPercent, ObjectOptions, ProcessRegionSourceOptions, RegionOptions, SliceError,
     geometry::{CoordinateScale, ExPolygon},
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         layers::PlannedLayer,
         perimeters::types::{PerimeterInputRecord, PostPerimeterInputPrintObject},
@@ -76,7 +76,7 @@ pub(super) struct LayerContext<'a> {
     /// `object->print()->default_region_config()` for the meta-language B/T
     /// shell units (`Fill.cpp:125-127`) — print-level process values.
     pub(super) default_region: &'a ProcessRegionSourceOptions,
-    pub(super) nozzles: &'a OrcaFloats,
+    pub(super) nozzles: NozzleDiameters<'a>,
     pub(super) initial_layer_width: FloatOrPercent,
     pub(super) model_rotation_offset: f32,
     pub(super) scale: CoordinateScale,
@@ -130,7 +130,9 @@ impl<'a> LayerContext<'a> {
             region: prelude.region_options(input),
             object,
             default_region: &traversal.resolved.views.full.process.region,
-            nozzles: &traversal.resolved.views.full.project.print.nozzle_diameter,
+            nozzles: traversal
+                .resolved
+                .nozzle_diameters(&traversal.resolved.applied_filament_map),
             initial_layer_width: traversal
                 .resolved
                 .views

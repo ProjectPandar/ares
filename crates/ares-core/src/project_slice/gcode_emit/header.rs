@@ -156,7 +156,10 @@ fn append_region_width_block(
     has_support: bool,
 ) -> Result<(), crate::SliceError> {
     let settings = &traversal.resolved.views.full;
-    let nozzles = &settings.project.print.nozzle_diameter;
+    // GCode.cpp:4348-4356 runs after filament grouping.
+    let nozzles = traversal
+        .resolved
+        .nozzle_diameters(&settings.project.gcode.filament_map);
     let widths = [
         (
             region.outer_wall_line_width,

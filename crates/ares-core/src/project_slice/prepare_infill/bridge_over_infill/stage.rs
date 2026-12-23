@@ -86,7 +86,9 @@ fn gather_objects(
                                     .initial_layer_line_width,
                                 regions[0].as_parts().1,
                                 &resolved.object,
-                                &traversal.resolved.views.full.project.print.nozzle_diameter,
+                                traversal
+                                    .resolved
+                                    .nozzle_diameters(&traversal.resolved.applied_filament_map),
                             ),
                             FillFlowRole::Solid,
                         )?,

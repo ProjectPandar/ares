@@ -15,11 +15,6 @@ pub(super) fn observed_layers(
     context: &mut SlicerContext<'_>,
 ) -> Result<(), SliceError> {
     let traversal = &prepared.predecessor.predecessor;
-    let is_bbl = crate::print::validate::project_is_bbl(
-        &traversal.resolved.views.full,
-        &traversal.project.documents().project_settings_raw,
-        None,
-    )?;
     for (object_index, layers) in objects.iter_mut().enumerate() {
         let prelude = &traversal.objects[object_index]
             .predecessor
@@ -42,7 +37,7 @@ pub(super) fn observed_layers(
                         prepared,
                         (object_index, index),
                         prelude,
-                        (&resolved.object, is_bbl),
+                        &resolved.object,
                     )
                 },
             )?;
@@ -62,7 +57,7 @@ pub(super) fn observed_layers(
                         prepared,
                         (object_index, index),
                         prelude,
-                        (&resolved.object, is_bbl),
+                        &resolved.object,
                     )
                 },
             )?;
@@ -76,9 +71,9 @@ pub(super) fn layer(
     prepared: &PreparedPostExternalSurfaces,
     location: (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    (object, is_bbl): (&ObjectOptions, bool),
+    object: &ObjectOptions,
 ) -> Result<(), SliceError> {
-    append_ironing(output, prepared, location, prelude, (object, is_bbl))?;
+    append_ironing(output, prepared, location, prelude, object)?;
     simplify_layer(output, prepared);
     Ok(())
 }
@@ -94,10 +89,10 @@ pub(super) fn ironing_only(
     prepared: &PreparedPostExternalSurfaces,
     location: (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    (object, is_bbl): (&ObjectOptions, bool),
+    object: &ObjectOptions,
 ) -> Result<LayerFillEntities, SliceError> {
     let mut output = LayerFillEntities::default();
-    append_ironing(&mut output, prepared, location, prelude, (object, is_bbl))?;
+    append_ironing(&mut output, prepared, location, prelude, object)?;
     if !output.collections.is_empty() {
         simplify_layer(&mut output, prepared);
     }
@@ -109,7 +104,7 @@ fn append_ironing(
     prepared: &PreparedPostExternalSurfaces,
     (object_index, layer_index): (usize, usize),
     prelude: &PostPerimeterInputPrintObject,
-    (object, is_bbl): (&ObjectOptions, bool),
+    object: &ObjectOptions,
 ) -> Result<(), SliceError> {
     let traversal = &prepared.predecessor.predecessor;
     let (post_regions, object_slices) = prelude.as_parts().0.as_parts();
@@ -126,9 +121,9 @@ fn append_ironing(
         layer_slices: &object_slices[layer_index],
         object,
         default_region: &process.region,
-        nozzles: &traversal.resolved.views.full.project.print.nozzle_diameter,
-        filament_map: &traversal.resolved.applied_filament_map,
-        is_bbl,
+        nozzles: traversal
+            .resolved
+            .nozzle_diameters(&traversal.resolved.applied_filament_map),
         scale: traversal.scale,
     })
 }

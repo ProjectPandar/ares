@@ -1,4 +1,7 @@
-use crate::{FloatOrPercent, ObjectOptions, OrcaFloats, OrcaInt, RegionOptions, SliceError};
+use crate::{
+    FloatOrPercent, ObjectOptions, OrcaInt, RegionOptions, SliceError,
+    print::nozzle_diameters::NozzleDiameters,
+};
 
 use super::super::layers::PlannedLayer;
 use super::types::{Flow, PerimeterFlows};
@@ -31,7 +34,7 @@ pub(in crate::project_slice) struct FlowContext<'a> {
     pub(in crate::project_slice) initial_layer_width: FloatOrPercent,
     pub(in crate::project_slice) region: &'a RegionOptions,
     pub(in crate::project_slice) object: &'a ObjectOptions,
-    pub(in crate::project_slice) nozzle_diameters: &'a OrcaFloats,
+    pub(in crate::project_slice) nozzle_diameters: NozzleDiameters<'a>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -41,7 +44,7 @@ pub(in crate::project_slice) fn resolve_external_perimeter_flow(
     outer_wall_width: FloatOrPercent,
     object_line_width: FloatOrPercent,
     outer_wall_filament_id: OrcaInt,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<Flow, SliceError> {
     let nozzle_diameter = selected_nozzle(outer_wall_filament_id, nozzle_diameters)?;
     let height = selected_height(layer)?;
@@ -58,7 +61,7 @@ pub(in crate::project_slice) fn resolve_external_perimeter_flow(
 pub(in crate::project_slice) fn resolve_nominal_external_perimeter_flow(
     object: &ObjectOptions,
     region: &RegionOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<Flow, SliceError> {
     let nozzle = selected_nozzle(region.outer_wall_filament_id, nozzle_diameters)?;
     let width = if raw(region.outer_wall_line_width) == 0.0 {
@@ -74,7 +77,7 @@ pub(in crate::project_slice) fn resolve_perimeter_flows(
     initial_layer_width: FloatOrPercent,
     region: &RegionOptions,
     object: &ObjectOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<PerimeterFlows, SliceError> {
     let context = FlowContext {
         layer,
@@ -141,7 +144,7 @@ fn resolve_overhang_flow(context: FlowContext<'_>) -> Result<Flow, SliceError> {
 fn resolve_thick_bridge_flow(
     selector: OrcaInt,
     region: &RegionOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<Flow, SliceError> {
     let nozzle_diameter = selected_nozzle(selector, nozzle_diameters)?;
     let configured_width = absolute_f64(region.bridge_line_width, nozzle_diameter);
@@ -184,18 +187,9 @@ fn role_width(role: PerimeterFlowRole, region: &RegionOptions) -> FloatOrPercent
 
 pub(in crate::project_slice) fn selected_nozzle(
     selector: OrcaInt,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<f32, SliceError> {
-    let nozzle_index = selector
-        .0
-        .checked_sub(1)
-        .and_then(|index| usize::try_from(index).ok())
-        .filter(|index| *index < nozzle_diameters.0.len())
-        .unwrap_or(0);
-    nozzle_diameters
-        .0
-        .get(nozzle_index)
-        .map(|diameter| diameter.0 as f32)
+    Some(nozzle_diameters.for_filament(selector.0) as f32)
         .filter(|diameter| diameter.is_finite() && *diameter > 0.0)
         .ok_or_else(|| invalid("invalid Orca option nozzle_diameter"))
 }
@@ -365,6 +359,6 @@ type ResolveExternalPerimeterFlow = fn(
     FloatOrPercent,
     FloatOrPercent,
     OrcaInt,
-    &OrcaFloats,
+    NozzleDiameters<'_>,
 ) -> Result<Flow, SliceError>;
 const _: ResolveExternalPerimeterFlow = resolve_external_perimeter_flow;

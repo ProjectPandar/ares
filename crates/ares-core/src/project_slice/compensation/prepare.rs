@@ -5,7 +5,8 @@ use super::{
     validate_structures, validate_task22m_configs,
 };
 use crate::{
-    FloatOrPercent, OrcaFloats, SliceError, geometry::CoordinateScale,
+    FloatOrPercent, SliceError, geometry::CoordinateScale,
+    print::nozzle_diameters::NozzleDiameters,
     project::effective_config::types::ResolvedProjectObject,
     project_slice::region_slices::PostRegionPrintObject,
 };
@@ -14,7 +15,7 @@ pub(in crate::project_slice) fn apply_project_compensation(
     objects: Vec<PostRegionPrintObject>,
     resolved_objects: &[ResolvedProjectObject],
     initial_layer_width: FloatOrPercent,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
     (scale, painting, context): (
         CoordinateScale,
         impl Iterator<Item = bool>,
@@ -96,7 +97,7 @@ pub(in crate::project_slice) fn apply_project_compensation(
                 prepared,
                 (
                     object_index,
-                    nozzle_diameters,
+                    nozzle_diameters.by_extruder,
                     scale,
                     closing_epsilon,
                     context,

@@ -34,7 +34,7 @@ use crate::{
 /// density widen to f64 like upstream's ConfigOptionFloat/Percent reads.
 pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(), SliceError> {
     let into_validate = |error: SliceError| into_validate_message(error, settings);
-    let usage = extrusion_width::flat(settings).map_err(into_validate)?;
+    let usage = extrusion_width::flat(settings, bbl_printer).map_err(into_validate)?;
     validate_layer_templates(settings, bbl_printer).map_err(into_validate)?;
     bed_filament::validate(settings, bbl_printer, &usage.supported_used_filaments, 1)
         .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
@@ -116,7 +116,7 @@ pub(crate) fn validate_applied_project(
     }
     sequential_clearance::validate(project, resolved, plate_number, bbl)?;
     crate::project_slice::validate_layer_heights(project, resolved, plate_number)?;
-    extrusion_width::applied(resolved).map_err(into_validate)?;
+    extrusion_width::applied(resolved, bbl).map_err(into_validate)?;
     if let Some(message) = imex::block_reason(resolved, &project.documents().project_settings_raw) {
         return Err(validation_error(
             settings,

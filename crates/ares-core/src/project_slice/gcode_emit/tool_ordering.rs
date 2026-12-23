@@ -240,8 +240,15 @@ fn collect_layers(
     for object in object_range {
         let options = collect::object_options(traversal, object);
         max_object_layer_height = max_object_layer_height.max(options.layer_height.0);
-        // `sort_and_build_data(Print)` retains the last object's first extrusion bottom.
-        if let Some((physical, _)) = traversal.objects[object]
+        // `sort_and_build_data(Print)` retains the last object's first extrusion
+        // bottom; the scoped overload uses the object's front layer bottom
+        // (`ToolOrdering.cpp:491`).
+        if scoped_object.is_some() {
+            object_bottom_z = traversal.objects[object]
+                .physical_layers()
+                .first()
+                .map_or(0.0, |physical| physical.print_z - physical.height);
+        } else if let Some((physical, _)) = traversal.objects[object]
             .physical_layers()
             .iter()
             .zip(&objects[object])

@@ -15,7 +15,9 @@ pub(in crate::project_slice) fn prepare(
     cancel.check()?;
     let horizontal = &mut predecessor.predecessor.predecessor;
     let traversal = &horizontal.predecessor;
-    let nozzles = &traversal.resolved.views.full.project.print.nozzle_diameter;
+    let nozzles = traversal
+        .resolved
+        .nozzle_diameters(&traversal.resolved.applied_filament_map);
     let scale = traversal.scale;
     let traversal_objects = &traversal.objects;
     crate::parallel::par_for_each_mut_try(

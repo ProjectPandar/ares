@@ -9,7 +9,9 @@ pub(in crate::project_slice) fn apply_project(
     prepared: &mut PreparedPostRegions,
     cancel: &crate::CancelToken,
 ) -> Result<(), SliceError> {
-    let nozzles = &prepared.resolved.views.full.project.print.nozzle_diameter;
+    let nozzles = prepared
+        .resolved
+        .nozzle_diameters(&prepared.resolved.applied_filament_map);
     for (object, metadata) in prepared.objects.iter_mut().zip(&prepared.painting) {
         if metadata.fuzzy.iter().all(Vec::is_empty) {
             continue;

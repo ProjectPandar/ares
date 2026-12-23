@@ -41,7 +41,6 @@ pub(in crate::project_slice::seam_placement) fn prepare(
     layers: (&[OrderedExtrusionLayer], &[f32]),
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-    nozzle_diameter: f32,
     input: PreparationInput<'_>,
 ) -> Result<Vec<LayerPlan>, SliceError> {
     let (layers, layer_zs) = layers;
@@ -79,7 +78,9 @@ pub(in crate::project_slice::seam_placement) fn prepare(
     let (planned_object, _, _) = post_region.as_parts();
     let compute_embedding = embedding_layers(layers);
     assert_eq!(layers.len(), compute_embedding.len());
-    assert_eq!(layers.len(), layer_slices.len());
+    // `PrintObject::belt_truncate_layers_above`, BeltPurge.cpp:353-368: the purge prism has already
+    // lost its top layers.
+    let layer_slices = &layer_slices[..layers.len()];
     // SeamPlacer.cpp:1635-1734,2181-2194: candidate gathering, visibility scoring,
     // layer context (embedding/unsupported/overhang), and initial per-layer choices
     // are all per-layer independent; fuse them into a single parallel pass.
@@ -89,7 +90,7 @@ pub(in crate::project_slice::seam_placement) fn prepare(
             &regions,
             layer_zs[index],
             traversal.scale,
-            (nozzle_diameter, max_nozzle_diameter),
+            max_nozzle_diameter,
             LayerPreparation {
                 placement,
                 visibility,
@@ -203,6 +204,7 @@ fn layer_regions<'a>(
             seam_candidates::RegionPerimeters {
                 collection: Some(collection),
                 external_flow_width: record.ext_perimeter_flow.width,
+                external_nozzle: record.ext_perimeter_flow.nozzle_diameter,
             }
         })
         .collect()
@@ -223,7 +225,7 @@ fn prepare_layer(
     regions: &[seam_candidates::RegionPerimeters<'_>],
     z: f32,
     scale: CoordinateScale,
-    (nozzle_diameter, max_nozzle_diameter): (f32, f64),
+    max_nozzle_diameter: f64,
     preparation: LayerPreparation<'_>,
 ) -> Result<LayerPlan, SliceError> {
     let LayerPreparation {
@@ -247,6 +249,7 @@ fn prepare_layer(
         .map(|&index| seam_candidates::RegionPerimeters {
             collection: Some(collections[index]),
             external_flow_width: regions[index].external_flow_width,
+            external_nozzle: regions[index].external_nozzle,
         })
         .collect::<Vec<_>>();
     let candidates = seam_candidates::generate_regions(
@@ -254,7 +257,6 @@ fn prepare_layer(
         z,
         scale,
         seam_candidates::SeamCandidatesInput {
-            angle_arm_mm: nozzle_diameter,
             paint,
             strong: precise,
             weak,

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use crate::plater::PlaterSession;
 use crate::plater::transformation;
+use crate::print::nozzle_diameters::NozzleDiameters;
 use crate::print::object_skirt::{
     FirstObject, is_all_objects_are_short, object_skirt_offset, print_object_height,
 };
@@ -58,8 +59,12 @@ impl PlaterSession {
             .map(|&index| print_object_height(raw_height(&self.project.objects()[index])));
         let all_short =
             is_all_objects_are_short(heights, settings.printer.remaining.nozzle_height.0);
-        let is_bbl = self.vendor_type == VendorType::MarlinBbl;
-        let (offset, _) = object_skirt_offset(settings, first, all_short, is_bbl)?;
+        let nozzles = NozzleDiameters {
+            by_extruder: &settings.project.print.nozzle_diameter,
+            filament_map: &settings.project.gcode.filament_map,
+            is_bbl: self.vendor_type == VendorType::MarlinBbl,
+        };
+        let (offset, _) = object_skirt_offset(settings, first, all_short, nozzles)?;
         Ok(offset)
     }
 }

@@ -3,10 +3,11 @@ use crate::project_slice::perimeters::classic::materialize::Polyline3;
 // Source boundary: OrcaSlicer 2.4.2 `Fill/Fill.cpp::Layer::make_ironing`.
 
 use crate::{
-    ExtrusionRole, ObjectOptions, OrcaFloats, OrcaInts, ProcessInfillPattern,
-    ProcessRegionSourceOptions, RegionOptions, SliceError,
+    ExtrusionRole, ObjectOptions, ProcessInfillPattern, ProcessRegionSourceOptions, RegionOptions,
+    SliceError,
     fill::rectilinear::{MonotonicFillParams, fill_monotonic_surface},
     geometry::{CoordinateScale, ExPolygon, JoinType, Point, offset_expolygon},
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         layers::PlannedLayer,
         prepare_infill::surface_type_detection::types::PreparedSurfaceTypeRecord,
@@ -32,9 +33,7 @@ pub(super) struct Input<'a> {
     pub(super) region: &'a RegionOptions,
     pub(super) dont_alternate_fill_direction: bool,
     pub(super) object: &'a ObjectOptions,
-    pub(super) nozzles: &'a OrcaFloats,
-    pub(super) filament_map: &'a OrcaInts,
-    pub(super) is_bbl: bool,
+    pub(super) nozzles: NozzleDiameters<'a>,
     pub(super) layer: &'a PlannedLayer,
     pub(super) last_layer: bool,
     pub(super) spiral_mode: bool,
@@ -100,7 +99,9 @@ pub(super) fn append_areas(
     if spacing <= 0.0 {
         return Ok(());
     }
-    let nozzle = areas::selected_nozzle(input);
+    let nozzle = input
+        .nozzles
+        .for_filament(input.region.top_surface_filament_id.0);
     let angle = angle as f32;
     let extrusion_height =
         input.object.layer_height.0 * 0.01 * input.region.filament_ironing_flow.0 * spacing

@@ -1,10 +1,11 @@
 //! `Print::object_skirt_offset` (`Print.cpp:5796-5817` at v2.5.0-beta `345efec64`) with
-//! `Print::skirt_flow` (`:3084-3104`), `nozzle_diameter_for_filament` (`PrintConfig.cpp:148-155`)
-//! and `Print::is_all_objects_are_short` (`Print.hpp:1379-1381`): how far a per-object skirt widens
-//! a by-object print's clearance. Upstream's locals are `float` and its config reads `double`; the
-//! port keeps each promotion and narrowing.
+//! `Print::skirt_flow` (`:3084-3104`) and `Print::is_all_objects_are_short`
+//! (`Print.hpp:1379-1381`): how far a per-object skirt widens a by-object print's clearance.
+//! Upstream's locals are `float` and its config reads `double`; the port keeps each promotion and
+//! narrowing.
 
 use crate::arrangement::SCALING_FACTOR;
+use crate::print::nozzle_diameters::NozzleDiameters;
 use crate::project_slice::skirt_flow_width_spacing;
 use crate::{FloatOrPercent, ProcessDraftShield, ProcessSkirtType, ProjectSettings, SliceError};
 
@@ -38,32 +39,12 @@ fn get_abs_value(value: FloatOrPercent, ratio_over: f64) -> f64 {
     }
 }
 
-/// `nozzle_diameter_for_filament`: on a Bambu Lab printer with several nozzles, the filament goes
-/// through `filament_map`; `get_at` falls back to the first nozzle past the list.
-fn nozzle_diameter_for_filament(settings: &ProjectSettings, filament_id: i32, is_bbl: bool) -> f64 {
-    let nozzles = &settings.project.print.nozzle_diameter.0;
-    let filament_map = &settings.project.gcode.filament_map.0;
-    let mut extruder = filament_id;
-    if is_bbl
-        && nozzles.len() > 1
-        && filament_id >= 1
-        && ((filament_id - 1) as usize) < filament_map.len()
-    {
-        extruder = filament_map[(filament_id - 1) as usize].0;
-    }
-    usize::try_from(extruder - 1)
-        .ok()
-        .and_then(|index| nozzles.get(index))
-        .unwrap_or(&nozzles[0])
-        .0
-}
-
 /// `Print::skirt_flow`: the first-layer line width, else the first object's `line_width`, on the
 /// nozzle of the first object's support filament; `width()` and `spacing()`.
 fn skirt_flow(
     settings: &ProjectSettings,
     first: FirstObject,
-    is_bbl: bool,
+    nozzles: NozzleDiameters<'_>,
 ) -> Result<(f32, f32), SliceError> {
     let initial = settings.process.print.initial_layer_line_width;
     let width = if initial.is_non_positive() {
@@ -71,7 +52,7 @@ fn skirt_flow(
     } else {
         initial
     };
-    let nozzle = nozzle_diameter_for_filament(settings, first.support_filament, is_bbl) as f32;
+    let nozzle = nozzles.for_filament(first.support_filament) as f32;
     // `skirt_first_layer_height` (`Print.cpp:3058-3061`).
     let height = settings.process.print.initial_layer_print_height.0 as f32;
     skirt_flow_width_spacing(width, height, nozzle)
@@ -83,7 +64,7 @@ pub(crate) fn object_skirt_offset(
     settings: &ProjectSettings,
     first: Option<FirstObject>,
     all_short: bool,
-    is_bbl: bool,
+    nozzles: NozzleDiameters<'_>,
 ) -> Result<(f32, f32), SliceError> {
     let print = &settings.process.print;
     let Some(first) = first else {
@@ -106,7 +87,7 @@ pub(crate) fn object_skirt_offset(
         print.initial_layer_line_width,
         f64::from(max_nozzle_diameter),
     ) as f32;
-    let (width, spacing) = skirt_flow(settings, first, is_bbl)?;
+    let (width, spacing) = skirt_flow(settings, first, nozzles)?;
     let object_skirt_width = width + (print.skirt_loops.0 - 1) as f32 * spacing;
     let skirt_distance = print.skirt_distance.0;
     let half_radius = settings.printer.remaining.extruder_clearance_radius.0 / 2.;
