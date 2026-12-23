@@ -36,6 +36,13 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
   sizes `new_types`, the matrix, multipliers and per-nozzle datasets from the
   pre-override count, and uses it for the count-change and malformed-matrix
   triggers.
+- The same pre-override count reaches the other `OrcaSlicer.cpp:6579,6644,
+  6724-6736,6843-6858,6977-6984,7123` readers: `ResolvedProjectConfig` carries
+  `new_extruder_count`, automatic maps reset to one head from that count,
+  manual map admission and volume-map synthesis in `state.rs`/
+  `manual_filament.rs`/`plate_config.rs` use it, manual-mode single-color
+  object bbox rejection against `extruder_printable_area` reports `-66`, and
+  the sliced archive's plate-map write gate uses it.
 - Callers bind the merged pre-override raw config immediately before CLI
   overrides apply: `with_3mf_profiles`, `stl_settings::compose`,
   `ProjectPresetRefresh::apply_to_project`, saved CLI bytes' embedded and
@@ -58,11 +65,30 @@ pre-override loaded config.
 
 ## Verification
 
-Native-backed test `k1_nozzle_diameter_override_preserves_saved_flush_matrix`
-in `crates/ares-cli/tests/orca_parity/flush_volumes_matrix_cli_override.rs`
-slices `k1-single-pla.3mf` with `--nozzle-diameter 0.4,0.4` and compares
-exit code, stdout, stderr, inventory, diagnostic log, `result.json` and
-complete generator-normalized G-code. Native keeps `flush_volumes_matrix = 0`
-while the pre-fix Ares footer has `flush_volumes_matrix = 0,0`. Existing
-`cli_nozzle_volume_type` and `flush_volumes_matrix_cli_override` tests stay
-green.
+Native-backed cases compare exit code, stdout, stderr, inventory,
+`result.json` and complete generator-normalized G-code (plus exported
+settings/archive settings where applicable):
+
+- `k1_nozzle_diameter_override_preserves_saved_flush_matrix`:
+  `k1-single-pla.3mf` + `--nozzle-diameter 0.4,0.4` keeps one matrix entry.
+- `h2d_nozzle_diameter_fewer_nozzles_matches_native_refusal`: H2D two-nozzle
+  project + `--nozzle-diameter 0.4` refusal parity.
+- `k1_two_nozzles_with_nozzle_volume_type_matches_native`: k1 two-nozzle
+  override with explicit `--nozzle-volume-type Standard,Standard`.
+- `k1_head1_only_manual_map_with_nozzle_override_matches_native`: saved
+  single-nozzle project with `filament_printable = 1`, manual map 2 and the
+  two-nozzle override; pre-fix Ares rejected `-68`, Native resets the map and
+  succeeds.
+- `x2d_fewer_nozzles_manual_map_refusal_matches_native`: two-nozzle X2D
+  project with `--nozzle-diameter 0.4` and manual map; pre-fix Ares succeeded
+  while Native rejects `-66` for the object outside the mapped head's
+  `extruder_printable_area`.
+- `cli_nozzle_override_cases`: STL `--load-settings`/`--load-filaments` with
+  `--nozzle-diameter 0.4,0.4` sliced and `--export-settings`, and saved
+  project with replacement printer in `--load-settings` plus that override.
+- `nozzle_diameter_override_keeps_project_settings_map_shape`:
+  `--slice 1 --export-3mf out.3mf --nozzle-diameter 0.4,0.4` compares archive
+  `Metadata/project_settings.config`.
+
+Existing `cli_nozzle_volume_type`, `flush_volumes_matrix_cli_override`,
+`flush_multiplier_cli_override` and expanded reader cases stay green.
