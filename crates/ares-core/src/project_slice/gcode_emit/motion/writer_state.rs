@@ -51,36 +51,58 @@ pub(in crate::project_slice::gcode_emit) fn refresh_writer_state(
             config,
             state.extruders.active_id(),
         );
-        config.insert(
-            "current_extruder",
-            Value::Integer(state.extruders.active_id() as i64),
-        );
-        // GCode.cpp:11003-11004: persistent parser ids track the active
-        // filament slot and its physical extruder.
-        config.insert(
-            "current_filament_id",
-            Value::Integer(state.extruders.active_id() as i64),
-        );
-        config.insert(
-            "current_extruder_id",
-            Value::Integer(
-                state
-                    .initial_filaments
-                    .extruder_id(state.extruders.active_id()),
-            ),
-        );
-        config.insert(
-            "current_nozzle_id",
-            Value::Integer(
-                state
-                    .initial_filaments
-                    .nozzle_id(state.extruders.active_id()),
-            ),
-        );
-        config.insert(
-            "current_hotend",
-            Value::Integer(i64::from(state.current_hotend)),
-        );
+        if state.bbl_init_pending {
+            // GCode.cpp:4418 leaves the persistent parser seeded with the
+            // initial filament (`:3760-3764`) until the first set_extruder
+            // completes (`:11408-11410`): BBL init_extruder selects the
+            // non-support filament without updating these names.
+            let initial = state.initial_filaments.initial();
+            config.insert("current_extruder", Value::Integer(initial as i64));
+            config.insert("current_filament_id", Value::Integer(initial as i64));
+            config.insert(
+                "current_extruder_id",
+                Value::Integer(state.initial_filaments.extruder_id(initial)),
+            );
+            config.insert(
+                "current_nozzle_id",
+                Value::Integer(state.initial_filaments.initial_nozzle),
+            );
+            config.insert(
+                "current_hotend",
+                Value::Integer(i64::from(state.initial_filaments.initial_hotend)),
+            );
+        } else {
+            config.insert(
+                "current_extruder",
+                Value::Integer(state.extruders.active_id() as i64),
+            );
+            // GCode.cpp:11003-11004: persistent parser ids track the active
+            // filament slot and its physical extruder.
+            config.insert(
+                "current_filament_id",
+                Value::Integer(state.extruders.active_id() as i64),
+            );
+            config.insert(
+                "current_extruder_id",
+                Value::Integer(
+                    state
+                        .initial_filaments
+                        .extruder_id(state.extruders.active_id()),
+                ),
+            );
+            config.insert(
+                "current_nozzle_id",
+                Value::Integer(
+                    state
+                        .initial_filaments
+                        .nozzle_id(state.extruders.active_id()),
+                ),
+            );
+            config.insert(
+                "current_hotend",
+                Value::Integer(i64::from(state.current_hotend)),
+            );
+        }
     }
     config.insert(
         "position",

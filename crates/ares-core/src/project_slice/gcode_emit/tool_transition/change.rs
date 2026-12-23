@@ -60,7 +60,19 @@ pub(super) fn append(
     if injected.is_empty() || (runtime.manual_filament_change.0 && state.toolchange_count == 1) {
         return Ok(String::new());
     }
+    // `GCode.cpp:11220-11238`: the dynamic config's outgoing-filament ids
+    // override the persistent parser values in this render.
+    let persistent = ["current_filament_id", "current_nozzle_id", "current_hotend"]
+        .map(|key| config.get(key).cloned());
     motion::refresh_writer_state(&mut config, state);
+    for (key, value) in ["current_filament_id", "current_nozzle_id", "current_hotend"]
+        .into_iter()
+        .zip(persistent)
+    {
+        if let Some(value) = value {
+            config.insert(key, value);
+        }
+    }
     if !state.extruder_selected || state.bbl_init_pending {
         // `GCode.cpp:2856`: the parser retains the initial logical tool
         // until the first set_extruder render has completed. BBL

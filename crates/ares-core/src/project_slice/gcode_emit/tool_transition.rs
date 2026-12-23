@@ -170,6 +170,7 @@ pub(super) fn set_extruder(
         )?;
         super::pressure_advance::append_selection(output, state, context.traversal, filament);
         motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
+        state.bbl_init_pending = false;
         return Ok(());
     }
     state.toolchange_count += 1;
