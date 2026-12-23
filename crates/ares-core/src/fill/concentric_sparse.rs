@@ -10,6 +10,7 @@
 //! projection through `Fill::new_from_type` + `fill_surface`).
 
 use crate::{
+    ProcessSurfaceFillOrder,
     fill::{
         corner_smoothing::{CornerSmoothing, smooth_polygons},
         line::adjust_solid_spacing,
@@ -51,7 +52,12 @@ pub(crate) fn nearest_point_index(last_pos: Point, points: &[Point]) -> usize {
 pub(crate) fn fill_concentric_sparse(
     expolygon: &ExPolygon,
     spacing: f64,
-    (params, smooth_factor, resolution): (&super::FillParams, f64, f64),
+    (params, smooth_factor, resolution, fill_order): (
+        &super::FillParams,
+        f64,
+        f64,
+        ProcessSurfaceFillOrder,
+    ),
     loop_clipping: i64,
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
@@ -135,7 +141,12 @@ pub(crate) fn fill_concentric_sparse(
     );
     // outside-in ordering via the union contour walk
     // (`union_pt_chained_outside_in`).
-    let contours = union_contours(&loops, scale)?;
+    let mut contours = union_contours(&loops, scale)?;
+    // FillConcentric.cpp:82-84: an outward fill order prints the innermost
+    // loops first, reversing the ring order before the nearest-point split.
+    if fill_order == ProcessSurfaceFillOrder::Outward {
+        contours.reverse();
+    }
     // split each ring at the point nearest the previous ring's end
     // (`loop.split_at_index(last_pos.nearest_point_index(loop.points))`),
     // then `last_pos = polyline.last_point()` (the re-appended split point).

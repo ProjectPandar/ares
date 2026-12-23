@@ -60,6 +60,12 @@ mod concentric_bottom_order;
 #[path = "concentric_ironing_order.rs"]
 mod concentric_ironing_order;
 #[cfg(test)]
+#[path = "concentric_sparse_forced_order.rs"]
+mod concentric_sparse_forced_order;
+#[cfg(test)]
+#[path = "concentric_sparse_gap_zero.rs"]
+mod concentric_sparse_gap_zero;
+#[cfg(test)]
 #[path = "concentric_top_forced_order.rs"]
 mod concentric_top_forced_order;
 #[path = "concentric_top_order.rs"]
@@ -216,6 +222,10 @@ mod plate_brim_object_island_contact;
 #[cfg(test)]
 #[path = "plate_custom_gcode_emission.rs"]
 mod plate_custom_gcode_emission;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+#[path = "precise_seam_warnings.rs"]
+mod precise_seam_warnings;
 #[path = "print_sequence_by_object.rs"]
 mod print_sequence_by_object;
 #[cfg(test)]

@@ -1,6 +1,7 @@
 use super::seam_placement::paint::{SeamPaint, paint_candidates};
 use super::seam_placement::precise_seam::{
-    StrongModifier, WeakModifier, WeakModifierSegment, apply_weak_zones, prepare_precise_polygon,
+    PreciseSeamWarnings, StrongModifier, WeakModifier, WeakModifierSegment, apply_weak_zones,
+    prepare_precise_polygon,
 };
 use crate::{
     SliceError,
@@ -78,6 +79,7 @@ pub(in crate::project_slice) struct SeamCandidatesInput<'a> {
     pub(in crate::project_slice) strong: &'a [StrongModifier],
     pub(in crate::project_slice) weak: &'a [WeakModifier],
     pub(in crate::project_slice) layer_id: usize,
+    pub(in crate::project_slice) warnings: &'a PreciseSeamWarnings,
 }
 
 pub(in crate::project_slice) fn generate_regions(
@@ -217,6 +219,7 @@ fn process_polygon(
         strong,
         weak,
         layer_id,
+        warnings,
     } = *input;
     let mut points = source.points;
     let was_clockwise = signed_area(&points) < 0.0;
@@ -229,7 +232,7 @@ fn process_polygon(
     let mut weak_segments: Vec<WeakModifierSegment> = Vec::new();
     if !strong.is_empty() || !weak.is_empty() {
         (precise_point, weak_segments) =
-            prepare_precise_polygon(strong, weak, &mut points, layer_id, scale)?;
+            prepare_precise_polygon((strong, weak), &mut points, layer_id, scale, warnings)?;
     }
     let lengths = edge_lengths(&points, scale);
     let angles = vertex_angles(&points, &lengths, angle_arm_mm);
@@ -279,7 +282,12 @@ fn process_polygon(
     // Weak zones retype candidates after paint sampling
     // (`SeamPlacer.cpp:882-962`).
     if precise_point.is_none() && !weak_segments.is_empty() {
-        apply_weak_zones(&weak_segments, &mut output.points[start_index..], scale);
+        apply_weak_zones(
+            &weak_segments,
+            &mut output.points[start_index..],
+            scale,
+            warnings,
+        );
     }
     let precise_seam = precise_point.map(|point| {
         let position = SeamCandidatePosition {

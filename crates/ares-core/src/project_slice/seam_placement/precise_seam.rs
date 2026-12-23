@@ -6,6 +6,7 @@ mod bind;
 mod cache;
 mod extract;
 mod insert;
+mod warnings;
 mod weak;
 
 use crate::{
@@ -15,11 +16,13 @@ use crate::{
 };
 
 pub(in crate::project_slice) use cache::modifier_slices;
+pub(in crate::project_slice) use warnings::{ModifierKey, PreciseSeamWarnings};
 
 /// One strong precise-seam volume: its mode plus one region list per
 /// object layer (`SeamPlacer.cpp:2138-2141` cache shape).
 pub(in crate::project_slice) struct StrongModifier {
     pub(super) mode: PreciseSeamType,
+    pub(super) key: ModifierKey,
     pub(super) layers: Vec<ModifierRegions>,
 }
 
@@ -31,6 +34,7 @@ pub(in crate::project_slice) use insert::insert_strong_seam_point;
 /// `PreciseSeam.cpp:549-566`).
 pub(in crate::project_slice) struct WeakModifier {
     pub(super) mode: PreciseSeamType,
+    pub(super) key: ModifierKey,
     pub(super) layers: Vec<ModifierRegions>,
 }
 
@@ -41,20 +45,20 @@ pub(in crate::project_slice) use weak::{WeakModifierSegment, apply_weak_zones};
 /// collect weak zones into the same polygon. Returns the strong
 /// point plus the weak segments (empty when strong hit).
 pub(in crate::project_slice) fn prepare_precise_polygon(
-    strong: &[StrongModifier],
-    weak: &[WeakModifier],
+    (strong, weak): (&[StrongModifier], &[WeakModifier]),
     points: &mut Vec<Point>,
     layer_id: usize,
     scale: CoordinateScale,
+    warnings: &PreciseSeamWarnings,
 ) -> Result<(Option<Point>, Vec<WeakModifierSegment>), SliceError> {
     normalize_precise_polygon(points);
     let prepared = PreparedPerimeter::new(points);
-    let precise_point = insert_strong_seam_point(strong, points, &prepared, layer_id)?;
+    let precise_point = insert_strong_seam_point(strong, points, &prepared, layer_id, warnings)?;
     if precise_point.is_some() {
         return Ok((precise_point, Vec::new()));
     }
     let weak_segments =
-        weak::collect_weak_modifier_segments(weak, points, &prepared, layer_id, scale)?;
+        weak::collect_weak_modifier_segments(weak, points, &prepared, (layer_id, scale, warnings))?;
     Ok((None, weak_segments))
 }
 
