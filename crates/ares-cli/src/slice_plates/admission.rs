@@ -25,6 +25,7 @@ pub(super) fn admit<'a>(
     #[cfg(target_os = "linux")]
     args.pipe.require_saved_project(&admitted)?;
     admitted.check_post_process(context).map_err(map_err)?;
+    crate::positional_warnings::report_mixed_load_warning(admitted.mixed_load_warning());
     if args.repair {
         admitted.repair_volumes().map_err(map_err)?;
     }

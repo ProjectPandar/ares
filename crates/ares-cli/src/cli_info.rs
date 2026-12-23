@@ -165,6 +165,7 @@ fn info_text(args: &mut DirectSliceArgs) -> Result<(String, Vec<String>), CliFai
             Some("3mf") => {
                 let opened = ares_core::CliPresetProject::open_3mf(&input, args.allow_newer_file)
                     .map_err(load_error)?;
+                crate::positional_warnings::report_mixed_load_warning(opened.mixed_load_warning());
                 let source = opened.upward_source().map_err(|error| {
                     slice_error_to_failure(
                         error,

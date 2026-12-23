@@ -61,14 +61,7 @@ pub(super) fn load_project_source(
         .loaded
         .as_deref()
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
-        .map(|raw| {
-            (
-                raw.get("filament_settings_id")
-                    .map_or(0, crate::project::raw_settings::RawConfigValue::len),
-                raw.get("inherits_group")
-                    .map(crate::project::raw_settings::RawConfigValue::len),
-            )
-        });
+        .map(crate::project::embedded_mixed_metadata);
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -111,17 +104,11 @@ pub(super) fn load_project_source(
         upward.commit()?;
     }
     if source.cli_mixed_filament_checks {
-        let (filament_count, inherits_group) = embedded_mixed_meta.unwrap_or_else(|| {
-            (
-                project.cli_filament_count(),
-                project
-                    .documents()
-                    .project_settings_raw
-                    .get("inherits_group")
-                    .map(crate::project::raw_settings::RawConfigValue::len),
-            )
-        });
-        mixed_filament::check_load(&project, filament_count, inherits_group)?;
+        let filament_count = embedded_mixed_meta.map_or_else(
+            || project.cli_filament_count(),
+            |(filament_count, _)| filament_count,
+        );
+        crate::project::check_mixed_load(&project, filament_count)?;
     }
     if let Some(sync) = source.hub_ams {
         sync.apply(&mut project, &mut preparation)?;
@@ -264,11 +251,11 @@ pub(super) fn apply_plate(
         }
         project.apply_cli_filament_maps(overrides)?;
     }
-    if validation.cli_manual_filament_check {
-        manual_filament::check(&project)?;
-    }
     if validation.cli_mixed_filament_checks {
         mixed_filament::check_plate(&project, plate_id)?;
+    }
+    if validation.cli_manual_filament_check {
+        manual_filament::check(&project)?;
     }
     let resolved = match preparation {
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,

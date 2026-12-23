@@ -348,7 +348,9 @@ mod preset_stages;
 mod report;
 pub(crate) mod slicing;
 mod technology;
-pub(super) use mapping::{slice_error_to_failure, slice_error_to_failure_staged};
+pub(super) use mapping::{
+    mixed_filament_load_failure, slice_error_to_failure, slice_error_to_failure_staged,
+};
 pub(crate) use preset_stages::{is_preset_stage_error, preset_stage_failure};
 pub(crate) use technology::{
     filament_technology_failure, reject_technology_mismatch, technology_without_presets,

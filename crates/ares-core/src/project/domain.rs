@@ -14,6 +14,7 @@ mod filament_remap;
 mod flushing_volumes;
 mod layer_height_profile;
 mod mesh;
+pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
 mod placement;
@@ -49,11 +50,10 @@ mod profile_input;
 mod purge_mode;
 mod stl_units;
 mod volume_offsets;
-pub use multipart::CliModel;
-pub use stl_units::{ImportedStl, StlUnit};
-
 pub use documents::PlateMetadata;
 pub(crate) use documents::{ConfigComposer, ProjectDocuments};
+pub use multipart::CliModel;
+pub use stl_units::{ImportedStl, StlUnit};
 pub(crate) use volume_offsets::normalize_volume_offsets;
 
 use super::{layer_config_ranges::LayerConfigRange, transform::Transform3d};
