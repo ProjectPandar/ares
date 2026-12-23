@@ -18,7 +18,7 @@ mod top_bottom;
 use crate::project_slice::{PreparedPostRegions, centering};
 use crate::{
     SliceError,
-    geometry::{ClipperError, ExPolygon},
+    geometry::{ClipperError, ExPolygon, union_expolygons},
 };
 pub(in crate::project_slice) use apply::ObjectRegions;
 
@@ -33,21 +33,100 @@ fn sides(
     let mut result = Vec::with_capacity(layers.len());
     let epsilon = input.scale.scaled_delta(f64::from(0.1_f32)) as i64 as f64;
     for (layer, lines) in layers.iter().zip(projected) {
-        let mut colors = vec![Vec::new(); input.states];
-        if let Some(grid) = &layer.grid
-            && !lines.is_empty()
-        {
-            let painted = painted_lines::post_process(grid.contours(), lines, epsilon);
-            let contours = contour_color::contours(grid.contours(), &painted, input.scale);
-            if contour_color::single_color(&contours) {
-                colors[contours[0][0].color] = layer.input.clone();
-            } else {
-                colors = graph::segment(&contours, input.states, input.scale)?;
-            }
-        }
-        result.push(colors);
+        result.push(layer_colors(input, layer, lines, epsilon)?);
     }
     Ok(result)
+}
+
+fn layer_colors(
+    input: &projection::Input<'_>,
+    layer: &preprocess::Layer,
+    lines: Vec<painted_lines::PaintedLine>,
+    epsilon: f64,
+) -> Result<Vec<Vec<ExPolygon>>, SliceError> {
+    let mut colors = vec![Vec::new(); input.states];
+    let Some(grid) = &layer.grid else {
+        return Ok(colors);
+    };
+    if lines.is_empty() {
+        return Ok(colors);
+    }
+    let painted = painted_lines::post_process(grid.contours(), lines, epsilon);
+    let contours = contour_color::contours(grid.contours(), &painted, input.scale);
+    let ranges = island_ranges(&layer.input);
+    debug_assert_eq!(ranges.last().map_or(0, |&(_, last)| last), contours.len());
+    for (island, (first, last)) in layer.input.iter().zip(ranges) {
+        if first == last {
+            continue;
+        }
+        let island_poly = &contours[first..last];
+        let mut regions = if contour_color::single_color(island_poly) {
+            let mut regions = vec![Vec::new(); input.states];
+            regions[island_poly[0][0].color].push(island.clone());
+            regions
+        } else {
+            let local = local_island(island_poly);
+            let mut regions = graph::segment(&local, input.states, input.scale)?;
+            merge_small_islands(&mut regions, local.len())?;
+            regions
+        };
+        for (color, faces) in regions.iter_mut().enumerate() {
+            colors[color].append(faces);
+        }
+    }
+    Ok(colors)
+}
+
+fn island_ranges(islands: &[ExPolygon]) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::with_capacity(islands.len());
+    let mut index = 0;
+    for island in islands {
+        let first = index;
+        if !island.contour().points().is_empty() {
+            index += 1;
+        }
+        for hole in island.holes() {
+            if !hole.points().is_empty() {
+                index += 1;
+            }
+        }
+        ranges.push((first, index));
+    }
+    ranges
+}
+
+fn local_island(
+    contours: &[Vec<painted_lines::ColoredLine>],
+) -> Vec<Vec<painted_lines::ColoredLine>> {
+    contours
+        .iter()
+        .enumerate()
+        .map(|(index, lines)| {
+            lines
+                .iter()
+                .map(|line| painted_lines::ColoredLine {
+                    contour: index,
+                    ..*line
+                })
+                .collect()
+        })
+        .collect()
+}
+// MultiMaterialSegmentation.cpp:2424-2427 merges small islands' per-colour
+// faces before later booleans.
+fn merge_small_islands(
+    colors: &mut [Vec<ExPolygon>],
+    contour_count: usize,
+) -> Result<(), SliceError> {
+    if contour_count > 64 {
+        return Ok(());
+    }
+    for faces in colors {
+        if faces.len() > 1 {
+            *faces = union_expolygons(faces, &[]).map_err(clip_error)?;
+        }
+    }
+    Ok(())
 }
 pub(in crate::project_slice) fn apply_project(
     prepared: &mut PreparedPostRegions,

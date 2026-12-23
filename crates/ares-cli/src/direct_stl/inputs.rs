@@ -250,7 +250,10 @@ pub(super) fn load_models(
                 },
             )?));
         } else if read_obj {
-            let model = ares_core::CliModel::obj(&bytes, name).map_err(|error| {
+            let model = ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
+                crate::preset_sources::resolve_obj_mtl(path, mtl)
+            })
+            .map_err(|error| {
                 args.diagnostics.obj_load_error(path, &error);
                 CliFailure::invalid_model_input(
                     path,

@@ -308,6 +308,8 @@ impl DiagnosticLog {
     pub(crate) fn volume_error(&mut self, plate: u32, error: &ares_core::SliceError) {
         use ares_core::SliceError;
         match error {
+            SliceError::ColoredObjMissingFilaments
+            | SliceError::ColoredObjFilamentColourOverride => self.error(format_args!("{error}")),
             SliceError::PartlyOutside(name) => self.error(format_args!(
                 "plate {plate}: Found Object {name} partly inside, can not be sliced."
             )),

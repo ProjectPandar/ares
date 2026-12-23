@@ -1,20 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::{
-    AssemblyError, AssemblyFile, ProjectObject, basename, has_suffix, object, read_stl,
-    set_volume_extruder,
-};
-use crate::{
-    OrcaInt,
-    options::{ObjectOptionOverrides, RegionOptionOverrides, deserialize_object_model_field},
-    project::{
-        domain::Point3d,
-        layer_config_ranges::{LayerConfigRange, collect_decoded_ranges},
-        raw_settings::ProjectSettingsRaw,
-    },
-};
+use super::AssemblyError;
+use crate::project::raw_settings::ProjectSettingsRaw;
+
+mod append;
+pub(super) use append::{AppendTargets, append_plate_objects};
 
 /// The byte representation of `assemble_plate_info_t` from `Format/AssembleList.hpp`.
 #[derive(Debug)]
@@ -112,10 +104,6 @@ impl AssemblyList {
             .collect()
     }
 
-    pub(super) fn filament_counts(&self) -> Vec<usize> {
-        self.plates.iter().map(Plate::filament_count).collect()
-    }
-
     pub fn paths(&self) -> impl Iterator<Item = &str> {
         self.plates
             .iter()
@@ -124,14 +112,6 @@ impl AssemblyList {
 }
 
 impl Plate {
-    fn filament_count(&self) -> usize {
-        self.objects
-            .iter()
-            .flat_map(|object| object.filaments.iter().copied())
-            .collect::<BTreeSet<_>>()
-            .len()
-    }
-
     pub(super) fn decode_plate_params(&self) -> Result<ProjectSettingsRaw, AssemblyError> {
         use crate::options::{json_deserialize, registry::option_definition};
 
@@ -193,137 +173,4 @@ impl Object {
             std::array::from_fn(|axis| first[axis] + next[axis])
         }
     }
-}
-
-pub(super) fn append_plate_objects(
-    objects: &mut Vec<ProjectObject>,
-    volume_id: &mut u32,
-    files: &HashMap<&str, AssemblyFile<'_>>,
-    plate: &Plate,
-    plate_index: usize,
-) -> Result<(), AssemblyError> {
-    let mut groups = BTreeMap::new();
-    for (index, entry) in plate.objects.iter().enumerate() {
-        let file = *files.get(entry.path.as_str()).ok_or_else(|| {
-            AssemblyError::Missing(format!(
-                "construct_assemble_list: directory {} not exist in plate {}",
-                entry.path,
-                plate_index + 1
-            ))
-        })?;
-        if !has_suffix(file.path, "stl") {
-            return Err(AssemblyError::Invalid(format!(
-                "construct_assemble_list: unsupported file {}, plate index {}, object index {}",
-                entry.path,
-                plate_index + 1,
-                index + 1
-            )));
-        }
-        let stem = basename(file.path).rsplit_once('.').unwrap().0;
-        let source = read_stl(file, stem, *volume_id)?;
-        let settings = object_settings(&entry.print_params, entry.filaments[0])?;
-        let ranges = decode_height_ranges(&entry.height_ranges)?;
-        for copy in 0..entry.count as usize {
-            let mut volume = source.clone();
-            volume.id = *volume_id;
-            let [x, y, z] = entry.translation(copy);
-            volume.transform = volume.transform.pretranslated(Point3d::new(x, y, z));
-            volume.set_mesh_preparation(
-                Point3d::new(0.0, 0.0, 0.0),
-                volume.transform,
-                *volume_id as i32,
-            );
-            *volume_id += 1;
-            volume.name = format!("{stem}_{}", copy + 1);
-            let group = repeat(&entry.assemble_index, copy).unwrap_or(0);
-            let filament = repeat(&entry.filaments, copy).unwrap();
-            let extruder = if copy == 0 {
-                settings.1.extruder.unwrap_or(OrcaInt(filament)).0
-            } else {
-                filament
-            };
-            if group > 0 {
-                set_volume_extruder(&mut volume, extruder);
-            }
-            if group > 0
-                && let Some(&target) = groups.get(&group)
-            {
-                let target: &mut ProjectObject = &mut objects[target];
-                target.volumes.push(volume);
-                continue;
-            }
-            let name = if group > 0 {
-                groups.insert(group, objects.len());
-                format!("assemble_{group}")
-            } else {
-                volume.name.clone()
-            };
-            let mut settings = settings.clone();
-            // OrcaSlicer.cpp:1019–1032 overwrites the inherited filament on clones.
-            if copy != 0 {
-                settings.1.extruder = Some(OrcaInt(filament));
-            }
-            let mut object = object(objects.len() as u32 + 1, name, vec![volume], settings);
-            if group <= 0 {
-                object.set_layer_config_ranges(ranges.clone());
-            }
-            objects.push(object);
-        }
-    }
-    for params in &plate.assembled_params {
-        // Native retains the first record for each index (AssembleList.cpp:197).
-        if let Some(target) = groups.remove(&params.assemble_index) {
-            let object = &mut objects[target];
-            apply_print_params(
-                &params.print_params,
-                &mut object.object_overrides,
-                &mut object.region_overrides,
-            )?;
-            object.set_layer_config_ranges(decode_height_ranges(&params.height_ranges)?);
-        }
-    }
-    Ok(())
-}
-
-fn decode_height_ranges(source: &[HeightRange]) -> Result<Vec<LayerConfigRange>, AssemblyError> {
-    collect_decoded_ranges(source.iter().map(|range| {
-        LayerConfigRange::decode(
-            f64::from(range.min_z),
-            f64::from(range.max_z),
-            range
-                .range_params
-                .iter()
-                .map(|(key, value)| (key.clone(), value.clone())),
-        )
-    }))
-    .map_err(|error| AssemblyError::Data(error.to_string()))
-}
-
-fn repeat(values: &[i32], copy: usize) -> Option<i32> {
-    values.get(copy).or_else(|| values.first()).copied()
-}
-
-fn object_settings(
-    params: &BTreeMap<String, String>,
-    filament: i32,
-) -> Result<(ObjectOptionOverrides, RegionOptionOverrides), AssemblyError> {
-    let mut overrides = ObjectOptionOverrides::default();
-    let mut region = RegionOptionOverrides {
-        extruder: Some(OrcaInt(filament)),
-        ..Default::default()
-    };
-    apply_print_params(params, &mut overrides, &mut region)?;
-    Ok((overrides, region))
-}
-
-fn apply_print_params(
-    params: &BTreeMap<String, String>,
-    object: &mut ObjectOptionOverrides,
-    region: &mut RegionOptionOverrides,
-) -> Result<(), AssemblyError> {
-    for (key, value) in params {
-        deserialize_object_model_field(key.clone(), value.clone(), object, region)
-            .map_err(|error| AssemblyError::Data(error.to_string()))?;
-    }
-    Ok(())
 }
