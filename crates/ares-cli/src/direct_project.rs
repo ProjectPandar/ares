@@ -187,7 +187,7 @@ pub(super) async fn run(
         overrides: &overrides,
         context: &context,
     };
-    let load = slicedata::resolve(args, &bytes, plate, &presets, probe);
+    let load = slicedata::resolve(args, bytes, plate, &presets, probe);
     let mut downward_machines = Vec::new();
     let targets = presets.downward_targets(&project, (args, &output))?;
     let context = crate::custom_gcodes::load(
