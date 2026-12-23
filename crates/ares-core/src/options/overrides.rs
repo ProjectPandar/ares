@@ -252,7 +252,11 @@ fn validate_entry(
     // A plain string for a vector kind is the upstream `serialize()` comma
     // token and is decoded with `wire::decode` (which splits on `,` / `#`).
     // Array items are already per-element tokens.
-    let decoded = if items.len() == 1 {
+    // `Config.cpp:1907-1909`: CLI scalar coString operands stay as supplied.
+    let cli_raw_string = defer_strings && definition.kind == OptionValueKind::String;
+    let decoded = if cli_raw_string {
+        WireValue::Scalar(items[0].clone())
+    } else if items.len() == 1 {
         match decode_wire(definition.kind, &items[0]) {
             Ok(decoded) => decoded,
             // Config.cpp:1893-1896: defer CLI coStrings failures to validate_cli_config (exit 254).
@@ -277,12 +281,11 @@ fn validate_entry(
         WireValue::Sequence(values) => values.join(","),
     };
 
-    // Reject values the typed project-settings field cannot deserialize;
-    // registry-only keys (no typed field) pass lexical validation upstream
-    // (`validate_model_config_value` → `Config.cpp set_deserialize_raw`).
-    // Its errors already name the key (`InvalidInput`), matching the
-    // upstream `BadOptionValueException`/`UnknownOptionException` surface.
-    crate::options::model_config_deserialize::validate_model_config_value(key, &token)?;
+    // Reject values the typed field cannot deserialize; registry-only keys
+    // pass lexical validation (`validate_model_config_value`).
+    if !cli_raw_string {
+        crate::options::model_config_deserialize::validate_model_config_value(key, &token)?;
+    }
     let tokens = match decoded {
         WireValue::Scalar(value) => vec![value],
         WireValue::Sequence(values) => values,

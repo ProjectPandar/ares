@@ -52,6 +52,8 @@ impl RawProfileDocument {
             self.instantiation = Some(Some("false".to_owned()));
             self.fields.retain(|key, _| !template_metadata(key));
         }
+        crate::options::json_deserialize::decode_document_scalar_strings(&mut self.fields)
+            .map_err(E::custom)?;
         Ok(ProfileDocument {
             kind: self.kind,
             name: self.name.ok_or_else(|| E::missing_field("name"))?,

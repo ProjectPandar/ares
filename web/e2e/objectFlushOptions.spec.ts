@@ -2,7 +2,8 @@
 // when the current plate holds the object and uses more than one filament, each item enabled by the process'
 // enable_prime_tower, checked from the object's key or else the process', and a click writes the negation on the
 // object. The oracle is Native CLI on the browser's save in each lane: the save holds the object keys. The CLI prints
-// the config groups the save does not store (OrcaSlicer.cpp:3202-3205); withoutCliGroups drops those lines.
+// the config groups the save does not store (OrcaSlicer.cpp:3202-3205); withoutCliGroups drops those lines. The
+// empty print_compatible_printers line is compared as both the browser slice and the CLI print it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -102,7 +103,8 @@ async function save(page: Page, info: TestInfo, name: string) {
 
 /**
  * The plate's whole G-code against both Native lanes slicing the browser's save. The save stores neither the empty
- * groups nor the empty print_compatible_printers; the CLI creates both on load (OrcaSlicer.cpp:1895, 3202-3205).
+ * groups nor the empty print_compatible_printers; the CLI creates both on load (OrcaSlicer.cpp:1895, 3202-3205), and
+ * both the browser slice and the CLI print the empty print_compatible_printers line.
  */
 async function expectNative(page: Page, info: TestInfo, name: string, saved: string) {
   const browser = normalize(await slicePlate(page, info.outputPath(`${name}.gcode`)), "Ares");
@@ -112,9 +114,8 @@ async function expectNative(page: Page, info: TestInfo, name: string, saved: str
     const native = orcaPlate(saved, 1, lane);
     expect(native, `${lane} OrcaSlicer`).not.toBeNull();
     writeFileSync(info.outputPath(`${name}-${lane}.normalized.gcode`), native!);
-    const lines = withoutCliGroups(native!, plater).split("\n");
-    expect(lines).toContain("; print_compatible_printers = ");
-    const expected = lines.filter((line) => line !== "; print_compatible_printers = ").join("\n");
+    const expected = withoutCliGroups(native!, plater);
+    expect(expected.split("\n")).toContain("; print_compatible_printers = ");
     expect(browser, `${name} equals ${lane} OrcaSlicer`).toBe(expected);
   }
 }

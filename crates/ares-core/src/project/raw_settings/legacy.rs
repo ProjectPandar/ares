@@ -48,6 +48,31 @@ fn normalize_legacy_non_wire(mut key: String, value: RawConfigValue) -> Option<R
     (!key.is_empty()).then_some((key, value))
 }
 
+fn decode_scalar_entry(key: &str, value: RawConfigValue) -> (RawConfigValue, Option<&'static str>) {
+    let RawConfigValue::Text(token) = &value else {
+        return (value, None);
+    };
+    let Some(definition) = crate::options::registry::option_definition(key) else {
+        return (value, None);
+    };
+    if definition.kind != crate::options::registry::OptionValueKind::String {
+        return (value, None);
+    }
+    match crate::options::model_config_deserialize::wire::decode_scalar_string(token) {
+        Ok(decoded) => (RawConfigValue::Text(decoded), None),
+        Err(_) => {
+            // Emulate `option(key, true)` creating the default before `deserialize`
+            // returns false and aborts the load loop.
+            let default = crate::options::json_deserialize::decode(
+                definition.kind,
+                definition.default_wire_value,
+            )
+            .unwrap_or_else(|_| RawConfigValue::Text(String::new()));
+            (default, Some(definition.key))
+        }
+    }
+}
+
 impl ProjectSettingsRaw {
     /// `PrintConfigDef::handle_legacy` (`PrintConfig.cpp:8033`) runs within
     /// `set_deserialize` (`Config.cpp:577-579`) before binding each key and wire.
@@ -55,7 +80,13 @@ impl ProjectSettingsRaw {
     /// before substitution and decoding (`Config.cpp:1008-1058`).
     /// Cleared keys drop; arrays without a definition keep their original value.
     pub(crate) fn handle_legacy(&mut self) {
-        self.handle_legacy_entries(true, None);
+        self.handle_legacy_entries(true, None, false);
+    }
+
+    /// `Config.cpp:983-990` decodes scalar `coString` values after
+    /// `handle_legacy`; a trailing backslash aborts the load at that key.
+    pub(crate) fn handle_legacy_load(&mut self) {
+        self.handle_legacy_entries(true, None, true);
     }
 
     /// `OrcaSlicer.cpp:3202-3223` edits bound bookkeeping without rebinding it.
@@ -63,23 +94,26 @@ impl ProjectSettingsRaw {
         self.handle_legacy_entries(
             overrides.contains_key("different_settings_to_system"),
             Some(overrides),
+            false,
         );
     }
 
     /// Post-override normalization keeps direct CLI print options untouched
     /// (`Config.cpp:1873-1918`) while preserving the existing bookkeeping rule.
     pub(crate) fn handle_legacy_after_overrides(&mut self, overrides: &crate::ConfigOverrides) {
-        self.handle_legacy_entries(true, Some(overrides));
+        self.handle_legacy_entries(true, Some(overrides), false);
     }
 
     fn handle_legacy_entries(
         &mut self,
         normalize_bookkeeping: bool,
         overrides: Option<&crate::ConfigOverrides>,
+        decode_scalar_strings: bool,
     ) {
         let mut normalized = BTreeMap::new();
         let mut derived = Vec::new();
         let mut preserved = Vec::new();
+        let mut interrupted = None;
         for (key, value) in std::mem::take(&mut self.0) {
             if overrides.is_some_and(|overrides| overrides.cli_print_option_skips_legacy(&key)) {
                 preserved.push((key, value));
@@ -107,8 +141,19 @@ impl ProjectSettingsRaw {
                 }
                 other => normalize_legacy_non_wire(key, other),
             };
-            if let Some((key, value)) = normalized_entry {
-                normalized.insert(key, value);
+            let Some((key, value)) = normalized_entry else {
+                continue;
+            };
+            let (value, interrupted_at) = if decode_scalar_strings {
+                decode_scalar_entry(&key, value)
+            } else {
+                (value, None)
+            };
+            normalized.insert(key, value);
+            if let Some(definition_key) = interrupted_at {
+                derived.clear();
+                interrupted = Some(definition_key);
+                break;
             }
         }
         normalized.extend(derived.into_iter().map(|(key, value)| {
@@ -119,5 +164,8 @@ impl ProjectSettingsRaw {
         }));
         normalized.extend(preserved);
         self.0 = normalized;
+        if let Some(key) = interrupted {
+            self.2 = Some(key);
+        }
     }
 }

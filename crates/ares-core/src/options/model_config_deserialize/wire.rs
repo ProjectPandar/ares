@@ -1,4 +1,4 @@
-use std::{fmt, iter::Peekable, str::Chars};
+use std::{collections::BTreeMap, fmt, iter::Peekable, str::Chars};
 
 use serde::de::{
     DeserializeOwned,
@@ -11,6 +11,7 @@ use super::super::{
     decode::{FloatPrefixError, cxx_float_prefix_c_locale, trim_c_locale_whitespace},
 };
 use super::OptionValueKind;
+use crate::project::raw_settings::RawConfigValue;
 
 #[derive(Debug)]
 pub(crate) enum WireValue {
@@ -159,6 +160,34 @@ fn split_groups(value: &str) -> Vec<String> {
         .collect()
 }
 
+/// Decode scalar `coString` text fields once when a JSON preset document is
+/// loaded (`Config.cpp:983-990`, `Config.hpp:1177-1181`), after the legacy
+/// probe of `set_deserialize_nothrow` (`Config.cpp:596-617`).
+pub(crate) fn decode_document_scalar_strings(
+    fields: &mut BTreeMap<String, RawConfigValue>,
+) -> Result<(), String> {
+    for (key, value) in fields {
+        let RawConfigValue::Text(text) = value else {
+            continue;
+        };
+        let mut target_key = key.clone();
+        let mut target_text = text.clone();
+        crate::options::legacy::handle_legacy(&mut target_key, &mut target_text);
+        if target_key.is_empty() {
+            continue;
+        }
+        let Some(definition) = crate::options::registry::option_definition(&target_key) else {
+            continue;
+        };
+        if definition.kind != OptionValueKind::String {
+            continue;
+        }
+        *text = decode_scalar_string(&target_text)
+            .map_err(|error| format!("invalid Orca option {key}: {error}"))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn decode_scalar_string(value: &str) -> Result<String, String> {
     let mut input = value.chars();
     let mut output = String::with_capacity(value.len());
@@ -176,7 +205,7 @@ pub(crate) fn decode_scalar_string(value: &str) -> Result<String, String> {
     Ok(output)
 }
 
-fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
+pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
     if value.is_empty() {
         return Ok(Vec::new());
     }

@@ -11,7 +11,7 @@ use std::{
 use super::{Catalog, ProfileDocument, Scope, invalid};
 use crate::{
     SliceError,
-    options::{json_deserialize::deserialize_preset_config, registry::option_definition},
+    options::registry::option_definition,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -136,23 +136,25 @@ impl Catalog {
             .collect::<BTreeMap<_, _>>();
         let baseline = fields
             .keys()
-            .map(|key| {
+            .map(|key| -> Result<_, String> {
                 let definition = option_definition(key).unwrap();
-                (
-                    key.clone(),
-                    RawConfigValue::Text(definition.default_wire_value.to_owned()),
-                )
+                let value = crate::options::json_deserialize::decode(
+                    definition.kind,
+                    definition.default_wire_value,
+                )?;
+                Ok((key.clone(), value))
             })
-            .collect();
-        let decoded: BTreeMap<String, RawConfigValue> =
-            deserialize_preset_config(RawConfigValue::Object(fields.clone())).map_err(invalid)?;
-        let baseline: BTreeMap<String, RawConfigValue> =
-            deserialize_preset_config(RawConfigValue::Object(baseline)).map_err(invalid)?;
-        for (key, value) in &decoded {
+            .collect::<Result<BTreeMap<_, _>, String>>()
+            .map_err(invalid)?;
+        let mut equal_keys = Vec::new();
+        for (key, value) in &fields {
             let kind = option_definition(key).unwrap().kind;
             if equality::equal(kind, value, &baseline[key]).map_err(invalid)? {
-                fields.remove(key);
+                equal_keys.push(key.clone());
             }
+        }
+        for key in equal_keys {
+            fields.remove(&key);
         }
         Ok(fields)
     }
