@@ -24,13 +24,15 @@ impl ExportPresets {
         settings: Vec<ReadPresetFile>,
         filaments: Vec<ReadPresetFile>,
         report: &Path,
+        log: Option<&mut DiagnosticLog>,
     ) -> Result<Self, CliFailure> {
         let sources = sources_for_slice(
             datadir,
-            settings
-                .iter()
-                .chain(&filaments)
-                .map(ReadPresetFile::as_load_settings_file),
+            (
+                &as_load_settings_files(&settings),
+                &as_load_settings_files(&filaments),
+            ),
+            log,
             report,
             #[cfg(target_os = "linux")]
             0,
@@ -51,13 +53,20 @@ impl ExportPresets {
     ) -> Result<Self, CliFailure> {
         let settings = read_setting_files(settings, report, log.as_deref_mut())?;
         let mut technology = None;
-        let filaments = read_filament_files(filaments, report, log, &mut technology)?;
-        Self::from_read(datadir, settings, filaments, report)
+        let filaments =
+            read_filament_files(filaments, report, log.as_deref_mut(), &mut technology)?;
+        Self::from_read(datadir, settings, filaments, report, log)
     }
 
     pub(crate) fn load_stl(args: &mut DirectSliceArgs, report: &Path) -> Result<Self, CliFailure> {
         let (settings, filaments) = read_stl_preset_files(args, report)?;
-        Self::from_read(args.datadir.as_deref(), settings, filaments, report)
+        Self::from_read(
+            args.datadir.as_deref(),
+            settings,
+            filaments,
+            report,
+            Some(&mut args.diagnostics),
+        )
     }
 
     pub(crate) fn load_stl_files(
@@ -69,7 +78,7 @@ impl ExportPresets {
     ) -> Result<Self, CliFailure> {
         let (settings, filaments) =
             read_stl_preset_files_with(settings, filaments, overrides, diagnostics, report)?;
-        Self::from_read(datadir, settings, filaments, report)
+        Self::from_read(datadir, settings, filaments, report, Some(diagnostics))
     }
 
     pub(crate) fn request<'a>(

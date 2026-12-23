@@ -1,8 +1,8 @@
 use std::{fs, path::Path};
 
 use ares_core::{
-    LoadSettingsFile, NativeRefreshPresets, PresetCatalogHandle, PresetVendorMiss,
-    ProjectPresetLookup, UpwardMachineSource,
+    LoadSettingsFile, LoadedPresetSources, NativeRefreshPresets, PresetCatalogHandle,
+    PresetVendorMiss, ProjectPresetLookup, UpwardMachineSource,
 };
 
 use super::DiagnosticLog;
@@ -19,19 +19,20 @@ impl DiagnosticLog {
             CliPlatesSettings::Files {
                 settings,
                 filaments,
+                loaded_sources,
                 retained_refresh,
                 ..
             } => self.project_vendors(
                 source,
-                (settings, filaments),
+                (settings, filaments, *loaded_sources),
                 (*retained_refresh, None),
                 resources,
             ),
             CliPlatesSettings::RetainedRefresh(refresh) => {
-                self.project_vendors(source, (&[], &[]), (Some(refresh), None), resources)
+                self.project_vendors(source, (&[], &[], None), (Some(refresh), None), resources)
             }
             CliPlatesSettings::Embedded { system_catalog } => {
-                self.project_vendors(source, (&[], &[]), (None, *system_catalog), resources)
+                self.project_vendors(source, (&[], &[], None), (None, *system_catalog), resources)
             }
             CliPlatesSettings::Catalog { .. } => (),
         }
@@ -57,7 +58,11 @@ impl DiagnosticLog {
     pub(crate) fn project_vendors(
         &mut self,
         source: Option<&UpwardMachineSource>,
-        files: (&[LoadSettingsFile<'_>], &[LoadSettingsFile<'_>]),
+        files: (
+            &[LoadSettingsFile<'_>],
+            &[LoadSettingsFile<'_>],
+            Option<&LoadedPresetSources>,
+        ),
         (refresh, catalog): (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
         resources: Option<&Path>,
     ) {

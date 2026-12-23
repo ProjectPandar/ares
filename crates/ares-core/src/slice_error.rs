@@ -4,6 +4,8 @@ use std::fmt;
 pub enum PresetAdmissionReason {
     NotFound,
     Ambiguous,
+    TypeAmbiguous,
+    TypeUnresolved,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +22,10 @@ impl fmt::Display for PresetAdmissionError {
                 f.write_str("Preset was not found in the loaded bundle")
             }
             PresetAdmissionReason::Ambiguous => f.write_str("Preset identity is ambiguous"),
+            PresetAdmissionReason::TypeAmbiguous => f.write_str("Preset type is ambiguous"),
+            PresetAdmissionReason::TypeUnresolved => {
+                f.write_str("Preset type could not be resolved")
+            }
         }
     }
 }
