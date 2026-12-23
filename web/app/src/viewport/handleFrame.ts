@@ -51,6 +51,37 @@ export function handleGizmoFrame(frame: HandleFrame, delta: THREE.Vector3): Gizm
 }
 
 /**
+ * The Object handle frame of `group` previewed at its current matrix: centre and size from
+ * projecting every transformed volume vertex onto the cached `axes`, as
+ * `Selection::get_bounding_box_in_current_reference_system` (`Selection.cpp:1159-1176`) does.
+ * The pivot stays the drag cache's dragging centre (`Selection::setup_cache`), and the axes stay
+ * the object's axes; projecting vertices also gives the right box for a skewed linear part.
+ */
+export function previewHandleFrame(group: THREE.Object3D, frame: HandleFrame): HandleFrame {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  const point = new THREE.Vector3();
+  group.updateWorldMatrix(true, true);
+  group.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const positions = node.geometry.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < positions.count; i++) {
+      point.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld);
+      frame.axes.forEach((axis, index) => {
+        const value = point.dot(axis);
+        if (value < min[index]) min[index] = value;
+        if (value > max[index]) max[index] = value;
+      });
+    }
+  });
+  const center = new THREE.Vector3()
+    .addScaledVector(frame.axes[0], (min[0] + max[0]) / 2)
+    .addScaledVector(frame.axes[1], (min[1] + max[1]) / 2)
+    .addScaledVector(frame.axes[2], (min[2] + max[2]) / 2);
+  return { ...frame, center, size: new THREE.Vector3(max[0] - min[0], max[1] - min[1], max[2] - min[2]) };
+}
+
+/**
  * `Selection::scale_and_translate` relative Instance (`Selection.cpp:1655-1663`):
  * `T(pivot) * M_linear * diag(factor) * T(-local_pivot)`, with
  * `local_pivot = M_linear^-1 * (pivot - offset)`.

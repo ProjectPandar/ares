@@ -72,6 +72,19 @@ The Object preview is the matrix the release produces before the canvas drop: a 
 with `pivot = dragging_center`, `pivot_local = M_linear⁻¹ (pivot - offset)`. The drag cases in the
 tests preserve the bed contact, so preview, release transform and Native slice agree.
 
+While a preview is shown, the Object handle frame matches what `instance_frame` would answer for
+the previewed matrix. A Move only shifts the frame centre (and pivot) by the world translation
+`delta`, since a translation changes neither size nor axes. A Scale keeps the frame's axes and
+the drag's pivot, and recomputes centre and size by transforming every volume vertex through the
+previewed group and volume matrices and projecting it onto those axes, exactly the vertex
+projection of `Selection::get_bounding_box_in_current_reference_system` (`Selection.cpp:1159-1176`).
+The box therefore follows the scaled object during the drag, including when the instance offset
+is not the box centre (where the offset changes but the box centre can stay). A skewed linear
+part, such as an object turned and then scaled in World coordinates before entering Object mode,
+is not handled by column lengths: projecting the skewed transformed vertices onto the axes gives
+the true box extents. On release the core's refreshed frame replaces the preview frame at the
+same rest pose.
+
 ## Included and deferred
 
 - **Included:** Move arrows and Scale grabbers oriented by the Object frame, drag ratio/projection
