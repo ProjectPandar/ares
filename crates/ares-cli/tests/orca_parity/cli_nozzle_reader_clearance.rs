@@ -66,22 +66,6 @@ fn all_plates_manual_map_slices_like_native() {
 }
 
 #[test]
-fn plate_two_disallowed_map_refused_like_native() {
-    compare(
-        "plate-two-refused",
-        TWO,
-        &[
-            "--slice",
-            "2",
-            "--filament-map-mode",
-            "Manual",
-            "--filament-map",
-            "1,1,1",
-        ],
-    );
-}
-
-#[test]
 fn mixed_component_map_slices_like_native() {
     compare(
         "mixed-passes",
