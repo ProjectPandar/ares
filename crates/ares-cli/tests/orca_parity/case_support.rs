@@ -363,5 +363,6 @@ mod pressure_equalizer_original_feedrate;
 #[path = "raft_snug_style.rs"]
 mod raft_snug_style;
 
+#[cfg(target_os = "linux")]
 #[path = "case_support/cli_cases.rs"]
 mod cli_cases;
