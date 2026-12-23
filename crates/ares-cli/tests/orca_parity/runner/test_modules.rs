@@ -152,6 +152,8 @@ mod machine_end_current_filament;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "manual_filament_admission.rs"]
 mod manual_filament_admission;
+#[path = "mixed_filament_cli_gates.rs"]
+mod mixed_filament_cli_gates;
 #[cfg(test)]
 #[path = "multi_object_skirt.rs"]
 mod multi_object_skirt;
