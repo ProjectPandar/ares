@@ -37,8 +37,7 @@ pub(crate) fn load_oltp(input: &[u8]) -> Result<LoadedStl, SliceError> {
 }
 
 fn load_with_header(input: &[u8], header_len: usize) -> Result<LoadedStl, SliceError> {
-    let facets = parse(input, header_len)?;
-    let stats = ReadStats::from_facets(&facets);
+    let (facets, stats) = parse(input, header_len)?;
     let repaired = repair::into_mesh(facets, stats)?;
     let triangles = repaired
         .triangles
@@ -58,7 +57,7 @@ fn load_with_header(input: &[u8], header_len: usize) -> Result<LoadedStl, SliceE
     })
 }
 
-fn parse(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceError> {
+fn parse(input: &[u8], header_len: usize) -> Result<(Vec<Facet>, ReadStats), SliceError> {
     // admesh/stlinit.cpp:65–69 rejects an incomplete format probe.
     if input.len() < header_len + TRIANGLE_COUNT_LEN + FORMAT_PROBE_LEN {
         return Err(malformed_stl());
@@ -85,7 +84,7 @@ fn looks_like_binary_header(input: &[u8], header_len: usize) -> bool {
     prefix_len as u64 + u64::from(count) * BINARY_TRIANGLE_LEN as u64 == input.len() as u64
 }
 
-fn parse_binary(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceError> {
+fn parse_binary(input: &[u8], header_len: usize) -> Result<(Vec<Facet>, ReadStats), SliceError> {
     let prefix_len = header_len + TRIANGLE_COUNT_LEN;
     // admesh/stlinit.cpp:99–104 sizes records independently of the declared count.
     if input.len() < MIN_BINARY_LEN
@@ -95,6 +94,7 @@ fn parse_binary(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceErro
     }
     let count = (input.len() - prefix_len) / BINARY_TRIANGLE_LEN;
     let mut triangles = Vec::with_capacity(count);
+    let mut stats = ReadStats::new();
     let mut offset = prefix_len;
 
     for _ in 0..count {
@@ -113,12 +113,14 @@ fn parse_binary(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceErro
         if has_nan_vertex(&vertices) {
             triangles.push(zero_facet());
         } else {
-            triangles.push(Facet { normal, vertices });
+            let facet = Facet { normal, vertices };
+            stats.record(&facet);
+            triangles.push(facet);
         }
         offset += BINARY_TRIANGLE_LEN;
     }
 
-    Ok(triangles)
+    Ok((triangles, stats.finish()))
 }
 
 fn read_point(input: &[u8], offset: usize) -> Point3 {

@@ -24,37 +24,45 @@ pub(super) struct Neighbors {
 
 pub(super) struct ReadStats {
     pub(super) min: [f32; 3],
+    max: [f32; 3],
     pub(super) shortest_edge: f32,
     pub(super) bounding_diameter: f32,
+    first: bool,
 }
 
 impl ReadStats {
-    // admesh/stlinit.cpp:349-367,397-398 during stl_read.
-    pub(super) fn from_facets(facets: &[Facet]) -> Self {
-        let Some(first) = facets.first() else {
-            return Self {
-                min: [0.0; 3],
-                shortest_edge: 0.0,
-                bounding_diameter: 0.0,
-            };
-        };
-        let mut min = coordinates(first.vertices[0]);
-        let mut max = min;
-        let shortest_edge = span(first.vertices[0], first.vertices[1]);
-        for point in facets.iter().flat_map(|facet| facet.vertices) {
+    pub(super) fn new() -> Self {
+        Self {
+            min: [0.0; 3],
+            max: [0.0; 3],
+            shortest_edge: 0.0,
+            bounding_diameter: 0.0,
+            first: true,
+        }
+    }
+
+    // admesh/stlinit.cpp:349-367 called after the NaN check at 297-310.
+    pub(super) fn record(&mut self, facet: &Facet) {
+        if self.first {
+            let first = coordinates(facet.vertices[0]);
+            self.min = first;
+            self.max = first;
+            self.shortest_edge = span(facet.vertices[0], facet.vertices[1]);
+            self.first = false;
+        }
+        for point in facet.vertices {
             let point = coordinates(point);
             for axis in 0..3 {
-                min[axis] = min[axis].min(point[axis]);
-                max[axis] = max[axis].max(point[axis]);
+                self.min[axis] = self.min[axis].min(point[axis]);
+                self.max[axis] = self.max[axis].max(point[axis]);
             }
         }
-        let [x, y, z] = std::array::from_fn(|axis| max[axis] - min[axis]);
-        let bounding_diameter = (x * x + (y * y + z * z)).sqrt();
-        Self {
-            min,
-            shortest_edge,
-            bounding_diameter,
-        }
+    }
+
+    pub(super) fn finish(mut self) -> Self {
+        let [x, y, z] = std::array::from_fn(|axis| self.max[axis] - self.min[axis]);
+        self.bounding_diameter = (x * x + (y * y + z * z)).sqrt();
+        self
     }
 }
 
@@ -138,20 +146,7 @@ impl State {
         previous: connectivity::Edge,
         edge: connectivity::Edge,
     ) {
-        connectivity::link(&mut self.neighbors, previous, edge);
-        for facet in [edge.facet, previous.facet] {
-            let count = self.neighbors[facet]
-                .facet
-                .iter()
-                .filter(|&&neighbor| neighbor != OPEN_EDGE)
-                .count();
-            match count {
-                1 => self.connected[0] += 1,
-                2 => self.connected[1] += 1,
-                3 => self.connected[2] += 1,
-                _ => {}
-            }
-        }
+        connectivity::record_neighbors(&mut self.neighbors, &mut self.connected, previous, edge);
     }
 }
 

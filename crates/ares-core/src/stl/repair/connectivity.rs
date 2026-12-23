@@ -45,13 +45,20 @@ pub(super) fn exact(state: &mut State) {
             .enumerate()
             .map(|(index, facet)| (index, facet.vertices)),
         |a, b| *shortest_edge = shortest_edge.min(span(a, b)),
-        |previous, edge| {
-            link(neighbors, previous, edge);
-            for facet in [edge.facet, previous.facet] {
-                bump_connected(neighbors, facet, connected);
-            }
-        },
+        |previous, edge| record_neighbors(neighbors, connected, previous, edge),
     );
+}
+
+pub(super) fn record_neighbors(
+    neighbors: &mut [Neighbors],
+    connected: &mut [isize; 3],
+    previous: Edge,
+    edge: Edge,
+) {
+    link(neighbors, previous, edge);
+    for facet in [edge.facet, previous.facet] {
+        bump_connected(neighbors, facet, connected);
+    }
 }
 
 // connect.cpp:232-275 record_neighbors, without the statistics counters.

@@ -23,7 +23,7 @@ fn nonfinite_binary_nan_placeholder_positions_match_native() {
         ("nan-replaced", replaced),
         ("nan-extra", extra),
     ] {
-        compare_export(case, &binary_stl(&facets), false);
+        compare_export(case, &binary_stl(&facets));
     }
 }
 
@@ -31,12 +31,12 @@ fn nonfinite_binary_nan_placeholder_positions_match_native() {
 fn nonfinite_binary_infinite_facets_match_native() {
     let mut boxed = box_facets();
     boxed.push(inf_facet());
-    compare_export("inf-extra", &binary_stl(&boxed), false);
+    compare_export("inf-extra", &binary_stl(&boxed));
 
     let mut open = box_facets();
     open.pop();
     open.push(inf_facet());
-    compare_export("inf-open", &binary_stl(&open), false);
+    compare_export("inf-open", &binary_stl(&open));
 }
 
 #[test]
@@ -82,19 +82,15 @@ fn nonfinite_surviving_infinite_vertex_is_refused_typed() {
 }
 
 fn compare_ascii_export(case: &str, facets: &[Facet]) {
-    compare_export(case, &ascii_stl(facets), false);
+    compare_export(case, &ascii_stl(facets));
 }
 
-fn compare_export(case: &str, input: &[u8], convert_unit: bool) {
+fn compare_export(case: &str, input: &[u8]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = prepare_case(runner.work_dir(), case, input);
-    let mut args = vec!["--arrange", "0", "--orient", "0"];
-    if convert_unit {
-        args.push("--convert-unit");
-    }
-    args.push("--export-stl");
+    let args = ["--arrange", "0", "--orient", "0", "--export-stl"];
     let expected = run_side(&runner, &root, "native", &args);
     assert_eq!(
         expected.status.code(),

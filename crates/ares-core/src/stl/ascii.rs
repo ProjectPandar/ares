@@ -1,4 +1,4 @@
-use super::repair::Facet;
+use super::repair::{Facet, ReadStats};
 use super::{has_nan_vertex, zero_facet};
 use crate::{Point3, SliceError};
 
@@ -39,7 +39,7 @@ fn facet_count(input: &[u8]) -> usize {
 }
 
 // admesh/stlinit.cpp:241-280 per-facet byte cursor replacing parse_ascii.
-pub(super) fn parse(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
+pub(super) fn parse(input: &[u8]) -> Result<(Vec<Facet>, ReadStats), SliceError> {
     let count = facet_count(input);
     if count == 0 {
         return Err(malformed());
@@ -49,6 +49,7 @@ pub(super) fn parse(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
         pos: 0,
     };
     let mut facets = Vec::with_capacity(count);
+    let mut stats = ReadStats::new();
     for _ in 0..count {
         cursor.skip_keyword_line(b"endsolid");
         cursor.skip_keyword_line(b"solid");
@@ -102,10 +103,12 @@ pub(super) fn parse(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
         if has_nan_vertex(&vertices) {
             facets.push(zero_facet());
         } else {
-            facets.push(Facet { normal, vertices });
+            let facet = Facet { normal, vertices };
+            stats.record(&facet);
+            facets.push(facet);
         }
     }
-    Ok(facets)
+    Ok((facets, stats.finish()))
 }
 
 struct Cursor<'a> {
