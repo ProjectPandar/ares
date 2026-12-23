@@ -13,7 +13,7 @@ use crate::{ExtrusionRole, GCodeFlavor};
 
 use helpers::set_fan_line;
 
-use helpers::{LineMotion, parse_motion, read_fan_speed, role_from_str};
+use helpers::{LineMotion, fan_percent, parse_motion, read_fan_speed, role_from_str};
 
 const EPSILON: f64 = 1e-4;
 
@@ -183,8 +183,10 @@ impl FanMover {
                 Some(b'M') => (fan_speed, need_flush) = self.process_m_command(raw, &mut time),
                 _ => {}
             }
-        } else if let Some(comment) = raw.strip_prefix(';') {
-            if let Some(role) = comment.strip_prefix("TYPE:") {
+        } else if raw.starts_with(';') {
+            if raw.len() > 10
+                && let Some(role) = raw.strip_prefix(";TYPE:")
+            {
                 self.current_role = role_from_str(role);
             }
             let internal_marker = raw.starts_with(";_FAN_MOVER_SKIP_");
@@ -234,10 +236,11 @@ impl FanMover {
     }
 
     fn process_m_command(&mut self, raw: &str, time: &mut f64) -> (i16, bool) {
-        let fan_speed = read_fan_speed(raw, self.flavor);
-        if fan_speed < 0 {
-            return (fan_speed, false);
+        let raw_speed = read_fan_speed(raw, self.flavor);
+        if raw_speed < 0 {
+            return (raw_speed, false);
         }
+        let fan_speed = fan_percent(raw_speed);
         self.current_kickstart = None;
         if self.is_custom_gcode {
             // The flush updates emitted fan state while retaining the previous scheduling speed.
