@@ -186,6 +186,8 @@ mod cli_load_defaultfila;
 mod cli_mtcpp;
 #[path = "cli_no_check.rs"]
 mod cli_no_check;
+#[path = "cli_preset_admission.rs"]
+mod cli_preset_admission;
 #[path = "cli_preset_parents.rs"]
 mod cli_preset_parents;
 #[cfg(target_os = "linux")]
