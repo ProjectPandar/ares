@@ -52,6 +52,8 @@ Each line names a closed source-bounded slice, its Ares destination module (with
 - **O8-X2D-SCALAR closed contract** - documented unsupported-input contract (`GCode.cpp:5596-5614`) -> `crates/ares-cli/tests/orca_parity/runner/flush_matrix_cli_reconstruction.rs::flush_matrix_cli_reconstruction_scalar_four_cell_input_fails_exactly_at_the_cli`.
 - **`GCodeProcessor::process_M205` machine limits** - `crates/ares-core/src/project_slice/gcode_emit/processor/motion/` (`GCodeProcessor.cpp:5236-5265,2087-2098,3987-3989,4347-4349,5726-5740`) -> `crates/ares-cli/tests/orca_parity/m205.rs`.
 
+- **Exclusion-volume travel avoidance** - `crates/ares-core/src/project_slice/gcode_emit/motion/exclusion.rs`, `crates/ares-core/src/project_slice/gcode_emit/motion/origin.rs`, `crates/ares-core/src/project_slice/gcode_emit/motion/path/start_travel/approach.rs`, `crates/ares-core/src/project_slice/gcode_emit/motion/toolchange_position.rs` (`ExclusionVolumeTravelAvoidance.cpp`, `ExclusionVolumeGeometry.cpp`, `GCode.cpp:2858,4690,8397-8428,10435-10620`) -> `crates/ares-cli/tests/orca_parity/runner/brim_bed_exclusion/`, `crates/ares-core/tests/exclusion_volume_travel_avoidance.rs`.
+
 ### Painting, perimeters, infill, brims, and seams
 - **GUI painted fuzzy skin** - `crates/ares-core/src/project_slice/region_slices/painted/fuzzy.rs` (`PrintObjectSlice.cpp:1033-1141`, `MultiMaterialSegmentation.cpp:2211-2226`, `FuzzySkin.cpp:561-684`) -> `crates/ares-cli/tests/orca_parity/painted_fuzzy.rs`.
 - **Painted MMU to beam call order** - `crates/ares-core/src/project_slice/region_slices/painted/mod.rs` (`PrintObjectSlice.cpp:1207-1243`, `MultiMaterialSegmentation.cpp:2169-2207`) -> `crates/ares-cli/tests/orca_parity/painted_beam.rs`.
@@ -143,12 +145,6 @@ Remaining gaps are ordered by the ranked gap inventory. Every open item keeps th
 - **Upstream boundary:** `Print.cpp:6760-6820` (`support_layers`), `Print.cpp:6209-6220` (`unsupported_bridge_edges`), and multi-object cache loads.
 - **Ares destination:** `crates/ares-core/src/project_slice/slicedata/` (`capture.rs`, `json.rs`, `load.rs`, `model.rs`).
 - **Exit criteria:** export non-empty support layers and unsupported bridge edges, support multi-object and shared-object cache loads and zero-layer caches; public slicedata parity/refusal tests; existing single-object and populated-cache controls unchanged.
-
-### P3: Exclusion-volume travel avoidance
-- **P3 reason:** activates only for new `bed_exclude_volumes` / `extruder_bed_exclude_volumes` collision-volume keys (`PrintConfig.cpp:1063-1088`); legacy `bed_exclude_area` is `MaterialKeepout` and filtered out (`ExclusionVolumeTravelAvoidance.cpp:456-457`), and no shipped profile defines the new keys.
-- **Upstream boundary:** `GCode/ExclusionVolumeTravelAvoidance.cpp`, `GCode/ExclusionVolumePathCheck.cpp`, and `GCode.cpp:2858,8399,10438-10619`; `bed_exclude_area` consumers `GCode.cpp:341,6064-6065` (new in v2.5.0).
-- **Ares destination:** `crates/ares-core/src/options/bed_exclusion.rs` and `crates/ares-core/src/project_slice/gcode_emit/motion/path/avoid_crossing/` plus the travel emitter.
-- **Exit criteria:** add public Native complete-output tests for explicit collision-volume rerouting, no-rebuild path check, and inactive legacy controls; port init/extruder selection and route behavior without comparator waivers; official/seeded whole-output parity and pinned gates pass.
 
 ### P3: Adaptive volumetric speed and PA calibration (partial roadmap carryovers)
 - **Upstream boundary:** `GCode.cpp:9180,9569-9574` (`calc_max_volumetric_speed` and fitted/user cap) for adaptive volumetric fit; `GCode.cpp:3431,3892,6722-6742`, `Print.cpp:423-426`, `calib.hpp`, `calib.cpp` for PA calibration and `is_pa_calib` exemption.

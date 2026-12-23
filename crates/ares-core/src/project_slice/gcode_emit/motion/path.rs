@@ -341,6 +341,7 @@ fn emit_piece(
         state.path_scratch.overhang.processed = processed;
         state.last_scaled_position = last_scaled;
         state.last_position_defined = true;
+        state.pending_start_position = None;
         if properties.explicit_z.is_none() {
             state.scarf_z = Some(state.layer_z);
         }
@@ -355,6 +356,7 @@ fn emit_piece(
         )?;
         state.last_scaled_position = last_scaled;
         state.last_position_defined = true;
+        state.pending_start_position = None;
     } else if properties.slope.is_some() {
         // Non-processed sloped path (`GCode.cpp:6992`): constant speed F
         // with Z-interpolated segments.
@@ -370,6 +372,7 @@ fn emit_piece(
 
         state.last_scaled_position = last_scaled;
         state.last_position_defined = true;
+        state.pending_start_position = None;
     } else {
         constant::emit(constant::Emission {
             output,

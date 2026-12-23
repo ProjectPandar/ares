@@ -1,5 +1,35 @@
+use super::super::motion_util::{argument_words, parse_numeric_word};
 use super::word;
 use crate::{geometry::arc_welder::arc_discretization_steps, options::GCodeFlavor};
+
+/// `GCodeProcessor::process_G2_G3` fitting-word admission (`GCodeProcessor.cpp:6073-6125`):
+/// an arc needs either a valid nonzero `R`, or `I`/`J` with every present word
+/// carrying a value. Anything else returns before changing position, E or feedrate.
+pub(in crate::project_slice::gcode_emit::processor) fn admits(code: &str) -> bool {
+    let mut first: [Option<&str>; 3] = [None; 3];
+    for token in argument_words(code) {
+        let Some(&letter) = token.as_bytes().first() else {
+            continue;
+        };
+        let slot = match letter {
+            b'R' => 0,
+            b'I' => 1,
+            b'J' => 2,
+            _ => continue,
+        };
+        if first[slot].is_none() {
+            first[slot] = Some(token);
+        }
+    }
+    if let Some(r) = first[0] {
+        return parse_numeric_word(&r[1..]).is_some_and(|value| (value as f32) != 0.0);
+    }
+    if first[1].is_none() && first[2].is_none() {
+        return false;
+    }
+    first[1].is_none_or(|token| parse_numeric_word(&token[1..]).is_some())
+        && first[2].is_none_or(|token| parse_numeric_word(&token[1..]).is_some())
+}
 
 /// `Geometry::ArcWelder::arc_center` (`ArcWelder.hpp:23-42`): the center of
 /// an arc through `start`/`end` with signed radius `r`; positive radius and

@@ -76,6 +76,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
     state.y = state.offset.1;
     state.last_scaled_position = (0, 0);
     state.last_position_defined = true;
+    state.pending_start_position = None;
     state.positioned = true;
     // GCode.cpp:4692–4693: approach the first print point without the planner.
     state.avoid_crossing_disabled_once = true;

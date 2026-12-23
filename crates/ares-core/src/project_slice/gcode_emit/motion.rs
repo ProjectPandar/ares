@@ -8,6 +8,7 @@ mod belt_bands;
 mod belt_writer;
 pub(super) use belt_bands::{BeltBands, belt_fan_layers};
 pub(super) mod clip;
+pub(in crate::project_slice::gcode_emit) mod exclusion;
 mod extruder_registry;
 mod extruder_state;
 mod extrusion;
@@ -33,6 +34,7 @@ mod state;
 mod support;
 
 pub(super) mod tool_selection;
+mod toolchange_position;
 pub(super) mod tower;
 mod travel;
 mod writer_state;
@@ -65,6 +67,9 @@ pub(super) use travel::{
 use features::PathProperties;
 pub(in crate::project_slice::gcode_emit) use motion_state::invalidate_after_custom_gcode;
 pub(in crate::project_slice::gcode_emit) use options::{MotionOptions, first_nullable_float};
+pub(in crate::project_slice::gcode_emit) use toolchange_position::{
+    capture_toolchange_position, synchronize_toolchange_position,
+};
 pub(in crate::project_slice::gcode_emit) use writer_state::{
     apply_writer_state, refresh_writer_state,
 };

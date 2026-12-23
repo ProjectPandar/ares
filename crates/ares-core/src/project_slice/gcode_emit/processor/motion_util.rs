@@ -120,7 +120,7 @@ pub(super) fn has_unknown_axis(code: &str) -> bool {
     })
 }
 
-fn argument_words(code: &str) -> impl Iterator<Item = &str> {
+pub(super) fn argument_words(code: &str) -> impl Iterator<Item = &str> {
     code.split([';', '\r', '\n', '\0'])
         .next()
         .unwrap_or_default()
@@ -135,7 +135,7 @@ fn parse_numeric_word_bytes(bytes: &[u8]) -> Option<f64> {
 }
 
 #[inline]
-fn parse_numeric_word(value: &str) -> Option<f64> {
+pub(super) fn parse_numeric_word(value: &str) -> Option<f64> {
     parse_numeric_word_bytes(value.as_bytes())
 }
 
