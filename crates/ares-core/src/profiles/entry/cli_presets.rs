@@ -1,3 +1,7 @@
+use std::sync::Arc;
+
+mod export;
+
 use super::{
     CliProfileSliceRequest, LoadSettingsSliceRequest, load_settings, slice_cli_profile_source,
 };
@@ -12,17 +16,21 @@ use crate::{
 };
 
 /// An input admitted before opening any externally supplied presets.
-pub struct CliPresetProject<'a> {
-    input: &'a [u8],
+pub struct CliPresetProject {
+    input: Arc<Vec<u8>>,
     loaded: Option<Box<LoadedProfileProject>>,
 }
 
-impl<'a> CliPresetProject<'a> {
+impl CliPresetProject {
     /// Open and parse a 3MF project once, optionally checking its application
     /// version (`bbs_3mf.cpp:1537-1550, 1944-1947`) before reading meshes,
     /// without running the normative `post_process` check yet.
-    pub fn open(input: &'a [u8], allow_newer_file: bool) -> Result<Self, SliceError> {
-        if InputFormat::detect(input) == InputFormat::ThreeMf {
+    pub fn open(
+        input: impl Into<Arc<Vec<u8>>>,
+        allow_newer_file: bool,
+    ) -> Result<Self, SliceError> {
+        let input = input.into();
+        if InputFormat::detect(input.as_slice()) == InputFormat::ThreeMf {
             Self::open_3mf(input, allow_newer_file)
         } else {
             Ok(Self {
@@ -33,8 +41,12 @@ impl<'a> CliPresetProject<'a> {
     }
 
     /// Open a positional 3MF even if its ZIP signature is missing.
-    pub fn open_3mf(input: &'a [u8], allow_newer_file: bool) -> Result<Self, SliceError> {
-        let loaded = LoadedProfileProject::open(input, !allow_newer_file)?;
+    pub fn open_3mf(
+        input: impl Into<Arc<Vec<u8>>>,
+        allow_newer_file: bool,
+    ) -> Result<Self, SliceError> {
+        let input = input.into();
+        let loaded = LoadedProfileProject::open(input.as_slice(), !allow_newer_file)?;
         Ok(Self {
             input,
             loaded: Some(Box::new(loaded)),
@@ -43,7 +55,10 @@ impl<'a> CliPresetProject<'a> {
 
     /// Import 3MF geometry and check embedded scripts before preset reads
     /// (`OrcaSlicer.cpp:1755–1810,1953–2024`). Other formats are unchanged.
-    pub fn admit(input: &'a [u8], context: &SlicerContext<'_>) -> Result<Self, SliceError> {
+    pub fn admit(
+        input: impl Into<Arc<Vec<u8>>>,
+        context: &SlicerContext<'_>,
+    ) -> Result<Self, SliceError> {
         let project = Self::open(input, true)?;
         project.check_post_process(context)?;
         Ok(project)
@@ -69,8 +84,12 @@ impl<'a> CliPresetProject<'a> {
         }
     }
 
-    pub fn input(&self) -> &'a [u8] {
-        self.input
+    pub fn input(&self) -> &[u8] {
+        self.input.as_slice()
+    }
+
+    pub fn shared_input(&self) -> Arc<Vec<u8>> {
+        Arc::clone(&self.input)
     }
 
     /// The loaded project geometry, when the admitted input is a saved 3MF.
@@ -92,6 +111,29 @@ impl<'a> CliPresetProject<'a> {
             };
         };
         project.validate_plate_selection(selection, self.is_bbl_family_3mf())
+    }
+
+    /// `OrcaSlicer.cpp:4229-4240` over the loaded project's original filament count.
+    pub fn check_mixed_filament_load(&self) -> Result<(), SliceError> {
+        self.loaded
+            .as_deref()
+            .map_or(Ok(()), LoadedProfileProject::check_mixed_filament_load)
+    }
+
+    /// `OrcaSlicer.cpp:1854` `inherits_group` size warning for the loaded project.
+    pub fn mixed_load_warning(&self) -> Option<String> {
+        self.loaded
+            .as_deref()
+            .and_then(LoadedProfileProject::mixed_load_warning)
+    }
+
+    /// Consume the loaded project for routes that merge it with other models.
+    pub fn into_project(self) -> Result<Option<Project>, SliceError> {
+        let Some(loaded) = self.loaded else {
+            return Ok(None);
+        };
+        let (project, _) = loaded.into_direct_project(&crate::ConfigOverrides::empty())?;
+        Ok(Some(project))
     }
 
     /// Embedded project-settings substitutions captured during the single 3MF load.
@@ -176,103 +218,7 @@ impl<'a> CliPresetProject<'a> {
             .map(|loaded| loaded.project().cli_filament_count())
     }
 
-    /// Export saved project settings using the already-loaded 3MF and an
-    /// installation preset catalog, without reopening the archive.
-    pub fn export_settings_with_catalog(
-        self,
-        catalog: &PresetCatalogHandle,
-        overrides: &ConfigOverrides,
-    ) -> Result<Vec<u8>, SliceError> {
-        let Some(loaded) = self.loaded else {
-            return crate::project::export_project_settings_with_catalog(self.input, catalog);
-        };
-        let (project, preparation) = loaded.into_direct_project(overrides)?;
-        export_loaded_project_settings(project, preparation, Some(catalog))
-    }
-
-    /// Refresh the original project with the same dirty columns as a 3MF export.
-    pub fn export_settings_with_refresh(
-        self,
-        (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
-        refresh: Option<&NativeRefreshPresets>,
-        catalog: Option<&PresetCatalogHandle>,
-        (uptodate, skip_modified_gcodes): (bool, bool),
-    ) -> Result<Vec<u8>, SliceError> {
-        let loaded = self
-            .loaded
-            .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
-        let retained = refresh.map(|presets| {
-            crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
-                .with_cli_uptodate(uptodate)
-        });
-        let (project, preparation) = crate::profiles::project_for_3mf_export(
-            (self.input, request, overrides),
-            loaded,
-            retained,
-            catalog,
-        )?;
-        export_prepared_settings(
-            &project,
-            project.documents().project_settings_raw.clone(),
-            &preparation,
-            overrides,
-            project.cli_filament_count(),
-        )
-    }
-
-    /// Save the composed configuration of a BBL 3MF without slicing a plate.
-    pub fn export_settings_with_load_settings(
-        self,
-        request: &LoadSettingsRequest<'_>,
-        enable_timelapse: bool,
-        overrides: &ConfigOverrides,
-    ) -> Result<Vec<u8>, SliceError> {
-        if !self.is_bbl_family_3mf() {
-            return Err(SliceError::InvalidInput(
-                "expected a BBL-family 3MF".to_owned(),
-            ));
-        }
-        let embedded_raw = self
-            .loaded
-            .as_deref()
-            .and_then(LoadedProfileProject::embedded_raw);
-        let (composed, names) = crate::profiles::load_settings::compose_project_load_settings(
-            (self.input, embedded_raw),
-            request,
-            false,
-        )?;
-        let profile = SelectedProfile {
-            settings: composed.profile.settings(),
-            profile_raw: &composed.raw,
-            filament_raws: &composed.filament_raws,
-            validate_post_process: true,
-            enable_timelapse,
-            load_names: Some(&names),
-            retained_refresh: None,
-            full_fff_config: None,
-        };
-        let (project, preparation) = Project::from_3mf_with_profiles(
-            self.into_parts(),
-            profile,
-            overrides,
-            (None, &crate::plater::NO_EDITS),
-            None,
-        )?;
-        // Config.cpp's preset deserializer binds vector-valued preset tokens
-        // as vectors before ConfigBase::save_to_json calls vserialize().
-        let mut raw = project.documents().project_settings_raw.clone();
-        raw.normalize_wire_vector_shapes()
-            .map_err(SliceError::InvalidInput)?;
-        export_prepared_settings(
-            &project,
-            raw,
-            &preparation,
-            overrides,
-            project.cli_filament_count(),
-        )
-    }
-
-    pub(crate) fn into_parts(self) -> (&'a [u8], Option<Box<LoadedProfileProject>>) {
+    pub(crate) fn into_parts(self) -> (Arc<Vec<u8>>, Option<Box<LoadedProfileProject>>) {
         (self.input, self.loaded)
     }
 
@@ -282,7 +228,8 @@ impl<'a> CliPresetProject<'a> {
         metadata: GenerationMetadata,
         context: SlicerContext<'_>,
     ) -> Result<ProcessedGCode, SliceError> {
-        slice_cli_profile_source((self.input, self.loaded), request, metadata, context)
+        let (input, loaded) = self.into_parts();
+        slice_cli_profile_source((input.as_slice(), loaded), request, metadata, context)
     }
 
     pub fn slice_with_load_settings(
@@ -292,8 +239,9 @@ impl<'a> CliPresetProject<'a> {
         metadata: GenerationMetadata,
         context: SlicerContext<'_>,
     ) -> Result<Vec<u8>, SliceError> {
+        let (input, loaded) = self.into_parts();
         load_settings::slice_load_settings_source(
-            self.into_parts(),
+            (input.as_slice(), loaded),
             request,
             refresh,
             (metadata, false),
@@ -321,7 +269,8 @@ impl<'a> CliPresetProject<'a> {
         use crate::project_slice::{
             ArchiveSource, ProjectInput, ProjectSource, slice_source_with_archive,
         };
-        let (bytes, loaded) = self.into_parts();
+        let (input_bytes, loaded) = self.into_parts();
+        let bytes = input_bytes.as_slice();
         let input = ProjectInput::ReplacementCliBytes {
             bytes,
             arrange: context.cli_arrange,
@@ -355,8 +304,9 @@ impl<'a> CliPresetProject<'a> {
         generation: (GenerationMetadata, bool),
         context: SlicerContext<'_>,
     ) -> Result<ProcessedGCode, SliceError> {
+        let (input, loaded) = self.into_parts();
         load_settings::slice_load_settings_source(
-            self.into_parts(),
+            (input.as_slice(), loaded),
             request,
             refresh,
             generation,

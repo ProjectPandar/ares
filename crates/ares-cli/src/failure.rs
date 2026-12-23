@@ -341,14 +341,29 @@ impl CliFailure {
             }
         }
     }
+
+    /// Same refusal output and exit code as `report`, without a result.json
+    /// (`resident_slice` admission refuses before the session writes anything).
+    pub(super) fn report_without_result(self) -> ! {
+        match self {
+            Self::Family(failure) => failure.flush_and_exit_without_result(),
+            Self::Legacy(error) => {
+                eprintln!("Error: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
 }
 
+mod exit;
 mod mapping;
 mod preset_stages;
 mod report;
 pub(crate) mod slicing;
 mod technology;
-pub(super) use mapping::{slice_error_to_failure, slice_error_to_failure_staged};
+pub(super) use mapping::{
+    mixed_filament_load_failure, slice_error_to_failure, slice_error_to_failure_staged,
+};
 pub(crate) use preset_stages::{is_preset_stage_error, preset_stage_failure};
 pub(crate) use technology::{
     filament_technology_failure, reject_technology_mismatch, technology_without_presets,

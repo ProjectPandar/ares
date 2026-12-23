@@ -16,13 +16,14 @@ mod progress;
 mod saved;
 mod stl;
 
-use model::read_model;
+use model::version_report;
 use options::unsupported_option;
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
     export_before_slice: bool,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
@@ -118,15 +119,8 @@ pub(super) async fn run_direct(
     }
     let technology = crate::failure::technology_without_presets(args, &output);
     let input_paths = args.inputs.clone();
-    let models = input_paths
-        .iter()
-        .map(|path| read_model(path, &output))
-        .collect::<Result<Vec<_>, _>>()?;
-    let version_report = args
-        .outputdir
-        .as_deref()
-        .unwrap_or_else(|| Path::new("."))
-        .join("result.json");
+    let models = model::read_models(&input_paths, &output)?;
+    let version_report = version_report(args);
     if let [(input, filename)] = models.as_slice()
         && !sliced
         && Path::new(filename)
@@ -176,7 +170,7 @@ pub(super) async fn run_direct(
         let filename = filename.to_owned();
         plain::export(
             args,
-            (&bytes, &filename),
+            (bytes, &filename, admission.take()),
             presets,
             (&overrides, &mut sliced_plate),
             &version_report,

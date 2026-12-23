@@ -21,6 +21,8 @@ pub(crate) struct ProjectSource<'a> {
     /// Whether this is a CLI main preparation that reapplies `m_extra_config` at plate apply
     /// (`OrcaSlicer.cpp:6924-6926`); plater preparations do not.
     pub(crate) cli: bool,
+    /// CLI-only mixed-filament admission (`OrcaSlicer.cpp:4229-4240,6680-6721`).
+    pub(crate) cli_mixed_filament_checks: bool,
     /// `DynamicPrintConfig::validate` of the loaded config, which the CLI rejects on
     /// (`OrcaSlicer.cpp:4277-4282`); the GUI only warns at load (`Plater.cpp:9466-9481`).
     pub(crate) validate_config: bool,
@@ -380,6 +382,7 @@ impl<'a> From<&'a [u8]> for ProjectSource<'a> {
             validate_post_process: false,
             allow_mix_temp: false,
             cli: false,
+            cli_mixed_filament_checks: false,
             validate_config: true,
             validate_loaded_config: false,
             skip_modified_gcodes: false,

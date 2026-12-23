@@ -55,7 +55,15 @@ pub(crate) fn saved_export(
     input_path: &str,
     options: SavedStlExportOptions,
 ) -> Result<Vec<Mesh>, SliceError> {
-    let mut project = load_project(input, presets)?;
+    let project = load_project(input, presets)?;
+    saved_export_from_project(project, input_path, options)
+}
+
+pub(crate) fn saved_export_from_project(
+    mut project: crate::Project,
+    input_path: &str,
+    options: SavedStlExportOptions,
+) -> Result<Vec<Mesh>, SliceError> {
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }
