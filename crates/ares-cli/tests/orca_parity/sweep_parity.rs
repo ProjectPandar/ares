@@ -18,6 +18,27 @@ use crate::{
 #[path = "sweep_parity/a1_timelapse_toolchange.rs"]
 mod a1_timelapse_toolchange;
 
+#[path = "sweep_parity/n1_seam_mesh.rs"]
+mod n1_seam_mesh;
+
+#[path = "sweep_parity/n2_auto_brim.rs"]
+mod n2_auto_brim;
+
+#[path = "sweep_parity/b3_raft_empty_first.rs"]
+mod b3_raft_empty_first;
+
+pub(super) const N3MAX10: [&str; 3] = [
+    "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
+    "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
+    "Elegoo/filament/EN3SERIES/Elegoo PLA @EN3 Series.json",
+];
+
+pub(super) const K1: [&str; 3] = [
+    "Creality/machine/Creality K1 (0.4 nozzle).json",
+    "Creality/process/0.20mm Standard @Creality K1 (0.4 nozzle).json",
+    "Creality/filament/Generic PLA HF @Creality.json",
+];
+
 pub(super) fn temp_root(prefix: &str) -> PathBuf {
     tempfile::Builder::new()
         .prefix(prefix)
@@ -68,4 +89,32 @@ pub(super) fn compare_slice(
         "complete G-code differs at {root:?}"
     );
     (native, ares)
+}
+
+pub(super) fn compare_stock_model(
+    runner: &OrcaRunner,
+    label: &str,
+    [machine, process, filament]: [&str; 3],
+    model: &str,
+) {
+    let root = temp_root(&format!("sweep-stock-{label}-"));
+    let resources = crate::runner::repo_root().join("OrcaSlicer/resources");
+    let profiles = resources.join("profiles");
+    let argv = [
+        "--slice".into(),
+        "0".into(),
+        "--outputdir".into(),
+        "out".into(),
+        "--load-settings".into(),
+        format!(
+            "{};{}",
+            profiles.join(machine).display(),
+            profiles.join(process).display()
+        )
+        .into(),
+        "--load-filaments".into(),
+        profiles.join(filament).into_os_string(),
+        resources.join("handy_models").join(model).into_os_string(),
+    ];
+    compare_slice(runner, &root, &argv);
 }
