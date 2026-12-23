@@ -5,6 +5,7 @@ use crate::{
         project_config_views::resolve_project_config_views,
         project_fdm_normalization::{ProjectFdmNormalizationKey, normalize_fdm_1, normalize_fdm_2},
     },
+    print::validate::project_is_bbl,
 };
 
 use super::{
@@ -264,8 +265,8 @@ fn resolve_with_observer(
     }
     observer.resolve_views(&first);
     let views = resolve_project_config_views(first)?;
-
     Ok(BoundedResolvedProjectConfig {
+        is_bbl: project_is_bbl(&views.full, &project.documents().project_settings_raw, None)?,
         views,
         filament_variant_checkpoint,
         applied_filament_map,

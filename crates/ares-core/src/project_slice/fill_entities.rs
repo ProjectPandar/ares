@@ -162,15 +162,6 @@ fn prepare_object_layers<const FINISH: bool>(
         region.sparse_infill_rotate_template.0.contains(['~', '^'])
             || region.solid_infill_rotate_template.0.contains(['~', '^'])
     });
-    let is_bbl = if FINISH && !plan.layers.is_empty() {
-        crate::print::validate::project_is_bbl(
-            &traversal.resolved.views.full,
-            &traversal.project.documents().project_settings_raw,
-            None,
-        )?
-    } else {
-        false
-    };
     let generate = |layer_index, lightning| {
         let mut output = generate::generate_layer(
             external,
@@ -189,7 +180,7 @@ fn prepare_object_layers<const FINISH: bool>(
                 external,
                 (object_index, layer_index),
                 prelude,
-                (&resolved.object, is_bbl),
+                &resolved.object,
             )?;
         }
         Ok(output)
@@ -222,7 +213,7 @@ fn prepare_object_layers<const FINISH: bool>(
                     external,
                     (object_index, task - layer_count),
                     prelude,
-                    (&resolved.object, is_bbl),
+                    &resolved.object,
                 )
             }
         })?;

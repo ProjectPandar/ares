@@ -7,10 +7,11 @@ mod voxel;
 use std::collections::BTreeSet;
 
 use crate::{
-    FloatOrPercent, ObjectOptions, OrcaFloats, RegionOptions, SliceError,
+    FloatOrPercent, ObjectOptions, RegionOptions, SliceError,
     geometry::{
         ClipperError, CoordinateScale, ExPolygon, JoinType, Polygon, closing_ex, opening_ex, xor_ex,
     },
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::perimeters::flow::{build_nonbridging_flow, selected_nozzle},
 };
 
@@ -35,7 +36,7 @@ struct Generator<'a> {
 pub(in crate::project_slice) fn apply(
     object: &mut PostRegionPrintObject,
     options: &ObjectOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
     scale: CoordinateScale,
 ) -> Result<(), SliceError> {
     if !options.interlocking_beam.0
@@ -178,7 +179,7 @@ impl Generator<'_> {
 fn scaled_external_width(
     region: &RegionOptions,
     object: &ObjectOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
     scale: CoordinateScale,
 ) -> Result<i64, SliceError> {
     let raw = match region.outer_wall_line_width {

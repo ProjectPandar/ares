@@ -1,6 +1,6 @@
 //! PrintObject/Print views required by `TreeSupport.cpp::generate`.
 
-use super::region::{self, Region};
+use super::region::Region;
 use crate::{
     FloatOrPercent, Point3d, ProcessDraftShield, ProjectObject, ProjectSettings, ProjectVolumeType,
     SliceError,
@@ -62,7 +62,9 @@ pub(super) fn generate(
     let brim_flow = build_nonbridging_flow(
         width,
         print.initial_layer_print_height.0 as f32,
-        region::nozzle(first_region.outer_wall_filament_id.0, tree.nozzles) as f32,
+        // TreeSupport.cpp:1706 reads `Print::brim_flow` before filament grouping.
+        tree.nozzles
+            .for_filament(first_region.outer_wall_filament_id.0) as f32,
     )?;
     let has_brim = project.printing_objects.iter().any(|resolved| {
         crate::project::effective_config::usage::has_brim(
@@ -78,6 +80,7 @@ pub(super) fn generate(
     };
     let max_nozzle = tree
         .nozzles
+        .by_extruder
         .0
         .iter()
         .map(|nozzle| nozzle.0)

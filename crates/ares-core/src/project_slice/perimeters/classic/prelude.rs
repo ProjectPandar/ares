@@ -168,7 +168,8 @@ fn finish_record(
         external_lower_polygons_series,
         smaller_external_lower_polygons_series,
     ) = if record.dispatch == PerimeterDispatch::Classic {
-        let nozzle_diameter = record.ext_perimeter_flow.nozzle_diameter;
+        // PerimeterGenerator.cpp:3216 reads the nozzle without the filament map.
+        let nozzle_diameter = config.support_nozzle_diameter as f32;
         let lower_polygons_series =
             lower_series(lower, record.perimeter_flow, nozzle_diameter, scale)?;
         let external_lower_polygons_series = if external_width == perimeter_width {

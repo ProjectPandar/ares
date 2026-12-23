@@ -65,7 +65,7 @@ pub(super) fn evaluate_object_warnings(
     layers: &[OrderedExtrusionLayer],
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
-    (nozzle_diameter, warnings, cancel): (f32, &PreciseSeamWarnings, &CancelToken),
+    (warnings, cancel): (&PreciseSeamWarnings, &CancelToken),
 ) -> Result<(), SliceError> {
     let (source, group) = traversal.print_object_config(object_index);
     if !warnings.has_object(source.source_object_index) {
@@ -96,7 +96,6 @@ pub(super) fn evaluate_object_warnings(
         (layers, &layer_zs),
         traversal,
         object_index,
-        nozzle_diameter,
         alignment::PreparationInput {
             visibility: None,
             paint: None,
@@ -112,17 +111,11 @@ pub(super) fn evaluate_object_warnings(
 pub(super) fn evaluate_without_placement(
     objects: &[Vec<OrderedExtrusionLayer>],
     traversal: &PreparedPostClassicTraversal,
-    nozzle_diameter: f32,
     cancel: &CancelToken,
 ) -> Result<Option<String>, SliceError> {
     let warnings = register(traversal);
     for (object_index, layers) in objects.iter().enumerate() {
-        evaluate_object_warnings(
-            layers,
-            traversal,
-            object_index,
-            (nozzle_diameter, &warnings, cancel),
-        )?;
+        evaluate_object_warnings(layers, traversal, object_index, (&warnings, cancel))?;
     }
     Ok(warning_text(traversal, &warnings))
 }

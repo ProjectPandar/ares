@@ -1,5 +1,6 @@
 use crate::{
-    FloatOrPercent, ObjectOptions, OrcaFloats, OrcaInt, RegionOptions, SliceError,
+    FloatOrPercent, ObjectOptions, OrcaInt, RegionOptions, SliceError,
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{layers::PlannedLayer, perimeters::types::Flow},
 };
 
@@ -33,7 +34,7 @@ pub(in crate::project_slice) struct FillFlowContext<'a> {
     initial_layer_width: FloatOrPercent,
     region: &'a RegionOptions,
     object: &'a ObjectOptions,
-    nozzle_diameters: &'a OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'a>,
 }
 
 impl<'a> FillFlowContext<'a> {
@@ -47,7 +48,7 @@ impl<'a> FillFlowContext<'a> {
         initial_layer_width: FloatOrPercent,
         region: &'a RegionOptions,
         object: &'a ObjectOptions,
-        nozzle_diameters: &'a OrcaFloats,
+        nozzle_diameters: NozzleDiameters<'a>,
     ) -> Self {
         Self {
             layer,
@@ -120,7 +121,7 @@ pub(in crate::project_slice) fn resolve_configured_fill_flow(
 pub(in crate::project_slice) fn resolve_nominal_sparse_infill_flow(
     region: &RegionOptions,
     object: &ObjectOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<Flow, SliceError> {
     let nozzle_diameter = selected_nozzle(region.sparse_infill_filament_id, nozzle_diameters)?;
     let width = if raw(region.sparse_infill_line_width) == 0.0 {
@@ -138,7 +139,7 @@ pub(in crate::project_slice) fn resolve_nominal_sparse_infill_flow(
 
 pub(in crate::project_slice) fn resolve_thick_solid_infill_bridge_flow(
     region: &RegionOptions,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<Flow, SliceError> {
     resolve_thick_bridge_flow(
         FillFlowRole::Solid.selector(region),

@@ -214,7 +214,7 @@ pub(super) fn prepare_post_compensation<'a>(
         )?;
     }
     let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
-    let nozzle_diameters = &resolved.views.full.project.print.nozzle_diameter;
+    let nozzle_diameters = resolved.nozzle_diameters(&resolved.applied_filament_map);
     let objects = apply_project_compensation(
         objects,
         &resolved.objects,

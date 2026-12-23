@@ -56,7 +56,7 @@ impl SkirtPlan {
             return Ok(None);
         }
 
-        // `Print::skirt_flow` (`Print.cpp:2028-2049`).
+        // `Print::skirt_flow` (`Print.cpp:3089-3110`).
         let full = &traversal.resolved.views.full;
         let object = traversal.resolved.objects.first();
         let initial_width = if print.initial_layer_line_width.is_non_positive() {
@@ -66,13 +66,12 @@ impl SkirtPlan {
         } else {
             print.initial_layer_line_width
         };
-        let nozzle = full
-            .project
-            .print
-            .nozzle_diameter
-            .0
-            .first()
-            .map_or(0.4, |value| value.0) as f32;
+        // `Print.cpp:3899` runs after filament grouping.
+        let nozzle = traversal
+            .resolved
+            .nozzle_diameters(&full.project.gcode.filament_map)
+            .for_filament(object.map_or(0, |value| value.object.support_filament.0))
+            as f32;
         let flow = build_nonbridging_flow(
             initial_width,
             print.initial_layer_print_height.0 as f32,
