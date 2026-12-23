@@ -12,22 +12,22 @@ pub(super) fn emulate_firmware_retraction(
 ) -> Option<super::MotionBlock> {
     let is_g10 = is_command(command, "G10");
     let (e_value, feedrate) = if is_g10 {
-        (-state.retraction_length, state.retraction_feedrate)
+        state.retraction.g10(state.active_extruder)
     } else {
-        (
-            state.retraction_length + state.retract_restart_extra,
-            state.deretraction_feedrate,
-        )
+        state.retraction.g11(state.active_extruder)
     };
     let mut fake = String::from("G1");
     fake.push_str(&format!(" E{e_value}"));
     fake.push_str(&format!(" F{feedrate}"));
-    state.motion(&fake).map(|mut block| {
+    let modal_feedrate = state.feedrate;
+    let block = state.motion(&fake).map(|mut block| {
         block.kind = if is_g10 {
             MotionKind::Regular
         } else {
             MotionKind::Unretract
         };
         block
-    })
+    });
+    state.feedrate = modal_feedrate;
+    block
 }
