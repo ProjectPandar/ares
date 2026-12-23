@@ -125,6 +125,7 @@ impl Project {
         if let SlotChange::Insert {
             at,
             slot: NewSlot::Physical(_),
+            ..
         } = change
         {
             let mixed: Vec<_> = (0..count)
