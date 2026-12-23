@@ -13,6 +13,8 @@ const X2D: &[u8] = include_bytes!("../../../../tests/parity/nozzle-reader-cleara
 const LEFT: &[u8] = include_bytes!("../../../../tests/parity/nozzle-reader-clearance/left.3mf");
 const TWO: &[u8] = include_bytes!("../../../../tests/parity/nozzle-reader-clearance/two.3mf");
 const MIXED: &[u8] = include_bytes!("../../../../tests/parity/nozzle-reader-clearance/mixed.3mf");
+const MIXED_SHORT_MATRIX: &[u8] =
+    include_bytes!("../../../../tests/parity/nozzle-reader-clearance/mixed-short-matrix.3mf");
 
 #[test]
 fn auto_left_object_refused_without_nozzle_override() {
@@ -117,7 +119,7 @@ fn mixed_disallowed_mapping_reports_filament_index_like_native() {
 fn mixed_wrong_flush_matrix_size_fails_like_native() {
     compare(
         "mixed-wrong-matrix",
-        MIXED,
+        MIXED_SHORT_MATRIX,
         &[
             "--slice",
             "1",
