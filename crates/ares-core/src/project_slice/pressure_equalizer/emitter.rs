@@ -97,12 +97,22 @@ pub(super) fn format_axis(value: f64, digits: usize) -> String {
     text
 }
 
-/// `push_line_to_output` (`PressureEqualizer.cpp:899-930`).
+fn is_support(role: ExtrusionRole) -> bool {
+    matches!(
+        role,
+        ExtrusionRole::SupportMaterial
+            | ExtrusionRole::SupportMaterialInterface
+            | ExtrusionRole::SupportTransition
+    )
+}
+
+/// `push_line_to_output` (`PressureEqualizer.cpp:930-967`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_line_to_output(
     buffer: &mut OutputBuffer,
     line: &GCodeLine,
     use_relative_e_distances: bool,
+    high_precision: bool,
     new_feedrate: f32,
     comment: Option<&str>,
 ) {
@@ -136,12 +146,15 @@ pub(super) fn push_line_to_output(
     }
     buffer.push(&feedrate_line, true);
 
+    let high_precision = high_precision && !is_support(line.extrusion_role);
+    let xyz_digits = if high_precision { 4 } else { 3 };
+    let e_digits = if high_precision { 6 } else { 5 };
     let mut extrusion = String::from("G1");
     for (index, axis) in [X, Y, Z].into_iter().enumerate() {
         if line.pos_provided[index] {
             extrusion.push(' ');
             extrusion.push((b'X' + axis as u8) as char);
-            extrusion.push_str(&format_axis(f64::from(line.pos_end[axis]), 3));
+            extrusion.push_str(&format_axis(f64::from(line.pos_end[axis]), xyz_digits));
         }
     }
     let e_value = if use_relative_e_distances {
@@ -150,7 +163,7 @@ pub(super) fn push_line_to_output(
         line.pos_end[E]
     };
     extrusion.push_str(" E");
-    extrusion.push_str(&format_axis(f64::from(e_value), 5));
+    extrusion.push_str(&format_axis(f64::from(e_value), e_digits));
     if let Some(comment) = comment {
         extrusion.push_str(comment);
     }
@@ -166,6 +179,7 @@ pub(crate) fn output_gcode_line(
     line: &mut GCodeLine,
     max_segment_length: f32,
     use_relative_e_distances: bool,
+    high_precision: bool,
 ) {
     if !line.modified {
         buffer.push(&line.raw, true);
@@ -192,6 +206,7 @@ pub(crate) fn output_gcode_line(
             buffer,
             line,
             use_relative_e_distances,
+            high_precision,
             feedrate,
             comment.as_deref(),
         );
@@ -209,6 +224,7 @@ pub(crate) fn output_gcode_line(
         length,
         max_segment_length,
         use_relative_e_distances,
+        high_precision,
         original_feedrate,
         comment: comment.as_deref(),
     };
