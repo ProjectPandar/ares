@@ -3,41 +3,6 @@
 
 use super::MotionState;
 
-fn mark_axis(byte: u8, homed: &mut [bool; 3]) {
-    let axis = match byte.to_ascii_uppercase() {
-        b'X' => 0,
-        b'Y' => 1,
-        b'Z' => 2,
-        _ => return,
-    };
-    homed[axis] = true;
-}
-
-pub(super) fn homed_axes(code: &str) -> [bool; 3] {
-    let mut homed = [false; 3];
-    let raw = code.split(';').next().unwrap_or_default();
-    for word in raw.split_whitespace().skip(1) {
-        let compact_axes = !word.is_empty()
-            && word
-                .bytes()
-                .all(|byte| matches!(byte.to_ascii_uppercase(), b'X' | b'Y' | b'Z'));
-        if compact_axes {
-            for byte in word.bytes() {
-                mark_axis(byte, &mut homed);
-            }
-            continue;
-        }
-        let bytes = word.as_bytes();
-        let numeric_axis_word =
-            bytes.len() > 1 && matches!(bytes[1], b'0'..=b'9' | b'+' | b'-' | b'.');
-        if !numeric_axis_word {
-            continue;
-        }
-        mark_axis(bytes[0], &mut homed);
-    }
-    homed
-}
-
 pub(super) fn homing_g1(homed: [bool; 3]) -> String {
     let found = homed.into_iter().any(|axis| axis);
     let mut homing = String::from("G1");

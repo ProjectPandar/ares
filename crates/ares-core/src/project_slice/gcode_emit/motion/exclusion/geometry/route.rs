@@ -8,28 +8,6 @@ use crate::geometry::{ExPolygon, Point};
 
 const MAX_REROUTE_ITERATIONS: usize = 16;
 
-pub(super) enum Failure {
-    DetourFailed,
-    FinalPathInvalid,
-    IterationLimit,
-}
-
-impl Failure {
-    pub(super) fn detail(self) -> &'static str {
-        match self {
-            Self::DetourFailed => "DetourFailed",
-            Self::FinalPathInvalid => "FinalPathInvalid",
-            Self::IterationLimit => "IterationLimit",
-        }
-    }
-}
-
-pub(super) enum Outcome {
-    Unchanged,
-    Rerouted(Vec<Point>),
-    Failed(Failure),
-}
-
 pub(super) struct RouteRequest<'a> {
     pub(super) travel: &'a [Point],
     pub(super) active: &'a [ExPolygon],
@@ -39,7 +17,7 @@ pub(super) struct RouteRequest<'a> {
     pub(super) boundary_epsilon: f64,
 }
 
-pub(super) fn reroute(request: RouteRequest<'_>) -> Outcome {
+pub(super) fn reroute(request: RouteRequest<'_>) -> Option<Vec<Point>> {
     let RouteRequest {
         travel,
         active,
@@ -49,7 +27,7 @@ pub(super) fn reroute(request: RouteRequest<'_>) -> Outcome {
         boundary_epsilon,
     } = request;
     if travel.len() < 2 {
-        return Outcome::Unchanged;
+        return None;
     }
     let start = travel[0];
     let end = travel[travel.len() - 1];
@@ -58,13 +36,13 @@ pub(super) fn reroute(request: RouteRequest<'_>) -> Outcome {
     }) || end_obstacles.is_some_and(|obstacles| {
         predicate::point_in_expolygons_interior(obstacles, end, boundary_epsilon)
     }) {
-        return Outcome::Unchanged;
+        return None;
     }
     let needs_reroute = travel.windows(2).any(|pair| {
         predicate::segment_enters_expolygons_interior(pair[0], pair[1], active, boundary_epsilon)
     });
     if !needs_reroute {
-        return Outcome::Unchanged;
+        return None;
     }
     let start_outside_bed =
         !valid_bed.is_empty() && !predicate::point_in_expolygons(valid_bed, start, true);
@@ -86,7 +64,7 @@ pub(super) fn reroute(request: RouteRequest<'_>) -> Outcome {
                 allow_a_outside,
                 allow_b_outside,
             ) {
-                return Outcome::Unchanged;
+                return None;
             }
             let Some(obstacle_idx) =
                 detour::first_intersected_obstacle(a, b, active, boundary_epsilon)
@@ -104,7 +82,7 @@ pub(super) fn reroute(request: RouteRequest<'_>) -> Outcome {
             let Some(replacement) =
                 detour::detour_around_obstacle(a, b, &active[obstacle_idx], &detour_context)
             else {
-                return Outcome::Failed(Failure::DetourFailed);
+                return None;
             };
             if detour::replacement_matches_original_segment(&replacement, a, b, boundary_epsilon) {
                 segment_idx += 1;
@@ -124,14 +102,10 @@ pub(super) fn reroute(request: RouteRequest<'_>) -> Outcome {
                 end_outside_bed,
             ) || detour::polyline_intersects_obstacles(&path, active, boundary_epsilon)
             {
-                return Outcome::Failed(Failure::FinalPathInvalid);
+                return None;
             }
-            return if rerouted {
-                Outcome::Rerouted(path)
-            } else {
-                Outcome::Unchanged
-            };
+            return rerouted.then_some(path);
         }
     }
-    Outcome::Failed(Failure::IterationLimit)
+    None
 }

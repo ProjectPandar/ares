@@ -78,7 +78,7 @@ pub(super) fn emit_needs_travel(
     let mut route = plan_route(state, &geometry, first_x, first_y)?;
     if state.exclusion_volumes.is_some() {
         let path = waypoints::local_route_path(state, &geometry, cursor, destination, &route);
-        if let Some(local) = exclusion::route_travel(state, &path, target_z, false)? {
+        if let Some(local) = exclusion::route_travel(state, &path, target_z, false) {
             waypoints::apply_exclusion_route(
                 state,
                 &geometry,
@@ -194,7 +194,7 @@ pub(super) fn emit_needs_travel(
         let path =
             waypoints::local_route_path(state, &geometry, current_cursor, destination, &route);
         let second_rerouted =
-            if let Some(local) = exclusion::route_travel(state, &path, target_z, true)? {
+            if let Some(local) = exclusion::route_travel(state, &path, target_z, true) {
                 waypoints::apply_exclusion_route(
                     state,
                     &geometry,

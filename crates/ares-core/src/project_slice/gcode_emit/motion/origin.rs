@@ -94,19 +94,19 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) -> Result<(), SliceError> {
+) {
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     let straight = origin_straight_path(state);
     let distance = local_path_length_scaled(&straight) * state.scale_factor;
     begin_path_travel(output, state, "", distance);
-    travel_to_origin(output, state)
+    travel_to_origin(output, state);
 }
 
 pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) -> Result<(), SliceError> {
+) {
     travel::transition_retract(output, state);
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     begin_path_travel(output, state, "", f64::INFINITY);
@@ -118,7 +118,7 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
         state.lifted_amount = lift;
         state.lifted = true;
     }
-    travel_to_origin(output, state)
+    travel_to_origin(output, state);
 }
 
 fn origin_straight_path(state: &EmitState) -> [Point; 2] {
@@ -147,15 +147,13 @@ fn origin_needs_retraction(points: &[Point], state: &EmitState) -> bool {
 }
 
 /// `GCodeWriter.cpp:980–1140`: consume the lift before choosing XY or XYZ.
-fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), SliceError> {
+fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
     let nominal_z = state.layer_z;
     let mut path = origin_straight_path(state).to_vec();
-    let mut exclusion_rerouted = false;
     if state.exclusion_volumes.is_some()
-        && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, false)?
+        && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, false)
     {
         path = routed;
-        exclusion_rerouted = true;
     }
     let needs_retraction = origin_needs_retraction(&path, state);
     if needs_retraction {
@@ -165,24 +163,19 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), S
         if moved {
             let start = Point::new(state.last_scaled_position.0, state.last_scaled_position.1);
             path = vec![start, Point::new(0, 0)];
-            exclusion_rerouted = state.exclusion_volumes.is_some()
-                && match exclusion::route_travel(state, &path, nominal_z, true)? {
-                    Some(routed) => {
-                        path = routed;
-                        true
-                    }
-                    None => false,
-                };
+            if state.exclusion_volumes.is_some()
+                && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, true)
+            {
+                path = routed;
+            }
         } else if state.exclusion_volumes.is_some()
-            && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, true)?
+            && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, true)
         {
             path = routed;
-            exclusion_rerouted = true;
         }
     } else {
         state.wipe_path.clear();
     }
-    let _ = exclusion_rerouted;
     append_object_start(output, state);
 
     let comment = if state.options.gcode_comments {
@@ -219,7 +212,6 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), S
     state.last_scaled_position = (0, 0);
     state.last_position_defined = true;
     state.pending_start_position = None;
-    Ok(())
 }
 
 fn origin_feedrate(state: &EmitState, x: f64, y: f64, z: f64) -> f64 {

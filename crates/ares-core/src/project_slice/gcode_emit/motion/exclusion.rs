@@ -8,7 +8,6 @@ use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTra
 use crate::{BedExcludeVolumeMode, DynamicPrintConfig, SliceError};
 
 mod geometry;
-mod scan;
 
 pub(in crate::project_slice::gcode_emit) use geometry::Volumes;
 
@@ -53,7 +52,7 @@ pub(in crate::project_slice::gcode_emit) fn build_volumes(
         .map(|point| (point.x, point.y))
         .collect();
     let plate_origin = traversal.project.plate_origin();
-    geometry::build(geometry::Input {
+    Ok(geometry::build(geometry::Input {
         regions_by_extruder: regions,
         max_nozzle_diameter: max_diameter,
         nozzle_count: nozzle_diameters.len(),
@@ -61,7 +60,7 @@ pub(in crate::project_slice::gcode_emit) fn build_volumes(
         plate_origin,
         base_bed: bed_shape,
         scale: traversal.scale,
-    })
+    }))
 }
 
 fn has_nonempty_string(value: &str) -> bool {
@@ -77,7 +76,10 @@ pub(in crate::project_slice::gcode_emit) fn capture_startup_position(
     if state.last_position_defined {
         return;
     }
-    let startup = scan::scan(output, state.options.gcode_flavor);
+    let startup = crate::project_slice::gcode_emit::processor::gcode_reader::scan_startup_position(
+        output,
+        state.options.gcode_flavor,
+    );
     if !startup.xy_known {
         return;
     }
@@ -218,17 +220,15 @@ pub(in crate::project_slice::gcode_emit) fn route_travel(
     local_path: &[Point],
     target_z: f64,
     include_planned_lift: bool,
-) -> Result<Option<Vec<Point>>, SliceError> {
+) -> Option<Vec<Point>> {
     if local_path.len() < 2 {
-        return Ok(None);
+        return None;
     }
-    let Some((extruder_id, scale)) = active_volumes(state) else {
-        return Ok(None);
-    };
+    let (extruder_id, scale) = active_volumes(state)?;
     let mut local = prepare_local_path(state, local_path);
     local.dedup();
     if local.len() < 2 {
-        return Ok(None);
+        return None;
     }
     let gcode: Vec<Point> = local
         .iter()
@@ -253,22 +253,15 @@ pub(in crate::project_slice::gcode_emit) fn route_travel(
         };
         (start_z_override.unwrap_or(nominal_writer_z), target_z)
     };
-    let rerouted = {
-        let Some(volumes) = state.exclusion_volumes.as_mut() else {
-            return Ok(None);
-        };
-        volumes.route(extruder_id, &gcode, route_start_z, route_end_z)?
-    };
-    let Some(rerouted) = rerouted else {
-        return Ok(None);
-    };
+    let rerouted =
+        state
+            .exclusion_volumes
+            .as_mut()?
+            .route(extruder_id, &gcode, route_start_z, route_end_z)?;
     let mut path: Vec<Point> = rerouted
         .into_iter()
         .map(|point| to_local_point(point, state, scale))
         .collect();
     path.dedup();
-    if path.len() < 2 {
-        return Ok(None);
-    }
-    Ok(Some(path))
+    (path.len() >= 2).then_some(path)
 }

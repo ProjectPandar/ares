@@ -68,9 +68,9 @@ pub(in crate::project_slice::gcode_emit) fn emit(
                 by_object: true,
             },
         )?;
-        motion::travel_to_changed_tool_origin(output, state, max_layer_z)?;
+        motion::travel_to_changed_tool_origin(output, state, max_layer_z);
     } else {
-        motion::travel_to_same_tool_origin(output, state, max_layer_z)?;
+        motion::travel_to_same_tool_origin(output, state, max_layer_z);
     }
     state.x = state.offset.0;
     state.y = state.offset.1;

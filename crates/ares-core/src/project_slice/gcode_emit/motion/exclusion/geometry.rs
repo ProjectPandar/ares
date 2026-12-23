@@ -1,11 +1,10 @@
 //! `ExclusionVolumeTravelAvoidance` routing spaces and reroute predicate
 //! (`ExclusionVolumeTravelAvoidance.cpp:430-720`).
 
-use crate::SliceError;
 use crate::bed_exclusion::BedExcludeRegion;
 use crate::geometry::{
-    BoundingBox, ClipperError, CoordinateScale, ExPolygon, FillRule, JoinType, Point, Polygon,
-    offset_expolygons, union_ex,
+    BoundingBox, CoordinateScale, ExPolygon, FillRule, JoinType, Point, Polygon, offset_expolygons,
+    union_ex,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -36,10 +35,6 @@ pub(in crate::project_slice::gcode_emit) struct Volumes {
     pub(super) scale: CoordinateScale,
 }
 
-fn geometry_error(error: ClipperError) -> SliceError {
-    SliceError::InvalidInput(format!("exclusion volume geometry: {error:?}"))
-}
-
 pub(super) struct Input<'a> {
     pub regions_by_extruder: Vec<Vec<BedExcludeRegion>>,
     pub max_nozzle_diameter: f64,
@@ -50,7 +45,7 @@ pub(super) struct Input<'a> {
     pub scale: CoordinateScale,
 }
 
-pub(super) fn build(input: Input<'_>) -> Result<Option<Volumes>, SliceError> {
+pub(super) fn build(input: Input<'_>) -> Option<Volumes> {
     let Input {
         regions_by_extruder,
         max_nozzle_diameter,
@@ -110,10 +105,10 @@ pub(super) fn build(input: Input<'_>) -> Result<Option<Volumes>, SliceError> {
                 JoinType::Miter,
                 3.0,
             )
-            .map_err(geometry_error)?;
+            .expect("normal Clipper offset is infallible");
             space.valid_bed = if shrunk.is_empty() {
                 union_ex(std::slice::from_ref(&bed_shape), FillRule::NonZero)
-                    .map_err(geometry_error)?
+                    .expect("normal Clipper union is infallible")
             } else {
                 shrunk
             };
@@ -121,15 +116,15 @@ pub(super) fn build(input: Input<'_>) -> Result<Option<Volumes>, SliceError> {
         spaces.push(space);
     }
     if spaces.iter().all(|space| space.regions.is_empty()) {
-        return Ok(None);
+        return None;
     }
-    Ok(Some(Volumes {
+    Some(Volumes {
         spaces,
         clearance,
         boundary_epsilon,
         nozzle_count,
         scale,
-    }))
+    })
 }
 
 fn scaled_polygon(polygon: &Polygon, scale: CoordinateScale) -> Polygon {
@@ -193,7 +188,7 @@ impl Volumes {
         space_idx: usize,
         z_min: f64,
         z_max: f64,
-    ) -> Result<Option<Rc<Vec<ExPolygon>>>, SliceError> {
+    ) -> Option<Rc<Vec<ExPolygon>>> {
         let (ids, cached) = {
             let space = &self.spaces[space_idx];
             let ids: Vec<usize> = space
@@ -208,10 +203,10 @@ impl Volumes {
             (ids, cached)
         };
         if ids.is_empty() {
-            return Ok(None);
+            return None;
         }
         if let Some(cached) = cached {
-            return Ok((!cached.is_empty()).then_some(cached));
+            return (!cached.is_empty()).then_some(cached);
         }
         let clearance = self.clearance;
         let footprints: Vec<Polygon> = {
@@ -229,17 +224,17 @@ impl Volumes {
         let mut obstacles = if footprints.is_empty() {
             Vec::new()
         } else {
-            union_ex(&footprints, FillRule::NonZero).map_err(geometry_error)?
+            union_ex(&footprints, FillRule::NonZero).expect("normal Clipper union is infallible")
         };
         if clearance > 0 && !obstacles.is_empty() {
             obstacles = offset_expolygons(&obstacles, clearance as f32, JoinType::Miter, 3.0)
-                .map_err(geometry_error)?;
+                .expect("normal Clipper offset is infallible");
         }
         let obstacles = Rc::new(obstacles);
         self.spaces[space_idx]
             .obstacle_cache
             .insert(ids, Rc::clone(&obstacles));
-        Ok((!obstacles.is_empty()).then_some(obstacles))
+        (!obstacles.is_empty()).then_some(obstacles)
     }
 
     pub(super) fn route(
@@ -248,21 +243,17 @@ impl Volumes {
         travel: &[Point],
         start_z: f64,
         end_z: f64,
-    ) -> Result<Option<Vec<Point>>, SliceError> {
+    ) -> Option<Vec<Point>> {
         if travel.len() < 2 {
-            return Ok(None);
+            return None;
         }
-        let Some(space) = self.spaces.get(extruder_id) else {
-            return Ok(None);
-        };
+        let space = self.spaces.get(extruder_id)?;
         if space.regions.is_empty() {
-            return Ok(None);
+            return None;
         }
         let z_min = start_z.min(end_z);
         let z_max = start_z.max(end_z);
-        let Some(travel_bbox) = BoundingBox::from_points(travel.iter().copied()) else {
-            return Ok(None);
-        };
+        let travel_bbox = BoundingBox::from_points(travel.iter().copied())?;
         let mut has_active_z = false;
         let mut may_intersect = false;
         for (region_id, region) in space.regions.iter().enumerate() {
@@ -280,31 +271,21 @@ impl Volumes {
             }
         }
         if !has_active_z || !may_intersect {
-            return Ok(None);
+            return None;
         }
-        let Some(active) = self.active_obstacles(extruder_id, z_min, z_max)? else {
-            return Ok(None);
-        };
-        let start_obstacles = self.active_obstacles(extruder_id, start_z, start_z)?;
-        let end_obstacles = self.active_obstacles(extruder_id, end_z, end_z)?;
+        let active = self.active_obstacles(extruder_id, z_min, z_max)?;
+        let start_obstacles = self.active_obstacles(extruder_id, start_z, start_z);
+        let end_obstacles = self.active_obstacles(extruder_id, end_z, end_z);
         let start_obstacles = start_obstacles.as_deref().map(Vec::as_slice);
         let end_obstacles = end_obstacles.as_deref().map(Vec::as_slice);
         let space = &self.spaces[extruder_id];
-        let outcome = route::reroute(route::RouteRequest {
+        route::reroute(route::RouteRequest {
             travel,
             active: &active,
             valid_bed: &space.valid_bed,
             start_obstacles,
             end_obstacles,
             boundary_epsilon: self.boundary_epsilon,
-        });
-        match outcome {
-            route::Outcome::Unchanged => Ok(None),
-            route::Outcome::Rerouted(path) => Ok(Some(path)),
-            route::Outcome::Failed(failure) => Err(SliceError::UnsupportedProjectFeature(format!(
-                "bed_exclude_volumes travel avoidance: {}",
-                failure.detail()
-            ))),
-        }
+        })
     }
 }

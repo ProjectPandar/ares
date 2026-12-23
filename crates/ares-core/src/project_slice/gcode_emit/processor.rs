@@ -9,6 +9,7 @@ pub(super) mod exclusion_volume_result;
 mod export_lines;
 mod export_stream;
 pub(super) mod filament_change;
+pub(in crate::project_slice::gcode_emit) mod gcode_reader;
 mod material_statistics;
 mod motion;
 mod motion_util;
