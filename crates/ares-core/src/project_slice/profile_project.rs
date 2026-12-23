@@ -11,27 +11,18 @@ pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project
 
 fn load_profile_project_with_preparation(
     source: &ProjectSource<'_>,
-) -> Result<
-    (
-        Project,
-        Option<crate::options::flush_matrix::PreparationContext>,
-    ),
-    SliceError,
-> {
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     if let Some(refresh) = source.refresh {
-        return source
-            .input
-            .load(
-                source.overrides,
-                Some(refresh),
-                source.system_catalog,
-                (
-                    source.validate_post_process,
-                    source.skip_modified_gcodes,
-                    None,
-                ),
-            )
-            .map(|(project, preparation)| (project, Some(preparation)));
+        return source.input.load(
+            source.overrides,
+            Some(refresh),
+            source.system_catalog,
+            (
+                source.validate_post_process,
+                source.skip_modified_gcodes,
+                None,
+            ),
+        );
     }
     let Some(profile) = source.profile else {
         return Err(SliceError::InvalidInput(
@@ -39,7 +30,6 @@ fn load_profile_project_with_preparation(
         ));
     };
     profile_entry::load_with_profile_preparation(source, profile, None, None)
-        .map(|(project, preparation)| (project, Some(preparation)))
 }
 
 /// Loads the project and runs the CLI's loaded-preset compatibility and
@@ -52,13 +42,7 @@ pub(crate) fn load_profile_project_with_stages(
 
 pub(crate) fn load_profile_project_with_stages_and_preparation(
     source: &ProjectSource<'_>,
-) -> Result<
-    (
-        Project,
-        Option<crate::options::flush_matrix::PreparationContext>,
-    ),
-    SliceError,
-> {
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let (project, preparation) = load_profile_project_with_preparation(source)?;
     if let Some(profile) = source.profile {
         super::preset_stages::run(

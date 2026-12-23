@@ -234,10 +234,13 @@ fn resolve_with_observer(
             &mut first,
             new_extruder_count,
         );
-        // ToolOrdering::initialize re-derives the map before G-code export
-        // (ToolOrdering.cpp:1288-1303; Print::update_filament_maps_to_config).
-        crate::options::filament_map_recommend::apply_recommended_filament_map(&mut first);
     }
+    // ToolOrdering::initialize re-derives the map before G-code export
+    // (ToolOrdering.cpp:1288-1303; Print::update_filament_maps_to_config).
+    crate::options::filament_map_recommend::apply_recommended_filament_map(
+        &mut first,
+        new_extruder_count,
+    );
     // PrintApply.cpp:1379–1386 and BeltTransform.hpp::physical_tilt.
     let printer = &mut first.printer.remaining;
     if printer.belt_printer.0 {
@@ -269,6 +272,7 @@ fn resolve_with_observer(
         shrinkage_z: compensation.1,
         usage,
         print_object_count,
+        new_extruder_count,
         objects,
     })
 }

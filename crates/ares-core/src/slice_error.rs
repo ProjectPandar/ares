@@ -227,6 +227,10 @@ pub enum SliceError {
     FilamentNotSupportedByMappedExtruder {
         plate_index: u32,
     },
+    /// `OrcaSlicer.cpp:6880-6888`: a filament cannot be mapped under manual mode.
+    FilamentCanNotMap {
+        plate_index: u32,
+    },
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
     Canceled,
@@ -365,6 +369,9 @@ impl fmt::Display for SliceError {
             Self::FilamentNotSupportedByMappedExtruder { .. } => {
                 f.write_str("Some filaments cannot be printed on the extruder mapped to.")
             }
+            Self::FilamentCanNotMap { .. } => f.write_str(
+                "Some filaments cannot be mapped to correct extruders for multi-extruder Printer.",
+            ),
             Self::Canceled => f.write_str("Background processing has been canceled"),
             Self::GcodePathConflict([first, second]) => {
                 write!(f, "Found gcode path conflicts between object {first} and {second}")

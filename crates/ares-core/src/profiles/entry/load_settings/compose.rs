@@ -35,15 +35,7 @@ pub(super) fn export_stl_settings_project(
     has_presets: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let (project, preparation) = if has_presets {
-        let (project, preparation) =
-            crate::project_slice::load_profile_project_with_stages_and_preparation(source)?;
-        (
-            project,
-            preparation.unwrap_or(PreparationContext::capture(
-                &ProjectSettingsRaw::default(),
-                source.overrides,
-            )?),
-        )
+        crate::project_slice::load_profile_project_with_stages_and_preparation(source)?
     } else {
         let project = crate::project_slice::load_profile_project(source)?;
         (
