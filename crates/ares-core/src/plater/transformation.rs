@@ -9,7 +9,7 @@ use crate::geometry::{Matrix3, compute_rotation_scaling, jacobi_svd, multiply_tr
 /// `EPSILON` (`libslic3r.h:52`).
 const EPSILON: f64 = 1e-4;
 
-fn linear(transform: Transform3d) -> Matrix3 {
+pub(super) fn linear(transform: Transform3d) -> Matrix3 {
     let m = transform.as_matrix();
     std::array::from_fn(|r| std::array::from_fn(|c| m[r][c]))
 }
@@ -20,7 +20,7 @@ fn offset(transform: Transform3d) -> [f64; 3] {
 }
 
 /// An affine transform of `linear` moved by `offset`.
-fn affine(linear: Matrix3, offset: [f64; 3]) -> Transform3d {
+pub(super) fn affine(linear: Matrix3, offset: [f64; 3]) -> Transform3d {
     let mut rows = [[0.0; 4]; 4];
     for row in 0..3 {
         rows[row][..3].copy_from_slice(&linear[row]);

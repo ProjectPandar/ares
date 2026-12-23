@@ -303,14 +303,6 @@ export type WorkerRequest =
       instance: number;
       coordinates: CoordinateType;
     }
-  | {
-      id: number;
-      kind: "platerPositionFields";
-      sessionId: number;
-      object: number;
-      instance: number;
-      coordinates: CoordinateType;
-    }
   | { id: number; kind: "platerSetInstalledVendors"; sessionId: number; catalogId: number }
   | { id: number; kind: "platerArrangeSettings"; sessionId: number }
   | { id: number; kind: "platerShownArrangeSettings"; sessionId: number; settings: ArrangeSettings }

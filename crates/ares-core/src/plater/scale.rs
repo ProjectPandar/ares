@@ -15,7 +15,7 @@ use crate::SliceError;
 const MAX_NUM: f64 = 9999.99;
 
 /// `EPSILON` (`libslic3r.h:52`).
-const EPSILON: f64 = 1e-4;
+pub(super) const EPSILON: f64 = 1e-4;
 
 /// One field edit: the axis edited, its new value (percent for a scale, mm for a size) and the
 /// panel's uniform toggle (`m_uniform_scale`, `GizmoObjectManipulation.hpp:99`).
@@ -47,7 +47,7 @@ impl Fields {
 }
 
 /// `m_cache.*_rounded` (`GizmoObjectManipulation.cpp:251-252`): the value the field shows.
-fn rounded(value: f64) -> f64 {
+pub(super) fn rounded(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 

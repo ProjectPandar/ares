@@ -31,7 +31,7 @@ object, and "Reset scale" took three undo steps.
 - `crates/ares-core/src/plater/session.rs` and `scale.rs`: delegate the Position, Scale, Size and
   field-value entry points to it. Existing world behaviour stays byte-identical.
 - `crates/ares-wasm/src/plater/transform/coordinates.rs`: `setPosition`, `setScale`, `setSize`,
-  `scaleAndSize` and `positionFields` take `"world"` or `"object"`. The TypeScript client and
+  `scaleAndSize` take `"world"` or `"object"`. The TypeScript client and
   worker protocol carry the same choice.
 - `web/app/src/sidebar/ObjectManipulation.tsx`: one World/Object selector in "Object operations",
   Rotate labelled World; Position becomes "Relative" with zeros in Object; the panel edits the

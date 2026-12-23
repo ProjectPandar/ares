@@ -20,12 +20,6 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     return this.edit({ op: "translate", object, instance, displacement });
   }
 
-  /** The Position fields in `coordinates` (`update_settings_value`, `GizmoObjectManipulation.cpp:127-141`). */
-  async positionFields(object: number, instance: number, coordinates: CoordinateType = "world"): Promise<Vec3> {
-    const request = { kind: "platerPositionFields", sessionId: this.sessionId, object, instance, coordinates } as const;
-    return (await this.request(request)) as Vec3;
-  }
-
   /** Sets one Position coordinate in `coordinates` (the Position fields, `change_position_value`). */
   setPosition(
     object: number,

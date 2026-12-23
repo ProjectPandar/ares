@@ -1,5 +1,5 @@
-//! The WASM coordinate arguments (`setPosition`, `setScale`, `setSize`, `scaleAndSize`,
-//! `positionFields`) match the core edits and saved project
+//! The WASM coordinate arguments (`setPosition`, `setScale`, `setSize`, `scaleAndSize`)
+//! match the core edits and saved project
 //! (`docs/architecture/2026-12-23-plater-object-coordinates.md`).
 
 use std::f64::consts::FRAC_PI_4;
@@ -34,16 +34,6 @@ fn web_object_coordinate_bindings_match_core_and_native() {
     let mut wasm = wasm_load();
     core.rotate_instance(0, 0, [0.0, 0.0, FRAC_PI_4]).unwrap();
     expect(wasm.rotate(0, 0, vec![0.0, 0.0, FRAC_PI_4]));
-
-    assert_eq!(
-        expect(wasm.position_fields(0, 0, "object")),
-        vec![0.0, 0.0, 0.0]
-    );
-    assert_eq!(
-        expect(wasm.position_fields(0, 0, "world")),
-        vec![110.0, 110.0, 5.0]
-    );
-    assert!(wasm.position_fields(0, 0, "local").is_err());
 
     expect(wasm.set_position(0, 0, r#"{"axis":0,"value":10}"#, "object"));
     core.set_instance_position(

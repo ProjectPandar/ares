@@ -227,21 +227,6 @@ impl PlaterSession {
         self.plates.unprintable.instances.iter().copied().collect()
     }
 
-    /// The "Position" field values (`update_settings_value`, `GizmoObjectManipulation.cpp:127-141`).
-    pub fn instance_position(
-        &self,
-        object: usize,
-        instance: usize,
-        coordinates: CoordinateType,
-    ) -> Result<[f64; 3], SliceError> {
-        self.check(object, instance)?;
-        Ok(coordinates::position_fields(
-            &self.project,
-            (object, instance),
-            coordinates,
-        ))
-    }
-
     /// The "Position" field (`GizmoObjectManipulation::change_position_value`,
     /// `GizmoObjectManipulation.cpp:317-349`): a move by the difference to the
     /// instance offset on `axis`, in `coordinates`.

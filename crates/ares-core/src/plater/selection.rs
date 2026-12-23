@@ -60,7 +60,7 @@ fn translation_about_center(
 }
 
 /// `trafo · M` for every selected instance; returns each with its old `M`.
-pub(super) fn pretransform(
+fn pretransform(
     project: &mut Project,
     selected: &BTreeSet<InstanceKey>,
     trafo: Transform3d,

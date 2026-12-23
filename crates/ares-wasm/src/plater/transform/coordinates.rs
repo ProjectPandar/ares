@@ -56,20 +56,6 @@ fn coordinate_type(value: &str) -> Result<CoordinateType, JsValue> {
 
 #[wasm_bindgen]
 impl PlaterSession {
-    /// The Position field values `[x, y, z]` in `coordinate` (`update_settings_value`).
-    #[wasm_bindgen(js_name = positionFields)]
-    pub fn position_fields(
-        &self,
-        object: usize,
-        instance: usize,
-        coordinate: &str,
-    ) -> Result<Vec<f64>, JsValue> {
-        self.session
-            .instance_position(object, instance, coordinate_type(coordinate)?)
-            .map(Vec::from)
-            .map_err(js_error)
-    }
-
     /// A Position field edit, `edit_json` `{axis, value}`, in `coordinate`
     /// (`change_position_value`).
     #[wasm_bindgen(js_name = setPosition)]

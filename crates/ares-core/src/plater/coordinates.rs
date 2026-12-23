@@ -7,14 +7,13 @@ use std::collections::BTreeSet;
 
 use super::eigen::{scale_transform, translation_transform};
 use super::plate_list::InstanceKey;
+use super::scale::{EPSILON, rounded};
 use super::selection::{self, SyncRotationType, TransformationType};
 use super::session::check_axis;
+use super::transformation::{affine, linear};
 use super::{PlaterSession, transformation};
 use crate::geometry::{Matrix3, compute_rotation_scaling};
 use crate::{Point3d, Project, SliceError, Transform3d};
-
-/// `EPSILON` (`libslic3r.h:52`).
-const EPSILON: f64 = 1e-4;
 
 /// `ECoordinatesType` (`GUI_Geometry.hpp:7`), restricted to the two types one whole copy offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,25 +27,6 @@ pub enum CoordinateType {
 pub struct PositionEdit {
     pub axis: usize,
     pub value: f64,
-}
-
-fn rounded(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
-}
-
-fn linear(transform: Transform3d) -> Matrix3 {
-    let m = transform.as_matrix();
-    std::array::from_fn(|row| std::array::from_fn(|column| m[row][column]))
-}
-
-fn affine(matrix: Matrix3, offset: [f64; 3]) -> Transform3d {
-    let mut rows = [[0.0; 4]; 4];
-    for row in 0..3 {
-        rows[row][..3].copy_from_slice(&matrix[row]);
-        rows[row][3] = offset[row];
-    }
-    rows[3][3] = 1.0;
-    Transform3d::from_rows(rows)
 }
 
 fn linear_vector(matrix: Matrix3, vector: [f64; 3]) -> [f64; 3] {
@@ -93,7 +73,7 @@ fn object_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
 
 /// `Selection::get_full_unscaled_instance_local_bounding_box` (`Selection.cpp:1088-1105`):
 /// every volume's box in the object's own frame, ignoring the instance matrix.
-pub(super) fn local_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
+fn local_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in project.objects()[key.0].volumes() {
         let transform = volume.transform();
@@ -104,11 +84,7 @@ pub(super) fn local_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
     size(bbox)
 }
 
-pub(super) fn position_fields(
-    project: &Project,
-    key: InstanceKey,
-    coordinates: CoordinateType,
-) -> [f64; 3] {
+fn position_fields(project: &Project, key: InstanceKey, coordinates: CoordinateType) -> [f64; 3] {
     match coordinates {
         CoordinateType::World => {
             transformation::get_offset(selection::instance_transform(project, key))

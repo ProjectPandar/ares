@@ -74,19 +74,6 @@ fn plater_object_move_of_a_turned_cube_follows_its_axis_like_native() {
     session
         .rotate_instance(0, 0, [0.0, 0.0, FRAC_PI_4])
         .unwrap();
-    assert_eq!(
-        session
-            .instance_position(0, 0, CoordinateType::World)
-            .unwrap(),
-        [110.0, 110.0, 5.0]
-    );
-    assert_eq!(
-        session
-            .instance_position(0, 0, CoordinateType::Object)
-            .unwrap(),
-        [0.0, 0.0, 0.0]
-    );
-
     // N1: Rz45 * (10, 0, 0) is (7.0710678, 7.0710678, 0), added to the offset.
     session
         .set_instance_position(
@@ -105,12 +92,6 @@ fn plater_object_move_of_a_turned_cube_follows_its_axis_like_native() {
         5.0,
     ];
     assert_at(&session, (0, 0), linear_at(&about_z(45.0), offset));
-    assert_eq!(
-        session
-            .instance_position(0, 0, CoordinateType::Object)
-            .unwrap(),
-        [0.0, 0.0, 0.0]
-    );
     assert_plate_like_native("object-move-turned", &session, 1);
 }
 
@@ -139,12 +120,6 @@ fn plater_object_move_of_a_tilted_cube_drops_after_the_move() {
         .unwrap();
     let offset = [110.0, 105.0, grounded];
     assert_at(&session, (0, 0), linear_at(&about_x(30.0), offset));
-    assert_eq!(
-        session
-            .instance_position(0, 0, CoordinateType::Object)
-            .unwrap(),
-        [0.0, 0.0, 0.0]
-    );
 }
 
 #[test]

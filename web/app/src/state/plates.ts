@@ -144,7 +144,7 @@ export async function scaleInstance(target: InstanceRef, factor: Vec3) {
   applyLayout(await plater!.scale(target.object, target.instance, factor), currentPlate);
 }
 
-/** A Position field edit in world coordinates (GizmoObjectManipulation::change_position_value). */
+/** A Position field edit in the chosen coordinates (GizmoObjectManipulation::change_position_value). */
 export async function setInstancePosition(
   target: InstanceRef,
   axis: 0 | 1 | 2,
