@@ -10,7 +10,6 @@ use ares_core::{
     SliceError, SlicedPlate, UpwardMachineInput,
 };
 use std::{cell::RefCell, fs, io};
-
 mod context;
 mod errors;
 mod guards;
@@ -136,6 +135,7 @@ pub(super) async fn run(
     }
     let orient = args.orient == Some(1);
     project.check_post_process(&context).map_err(map_err)?;
+    crate::positional_warnings::report_mixed_load_warning(project.mixed_load_warning());
     if args.repair == Some(true) {
         project.repair_volumes().map_err(map_err)?;
     }

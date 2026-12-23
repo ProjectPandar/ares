@@ -2,36 +2,6 @@ use crate::{Project, SliceError, filament_mixer, project::raw_settings::RawConfi
 
 use super::manual_filament;
 
-/// `OrcaSlicer.cpp:4229-4240`: a mixed slot past the loaded filament count has no filament of its own.
-pub(super) fn check_load(
-    project: &Project,
-    count: usize,
-    inherits_group: Option<usize>,
-) -> Result<(), SliceError> {
-    let raw = &project.documents().project_settings_raw;
-    let flags = raw.get("filament_is_mixed").map_or(0, RawConfigValue::len);
-    let is_mixed: Vec<bool> = (0..flags)
-        .map(|slot| crate::options::slot_is_mixed(raw, slot))
-        .collect();
-    if filament_mixer::first_mixed_slot_without_own_filament(&is_mixed, count).is_none() {
-        return Ok(());
-    }
-    let stderr = inherits_group.map_or_else(String::new, |entries| {
-        if entries == count + 2 {
-            String::new()
-        } else {
-            format!(
-                "Warning: inherits_group has {entries} entries, expected {} for {count} filaments\n",
-                count + 2
-            )
-        }
-    });
-    Err(SliceError::MixedFilamentInvalid {
-        plate_index: 0,
-        stderr,
-    })
-}
-
 /// `OrcaSlicer.cpp:6680-6721`: refuse a plate whose unexpanded slots use a type-mismatched mixed slot.
 pub(super) fn check_plate(project: &Project, plate_index: u32) -> Result<(), SliceError> {
     let raw = &project.documents().project_settings_raw;
@@ -94,10 +64,7 @@ pub(super) fn check_plate(project: &Project, plate_index: u32) -> Result<(), Sli
         .iter()
         .any(|&slot| slots.contains(&(slot as i32 + 1)))
     {
-        return Err(SliceError::MixedFilamentInvalid {
-            plate_index,
-            stderr: String::new(),
-        });
+        return Err(SliceError::MixedFilamentInvalid { plate_index });
     }
     Ok(())
 }

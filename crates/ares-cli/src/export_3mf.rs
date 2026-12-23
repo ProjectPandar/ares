@@ -7,7 +7,6 @@ use crate::{
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
     settings_export::saved_export,
 };
-
 mod archive;
 mod model;
 mod options;
@@ -16,7 +15,7 @@ mod progress;
 mod saved;
 mod stl;
 
-use model::read_model;
+use model::version_report;
 use options::unsupported_option;
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
@@ -118,15 +117,8 @@ pub(super) async fn run_direct(
     }
     let technology = crate::failure::technology_without_presets(args, &output);
     let input_paths = args.inputs.clone();
-    let models = input_paths
-        .iter()
-        .map(|path| read_model(path, &output))
-        .collect::<Result<Vec<_>, _>>()?;
-    let version_report = args
-        .outputdir
-        .as_deref()
-        .unwrap_or_else(|| Path::new("."))
-        .join("result.json");
+    let models = model::read_models(&input_paths, &output)?;
+    let version_report = version_report(args);
     if let [(input, filename)] = models.as_slice()
         && !sliced
         && Path::new(filename)
@@ -149,6 +141,7 @@ pub(super) async fn run_direct(
         let (input, filename) = &models[0];
         let project = ares_core::CliUnsliced3mf::admit(input, filename)
             .map_err(|error| import_error(error, &args.inputs))?;
+        crate::positional_warnings::report_mixed_load_warning(project.mixed_load_warning());
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
         Some(project.with_volume_repair(args.repair == Some(true)))
     } else {
@@ -231,6 +224,13 @@ pub(super) async fn run_direct(
         let request = saved_export(args, &version_report, &overrides);
         let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
+        if let Err(error) = project.check_mixed_filament_load() {
+            return Err(crate::failure::mixed_filament_load_failure(
+                error,
+                &version_report,
+                upward_report,
+            ));
+        }
         args.diagnostics.project_vendors(
             source,
             (presets.settings, presets.filaments, presets.loaded_sources),

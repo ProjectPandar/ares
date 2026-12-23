@@ -23,6 +23,7 @@ pub(super) fn admit<'a>(
     };
     let mut admitted = CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
     admitted.check_post_process(context).map_err(map_err)?;
+    crate::positional_warnings::report_mixed_load_warning(admitted.mixed_load_warning());
     if args.repair {
         admitted.repair_volumes().map_err(map_err)?;
     }

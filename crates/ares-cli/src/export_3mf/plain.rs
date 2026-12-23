@@ -37,6 +37,7 @@ pub(super) fn export(
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
     };
+    crate::positional_warnings::report_mixed_load_warning(project.mixed_load_warning());
     if !project.is_plain_3mf() || ares_core::is_saved_project_input(bytes, filename) {
         return Err(super::unsupported_option(report, "--slice"));
     }

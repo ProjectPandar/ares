@@ -62,6 +62,18 @@ impl<'a> CliUnsliced3mf<'a> {
         self
     }
 
+    pub fn check_mixed_filament_load(&self) -> Result<(), SliceError> {
+        self.saved
+            .as_ref()
+            .map_or(Ok(()), |(_, loaded)| loaded.check_mixed_filament_load())
+    }
+
+    pub fn mixed_load_warning(&self) -> Option<String> {
+        self.saved
+            .as_ref()
+            .and_then(|(_, loaded)| loaded.mixed_load_warning())
+    }
+
     pub fn substitutions(&self) -> &[ConfigSubstitution] {
         self.saved
             .as_ref()

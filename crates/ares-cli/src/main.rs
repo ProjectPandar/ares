@@ -249,6 +249,7 @@ async fn run_slice(args: &SliceArgs, warnings: &mut PositionalWarnings) -> Resul
         let admitted =
             ares_core::CliPresetProject::open(&input, args.allow_newer_file).map_err(map_err)?;
         admitted.check_post_process(&context).map_err(map_err)?;
+        crate::positional_warnings::report_mixed_load_warning(admitted.mixed_load_warning());
         failure::reject_technology_mismatch(&admitted, &overrides, args.input(), args.output())?;
         warnings.record(args.input(), args.output(), admitted.substitutions());
         if let Some(catalog) = &args.project_preset_catalog

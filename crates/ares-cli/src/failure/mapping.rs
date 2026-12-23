@@ -24,6 +24,20 @@ pub(crate) fn slice_error_to_failure(
     )
 }
 
+pub(crate) fn mixed_filament_load_failure(
+    error: SliceError,
+    output: &Path,
+    upward: Vec<String>,
+) -> CliFailure {
+    slice_error_to_failure(
+        error,
+        output,
+        #[cfg(target_os = "linux")]
+        0,
+    )
+    .with_upward_report(upward)
+}
+
 pub(crate) fn slice_error_to_failure_staged(
     error: SliceError,
     output: &Path,
@@ -200,7 +214,6 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::MixedFilamentInvalid {
             #[cfg(target_os = "linux")]
             plate_index,
-            stderr,
         } => family(
             -69,
             #[cfg(target_os = "linux")]
@@ -213,7 +226,7 @@ pub(crate) fn slice_error_to_failure_staged(
             0.0,
             #[cfg(target_os = "linux")]
             "A mixed filament is invalid: its components are different filament types, or it has no filament of its own.",
-            stderr,
+            String::new(),
         ),
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),
         SliceError::EmptyFirstLayers { .. } => family::empty_first_layers(output, error),

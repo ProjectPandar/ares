@@ -94,6 +94,20 @@ impl<'a> CliPresetProject<'a> {
         project.validate_plate_selection(selection, self.is_bbl_family_3mf())
     }
 
+    /// `OrcaSlicer.cpp:4229-4240` over the loaded project's original filament count.
+    pub fn check_mixed_filament_load(&self) -> Result<(), SliceError> {
+        self.loaded
+            .as_deref()
+            .map_or(Ok(()), LoadedProfileProject::check_mixed_filament_load)
+    }
+
+    /// `OrcaSlicer.cpp:1854` `inherits_group` size warning for the loaded project.
+    pub fn mixed_load_warning(&self) -> Option<String> {
+        self.loaded
+            .as_deref()
+            .and_then(LoadedProfileProject::mixed_load_warning)
+    }
+
     /// Embedded project-settings substitutions captured during the single 3MF load.
     pub fn substitutions(&self) -> &[ConfigSubstitution] {
         self.loaded

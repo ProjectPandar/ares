@@ -165,6 +165,7 @@ pub(in crate::project::domain) fn compose(
     }
     // CLI:4243-4244 normalizes mixed metadata for the loaded logical slots.
     let filament_count = settings.project.preset.filament_settings_id.0.len();
+    crate::project::check_mixed_load_raw(&raw, filament_count)?;
     if missing_filament {
         // OrcaSlicer.cpp:3202–3206 allocates the process and machine columns
         // even with no loaded filament preset.

@@ -236,7 +236,6 @@ pub enum SliceError {
     /// `CLI_MIXED_FILAMENT_INVALID` (`OrcaSlicer.cpp:4229-4240,6680-6721`).
     MixedFilamentInvalid {
         plate_index: u32,
-        stderr: String,
     },
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
