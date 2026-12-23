@@ -302,7 +302,12 @@ pub(super) fn dispatch(
                         crate::fill::concentric_sparse::fill_concentric_sparse(
                             &domain,
                             fill.params.spacing,
-                            (&params, fill.params.smooth_factor, fill.params.resolution),
+                            (
+                                &params,
+                                fill.params.smooth_factor,
+                                fill.params.resolution,
+                                crate::ProcessSurfaceFillOrder::Default,
+                            ),
                             fill.params.loop_clipping,
                             traversal.scale,
                         )

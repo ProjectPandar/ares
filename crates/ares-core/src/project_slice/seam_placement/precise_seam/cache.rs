@@ -35,7 +35,7 @@ fn is_strong(mode: PreciseSeamType) -> bool {
 /// (reversed model order).
 pub(in crate::project_slice) fn modifier_slices(
     object: &ProjectObject,
-    object_transform: Transform3d,
+    (source_object_index, object_transform): (usize, Transform3d),
     scale: CoordinateScale,
     layer_zs: &[f32],
     cancel: &CancelToken,
@@ -45,15 +45,16 @@ pub(in crate::project_slice) fn modifier_slices(
     if layer_zs.is_empty() {
         return Ok((strong, weak));
     }
-    for volume in object.volumes() {
+    for (volume_index, volume) in object.volumes().iter().enumerate() {
         let Some(mode) = volume.precise_seam() else {
             continue;
         };
         let layers = slice_volume_layers(volume, object_transform, scale, layer_zs, cancel)?;
+        let key = (source_object_index, volume_index);
         if is_strong(mode) {
-            strong.push(StrongModifier { mode, layers });
+            strong.push(StrongModifier { mode, key, layers });
         } else {
-            weak.push(WeakModifier { mode, layers });
+            weak.push(WeakModifier { mode, key, layers });
         }
     }
     // Weak modifiers use last-write-wins, so apply the

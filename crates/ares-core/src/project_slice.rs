@@ -350,7 +350,9 @@ fn slice_plate_to_sink(
         sliced_plate.warnings.clone_from(&warnings);
     }
     let mut output = output?;
+    let export_warnings = context.pending_export_warnings().to_vec();
     output.warnings = warnings;
+    output.warnings.extend(export_warnings);
     Ok(output)
 }
 

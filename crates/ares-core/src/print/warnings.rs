@@ -13,6 +13,7 @@ pub enum SlicingNotificationType {
     EmptyGcodeLayers = 3,
     GcodeOverlap = 4,
     SlicingExclusionVolumeToolpath = 5,
+    SlicingPreciseSeamWarning = 6,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
