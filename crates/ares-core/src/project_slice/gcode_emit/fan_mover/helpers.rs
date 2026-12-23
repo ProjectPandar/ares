@@ -23,10 +23,19 @@ pub(super) struct LineMotion {
     pub(super) de: f32,
 }
 
-pub(super) fn set_fan_line(percent: i16, gcode_comments: bool) -> String {
+pub(super) fn set_fan_line(
+    percent: i16,
+    gcode_comments: bool,
+    part_cooling_fan_min_pwm: i32,
+) -> String {
     // `GCodeWriter::set_fan` (GCodeWriter.cpp:1114) terminates the command
     // with a newline; a buffered kickstart line then flushes as `raw + "\n"`
     // leaving a blank line after the command, matching upstream.
+    let mut percent = percent;
+    if percent > 0 && part_cooling_fan_min_pwm > 0 && i32::from(percent) < part_cooling_fan_min_pwm
+    {
+        percent = part_cooling_fan_min_pwm.min(i32::from(i16::MAX)) as i16;
+    }
     let comment = match (gcode_comments, percent == 0) {
         (true, true) => " ; disable fan",
         (true, false) => " ; enable fan",
@@ -49,23 +58,28 @@ pub(super) fn read_fan_speed(code: &str, flavor: GCodeFlavor) -> i16 {
         {
             return -1;
         }
-        word(code, 'S').map_or(-1, |s| (100.0 * s / 255.0) as i16)
+        word(code, 'S').map_or(-1, fan_percent)
     } else if code.starts_with("M127") || code.starts_with("M107") {
         0
     } else if code.starts_with("M126")
         && (flavor == GCodeFlavor::MakerWare || flavor == GCodeFlavor::Sailfish)
     {
-        word(code, 'T').map_or(-1, |t| (100.0 * t / 255.0) as i16)
+        word(code, 'T').map_or(-1, fan_percent)
     } else {
         -1
     }
+}
+
+fn fan_percent(speed: f32) -> i16 {
+    let speed = speed as i16;
+    (100.0 * f64::from(speed) / 255.0) as i16
 }
 
 pub(super) fn word(code: &str, letter: char) -> Option<f32> {
     code.split_whitespace().find_map(|token| {
         let mut characters = token.chars();
         let first = characters.next()?;
-        (first.eq_ignore_ascii_case(&letter))
+        (first == letter)
             .then(|| characters.as_str().parse::<f32>().ok())
             .flatten()
     })
@@ -86,14 +100,14 @@ pub(super) fn parse_motion(code: &str) -> LineMotion {
             continue;
         };
         match first {
-            'F' | 'f' => {
+            'F' => {
                 motion.has_f = true;
                 motion.f_mm_s = value / 60.0;
             }
-            'X' | 'x' => x = Some(value),
-            'Y' | 'y' => y = Some(value),
-            'Z' | 'z' => z = Some(value),
-            'E' | 'e' => e = Some(value),
+            'X' => x = Some(value),
+            'Y' => y = Some(value),
+            'Z' => z = Some(value),
+            'E' => e = Some(value),
             _ => {}
         }
     }
