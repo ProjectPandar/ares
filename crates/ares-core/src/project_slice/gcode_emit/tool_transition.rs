@@ -160,6 +160,8 @@ pub(super) fn set_extruder(
     filament: usize,
     context: Context<'_>,
 ) -> Result<(), SliceError> {
+    let position_before_toolchange = motion::capture_toolchange_position(state);
+    let output_start = output.len();
     if !state.extruders.multiple() {
         append_filament(
             output,
@@ -170,6 +172,9 @@ pub(super) fn set_extruder(
         )?;
         super::pressure_advance::append_selection(output, state, context.traversal, filament);
         motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
+        if let Some(before) = position_before_toolchange.as_ref() {
+            motion::synchronize_toolchange_position(state, before, &output[output_start..]);
+        }
         return Ok(());
     }
     state.toolchange_count += 1;
@@ -242,6 +247,9 @@ pub(super) fn set_extruder(
     super::pressure_advance::append_selection(output, state, context.traversal, filament);
     state.bbl_init_pending = false;
     state.last_position_defined = false;
+    if let Some(before) = position_before_toolchange.as_ref() {
+        motion::synchronize_toolchange_position(state, before, &output[output_start..]);
+    }
     Ok(())
 }
 

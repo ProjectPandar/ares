@@ -7,7 +7,10 @@ use crate::project_slice::gcode_emit::processor::motion_util::{
 use std::f64::consts::PI;
 
 impl MotionState {
-    pub(super) fn motion(&mut self, code: &str) -> Option<MotionBlock> {
+    pub(in crate::project_slice::gcode_emit) fn motion(
+        &mut self,
+        code: &str,
+    ) -> Option<MotionBlock> {
         if code == "G20" {
             self.units = 25.4;
             return None;
@@ -49,7 +52,7 @@ impl MotionState {
             return firmware::emulate_firmware_retraction(self, command);
         }
         if command == "G28" {
-            let homed = homing::homed_axes(code);
+            let homed = super::super::gcode_reader::homed_axes(code);
             self.processing_homing_move = true;
             let block = self.motion(&homing::homing_g1(homed));
             self.processing_homing_move = false;
@@ -61,7 +64,14 @@ impl MotionState {
             let words = scan_linear_code(code, precise);
             return self.linear_motion(words);
         }
+        if command == "M132" {
+            reset_m132_origins(&mut self.origin, code);
+            return None;
+        }
         if !matches!(command, "G2" | "G3") {
+            return None;
+        }
+        if !arc::admits(code) {
             return None;
         }
         if let Some(value) = word(code, 'F') {
@@ -265,5 +275,16 @@ impl MotionState {
             },
             e_only,
         })
+    }
+}
+
+fn reset_m132_origins(origin: &mut [f64; 4], code: &str) {
+    let trimmed = code.trim_start_matches([' ', '\t']);
+    let rest = trimmed.split_once([' ', '\t']).map_or("", |(_, rest)| rest);
+    let words = super::super::gcode_reader::parse_axis_words(rest.as_bytes());
+    for (letter, axis) in [(b'X', 0), (b'Y', 1), (b'Z', 2), (b'E', 3)] {
+        if words.raw_present(letter) {
+            origin[axis] = 0.0;
+        }
     }
 }

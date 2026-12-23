@@ -9,9 +9,19 @@
 use ares_core::GenerationMetadata;
 use serde_json::{Value, json};
 
+#[cfg(target_os = "linux")]
+use std::{ffi::OsString, fs, path::Path};
+
 use crate::{
     OrcaRunner,
     runner::{native_api_cli::NativeCase, profile_entry::plater_archive::rewrite_archive},
+};
+#[cfg(target_os = "linux")]
+use crate::{
+    artifacts,
+    case_support::{cli_inventory, cli_run},
+    golden::{GeneratorKind, normalize_one_generator_line},
+    native_wall_clock::result_comparison_bytes,
 };
 
 const STOCK: &[u8] = include_bytes!("../../../../../tests/parity/replay/ender3-classic.3mf");
@@ -125,5 +135,97 @@ fn vm104_vm109_update_move_vertex_temperature_like_native() {
     assert_eq!(
         actual, expected,
         "VM104/VM109 move-vertex temperature must match Native"
+    );
+}
+
+#[cfg(target_os = "linux")]
+const PROCESSOR_STATE_PROBE: &str = "G90\nM83\nG1 X30 Y30 Z0.5 E1 F6000\nG3 X60 Y60 F1200 E2\nG1 X80 Y80 E2 F2400\nG2 X90 Y40 R0 F600 E2\nG1 X100 Y50 E2 F2400\nG3 X110 Y60 I F900 E2\nG1 X120 Y70 E2 F2400\nG3 X130 Y80 J F900 E2\nG1 X140 Y90 E2 F2400\nM82\nG92\nM132 X Y Z E\nG1 X10 Y10 Z0.2 E12 F3000\nG1 X40 Y40 E13 F3000";
+
+#[cfg(target_os = "linux")]
+#[test]
+fn invalid_arc_admission_and_m132_match_native_complete_processor_output() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = append_start_gcode(STOCK, PROCESSOR_STATE_PROBE);
+    let root = tempfile::Builder::new()
+        .prefix("processor-arc-m132-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("input.3mf");
+    fs::write(&input, &project).unwrap();
+    let argv: Vec<OsString> = [
+        "--debug",
+        "0",
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        input.to_str().unwrap(),
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    let native = cli_run(runner.bin(), &root, "native", &argv);
+    let ares = cli_run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert_eq!(
+        native.status.code(),
+        Some(0),
+        "Native exit at {root:?}: {}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    assert_eq!(
+        ares.status.code(),
+        native.status.code(),
+        "exit at {root:?}: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    assert_eq!(ares.stdout, native.stdout, "{root:?}");
+    assert_eq!(ares.stderr, native.stderr, "{root:?}");
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    assert_eq!(
+        cli_inventory(&ares_cwd),
+        cli_inventory(&native_cwd),
+        "{root:?}"
+    );
+    let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
+    let ares_report = fs::read(ares_cwd.join("out/result.json")).unwrap();
+    assert_eq!(
+        result_comparison_bytes(&ares_report),
+        result_comparison_bytes(&native_report),
+        "result.json at {root:?}"
+    );
+    let native_gcode = fs::read(native_cwd.join("out/plate_1.gcode")).unwrap();
+    let ares_gcode = fs::read(ares_cwd.join("out/plate_1.gcode")).unwrap();
+    let native_text = normalize_one_generator_line(&native_gcode, GeneratorKind::Orca).unwrap();
+    let ares_text = normalize_one_generator_line(&ares_gcode, GeneratorKind::Ares).unwrap();
+    let native_text = String::from_utf8(native_text).unwrap();
+    let ares_text = String::from_utf8(ares_text).unwrap();
+    for line in PROCESSOR_STATE_PROBE.lines() {
+        assert!(
+            native_text.lines().any(|candidate| candidate == line),
+            "Native missing probe line {line:?} at {root:?}"
+        );
+    }
+    for suffix in [
+        "; estimated printing time (normal mode) = ",
+        "; estimated first layer printing time (normal mode) = ",
+        "; filament used [mm] = ",
+        "; total filament used [g] = ",
+    ] {
+        assert!(
+            native_text.lines().any(|line| line.starts_with(suffix)),
+            "Native missing {suffix} at {root:?}"
+        );
+        assert!(
+            ares_text.lines().any(|line| line.starts_with(suffix)),
+            "Ares missing {suffix} at {root:?}"
+        );
+    }
+    assert_eq!(
+        ares_text, native_text,
+        "complete G-code including time statistics at {root:?}"
     );
 }

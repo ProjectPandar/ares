@@ -64,6 +64,7 @@ pub(super) fn append_inward_move(
     state.y = y;
     state.last_scaled_position = (point.x(), point.y());
     state.last_position_defined = true;
+    state.pending_start_position = None;
 }
 
 fn clipped_last(path: &ExtrusionPath, distance: f64, scale: CoordinateScale) -> Cow<'_, [Point3]> {
