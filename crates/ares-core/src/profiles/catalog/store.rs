@@ -71,7 +71,7 @@ impl Catalog {
         // PresetBundle.cpp:581–605 replaces the config, not the CLI's type.
         let mut resolved = admitted.record.document.clone();
         resolved.kind = kind_name(kind).to_owned();
-        Ok((resolved, admitted.process_parent.as_ref()))
+        Ok((resolved, admitted.parent.as_ref()))
     }
 
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {
