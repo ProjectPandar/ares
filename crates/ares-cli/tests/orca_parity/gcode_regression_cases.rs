@@ -208,3 +208,6 @@ mod trapezoidal_smoothing;
 
 #[path = "firmware_retraction_feedrate.rs"]
 mod firmware_retraction_feedrate;
+
+#[path = "by_object_ooze_cooldown.rs"]
+mod by_object_ooze_cooldown;
