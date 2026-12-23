@@ -1,7 +1,6 @@
 //! `AdaptivePAProcessor`, after cooling and fan movement.
 
 mod model;
-mod number;
 mod pchip;
 mod scan;
 pub(crate) mod validation;

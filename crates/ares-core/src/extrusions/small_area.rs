@@ -79,26 +79,26 @@ fn parse_points(entries: Vec<String>) -> Result<Vec<(f64, f64)>, SmallAreaFlowEr
     let mut points = Vec::new();
     for line in entries {
         let Some((first, rest)) = line.split_once(',') else {
-            if line.is_empty() {
-                continue;
-            }
-            let first = line.trim();
+            let first = trim_c_space(&line);
             if first.is_empty() {
                 continue;
             }
-            parse_stod(first).map_err(|()| parse_error(&line))?;
+            crate::stod::parse_stod(first).ok_or_else(|| parse_error(&line))?;
             continue;
         };
-        let first = first.trim();
+        let first = trim_c_space(first);
         if first.is_empty() {
             continue;
         }
-        let length = parse_stod(first).map_err(|()| parse_error(&line))?;
+        let length = crate::stod::parse_stod(first).ok_or_else(|| parse_error(&line))?;
         if rest.is_empty() {
             continue;
         }
         let second = rest.split_once(',').map_or(rest, |(second, _)| second);
-        let factor = parse_stod(second).map_err(|()| parse_error(&line))?;
+        if second.is_empty() {
+            continue;
+        }
+        let factor = crate::stod::parse_stod(second).ok_or_else(|| parse_error(&line))?;
         points.push((length, factor));
     }
     validate_points(&points)?;
@@ -165,159 +165,15 @@ fn validate_points(points: &[(f64, f64)]) -> Result<(), SmallAreaFlowError> {
     Ok(())
 }
 
-fn is_c_space(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
+fn is_c_space(character: char) -> bool {
+    matches!(
+        character,
+        ' ' | '\t' | '\n' | '\r' | '\u{000b}' | '\u{000c}'
+    )
 }
 
-/// C++ `std::stod` uses `strtod`: numeric prefix, hex floats, inf/nan, and
-/// out-of-range (overflow or underflow to zero) exceptions.
-fn parse_stod(text: &str) -> Result<f64, ()> {
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() && is_c_space(bytes[index]) {
-        index += 1;
-    }
-    let start = index;
-    if index >= bytes.len() {
-        return Err(());
-    }
-    let negative = match bytes[index] {
-        b'+' => {
-            index += 1;
-            false
-        }
-        b'-' => {
-            index += 1;
-            true
-        }
-        _ => false,
-    };
-    let rest = &text[index..];
-    if rest.len() >= 3 && rest.as_bytes()[..3].eq_ignore_ascii_case(b"inf") {
-        return Ok(if negative {
-            f64::NEG_INFINITY
-        } else {
-            f64::INFINITY
-        });
-    }
-    if rest.len() >= 3 && rest.as_bytes()[..3].eq_ignore_ascii_case(b"nan") {
-        return Ok(if negative { -f64::NAN } else { f64::NAN });
-    }
-    if index + 1 < bytes.len() && bytes[index] == b'0' && matches!(bytes[index + 1], b'x' | b'X') {
-        return parse_hex_float(text, start, index + 2, negative);
-    }
-    let mut saw_digit = false;
-    while index < bytes.len() && bytes[index].is_ascii_digit() {
-        saw_digit = true;
-        index += 1;
-    }
-    if index < bytes.len() && bytes[index] == b'.' {
-        index += 1;
-        while index < bytes.len() && bytes[index].is_ascii_digit() {
-            saw_digit = true;
-            index += 1;
-        }
-    }
-    if !saw_digit {
-        return Err(());
-    }
-    let mantissa_end = index;
-    if index < bytes.len() && matches!(bytes[index], b'e' | b'E') {
-        let mut exponent = index + 1;
-        if exponent < bytes.len() && matches!(bytes[exponent], b'+' | b'-') {
-            exponent += 1;
-        }
-        let digits = exponent;
-        while exponent < bytes.len() && bytes[exponent].is_ascii_digit() {
-            exponent += 1;
-        }
-        if exponent > digits {
-            index = exponent;
-        }
-    }
-    let token = &text[start..index];
-    let value: f64 = token.parse().map_err(|_| ())?;
-    if !value.is_finite() {
-        return Err(());
-    }
-    if value == 0.0
-        && text[start..mantissa_end]
-            .bytes()
-            .any(|byte| (b'1'..=b'9').contains(&byte))
-    {
-        return Err(());
-    }
-    Ok(value)
-}
-
-fn parse_hex_float(text: &str, start: usize, mut index: usize, negative: bool) -> Result<f64, ()> {
-    let bytes = text.as_bytes();
-    let mut value = 0.0_f64;
-    let mut fractional = 0_i32;
-    let mut saw_digit = false;
-    let mut after_dot = false;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if byte == b'.' && !after_dot {
-            after_dot = true;
-            index += 1;
-            continue;
-        }
-        let digit = match byte {
-            b'0'..=b'9' => byte - b'0',
-            b'a'..=b'f' => byte - b'a' + 10,
-            b'A'..=b'F' => byte - b'A' + 10,
-            _ => break,
-        };
-        saw_digit = true;
-        value = value * 16.0 + f64::from(digit);
-        if after_dot {
-            fractional += 4;
-        }
-        index += 1;
-    }
-    if !saw_digit {
-        return parse_stod_decimal_prefix(text, start, index);
-    }
-    let mut exponent = 0_i32;
-    if index < bytes.len() && matches!(bytes[index], b'p' | b'P') {
-        let mut cursor = index + 1;
-        let mut sign = 1_i32;
-        if cursor < bytes.len() && matches!(bytes[cursor], b'+' | b'-') {
-            if bytes[cursor] == b'-' {
-                sign = -1;
-            }
-            cursor += 1;
-        }
-        let digits = cursor;
-        let mut parsed = 0_i32;
-        while cursor < bytes.len() && bytes[cursor].is_ascii_digit() {
-            parsed = parsed
-                .saturating_mul(10)
-                .saturating_add(i32::from(bytes[cursor] - b'0'));
-            cursor += 1;
-        }
-        if cursor > digits {
-            exponent = sign.saturating_mul(parsed);
-        }
-    }
-    let mut result = value * 2_f64.powi(exponent.saturating_sub(fractional));
-    if !result.is_finite() {
-        return Err(());
-    }
-    if result == 0.0 && value != 0.0 {
-        return Err(());
-    }
-    if negative {
-        result = -result;
-    }
-    Ok(result)
-}
-
-fn parse_stod_decimal_prefix(text: &str, start: usize, index: usize) -> Result<f64, ()> {
-    // `0x` without hex digits falls back to strtod parsing the leading `0`.
-    let token = &text[start..index.saturating_sub(1)];
-    token.parse().map_err(|_| ())
+fn trim_c_space(text: &str) -> &str {
+    text.trim_matches(is_c_space)
 }
 
 #[derive(Clone, Debug, PartialEq)]

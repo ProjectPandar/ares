@@ -10,7 +10,7 @@ impl Model {
         for line in csv.split_terminator('\n') {
             let mut row = [0.0; 3];
             for (slot, value) in row.iter_mut().zip(line.split_terminator(',')) {
-                *slot = super::number::parse(value)?;
+                *slot = crate::stod::parse(value)?;
             }
             rows.push((row[2], row[1], row[0]));
         }

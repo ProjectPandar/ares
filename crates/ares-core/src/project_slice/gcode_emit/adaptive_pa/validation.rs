@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use super::number;
+use crate::stod;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct AdaptivePaModelError {
@@ -101,7 +101,7 @@ pub(crate) fn validate_adaptive_pa_model(model_str: &str) -> Result<(), Adaptive
         }
         let fields = comma_fields(&line);
         let parse = |value: &str| {
-            number::parse(value).ok_or_else(|| {
+            stod::parse(value).ok_or_else(|| {
                 AdaptivePaModelError::new(line_number, ModelErrorKind::InvalidNumericValue)
             })
         };
@@ -144,5 +144,5 @@ pub(crate) fn validate_adaptive_pa_model(model_str: &str) -> Result<(), Adaptive
 pub(crate) fn adaptive_pa_model_has_measurements(model_str: &str) -> bool {
     model_str
         .split_terminator('\n')
-        .any(|line| comma_fields(line).into_iter().any(number::strtod_nonzero))
+        .any(|line| comma_fields(line).into_iter().any(stod::strtod_nonzero))
 }
