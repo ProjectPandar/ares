@@ -117,7 +117,7 @@ fn mesh_3mf((vertices, triangles): (Vec<[f32; 3]>, Vec<[usize; 3]>)) -> Vec<u8> 
     model_archive(&xml)
 }
 
-fn compare_mesh(name: &str, mesh: (Vec<[f32; 3]>, Vec<[usize; 3]>)) {
+pub(super) fn compare_mesh(name: &str, mesh: (Vec<[f32; 3]>, Vec<[usize; 3]>)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };

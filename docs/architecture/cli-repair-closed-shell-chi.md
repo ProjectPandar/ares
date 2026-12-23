@@ -1,5 +1,8 @@
 # Spec — `--repair` admits closed shells of any genus, pinched fans excluded
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Gap
 
 The closed-shell predicate in `exact_cleanup`

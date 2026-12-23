@@ -11,7 +11,6 @@ inputs:
     default: |
       resources/profiles
       resources/printers
-      tests/data/test_stl/ASCII
       src/libslic3r
       deps_src/glu-libtess
       src/OrcaSlicer.cpp

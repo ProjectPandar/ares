@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Face, Vertex, cross, dot, find, front, merge_vertices, minus, union};
+use super::{Face, Vertex, cross, dot, find, minus, surface::Surface, union};
 
 mod project;
 mod snap;
@@ -15,6 +15,7 @@ type Cycle = Vec<Edge>;
 
 #[derive(Clone, Copy)]
 struct Edge {
+    id: usize,
     from: usize,
     to: usize,
     face: usize,
@@ -33,84 +34,39 @@ fn distance_squared(a: Point, b: Point) -> f64 {
     dot(d, d)
 }
 
-/// Match each border halfedge to its incident face. Its direction is
-/// opposite the edge in that face, and its target starts the cycle.
-fn borders(faces: &[Face]) -> Option<Vec<Cycle>> {
-    let rings = merge_vertices::rings(faces)?;
-    let mut incident = HashMap::new();
-    for ring in &rings {
-        let mut from = *ring.last()?;
-        for &to in ring {
-            incident.insert((to, from), None);
-            from = to;
-        }
-    }
-    for (i, &[a, b, c]) in faces.iter().enumerate() {
-        for pair in [(a, b), (b, c), (c, a)] {
-            if let Some(index) = incident.get_mut(&pair) {
-                *index = Some(i);
-            }
-        }
-    }
-    let mut cycles = Vec::with_capacity(rings.len());
-    for ring in rings {
-        let mut cycle = Vec::with_capacity(ring.len());
-        let mut from = *ring.last()?;
-        for to in ring {
-            cycle.push(Edge {
-                from,
-                to,
-                face: incident[&(to, from)]?,
-            });
-            from = to;
-        }
-        cycles.push(cycle);
-    }
-    Some(cycles)
+/// Border loops in `extract_boundary_cycles` order.
+fn borders(surface: &Surface) -> Vec<Cycle> {
+    let edge = |id| {
+        let (from, to) = surface.ends(id);
+        let face = surface.borders[&id].face;
+        Edge { id, from, to, face }
+    };
+    let cycles = surface.cycles().into_iter();
+    cycles
+        .map(|cycle| cycle.into_iter().map(edge).collect())
+        .collect()
 }
 
 pub(super) fn close(
     vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
+    surface: &mut Surface,
     provenance: &mut Vec<Vec<usize>>,
-) -> Option<()> {
-    let mut cycles = borders(faces)?;
-    if cycles.is_empty() {
-        // A closed input that failed shell admission must not retry as a hole.
-        return None;
-    }
+    tolerance: f64,
+) {
     let mut points: Vec<_> = vertices.iter().map(|p| p.map(f64::from)).collect();
-    if reverse_components(&points, faces, &cycles) {
-        cycles = borders(faces)?;
-        cycles = stitch::run(&points, faces, cycles)?;
+    if reverse_components(&points, surface) {
+        stitch::run(&points, surface);
     }
-    cycles = stitch::run(&points, faces, cycles)?;
-    if !cycles.is_empty() {
-        let tolerance = front::soup_tolerance(vertices);
-        let locks = snap::positions(&mut points, faces, &cycles, tolerance);
-        let splits = project::projections(&points, &cycles, &locks, tolerance);
-        project::split(&mut points, faces, provenance, splits);
-        cycles = borders(faces)?;
-        stitch::run(&points, faces, cycles)?;
-        publish(vertices, faces, &points);
+    stitch::run(&points, surface);
+    if surface.borders.is_empty() {
+        return;
     }
-    Some(())
-}
-
-/// Only append moved or new points. Truncating on a failed fill then
-/// restores the caller's mesh, including vertices shared before a cut.
-fn publish(vertices: &mut Vec<Vertex>, faces: &mut [Face], points: &[Point]) {
-    let original = vertices.len();
-    let mut remap = HashMap::new();
-    for v in faces.iter_mut().flatten() {
-        let p = points[*v].map(|x| x as f32);
-        if *v >= original || vertices[*v] != p {
-            *v = *remap.entry(*v).or_insert_with(|| {
-                vertices.push(p);
-                vertices.len() - 1
-            });
-        }
-    }
+    let cycles = borders(surface);
+    let locks = snap::positions(&mut points, &surface.faces, &cycles, tolerance);
+    let splits = project::projections(&points, &cycles, &locks, tolerance);
+    project::split(&mut points, surface, provenance, splits);
+    stitch::run(&points, surface);
+    *vertices = points.into_iter().map(|p| p.map(|x| x as f32)).collect();
 }
 
 /// CGAL orientation.h:1483-1524 filters a repeated edge in either
@@ -153,12 +109,13 @@ fn face_components(faces: &[Face]) -> (Vec<usize>, Vec<usize>) {
 
 /// Select reversible neighbours largest first, breaking ties by the
 /// first face in the component (orientation.h:1531-1619).
-fn reverse_components(points: &[Point], faces: &mut [Face], cycles: &[Cycle]) -> bool {
-    let matches = directed_matches(points, cycles);
+fn reverse_components(points: &[Point], surface: &mut Surface) -> bool {
+    let cycles = borders(surface);
+    let matches = directed_matches(points, &cycles);
     if !matches.values().any(|ids| ids.len() == 2) {
         return false;
     }
-    let (component, sizes) = face_components(faces);
+    let (component, sizes) = face_components(&surface.faces);
     let mut neighbors = HashMap::<usize, Vec<usize>>::new();
     let mut ignore = vec![false; cycles.len()];
     let mut owner = vec![0; cycles.len()];
@@ -198,9 +155,15 @@ fn reverse_components(points: &[Point], faces: &mut [Face], cycles: &[Cycle]) ->
             }
         }
     }
-    for (face, id) in faces.iter_mut().zip(component) {
-        if reverse.contains(&id) {
-            face.reverse();
+    for (face, id) in component.iter().enumerate() {
+        if reverse.contains(id) {
+            surface.faces[face].reverse();
+            surface.edges[face][..2].reverse();
+        }
+    }
+    for border in surface.borders.values_mut() {
+        if reverse.contains(&component[border.face]) {
+            std::mem::swap(&mut border.next, &mut border.prev);
         }
     }
     !reverse.is_empty()

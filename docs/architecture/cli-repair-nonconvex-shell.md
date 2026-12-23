@@ -1,5 +1,8 @@
 # Spec — `--repair` admits non-convex closed shells proven intersection-free
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Gap
 
 Under `--repair`, `exact_cleanup`

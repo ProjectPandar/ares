@@ -1,5 +1,8 @@
 # Orient open triangle soups before filling holes
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 Both sliced repair and raw STL export reach `exact_cleanup_sliced`. An open
 boundary can survive exact coordinate cleanup even when the faces on either
 side of an interior edge run in the same direction. The hole walker needs a

@@ -8,7 +8,7 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use super::{ares, native, write_native_presets};
 use crate::OrcaRunner;
 
-type Mesh = (Vec<[f32; 3]>, Vec<[usize; 3]>);
+pub(super) type Mesh = (Vec<[f32; 3]>, Vec<[usize; 3]>);
 
 #[test]
 fn cli_repair_export_stl_inverted_inner_matches_native() {
@@ -107,7 +107,7 @@ fn mesh_3mf((vertices, triangles): Mesh) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn box_mesh(lo: [f32; 3], hi: [f32; 3]) -> Mesh {
+pub(super) fn box_mesh(lo: [f32; 3], hi: [f32; 3]) -> Mesh {
     let [x0, y0, z0] = lo;
     let [x1, y1, z1] = hi;
     let vertices = vec![
@@ -137,7 +137,7 @@ fn box_mesh(lo: [f32; 3], hi: [f32; 3]) -> Mesh {
     (vertices, triangles)
 }
 
-fn joined(parts: Vec<Mesh>) -> Mesh {
+pub(super) fn joined(parts: Vec<Mesh>) -> Mesh {
     let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
     for (part_vertices, part_triangles) in parts {
         let offset = vertices.len();

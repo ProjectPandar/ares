@@ -1,5 +1,5 @@
-//! The exact-only branch of `MeshRepair.cpp::repair_its`.
-use std::collections::{HashMap, HashSet, hash_map::Entry};
+//! `MeshRepair.cpp` for one volume.
+use std::collections::{HashMap, hash_map::Entry};
 
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
@@ -8,152 +8,40 @@ mod cdt2;
 mod cracks;
 mod cubic;
 mod degenerate;
-mod front;
 mod merge_vertices;
 mod multi;
 mod orient;
 mod planar;
-mod points;
 mod quad;
-mod resolve;
 mod self_intersection;
+mod shells;
+mod soup;
+mod surface;
+mod unit;
 mod weld_border;
 
-pub(super) const OPEN_SHELL: &str =
+const OPEN_SHELL: &str =
     "STL repair requires one closed consistently wound shell after exact cleanup";
-
-pub(in crate::project) use points::exact_cleanup_sliced;
-
-fn exact_cleanup(
-    vertices: &[Vertex],
-    faces: &mut Vec<Face>,
-    order: &mut points::Order,
-) -> Result<Vec<Vec<usize>>, SliceError> {
-    let components = multi::partition(vertices.len(), faces);
-    if components.len() > 1 {
-        return multi::admit_unchanged(vertices, faces, &components, order);
-    }
-    exact_single(vertices, faces, order)
-}
 
 pub(in crate::project) enum Failure {
     NoVolume,
     Unsupported(SliceError),
 }
 
-/// MeshRepair.cpp:1105-1146. Only completed shell resolution can prove
-/// the whole volume empty. A remainder can be empty beside a taken shell.
-/// On failure ModelVolume::repair keeps the input mesh (Model.cpp:3029-3048).
-pub(super) fn repair_volume(
+/// `MeshRepair.cpp::repair_its`. `None` means the input needs no change. On
+/// failure ModelVolume::repair keeps the input mesh (Model.cpp:3029-3048).
+pub(in crate::project) fn repair_volume(
     vertices: &mut Vec<Vertex>,
     faces: &mut Vec<Face>,
-) -> Result<Vec<Vec<usize>>, Failure> {
-    repair(vertices, faces, &mut points::Order(None))
+) -> Result<Option<Vec<Vec<usize>>>, Failure> {
+    Ok(soup::repair_soup(vertices, faces)?.map(|repaired| {
+        *vertices = repaired.vertices;
+        *faces = repaired.faces;
+        repaired.sources
+    }))
 }
 
-fn repair(
-    vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
-    order: &mut points::Order,
-) -> Result<Vec<Vec<usize>>, Failure> {
-    let original = faces.clone();
-    let vertex_count = vertices.len();
-    let error = match exact_cleanup(vertices, faces, order) {
-        Ok(provenance) => return Ok(provenance),
-        Err(error) => error,
-    };
-    faces.clone_from(&original);
-    let result = front::take_closed_repair(vertices, faces, order).or_else(|_| {
-        order.clear();
-        repair_remainder(vertices, faces, order)
-    });
-    let failure = match result {
-        Ok(provenance) if !faces.is_empty() => return Ok(provenance),
-        Ok(_) => Failure::NoVolume,
-        Err(_) => Failure::Unsupported(error),
-    };
-    vertices.truncate(vertex_count);
-    *faces = original;
-    Err(failure)
-}
-
-// Both the whole-soup fallback and the remainder after closed-shell
-// takes weld before orientation and per-component fill (:1089-1103).
-fn repair_remainder(
-    vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
-    order: &mut points::Order,
-) -> Result<Vec<Vec<usize>>, SliceError> {
-    let mut soup = weld_border::clean(vertices, faces)?;
-    let vertex_count = vertices.len();
-    let mut remainder = order.remainder(&soup.faces, vertex_count);
-    if orient::orient_faces(vertices, faces, &mut soup, &mut remainder).is_ok() {
-        return Ok(soup.provenance);
-    }
-    // A failed fan split can append vertices. Fill the same welded soup.
-    vertices.truncate(vertex_count);
-    soup.provenance.truncate(soup.faces.len());
-    planar::fill_planar_holes(vertices, faces, soup, &mut remainder)
-}
-
-fn exact_single(
-    vertices: &[Vertex],
-    faces: &mut Vec<Face>,
-    order: &mut points::Order,
-) -> Result<Vec<Vec<usize>>, SliceError> {
-    if !one_soup(vertices.len(), faces) {
-        return Err(unsupported(
-            "STL repair requires one vertex-connected input shell",
-        ));
-    }
-    // clean_soup uses the lowest original index for exact coincident vertices.
-    let merged = merged_indices(vertices);
-    let (mut cleaned, provenance) = cleaned_faces(faces, &merged)?;
-    let Some(used) = closed_shell(&cleaned) else {
-        return Err(unsupported(OPEN_SHELL));
-    };
-    let (convex, flat) = outward_convex(vertices, &cleaned, used);
-    if flat {
-        return Err(unsupported(
-            "STL repair requires an outward convex shell enclosing volume",
-        ));
-    }
-    // Closed oriented shells Native takes unchanged
-    // (`MeshRepair.cpp:340-366`) are admitted without the convexity gate
-    // only when proven free of proper self-intersections; shells Native
-    // would repair locally (`MeshRepair.cpp:850-874`) stay refused here.
-    // The one exception mirrors upstream's own bail: when over 5% of
-    // faces properly intersect, upstream leaves the shell to slicing
-    // (`MeshRepair.cpp:858-862`). CGAL's pair set is a superset of the
-    // proper pairs counted here (closed contact included), so a proper
-    // count over 5% implies the CGAL count is over 5% too and upstream
-    // bails, leaving the mesh unchanged.
-    if !convex {
-        let distinct = self_intersection::proper_intersecting_faces(vertices, &cleaned);
-        if distinct > 0 && 20 * distinct <= cleaned.len() {
-            return Err(unsupported(
-                "STL repair requires a self-intersection-free shell",
-            ));
-        }
-    }
-    if cleaned != *faces {
-        if closed_shell(faces).is_some() {
-            return Err(unsupported(
-                "STL repair cannot weld an already closed indexed shell",
-            ));
-        }
-        order.cleaned(&cleaned, vertices.len());
-        // CGAL's add_face records the closing halfedge. MeshRepair.cpp:1175–1177
-        // exports its source, its target, then the next halfedge's target.
-        for face in &mut cleaned {
-            face.rotate_right(1);
-        }
-        *faces = cleaned;
-    }
-    Ok(provenance)
-}
-
-pub(super) fn merged_indices(vertices: &[Vertex]) -> Vec<usize> {
+fn merged_indices(vertices: &[Vertex]) -> Vec<usize> {
     let mut index = HashMap::new();
     vertices
         .iter()
@@ -162,10 +50,7 @@ pub(super) fn merged_indices(vertices: &[Vertex]) -> Vec<usize> {
         .collect()
 }
 
-pub(super) fn cleaned_faces(
-    faces: &[Face],
-    merged: &[usize],
-) -> Result<(Vec<Face>, Vec<Vec<usize>>), SliceError> {
+fn cleaned_faces(faces: &[Face], merged: &[usize]) -> (Vec<Face>, Vec<Vec<usize>>) {
     struct Entry {
         face: Face,
         source: usize,
@@ -247,7 +132,7 @@ pub(super) fn cleaned_faces(
             provenance.push(group.clone());
         }
     }
-    Ok((cleaned, provenance))
+    (cleaned, provenance)
 }
 
 fn find(parents: &mut [usize], mut i: usize) -> usize {
@@ -264,31 +149,10 @@ fn union(parents: &mut [usize], a: usize, b: usize) {
     parents[a.max(b)] = a.min(b);
 }
 
-fn one_soup(vertices: usize, faces: &[Face]) -> bool {
-    let mut parents: Vec<_> = (0..vertices).collect();
-    for &[a, b, c] in faces {
-        union(&mut parents, a, b);
-        union(&mut parents, a, c);
-    }
-    let root = find(&mut parents, faces[0][0]);
-    faces.iter().all(|f| find(&mut parents, f[0]) == root)
-}
-
-fn closed_shell(faces: &[Face]) -> Option<HashSet<usize>> {
-    let shell = oriented_manifold(faces)?;
-    (faces.len() >= 4 && shell.closed && shell.connected)
-        .then(|| faces.iter().flatten().copied().collect())
-}
-
-struct Manifold {
-    closed: bool,
-    connected: bool,
-}
-
 /// `analyze_topology` (MeshRepair.cpp:217–251) allows single-use edges
-/// but requires opposite twins and a single fan at each vertex.
-fn oriented_manifold(faces: &[Face]) -> Option<Manifold> {
-    let mut parents: Vec<_> = (0..faces.len()).collect();
+/// but requires opposite twins and a single fan at each vertex. Returns
+/// whether the faces are closed.
+fn oriented_manifold(faces: &[Face]) -> Option<bool> {
     let mut fans: Vec<_> = (0..3 * faces.len()).collect();
     let mut edges = HashMap::new();
     for (i, &[a, b, c]) in faces.iter().enumerate() {
@@ -304,7 +168,6 @@ fn oriented_manifold(faces: &[Face]) -> Option<Manifold> {
                 Entry::Occupied(mut entry) => {
                     let (c2, _) = entry.get_mut().take().filter(|&(_, dir)| dir != forward)?;
                     let c1 = 3 * i + pos;
-                    union(&mut parents, i, c2 / 3);
                     union(&mut fans, c1, c2 - c2 % 3 + (c2 + 1) % 3);
                     union(&mut fans, c1 - c1 % 3 + (c1 + 1) % 3, c2);
                 }
@@ -318,81 +181,5 @@ fn oriented_manifold(faces: &[Face]) -> Option<Manifold> {
             return None;
         }
     }
-    Some(Manifold {
-        closed: edges.values().all(Option::is_none),
-        connected: (0..faces.len()).all(|i| find(&mut parents, i) == 0),
-    })
-}
-
-/// Vertices used by `faces` when every edge is paired exactly twice
-/// in opposite directions. Unlike `closed_shell` this does not
-/// require one fan per vertex: upstream accepts a filled mesh by
-/// edge pairing (`CGAL::is_closed`) even when a vertex carries two
-/// fans after filling.
-pub(super) fn closed_edges(faces: &[Face]) -> Option<HashSet<usize>> {
-    if faces.len() < 4 {
-        return None;
-    }
-    let mut edges: HashMap<(usize, usize), Option<bool>> = HashMap::new();
-    let mut used = HashSet::new();
-    for &[a, b, c] in faces {
-        used.extend([a, b, c]);
-        for (from, to) in [(a, b), (b, c), (c, a)] {
-            if from == to {
-                return None;
-            }
-            let forward = from < to;
-            match edges.entry((from.min(to), from.max(to))) {
-                Entry::Vacant(entry) => {
-                    entry.insert(Some(forward));
-                }
-                Entry::Occupied(mut entry) => match entry.get_mut().take() {
-                    Some(previous) if previous != forward => {}
-                    _ => return None,
-                },
-            }
-        }
-    }
-    edges.values().all(Option::is_none).then_some(used)
-}
-
-fn outward_convex(vertices: &[Vertex], faces: &[Face], used: HashSet<usize>) -> (bool, bool) {
-    let used: Vec<_> = used
-        .into_iter()
-        .map(|i| (i, vertices[i].map(f64::from)))
-        .collect();
-    let origin = vertices[faces[0][0]].map(f64::from);
-    let mut area = 0.0;
-    let mut volume = 0.0;
-    let mut convex = true;
-    for face in faces {
-        let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
-        let normal = cross(minus(b, a), minus(c, a));
-        if normal == [0.0; 3] {
-            // Closed shells taken by `take_closed_shells` keep a
-            // zero-area face (`MeshRepair.cpp:340-366`); only proper
-            // self-intersections below can refuse this shell.
-            convex = false;
-        }
-        if used
-            .iter()
-            .any(|&(i, p)| !face.contains(&i) && dot(normal, minus(p, a)) > 0.0)
-        {
-            convex = false;
-        }
-        area += dot(normal, normal).sqrt() * 0.5;
-        volume += dot(normal, minus(a, origin)) / 6.0;
-    }
-    let diagonal = std::array::from_fn(|i| {
-        let (min, max) = vertices
-            .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), p| {
-                (min.min(p[i]), max.max(p[i]))
-            });
-        f64::from(max) - f64::from(min)
-    });
-    // Same dimension-scaled flat-shell cutoff as repair_soup.
-    let cutoff = 0.1 * (1e-4 * dot(diagonal, diagonal).sqrt()) * area;
-    let flat = volume.partial_cmp(&cutoff) != Some(std::cmp::Ordering::Greater);
-    (convex, flat)
+    Some(edges.values().all(Option::is_none))
 }

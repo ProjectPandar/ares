@@ -1,10 +1,8 @@
 //! Transform-phase repair of loaded volume meshes
 //! (`OrcaSlicer.cpp:4909,5246-5261`; `Model.cpp:3029-3048`).
 //!
-//! Every volume is offered to the existing single-shell exact cleanup
-//! (`MeshRepair.cpp::repair_its` exact branch, shared with STL export),
-//! plus exact-planar hole fill for slicing and saved project export
-//! (`docs/architecture/cli-repair-planar-hole-fill.md`).
+//! Every volume runs through `MeshRepair.cpp::repair_its`, shared with STL
+//! export (`docs/architecture/cli-repair-soup-order.md`).
 
 use std::{
     collections::{HashMap, hash_map::Entry},
@@ -15,7 +13,7 @@ use super::{ImportedStl, Point3d, Project, ProjectVolume, mesh::MeshGeometry};
 use crate::{
     SliceError,
     project::{
-        export_stl::{RepairFailure, exact_cleanup_indexed_sliced},
+        export_stl::{RepairFailure, repair_volume},
         facets_annotation::FacetsAnnotation,
     },
 };
@@ -55,9 +53,6 @@ impl ProjectVolume {
             // Model.cpp:3029-3048 keeps the mesh and its painting intact.
             return Ok(());
         };
-        if faces == geometry.triangles && vertices.len() <= geometry.vertices.len() {
-            return Ok(());
-        }
         let source_vertices: Vec<[f32; 3]> = geometry
             .vertices
             .iter()
@@ -154,7 +149,7 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<Option<CleanedGeometry>, S
         .iter()
         .map(|face| [face[0] as usize, face[1] as usize, face[2] as usize])
         .collect();
-    let provenance = match exact_cleanup_indexed_sliced(&mut vertices, &mut faces) {
+    let provenance = match repair_volume(&mut vertices, &mut faces) {
         Ok(Some(provenance)) => provenance,
         Ok(None) | Err(RepairFailure::NoVolume) => return Ok(None),
         Err(RepairFailure::Unsupported(error)) => return Err(error),

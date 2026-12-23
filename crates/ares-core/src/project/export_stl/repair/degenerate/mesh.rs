@@ -1,9 +1,9 @@
 //! Minimal halfedge mesh matching CGAL `Surface_mesh` connectivity,
 //! face anchors, and freelist recycling for `repair_degeneracies.h`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::Face;
+use super::{super::surface::Surface, Face};
 
 pub(super) const NULL: usize = usize::MAX;
 
@@ -40,15 +40,23 @@ pub(super) struct Mesh {
 }
 
 impl Mesh {
-    /// Build the initial mesh from live faces in slot order. Vertices are
+    /// Build the initial mesh without the `dropped` faces. Vertices are
     /// renumbered in ascending original index order, matching CGAL's
     /// sorted unique extraction.
-    pub(super) fn from_faces(vertices: &[[f32; 3]], live: &[Option<Face>]) -> Self {
-        let used: BTreeSet<usize> = live
+    pub(super) fn from_surface(
+        vertices: &[[f32; 3]],
+        surface: &Surface,
+        dropped: &[usize],
+    ) -> Self {
+        let gone: HashSet<usize> = dropped.iter().copied().collect();
+        let live: Vec<(usize, Face)> = surface
+            .faces
             .iter()
-            .flatten()
-            .flat_map(|face| face.iter().copied())
+            .copied()
+            .enumerate()
+            .filter(|(slot, _)| !gone.contains(slot))
             .collect();
+        let used: BTreeSet<usize> = live.iter().flat_map(|&(_, face)| face).collect();
         let map: HashMap<usize, usize> = used
             .iter()
             .enumerate()
@@ -56,35 +64,24 @@ impl Mesh {
             .collect();
         let original: Vec<(usize, [f32; 3])> =
             used.iter().map(|&index| (index, vertices[index])).collect();
+        let slots = surface.faces.len();
         let mut mesh = Self {
             points: original.iter().map(|&(_, point)| point).collect(),
             vertex_halfedge: vec![NULL; original.len()],
             vertices_freelist: Vec::new(),
-            halfedges: Vec::new(),
-            edges_freelist: Vec::new(),
-            faces: vec![None; live.len()],
-            faces_freelist: Vec::new(),
-            origins: vec![None; live.len()],
+            halfedges: vec![Halfedge::empty(); 2 * surface.edge_count()],
+            edges_freelist: surface.free_edges.iter().map(|&edge| 2 * edge).collect(),
+            faces: vec![None; slots],
+            faces_freelist: dropped.to_vec(),
+            origins: vec![None; slots],
             sources: original.iter().map(|&(index, _)| Some(index)).collect(),
             original,
         };
-        for (slot, face) in live.iter().enumerate() {
-            if face.is_none() {
-                mesh.faces_freelist.push(slot);
-            }
-        }
-        for (slot, face) in live.iter().enumerate() {
-            let Some(face) = face else { continue };
+        for (slot, face) in live {
             let vs = face.map(|index| map[&index]);
             let mut hs = [0; 3];
             for (i, &u) in vs.iter().enumerate() {
-                let v = vs[(i + 1) % 3];
-                let existing = (0..mesh.halfedges.len())
-                    .find(|&h| mesh.target(h) == v && mesh.target(h ^ 1) == u);
-                hs[i] = match existing {
-                    Some(h) => h,
-                    None => mesh.add_edge_between(u, v),
-                };
+                hs[i] = mesh.side(surface.edges[slot][i], u, vs[(i + 1) % 3]);
             }
             for &h in &hs {
                 mesh.set_face(h, slot);
@@ -95,20 +92,30 @@ impl Mesh {
             mesh.faces[slot] = Some(hs[2]);
             mesh.origins[slot] = Some(slot);
         }
-        let borders: Vec<usize> = (0..mesh.halfedges.len())
-            .filter(|&h| mesh.halfedges[h].target != NULL && mesh.face(h) == NULL)
-            .collect();
-        for &h in &borders {
-            let source = mesh.source(h);
-            if let Some(&next) = borders.iter().find(|&&other| mesh.target(other) == source) {
-                mesh.set_next(h, next);
-            }
+        for (&edge, border) in &surface.borders {
+            mesh.set_next(mesh.border(edge), mesh.border(border.next));
         }
         for v in 0..mesh.points.len() {
             let chosen = mesh.initial_vertex_halfedge(v);
             mesh.vertex_halfedge[v] = chosen;
         }
         mesh
+    }
+
+    /// The side of `edge` that runs from `u` to `v`; its first use sets the ends.
+    fn side(&mut self, edge: usize, u: usize, v: usize) -> usize {
+        let h = 2 * edge;
+        if self.target(h) == NULL {
+            self.set_target(h, v);
+            self.set_target(h ^ 1, u);
+        }
+        h ^ usize::from(self.target(h) != v)
+    }
+
+    /// The side of a border edge that has no face.
+    fn border(&self, edge: usize) -> usize {
+        let h = 2 * edge;
+        h ^ usize::from(self.face(h) != NULL)
     }
 
     fn initial_vertex_halfedge(&self, vertex: usize) -> usize {
@@ -259,13 +266,6 @@ impl Mesh {
         }
     }
 
-    fn add_edge_between(&mut self, source: usize, target: usize) -> usize {
-        let h = self.add_edge();
-        self.set_target(h, target);
-        self.set_target(h ^ 1, source);
-        h
-    }
-
     pub(super) fn add_vertex(&mut self) -> usize {
         if let Some(vertex) = self.vertices_freelist.pop() {
             self.vertex_halfedge[vertex] = NULL;
@@ -319,24 +319,19 @@ impl Mesh {
             .map_or(0, |&(index, _)| index)
     }
 
-    /// Final faces in slot order as CGAL halfedge-target triples,
-    /// paired with the original slot whose provenance they inherit.
-    pub(super) fn triples(&self) -> Vec<(usize, Face, Option<usize>)> {
-        let mut out = Vec::new();
+    /// The final faces in slot order as CGAL halfedge-target triples, and
+    /// the original slot whose provenance each of them inherits.
+    pub(super) fn into_surface(self) -> (Surface, Vec<Option<usize>>) {
+        let (mut faces, mut edges, mut origins) = (Vec::new(), Vec::new(), Vec::new());
         for (slot, anchor) in self.faces.iter().enumerate() {
             let Some(h) = *anchor else { continue };
             let h1 = self.next(h);
             let h2 = self.next(h1);
-            out.push((
-                slot,
-                [
-                    self.ares_vertex(self.target(h)),
-                    self.ares_vertex(self.target(h1)),
-                    self.ares_vertex(self.target(h2)),
-                ],
-                self.origins[slot],
-            ));
+            faces.push([h, h1, h2].map(|h| self.ares_vertex(self.target(h))));
+            edges.push([h1 / 2, h2 / 2, h / 2]);
+            origins.push(self.origins[slot]);
         }
-        out
+        let next = |edge| self.next(self.border(edge)) / 2;
+        (Surface::with_links(faces, edges, next), origins)
     }
 }

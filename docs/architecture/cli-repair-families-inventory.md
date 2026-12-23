@@ -66,12 +66,9 @@ unless another file is named.
    vertices as f32, and emit each face in closing-halfedge order
    `(source(h), target(h), target(next(h)))` (`:1167-1180`).
 
-Ares destination: `repair.rs::repair_volume`/`repair`, `points.rs`
-(vertex and face order), `front.rs::take_closed_repair`, and the shared
-`cleaned_faces`/shell checks. `clean_soup` and `repair_unit` changes are
-in `repair.rs`, `front.rs`, `orient.rs`, `merge_vertices.rs`,
-`degenerate.rs`, `planar.rs`, `cracks/`, `self_intersection.rs`,
-`multi.rs`, and `resolve.rs`.
+Ares destination: `repair.rs::repair_volume`, `soup.rs::repair_soup`,
+`unit.rs::repair_unit` and `shells.rs`. `surface.rs` holds one unit while
+its borders change. The order is specified in `cli-repair-soup-order.md`.
 
 Refusal and measured behaviour:
 
@@ -96,16 +93,14 @@ Refusal and measured behaviour:
 
 1. Compute one soup tolerance `1e-4 * bbox_diagonal(points)`
    (`:1079-1080`, helper `:162-168`). Ares
-   `front.rs::soup_tolerance` and `weld_border.rs` use the same f64
-   diagonal over f32 vertices.
+   `soup.rs::tolerance` uses the same f64 diagonal over f32 vertices.
 2. `take_closed_shells` (`:340-366`) uses `analyze_topology`
    (`:217-252`) and vertex connectivity to remove closed, consistently
    wound, unpinched parts before soup cleanup, converting them with
    `soup_to_meshes(..., true)`/`extract_group` (`:266-300`). This avoids
    welding already-closed parts into coincident non-manifold junctions.
-   Ares implements this in `front.rs::take_closed_repair`; parts whose
-   exact faces are already closed are passed to the unchanged/fast paths,
-   and taken shells precede the repaired remainder in output order.
+   Ares implements this in `soup.rs::take_closed_shells`; taken shells
+   precede the repaired units in output order.
 3. `stats.modified = !triangles.empty()` after taking closed shells
    (`:1082`); if any soup remains, it is cleaned and repaired.
 
@@ -150,8 +145,7 @@ witnesses; the existing `synthetic_3mf` export witness also measures a
    direction), pinched vertices (several fans), and collects unique
    border vertices. `open_fraction` is open edges over unique edges.
    Ares `weld_border.rs::analyze_topology` and
-   `repair.rs::oriented_manifold`/`front.rs::take_closed_inner` provide
-   the same predicates.
+   `repair.rs::oriented_manifold` provide the same predicates.
 2. `weld_border_vertices` (`:455-497`) caps each vertex radius at
    `tolerance` and one quarter of its shortest incident edge, searches
    the 3×3×3 grid neighbourhood for border pairs within both radii, and
@@ -175,10 +169,9 @@ witnesses; the existing `synthetic_3mf` export witness also measures a
    open parts whose bounding boxes overlap after tolerance expansion into
    one repair unit. `repair_soup` computes units in parallel but stores
    each result at its unit index and appends in unit order (`:1103-1115`).
-   Ares processes the welded remainder as one ordered stream and then
-   separates/clamps shells in `orient.rs::closed_components`,
-   `planar.rs::compact_largest`/`compact_units`, and `points.rs`; the
-   exposed multi-shell open witnesses
+   Ares `soup.rs::soup_units` builds the same units and
+   `unit.rs::repair_unit` repairs each of them. One unit that stays open
+   fails the whole mesh. The multi-shell open witnesses
    (`cli_repair_planar_two_shells_saved_volume_matches_native` and
    `cli_repair_box_and_holed_box_saved_volume_matches_native`) match
    Native on both slicing and export.
@@ -195,7 +188,7 @@ witnesses; the existing `synthetic_3mf` export witness also measures a
    closed units are split into shells with `split_shells` (`:302-336`).
 3. Ares maps these steps to `orient.rs`, `cracks/*`, `degenerate.rs`,
    `merge_vertices.rs`, `planar.rs`, `cdt*.rs`, `cubic.rs`, `quad.rs`,
-   `points.rs`, and `multi.rs`.
+   `surface.rs`, and `shells.rs`.
 
 #### Orientation (`:499-633`)
 
@@ -204,8 +197,7 @@ more than twice as cuts, assigns face flips by a stack DFS over twins,
 votes each part by signed area (strict `< 0` reverses; a tie keeps the
 seed sign), duplicates vertices for each fan split, and validates that
 no cut edge survives in the same direction or the three-copy pattern.
-Ares `orient.rs::twin_corners`, `assign_parity`, `fan_split`, and
-`orient_cleaned` port the same parity/vote/fan-split steps, including
+Ares `orient.rs::orient_soup` ports the same parity/vote/fan-split steps, including
 open-boundary orientation for the hole-fill path. Invalid cuts (where
 upstream would call `orient_with_cgal`) remain a typed
 `OPEN_SHELL` refusal instead of using the CGAL polygon-soup fallback;
@@ -242,14 +234,10 @@ again after hole filling (`MeshRepair.cpp:1061,1066`; header
 `repair/degenerate.rs::remove` ports the deterministic parts: remove
 collinear/repeated-vertex faces in a border loop until stable, clear an
 all-degenerate mesh, flip an isolated interior degenerate face across
-its longest edge, and collapse a connected degenerate strip. It runs
-after orientation (`orient.rs::orient_faces`), after crack repair in
-boundary preparation (`merge_vertices.rs::prepare_split`), and after
-hole filling (`planar.rs::fill_rings`). When border removal in
-`prepare_split` leaves two border targets on one vertex so the face-list
-boundary cannot form unique rings, the pre-removal faces and provenance
-are restored and the existing open fill path classifies or drops flat
-shells.
+its longest edge, and collapse a connected degenerate strip. `unit.rs` runs it
+after crack repair and again after hole filling. Removing a border face
+updates the border links as `Euler::remove_face` does, so a loop may
+pass one vertex twice afterwards.
 
 The port reproduces CGAL's halfedge connectivity, face anchors, and
 `Surface_mesh` freelist recycling so face order and each triangle's
@@ -348,7 +336,7 @@ border halfedge still exists (`:751-759,832-833`).
 
 Ares behavior and destination:
 
-- `planar.rs::fill_planar_holes`/`fill_rings`/`region`, `cdt.rs`
+- `planar.rs::fill_holes`/`region` and `cdt.rs`
   implement the planar grouping and nested-region CDT.
 - `cdt2.rs::hole_patch` implements the projected constrained Delaunay
   path for loops whose fitted-plane check passes (`cdt2.rs::planar`,
@@ -373,9 +361,8 @@ Ares behavior and destination:
   typed `OPEN_SHELL` refusal on both routes. New tests:
   `cli_repair_flat_101_edge_hole_saved_volume_matches_native` and
   `cli_repair_planar_large_hole_stl_matches_native`.
-- After filling, Ares calls `degenerate::remove` (`fill_rings`) and
-  compacts/reorders vertices and shells with `points.rs` and
-  `planar.rs::compact_largest`, matching the closing-halfedge rotation
+- After filling, Ares calls `degenerate::remove` and separates the
+  shells with `shells.rs::split_shells`, matching the closing-halfedge rotation
   used by `repair_its:1167-1180`.
 
 Other measured hole witnesses already ported are listed in
@@ -390,8 +377,7 @@ the cubic block-hole family on both routes.
 For each shell, upstream drops it when `number_of_faces() < 4` or
 `|signed_volume| <= 0.1 * tolerance * area`, where `tolerance` is the
 whole-input soup tolerance. Ares implements the same cutoff in
-`front.rs::shell_is_flat`/`soup_tolerance` and the absolute-volume check
-in `multi.rs::shell_measure` and `front.rs::admitted_shells`. Existing
+`shells.rs`. Existing
 slice and export tests (`cli_repair_flat_shell_beside_voluminous_*`)
 compare a flattened companion shell beside a voluminous box; the
 all-degenerate two-triangle input measures both engines leaving the
@@ -443,22 +429,12 @@ solid_inside`, and target sign is +1 if `solid_inside` else -1; shells
 with target != sign are reversed (`:952-971`). `stats.modified` is set
 for removed/reversed shells or self-intersections (`:1144`).
 
-Ares destination: `multi.rs::classify_shells/classify_filled/classify`,
-`crossing_of`, `cross_check`, `enclosing_winding`, `sample_point`, and
-`winding_number`, applied by `resolve.rs::resolve_admitted`,
-`orient.rs`, and `multi/admit.rs::admit_unchanged`. Unchanged closed
-shells classified by `resolve_shells` are rewritten instead of refused:
-`admit_unchanged` emits surviving shells in first-face order, drops
-removed shells with their vertices and provenance, rotates kept faces to
-CGAL's closing-halfedge anchor (`rotate_right(1)`), swaps the second and
-third corners of reversed shells, and records each surviving shell's
-sorted original vertex indices through `points::Order::taken`, matching
-`extract_group`/`repair_its` rebuild order (`MeshRepair.cpp:952-971,
-1140-1180`). Typed refusals still protect ambiguous or crossing
-classifications: `STL repair cannot classify a nested shell in a
-multi-shell mesh` when a sample lies on a surface and `STL repair
-requires intersection-free shells in a multi-shell mesh` for crossing
-shells on the unchanged multi-shell admission path.
+Ares destination: `multi.rs` classifies the shells and `shells.rs` applies
+the result to taken and repaired shells together. Shells are written in
+upstream order: removed shells lose their vertices and provenance, kept
+faces of a rebuilt mesh start at CGAL's closing halfedge
+(`rotate_right(1)`), and the second and third corners of reversed shells
+are swapped (`MeshRepair.cpp:952-971,1140-1180`).
 
 Measured multi-shell rewrite witnesses (complete binary STL, slice
 G-code compared after repair): nested outward boxes (16 vertices /
@@ -502,38 +478,15 @@ cases with typed unsupported-feature errors instead of retrying through a
 different algorithm:
 
 - `STL repair requires one closed consistently wound shell after exact
-  cleanup` (`repair.rs::OPEN_SHELL`): failure from exact single-shell
-  closure (`repair.rs::exact_single`), closed-shell takes
-  (`front.rs::take_closed_repair`), orientation (`orient.rs::orient_faces`),
-  crack and boundary reconstruction (`merge_vertices.rs::prepare_split`),
-  hole filling (`planar.rs::fill_rings`), and admitted-shell checks
-  (`front.rs::admitted_shells`). It covers open, non-manifold, or
-  unfillable inputs that the ported orientation, crack, and hole paths
-  cannot close.
-- `STL repair requires one vertex-connected input shell`
-  (`repair.rs::exact_single`): guard for a face set that is not one
-  vertex-connected soup before multi-shell admission takes over.
-- `STL repair requires an outward convex shell enclosing volume`
-  (`repair.rs::exact_single`, `multi.rs::build_shell`): a closed component
-  fails the volume/flat check; flat-only input later falls back to shell
-  taking and the no-volume outcome instead of writing a zero-volume mesh.
-- `STL repair cannot weld an already closed indexed shell`
-  (`repair.rs::exact_single`, `orient.rs::orient_faces`,
-  `multi/admit.rs::admit_unchanged`): cleanup would rewrite a shell whose
-  indices already close consistently; upstream keeps such shells on the
-  closed-shell path.
-- `STL repair requires a self-intersection-free shell`
-  (`repair.rs::exact_single`, `front.rs::admitted_shells`,
-  `multi.rs::build_shell`): a non-convex shell has proper intersections
-  involving at most 5% of faces, where upstream would call
-  `PMP::experimental::remove_self_intersections`; that experimental
+  cleanup` (`OPEN_SHELL`): a hole with more than 100 edges that the planar
+  triangulation cannot fill (`planar.rs`), or a unit without a consistent
+  orientation (`unit.rs`). A loop that passes one vertex twice is no refusal:
+  upstream cannot close it either and keeps the input.
+- `STL repair requires a self-intersection-free shell` (`shells.rs`): proper
+  intersections involve at most 5% of a shell's faces, where upstream would
+  call `PMP::experimental::remove_self_intersections`; that experimental
   remesher is not ported.
-- Multi-shell admission refusals in `multi.rs` / `multi/admit.rs`:
-  `STL repair requires unchanged shells in a multi-shell mesh` when
-  exact cleanup would modify a component that was not already closed;
-  `STL repair requires intersection-free shells in a multi-shell mesh`
-  for crossing shells; `STL repair cannot classify a nested shell in a
-  multi-shell mesh` when the winding sample lies on a surface.
+- `STL repair cannot orient a non-manifold shell` (`shells.rs`).
 - Load and route integration refusals: `mesh repair refuses non-finite
   vertices` (`project/domain/repair.rs::repair_geometry`, alongside finite
   checks in `stl.rs:76-88,175-185` and `project/model_xml.rs:145-155`),
@@ -563,9 +516,9 @@ different algorithm:
   upstream widespread (>5%) bail is mirrored and measured.
 - **CGAL polygon-soup orientation fallback:** `orient_with_cgal`
   (`:255-263`) and `keep_input_orientation` (`:604-633`) are not ported;
-  invalid cuts from `orient_soup` refuse with `OPEN_SHELL` rather than
-  relying on the fallback's arbitrary per-part orientation and area-vote
-  tie behavior.
+  a mesh with an invalid cut after `orient_soup` is refused with
+  `OPEN_SHELL`. There is no witness: no input is known that gets there,
+  which does not prove it impossible.
 - **TBB scheduling does not make these branches nondeterministic:**
   `UnionFind::unite` chooses the smaller root, parallel sorts include the
   original index tie-break (`:383,425,475`), `soup_to_meshes` writes

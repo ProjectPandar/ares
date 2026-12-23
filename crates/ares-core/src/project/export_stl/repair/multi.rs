@@ -1,23 +1,34 @@
-//! Multi-component decision procedure for `MeshRepair.cpp::repair_its`:
-//! a mesh partitions into vertex-connected shells, each shell takes
-//! the single-shell decisions, crossing shells are solids, and the
-//! `resolve_shells` classification keeps, drops, or reverses them
-//! (applied in `admit.rs` in rebuild order).
-use std::collections::{HashMap, HashSet};
+//! The `resolve_shells` classification (`MeshRepair.cpp:900-971`): crossing
+//! shells are solids, any other shell is kept, dropped, or reversed by the
+//! winding around it.
+use std::collections::HashMap;
 
-use super::{
-    Face, OPEN_SHELL, SliceError, Vertex, closed_edges, closed_shell, cross, dot, minus,
-    self_intersection, unsupported,
-};
+use super::{Face, Vertex, cross, dot, minus, self_intersection};
 
-mod admit;
 mod side;
-pub(super) use admit::admit_unchanged;
 
-struct Component {
+/// A shell over the common vertex list, without the flat ones.
+pub(super) struct Component {
     faces: Vec<Face>,
     volume: f64,
     bbox: ([f32; 3], [f32; 3]),
+}
+
+impl Component {
+    pub(super) fn new(vertices: &[Vertex], faces: &[Face], offset: usize, volume: f64) -> Self {
+        let mut bbox = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for point in vertices {
+            for (k, &x) in point.iter().enumerate() {
+                bbox.0[k] = bbox.0[k].min(x);
+                bbox.1[k] = bbox.1[k].max(x);
+            }
+        }
+        Self {
+            faces: faces.iter().map(|face| face.map(|v| v + offset)).collect(),
+            volume,
+            bbox,
+        }
+    }
 }
 
 /// Vertex-connected parts over original indices, in first-face order
@@ -41,68 +52,14 @@ pub(super) fn partition(vertex_count: usize, faces: &[Face]) -> Vec<Vec<usize>> 
     groups
 }
 
-/// One shell's checks as a `Component`: closed proof (unpinched or edge-paired), flat test.
-fn build_shell(vertices: &[Vertex], faces: &[Face], filled: bool) -> Result<Component, SliceError> {
-    let used = if filled {
-        closed_edges(faces)
-    } else {
-        closed_shell(faces)
-    };
-    let Some(used) = used else {
-        return Err(unsupported(OPEN_SHELL));
-    };
-    let (convex, flat, volume) = shell_measure(vertices, faces, &used);
-    if flat {
-        return Err(unsupported(
-            "STL repair requires an outward convex shell enclosing volume",
-        ));
-    }
-    if !convex {
-        let distinct = self_intersection::proper_intersecting_faces(vertices, faces);
-        if distinct > 0 && 20 * distinct <= faces.len() {
-            return Err(unsupported(
-                "STL repair requires a self-intersection-free shell",
-            ));
-        }
-    }
-    Ok(Component {
-        bbox: bbox_of(vertices, &used),
-        faces: faces.to_vec(),
-        volume,
-    })
-}
-
-/// Shells the `resolve_shells` classification removes or reverses.
+/// The shells `resolve_shells` removes or reverses.
 pub(super) struct Classification {
     pub(super) remove: Vec<bool>,
     pub(super) reverse: Vec<bool>,
 }
 
-/// Per-shell checks plus classification (`classify_filled` for filled shells).
-pub(super) fn classify_shells(
-    vertices: &[Vertex],
-    shells_faces: &[Vec<Face>],
-) -> Result<Classification, SliceError> {
-    classify_with(vertices, shells_faces, false)
-}
-
-pub(super) fn classify_filled(
-    vertices: &[Vertex],
-    shells_faces: &[Vec<Face>],
-) -> Result<Classification, SliceError> {
-    classify_with(vertices, shells_faces, true)
-}
-
-fn classify_with(
-    vertices: &[Vertex],
-    shells_faces: &[Vec<Face>],
-    filled: bool,
-) -> Result<Classification, SliceError> {
-    let mut shells = Vec::with_capacity(shells_faces.len());
-    for faces in shells_faces {
-        shells.push(build_shell(vertices, faces, filled)?);
-    }
-    Ok(classify(vertices, &shells, &crossing_of(vertices, &shells)))
+pub(super) fn classify_shells(vertices: &[Vertex], shells: &[Component]) -> Classification {
+    classify(vertices, shells, &crossing_of(vertices, shells))
 }
 
 /// Crossing pairs are solids (`MeshRepair.cpp:938-948`).
@@ -144,64 +101,6 @@ fn classify(vertices: &[Vertex], shells: &[Component], crossing: &[bool]) -> Cla
         reverse[index] = target != signs[index];
     }
     Classification { remove, reverse }
-}
-
-/// Convex half-plane test, absolute-volume flat test, and signed
-/// volume over one component's used vertices (`MeshRepair.cpp:1120`).
-fn shell_measure(vertices: &[Vertex], faces: &[Face], used: &HashSet<usize>) -> (bool, bool, f64) {
-    let used: Vec<_> = used
-        .iter()
-        .map(|&i| (i, vertices[i].map(f64::from)))
-        .collect();
-    let origin = vertices[faces[0][0]].map(f64::from);
-    let mut area = 0.0;
-    let mut volume = 0.0;
-    let mut convex = true;
-    for face in faces {
-        let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
-        let normal = cross(minus(b, a), minus(c, a));
-        if normal == [0.0; 3] {
-            // A zero-area face is preserved; it only makes the convexity
-            // fast path inapplicable, leaving the proper-intersection check.
-            convex = false;
-            continue;
-        }
-        if used
-            .iter()
-            .any(|&(i, p)| !face.contains(&i) && dot(normal, minus(p, a)) > 0.0)
-        {
-            convex = false;
-        }
-        area += dot(normal, normal).sqrt() * 0.5;
-        volume += dot(normal, minus(a, origin)) / 6.0;
-    }
-    // The tolerance comes from the whole input, as upstream
-    // computes it once for the soup (`MeshRepair.cpp:1079`): a shell
-    // beside a much larger one is flat by this cutoff even when its
-    // own diagonal would pass it.
-    let diagonal = std::array::from_fn(|k| {
-        let (min, max) = vertices
-            .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), p| {
-                (min.min(p[k]), max.max(p[k]))
-            });
-        f64::from(max) - f64::from(min)
-    });
-    let cutoff = 0.1 * (1e-4 * dot(diagonal, diagonal).sqrt()) * area;
-    let flat = volume.abs().partial_cmp(&cutoff) != Some(std::cmp::Ordering::Greater);
-    (convex, flat, volume)
-}
-
-fn bbox_of(vertices: &[Vertex], used: &HashSet<usize>) -> ([f32; 3], [f32; 3]) {
-    let mut lo = [f32::INFINITY; 3];
-    let mut hi = [f32::NEG_INFINITY; 3];
-    for &index in used {
-        for k in 0..3 {
-            lo[k] = lo[k].min(vertices[index][k]);
-            hi[k] = hi[k].max(vertices[index][k]);
-        }
-    }
-    (lo, hi)
 }
 
 fn face_box(vertices: &[Vertex], face: Face) -> ([f32; 3], [f32; 3]) {

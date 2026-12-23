@@ -1,5 +1,8 @@
 # Border welding and crack repair
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Repair order
 
 In `MeshRepair.cpp:1077-1103`, `repair_soup` computes the tolerance from

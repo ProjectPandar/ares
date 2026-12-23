@@ -1,5 +1,8 @@
 # Spec — `--repair` admits closed shells whose overlaps upstream leaves to slicing
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Gap
 
 Under `--repair`, a non-convex closed shell with proper

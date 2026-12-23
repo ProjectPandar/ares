@@ -1,5 +1,8 @@
 # Spec — shell resolution after hole filling on the sliced repair route
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Upstream boundary
 
 `repair_soup` (`MeshRepair.cpp:1077-1147`) repairs each unit

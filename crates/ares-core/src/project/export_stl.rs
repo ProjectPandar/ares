@@ -4,9 +4,7 @@ mod helpers;
 mod repair;
 
 use helpers::*;
-pub(super) use repair::{
-    Failure as RepairFailure, exact_cleanup_sliced as exact_cleanup_indexed_sliced,
-};
+pub(super) use repair::{Failure as RepairFailure, repair_volume};
 
 use crate::project::{Project, ProjectVolumeType, StlUnit};
 use crate::{ImportedStl, LoadSettingsRequest, SliceError};
@@ -294,40 +292,10 @@ pub(super) fn repair_meshes(meshes: &mut [geometry::Mesh]) -> Result<(), SliceEr
 }
 
 fn repair_raw_mesh(vertices: &mut Vec<Vertex>, faces: &mut Vec<Face>) -> Result<(), SliceError> {
-    let original_faces = faces.clone();
     match repair::repair_volume(vertices, faces) {
         // OrcaSlicer.cpp:5246-5258 continues with the original volume.
         // Its warning is silent at the default log level.
-        Err(repair::Failure::NoVolume) => return Ok(()),
-        Err(repair::Failure::Unsupported(error)) => return Err(error),
-        Ok(_) => {}
-    }
-    if let Some(cleaned) = weld_only_faces(vertices, &original_faces, faces) {
-        *faces = cleaned;
-    }
-    Ok(())
-}
-
-/// The raw-route byte rule for a weld-only repair outcome: when the
-/// sliced entry's only change to the original faces is cyclic
-/// rotation per facet (same faces, same order, none dropped), Native
-/// exports the unrotated cleaned faces — its import weld leaves the
-/// mesh unmodified (`MeshRepair.cpp:1082`, `:1165`, `:1210`), so no
-/// rebuilt-mesh rotation (`Euler_operations.h:843`) is ever written.
-/// Any flip, fill, drop or reorder keeps the sliced entry's faces.
-fn weld_only_faces(vertices: &[Vertex], original: &[Face], repaired: &[Face]) -> Option<Vec<Face>> {
-    let merged = repair::merged_indices(vertices);
-    let (cleaned, _) = repair::cleaned_faces(original, &merged).ok()?;
-    if cleaned.len() != repaired.len() || cleaned.len() != original.len() {
-        return None;
-    }
-    let coords = |face: &Face| [vertices[face[0]], vertices[face[1]], vertices[face[2]]];
-    if cleaned.iter().zip(repaired).all(|(clean, out)| {
-        let (c, o) = (coords(clean), coords(out));
-        o == c || o == [c[1], c[2], c[0]] || o == [c[2], c[0], c[1]]
-    }) {
-        Some(cleaned)
-    } else {
-        None
+        Ok(_) | Err(repair::Failure::NoVolume) => Ok(()),
+        Err(repair::Failure::Unsupported(error)) => Err(error),
     }
 }

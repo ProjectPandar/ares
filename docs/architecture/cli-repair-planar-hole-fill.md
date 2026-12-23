@@ -1,5 +1,8 @@
 # Spec — `--repair` fills exact-planar holes on the sliced routes only
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Gap
 
 After exact cleanup, the single-shell repair branch

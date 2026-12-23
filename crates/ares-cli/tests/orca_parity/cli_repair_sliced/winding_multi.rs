@@ -38,6 +38,24 @@ fn nested_nonconvex_outside_box() -> Mesh {
     ])
 }
 
+/// Boxes that touch along edges. The second one misses a triangle.
+fn touching_boxes_with_one_open() -> Mesh {
+    let cube = |corner: [f32; 3]| box_mesh(corner, corner.map(|x| x + 10.0));
+    let mut open = cube([0.0, 10.0, -5.0]);
+    open.1.retain(|face| *face != [1, 2, 6]);
+    joined_mesh(vec![
+        cube([0.0, 0.0, 5.0]),
+        open,
+        cube([10.0, 0.0, -5.0]),
+        cube([10.0, 10.0, -5.0]),
+    ])
+}
+
+#[test]
+fn cli_repair_touching_boxes_with_one_open_matches_native() {
+    compare_resaved("touching-boxes.3mf", touching_boxes_with_one_open());
+}
+
 #[test]
 fn cli_repair_crossing_outward_shells_matches_native() {
     compare_resaved("crossing-outward.3mf", crossing_outward_boxes());
