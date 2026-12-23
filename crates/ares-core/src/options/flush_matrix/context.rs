@@ -8,6 +8,7 @@ use crate::{ConfigOverrides, NozzleVolumeType, OrcaFloat, ProjectSettings, Slice
 #[derive(Debug)]
 pub(crate) struct PreparationContext {
     pub(super) current_nozzle_count: usize,
+    pub(super) new_nozzle_count: Option<usize>,
     pub(super) colour_override: bool,
     pub(super) current_volume_types: Vec<NozzleVolumeType>,
     pub(crate) sparse_filament_slots: bool,
@@ -20,11 +21,8 @@ struct LoadedNozzles {
     nozzle_volume_type: Vec<NozzleVolumeType>,
 }
 
-impl PreparationContext {
-    pub(crate) fn capture(
-        raw: &ProjectSettingsRaw,
-        overrides: &ConfigOverrides,
-    ) -> Result<Self, SliceError> {
+impl LoadedNozzles {
+    fn read(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
         let mut nozzle_raw = ProjectSettingsRaw::default();
         for key in ["nozzle_diameter", "nozzle_volume_type"] {
             if let Some(value) = raw.get(key) {
@@ -35,11 +33,36 @@ impl PreparationContext {
             SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
         })?;
         nozzle_raw.handle_legacy();
-        let loaded = LoadedNozzles::deserialize(nozzle_raw.into_object()).map_err(|error| {
+        Self::deserialize(nozzle_raw.into_object()).map_err(|error| {
             SliceError::InvalidInput(format!("invalid project settings JSON: {error}"))
-        })?;
+        })
+    }
+}
+
+impl PreparationContext {
+    pub(crate) fn capture(
+        raw: &ProjectSettingsRaw,
+        overrides: &ConfigOverrides,
+    ) -> Result<Self, SliceError> {
+        let loaded = LoadedNozzles::read(raw)?;
         let count = loaded.nozzle_diameter.map_or(1, |values| values.len());
         Ok(Self::new(count, loaded.nozzle_volume_type, overrides))
+    }
+
+    /// Captures the pre-CLI-extra nozzle count (`OrcaSlicer.cpp:3337`) from
+    /// the merged loaded config before `m_extra_config` applies (`:4168`).
+    pub(crate) fn bind_loaded_nozzle_count(
+        &mut self,
+        raw: &ProjectSettingsRaw,
+    ) -> Result<(), SliceError> {
+        let loaded = LoadedNozzles::read(raw)?;
+        self.new_nozzle_count = Some(loaded.nozzle_diameter.map_or(1, |values| values.len()));
+        Ok(())
+    }
+
+    pub(crate) fn extruder_count(&self, settings: &ProjectSettings) -> usize {
+        self.new_nozzle_count
+            .unwrap_or(settings.project.print.nozzle_diameter.0.len())
     }
 
     pub(crate) fn palette_changed(&mut self) {
@@ -69,6 +92,7 @@ impl PreparationContext {
         }
         Self {
             current_nozzle_count: count,
+            new_nozzle_count: None,
             colour_override: overrides.contains_key("filament_colour"),
             current_volume_types: types,
             sparse_filament_slots: false,

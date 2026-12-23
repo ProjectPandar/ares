@@ -203,7 +203,7 @@ impl<'a> ProjectInput<'a> {
                     RetainedConnectionFields::Reset,
                     crate::project::LoadedProfileProject::retained_connection_fields,
                 );
-                let (mut project, preparation) = match refresh {
+                let (mut project, mut preparation) = match refresh {
                     Some(refresh) => {
                         refresh.load(bytes, overrides, validate_post_process, loaded)?
                     }
@@ -219,6 +219,8 @@ impl<'a> ProjectInput<'a> {
                 // CLI::run collects the retained names only for BBL-family 3MFs.
                 let embedded_only = saved_cli && !project.documents().bbl_family_3mf;
                 if embedded_only && !overrides.is_empty() {
+                    preparation
+                        .bind_loaded_nozzle_count(&project.documents().project_settings_raw)?;
                     project.apply_project_config(
                         project.documents().project_settings_raw.clone(),
                         overrides,
@@ -228,12 +230,12 @@ impl<'a> ProjectInput<'a> {
                     && refresh.is_none()
                     && (saved_cli || system_catalog.is_some())
                 {
-                    apply_direct_catalog(
+                    input::apply_direct_catalog(
                         &mut project,
-                        system_catalog,
+                        (system_catalog, skip_modified_gcodes),
                         overrides,
-                        skip_modified_gcodes,
                         connection_fields,
+                        &mut preparation,
                     )?;
                 }
                 Ok((project, preparation.for_overrides(overrides)))
@@ -298,12 +300,14 @@ impl<'a> ProjectInput<'a> {
                         "project preset refresh requires a 3MF input".to_owned(),
                     ));
                 }
-                let preparation = crate::options::flush_matrix::PreparationContext::capture(
+                let mut preparation = crate::options::flush_matrix::PreparationContext::capture(
                     &model.documents().project_settings_raw,
                     overrides,
                 )?;
                 let mut project = model.copy_for_slice();
                 if !overrides.is_empty() {
+                    preparation
+                        .bind_loaded_nozzle_count(&model.documents().project_settings_raw)?;
                     project.apply_project_preset_refresh(
                         model.documents().project_settings_raw.clone(),
                         overrides,
@@ -315,22 +319,6 @@ impl<'a> ProjectInput<'a> {
         }?;
         Ok((project, preparation))
     }
-}
-
-fn apply_direct_catalog(
-    project: &mut crate::Project,
-    catalog: Option<&crate::PresetCatalogHandle>,
-    overrides: &ConfigOverrides,
-    skip_modified_gcodes: bool,
-    connection_fields: RetainedConnectionFields,
-) -> Result<(), crate::SliceError> {
-    let embedded = &project.documents().project_settings_raw;
-    let (mut raw, retained_thumbnails) = match catalog {
-        Some(catalog) => catalog.refresh_direct(embedded, skip_modified_gcodes)?,
-        None => (embedded.clone(), false),
-    };
-    connection_fields.apply_defaults(&mut raw)?;
-    project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)
 }
 
 pub(super) enum PlateInput<'a> {

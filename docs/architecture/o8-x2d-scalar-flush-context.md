@@ -164,7 +164,7 @@ Fresh `cargo build -p ares-cli` succeeded; binary/input/output hashes are
 recorded. No production or test changes required.
 
 On byte-identical original input, the public validated byte/options entry
-through the fresh CLI returns exactly the existing matrix-size error, exit1,
+through the fresh CLI returns exactly the existing matrix-size error, exit 156 (-100 slicing error),
 with no G-code. `flush_matrix.rs:43–59` sees type count1<nozzle count2 and
 declines before matrix assignment; the original four cells remain supplied,
 while multiplier resizing remains independent. The unchanged export guard
@@ -238,20 +238,20 @@ Closed as a **documented unsupported-input contract**. Native's success on
 the original input depends on the out-of-bounds per-nozzle selector read
 (`OrcaSlicer.cpp:3457-3462`) and is not a parity PASS; Ares reports the
 upstream error verbatim at the unchanged size guard
-(`GCode.cpp:5596-5614`), exit 1, no G-code. `UB_ADJACENT`,
+(`GCode.cpp:5596-5614`), exit 156 (-100 slicing error), no G-code. `UB_ADJACENT`,
 `parity_pass=false` and the admitted RED are retained unchanged. No UB emulation, matrix-guard relaxation,
 `-1→0` import, vector extension or numeric expectation was introduced.
 
 Re-verification with zero production change: the preserved input bytes (SHA `b980548a…`) through the fresh
 public CLI return exactly `Flush volumes matrix do not match to the correct
-size!`, exit 1, no output.
+size!`, exit 156 (-100 slicing error), stdout `run found error, return -100, exit...`, no output.
 
 Pinned controls (`runner/x2d_flush_matrix.rs`):
 
 - `x2d_flush_matrix_scalar_four_cell_input_fails_exactly_at_the_cli` —
   the original UB shape (scalar type + four-entry matrix) reconstructed
   at runtime through the same Native export path; asserts the exact CLI
-  error text, exit 1 and no exported G-code.
+  error text, exit 156 (-100 slicing error), stdout `run found error, return -100, exit...` and no exported G-code.
 - `x2d_flush_matrix_scalar_controls_require_native` — the control FAILs
   (not silently passes) when a Native is required but absent.
 

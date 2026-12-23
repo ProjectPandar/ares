@@ -18,10 +18,10 @@ struct LoadedPalette {
 pub(crate) fn prepare_stl_settings_export(
     settings: &mut ProjectSettings,
     raw: &mut ProjectSettingsRaw,
+    preparation: &PreparationContext,
     overrides: &crate::ConfigOverrides,
 ) -> Result<(), SliceError> {
-    let context = PreparationContext::capture(&ProjectSettingsRaw::default(), overrides)?;
-    prepare(settings, raw, &context, overrides)?;
+    prepare(settings, raw, preparation, overrides)?;
     raw.insert_strings(
         "filament_colour",
         &settings.filament.gcode.filament_colour.0,
@@ -119,7 +119,7 @@ pub(crate) fn rebuild_matrix(
     overrides: &crate::ConfigOverrides,
     grown: bool,
 ) -> Result<(), SliceError> {
-    let nozzle_count = settings.project.print.nozzle_diameter.0.len();
+    let new_nozzle_count = context.extruder_count(settings);
     let colors = &settings.filament.gcode.filament_colour.0;
     // CLI:3415–3441 defaults new types to Standard per nozzle. Retain vector
     // shape: one Standard differs from two Standards. A malformed supplied
@@ -128,11 +128,11 @@ pub(crate) fn rebuild_matrix(
     let new_types = if overrides.contains_key("nozzle_volume_type") {
         types.clone()
     } else {
-        vec![NozzleVolumeType::Standard; nozzle_count]
+        vec![NozzleVolumeType::Standard; new_nozzle_count]
     };
     let changed = grown
         || context.colour_override
-        || context.current_nozzle_count != nozzle_count
+        || context.current_nozzle_count != new_nozzle_count
         || context.current_volume_types != new_types;
     if colors.is_empty() || (raw.contains_key("flush_volumes_matrix") && !changed) {
         return Ok(());
@@ -160,7 +160,7 @@ pub(crate) fn rebuild_matrix(
             .print
             .flush_multiplier
             .0
-            .resize(nozzle_count, OrcaFloat(1.0));
+            .resize(new_nozzle_count, OrcaFloat(1.0));
     }
     // A short stored type vector with a malformed supplied matrix is the
     // scalar UB shape (`o8-x2d-scalar-flush-context`): decline reconstruction
@@ -169,12 +169,15 @@ pub(crate) fn rebuild_matrix(
     // per-nozzle selector in `dataset`, matching the composed CLI context.
     let malformed_supplied = raw.contains_key("flush_volumes_matrix")
         && settings.project.print.flush_volumes_matrix.0.len()
-            != nozzle_count * colors.len() * colors.len();
-    if requires_dataset && malformed_supplied && context.current_volume_types.len() < nozzle_count {
+            != new_nozzle_count * colors.len() * colors.len();
+    if requires_dataset
+        && malformed_supplied
+        && context.current_volume_types.len() < new_nozzle_count
+    {
         return Ok(());
     }
     let datasets = if requires_dataset {
-        let Some(datasets) = (0..nozzle_count)
+        let Some(datasets) = (0..new_nozzle_count)
             .map(|nozzle| dataset(settings, raw, nozzle))
             .collect::<Option<Vec<_>>>()
         else {
@@ -203,7 +206,7 @@ pub(crate) fn rebuild_matrix(
     let count = colors.len();
     let matrix = &mut settings.project.print.flush_volumes_matrix.0;
     // CLI:3944–3949 resizes the applied matrix before computing its cells.
-    matrix.resize(count * count * nozzle_count, 0.0);
+    matrix.resize(count * count * new_nozzle_count, 0.0);
     for (nozzle, segment) in matrix.chunks_exact_mut(count * count).enumerate() {
         let Some(dataset) = datasets.as_ref().map(|datasets| datasets[nozzle]) else {
             segment.fill(230.0);

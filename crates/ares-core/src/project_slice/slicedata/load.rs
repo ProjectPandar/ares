@@ -27,7 +27,7 @@ pub(in crate::project_slice) struct LoadedPlateState {
     pub(in crate::project_slice) resolved: BoundedResolvedProjectConfig,
     pub(in crate::project_slice) config_block: Option<Vec<u8>>,
     pub(in crate::project_slice) scale: CoordinateScale,
-    pub(in crate::project_slice) validation_warnings: Vec<&'static str>,
+    pub(in crate::project_slice) validation_warnings: Vec<String>,
     pub(in crate::project_slice) planned_objects: Vec<PlannedPrintObject>,
     pub(in crate::project_slice) object: ConvertedObject,
 }

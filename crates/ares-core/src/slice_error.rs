@@ -191,6 +191,10 @@ pub enum SliceError {
     MixedFilamentInvalid {
         plate_index: u32,
     },
+    /// `OrcaSlicer.cpp:6880-6888`: a filament cannot be mapped under manual mode.
+    FilamentCanNotMap {
+        plate_index: u32,
+    },
     /// `Slic3r::CanceledException` (`PrintBase.hpp:47-51`): cooperative cancellation
     /// requested through [`crate::CancelToken::cancel`].
     Canceled,
@@ -215,28 +219,7 @@ pub enum SliceError {
     },
 }
 
-// Print.cpp:1955–1970 prefixes each error with its model object's name.
-fn write_empty_first_layers(f: &mut fmt::Formatter<'_>, object_names: &[String]) -> fmt::Result {
-    for (index, name) in object_names.iter().enumerate() {
-        if index != 0 {
-            writeln!(f)?;
-        }
-        if !name.is_empty() {
-            write!(f, "{name}: ")?;
-        }
-        f.write_str("One object has an empty first layer and can't be printed. Please Cut the bottom or enable supports.")?;
-    }
-    Ok(())
-}
-
-impl SliceError {
-    /// Default CLI_NO_SUITABLE_OBJECTS reason (OrcaSlicer.cpp:220).
-    pub const EMPTY_PLATE_REASON: &'static str = "The plate has nothing to slice: it is empty, or no object on it is both printable and fully inside the print volume.";
-
-    pub(crate) fn model_read(error: Self) -> Self {
-        Self::ModelRead(Box::new(error))
-    }
-}
+use support::write_empty_first_layers;
 
 impl fmt::Display for SliceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -337,6 +320,9 @@ impl fmt::Display for SliceError {
             }
             Self::MixedFilamentInvalid { .. } => f.write_str(
                 "A mixed filament is invalid: its components are different filament types, or it has no filament of its own.",
+            ),
+            Self::FilamentCanNotMap { .. } => f.write_str(
+                "Some filaments cannot be mapped to correct extruders for multi-extruder Printer.",
             ),
             Self::Canceled => f.write_str("Background processing has been canceled"),
             Self::GcodePathConflict([first, second]) => {

@@ -1,4 +1,21 @@
-use crate::CliSavedProjectTransform;
+use crate::{CliSavedProjectTransform, ConfigOverrides, profiles::RetainedConnectionFields};
+
+pub(super) fn apply_direct_catalog(
+    project: &mut crate::Project,
+    (catalog, skip_modified_gcodes): (Option<&crate::PresetCatalogHandle>, bool),
+    overrides: &ConfigOverrides,
+    connection_fields: RetainedConnectionFields,
+    preparation: &mut crate::options::flush_matrix::PreparationContext,
+) -> Result<(), crate::SliceError> {
+    let embedded = &project.documents().project_settings_raw;
+    let (mut raw, retained_thumbnails) = match catalog {
+        Some(catalog) => catalog.refresh_direct(embedded, skip_modified_gcodes)?,
+        None => (embedded.clone(), false),
+    };
+    connection_fields.apply_defaults(&mut raw)?;
+    preparation.bind_loaded_nozzle_count(&raw)?;
+    project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectInput<'a> {

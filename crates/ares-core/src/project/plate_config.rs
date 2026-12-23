@@ -36,6 +36,7 @@ pub(super) fn apply_cli_filament_maps(
     settings: &mut ProjectSettings,
     raw: &mut ProjectSettingsRaw,
     overrides: &ConfigOverrides,
+    new_extruder_count: usize,
 ) -> Result<(), SliceError> {
     let Some((selected, maps)) = &overrides.cli_filament_maps else {
         return Ok(());
@@ -45,7 +46,7 @@ pub(super) fn apply_cli_filament_maps(
     if let Some([mode]) = overrides.tokens("filament_map_mode") {
         gcode.filament_map_mode = parse_map_mode(mode).expect("validated CLI filament map mode");
     }
-    let extruder_count = settings.project.print.nozzle_diameter.0.len();
+    let extruder_count = new_extruder_count;
     let multiple_extruders = extruder_count > 1;
     let rack = supports_multi_nozzle(raw);
     // OrcaSlicer.cpp:6819–6836,6873–6877 uses CLI presence, independent of saved maps.

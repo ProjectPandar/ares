@@ -177,8 +177,8 @@ fn flush_matrix_cli_reconstruction_no_trigger_keeps_malformed_matrix_rejected() 
 /// `nozzle_volume_type` with the four-entry matrix) constructed at
 /// runtime from the same export path as the admitted `case-LqoYic`
 /// witness. The public ares CLI must fail with the exact upstream
-/// matrix-size error (GCode.cpp:5596-5614), exit 1, and produce no
-/// G-code. The Native success-on-UB divergence stays recorded in
+/// matrix-size error (GCode.cpp:5596-5614), exit 156 (-100 slicing error),
+/// and produce no G-code. The Native success-on-UB divergence stays recorded in
 /// docs/architecture/o8-x2d-scalar-flush-context.md with
 /// parity_pass=false; no Native output is committed or asserted here.
 #[test]
@@ -217,10 +217,15 @@ fn flush_matrix_cli_reconstruction_scalar_four_cell_input_fails_exactly_at_the_c
         format!("{:?}\n", output.status.code()),
     )
     .unwrap();
-    assert_eq!(output.status.code(), Some(1), "{directory:?}");
+    assert_eq!(output.status.code(), Some(156), "{directory:?}");
+    assert_eq!(
+        output.stdout,
+        b"run found error, return -100, exit...\n",
+        "{directory:?}"
+    );
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "Error: Flush volumes matrix do not match to the correct size!\n",
+        "Flush volumes matrix do not match to the correct size!\n",
         "{directory:?}"
     );
     assert!(

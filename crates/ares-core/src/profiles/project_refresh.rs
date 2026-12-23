@@ -251,7 +251,7 @@ impl<'a> ProjectPresetRefresh<'a> {
     pub(crate) fn apply_to_project(
         self,
         mut project: Project,
-        preparation: crate::options::flush_matrix::PreparationContext,
+        mut preparation: crate::options::flush_matrix::PreparationContext,
         overrides: &ConfigOverrides,
         (validate_post_process, connection_fields): (bool, RetainedConnectionFields),
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
@@ -288,6 +288,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                     self.filename,
                     None,
                 )?;
+                preparation.bind_loaded_nozzle_count(&raw)?;
                 project.apply_project_preset_selection(
                     raw,
                     selection,
@@ -317,6 +318,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                 {
                     connection_fields.apply_defaults(&mut raw)?;
                 }
+                preparation.bind_loaded_nozzle_count(&raw)?;
                 project.apply_project_preset_refresh(raw, overrides, retained_thumbnails)?;
             }
         }

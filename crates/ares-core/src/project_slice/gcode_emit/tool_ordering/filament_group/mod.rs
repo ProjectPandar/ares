@@ -8,9 +8,7 @@ mod sequence;
 mod sequential;
 pub(super) use sequential::plan as plan_sequential;
 
-use super::super::{
-    LayerTools, NozzleGroup, layered_group::LayeredNozzleGroupResult, print_sequence,
-};
+use super::super::{LayerTools, NozzleGroup, layered_group::LayeredNozzleGroupResult};
 use crate::options::{project_config_views::ProjectConfigViews, refresh_filament_map};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
@@ -281,7 +279,7 @@ fn check_manual_heads(
     }) {
         return Ok(());
     }
-    Err(print_sequence::slicing_failure(
+    Err(SliceError::slicing(
         settings,
         plate_index,
         "Group error in manual mode. Please check nozzle count or regroup.",

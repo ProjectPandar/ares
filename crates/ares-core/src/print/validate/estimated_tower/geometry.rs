@@ -1,9 +1,9 @@
+//! Estimator-bound helpers shared with `estimated_tower::validate`.
+
 use crate::{
-    Point2d, Point3d, Project, ProjectObject, ProjectSettings, ProjectVolumeType, SliceError,
-    Transform3d,
-    bed_exclusion::get_bed_excluded_regions,
+    Point2d, Point3d, Project, ProjectObject, ProjectVolumeType, SliceError, Transform3d,
     gcode_processor::CustomGCodeType,
-    geometry::{CoordinateScale, Point, Polygon, convex_hull},
+    geometry::{CoordinateScale, Point, Polygon, intersection_polygons_paths},
     project::effective_config::types::BoundedResolvedProjectConfig,
     project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig,
 };
@@ -213,101 +213,8 @@ pub(super) fn printable(
     }
     let mut shared = vec![polygon(&areas[0])];
     for area in &areas[1..] {
-        shared = crate::geometry::intersection_polygons_paths(&shared, &[polygon(area)])
+        shared = intersection_polygons_paths(&shared, &[polygon(area)])
             .map_err(|error| SliceError::InvalidInput(format!("{error:?}")))?;
     }
     Ok(shared)
-}
-
-/// `Print.cpp:1603-1606`: each model-part volume's own transformed convex hull.
-pub(super) fn volume_hulls(
-    object: &ProjectObject,
-    transform: Transform3d,
-    scale: CoordinateScale,
-) -> Result<Vec<Polygon>, SliceError> {
-    let origin = Point3d::new(0.0, 0.0, 0.0);
-    let shift = transform.transform_point(origin);
-    let sx = scaled(scale, shift.x)?;
-    let sy = scaled(scale, shift.y)?;
-    let mut hulls = Vec::new();
-    for volume in object
-        .volumes()
-        .iter()
-        .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-    {
-        let matrix = transform.without_translation().then(volume.transform());
-        let volume_shift = matrix.transform_point(origin);
-        let vx = scaled(scale, volume_shift.x)? + sx;
-        let vy = scaled(scale, volume_shift.y)? + sy;
-        let linear = matrix.without_translation();
-        let points = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| {
-                let point = linear.transform_point(Point3d::new(
-                    f64::from(vertex.x as f32),
-                    f64::from(vertex.y as f32),
-                    f64::from(vertex.z as f32),
-                ));
-                Ok(Point::new(
-                    scaled(scale, point.x)? + vx,
-                    scaled(scale, point.y)? + vy,
-                ))
-            })
-            .collect::<Result<Vec<_>, SliceError>>()?;
-        if !points.is_empty() {
-            hulls.push(Polygon::new(convex_hull(&points)));
-        }
-    }
-    Ok(hulls)
-}
-
-/// `Print.cpp:132-141,218-226`: translated full-height exclusion polygons.
-pub(super) fn full_height_exclusions(
-    config: &DynamicPrintConfig,
-    project: &Project,
-    scale: CoordinateScale,
-) -> Vec<Polygon> {
-    let (ox, oy) = project.plate_origin();
-    let shift = rounded_point(ox, oy, scale);
-    get_bed_excluded_regions(config)
-        .into_iter()
-        .filter(|region| !region.has_z_range)
-        .map(|region| {
-            Polygon::new(
-                region
-                    .polygon
-                    .points()
-                    .iter()
-                    .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y()))
-                    .collect(),
-            )
-        })
-        .collect()
-}
-
-/// `Print.cpp:1599-1608`: the wrapping exclusion polygon translated by the plate origin.
-pub(super) fn wrapping_polygon(
-    settings: &ProjectSettings,
-    project: &Project,
-    scale: CoordinateScale,
-) -> Polygon {
-    let (ox, oy) = project.plate_origin();
-    Polygon::new(
-        settings
-            .printer
-            .gcode
-            .wrapping_exclude_area
-            .0
-            .iter()
-            .map(|point| rounded_point(point.x + ox, point.y + oy, scale))
-            .collect(),
-    )
-}
-
-fn scaled(scale: CoordinateScale, value: f64) -> Result<i64, SliceError> {
-    scale
-        .checked_scale(value)
-        .ok_or_else(|| SliceError::InvalidInput("tower clearance coordinate out of range".into()))
 }

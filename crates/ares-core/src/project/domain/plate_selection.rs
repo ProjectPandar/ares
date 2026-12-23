@@ -46,11 +46,13 @@ impl Project {
     pub(crate) fn apply_cli_filament_maps(
         &mut self,
         overrides: &crate::ConfigOverrides,
+        new_extruder_count: usize,
     ) -> Result<(), SliceError> {
         super::super::plate_config::apply_cli_filament_maps(
             &mut self.settings,
             &mut self.documents.project_settings_raw,
             overrides,
+            new_extruder_count,
         )?;
         if overrides.cli_print_options {
             let filament_count = self.cli_filament_count();
@@ -58,7 +60,7 @@ impl Project {
             crate::options::normalize_cli_filament_map(
                 &mut project.gcode.filament_map,
                 filament_count,
-                project.print.nozzle_diameter.0.len() == 1,
+                new_extruder_count == 1,
             );
         }
         Ok(())

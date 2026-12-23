@@ -142,8 +142,10 @@ async fn tag_defaults_invalid_colors_and_inactive_tools_match_native() {
         if two_tools {
             values["filament_diameter"] = serde_json::json!(["1.75", "1.75"]);
             values["filament_colour"] = serde_json::json!(["#00AE42", "#0000FF"]);
+            values["filament_is_support"] = serde_json::json!(["0", "0"]);
             values["nozzle_diameter"] = serde_json::json!(["0.4", "0.4"]);
-            // Per-head 2×2 matrix (two heads): keep the slicing fixture valid.
+            // Two heads: support, multiplier, and the per-head 2×2 matrix stay consistent.
+            values["flush_multiplier"] = serde_json::json!(["0.3", "1"]);
             values["flush_volumes_matrix"] =
                 serde_json::json!(["0", "140", "140", "0", "0", "140", "140", "0"]);
         }

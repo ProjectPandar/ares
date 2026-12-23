@@ -229,6 +229,24 @@ pub(crate) fn slice_error_to_failure_staged(
                 String::new(),
             )
         }
+        SliceError::FilamentCanNotMap {
+            #[cfg(target_os = "linux")]
+            plate_index,
+            ..
+        } => family(
+            -66,
+            #[cfg(target_os = "linux")]
+            plate_index,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            "Some filaments cannot be mapped to correct extruders for multi-extruder Printer.",
+            String::new(),
+        ),
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),
         SliceError::EmptyFirstLayers { .. } => family::empty_first_layers(output, error),
         // OrcaSlicer.cpp:6286–6291: generic slicing/export exceptions share -100.

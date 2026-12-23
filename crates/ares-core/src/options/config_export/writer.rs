@@ -22,7 +22,9 @@ pub(crate) fn write_config_block(
     compat_temperatures: Option<(i32, i32)>,
     output: &mut Vec<u8>,
 ) -> Result<(), SliceError> {
-    let scaled_flush = scaled_flush_matrix(&views.full)?;
+    let scaled_flush = scaled_flush_matrix(&views.full).map_err(|error| {
+        SliceError::slicing(&views.full, plate_index as u32 + 1, error.to_string())
+    })?;
     let mut entries = collect_config_entries(&views.full).map_err(config_error)?;
     if let Some(matrix) = scaled_flush {
         let serialized = serialize_config_value(&matrix).map_err(config_error)?;
