@@ -10,6 +10,8 @@ use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 
 #[path = "export_stl/arranged_unplaced.rs"]
 mod arranged_unplaced;
+#[path = "export_stl/complete_import.rs"]
+mod complete_import;
 #[path = "export_stl/default_placement.rs"]
 mod default_placement;
 #[path = "export_stl/direct_format_helpers.rs"]

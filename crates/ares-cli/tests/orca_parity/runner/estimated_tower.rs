@@ -121,7 +121,7 @@ fn tiq2_unchanged_estimated_tower_printable_rejection() {
     .unwrap();
     let expected_message = format!("{diagnostic}\n");
     assert!(
-        matches!(&api, Err(ares_core::SliceError::LayeredPrintCollision { message, .. }) if message == &expected_message),
+        matches!(&api, Err(ares_core::SliceError::LayeredPrintCollision { message, .. }) if message.as_str() == expected_message.as_str()),
         "unchanged input must fail estimated tower clearance; {}: {comparison}",
         directory.display()
     );
