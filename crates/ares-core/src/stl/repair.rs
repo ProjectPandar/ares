@@ -124,7 +124,7 @@ pub(super) fn into_mesh(facets: Vec<Facet>, stats: ReadStats) -> Result<Repaired
         connectivity::exact(&mut state);
     }
     let (vertices, triangles) = shared_vertices::index_linked(&state.facets, &state.neighbors);
-    let volume = volume::its_volume(&vertices, &triangles);
+    let volume = crate::its_volume::its_volume(&vertices, triangles.iter().copied());
     Ok(Repaired {
         vertices,
         triangles,
@@ -152,10 +152,6 @@ impl State {
                 _ => {}
             }
         }
-    }
-
-    pub(super) fn update_shortest(&mut self, a: Point3, b: Point3) {
-        self.shortest_edge = self.shortest_edge.min(span(a, b));
     }
 }
 

@@ -15,6 +15,7 @@ mod gcode_spiral_vase;
 pub mod gcode_thumbnails;
 mod generation;
 mod geometry;
+mod its_volume;
 mod mesh_slicer;
 mod model;
 

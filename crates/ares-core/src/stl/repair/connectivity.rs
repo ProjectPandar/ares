@@ -1,6 +1,6 @@
 use std::collections::{HashMap, hash_map::Entry};
 
-use super::{Neighbors, OPEN_EDGE, State, coordinates, repeated_corner};
+use super::{Neighbors, OPEN_EDGE, State, coordinates, repeated_corner, span};
 use crate::{Point3, Triangle};
 
 #[derive(Clone, Copy)]
@@ -32,21 +32,26 @@ pub(super) fn exact(state: &mut State) {
         state.facets.len()
     ];
     state.connected = [0; 3];
-    let mut edges: HashMap<_, Vec<Edge>> = HashMap::with_capacity(state.facets.len() * 3);
-    for index in 0..state.facets.len() {
-        let vertices = state.facets[index].vertices;
-        for slot in 0..3 {
-            state.update_shortest(vertices[slot], vertices[(slot + 1) % 3]);
-            let (key, edge) = exact_edge(&vertices, index, slot);
-            let waiting = edges.entry(key).or_default();
-            if let Some(position) = waiting.iter().position(|waiting| waiting.facet != index) {
-                let previous = waiting.remove(position);
-                state.record_neighbors(previous, edge);
-            } else {
-                waiting.push(edge);
+    let State {
+        facets,
+        neighbors,
+        connected,
+        shortest_edge,
+        ..
+    } = state;
+    connect_exact_edges(
+        facets
+            .iter()
+            .enumerate()
+            .map(|(index, facet)| (index, facet.vertices)),
+        |a, b| *shortest_edge = shortest_edge.min(span(a, b)),
+        |previous, edge| {
+            link(neighbors, previous, edge);
+            for facet in [edge.facet, previous.facet] {
+                bump_connected(neighbors, facet, connected);
             }
-        }
-    }
+        },
+    );
 }
 
 // connect.cpp:232-275 record_neighbors, without the statistics counters.
@@ -64,7 +69,6 @@ pub(super) fn link(neighbors: &mut [Neighbors], previous: Edge, edge: Edge) {
 
 // Non-linked fallback used by plain mesh loaders that only hold a triangle soup.
 pub(super) fn fan_neighbors(facets: &[Triangle]) -> Vec<Neighbors> {
-    let mut edges = HashMap::with_capacity(facets.len() * 3 / 2);
     let mut neighbors = vec![
         Neighbors {
             facet: [OPEN_EDGE; 3],
@@ -72,24 +76,49 @@ pub(super) fn fan_neighbors(facets: &[Triangle]) -> Vec<Neighbors> {
         };
         facets.len()
     ];
-    for (index, facet) in facets.iter().enumerate() {
-        let points = facet.vertices();
-        if repeated_corner(points) {
-            continue;
-        }
+    connect_exact_edges(
+        facets.iter().enumerate().filter_map(|(index, facet)| {
+            let points = *facet.vertices();
+            (!repeated_corner(&points)).then_some((index, points))
+        }),
+        |_, _| {},
+        |previous, edge| link(&mut neighbors, previous, edge),
+    );
+    neighbors
+}
+
+fn connect_exact_edges(
+    facets: impl IntoIterator<Item = (usize, [Point3; 3])>,
+    mut on_edge: impl FnMut(Point3, Point3),
+    mut on_pair: impl FnMut(Edge, Edge),
+) {
+    let mut edges: HashMap<_, Edge> = HashMap::new();
+    for (index, points) in facets {
         for slot in 0..3 {
-            let (key, edge) = exact_edge(points, index, slot);
+            on_edge(points[slot], points[(slot + 1) % 3]);
+            let (key, edge) = exact_edge(&points, index, slot);
             match edges.entry(key) {
                 Entry::Vacant(entry) => {
                     entry.insert(edge);
                 }
-                Entry::Occupied(entry) => {
-                    link(&mut neighbors, entry.remove(), edge);
-                }
+                Entry::Occupied(entry) => on_pair(entry.remove(), edge),
             }
         }
     }
-    neighbors
+}
+
+fn bump_connected(neighbors: &[Neighbors], facet: usize, connected: &mut [isize; 3]) {
+    let count = neighbors[facet]
+        .facet
+        .iter()
+        .filter(|&&neighbor| neighbor != OPEN_EDGE)
+        .count();
+    match count {
+        1 => connected[0] += 1,
+        2 => connected[1] += 1,
+        3 => connected[2] += 1,
+        _ => {}
+    }
 }
 
 pub(super) fn exact_edge(points: &[Point3; 3], facet: usize, slot: usize) -> ([[u32; 3]; 2], Edge) {

@@ -3,7 +3,8 @@ mod mesh;
 mod saved;
 
 use super::super::StlUnit;
-use super::{Face, SliceError, Vertex, cross, dot, leaf_name, minus, normalized, unsupported};
+use super::{Face, SliceError, Vertex, leaf_name, unsupported};
+use crate::its_volume::its_volume;
 use crate::project::PlainInstance;
 use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object, prepare_plain};
 
@@ -74,7 +75,7 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
         let meshes = plain(input, filename, None)?;
         return Ok(meshes
             .iter()
-            .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
+            .map(|mesh| its_volume(&mesh.vertices, mesh.faces.iter().copied()))
             .collect());
     }
     // Unit conversion decides from the repaired its_volume stat
@@ -102,14 +103,14 @@ pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
     if let Some(format) = &mesh.format {
         return crate::ImportedStl::from_format(
             (&mesh.vertices, &mesh.faces, format.volume),
-            its_volume(&mesh.vertices, &mesh.faces),
+            its_volume(&mesh.vertices, mesh.faces.iter().copied()),
             &mesh.name,
             &format.instances,
         );
     }
     crate::ImportedStl::from_plain_model(
         &mesh_model(mesh, [0.0; 3]),
-        its_volume(&mesh.vertices, &mesh.faces),
+        its_volume(&mesh.vertices, mesh.faces.iter().copied()),
         &mesh.name,
     )
     .with_plain_instances(mesh.plain_instances.clone())
@@ -236,7 +237,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
                 mesh.settings_parse_error = settings_parse_error.clone();
             }
             if let Some(unit) = unit
-                && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
+                && unit.scales_volume(its_volume(&mesh.vertices, mesh.faces.iter().copied()))
             {
                 // convert_from_meters/imperial (Model.cpp:1003-1013/:1030-1041)
                 // scale only sub-threshold objects, after the load grounded
@@ -288,18 +289,4 @@ fn multi_volume_geometry(volumes: &[crate::ProjectVolume]) -> (Vec<Vertex>, Vec<
         );
     }
     (vertices, faces)
-}
-
-// TriangleMesh.cpp:1479-1495 its_volume, as read by TriangleMesh::volume
-// (:249) for the Model.cpp:978/:1018 unit thresholds.
-pub(super) fn its_volume(vertices: &[Vertex], faces: &[Face]) -> f32 {
-    let Some(&origin) = vertices.first() else {
-        return 0.0;
-    };
-    faces.iter().fold(0.0, |sum, &face| {
-        let [a, b, c] = face.map(|i| vertices[i]);
-        let v = cross(minus(b, a), minus(c, a));
-        let area = 0.5 * dot(v, v).sqrt();
-        sum + area * dot(normalized(v), minus(a, origin)) / 3.0
-    })
 }

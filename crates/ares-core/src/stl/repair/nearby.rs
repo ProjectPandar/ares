@@ -38,7 +38,7 @@ struct Waiting {
 }
 
 // connect.cpp:87-113,177-239,481-506. Rebuild the table for each pass.
-pub(super) fn connect(state: &mut State, tolerance: f32) -> Result<bool, crate::SliceError> {
+pub(super) fn connect(state: &mut State, tolerance: f32) -> Result<(), crate::SliceError> {
     let grid = Grid {
         min: state.min,
         tolerance,
@@ -46,8 +46,7 @@ pub(super) fn connect(state: &mut State, tolerance: f32) -> Result<bool, crate::
     scan_grid(state, &grid)
 }
 
-fn scan_grid(state: &mut State, grid: &Grid) -> Result<bool, crate::SliceError> {
-    let mut matched = false;
+fn scan_grid(state: &mut State, grid: &Grid) -> Result<(), crate::SliceError> {
     let mut waiting = HashMap::new();
     for index in 0..state.facets.len() {
         let vertices = state.facets[index].vertices;
@@ -67,11 +66,10 @@ fn scan_grid(state: &mut State, grid: &Grid) -> Result<bool, crate::SliceError> 
             };
             if let Some(previous) = pair(&mut waiting, [a.min(b), a.max(b)], edge) {
                 weld(state, edge, previous)?;
-                matched = true;
             }
         }
     }
-    Ok(matched)
+    Ok(())
 }
 
 fn pair(waiting: &mut HashMap<Key, Waiting>, key: Key, edge: Edge) -> Option<Edge> {
