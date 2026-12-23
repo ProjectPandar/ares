@@ -8,7 +8,10 @@ use std::{
 
 use serde_json::{Value, json};
 
-use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
+use crate::{
+    golden,
+    runner::{OrcaRunner, native_api_cli::NativeCase},
+};
 
 const TWO_HEADS: &[u8] =
     include_bytes!("../../../../tests/parity/bbl-type1-tower/h2c-0.6-two-heads.3mf");
@@ -100,9 +103,10 @@ fn compare(label: &str, plain: &[u8], key: &str, slice: &str) {
         crate::native_environment::skipped("saved switcher flags need a Native oracle");
         return;
     };
-    let saved = with_flag(plain, key);
+    let plain = with_explicit_toolchange_x(plain);
+    let saved = with_flag(&plain, key);
     let work = runner.work_dir();
-    let (plain_output, plain_path) = direct_slice(work, &format!("{label}plain"), plain, slice);
+    let (plain_output, plain_path) = direct_slice(work, &format!("{label}plain"), &plain, slice);
     assert!(
         plain_output.status.success(),
         "{label}plain failed: {}",
@@ -121,7 +125,7 @@ fn compare(label: &str, plain: &[u8], key: &str, slice: &str) {
     assert_eq!(saved_gcode, plain_gcode);
 
     let native_saved = NativeCase::slice_live(&runner, &saved, &format!("{label}native-saved-"));
-    let native_plain = NativeCase::slice_live(&runner, plain, &format!("{label}native-plain-"));
+    let native_plain = NativeCase::slice_live(&runner, &plain, &format!("{label}native-plain-"));
     assert_eq!(
         without_generated_line(&native_saved.native),
         without_generated_line(&native_plain.native),
@@ -139,6 +143,31 @@ fn compare(label: &str, plain: &[u8], key: &str, slice: &str) {
         line_difference(&native_plain.native, &plain_gcode),
         "{label} Native-vs-saved difference changed"
     );
+    golden::compare_ordered_bytes_generator_only(
+        native_plain.native.as_bytes(),
+        plain_gcode.as_bytes(),
+    )
+    .unwrap_or_else(|error| panic!("{label} plain complete output: {error}"));
+    golden::compare_ordered_bytes_generator_only(
+        native_saved.native.as_bytes(),
+        saved_gcode.as_bytes(),
+    )
+    .unwrap_or_else(|error| panic!("{label} saved complete output: {error}"));
+}
+
+fn with_explicit_toolchange_x(project: &[u8]) -> Vec<u8> {
+    rewrite_project(project, |member, bytes| {
+        if member != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+        let template = settings["change_filament_gcode"].as_str().unwrap();
+        let last = "G1 Z{max_layer_z + 3.0} F3000";
+        assert_eq!(template.matches(last).count(), 1);
+        settings["change_filament_gcode"] =
+            json!(template.replace(last, "G1 X100 Z{max_layer_z + 3.0} F3000"));
+        serde_json::to_vec(&settings).unwrap()
+    })
 }
 
 fn direct_slice(work: &Path, label: &str, project: &[u8], slice: &str) -> (Output, PathBuf) {
