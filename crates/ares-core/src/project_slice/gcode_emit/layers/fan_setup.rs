@@ -28,6 +28,7 @@ pub(super) fn gate(traversal: &PreparedPostClassicTraversal) -> Option<FanMover>
                 flavor,
                 traversal.resolved.views.full.process.print.gcode_comments.0,
                 high_precision,
+                gcode.part_cooling_fan_min_pwm.0,
             ),
         )
     })
