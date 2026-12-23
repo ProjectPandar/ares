@@ -26,11 +26,11 @@ pub(crate) fn run_direct_with_report(
     let all_stl = args.inputs.iter().all(|input| {
         input
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
     });
     let all_stl_or_plain = args.inputs.iter().all(|input| {
         input.extension().is_some_and(|ext| {
-            ["stl", "3mf", "obj", "amf"]
+            ["stl", "oltp", "3mf", "obj", "amf"]
                 .iter()
                 .any(|name| ext.eq_ignore_ascii_case(name))
         })

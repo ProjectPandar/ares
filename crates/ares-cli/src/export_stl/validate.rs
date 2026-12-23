@@ -5,8 +5,6 @@ use ares_core::{ConfigOverrides, UpwardMachineInput, UpwardMachineSource};
 const UNKNOWN_FORMAT: &str =
     "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
 const LOAD_FAILED: &str = "Loading of a model file failed.";
-const SVG_FAILED: &str = "import SVG failed: could not parse imported SVG data.";
-const INCOMPATIBLE: &str = "The file format is incompatible and cannot be parsed.";
 
 pub(super) fn reject_unloadable_inputs(
     inputs: &[PathBuf],
@@ -35,9 +33,23 @@ pub(super) fn reject_unloadable_inputs(
                     "unsupported STL export input format .drc: deferred".to_owned(),
                 ));
             }
-            "oltp" => return Err(unloadable(input, outputdir, LOAD_FAILED)),
-            "svg" => return Err(unloadable(input, outputdir, SVG_FAILED)),
-            "glb" | "gltf" | "fbx" => return Err(unloadable(input, outputdir, INCOMPATIBLE)),
+            "oltp" => {
+                let Ok(bytes) = std::fs::read(input) else {
+                    continue;
+                };
+                if !ares_core::validate_oltp_stl(&bytes) {
+                    return Err(unloadable(input, outputdir, LOAD_FAILED));
+                }
+            }
+            "svg" | "glb" | "gltf" | "fbx" => {
+                let error = crate::unsupported_model_format(&extension)
+                    .expect("unported format mapping covers matched extensions");
+                return Err(stl_failure(
+                    &outputdir.join("result.stl"),
+                    StlExportFailure::Unsupported,
+                    error.to_string(),
+                ));
+            }
             _ => return Err(unloadable(input, outputdir, UNKNOWN_FORMAT)),
         }
     }

@@ -56,25 +56,13 @@ pub fn export_stl(
     filename: &str,
     repair: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_stls([(input, filename)], repair, false)
-}
-
-/// Export the merged objects of positional STL and plain 3MF models, in input order.
-/// Each input pairs its contents with its source basename. Orientation
-/// (`--orient 1`) rotates volumes before writing and requires STL or
-/// plain 3MF inputs.
-pub fn export_stls<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
-    repair: bool,
-    orient: bool,
-) -> Result<Vec<StlExport>, SliceError> {
     export_models(
-        inputs,
+        [(input, filename)],
         &[],
         ExportFlags {
             repair,
             convert_unit: false,
-            orient,
+            orient: false,
         },
         None,
     )
@@ -132,34 +120,9 @@ pub fn export_saved_stl_project(
         .collect()
 }
 
-/// Export the merged objects of positional STL models, applying the
-/// inferred meter or inch conversion before writing. The unit is
-/// decided once over every input: meter-scale inputs convert when any
-/// input is meter-scale, otherwise imperial-scale inputs convert, and
-/// an input above both thresholds is exported unchanged. Each input
-/// pairs its contents with its source basename. Orientation
-/// (`--orient 1`) applies after conversion, as upstream.
-pub fn export_stls_with_unit_conversion<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
-    repair: bool,
-    orient: bool,
-) -> Result<Vec<StlExport>, SliceError> {
-    export_models(
-        inputs,
-        &[],
-        ExportFlags {
-            repair,
-            convert_unit: true,
-            orient,
-        },
-        None,
-    )
-}
-
 mod source_paths;
 pub use source_paths::{
-    export_stls_arranged, export_stls_arranged_with_source_paths,
-    export_stls_arranged_with_unit_conversion,
+    export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_source_paths,
     export_stls_with_unit_conversion_and_source_paths,
 };
@@ -216,7 +179,8 @@ pub(super) fn export_models<'a>(
             _ => None,
         };
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
-        let is_stl = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl"));
+        let is_stl = extension
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"));
         if orient && is_stl {
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.

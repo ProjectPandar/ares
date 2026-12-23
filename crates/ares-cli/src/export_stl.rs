@@ -131,7 +131,7 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
         let extension = Path::new(filename).extension();
         extension.is_some_and(|ext| {
-            ["stl", "3mf", "obj", "amf"]
+            ["stl", "oltp", "3mf", "obj", "amf"]
                 .iter()
                 .any(|name| ext.eq_ignore_ascii_case(name))
         })
@@ -139,7 +139,7 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let all_stl = files.iter().all(|(_, filename)| {
         Path::new(filename)
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
     });
     let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
     let saved_presets =

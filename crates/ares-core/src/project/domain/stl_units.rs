@@ -88,7 +88,14 @@ pub struct ImportedStl {
 
 impl ImportedStl {
     pub fn read(input: &[u8], filename: &str) -> Result<Self, SliceError> {
-        let (volume, solid_volume) = super::multipart::stl_volume(input, filename, 0)?;
+        let oltp = filename
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("oltp"));
+        let (volume, solid_volume) = if oltp {
+            super::multipart::stl_oltp_volume(input, filename, 0)?
+        } else {
+            super::multipart::stl_volume(input, filename, 0)?
+        };
         Ok(Self::from_volume(volume, solid_volume))
     }
 

@@ -53,7 +53,8 @@ pub(super) fn export_stls_arranged_inner<'a>(
             return Err(unsupported("STL export requires a safe source filename"));
         }
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
-        let is_stl = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl"));
+        let is_stl = extension
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"));
         let is_plain = extension.is_some_and(|ext| {
             ext.eq_ignore_ascii_case("3mf")
                 || ext.eq_ignore_ascii_case("obj")

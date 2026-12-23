@@ -23,7 +23,9 @@ pub(super) fn load(
     presets: Option<&crate::LoadSettingsRequest<'_>>,
 ) -> Result<Vec<Mesh>, SliceError> {
     let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
-    if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl")) {
+    if extension
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
+    {
         return stl(input, filename, unit).map(|mesh| vec![mesh]);
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
@@ -79,7 +81,7 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
     // `TriangleMesh.cpp:61-64`): closed repairs return their solid
     // volume; retained open meshes use the signed volume of the
     // repaired triangles (`TriangleMesh.cpp:1479`).
-    let (model, volume) = crate::stl::load(input)?;
+    let (model, volume) = load_stl_export_model(input, filename)?;
     Ok(vec![repaired_volume(&model, volume, filename)?])
 }
 
@@ -108,7 +110,7 @@ pub(super) fn load_orient_model(
     input: &[u8],
     filename: &str,
 ) -> Result<(crate::Model, f32), SliceError> {
-    let (model, volume) = crate::stl::load(input)?;
+    let (model, volume) = load_stl_export_model(input, filename)?;
     let volume = repaired_volume(&model, volume, filename)?;
     Ok((model, volume))
 }
@@ -152,8 +154,24 @@ fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
-    let (model, _solid_volume) = crate::stl::load(input)?;
+    let (model, _solid_volume) = load_stl_export_model(input, filename)?;
     mesh_from_model(&model, filename, unit)
+}
+
+fn load_stl_export_model(
+    input: &[u8],
+    filename: &str,
+) -> Result<(crate::Model, Option<f32>), SliceError> {
+    let is_oltp = filename
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("oltp"));
+    let loaded = if is_oltp {
+        crate::stl::load_oltp(input)
+            .map_err(|_| SliceError::InvalidInput("Loading of a model file failed.".to_owned()))?
+    } else {
+        crate::stl::load(input)?
+    };
+    Ok(loaded)
 }
 
 pub(super) fn mesh_from_model(

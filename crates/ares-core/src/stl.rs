@@ -5,55 +5,68 @@ use repair::Facet;
 pub(crate) use repair::index_vertices;
 
 const BINARY_HEADER_LEN: usize = 80;
+const OLTP_HEADER_LEN: usize = 256;
 const TRIANGLE_COUNT_LEN: usize = 4;
 const BINARY_TRIANGLE_LEN: usize = 50;
-const BINARY_PREFIX_LEN: usize = BINARY_HEADER_LEN + TRIANGLE_COUNT_LEN;
 const FORMAT_PROBE_LEN: usize = 128;
 const MIN_BINARY_LEN: usize = 284;
 
 pub(crate) fn load(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
-    let (triangles, volume) = repair::into_triangles(parse(input)?)?;
+    load_with_header(input, BINARY_HEADER_LEN)
+}
+
+/// `load_stl(..., custom_header_length = 256)` (`Model.cpp:355-356`).
+pub(crate) fn load_oltp(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
+    load_with_header(input, OLTP_HEADER_LEN)
+}
+
+fn load_with_header(input: &[u8], header_len: usize) -> Result<(Model, Option<f32>), SliceError> {
+    let (triangles, volume) = repair::into_triangles(parse(input, header_len)?)?;
     Ok((Model::new(InputFormat::Stl, triangles), volume))
 }
 
-fn parse(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
+fn parse(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceError> {
     // admesh/stlinit.cpp:65–69 rejects an incomplete format probe.
-    if input.len() < BINARY_PREFIX_LEN + FORMAT_PROBE_LEN {
+    if input.len() < header_len + TRIANGLE_COUNT_LEN + FORMAT_PROBE_LEN {
         return Err(malformed_stl());
     }
-    if looks_like_binary(input) {
-        parse_binary(input)
+    if looks_like_binary_header(input, header_len) {
+        parse_binary(input, header_len)
     } else {
         parse_ascii(input)
     }
 }
 
 pub fn looks_like_binary(input: &[u8]) -> bool {
-    let Some(probe) = input.get(BINARY_PREFIX_LEN..BINARY_PREFIX_LEN + FORMAT_PROBE_LEN) else {
+    looks_like_binary_header(input, BINARY_HEADER_LEN)
+}
+
+fn looks_like_binary_header(input: &[u8], header_len: usize) -> bool {
+    let prefix_len = header_len + TRIANGLE_COUNT_LEN;
+    let Some(probe) = input.get(prefix_len..prefix_len + FORMAT_PROBE_LEN) else {
         return false;
     };
     if probe.iter().any(|&byte| byte > 127) {
         return true;
     }
-
-    let count = u32::from_le_bytes(
-        input[BINARY_HEADER_LEN..BINARY_PREFIX_LEN]
-            .try_into()
-            .unwrap(),
-    );
-    BINARY_PREFIX_LEN as u64 + u64::from(count) * BINARY_TRIANGLE_LEN as u64 == input.len() as u64
+    let Some(count_bytes) = input.get(header_len..prefix_len) else {
+        return false;
+    };
+    let count = u32::from_le_bytes(count_bytes.try_into().unwrap());
+    prefix_len as u64 + u64::from(count) * BINARY_TRIANGLE_LEN as u64 == input.len() as u64
 }
 
-fn parse_binary(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
+fn parse_binary(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceError> {
+    let prefix_len = header_len + TRIANGLE_COUNT_LEN;
     // admesh/stlinit.cpp:99–104 sizes records independently of the declared count.
     if input.len() < MIN_BINARY_LEN
-        || !(input.len() - BINARY_PREFIX_LEN).is_multiple_of(BINARY_TRIANGLE_LEN)
+        || !(input.len() - prefix_len).is_multiple_of(BINARY_TRIANGLE_LEN)
     {
         return Err(malformed_stl());
     }
-    let count = (input.len() - BINARY_PREFIX_LEN) / BINARY_TRIANGLE_LEN;
+    let count = (input.len() - prefix_len) / BINARY_TRIANGLE_LEN;
     let mut triangles = Vec::with_capacity(count);
-    let mut offset = BINARY_PREFIX_LEN;
+    let mut offset = prefix_len;
 
     for _ in 0..count {
         let vertex_offset = offset + 12;

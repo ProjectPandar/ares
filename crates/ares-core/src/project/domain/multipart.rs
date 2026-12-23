@@ -20,6 +20,15 @@ pub(super) fn stl_volume(
     Ok((stl_model_volume(&model, name, id), solid_volume))
 }
 
+pub(super) fn stl_oltp_volume(
+    input: &[u8],
+    name: &str,
+    id: u32,
+) -> Result<(ProjectVolume, Option<f32>), SliceError> {
+    let (model, solid_volume) = crate::stl::load_oltp(input)?;
+    Ok((stl_model_volume(&model, name, id), solid_volume))
+}
+
 pub(super) fn stl_model_volume(model: &crate::Model, name: &str, id: u32) -> ProjectVolume {
     let (vertices, triangles) = crate::stl::index_vertices(model.triangles());
     ProjectVolume::indexed_model_part(vertices, triangles, name, id)
