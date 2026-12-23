@@ -52,9 +52,9 @@ impl ReadStats {
         }
         for point in facet.vertices {
             let point = coordinates(point);
-            for axis in 0..3 {
-                self.min[axis] = self.min[axis].min(point[axis]);
-                self.max[axis] = self.max[axis].max(point[axis]);
+            for ((min, max), coordinate) in self.min.iter_mut().zip(&mut self.max).zip(point) {
+                *min = min.min(coordinate);
+                *max = max.max(coordinate);
             }
         }
     }
