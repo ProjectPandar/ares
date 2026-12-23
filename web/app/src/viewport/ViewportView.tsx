@@ -4,18 +4,10 @@ import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
-import {
-  autoOrient,
-  boundingSphere,
-  layOnFaceInstance,
-  moveInstance,
-  rotateInstance,
-  scaleInstance,
-} from "../state/plates";
+import { autoOrient, layOnFaceInstance } from "../state/plates";
 import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
-import { takeSnapshot } from "../state/undoRedo";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
@@ -23,6 +15,7 @@ import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/fila
 import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
+import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
@@ -104,6 +97,8 @@ export function ViewportView({
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
+  const selectedInstance = useApp((state) => state.selectedInstance);
+  const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
@@ -274,27 +269,7 @@ export function ViewportView({
       const id = useApp.getState().scene?.objects[object]?.id;
       if (id !== undefined && useApp.getState().selectedObject !== id) selectObject(id);
     };
-    viewport.setEditHandlers(
-      editable && plater
-        ? {
-            start: (target) => select(target.object),
-            sphere: boundingSphere,
-            move: (target, displacement) => {
-              takeSnapshot();
-              void moveInstance(target, displacement);
-            },
-            rotate: (target, radians) => {
-              takeSnapshot();
-              void rotateInstance(target, radians);
-            },
-            scale: (target, factor) => {
-              takeSnapshot();
-              void scaleInstance(target, factor);
-            },
-          }
-        : undefined,
-      gizmo,
-    );
+    viewport.setEditHandlers(editable && plater ? instanceEditHandlers(select) : undefined, gizmo);
   }, [viewport, editable, plater, gizmo]);
   useEffect(() => {
     gizmoOpen.current = gizmo !== null;
@@ -302,8 +277,14 @@ export function ViewportView({
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
   const cloneIndex = loaded?.objects.findIndex(({ id }) => id === clone) ?? -1;
   useEffect(
-    () => viewport?.setSelected(selected, editable && shown ? (layerHeightOverlay ?? null) : null),
-    [viewport, selected, layerHeightOverlay, editable, shown],
+    () =>
+      viewport?.setSelected(
+        selected,
+        editable && shown ? (layerHeightOverlay ?? null) : null,
+        selectedInstance,
+        coordinates,
+      ),
+    [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown],
   );
   // The Preview canvas (not editable) compiles the toolpath programs on mount, before a result arrives.
   useEffect(() => {

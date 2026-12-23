@@ -5,8 +5,16 @@ use ares_core::PlaterSession;
 
 use super::{SINGLE, assert_oracle_like_native, assert_plate_like_native, load, rewrite_archive};
 
+#[path = "plater_coordinate_bindings.rs"]
+mod coordinate_bindings;
+#[path = "plater_coordinates.rs"]
+mod coordinates;
+#[path = "plater_instance_sync.rs"]
+mod instance_sync;
 #[path = "plater_mirror.rs"]
 mod mirror;
+#[path = "plater_object_handles.rs"]
+mod object_handles;
 #[path = "plater_rotation_pivot.rs"]
 mod rotation_pivot;
 #[path = "plater_scale.rs"]
