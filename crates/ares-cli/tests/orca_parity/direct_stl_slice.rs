@@ -20,6 +20,8 @@ mod machine_preheating;
 mod merged_plates;
 #[path = "direct_stl_slice/obj.rs"]
 mod obj;
+#[path = "direct_stl_slice/obj_import.rs"]
+mod obj_import;
 #[path = "direct_stl_slice/obj_placement.rs"]
 mod obj_placement;
 #[path = "direct_stl_slice/obj_selection.rs"]

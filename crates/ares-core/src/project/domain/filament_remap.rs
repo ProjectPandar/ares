@@ -8,7 +8,7 @@ use crate::{
 };
 
 /// `EnforcerBlockerType::ExtruderMax`: the painted states a remap table reaches.
-const EXTRUDER_MAX: usize = 16;
+const EXTRUDER_MAX: usize = crate::project::facets_annotation::SELECTOR_MAX_STATE as usize;
 
 impl ProjectObject {
     /// `update_used_filaments`: each model part's base filament (`extruder_id`, 0 read as 1) and its painted

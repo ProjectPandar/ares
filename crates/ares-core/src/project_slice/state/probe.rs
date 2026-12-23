@@ -27,7 +27,11 @@ pub(in crate::project_slice) fn probe_project_source(
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
     let project = crate::plater::initialize_slice_plates(loaded.project);
-    let project = crate::plater::fit_slice_wipe_tower(project, loaded.plate)?;
+    let project = crate::plater::fit_slice_wipe_tower(
+        project,
+        loaded.plate,
+        Some((&loaded.preparation, overrides)),
+    )?;
     apply_plate(
         project.select_plate(loaded.plate)?,
         (None, slicedata_load),

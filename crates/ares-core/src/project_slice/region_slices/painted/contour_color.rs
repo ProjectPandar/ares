@@ -141,6 +141,12 @@ pub(super) fn contours(
 }
 
 pub(super) fn single_color(contours: &[Vec<ColoredLine>]) -> bool {
-    let color = contours[0][0].color;
+    let Some(color) = contours
+        .first()
+        .and_then(|lines| lines.first())
+        .map(|line| line.color)
+    else {
+        return true;
+    };
     contours.iter().flatten().all(|line| line.color == color)
 }

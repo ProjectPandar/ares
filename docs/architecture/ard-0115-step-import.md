@@ -102,7 +102,8 @@ Included for STEP:
 Deferred for STEP:
 
 - STEP colors, materials, layers, PMI annotations, and presentation styles
-  (upstream `STEPCAFControl_Reader` enables `SetNameMode(true)` only);
+  (`Format/STEP.cpp:489-554` creates `STEPCAFControl_Reader` and enables
+  only `SetNameMode(true)` at `:504`);
 - dead-code `StepPreProcessor::preprocess` / GBK temp-file rewriting;
 - OpenCASCADE-specific C++ progress callbacks beyond cooperative cancellation.
 

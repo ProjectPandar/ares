@@ -328,8 +328,7 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) export_stl_before_slice: bool,
     #[arg(skip)]
     pub(crate) action_order: Vec<&'static str>,
-    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help", "strict"])]
-    #[arg(required_unless_present_any = ["inspect_mesh", "export_stl", "export_stls", "help", "strict"])]
+    #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help", "strict", "load_assemble_list", "assemble"])]
     pub(crate) inputs: Vec<PathBuf>,
 }
 
