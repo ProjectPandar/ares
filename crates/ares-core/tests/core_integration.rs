@@ -101,6 +101,8 @@ mod plater_flushing_volumes;
 mod plater_inline_filament;
 #[path = "plater_physical_filament_slots.rs"]
 mod plater_physical_filament_slots;
+#[path = "plater_plate_filament_edits.rs"]
+mod plater_plate_filament_edits;
 #[path = "plater_selected_preset_slot_edits.rs"]
 mod plater_selected_preset_slot_edits;
 #[path = "plater_selection_flush_recalculation.rs"]

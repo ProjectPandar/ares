@@ -26,6 +26,8 @@ export interface PlateSequenceOptions {
   plate1?: string;
   /** Makes filament 3 a mixed filament of filaments 1 and 2. */
   mixed?: boolean;
+  /** Keeps this `thumbnails` value as a change to the machine preset. */
+  thumbnails?: string;
 }
 
 /**
@@ -33,7 +35,7 @@ export interface PlateSequenceOptions {
  * Only plate 1 holds a sequence of its own: the project config keeps the defaults, so a plate without its own
  * sequence is Auto, as a project the GUI saves (`Plater.cpp:23229-23236` writes the plate's config only).
  */
-export function plateSequenceProject(path: string, { plate1, mixed = false }: PlateSequenceOptions = {}) {
+export function plateSequenceProject(path: string, { plate1, mixed = false, thumbnails }: PlateSequenceOptions = {}) {
   const entries = unzipSync(readFileSync(SOURCE));
   const text = (name: string) => strFromU8(entries[name]);
 
@@ -106,8 +108,9 @@ export function plateSequenceProject(path: string, { plate1, mixed = false }: Pl
   project.different_settings_to_system = [
     "prime_tower_skip_points",
     ...Array.from({ length: (project.filament_colour as string[]).length }, () => ""),
-    "printer_notes",
+    thumbnails ? "printer_notes;thumbnails" : "printer_notes",
   ];
+  if (thumbnails) project.thumbnails = thumbnails;
   project.first_layer_print_sequence = ["0"];
   project.other_layers_print_sequence = ["0"];
   project.other_layers_print_sequence_nums = "0";

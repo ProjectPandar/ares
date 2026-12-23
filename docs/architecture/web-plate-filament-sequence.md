@@ -100,10 +100,7 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
   counts every row, so it lands with the last of them.
 - **The plate tab's** `first_layer_sequence_choice` / `other_layers_sequence_choice` route (`Tab.cpp:4211-4250`): the
   web has no plate tab.
-- **A filament count change.** Adding a filament appends it to each stored order, and deleting one removes and
-  renumbers it (`PartPlate::update_first_layer_print_sequence`, `:5683-5724`, and `..._when_delete_filament`,
-  `:5726-5752`, from `Plater.cpp:21448-21468`). The web's filament add and delete leave the plate's sequences as they
-  are until that slice.
+- **A filament count change** is specified in `web-plate-filament-slot-edits.md`.
 - **A GUI project-load witness.** No oracle here loads a project through the GUI, so the gate above is read from
   the source. Upstream's own dirty check compares thumbnail lists parsed rather than as text (`Preset.cpp:4127`,
   `:4159-4165`), so the spelling the machine slot pins is not a change a GUI save would record by itself: the entry

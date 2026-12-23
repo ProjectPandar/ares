@@ -32,6 +32,8 @@ mod moves;
 mod number_of_instances;
 #[path = "plater_plate_delete_all.rs"]
 mod plate_delete_all;
+#[path = "plater_plate_filament_edits.rs"]
+mod plate_filament_edits;
 #[path = "plater_plate_offset.rs"]
 mod plate_offset;
 #[path = "plater_split.rs"]

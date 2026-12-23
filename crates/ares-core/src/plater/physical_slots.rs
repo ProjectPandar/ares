@@ -99,8 +99,16 @@ pub struct SlotPalette {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SlotChange {
-    Insert { at: i32, slot: NewSlot },
-    Remove { at: i32, replacement: Option<i32> },
+    /// `count` is the new number of slots, mixed ones included.
+    Insert {
+        at: i32,
+        count: i32,
+        slot: NewSlot,
+    },
+    Remove {
+        at: i32,
+        replacement: Option<i32>,
+    },
 }
 
 /// The slot an insert adds: a physical filament of a palette colour, or a mixed filament of two physical slots.
@@ -179,6 +187,60 @@ impl SlotChange {
             Self::Remove { at, .. } => Some(index + usize::from(slot >= at)),
         }
     }
+
+    /// A plate's filament order after the change (`PartPlate.cpp:5683-5752`). A first layer that is
+    /// empty or starts with 0 is automatic and stays.
+    pub(crate) fn remap_order(self, order: &mut Vec<i32>, first_layer: bool) {
+        if first_layer && order.first().is_none_or(|&slot| slot == 0) {
+            return;
+        }
+        match self {
+            Self::Remove { at, .. } => {
+                order.retain(|&slot| slot != at);
+                for slot in order {
+                    *slot -= i32::from(*slot > at);
+                }
+            }
+            Self::Insert { at, count, .. } if at == count => {
+                let cut = order.len() > count as usize;
+                if cut {
+                    order.retain(|&slot| slot <= count);
+                }
+                // A range that was cut is filled in the same call; the first layer is not.
+                if !(first_layer && cut) {
+                    order.extend(order.len() as i32 + 1..=count);
+                }
+            }
+            // Before mixed slots, references keep to their slots
+            // (`docs/architecture/web-physical-filament-slots.md`).
+            Self::Insert { at, .. } => {
+                for slot in order.iter_mut() {
+                    *slot += i32::from(*slot >= at);
+                }
+                order.push(at);
+            }
+        }
+    }
+
+    /// A plate's per-filament map after the change: `new` is the added slot's value, and `fill`
+    /// extends a short map (`PartPlate.cpp:5883-5952`).
+    pub(crate) fn remap_map(self, map: &mut Vec<i32>, new: i32, fill: i32) {
+        match self {
+            Self::Insert { at, count, .. } => {
+                if at == count {
+                    map.push(new);
+                } else {
+                    map.resize(count as usize - 1, fill);
+                    map.insert(at as usize - 1, new);
+                }
+                map.resize(count as usize, fill);
+            }
+            Self::Remove { at, .. } if at as usize <= map.len() => {
+                map.remove(at as usize - 1);
+            }
+            Self::Remove { .. } => {}
+        }
+    }
 }
 
 impl PlaterSession {
@@ -243,9 +305,11 @@ impl PlaterSession {
                     .get(slot as usize - 1)
                     .is_some_and(|slot| !slot.is_mixed)
         };
+        let count = view.slots.len() as i32 + 1;
         let change = match edit {
             FilamentSlotEdit::Add if view.can_add => SlotChange::Insert {
                 at: view.slots.iter().filter(|slot| !slot.is_mixed).count() as i32 + 1,
+                count,
                 slot: NewSlot::Physical(ADD_COLOURS[self.next_filament_colour % ADD_COLOURS.len()]),
             },
             FilamentSlotEdit::AddMixed { components, ratios }
@@ -256,7 +320,8 @@ impl PlaterSession {
                     && ratios[0] + ratios[1] == 100 =>
             {
                 SlotChange::Insert {
-                    at: view.slots.len() as i32 + 1,
+                    at: count,
+                    count,
                     slot: NewSlot::Mixed { components, ratios },
                 }
             }
@@ -294,6 +359,24 @@ impl PlaterSession {
         };
         self.project.apply_slot_options(change)?;
         self.project.remap_slot_references(change);
+        let plates = &mut self.plates.plates;
+        for sequences in plates
+            .iter_mut()
+            .filter_map(|plate| plate.sequences.as_mut())
+        {
+            change.remap_order(&mut sequences.first_layer, true);
+            for range in &mut sequences.other_layers {
+                change.remap_order(&mut range.order, false);
+            }
+        }
+        for grouping in plates
+            .iter_mut()
+            .filter_map(|plate| plate.grouping.as_mut())
+        {
+            if let Some(maps) = &mut grouping.maps {
+                change.remap_map(maps, 1, 1);
+            }
+        }
         for slot in self.filament_edits.values_mut().flatten() {
             *slot = change.assignment(*slot, 1);
         }
