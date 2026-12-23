@@ -107,7 +107,7 @@ fn compare_row(label: &str, input: &[u8], flags: &[&str]) {
 fn short_flush_volumes_matrix_rebuild_is_rejected_with_typed_error() {
     let root = artifact_dir();
     let cwd = root.join("ares/cwd");
-    fs::create_dir_all(&cwd).unwrap();
+    fs::create_dir_all(cwd.join("out")).unwrap();
     fs::write(cwd.join("input.3mf"), H2D).unwrap();
     let code = invoke_cli(
         Path::new(env!("CARGO_BIN_EXE_ares")),
