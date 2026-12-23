@@ -79,11 +79,8 @@ pub(super) fn reroute(request: RouteRequest<'_>) -> Option<Vec<Point>> {
                 allow_end_outside: allow_b_outside,
                 epsilon: boundary_epsilon,
             };
-            let Some(replacement) =
-                detour::detour_around_obstacle(a, b, &active[obstacle_idx], &detour_context)
-            else {
-                return None;
-            };
+            let replacement =
+                detour::detour_around_obstacle(a, b, &active[obstacle_idx], &detour_context)?;
             if detour::replacement_matches_original_segment(&replacement, a, b, boundary_epsilon) {
                 segment_idx += 1;
                 continue;

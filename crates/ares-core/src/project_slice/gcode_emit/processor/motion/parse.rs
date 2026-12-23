@@ -51,16 +51,6 @@ impl MotionState {
             // unchanged.
             return firmware::emulate_firmware_retraction(self, command);
         }
-        if command == "M132" {
-            let words =
-                super::super::gcode_reader::parse_axis_words(code[command.len()..].as_bytes());
-            for (letter, axis) in [(b'X', 0), (b'Y', 1), (b'Z', 2), (b'E', 3)] {
-                if words.raw_present(letter) {
-                    self.origin[axis] = 0.0;
-                }
-            }
-            return None;
-        }
         if command == "G28" {
             let homed = super::super::gcode_reader::homed_axes(code);
             self.processing_homing_move = true;

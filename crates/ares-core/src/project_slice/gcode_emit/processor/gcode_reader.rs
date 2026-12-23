@@ -77,35 +77,18 @@ pub(in crate::project_slice::gcode_emit) fn scan_startup_position(
     output: &[u8],
     gcode_flavor: crate::GCodeFlavor,
 ) -> StartupPosition {
-    let mut state = MotionState::default();
-    state.gcode_flavor = gcode_flavor;
+    let mut state = MotionState {
+        gcode_flavor,
+        ..MotionState::default()
+    };
     for raw in output.split(|&byte| byte == b'\n' || byte == b'\r') {
-        if raw.is_empty() {
-            continue;
-        }
         let Ok(raw) = std::str::from_utf8(raw) else {
             continue;
         };
         let code = raw.split(';').next().unwrap_or_default().trim();
-        if code.is_empty() {
-            continue;
+        if let Some(command) = code.split_whitespace().next() {
+            scan_startup_command(&mut state, code, command);
         }
-        let command = code.split_whitespace().next().unwrap_or_default();
-        if matches!(command, "G2" | "G3") {
-            let words = parse_axis_words(code[command.len()..].as_bytes());
-            let fitting = if words.raw_present(b'R') {
-                words.value(b'R').is_some_and(|radius| radius != 0.0)
-            } else if words.raw_present(b'I') || words.raw_present(b'J') {
-                (!words.raw_present(b'I') || words.has(b'I'))
-                    && (!words.raw_present(b'J') || words.has(b'J'))
-            } else {
-                false
-            };
-            if !fitting {
-                continue;
-            }
-        }
-        state.motion(code);
     }
     StartupPosition {
         x: state.position[0],
@@ -113,6 +96,41 @@ pub(in crate::project_slice::gcode_emit) fn scan_startup_position(
         z: state.position[2],
         xy_known: state.axis_position_known[0] && state.axis_position_known[1],
         z_known: state.axis_position_known[2],
+    }
+}
+
+fn scan_startup_command(state: &mut MotionState, code: &str, command: &str) {
+    let words = || parse_axis_words(&code.as_bytes()[command.len()..]);
+    match command {
+        "G2" | "G3" => {
+            if arc_has_fitting(&words()) {
+                state.motion(code);
+            }
+        }
+        "M132" => {
+            let words = words();
+            for (letter, axis) in [(b'X', 0), (b'Y', 1), (b'Z', 2)] {
+                state.origin[axis] = if words.raw_present(letter) {
+                    0.0
+                } else {
+                    state.origin[axis]
+                };
+            }
+        }
+        _ => {
+            state.motion(code);
+        }
+    }
+}
+
+fn arc_has_fitting(words: &AxisWords) -> bool {
+    if words.raw_present(b'R') {
+        words.value(b'R').is_some_and(|radius| radius != 0.0)
+    } else if words.raw_present(b'I') || words.raw_present(b'J') {
+        (!words.raw_present(b'I') || words.has(b'I'))
+            && (!words.raw_present(b'J') || words.has(b'J'))
+    } else {
+        false
     }
 }
 
