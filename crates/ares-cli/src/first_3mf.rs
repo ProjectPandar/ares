@@ -95,31 +95,39 @@ pub(super) fn admit(
         return Ok(Admission::none());
     };
     let context = SlicerContext::new(0).with_normative_check(normative_check);
-    let report = report.unwrap_or_else(|| Path::new("result.json"));
     if let Err(error) = project.check_post_process(&context) {
-        return Err(slice_error_to_failure(
-            error,
-            report,
-            #[cfg(target_os = "linux")]
-            0,
-        ));
+        return refuse(error, report, None);
     }
     crate::positional_warnings::report_mixed_load_warning(project.mixed_load_warning());
     if let Err(error) = project.check_mixed_filament_load() {
         let upward = match project.upward_source() {
             Ok(source) => crate::compatible_machine::export_upward(source, None)?,
-            Err(error) => {
-                return Err(slice_error_to_failure(
-                    error,
-                    report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                ));
-            }
+            Err(error) => return refuse(error, report, None),
         };
-        return Err(mixed_filament_load_failure(error, report, upward));
+        return refuse(error, report, Some(upward));
     }
     Ok(Admission {
         project: Some(project),
     })
+}
+
+fn refuse(
+    error: ares_core::SliceError,
+    report: Option<&Path>,
+    upward: Option<Vec<String>>,
+) -> Result<Admission, CliFailure> {
+    let path = report.unwrap_or_else(|| Path::new("result.json"));
+    let failure = match upward {
+        Some(upward) => mixed_filament_load_failure(error, path, upward),
+        None => slice_error_to_failure(
+            error,
+            path,
+            #[cfg(target_os = "linux")]
+            0,
+        ),
+    };
+    match report {
+        Some(_) => Err(failure),
+        None => failure.report_without_result(),
+    }
 }

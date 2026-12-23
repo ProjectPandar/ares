@@ -341,8 +341,21 @@ impl CliFailure {
             }
         }
     }
+
+    /// Same refusal output and exit code as `report`, without a result.json
+    /// (`resident_slice` admission refuses before the session writes anything).
+    pub(super) fn report_without_result(self) -> ! {
+        match self {
+            Self::Family(failure) => failure.flush_and_exit_without_result(),
+            Self::Legacy(error) => {
+                eprintln!("Error: {error}");
+                std::process::exit(1);
+            }
+        }
+    }
 }
 
+mod exit;
 mod mapping;
 mod preset_stages;
 mod report;
