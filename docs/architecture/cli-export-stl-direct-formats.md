@@ -10,19 +10,35 @@ Ares destination: `crates/ares-core/src/project/export_stl/`,
 ## Input dispatch
 
 `Model::read_from_file` selects the loader by lower-case filename suffix
-(`Model.cpp:454-604`). STL, 3MF, OBJ, and AMF inputs are loadable geometry
-formats on the STL export actions. Formats without a supported loader are
-rejected before any model transform, arrange, or output directory:
+(`Model.cpp:353-486`). STL, `.oltp`, 3MF, OBJ, and AMF inputs are loadable
+geometry formats on the STL export actions. Formats without a supported
+loader are rejected before any model transform, arrange, or output directory:
 
-| Suffix | Native result | Diagnostic |
+| Suffix | Native result | Ares STL export result |
 | --- | --- | --- |
-| `.step`, `.stp`, `.amf.xml`, `.usd`, `.usda`, `.usdc`, `.usdz`, `.abc`, `.ply` | `-6` | `Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.` |
-| `.oltp` | `-6` | `Loading of a model file failed.` |
-| `.svg` | `-6` | `import SVG failed: could not parse imported SVG data.` |
-| `.glb`, `.gltf`, `.fbx` | `-6` | `The file format is incompatible and cannot be parsed.` |
+| `.step`, `.stp`, `.amf.xml`, `.usd`, `.usda`, `.usdc`, `.usdz`, `.abc`, `.ply` | `-6`: `Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.` | same `-6` diagnostic |
+| `.oltp`, valid binary STL with 256-byte header | exit 0; STL file written | loaded through the same STL pipeline |
+| `.oltp`, invalid | `-6`: `Loading of a model file failed.` | same `-6` diagnostic |
+| `.glb`, `.gltf`, `.fbx` | valid files load through Assimp; `-6` only on parse failure | typed refusal, exit 254: `unsupported model format .<ext>: Assimp import pipeline is not ported; byte-exact geometry requires Triangulate, PreTransformVertices, SortByPType, and vertex merge/compaction` |
+| `.svg` | valid files load through SVG/OCCT import | typed refusal, exit 254: `unsupported model format .svg: NanoSVG/Clipper/OCCT import pipeline is not ported; byte-exact geometry requires NanoSVG curve flattening, Clipper offset/union, and OCCT prism tessellation` |
+| `.drc` | `-6`: `Loading of a model file failed.` | typed deferral, exit 254: `unsupported STL export input format .drc: deferred` |
 
-The caller prints `<resolved input>: <diagnostic>` on stderr and exits with
-POSIX status 250. The DRC loader stays a typed deferral on this route.
+For parse-failure rows the caller prints `<resolved input>: <diagnostic>` on
+stderr and exits with POSIX status 250. The `.glb`, `.gltf`, `.fbx`, and
+`.svg` refusal is extension-based before reading, so valid and corrupt files
+get the same typed refusal; those importers are unported and their geometry is
+not approximated. `.oltp` is `load_stl` with `custom_header_length = 256`
+(`Model.cpp:355-356`; `deps_src/admesh/stlinit.cpp:50-110,317-329`): the
+binary facet count is read at offset 256 and facets start at byte 260, so a
+standard 80-byte-header STL with an `.oltp` suffix is invalid.
+
+## OLTP geometry
+
+A valid `.oltp` adds one centered STL model-part volume named from its input
+basename (`Model.cpp:355-356`; `Format/STL.cpp:18-40`). Its raw, orient,
+arrange, unit-conversion, repair, plural, and `slice` routes use the STL
+object pipeline. The output name is `obj_<index>_<basename>.stl`, including
+the `.oltp` suffix.
 
 ## OBJ geometry
 
@@ -51,8 +67,10 @@ arrangement operate on the same grounding and volume transforms as the plain
 
 ## Included
 
+- `.oltp` valid/invalid dispatch and the full STL export transform pipeline.
 - OBJ raw, orient, arrange, unit conversion, and repair.
 - AMF named, unnamed, multi-object, shifted-Z, orient, arrange, unit
   conversion, and repair.
 - Native-compatible diagnostics for unloadable model formats on direct and
-  slice export routes.
+  slice export routes, and typed refusals for unported `.glb`, `.gltf`,
+  `.fbx`, and `.svg` imports.
