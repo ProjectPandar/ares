@@ -6,6 +6,7 @@ use super::{GCodeFlavor, MotionState, word};
 impl MotionState {
     pub(in crate::project_slice::gcode_emit::processor) fn with_limits(
         limits: crate::project_slice::gcode_emit::processor::ProcessorLimits,
+        retraction: super::super::RetractionValues,
     ) -> Self {
         let travel = if limits.gcode_flavor.supports_separate_travel_acceleration() {
             limits.travel_acceleration
@@ -20,10 +21,7 @@ impl MotionState {
             max_feedrate: limits.max_feedrate,
             max_acceleration: limits.max_acceleration,
             jerk: limits.jerk,
-            retraction_length: limits.retraction_length,
-            retract_restart_extra: limits.retract_restart_extra,
-            retraction_feedrate: limits.retraction_feedrate,
-            deretraction_feedrate: limits.deretraction_feedrate,
+            retraction,
             ..Self::with_acceleration_limits(
                 limits.print_acceleration,
                 limits.retract_acceleration,
@@ -51,14 +49,24 @@ impl MotionState {
         if !acceleration && self.gcode_flavor == GCodeFlavor::Repetier {
             return;
         }
-        let factor = if acceleration
-            || matches!(
-                self.gcode_flavor,
-                GCodeFlavor::MarlinLegacy
-                    | GCodeFlavor::MarlinFirmware
-                    | GCodeFlavor::Klipper
-                    | GCodeFlavor::Smoothie
-            ) {
+        let factor = if acceleration {
+            if self.units == 25.4
+                && !matches!(
+                    self.gcode_flavor,
+                    GCodeFlavor::RepRapSprinter | GCodeFlavor::RepRapFirmware
+                )
+            {
+                25.4
+            } else {
+                1.0
+            }
+        } else if matches!(
+            self.gcode_flavor,
+            GCodeFlavor::MarlinLegacy
+                | GCodeFlavor::MarlinFirmware
+                | GCodeFlavor::Klipper
+                | GCodeFlavor::Smoothie
+        ) {
             1.0
         } else {
             MMMIN_TO_MMSEC

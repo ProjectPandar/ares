@@ -31,35 +31,10 @@ pub(in crate::project_slice::gcode_emit::processor) fn admits(code: &str) -> boo
         && first[2].is_none_or(|token| parse_numeric_word(&token[1..]).is_some())
 }
 
-/// `Geometry::ArcWelder::arc_center` (`ArcWelder.hpp:23-42`): the center of
-/// an arc through `start`/`end` with signed radius `r`; positive radius and
-/// CCW pick one side, the other combination the mirror. Returns None when
-/// the endpoints coincide.
-pub(in crate::project_slice::gcode_emit::processor) fn center_from_radius(
-    start: [f64; 2],
-    end: [f64; 2],
-    radius: f64,
-    ccw: bool,
-) -> Option<[f64; 2]> {
-    let v = [end[0] - start[0], end[1] - start[1]];
-    let q2 = v[0] * v[0] + v[1] * v[1];
-    if q2 <= 0.0 {
-        return None;
-    }
-    let t2 = radius * radius / q2 - 0.25;
-    let t = if t2 > 0.0 { t2.sqrt() } else { 0.0 };
-    let mid = [0.5 * (start[0] + end[0]), 0.5 * (start[1] + end[1])];
-    let vp = [-v[1] * t, v[0] * t];
-    Some(if (radius > 0.0) == ccw {
-        [mid[0] + vp[0], mid[1] + vp[1]]
-    } else {
-        [mid[0] - vp[0], mid[1] - vp[1]]
-    })
-}
-
 pub(super) struct ArcMotion {
     pub(super) start: [f64; 3],
     pub(super) end: [f64; 3],
+    pub(super) units: f32,
     /// Absolute E at the arc start (`m_start_position[E]`): the Marlin
     /// firmware branch accumulates `arc_target[E]` from this value in
     /// f32 (`GCodeProcessor.cpp:4741`), so the E deltas round at
@@ -86,23 +61,87 @@ pub(in crate::project_slice::gcode_emit::processor) struct ParsedArc {
     pub(in crate::project_slice::gcode_emit::processor) sweep: f64,
 }
 
+/// `Geometry::ArcWelder::arc_center` (`ArcWelder.hpp:23-42`) in f32:
+/// the center of an arc through `start`/`end` with signed radius `r`;
+/// positive radius and CCW pick one side, the other combination the mirror.
+/// Returns None when the endpoints coincide.
+pub(in crate::project_slice::gcode_emit::processor) fn center_from_radius(
+    start: [f64; 2],
+    end: [f64; 2],
+    radius: f32,
+    ccw: bool,
+) -> Option<[f32; 2]> {
+    let start = [start[0] as f32, start[1] as f32];
+    let end = [end[0] as f32, end[1] as f32];
+    let v = [end[0] - start[0], end[1] - start[1]];
+    let q2 = v[0] * v[0] + v[1] * v[1];
+    if q2 <= 0.0 {
+        return None;
+    }
+    let t2 = radius * radius / q2 - 0.25_f32;
+    let t = if t2 > 0.0 { t2.sqrt() } else { 0.0 };
+    let mid = [0.5_f32 * (start[0] + end[0]), 0.5_f32 * (start[1] + end[1])];
+    let vp = [-v[1] * t, v[0] * t];
+    Some(if (radius > 0.0) == ccw {
+        [mid[0] + vp[0], mid[1] + vp[1]]
+    } else {
+        [mid[0] - vp[0], mid[1] - vp[1]]
+    })
+}
+
+pub(in crate::project_slice::gcode_emit::processor) fn relative_center(
+    code: &str,
+    start: [f64; 2],
+    end: [f64; 2],
+    is_g2: bool,
+    units: f32,
+) -> Option<(f32, f32)> {
+    let (mut i, mut j) = if let Some(r) = word(code, 'R').filter(|r| *r != 0.0) {
+        let center = center_from_radius(start, end, r as f32, !is_g2)?;
+        (
+            (f64::from(center[0]) - start[0]) as f32,
+            (f64::from(center[1]) - start[1]) as f32,
+        )
+    } else {
+        (
+            word(code, 'I').unwrap_or(0.0) as f32,
+            word(code, 'J').unwrap_or(0.0) as f32,
+        )
+    };
+    if units != 1.0 {
+        i *= units;
+        j *= units;
+    }
+    Some((i, j))
+}
+
+/// `GCodeProcessor.cpp:6191-6196`: signed sweep from the cross/dot angle.
+pub(in crate::project_slice::gcode_emit::processor) fn sweep(
+    start_radius: [f64; 2],
+    end_radius: [f64; 2],
+    is_g2: bool,
+) -> f64 {
+    let cross = start_radius[0] * end_radius[1] - start_radius[1] * end_radius[0];
+    let dot = start_radius[0] * end_radius[0] + start_radius[1] * end_radius[1];
+    let mut angle = cross.atan2(dot);
+    if angle < 0.0 {
+        angle += std::f64::consts::TAU;
+    }
+    if is_g2 {
+        angle -= std::f64::consts::TAU;
+    }
+    angle
+}
+
 pub(in crate::project_slice::gcode_emit::processor) fn parse_arc(
     command: &str,
     code: &str,
     start: [f64; 3],
     end: [f64; 3],
+    units: f32,
 ) -> Option<ParsedArc> {
     let is_g2 = is_command(command, "G2");
-    let (i, j) = match word(code, 'R').filter(|r| *r != 0.0) {
-        Some(r) => {
-            let center = center_from_radius([start[0], start[1]], [end[0], end[1]], r, !is_g2)?;
-            ((center[0] - start[0]) as f32, (center[1] - start[1]) as f32)
-        }
-        None => (
-            word(code, 'I').unwrap_or(0.0) as f32,
-            word(code, 'J').unwrap_or(0.0) as f32,
-        ),
-    };
+    let (i, j) = relative_center(code, [start[0], start[1]], [end[0], end[1]], is_g2, units)?;
     let center = [start[0] + f64::from(i), start[1] + f64::from(j)];
     let start_radius = [start[0] - center[0], start[1] - center[1]];
     let end_radius = [end[0] - center[0], end[1] - center[1]];
@@ -117,16 +156,7 @@ pub(in crate::project_slice::gcode_emit::processor) fn parse_arc(
     let sweep = if full_circle {
         std::f64::consts::TAU
     } else {
-        let cross = start_radius[0] * end_radius[1] - start_radius[1] * end_radius[0];
-        let dot = start_radius[0] * end_radius[0] + start_radius[1] * end_radius[1];
-        let mut angle = cross.atan2(dot);
-        if angle < 0.0 {
-            angle += std::f64::consts::TAU;
-        }
-        if is_g2 {
-            angle -= std::f64::consts::TAU;
-        }
-        angle
+        sweep(start_radius, end_radius, is_g2)
     };
     Some(ParsedArc {
         center,
@@ -147,8 +177,9 @@ pub(super) fn targets(command: &str, code: &str, motion: ArcMotion) -> Option<Ve
         e_delta,
         feedrate,
         gcode_flavor,
+        units,
     } = motion;
-    let parsed = parse_arc(command, code, start, end)?;
+    let parsed = parse_arc(command, code, start, end, units)?;
     let ParsedArc {
         center,
         start_radius,

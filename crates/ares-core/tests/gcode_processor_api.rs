@@ -34,11 +34,14 @@ fn public_processor_delegates_handwritten_relative_extrusion() {
 }
 
 #[test]
-fn public_processor_fast_arc_matches_general_path_drop_and_signed_zero() {
+fn public_processor_fast_arc_matches_general_path_full_turn_and_signed_zero() {
     let settings = ProjectSettings::default();
-    let malformed = "G1 X0 Y0 F1200\nG2 X-1 Y0 I1 J0 F1200\n";
-    let dropped = gcode_processor::process_gcode(malformed, &settings, false, false);
-    assert_eq!(dropped.result.moves.len(), 1);
+    // GCodeProcessor.cpp:6185-6196: from 0,0 with I1 J0 and endpoint -1,0,
+    // cross is 0 and dot is 2, so atan2 gives 0; clockwise subtracts 2 PI,
+    // and length 2 PI * 1 > 0.001, so Native makes a full turn.
+    let full_turn = "G1 X0 Y0 F1200\nG2 X-1 Y0 I1 J0 F1200\n";
+    let output = gcode_processor::process_gcode(full_turn, &settings, false, false);
+    assert!(output.result.moves.len() > 1);
 
     let negative_zero = "G1 X0 Y0 F1200\nG2 X-0 Y1 I1 J0 F1200\n";
     let output = gcode_processor::process_gcode(negative_zero, &settings, false, false);

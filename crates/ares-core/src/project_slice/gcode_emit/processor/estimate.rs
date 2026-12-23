@@ -64,7 +64,7 @@ impl Estimate {
     ) -> Self {
         let limits = config.limits;
         let mut timing = Timing::new(limits.gcode_flavor);
-        let mut state = MotionState::with_limits(limits);
+        let mut state = MotionState::with_limits(limits, config.retraction.clone());
         let mut prepare_stage = false;
         let mut skip_end_gcode_delays = false;
         let mut saw_motion_command = false;
@@ -229,6 +229,7 @@ impl Estimate {
             } else {
                 filaments.command(code, line)
             };
+            state.active_extruder = usize::try_from(filaments.extruder_id()).unwrap_or(0);
             if change.is_some() && initialized {
                 used_filaments.tool_change(previous_selection.0, previous_selection.1);
             }
