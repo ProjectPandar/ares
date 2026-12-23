@@ -34,6 +34,7 @@ mod slice_error;
 mod slicer_context;
 mod step;
 mod stl;
+mod stod;
 
 pub use cad::CadImportOptions;
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};

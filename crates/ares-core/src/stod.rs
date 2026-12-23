@@ -1,4 +1,4 @@
-//! `std::stod` prefixes used by the adaptive PA CSV and F readers.
+//! `std::stod`/`strtod` prefix parsing shared by adaptive PA and small-area flow.
 
 use regex::Regex;
 use std::sync::LazyLock;
@@ -16,7 +16,7 @@ fn number_prefix(input: &str) -> Option<&str> {
     NUMBER.find(input).map(|found| found.as_str())
 }
 
-pub(super) fn parse(input: &str) -> Option<f64> {
+pub(crate) fn parse(input: &str) -> Option<f64> {
     let literal = number_prefix(input)?;
     let unsigned = literal.trim_start_matches(['+', '-']);
     if unsigned.starts_with("0x") || unsigned.starts_with("0X") {
@@ -35,9 +35,32 @@ pub(super) fn parse(input: &str) -> Option<f64> {
     (value.is_finite() && !value.is_subnormal() && (value != 0.0 || !nonzero)).then_some(value)
 }
 
+/// `std::stod` for the small-area flow model: like `parse`, plus the
+/// `inf`/`infinity`/`nan` literals that `strtod` accepts directly.
+pub(crate) fn parse_stod(input: &str) -> Option<f64> {
+    let trimmed = input.trim_start_matches(|c: char| {
+        matches!(c, ' ' | '\t' | '\n' | '\u{000b}' | '\u{000c}' | '\r')
+    });
+    let (negative, unsigned) = match trimmed.as_bytes().first() {
+        Some(b'-') => (true, &trimmed[1..]),
+        Some(b'+') => (false, &trimmed[1..]),
+        _ => (false, trimmed),
+    };
+    let prefix = unsigned.get(..3).map(str::to_ascii_lowercase);
+    if matches!(prefix.as_deref(), Some("inf" | "nan")) {
+        let value = if prefix.as_deref() == Some("inf") {
+            f64::INFINITY
+        } else {
+            f64::NAN
+        };
+        return Some(if negative { -value } else { value });
+    }
+    parse(input)
+}
+
 // `strtod` prefix consumed by `adaptive_pa_model_has_measurements`: unlike
 // `parse`, overflow to infinity and subnormals are valid nonzero results.
-pub(super) fn strtod_nonzero(input: &str) -> bool {
+pub(crate) fn strtod_nonzero(input: &str) -> bool {
     let input = input.trim_start_matches(|c: char| {
         matches!(c, ' ' | '\t' | '\n' | '\u{000b}' | '\u{000c}' | '\r')
     });
