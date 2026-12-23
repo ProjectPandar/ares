@@ -31,6 +31,8 @@ mod nearby_edges;
 mod nest_compare;
 #[path = "export_stl/nonfinite_import.rs"]
 mod nonfinite_import;
+#[path = "export_stl/nonfinite_stats.rs"]
+mod nonfinite_stats;
 #[path = "export_stl/open_retained.rs"]
 mod open_retained;
 #[path = "export_stl/orient_repair.rs"]
