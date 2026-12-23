@@ -131,6 +131,11 @@ fn slice_centered_tiq8(runner: &OrcaRunner, prefix: &str) -> (NativeCase, String
     fs::write(output.join("stderr"), &cli.stderr).unwrap();
     assert!(cli.status.success(), "CLI at {output:?}: {}", cli.status);
     let actual = fs::read_to_string(output.join("plate_1.gcode")).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(
+        native.native.as_bytes(),
+        actual.as_bytes(),
+    )
+    .unwrap_or_else(|error| panic!("complete output at {:?}: {error}", native.root));
     (native, actual)
 }
 

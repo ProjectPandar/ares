@@ -291,12 +291,7 @@ pub(super) fn append_start(
         traversal.resolved.views.full.printer.gcode.gcode_flavor
             == crate::GCodeFlavor::RepRapFirmware,
     );
-    let bed_cache = temperature::append_startup(
-        output,
-        traversal,
-        &rendered,
-        state.initial_filaments.initial_bed_temperature(),
-    );
+    let bed_cache = temperature::append_startup(output, traversal, &rendered, state);
     let custom = super::tags::Tags::of(traversal).custom() + "\n";
     output.extend_from_slice(custom.as_bytes());
     temperature::append_chamber_startup(output, traversal, &rendered, state.extruders.ids());
@@ -331,6 +326,7 @@ pub(super) fn append_start_temperature_wait(
         traversal,
         state.start_gcode_sets_nozzle_temperature,
         true,
+        state,
     );
 }
 

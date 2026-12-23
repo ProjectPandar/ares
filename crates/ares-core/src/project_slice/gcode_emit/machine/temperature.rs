@@ -3,7 +3,10 @@ use crate::{
     project_slice::{extruders, perimeters::classic::traversal::PreparedPostClassicTraversal},
 };
 
-use super::super::temperature::append_logical as append_nozzle_temperature;
+use super::super::{motion::EmitState, temperature::append_logical as append_nozzle_temperature};
+
+mod scan;
+pub(super) use scan::sets_temperature;
 
 // GCode.cpp:6906–6942: parallel heads always receive an explicit heater address.
 pub(super) fn append_imex_layer_two(
@@ -100,13 +103,13 @@ pub(super) fn append_startup(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
     machine_start_gcode: &str,
-    bed_temperature: i32,
+    state: &EmitState,
 ) -> i32 {
     let flavor = traversal.resolved.views.full.printer.gcode.gcode_flavor;
     if flavor == GCodeFlavor::Klipper {
         return 0;
     }
-
+    let bed_temperature = state.initial_filaments.initial_bed_temperature();
     if bed_temperature != 0 && !sets_temperature(machine_start_gcode, &["M140", "M190"], false) {
         output.extend_from_slice(
             format!(
@@ -120,7 +123,7 @@ pub(super) fn append_startup(
         &["M104", "M109"],
         flavor == GCodeFlavor::RepRapFirmware,
     );
-    append_nozzle_temperatures(output, traversal, temperature_set_by_start, false);
+    append_nozzle_temperatures(output, traversal, temperature_set_by_start, false, state);
     bed_temperature
 }
 
@@ -236,40 +239,46 @@ pub(super) fn append_nozzle_temperatures(
     traversal: &PreparedPostClassicTraversal,
     temperature_set_by_start: bool,
     wait: bool,
+    state: &EmitState,
 ) {
     if temperature_set_by_start {
         return;
     }
 
     let settings = &traversal.resolved.views.full;
-    let runtime = &traversal.resolved.views.runtime_gcode;
-    let mut used = used_filaments(traversal);
-    let single_extruder_multi_material = runtime.single_extruder_multi_material.0;
+    let single_extruder_multi_material = traversal
+        .resolved
+        .views
+        .runtime_gcode
+        .single_extruder_multi_material
+        .0;
+    // GCodeWriter.cpp:278,317-372: the suffix follows the writer's used
+    // extruder set, and single-extruder multi-material suppresses it.
+    let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
+    let initial_extruder = state.initial_filaments.initial();
     if single_extruder_multi_material {
-        used.truncate(1);
+        let temperature = filament_int(
+            &settings.filament.print.nozzle_temperature_initial_layer,
+            initial_extruder,
+            "nozzle_temperature_initial_layer",
+        );
+        if temperature > 0 {
+            append_nozzle_temperature(
+                output,
+                &settings.printer.gcode,
+                temperature as u32,
+                wait,
+                None,
+            );
+        }
+        return;
     }
-    let multiple_extruders =
-        settings.project.print.nozzle_diameter.0.len() > 1 && !single_extruder_multi_material;
-    let first = used[0];
-    let ooze_prevention = settings.process.print.ooze_prevention.0;
-    for tool in used {
-        let mut temperature = filament_int(
+    for tool in used_filaments(traversal) {
+        let temperature = filament_int(
             &settings.filament.print.nozzle_temperature_initial_layer,
             tool,
             "nozzle_temperature_initial_layer",
         );
-        if ooze_prevention && tool != first {
-            let idle = filament_int(
-                &settings.filament.print.idle_temperature,
-                tool,
-                "idle_temperature",
-            );
-            temperature = if idle == 0 {
-                temperature + settings.process.print.standby_temperature_delta.0
-            } else {
-                idle
-            };
-        }
         if temperature > 0 {
             append_nozzle_temperature(
                 output,
@@ -297,101 +306,4 @@ fn used_filaments(traversal: &PreparedPostClassicTraversal) -> Vec<usize> {
     used.sort_unstable();
     used.dedup();
     used
-}
-
-pub(super) fn sets_temperature(gcode: &str, commands: &[&str], include_g10: bool) -> bool {
-    // GCode.cpp:780-840 scans a NUL-terminated string, not whitespace tokens.
-    let bytes = gcode.as_bytes();
-    let at = |index: usize| bytes.get(index).copied().unwrap_or(0);
-    let commands = [commands[0], commands[1]].map(|command| command[1..].parse::<i32>().unwrap());
-    let mut position = 0;
-    let mut temperature_set = false;
-    while at(position) != 0 {
-        while matches!(at(position), b' ' | b'\t') {
-            position += 1;
-        }
-        if at(position) == b'M' || (include_g10 && at(position) == b'G') {
-            let is_gcode = at(position) == b'G';
-            position += 1;
-            let (number, end) = strtol(bytes, position);
-            let number = number as i32;
-            // Preserve C++'s (conversion && is_gcode) ? G10 : M-code test.
-            let matched = if end != position && is_gcode {
-                number == 10
-            } else {
-                commands.contains(&number)
-            };
-            if matched {
-                position = end;
-                temperature_set |= !is_gcode;
-                let (end, parameter_sets_temperature) =
-                    scan_temperature_parameters(bytes, position);
-                position = end;
-                temperature_set |= parameter_sets_temperature;
-            }
-        }
-        while !matches!(at(position), b'\r' | b'\n' | 0) {
-            position += 1;
-        }
-        while matches!(at(position), b'\r' | b'\n') {
-            position += 1;
-        }
-    }
-    temperature_set
-}
-
-// GCode.cpp:561-583, the matched-command parameter loop.
-fn scan_temperature_parameters(bytes: &[u8], mut position: usize) -> (usize, bool) {
-    let at = |index: usize| bytes.get(index).copied().unwrap_or(0);
-    let mut temperature_set = false;
-    while !matches!(at(position), b';' | b'\r' | b'\n' | 0) {
-        while matches!(at(position), b' ' | b'\t') {
-            position += 1;
-        }
-        if at(position) == b'S' {
-            position += 1;
-            while matches!(at(position), b' ' | b'\t') {
-                position += 1;
-            }
-            let (_, end) = strtol(bytes, position);
-            if end > position {
-                position = end;
-                temperature_set = true;
-            }
-        } else {
-            while !matches!(at(position), b' ' | b'\t' | b';' | b'\r' | b'\n' | 0) {
-                position += 1;
-            }
-        }
-    }
-    (position, temperature_set)
-}
-
-fn strtol(bytes: &[u8], start: usize) -> (i64, usize) {
-    let at = |index: usize| bytes.get(index).copied().unwrap_or(0);
-    let mut end = start;
-    while matches!(at(end), b' ' | b'\t' | b'\n' | b'\r' | 11 | 12) {
-        end += 1;
-    }
-    let negative = at(end) == b'-';
-    if matches!(at(end), b'+' | b'-') {
-        end += 1;
-    }
-    let digits = end;
-    let mut value = 0_i64;
-    while at(end).is_ascii_digit() {
-        let digit = i64::from(at(end) - b'0');
-        value = value.saturating_mul(10);
-        value = if negative {
-            value.saturating_sub(digit)
-        } else {
-            value.saturating_add(digit)
-        };
-        end += 1;
-    }
-    if end == digits {
-        (0, start)
-    } else {
-        (value, end)
-    }
 }
