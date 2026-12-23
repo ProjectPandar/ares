@@ -8,6 +8,7 @@ pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) views: ProjectConfigViews,
     pub(crate) filament_variant_checkpoint: ProjectSettings,
     pub(crate) applied_filament_map: OrcaInts,
+    pub(crate) is_bbl: bool,
     pub(crate) process_nozzle_assignments: Option<Vec<Option<crate::options::ProcessNozzle>>>,
     pub(crate) manual_nozzle_maps: Option<ManualNozzleMaps>,
     pub(crate) process_variant_indices: Vec<usize>,

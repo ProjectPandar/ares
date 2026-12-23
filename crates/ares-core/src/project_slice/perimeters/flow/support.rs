@@ -1,6 +1,7 @@
 //! Support flow selection (`Flow.cpp:232-274`), shared by raft and normal support.
 
 use super::{absolute, build_nonbridging_from_width, raw, selected_nozzle};
+use crate::print::nozzle_diameters::NozzleDiameters;
 use crate::project_slice::perimeters::types::Flow;
 use crate::{FloatOrPercent, ObjectOptions, ProjectSettings, SliceError};
 
@@ -12,11 +13,11 @@ pub(in crate::project_slice) struct SupportFlows {
 
 pub(in crate::project_slice) fn resolve_support_flows(
     settings: &ProjectSettings,
+    nozzle_diameters: NozzleDiameters<'_>,
     object: &ObjectOptions,
     first_layer_height: f64,
     layer_height: f64,
 ) -> Result<SupportFlows, SliceError> {
-    let nozzle_diameters = &settings.project.print.nozzle_diameter;
     let nozzle = selected_nozzle(object.support_filament, nozzle_diameters)?;
     let interface_nozzle = selected_nozzle(object.support_interface_filament, nozzle_diameters)?;
     let width = if raw(object.support_line_width) > 0.0 {
@@ -37,11 +38,10 @@ pub(in crate::project_slice) fn resolve_support_flows(
 }
 
 pub(crate) fn support_and_interface_widths(
-    settings: &ProjectSettings,
+    nozzle_diameters: NozzleDiameters<'_>,
     object: &ObjectOptions,
     layer_height: f64,
 ) -> Result<(f32, f32), SliceError> {
-    let nozzle_diameters = &settings.project.print.nozzle_diameter;
     let nozzle = selected_nozzle(object.support_filament, nozzle_diameters)?;
     let interface_nozzle = selected_nozzle(object.support_interface_filament, nozzle_diameters)?;
     let width = if raw(object.support_line_width) > 0.0 {

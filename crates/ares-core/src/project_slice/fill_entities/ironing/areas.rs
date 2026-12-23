@@ -90,7 +90,9 @@ pub(super) fn ironing_areas(
     }
 
     let inset_mm = if input.region.filament_ironing_inset.0 == 0.0 {
-        0.5 * selected_nozzle(input)
+        0.5 * input
+            .nozzles
+            .for_filament(input.region.top_surface_filament_id.0)
     } else {
         input.region.filament_ironing_inset.0
     };
@@ -181,21 +183,4 @@ pub(super) fn ironing_angle(region: &RegionOptions, context: &SpanContext<'_>) -
         base + region.ironing_angle.0 * PI / 180.0 + context.model_rotation_offset,
         region.ironing_angle_fixed.0 || top_direction_set || !template.is_empty(),
     )
-}
-
-pub(super) fn selected_nozzle(input: &Input<'_>) -> f64 {
-    let filament_id = input.region.top_surface_filament_id.0;
-    let nozzles = &input.nozzles.0;
-    let map = &input.filament_map.0;
-    let extruder = if input.is_bbl
-        && nozzles.len() > 1
-        && filament_id >= 1
-        && filament_id as usize <= map.len()
-    {
-        map[(filament_id - 1) as usize].0
-    } else {
-        filament_id
-    };
-    let index = (i64::from(extruder) - 1) as usize;
-    nozzles.get(index).unwrap_or(&nozzles[0]).0
 }

@@ -25,7 +25,6 @@ pub(in crate::project_slice) fn emit_to_sink(
     let instances = layers::instances::collect(traversal);
     let farthest_object_targets =
         layers::farthest::ObjectTargets::capture(traversal, &prepared.objects, &instances);
-    crate::project_slice::seam_placement::apply(prepared, context.cancel_ref())?;
     // `Print.cpp:3540-3550` detects auto-lift overhangs per object (`PrintObject.cpp:940`; Ares runs
     // the detection in `AutoLift::prepare`), then makes the skirt and brim (`Print.cpp:3638`).
     for _ in &prepared.objects {
@@ -34,6 +33,17 @@ pub(in crate::project_slice) fn emit_to_sink(
     context.set_status(70, format_args!("Generating skirt & brim"), 0);
     let mut schedule = layers::build_schedule(prepared, instances, context)?;
     warnings.append(&mut schedule.warnings);
+    prepared
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .resolve_grouped_wall_flows()?;
+    // `GCode.cpp:4498` places the seams after filament grouping.
+    crate::project_slice::seam_placement::apply(prepared, context.cancel_ref())?;
     let traversal = &prepared
         .predecessor
         .predecessor

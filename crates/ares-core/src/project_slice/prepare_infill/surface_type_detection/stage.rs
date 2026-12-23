@@ -89,6 +89,9 @@ fn stage_object(
         .0;
     let classic = &prepared.predecessor;
     let full = &classic.resolved.views.full;
+    let nozzles = classic
+        .resolved
+        .nozzle_diameters(&classic.resolved.applied_filament_map);
     let (compensated, _) = input_object.as_parts();
     let (post_region, _) = compensated.as_parts();
     let (plan, _, _) = post_region.as_parts();
@@ -117,7 +120,7 @@ fn stage_object(
                                 full.process.print.initial_layer_line_width,
                                 region,
                                 options,
-                                &full.project.print.nozzle_diameter,
+                                nozzles,
                             ),
                             FillFlowRole::Top,
                         )

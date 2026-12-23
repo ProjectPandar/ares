@@ -1,6 +1,7 @@
 use crate::{
     CancelToken, ObjectOptions, OrcaFloats, ProcessRegionSourceOptions, SliceError,
     geometry::CoordinateScale,
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         perimeters::types::{PostPerimeterInputPrintObject, RegionLayerIndex},
         prepare_infill::{
@@ -26,7 +27,9 @@ pub(super) fn prepare(
 ) -> Result<(), SliceError> {
     let horizontal = &predecessor.predecessor;
     let traversal = &horizontal.predecessor;
-    let nozzles = &traversal.resolved.views.full.project.print.nozzle_diameter;
+    let nozzles = traversal
+        .resolved
+        .nozzle_diameters(&traversal.resolved.applied_filament_map);
     let random_flags: Vec<bool> = (0..candidates.len())
         .map(|index| {
             let (resolved, _) = traversal.print_object_config(index);
@@ -69,7 +72,7 @@ pub(super) fn prepare(
 pub(super) struct ObjectView<'a> {
     horizontal: &'a PreparedSurfaceTypeObject,
     prelude: &'a PostPerimeterInputPrintObject,
-    nozzles: &'a OrcaFloats,
+    nozzles: NozzleDiameters<'a>,
     scale: CoordinateScale,
     object_options: &'a ObjectOptions,
     default_region: &'a ProcessRegionSourceOptions,
@@ -114,7 +117,7 @@ fn prepare_object(
             regions,
             prelude,
             LightningConfiguration {
-                nozzles,
+                nozzles: nozzles.by_extruder,
                 object_options,
                 scale: view.scale,
             },

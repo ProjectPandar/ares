@@ -1,4 +1,6 @@
-use crate::{FloatOrPercent, OrcaFloats, SliceError, geometry::CoordinateScale};
+use crate::{
+    FloatOrPercent, SliceError, geometry::CoordinateScale, print::nozzle_diameters::NozzleDiameters,
+};
 
 use super::super::{
     perimeters::flow::resolve_external_perimeter_flow, region_slices::PostRegionPrintObject,
@@ -23,7 +25,7 @@ pub(super) fn prepare_object_compensation(
     object: &PostRegionPrintObject,
     config: ValidatedTask22mConfig,
     initial_layer_width: FloatOrPercent,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
     scale: CoordinateScale,
 ) -> Result<PreparedObjectCompensation, SliceError> {
     let scaled = if config.raft_layers != 0 {
