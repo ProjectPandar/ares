@@ -1,12 +1,12 @@
 //! ToolOrdering.cpp:1796–1805,3079–3090: used-only extruder maps and full nozzle maps.
-use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
-use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
+use super::super::project_catalog_supply::{native_with_args, produce};
+use crate::runner::{OrcaRunner, application};
+use ares_core::{ConfigOverrides, GenerationMetadata, ProfileSliceRequest, SlicerContext};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read, Write},
-    process::Command,
 };
 
 const KEYS: [&str; 4] = [
@@ -110,42 +110,65 @@ fn check(used: usize) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
+    let supply = produce(&runner);
+    let root = runner.work.join(format!("non-bbl-auto-unused-map-{used}"));
+    fs::create_dir(&root).unwrap();
     let project = project(used);
-    let reference = NativeCase::slice(&runner, &project, "non-bbl-auto-unused-map-");
+    let project_path = root.join("input.3mf");
+    fs::write(&project_path, &project).unwrap();
+    let native = native_with_args(
+        &runner,
+        &project_path,
+        Some(&supply.join("native")),
+        &format!("native-{used}"),
+        &[],
+    );
+    fs::write(root.join("native.gcode"), &native).unwrap();
+    let catalog_json = fs::read_to_string(supply.join("catalog.json")).unwrap();
+    let selection_json = r#"{"from_project":true,"uptodate":false}"#.to_owned();
+    let overrides = ConfigOverrides::default();
     let api = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
-        .block_on(ares_core::slice_project_plate_validated(
+        .block_on(ares_core::slice_with_profiles_validated(
             &project,
+            ProfileSliceRequest {
+                filename: "project.3mf",
+                catalog_json: &catalog_json,
+                selection_json: &selection_json,
+                plate: None,
+                overrides: &overrides,
+                placement: ares_core::Placement::None,
+            },
             GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
-            None,
-            &ConfigOverrides::default(),
             SlicerContext::new(0),
         ))
         .unwrap();
-    fs::write(reference.root.join("ares.api.gcode"), &api).unwrap();
-    let cli_path = reference.root.join("ares.cli.gcode");
-    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
-        .args(["slice", "-o"])
+    fs::write(root.join("ares.api.gcode"), &api).unwrap();
+    let cli_path = root.join("ares.cli.gcode");
+    let output = application::cli_command()
+        .args(["slice", "--project-preset-catalog"])
+        .arg(supply.join("catalog.json"))
+        .arg("-o")
         .arg(&cli_path)
-        .arg(reference.root.join("input.3mf"))
+        .arg(&project_path)
         .output()
         .unwrap();
-    fs::write(reference.root.join("ares.cli.stdout"), &output.stdout).unwrap();
-    fs::write(reference.root.join("ares.cli.stderr"), &output.stderr).unwrap();
+    fs::write(root.join("ares.cli.stdout"), &output.stdout).unwrap();
+    fs::write(root.join("ares.cli.stderr"), &output.stderr).unwrap();
     fs::write(
-        reference.root.join("ares.cli.exit"),
+        root.join("ares.cli.exit"),
         format!("{:?}\n", output.status.code()),
     )
     .unwrap();
-    assert!(output.status.success(), "CLI: {:?}", reference.root);
+    assert!(output.status.success(), "CLI: {root:?}");
     let cli = fs::read(cli_path).unwrap();
-    let native_fields = fields(reference.native.as_bytes());
+    let native_fields = fields(&native);
     let api_fields = fields(&api);
     let cli_fields = fields(&cli);
-    let usage = reference
-        .native
+    let usage = std::str::from_utf8(&native)
+        .unwrap()
         .lines()
         .find_map(|line| line.strip_prefix("; filament used [mm] = "))
         .unwrap();
@@ -155,30 +178,34 @@ fn check(used: usize) {
         .filter(|(_, amount)| amount.trim().parse::<f64>().unwrap() > 0.0)
         .map(|(index, _)| index + 1)
         .collect::<Vec<_>>();
-    fs::write(reference.root.join("map-comparison.json"), serde_json::to_vec_pretty(&json!({
-        "used_logical_filament": used, "native_usage_mm": usage,
-        "native": native_fields, "public_api": api_fields, "cli": cli_fields,
-        "strict_whole_api": crate::golden::compare_ordered_bytes_generator_only(reference.native.as_bytes(), &api),
-        "strict_whole_cli": crate::golden::compare_ordered_bytes_generator_only(reference.native.as_bytes(), &cli),
-        "whole_output_parity_claimed": false
-    })).unwrap()).unwrap();
-    assert_eq!(
-        actual_used,
-        [used],
-        "Native logical usage: {:?}",
-        reference.root
-    );
+    let api_difference = crate::golden::compare_ordered_bytes_generator_only(&native, &api)
+        .err()
+        .map(|error| error.to_string());
+    let cli_difference = crate::golden::compare_ordered_bytes_generator_only(&native, &cli)
+        .err()
+        .map(|error| error.to_string());
+    fs::write(
+        root.join("map-comparison.json"),
+        serde_json::to_vec_pretty(&json!({
+            "used_logical_filament": used, "native_usage_mm": usage,
+            "native": native_fields, "public_api": api_fields, "cli": cli_fields,
+            "strict_whole_api": api_difference,
+            "strict_whole_cli": cli_difference,
+            "whole_output_parity_claimed": true
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(actual_used, [used], "Native logical usage: {root:?}");
     assert_eq!(native_fields["filament_nozzle_map"], "0,1,2,3");
     assert_eq!(
         native_fields["filament_map"],
         if used == 1 { "1,1,1,1" } else { "1,2,1,1" }
     );
-    assert_eq!(
-        api_fields, native_fields,
-        "public API: {:?}",
-        reference.root
-    );
-    assert_eq!(cli_fields, native_fields, "CLI: {:?}", reference.root);
+    assert_eq!(api_fields, native_fields, "public API maps: {root:?}");
+    assert_eq!(cli_fields, native_fields, "CLI maps: {root:?}");
+    assert_eq!(api_difference, None, "public API whole output: {root:?}");
+    assert_eq!(cli_difference, None, "CLI whole output: {root:?}");
 }
 
 #[test]

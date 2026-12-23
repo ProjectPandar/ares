@@ -161,6 +161,11 @@ fn cli_time_cost_missing_nozzle_counts_matches_native() {
         String::from_utf8_lossy(&output.stderr)
     );
     let cli = fs::read_to_string(&output_path).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(
+        reference.native.as_bytes(),
+        cli.as_bytes(),
+    )
+    .unwrap_or_else(|error| panic!("complete output: {error}; {:?}", reference.root));
     let mut comparison = BTreeMap::new();
     for key in [
         "nozzle_diameter",
