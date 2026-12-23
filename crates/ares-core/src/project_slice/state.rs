@@ -188,7 +188,7 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let project = crate::plater::initialize_slice_plates(project);
-    let project = crate::plater::fit_slice_wipe_tower(project, plate)?;
+    let project = crate::plater::fit_slice_wipe_tower(project, plate, preparation)?;
     apply_plate(
         project.select_plate(plate)?,
         (selected_printer, slicedata_load),

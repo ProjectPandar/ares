@@ -1,4 +1,4 @@
-use super::{CliFilamentMaps, ConfigOverrides, validate_entry};
+use super::{CliFilamentMaps, ConfigOverrides, OverrideValue, validate_entry};
 use crate::{
     SliceError,
     options::{OrcaInt, OrcaInts, ProjectGCodeSourceOptions},
@@ -89,6 +89,19 @@ impl CliFilamentMaps {
 }
 
 impl ConfigOverrides {
+    /// Replaces the filament palette for a coloured OBJ assembly's cluster colours.
+    pub(crate) fn with_filament_colour(mut self, colours: &[String]) -> Self {
+        self.values.insert(
+            "filament_colour".to_owned(),
+            OverrideValue {
+                tokens: colours.to_vec(),
+                cli_numbers: Vec::new(),
+                cli_error: None,
+            },
+        );
+        self
+    }
+
     /// Adds the generic registry-driven print options to an existing CLI bag.
     pub fn with_cli_print_overrides(mut self, print: Self) -> Self {
         let marked = print.cli_print_option_keys;

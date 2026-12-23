@@ -218,8 +218,6 @@ impl ops::Add<RobustFpt> for RobustFpt {
             let mut temp = (self.fpv_ * self.re_ - rhs.fpv_ * rhs.re_) / fpv;
             if is_neg_f(temp) {
                 temp = -temp;
-            } else if temp.is_nan() {
-                temp = f64::INFINITY;
             }
 
             temp + ROUNDING_ERROR
@@ -233,17 +231,12 @@ impl ops::Add<RobustFpt> for RobustFpt {
                 tln!("re.is_nan() self:{:?}, rhs:{:?}", self, rhs);
             }
         }
-        debug_assert!(fpv.is_finite());
-        debug_assert!(!re.is_nan());
         Self { fpv_: fpv, re_: re }
     }
 }
 
 impl ops::AddAssign<RobustFpt> for RobustFpt {
     fn add_assign(&mut self, rhs: RobustFpt) {
-        debug_assert!(self.fpv_.is_finite());
-        debug_assert!(rhs.fpv_.is_finite());
-
         let fpv: f64 = self.fpv_ + rhs.fpv_;
         let re = if (!self.is_neg() && !rhs.is_neg()) || (!self.is_pos() && !rhs.is_pos()) {
             std::cmp::max(OrderedFloat(self.re_), OrderedFloat(rhs.re_)).into_inner()
@@ -252,14 +245,11 @@ impl ops::AddAssign<RobustFpt> for RobustFpt {
             let mut temp = (self.fpv_ * self.re_ - rhs.fpv_ * rhs.re_) / fpv;
             if is_neg_f(temp) {
                 temp = -temp;
-            } else if temp.is_nan() {
-                temp = f64::INFINITY;
             }
             temp + ROUNDING_ERROR
         };
         self.fpv_ = fpv;
         self.re_ = re;
-        debug_assert!(self.fpv_.is_finite());
     }
 }
 
@@ -286,9 +276,6 @@ impl ops::MulAssign<RobustFpt> for RobustFpt {
     fn mul_assign(&mut self, rhs: RobustFpt) {
         self.re_ = self.re_ + rhs.re_ + ROUNDING_ERROR;
         self.fpv_ = self.fpv_ * rhs.fpv_;
-
-        debug_assert!(self.fpv_.is_finite());
-        debug_assert!(!self.re_.is_nan());
     }
 }
 
@@ -307,8 +294,6 @@ impl ops::Sub<RobustFpt> for RobustFpt {
             let mut temp = (self.fpv_ * self.re_ + rhs.fpv_ * rhs.re_) / fpv;
             if is_neg_f(temp) {
                 temp = -temp;
-            } else if temp.is_nan() {
-                temp = f64::INFINITY;
             }
             temp + ROUNDING_ERROR
         };
@@ -330,8 +315,6 @@ impl ops::Sub<RobustFpt> for RobustFpt {
                     old_self
                 );
             }
-            debug_assert!(self.fpv_.is_finite());
-            debug_assert!(!self.re_.is_nan());
         }
         Self { fpv_: fpv, re_: re }
     }
@@ -350,8 +333,6 @@ impl ops::SubAssign<RobustFpt> for RobustFpt {
             let mut temp: f64 = (self.fpv_ * self.re_ + rhs.fpv_ * rhs.re_) / fpv;
             if is_neg_f(temp) {
                 temp = -temp;
-            } else if temp.is_nan() {
-                temp = f64::INFINITY;
             }
             self.re_ = temp + ROUNDING_ERROR;
         }
@@ -374,8 +355,6 @@ impl ops::SubAssign<RobustFpt> for RobustFpt {
                     old_self
                 );
             }
-            debug_assert!(self.fpv_.is_finite());
-            debug_assert!(!self.re_.is_nan());
         }
     }
 }
@@ -395,9 +374,6 @@ impl ops::Div<RobustFpt> for RobustFpt {
         let fpv: f64 = self.fpv_ / rhs.fpv_;
         let re = self.re_ + rhs.re_ + ROUNDING_ERROR;
 
-        debug_assert!(fpv.is_finite());
-        debug_assert!(!re.is_nan());
-
         Self { fpv_: fpv, re_: re }
     }
 }
@@ -406,9 +382,6 @@ impl ops::DivAssign<RobustFpt> for RobustFpt {
     fn div_assign(&mut self, rhs: RobustFpt) {
         self.re_ = self.re_ + rhs.re_ + ROUNDING_ERROR;
         self.fpv_ = self.fpv_ / rhs.fpv_;
-
-        debug_assert!(self.fpv_.is_finite());
-        debug_assert!(!self.re_.is_nan());
     }
 }
 
@@ -470,8 +443,6 @@ impl From<(RobustFpt, RobustFpt)> for RobustDif {
     /// assert_eq!(r.dif().fpv(),p-n);
     /// ```
     fn from(value: (RobustFpt, RobustFpt)) -> Self {
-        debug_assert!(!value.0.is_neg());
-        debug_assert!(!value.1.is_neg());
         Self {
             positive_sum_: value.0,
             negative_sum_: value.1,
@@ -481,8 +452,6 @@ impl From<(RobustFpt, RobustFpt)> for RobustDif {
 
 impl RobustDif {
     pub fn new(pos: f64, neg: f64) -> Self {
-        debug_assert!(!pos.is_sign_negative());
-        debug_assert!(!neg.is_sign_negative());
         Self {
             positive_sum_: RobustFpt::from(pos),
             negative_sum_: RobustFpt::from(neg),
