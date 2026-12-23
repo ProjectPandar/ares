@@ -13,12 +13,12 @@ Machine-specific locations are written as placeholders:
 | `$WORKTREES` | Directory that holds every worktree except the main checkout |
 | `$EVIDENCE` | Worker logs and artifacts (never committed) |
 | `$PI_SESSIONS` | pi session files, one directory per working directory |
-| `<coord-machine>` | The hc machine name of the machine that runs COORD, as seen from a remote machine |
-| `<machine>` | The hc machine name of a remote worker machine |
+| `<coord-machine>` | The machine that runs COORD; in `hc` commands, its hc machine name as seen from a remote machine |
+| `<machine>` | A remote worker machine; in `hc` commands, its hc machine name |
 
 ## Roles
 
-| Role | Agent | Terminal name | Notes |
+| Role | Agent | Name in herdr | Notes |
 |---|---|---|---|
 | COORD | Claude Code | (session root) | Assigns, reviews, decides, opens/enqueues PRs into Merge Queue. Sole reviewer. Places workers across machines. |
 | Wn | pi, `magpie/auto/deepseek-flash`, `--thinking max` | `worker<n>` | One task per session. Runs on the COORD machine or on a remote machine (see Machines). |
@@ -35,7 +35,7 @@ follow-up is queued. Only COORD signs `[COORD]`; workers write `[workerN] Wn -> 
 - The main checkout is the only worktree outside `$WORKTREES`. Never put worktrees in `/tmp`, which is
   wiped on reboot, or at the top level of the home directory.
 - `$COORD_DIR` holds the coordinator state:
-  - `inbox.log`, which workers append to with `bin/notify.sh <name> "<line>"`, and `mark`, the last line read.
+  - `inbox.log` (herdr only), which workers append to with `bin/notify.sh <name> "<line>"`, and `mark`, the last line read.
   - `inbox/`, the report files (premises, RRs) that inbox lines point to.
   - `watch-pids.txt`, the PIDs of long runs COORD waits for (`<pid> <name> <note>` per line).
   - The decision ledger, `b42-candidates.txt`. It records every RR, verdict, PR/Merge Queue landing, and user decision.
@@ -56,7 +56,41 @@ follow-up is queued. Only COORD signs `[COORD]`; workers write `[workerN] Wn -> 
   - A rooted python3, always run with `-I`.
 - `$EVIDENCE/<worker>/<task>/` holds worker logs and artifacts.
 
-## Terminals (`hc`)
+## Machines
+
+Workers run on the COORD machine or on a remote machine. These rules hold in herdr and in Cindy.
+
+- **Layout.** A remote machine uses the same absolute paths as the COORD machine for the main
+  checkout, `$WORKTREES`, `$EVIDENCE` and `$COORD_DIR`, so briefs and env files work unchanged.
+  - `$COORD_DIR` there holds the env files, `bin/`, `gcroots/` (every env-file store path, re-rooted
+    with `nix-store --add-root`), the pinned upstream source checkout without `deps/` and `build/`,
+    the official v2.5.0 AppImage (SHA-checked), an `inbox/` directory for report files, and
+    read-only snapshots of `TODO.md`, the ledger and `briefs/`.
+  - Store paths are copied with `nix copy -s --no-check-sigs --to ssh-ng://<user>@<host>`, which lets the remote
+    machine substitute from the binary cache first. The user must be a nix `trusted-user` there.
+  - The web/Playwright oracles are not mirrored: web and browser tasks stay on the COORD machine.
+- **Toolchain.** Remote worktrees get Rust, nextest, wasm-bindgen, the Bun canary and `hk` from the
+  repository Nix dev shell (`flake.nix`, loaded by direnv through `.envrc`). Every `cargo`, `bun`,
+  `git commit` and `git push` runs through `direnv exec .` so that hooks find the same tools.
+- **Before every remote launch**, COORD syncs `TODO.md`, the ledger, `briefs/` and any lead evidence
+  the brief names to the remote `$COORD_DIR`, so the worker's dedupe sees the current state.
+- **Placement.** COORD balances workers across machines by free CPUs. Each machine's usable CPUs are
+  split into disjoint groups of 4, and each worker gets one group. On every machine, CPUs 0-3 are
+  kept free for the system and for COORD hooks, and so are any CPUs the machine's notes reserve.
+  Partial overlap with a group that is used only for short static runs is acceptable; full overlap
+  is not.
+
+## Running in herdr
+
+These rules apply to workers in herdr-core terminals. Workers started by Cindy follow
+[Running in Cindy](#running-in-cindy) instead. Both can be in use at the same time:
+
+- A worker belongs to one of them, and a worktree has one writer. Before moving a task to the other
+  one, stop the old worker and put its work on a pushed branch.
+- `TODO.md`, the ledger, the briefs and the CPU groups are shared, so a CPU group in use in one is
+  taken in the other.
+
+### Terminals (`hc`)
 
 Workers run in herdr-core terminals managed by `hc`.
 
@@ -69,7 +103,7 @@ Workers run in herdr-core terminals managed by `hc`.
 - After COORD sends a message to a pi worker that is waiting in `goal_wait`, send `/goal resume` as a
   second message so the worker picks the first one up.
 
-## Machines (herdr-core multi-machine)
+### Remote machines
 
 Workers can run on remote machines. The herdr-core server on each machine runs that machine's
 terminals; the COORD machine's `hc` reaches them over SSH and shows their status in herdr as if they
@@ -86,31 +120,23 @@ were local.
   --on <machine> <path>` reads a report file. Keep long or bulk transfers (rsync, `nix copy`) on one
   SSH ControlMaster connection with a bandwidth limit: a saturated uplink makes sshd penalize the
   COORD machine for login-grace timeouts.
-- **Layout.** A remote machine uses the same absolute paths as the COORD machine for the main
-  checkout, `$WORKTREES`, `$EVIDENCE` and `$COORD_DIR`, so briefs and env files work unchanged.
-  - `$COORD_DIR` there holds the env files, `bin/`, `gcroots/` (every env-file store path, re-rooted
-    with `nix-store --add-root`), the pinned upstream source checkout without `deps/` and `build/`,
-    the official v2.5.0 AppImage (SHA-checked), an `inbox/` directory for report files, and
-    read-only snapshots of `TODO.md`, the ledger and `briefs/`.
-  - Store paths are copied with `nix copy -s --no-check-sigs --to ssh-ng://<user>@<host>`, which lets the remote
-    machine substitute from the binary cache first. The user must be a nix `trusted-user` there.
-  - The web/Playwright oracles are not mirrored: web and browser tasks stay on the COORD machine.
-- **Toolchain.** Remote worktrees get Rust, nextest, wasm-bindgen, the Bun canary and `hk` from the
-  repository Nix dev shell (`flake.nix`, loaded by direnv through `.envrc`). Every `cargo`, `bun`,
-  `git commit` and `git push` runs through `direnv exec .` so that hooks find the same tools.
 - **Reporting back.** A remote machine has no `inbox.log`. A remote worker writes its report under
   `$COORD_DIR/inbox/` on its machine and sends one line with
   `hc send <coord-machine>/<COORD terminal> "[workerN] Wn -> COORD | <summary> | report <path>"`; COORD reads the file with
   `hc file read --on <machine> <path>` and logs the verdict in the ledger as usual.
-- **Before every remote launch**, COORD syncs `TODO.md`, the ledger, `briefs/` and any lead evidence
-  the brief names to the remote `$COORD_DIR`, so the worker's dedupe sees the current state.
-- **Placement.** COORD balances workers across machines by free CPUs. Each machine's usable CPUs are
-  split into disjoint groups of 4, and each worker gets one group. On every machine, CPUs 0-3 are
-  kept free for the system and for COORD hooks, and so are any CPUs the machine's notes reserve.
-  Partial overlap with a group that is used only for short static runs is acceptable; full overlap
-  is not.
 
-## Recovery after a crash or reboot
+### Launching a worker
+
+Launch a worker for a task with a fresh session. Add `--on <machine>` for a remote machine, after
+syncing the coordinator files there.
+```sh
+hc run --bg --outlive-parent [--on <machine>] --name workerN --cwd $WORKTREES/pi-cwd/<name> \
+  pi --model magpie/auto/deepseek-flash --thinking max \
+  "/goal Read $COORD_DIR/briefs/<task>.md and do the task. You are workerN. Use goal_wait while waiting for COORD; call goal_complete only after the RR is accepted."
+```
+Within about 10 seconds, read the pane to confirm the session is active.
+
+### Recovery after a crash or reboot
 
 1. **Services.**
    - Run `hc server status` and start the server if needed.
@@ -150,7 +176,7 @@ were local.
    - Check active GitHub Merge Queue entries (`gh pr list --json number,state,mergeStateStatus,autoMergeRequest`); if a queued PR failed, diagnose, push the fix, and re-enqueue.
 6. **Report** to the user what was restored and what has to be rerun.
 
-## Patrol
+### Patrol
 
 All of these are session-only: they die with the coordinator session, so recreate them after every
 restart or context reset.
@@ -179,6 +205,91 @@ restart or context reset.
   3. Kill workers that are idle with no open task, and record each one in the ledger.
   4. Check open PRs and GitHub Merge Queue runs (`gh pr list`, `gh run list --event merge_group`); fast-forward local `main` once a PR merges.
 
+## Running in Cindy
+
+These rules apply to workers in the Cindy team that COORD leads. COORD is the team lead; each worker is
+a separate task that the user can open and read. The herdr section does not apply here: there is no
+`hc send`, `notify.sh`, `inbox.log`, `mark`, turn-end nudge, `/goal`, `goal_wait` or `goal_complete`.
+
+### Team
+
+- COORD opens the team once with `start_team`. Workers cannot open teams of their own.
+- **Worker limit.** The limit is set in the Cindy settings of the COORD machine, not of the machine the
+  user is sitting at. The default is 8 and the maximum is 20. The `create_worker` receipt shows the
+  limit and the free slots.
+- Label workers `w<n>`, with the same number as in `TODO.md`. A label is free again after
+  `archive_worker`.
+
+| Action | Cindy tool |
+|---|---|
+| Launch one worker / several | `create_worker` / `create_workers` |
+| List workers | `list_workers` |
+| Send an answer, a verdict or the next step | `send_to_worker` (queued while the worker is busy) |
+| Correct a worker in the middle of its turn | `send_to_worker` with `delivery=steer`; if the receipt says `queued`, the worker sees it only after the turn, and on another machine COORD cannot withdraw it |
+| Replace the current task | `interrupt_worker` |
+| Read a full report | `read_report` with the id from the notice |
+| End a worker | `archive_worker` |
+
+### Machines and models
+
+- `get_workspace_info` lists the machines a worker can run on. Pass the id as `execution_device_id`. The
+  machine must be signed in to the same Cindy account, be online, and allow remote control.
+- Pi workers need Cindy running on that machine; a machine reached only through SSH cannot run them.
+- The model provider can be on a third machine (`agent_device_id`). That machine must stay online for as
+  long as the worker runs.
+- Use `auto/deepseek-flash` from the `magpie` provider at effort `max`, as in herdr. All workers share its
+  rate limit, so add workers in small groups and watch for rate-limit errors before adding more.
+- A worker on another machine cannot read the COORD machine's files. Hand code over through a pushed
+  branch. Sync briefs and other coordinator files before the launch; `hc exec` and `hc file` still do
+  this copying, and remain the way to read a file there.
+
+### Launching a worker
+
+1. Create the worktree first, on the machine where the worker will run, with the links and fixtures
+   from the Slice workflow. Do not use Cindy's `new_worktree`: it leaves out the `OrcaSlicer` and
+   `target/resources` links, and archiving the worker recycles the worktree.
+2. Call `create_worker` with that worktree as `working_dir`, and with the agent, model, provider and
+   effort stated explicitly.
+3. Write `initial_task` so that it stands alone: the worker's name, the goal, the brief's absolute path on
+   the worker's machine, the branch and base, the CPU group, the limits, and what to deliver.
+4. The receipt's `initial_task_state` can be `queued`. Check once that the worker has started, then
+   wait for its report.
+
+Tools may be missing from `PATH` in a Cindy session. Run `cargo`, `bun`, `git commit` and `git push`
+through `direnv exec .`, on the COORD machine too. Cindy can add an untracked `.claude/` directory to a
+worktree, so stage files by name and never use `git add -A`.
+
+### Reporting
+
+- The final message of a worker's turn reaches COORD automatically. It contains the status
+  (REVIEW-REQUEST, BLOCKED or DONE), branch, base, tip, commits, results per lane with counts, statics,
+  the report path, and everything that was not run.
+- A worker ends its turn when the step it was given is finished, or when only COORD can decide how to go
+  on. It does not end a turn to report progress, and does not keep one open to wait for an answer.
+  COORD's reply starts its next turn.
+- Report files still go to `$COORD_DIR/inbox/` on the worker's machine.
+- COORD does not poll workers. `worker_status` and `read_worker` are only for a worker that seems stuck.
+
+### Recovery after a crash or reboot
+
+1. Reopen the COORD task in Cindy and call `get_workspace_info` to see which workers are left.
+2. Continue a worker that stopped with an error with `send_to_worker`; it keeps its context. For a
+   rate limit, wait or change the model first. `set_worker_runtime` changes the model of a worker on
+   the COORD machine, but not of one on another machine.
+3. Relaunch a worker that is gone from its brief and worktree, as a fresh session.
+4. Do the lost-state checks and the report to the user (steps 5 and 6 of the herdr recovery).
+
+### Patrol
+
+The patrol is a Cindy schedule bound to the COORD task (`schedule_create` with
+`bindToCurrentSession=true`), so it survives a restart. It runs every hour, because worker reports arrive
+without it. Each run:
+
+1. Check that no worker is stopped by an error or waiting for an answer.
+2. Check open PRs and Merge Queue runs, and fast-forward local `main` after a merge.
+3. Check free disk space on each machine in use. The cleaning rule is the same as in herdr.
+4. Archive workers whose task is accepted, and give free slots to the next tasks in `TODO.md`.
+
 ## Assigning work
 
 - Every slice is a source-cited rewrite of an upstream `libslic3r` / `libvgcode` boundary (see
@@ -194,7 +305,7 @@ restart or context reset.
      - the upstream source checkout and the base;
      - how to report.
      - For a remote machine, a machine block comes first. It covers the dev shell, worktree setup,
-       the lane recipe, and reporting with `hc send`.
+       the lane recipe, and how to report from there.
   3. The task, which runs in two steps:
      1. **Premise, with no commits.** Reproduce the issue in both lanes, cite the upstream lines and the
         Ares boundary, measure sibling inputs, dedupe, and propose RRs. Then send a REVIEW-REQUEST and wait.
@@ -206,14 +317,7 @@ restart or context reset.
 - Give each worker a disjoint CPU group (see Machines) and, for browser tests, its own preview port.
   Exploration-only workers (investigation, no test suites or full builds) get no dedicated CPUs and
   run unpinned.
-- Launch a worker for a task with a fresh session. Add `--on <machine>` for a remote machine, after
-  syncing the coordinator files there.
-  ```sh
-  hc run --bg --outlive-parent [--on <machine>] --name workerN --cwd $WORKTREES/pi-cwd/<name> \
-    pi --model magpie/auto/deepseek-flash --thinking max \
-    "/goal Read $COORD_DIR/briefs/<task>.md and do the task. You are workerN. Use goal_wait while waiting for COORD; call goal_complete only after the RR is accepted."
-  ```
-  Within about 10 seconds, read the pane to confirm the session is active.
+- Launch a fresh session for each task: [in herdr](#running-in-herdr) or [in Cindy](#running-in-cindy).
 - **Premise verdicts.** Accept a premise with a GO that names the RRs, the base, and any scope changes.
   File newly found gaps as new `TODO.md` items rather than widening the RR.
 
@@ -246,8 +350,8 @@ restart or context reset.
    - `cargo check --target wasm32-unknown-unknown -p ares-core -p ares-wasm`;
    - web static checks (`bun run --cwd web fmt:check`, `bun --cwd web lint --no-script --max-warnings=0 packages app e2e pages`, `typecheck`, `test:unit`) and
      focused Playwright specs when web or WASM code is touched.
-4. Push the branch to `origin` (local `hk` `pre-push` hook runs in `< 9s`). Send one RR line
-   through `notify.sh` (or `hc send` from a remote machine) with branch, tip, base, commits,
+4. Push the branch to `origin` (local `hk` `pre-push` hook runs in `< 9s`). Send a REVIEW-REQUEST
+   as described for [herdr](#running-in-herdr) or [Cindy](#running-in-cindy), with branch, tip, base, commits,
    verification results, and RR file path, then wait for COORD review.
    - Re-check the RR against the current batch branch with
      `git merge-tree --write-tree --name-only --merge-base=<your base> <batch tip> <your tip>`
