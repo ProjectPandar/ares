@@ -14,7 +14,7 @@ use crate::arrangement::{ArrangeParams, ArrangePolygon};
 use crate::geometry::{ExPolygon, JoinType, Point, Polygon, offset_paths};
 use crate::options::{ProcessPrintSequence, ProcessTimelapseType};
 use crate::plater::PlaterSession;
-use crate::plater::plate_list::{Relocation, Towers};
+use crate::plater::plate_list::{Relocation, Towers, tower_seed_position};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::{
     auto_brim_by_height, first_layer_outline, resolve_wipe_tower_type,
@@ -129,8 +129,8 @@ fn preview_box(
 }
 
 impl PlaterSession {
-    /// `OrcaSlicer.cpp:5729-5812`: the CLI global loop for a loaded project.
-    /// Returns the fixed tower polygons and whether loaded positions were written.
+    /// `OrcaSlicer.cpp:5729-5812`: the CLI global loop for a loaded project or
+    /// plain input. Returns the fixed tower polygons and whether positions were written.
     pub(super) fn cli_project_wipe_towers(
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
@@ -141,23 +141,44 @@ impl PlaterSession {
         if count == 0 {
             return Ok((items, false));
         }
-        let mut counts = Vec::with_capacity(count);
-        for plate in 0..count {
-            counts.push(
-                self.plates
-                    .plate_extruders(plate, (&self.project, config, zones), true)?
-                    .len() as i32,
-            );
-        }
+        let used = self.project.cli_used_filaments().len();
+        let from_project = used == 0;
+        let counts = if from_project {
+            let mut counts = Vec::with_capacity(count);
+            for plate in 0..count {
+                counts.push(
+                    self.plates
+                        .plate_extruders(plate, (&self.project, config, zones), true)?
+                        .len() as i32,
+                );
+            }
+            counts
+        } else {
+            vec![used as i32; count]
+        };
         let max_count = counts.iter().copied().max().unwrap_or(0);
         let settings = self.project.settings();
         let smooth = settings.process.print.timelapse_type == ProcessTimelapseType::Smooth;
         let by_object = settings.process.print.print_sequence == ProcessPrintSequence::ByObject;
         let allowed = config.option("enable_prime_tower").bool() && (smooth || !by_object);
-        let needs =
-            |filament_count: i32| allowed && (filament_count > 1 || (filament_count > 0 && smooth));
+        let needs = |filament_count: i32| {
+            if from_project {
+                allowed && (filament_count > 1 || (filament_count > 0 && smooth))
+            } else {
+                filament_count > 0
+            }
+        };
         if settings.printer.remaining.belt_printer.0 || !needs(max_count) {
             return Ok((items, false));
+        }
+        if !from_project {
+            let brim = config.option("prime_tower_brim_width").float() as f32;
+            let is_i3 = config.option("printer_structure").key() == "i3";
+            let seed = tower_seed_position(is_i3, if brim < 0.0 { 8.0 } else { brim });
+            for plate in 0..count {
+                set_at(&mut positions.0, plate, seed[0]);
+                set_at(&mut positions.1, plate, seed[1]);
+            }
         }
         for bed in 0..MAX_NUM_PLATES as usize {
             let valid = bed.min(count - 1);

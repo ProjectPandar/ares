@@ -133,6 +133,17 @@ fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
     }
 }
 
+fn cli_used_filaments(models: &[CliModel]) -> std::collections::BTreeSet<i32> {
+    models
+        .iter()
+        .filter_map(|model| match model {
+            CliModel::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
+            _ => None,
+        })
+        .filter(|&id| id > 0)
+        .collect()
+}
+
 fn mesh_object(
     volume: ProjectVolume,
     transform: crate::Transform3d,
@@ -162,6 +173,7 @@ impl Project {
             };
             return Self::merge_saved_project(*project, models);
         }
+        let cli_used_filaments = cli_used_filaments(&models);
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -232,6 +244,7 @@ impl Project {
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
         project.initialize_plate(instances);
+        project.cli_used_filaments = cli_used_filaments;
         project
     }
 
@@ -239,6 +252,8 @@ impl Project {
         if models.is_empty() {
             return project;
         }
+        let cli_used_filaments = cli_used_filaments(&models);
+        project.cli_used_filaments.extend(cli_used_filaments);
         project.merged_saved_first = true;
         let (width, depth) = crate::project::plate_dimensions(project.settings());
         let height = project.settings().printer.remaining.printable_height.0 as i32;

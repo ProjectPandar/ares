@@ -210,7 +210,7 @@ impl PlaterSession {
             .partition(|(_, ap)| !ap.poly.contour().points().is_empty());
         let aps: Vec<ArrangePolygon> = selected.iter().map(|(_, ap)| ap.clone()).collect();
         let mut positions = self.tower_positions();
-        let (mut unselected, mut cli_tower_updated) = if cli_project {
+        let (mut unselected, mut cli_tower_updated) = if cli_global {
             (Vec::new(), false)
         } else {
             let shown = self.shown_towers((&full, &zones), &mut positions)?;
@@ -232,7 +232,7 @@ impl PlaterSession {
         };
         let beds = current.map_or(exclusion_plates, |plate| plate as i32 + 1);
         unselected.extend(exclusion_items(project_settings, &full, beds, 0));
-        if cli_project {
+        if cli_global {
             let (towers, updated) =
                 self.cli_project_wipe_towers((&full, &zones), &mut positions)?;
             cli_tower_updated = updated;

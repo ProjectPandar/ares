@@ -158,7 +158,7 @@ fn arrange_cli_all_impl(
     // tower positions. A saved project keeps the CLI loop's loaded-plate
     // position writeback; a plain input's tower fit happens at slice time.
     // OrcaSlicer.cpp:6037–6048,6089–6093,6483–6507.
-    if !saved_project {
+    if !saved_project && session.project.cli_used_filaments().is_empty() {
         edits.wipe_tower = None;
     }
     session.project.apply_plater_edits(&edits);
