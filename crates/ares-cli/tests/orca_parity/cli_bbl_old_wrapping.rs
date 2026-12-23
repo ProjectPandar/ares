@@ -1,6 +1,7 @@
 //! `OrcaSlicer.cpp:1792,4287-4290`: a BBL-family 3MF whose file version is
-//! older than 2.2.0 force-disables wrapping detection after presets and CLI
-//! overrides apply (spec: docs/architecture/bbl-old-3mf-wrapping-disable.md).
+//! older than 2.2.0, including a missing or unreadable one left at 0.0.0,
+//! force-disables wrapping detection after presets and CLI overrides apply
+//! (spec: docs/architecture/bbl-old-3mf-wrapping-disable.md).
 #![cfg(target_os = "linux")]
 
 use std::{
@@ -17,11 +18,41 @@ use crate::{
 };
 
 const OLD: &[u8] = include_bytes!("../../../../tests/parity/validation/bbl-old-wrapping/old.3mf");
+const NO_VERSION: &[u8] =
+    include_bytes!("../../../../tests/parity/validation/bbl-old-wrapping/no-version.3mf");
+const UNREADABLE_VERSION: &[u8] =
+    include_bytes!("../../../../tests/parity/validation/bbl-old-wrapping/unreadable-version.3mf");
 const NEW: &[u8] = include_bytes!("../../../../tests/parity/validation/bbl-old-wrapping/new.3mf");
 
 #[test]
 fn bbl_old_3mf_force_disables_wrapping_detection() {
     let outcome = compare("old", OLD, 0);
+    assert!(
+        outcome
+            .gcode
+            .lines()
+            .any(|line| line == "; enable_wrapping_detection = 0"),
+        "force-disabled wrapping detection missing from footer: {:?}",
+        outcome.root
+    );
+}
+
+#[test]
+fn bbl_3mf_without_version_force_disables_wrapping_detection() {
+    let outcome = compare("no-version", NO_VERSION, 0);
+    assert!(
+        outcome
+            .gcode
+            .lines()
+            .any(|line| line == "; enable_wrapping_detection = 0"),
+        "force-disabled wrapping detection missing from footer: {:?}",
+        outcome.root
+    );
+}
+
+#[test]
+fn bbl_3mf_with_unreadable_version_force_disables_wrapping_detection() {
+    let outcome = compare("unreadable-version", UNREADABLE_VERSION, 0);
     assert!(
         outcome
             .gcode
