@@ -62,8 +62,10 @@ impl Context {
         let matrix_len = print.flush_volumes_matrix.0.len();
         let valid_matrix = matrix_len >= heads * total * total;
         if !valid_matrix {
-            return Err(SliceError::InvalidInput(
-                "Flush volumes matrix do not match to the correct size!".to_owned(),
+            return Err(SliceError::slicing(
+                settings,
+                input.plate_index,
+                "Flush volumes matrix do not match to the correct size!",
             ));
         }
         apply_raw_options(input.raw, &mut config)?;

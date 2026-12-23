@@ -22,13 +22,13 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
     if is_auto_filament_map_mode(map.filament_map_mode) {
         let mut conflict = BTreeSet::new();
         let mut all_restrict = true;
-        for filaments in &unprintable {
+        for (head, filaments) in unprintable.iter().enumerate() {
             if filaments.is_empty() {
                 all_restrict = false;
                 break;
             }
-            if conflict.is_empty() {
-                conflict.extend(filaments.iter().copied());
+            if head == 0 {
+                conflict = filaments.clone();
             } else {
                 conflict.retain(|id| filaments.contains(id));
             }
@@ -44,7 +44,11 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
             .get(head)
             .is_some_and(|filaments| filaments.contains(&(slot as i32 + 1)))
         {
-            return Err(SliceError::FilamentCanNotMap { plate_index });
+            // OrcaSlicer.cpp's inner loop shadows the plate index: it records
+            // the filament number (`index + 1`) as plate_index here.
+            return Err(SliceError::FilamentCanNotMap {
+                plate_index: slot as u32 + 1,
+            });
         }
     }
 
