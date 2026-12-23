@@ -24,6 +24,9 @@ mod n1_seam_mesh;
 #[path = "sweep_parity/n2_auto_brim.rs"]
 mod n2_auto_brim;
 
+#[path = "sweep_parity/b3_raft_empty_first.rs"]
+mod b3_raft_empty_first;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
