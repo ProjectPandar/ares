@@ -86,40 +86,55 @@ pub(super) fn run(
 fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
-    let files = args
-        .inputs
-        .iter()
-        .map(|path| {
-            let bytes = fs::read(path).map_err(|err| match err.kind() {
-                std::io::ErrorKind::NotFound => CliFailure::missing_input(
-                    path,
-                    #[cfg(target_os = "linux")]
-                    &report_path,
-                ),
-                _ => failure(StlExportFailure::Input, err.to_string()),
-            })?;
-            let filename = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or_else(|| {
-                    failure(
-                        StlExportFailure::Unsupported,
-                        "invalid source filename".to_owned(),
-                    )
-                })?;
-            Ok((bytes, filename))
-        })
-        .collect::<Result<Vec<_>, CliFailure>>()?;
-    args.technology?;
-    for (bytes, filename) in files.iter().skip(1) {
-        if Path::new(filename)
-            .extension()
+    let any_later_3mf = args.inputs.iter().skip(1).any(|path| {
+        path.extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-            && ares_core::is_bbl_family_3mf_input(bytes)
-        {
-            return Err(CliFailure::invalid_file_list_order(&report_path));
+    });
+    let mut files = Vec::with_capacity(args.inputs.len());
+    for (index, path) in args.inputs.iter().enumerate() {
+        let bytes = fs::read(path).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => CliFailure::missing_input(
+                path,
+                #[cfg(target_os = "linux")]
+                &report_path,
+            ),
+            _ => failure(StlExportFailure::Input, err.to_string()),
+        })?;
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| {
+                failure(
+                    StlExportFailure::Unsupported,
+                    "invalid source filename".to_owned(),
+                )
+            })?;
+        let is_3mf = Path::new(filename)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
+        if args.inputs.len() > 1 {
+            if index == 0 && (is_3mf || any_later_3mf) {
+                if is_3mf {
+                    crate::check_positional_project_version(
+                        &bytes,
+                        args.allow_newer_file,
+                        &report_path,
+                    )?;
+                }
+                crate::project_checks::admit_leading_input(
+                    &bytes,
+                    filename,
+                    path,
+                    (args.allow_newer_file, args.normative_check, false),
+                    (&report_path, &report_path, args.inputs),
+                )?;
+            } else if index > 0 && is_3mf && ares_core::is_bbl_family_3mf_input(&bytes) {
+                return Err(CliFailure::invalid_file_list_order(&report_path));
+            }
         }
+        files.push((bytes, filename));
     }
+    args.technology?;
     let saved_any = files
         .iter()
         .any(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
