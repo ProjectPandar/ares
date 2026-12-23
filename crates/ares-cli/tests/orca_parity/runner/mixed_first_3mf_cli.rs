@@ -8,7 +8,7 @@ use std::{
     fs,
     io::{Cursor, Read},
     path::Path,
-    process::Command,
+    process::{Command, Stdio},
 };
 
 use serde_json::Value;
@@ -338,4 +338,28 @@ fn inherits_group_warning_routes_match_native() {
     ];
     let failures = run_table(&runner, &cases);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn resident_refusal_writes_no_result_file() {
+    let root = tempfile::Builder::new()
+        .prefix("mixed-first-3mf-resident-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let work = root.join("work");
+    let names = write_inputs(&work, Fixture::Orphan);
+    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
+        .current_dir(&work)
+        .args(["ares-slice-session", names[0]])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(187));
+    assert_eq!(
+        output.stdout,
+        b"run found error, return -69, exit...\n".as_slice()
+    );
+    assert!(output.stderr.is_empty());
+    assert!(!work.join("result.json").exists());
 }
