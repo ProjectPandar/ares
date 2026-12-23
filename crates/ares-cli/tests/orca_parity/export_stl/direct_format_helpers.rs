@@ -116,8 +116,7 @@ pub(super) fn run_pair(
 pub(super) fn compare_success(
     runner: &OrcaRunner,
     label: &str,
-    filename: &str,
-    input: &[u8],
+    (filename, input): (&str, &[u8]),
     case: &Case,
     expected: &[&str],
 ) -> (Side, Side) {
@@ -184,8 +183,7 @@ pub(super) fn assert_unnamed_warning(
 pub(super) fn compare_error(
     runner: &OrcaRunner,
     label: &str,
-    filename: &str,
-    input: &[u8],
+    (filename, input): (&str, &[u8]),
     slice_route: bool,
     message: &str,
 ) {
@@ -209,7 +207,14 @@ pub(super) fn compare_error(
     );
     assert_eq!(ares.stderr, native.stderr, "{label}");
     assert_eq!(ares.stdout, native.stdout, "{label}");
-    assert!(native.files.is_empty(), "{label}");
+    // Native's default logger creates 00000.log when the STL reader logs the
+    // .oltp wrong-size failure without an explicit --logfile.
+    let native_files: Vec<_> = native
+        .files
+        .iter()
+        .filter(|path| !(slice_route && path.as_os_str() == "00000.log"))
+        .collect();
+    assert!(native_files.is_empty(), "{label}: {native_files:?}");
     assert!(ares.files.is_empty(), "{label}");
     assert!(!native.dir.join("out").exists(), "{label}");
     assert!(!ares.dir.join("out").exists(), "{label}");

@@ -46,8 +46,7 @@ fn cli_export_stl_unloadable_formats_match_native_errors() {
         compare_error(
             &runner,
             &format!("format-error-direct-{index}"),
-            filename,
-            bytes,
+            (filename, bytes),
             false,
             message,
         );
@@ -71,8 +70,7 @@ fn slice_route_unloadable_formats_match_native_errors() {
         compare_error(
             &runner,
             &format!("format-error-slice-{index}"),
-            filename,
-            bytes,
+            (filename, bytes),
             true,
             message,
         );

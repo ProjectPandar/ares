@@ -69,8 +69,7 @@ fn cli_export_stl_obj_actions_match_native() {
         compare_success(
             &runner,
             label,
-            filename,
-            bytes,
+            (filename, bytes),
             &case(true, extra, false, false),
             expected,
         );
@@ -86,8 +85,7 @@ fn cli_export_stl_obj_meter_unit_conversion_matches_native() {
     compare_success(
         &runner,
         "obj-meter-unit",
-        "tiny.obj",
-        &tiny,
+        ("tiny.obj", &tiny),
         &case(
             true,
             &["--arrange", "0", "--orient", "0", "--convert-unit"],
@@ -106,8 +104,7 @@ fn cli_export_stls_obj_and_slice_route_match_native() {
     compare_success(
         &runner,
         "obj-plural",
-        "cube.obj",
-        OBJ,
+        ("cube.obj", OBJ),
         &case(true, &["--arrange", "0", "--orient", "0"], true, false),
         OBJ_PLURAL,
     );
@@ -126,8 +123,7 @@ fn cli_export_stls_obj_and_slice_route_match_native() {
         compare_success(
             &runner,
             label,
-            "cube.obj",
-            OBJ,
+            ("cube.obj", OBJ),
             &case(true, extra, false, true),
             OBJ_OUT,
         );
@@ -186,8 +182,7 @@ fn cli_export_stl_amf_named_and_shifted_match_native() {
         compare_success(
             &runner,
             label,
-            filename,
-            bytes,
+            (filename, bytes),
             &case(true, extra, false, false),
             AMF_OUT,
         );
@@ -203,8 +198,7 @@ fn cli_export_stl_amf_meter_unit_conversion_matches_native() {
     compare_success(
         &runner,
         "amf-meter-unit",
-        "tiny.amf",
-        &tiny,
+        ("tiny.amf", &tiny),
         &case(
             true,
             &["--arrange", "0", "--orient", "0", "--convert-unit"],
@@ -238,8 +232,7 @@ fn cli_export_stl_amf_unnamed_matches_native() {
         let (native, ares) = compare_success(
             &runner,
             label,
-            "cube.amf",
-            AMF_UNNAMED,
+            ("cube.amf", AMF_UNNAMED),
             &case(true, extra, false, false),
             &["out/result.json"],
         );
@@ -258,8 +251,7 @@ fn cli_export_stls_amf_multi_and_plural_match_native() {
     let (native, ares) = compare_success(
         &runner,
         "amf-multi",
-        "multi.amf",
-        AMF_MULTI,
+        ("multi.amf", AMF_MULTI),
         &case(true, &["--arrange", "0", "--orient", "0"], false, false),
         &["out/result.json", "out/stl/obj_2_Two.stl"],
     );
@@ -267,16 +259,14 @@ fn cli_export_stls_amf_multi_and_plural_match_native() {
     compare_success(
         &runner,
         "amf-plural",
-        "named.amf",
-        AMF_NAMED,
+        ("named.amf", AMF_NAMED),
         &case(true, &["--arrange", "0", "--orient", "0"], true, false),
         AMF_PLURAL,
     );
     compare_success(
         &runner,
         "amf-slice-raw",
-        "named.amf",
-        AMF_NAMED,
+        ("named.amf", AMF_NAMED),
         &case(true, &["--arrange", "0", "--orient", "0"], false, true),
         AMF_OUT,
     );
