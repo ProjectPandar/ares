@@ -2,7 +2,10 @@ use super::{Facet, normals};
 
 // admesh/util.cpp::get_volume: source-order float accumulation around vertex 0.
 pub(super) fn calculate(facets: &[Facet]) -> f32 {
-    let reference = facets[0].vertices[0];
+    let Some(first) = facets.first() else {
+        return 0.0;
+    };
+    let reference = first.vertices[0];
     let mut volume = 0.0_f32;
     for facet in facets {
         let point = facet.vertices[0];

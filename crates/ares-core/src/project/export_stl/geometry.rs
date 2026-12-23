@@ -1,13 +1,10 @@
-use std::collections::HashMap;
-
 mod formats;
 mod mesh;
 mod saved;
 
 use super::super::StlUnit;
-use super::{
-    Face, SliceError, Vertex, coordinate_key, cross, dot, leaf_name, minus, normalized, unsupported,
-};
+use super::{Face, SliceError, Vertex, leaf_name, unsupported};
+use crate::its_volume::its_volume;
 use crate::project::PlainInstance;
 use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object, prepare_plain};
 
@@ -78,34 +75,13 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
         let meshes = plain(input, filename, None)?;
         return Ok(meshes
             .iter()
-            .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
+            .map(|mesh| its_volume(&mesh.vertices, mesh.faces.iter().copied()))
             .collect());
     }
-    // Unit conversion decides from the repaired mesh volume over the
-    // `Model.cpp:978,1016` thresholds (signed `its_volume` stats,
-    // `TriangleMesh.cpp:61-64`): closed repairs return their solid
-    // volume; retained open meshes use the signed volume of the
-    // repaired triangles (`TriangleMesh.cpp:1479`).
-    let (model, volume) = load_stl_export_model(input, filename)?;
-    Ok(vec![repaired_volume(&model, volume, filename)?])
-}
-
-/// Solid volume for routes that read repaired mesh stats: the
-/// closed-shell repair volume when present, else the signed
-/// `its_volume` of the retained (open) repaired triangles
-/// (`TriangleMesh.cpp:1479`).
-fn repaired_volume(
-    model: &crate::Model,
-    volume: Option<f32>,
-    filename: &str,
-) -> Result<f32, SliceError> {
-    match volume {
-        Some(volume) => Ok(volume),
-        None => {
-            let mesh = mesh_from_model(model, filename, None)?;
-            Ok(its_volume(&mesh.vertices, &mesh.faces))
-        }
-    }
+    // Unit conversion decides from the repaired its_volume stat
+    // (`TriangleMesh.cpp:224,1479`; `Model.cpp:978,1016`).
+    let loaded = load_stl_export_model(input, filename)?;
+    Ok(vec![loaded.volume])
 }
 
 /// Orientation scoring runs on the repaired mesh whatever its
@@ -114,10 +90,8 @@ fn repaired_volume(
 pub(super) fn load_orient_model(
     input: &[u8],
     filename: &str,
-) -> Result<(crate::Model, f32), SliceError> {
-    let (model, volume) = load_stl_export_model(input, filename)?;
-    let volume = repaired_volume(&model, volume, filename)?;
-    Ok((model, volume))
+) -> Result<crate::stl::LoadedStl, SliceError> {
+    load_stl_export_model(input, filename)
 }
 
 /// Orientation model for one plain mesh, with the plain
@@ -129,14 +103,14 @@ pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
     if let Some(format) = &mesh.format {
         return crate::ImportedStl::from_format(
             (&mesh.vertices, &mesh.faces, format.volume),
-            its_volume(&mesh.vertices, &mesh.faces),
+            its_volume(&mesh.vertices, mesh.faces.iter().copied()),
             &mesh.name,
             &format.instances,
         );
     }
     crate::ImportedStl::from_plain_model(
         &mesh_model(mesh, [0.0; 3]),
-        its_volume(&mesh.vertices, &mesh.faces),
+        its_volume(&mesh.vertices, mesh.faces.iter().copied()),
         &mesh.name,
     )
     .with_plain_instances(mesh.plain_instances.clone())
@@ -159,14 +133,14 @@ fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
-    let (model, _solid_volume) = load_stl_export_model(input, filename)?;
-    mesh_from_model(&model, filename, unit)
+    let loaded = load_stl_export_model(input, filename)?;
+    mesh_from_model(&loaded, filename, unit)
 }
 
 fn load_stl_export_model(
     input: &[u8],
     filename: &str,
-) -> Result<(crate::Model, Option<f32>), SliceError> {
+) -> Result<crate::stl::LoadedStl, SliceError> {
     let is_oltp = filename
         .rsplit_once('.')
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("oltp"));
@@ -180,24 +154,18 @@ fn load_stl_export_model(
 }
 
 pub(super) fn mesh_from_model(
-    model: &crate::Model,
+    loaded: &crate::stl::LoadedStl,
     filename: &str,
     unit: Option<StlUnit>,
 ) -> Result<Mesh, SliceError> {
-    let mut index = HashMap::new();
-    let mut vertices = Vec::new();
-    let faces = model
-        .triangles()
+    if loaded.has_non_finite_vertex() {
+        return Err(SliceError::NonFiniteStlGeometry);
+    }
+    let vertices = loaded.vertices.clone();
+    let faces = loaded
+        .triangles
         .iter()
-        .map(|triangle| {
-            triangle.vertices().map(|p| {
-                let point = [p.x, p.y, p.z];
-                *index.entry(coordinate_key(point)).or_insert_with(|| {
-                    vertices.push(point);
-                    vertices.len() - 1
-                })
-            })
-        })
+        .map(|face| face.map(|index| index as usize))
         .collect();
     let mut mesh = Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])?;
     if let Some(unit) = unit {
@@ -272,7 +240,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
                 mesh.settings_parse_error = settings_parse_error.clone();
             }
             if let Some(unit) = unit
-                && unit.scales_volume(its_volume(&mesh.vertices, &mesh.faces))
+                && unit.scales_volume(its_volume(&mesh.vertices, mesh.faces.iter().copied()))
             {
                 // convert_from_meters/imperial (Model.cpp:1003-1013/:1030-1041)
                 // scale only sub-threshold objects, after the load grounded
@@ -324,18 +292,4 @@ fn multi_volume_geometry(volumes: &[crate::ProjectVolume]) -> (Vec<Vertex>, Vec<
         );
     }
     (vertices, faces)
-}
-
-// TriangleMesh.cpp:1479-1495 its_volume, as read by TriangleMesh::volume
-// (:249) for the Model.cpp:978/:1018 unit thresholds.
-pub(super) fn its_volume(vertices: &[Vertex], faces: &[Face]) -> f32 {
-    let Some(&origin) = vertices.first() else {
-        return 0.0;
-    };
-    faces.iter().fold(0.0, |sum, &face| {
-        let [a, b, c] = face.map(|i| vertices[i]);
-        let v = cross(minus(b, a), minus(c, a));
-        let area = 0.5 * dot(v, v).sqrt();
-        sum + area * dot(normalized(v), minus(a, origin)) / 3.0
-    })
 }

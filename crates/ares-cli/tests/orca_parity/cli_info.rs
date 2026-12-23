@@ -6,8 +6,10 @@ use serde_json::Value;
 
 use super::cli_no_check::{inventory, run};
 use crate::{
-    artifacts, load_settings_cli::preset_files, native_wall_clock::result_comparison_bytes,
-    runner::OrcaRunner,
+    artifacts,
+    load_settings_cli::preset_files,
+    native_wall_clock::result_comparison_bytes,
+    runner::{OrcaRunner, repo_root},
 };
 
 const CUBE10_DEGENERATE: &[u8] =
@@ -80,6 +82,14 @@ fn cli_info_reports_degenerate_cube() {
         "degenerate-cube",
         &[("cube10-degenerate.stl", CUBE10_DEGENERATE)],
     );
+}
+
+#[test]
+fn cli_info_volume_matches_native_for_seckit_hotend() {
+    let input =
+        fs::read(repo_root().join("OrcaSlicer/resources/profiles/SecKit/seckit-hotend.stl"))
+            .unwrap();
+    compare_info("seckit-hotend-volume", &[("seckit-hotend.stl", &input)]);
 }
 
 #[test]

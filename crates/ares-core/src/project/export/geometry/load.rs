@@ -72,11 +72,18 @@ pub(crate) fn load(
 }
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
-    let (model, _) = crate::stl::load(input)?;
+    let loaded = crate::stl::load(input)?;
+    if loaded.has_non_finite_vertex() {
+        return Err(SliceError::NonFiniteStlGeometry);
+    }
     let mut mesh = Mesh {
         name: filename.to_owned(),
-        vertices: Vec::new(),
-        triangles: Vec::with_capacity(model.triangles().len()),
+        vertices: loaded.vertices,
+        triangles: loaded
+            .triangles
+            .iter()
+            .map(|face| face.map(|index| index as usize))
+            .collect(),
         paint_color: FacetsAnnotation::default(),
         paint_supports: FacetsAnnotation::default(),
         paint_seam: FacetsAnnotation::default(),
@@ -84,18 +91,6 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
         use_f32_vertices: false,
         source_offset: [0.0; 3],
     };
-    // ADMesh indexes the facets in encounter order (`stl_generate_shared_vertices`).
-    let mut index = HashMap::new();
-    for triangle in model.triangles() {
-        mesh.triangles.push(triangle.vertices().map(|p| {
-            let vertex = [p.x, p.y, p.z];
-            let key = vertex.map(|value| if value == 0.0 { 0 } else { value.to_bits() });
-            *index.entry(key).or_insert_with(|| {
-                mesh.vertices.push(vertex);
-                mesh.vertices.len() - 1
-            })
-        }));
-    }
     mesh.center()?;
     let z = 0.0
         - mesh

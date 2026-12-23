@@ -45,6 +45,9 @@ fn close(a: [f32; 3], b: [f32; 3]) -> bool {
 // admesh/normals.cpp::stl_fix_normal_directions, including duplicate work items
 // and reversal rollback across all previously visited components.
 pub(super) fn fix_directions(facets: &mut [Facet], neighbors: &mut [Neighbors]) {
+    if facets.is_empty() {
+        return;
+    }
     let mut visited = vec![false; facets.len()];
     let mut reversed = Vec::with_capacity(facets.len());
     let mut pending = Vec::new();
