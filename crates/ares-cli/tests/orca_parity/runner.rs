@@ -147,6 +147,9 @@ mod sweep_cli_support;
 #[path = "runner/sweep_spiral_vase_narrow.rs"]
 mod sweep_spiral_vase_narrow;
 
+#[path = "runner/sweep_tool_filament.rs"]
+mod sweep_tool_filament;
+
 #[path = "runner/mesh_edge_pairing.rs"]
 mod mesh_edge_pairing;
 #[path = "runner/mesh_odd_order_admission.rs"]
