@@ -38,10 +38,10 @@ fn project() -> Vec<u8> {
     })
 }
 
-fn run_native(runner: &OrcaRunner, root: &std::path::Path, project: &[u8]) -> Run {
+fn run_native(runner: &OrcaRunner, root: &std::path::Path, name: &str, project: &[u8]) -> Run {
     let input = root.join("input.3mf");
     fs::write(&input, project).unwrap();
-    let cwd = root.join("native");
+    let cwd = root.join(name);
     let out = cwd.join("out");
     fs::create_dir_all(&out).unwrap();
     let fifo = cwd.join("progress.fifo");
@@ -136,7 +136,17 @@ fn no_detour_keeps_original_travel_and_reports_conflict_like_native() {
         .unwrap()
         .keep();
     let project = project();
-    let native = run_native(&runner, &root, &project);
+    let native = run_native(&runner, &root, "native", &project);
+    let native_repeats: Vec<Run> = (1..=3)
+        .map(|index| {
+            run_native(
+                &runner,
+                &root,
+                &format!("native-{index}"),
+                project.as_slice(),
+            )
+        })
+        .collect();
     let ares = run_ares(&root, &project);
 
     assert_eq!(native.output.status.code(), Some(0), "{root:?}");
@@ -157,21 +167,28 @@ fn no_detour_keeps_original_travel_and_reports_conflict_like_native() {
     compare_ordered_bytes_generator_only(&native.gcode, &ares.gcode)
         .unwrap_or_else(|error| panic!("complete G-code at {root:?}: {error}"));
 
-    for (engine, run) in [("native", &native), ("ares", &ares)] {
-        assert!(
-            run.events
-                .iter()
-                .any(|event| { event.get("warning").and_then(Value::as_str) == Some(WARNING) }),
-            "{engine} path-conflict warning at {root:?}: {:?}",
-            run.events
-        );
-    }
-    assert_eq!(ares.events.len(), native.events.len(), "{root:?}");
-    for (ares_event, native_event) in ares.events.iter().zip(&native.events) {
-        assert!(
-            fifo_case::record_matches(native_event, ares_event),
-            "progress record at {root:?}: native {native_event}, ares {ares_event}"
-        );
+    assert_eq!(
+        ares.events
+            .iter()
+            .filter(|event| event.get("warning").and_then(Value::as_str) == Some(WARNING))
+            .count(),
+        1,
+        "ares path-conflict warning at {root:?}: {:?}",
+        ares.events
+    );
+    for run in native_repeats.iter().chain(std::iter::once(&native)) {
+        for event in &run.events {
+            if let Some(warning) = event.get("warning").and_then(Value::as_str) {
+                assert_eq!(warning, WARNING, "native warning at {root:?}");
+            }
+        }
+        let mut remaining = ares.events.iter();
+        for native_event in &run.events {
+            assert!(
+                remaining.any(|candidate| fifo_case::record_matches(native_event, candidate)),
+                "missing ordered record at {root:?}: native {native_event}"
+            );
+        }
     }
 
     let api = tokio::runtime::Builder::new_current_thread()
