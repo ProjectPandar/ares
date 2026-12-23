@@ -2,6 +2,8 @@ use ares_core::GenerationMetadata;
 
 use crate::{OrcaRunner, runner::native_api_cli::NativeCase};
 
+#[path = "fan_mover_axis_role.rs"]
+mod fan_mover_axis_role;
 #[path = "fan_mover_reader.rs"]
 mod fan_mover_reader;
 
