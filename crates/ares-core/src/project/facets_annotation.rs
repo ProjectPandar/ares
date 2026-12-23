@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 mod selector;
 
-pub(super) const SELECTOR_MAX_STATE: u8 = 32;
+pub(crate) const SELECTOR_MAX_STATE: u8 = 32;
 
 pub(crate) use selector::{
     Selector as FacetSelector, ordinary_facets, remap_painting, strict_annotated_facets,
@@ -29,7 +29,7 @@ fn is_leaf_entry(entry: &[u8]) -> bool {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct TriangleCodes<const MAX_STATE: u8 = 16>(Vec<u8>);
+pub(crate) struct TriangleCodes<const MAX_STATE: u8 = SELECTOR_MAX_STATE>(Vec<u8>);
 
 impl<'de, const MAX_STATE: u8> Deserialize<'de> for TriangleCodes<MAX_STATE> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -235,8 +235,8 @@ impl FacetsAnnotation {
         Some(entry)
     }
 
-    pub(crate) fn used_states(&self) -> [bool; 17] {
-        let mut states = [false; 17];
+    pub(crate) fn used_states(&self) -> [bool; SELECTOR_MAX_STATE as usize + 1] {
+        let mut states = [false; SELECTOR_MAX_STATE as usize + 1];
         let mut cursor = 0;
         while let Some(&code) = self.codes.get(cursor) {
             cursor += 1;
@@ -260,6 +260,32 @@ impl FacetsAnnotation {
                 annotation.mapping.push((triangle, annotation.codes.len()));
                 annotation.codes.extend_from_slice(&codes.0);
             }
+        }
+        if !annotation.mapping.is_empty() {
+            annotation.touch();
+        }
+        annotation
+    }
+
+    /// `Model::set_triangle_from_string` (Model.cpp:4138-4154): hex string
+    /// characters are stored in reverse nibble order.
+    pub(crate) fn from_triangle_strings(
+        entries: impl IntoIterator<Item = (usize, String)>,
+    ) -> Self {
+        let mut annotation = Self::default();
+        for (triangle, text) in entries {
+            if text.is_empty() {
+                continue;
+            }
+            annotation.mapping.push((triangle, annotation.codes.len()));
+            annotation
+                .codes
+                .extend(text.bytes().rev().map(|digit| match digit {
+                    b'0'..=b'9' => digit - b'0',
+                    b'A'..=b'F' => digit - b'A' + 10,
+                    b'a'..=b'f' => digit - b'a' + 10,
+                    _ => 0,
+                }));
         }
         if !annotation.mapping.is_empty() {
             annotation.touch();

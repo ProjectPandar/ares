@@ -213,7 +213,7 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
     {
         project.prepare_cli_flush_matrix(context, overrides)?;
     }
-    let project = crate::plater::fit_slice_wipe_tower(project, plate)?;
+    let project = crate::plater::fit_slice_wipe_tower(project, plate, preparation)?;
     apply_plate(
         project.select_plate(plate)?,
         (selected_printer, slicedata_load),

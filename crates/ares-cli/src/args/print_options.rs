@@ -294,7 +294,9 @@ fn stl_sliced_export_3mf_route(args: &super::DirectSliceArgs) -> bool {
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
     let direct_print = cli.command.is_none()
-        && (stl_slice_route(args)
+        && (args.assemble
+            || args.load_assemble_list.is_some()
+            || stl_slice_route(args)
             || stl_metadata_route(args)
             || stl_model_export_route(args)
             || stl_export_settings_route(args)

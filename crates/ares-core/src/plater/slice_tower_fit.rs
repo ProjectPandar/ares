@@ -6,9 +6,9 @@ use super::arrange_job::{TowerPositions, plate_sequence, set_at};
 use super::plate_list::{BoundingBox, Relocation, Towers};
 use super::session::SessionInput;
 use super::{PlaterEdits, PlaterSession};
-use crate::options::ProcessPrintSequence;
+use crate::options::{ProcessPrintSequence, flush_matrix::PreparationContext};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
-use crate::{Project, SliceError};
+use crate::{ConfigOverrides, Project, ProjectSettings, SliceError};
 
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
@@ -18,12 +18,21 @@ const EPSILON: f64 = 1e-4;
 pub(crate) fn fit_slice_wipe_tower(
     project: Project,
     plate: Option<u32>,
+    preparation: Option<(&PreparationContext, &ConfigOverrides)>,
 ) -> Result<Project, SliceError> {
     let settings = project.settings();
     if settings.printer.remaining.belt_printer.0 || !settings.process.print.enable_prime_tower.0 {
         return Ok(project);
     }
-    let config = tower_config(&project)?;
+    let config = match preparation {
+        Some((context, overrides)) => {
+            let prepared = crate::project::effective_config::phases::prepared_source(
+                &project, context, overrides,
+            )?;
+            tower_config(&project, Some(&prepared))?
+        }
+        None => tower_config(&project, None)?,
+    };
     let plate = plate.unwrap_or_else(|| project.first_plate_id());
     // `select_plate` reports a plate the project does not have.
     let Some(index) = project.plates().iter().position(|p| p.id() == plate) else {
@@ -66,7 +75,7 @@ pub(crate) fn cli_recenter_bounds(
     let bounds = if belt_printer {
         object_bounds
     } else {
-        let config = tower_config(&session.project)?;
+        let config = tower_config(&session.project, None)?;
         let smooth_timelapse = config.option("timelapse_type").key() == "1";
         session.cli_tower_bounds(&config, [Some(object_bounds)], smooth_timelapse)?[0]
             .unwrap_or(object_bounds)
@@ -81,7 +90,7 @@ pub(crate) fn cli_shrink_tower_bounds(
     bounds: &[Option<BoundingBox>],
     enable_timelapse: bool,
 ) -> Result<(Project, Vec<Option<BoundingBox>>), SliceError> {
-    let config = tower_config(&project)?;
+    let config = tower_config(&project, None)?;
     // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
     let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
     let session = PlaterSession::from_source_with_grid(
@@ -100,8 +109,11 @@ fn has_cli_recenter_inputs(project: &Project) -> bool {
     raw.contains_key("wipe_tower_x") && raw.contains_key("wipe_tower_y")
 }
 
-fn tower_config(project: &Project) -> Result<DynamicPrintConfig, SliceError> {
-    let mut config = DynamicPrintConfig::new(project.settings())?;
+fn tower_config(
+    project: &Project,
+    prepared: Option<&ProjectSettings>,
+) -> Result<DynamicPrintConfig, SliceError> {
+    let mut config = DynamicPrintConfig::new(prepared.unwrap_or_else(|| project.settings()))?;
     let raw = &project.documents().project_settings_raw;
     for key in ["filament_is_mixed", "filament_mixed_components"] {
         if let Some(value) = raw.get(key)

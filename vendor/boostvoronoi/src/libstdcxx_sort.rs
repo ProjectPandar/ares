@@ -35,27 +35,24 @@ fn introsort_loop<T: Copy, F: Fn(&T, &T) -> bool>(
     mut depth_limit: usize,
     comp: &F,
 ) {
-    let mut offset = 0usize;
-    while slice.len() - offset > S_THRESHOLD {
+    let mut len = slice.len();
+    while len > S_THRESHOLD {
         if depth_limit == 0 {
             // `__partial_sort(first, last, last)` == full heapsort of the
             // remaining [first, last) range.
-            heapsort(&mut slice[offset..], comp);
+            heapsort(&mut slice[..len], comp);
             return;
         }
         depth_limit -= 1;
-        let cut = unguarded_partition_pivot(&mut slice[offset..], comp);
-        introsort_loop(&mut slice[offset + cut..], depth_limit, comp);
-        offset += cut;
+        let cut = unguarded_partition_pivot(&mut slice[..len], comp);
+        introsort_loop(&mut slice[cut..len], depth_limit, comp);
+        len = cut;
     }
 }
 
 /// `__unguarded_partition_pivot` returns the pivot final index
 /// relative to the sub-slice start.
-fn unguarded_partition_pivot<T: Copy, F: Fn(&T, &T) -> bool>(
-    slice: &mut [T],
-    comp: &F,
-) -> usize {
+fn unguarded_partition_pivot<T: Copy, F: Fn(&T, &T) -> bool>(slice: &mut [T], comp: &F) -> usize {
     let len = slice.len();
     move_median_to_first(slice, 1, len / 2, len - 1, comp);
     unguarded_partition(slice, 0, comp)
@@ -81,6 +78,8 @@ fn move_median_to_first<T: Copy, F: Fn(&T, &T) -> bool>(
         slice.swap(0, a);
     } else if comp(&slice[b], &slice[c]) {
         slice.swap(0, c);
+    } else {
+        slice.swap(0, b);
     }
 }
 
@@ -145,11 +144,7 @@ fn unguarded_insertion_sort<T: Copy, F: Fn(&T, &T) -> bool>(
 }
 
 /// `__unguarded_linear_insert(last)` — `i` is the element to place.
-fn unguarded_linear_insert<T: Copy, F: Fn(&T, &T) -> bool>(
-    slice: &mut [T],
-    i: usize,
-    comp: &F,
-) {
+fn unguarded_linear_insert<T: Copy, F: Fn(&T, &T) -> bool>(slice: &mut [T], i: usize, comp: &F) {
     let val = slice[i];
     let mut last = i;
     let mut next = i - 1;
@@ -173,10 +168,13 @@ fn heapsort<T: Copy, F: Fn(&T, &T) -> bool>(slice: &mut [T], comp: &F) {
     }
     let len = slice.len();
     // GCC: __make_heap iterates parent from (len-2)/2 down to 0.
-    let mut parent = (len.saturating_sub(2) + 1) / 2; // == (len-1)/2 for len>=2
-    while parent > 0 {
-        parent -= 1;
+    let mut parent = (len - 2) / 2;
+    loop {
         adjust_heap(slice, parent, len, comp);
+        if parent == 0 {
+            break;
+        }
+        parent -= 1;
     }
     // __sort_heap: while len > 1: --len; swap(first, first+len); adjust_heap(0, len)
     let mut current = len;

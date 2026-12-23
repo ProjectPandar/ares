@@ -97,15 +97,30 @@ pub(super) fn post_process(
         return Vec::new();
     }
     fixed_gcc_sort_by(&mut input, |a, b| {
+        if a.contour != b.contour {
+            return a.contour < b.contour;
+        }
+        if a.segment != b.segment {
+            return a.segment < b.segment;
+        }
         let origin = contours[a.contour][a.segment];
-        a.contour < b.contour
-            || (a.contour == b.contour
-                && (a.segment < b.segment
-                    || (a.segment == b.segment
-                        && (distance2(a.line.a, origin) < distance2(b.line.a, origin)
-                            || (distance2(a.line.a, origin) == distance2(b.line.a, origin)
-                                && distance2(a.line.a, a.line.b)
-                                    < distance2(b.line.a, b.line.b))))))
+        let a_dist = distance2(a.line.a, origin);
+        let b_dist = distance2(b.line.a, origin);
+        if a_dist != b_dist {
+            return a_dist < b_dist;
+        }
+        let a_len = distance2(a.line.a, a.line.b);
+        let b_len = distance2(b.line.a, b.line.b);
+        if a_len != b_len {
+            return a_len < b_len;
+        }
+        if a.color != b.color {
+            return a.color < b.color;
+        }
+        if a.line.a != b.line.a {
+            return (a.line.a.x(), a.line.a.y()) < (b.line.a.x(), b.line.a.y());
+        }
+        (a.line.b.x(), a.line.b.y()) < (b.line.b.x(), b.line.b.y())
     });
     let mut output = vec![Vec::new(); contours.len()];
     let mut first = 0;

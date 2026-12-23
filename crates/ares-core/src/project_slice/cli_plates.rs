@@ -337,7 +337,11 @@ fn prepare_plates(
     let mut project = loaded.project;
     for &plate in &plates {
         progress(plate, None);
-        project = crate::plater::fit_slice_wipe_tower(project, Some(plate))?;
+        project = crate::plater::fit_slice_wipe_tower(
+            project,
+            Some(plate),
+            Some((&loaded.preparation, overrides)),
+        )?;
     }
     plates
         .into_iter()

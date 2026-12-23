@@ -27,6 +27,16 @@ impl CliModel {
         Ok(Self::Obj(Box::new(volume)))
     }
 
+    pub fn obj_with_mtl(
+        input: &[u8],
+        name: &str,
+        resolve_mtl: impl Fn(&str, &str) -> crate::MtlLookup,
+    ) -> Result<Self, SliceError> {
+        let loaded =
+            crate::project::obj::load(input, name, &resolve_mtl).map_err(SliceError::model_read)?;
+        Ok(Self::Obj(Box::new(loaded.volume)))
+    }
+
     pub fn amf(input: &[u8], name: &str) -> Result<(Self, bool), SliceError> {
         Self::amf_with_diagnostic(input, name).map_err(|error| {
             SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))

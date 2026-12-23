@@ -1,11 +1,11 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
-use ares_core::{Assembly, AssemblyError, AssemblyFile, AssemblyList, ConfigOverrides, Placement};
+use ares_core::{Assembly, AssemblyError, AssemblyFile, AssemblyList, Placement};
 
 use crate::{
     CliFailure, SliceArgs,
     preset_sources::sources_for_slice,
-    preset_sources::{as_load_settings_files, read_preset_list},
+    preset_sources::{as_load_settings_files, read_preset_list, resolve_obj_mtl},
     report_success, slice_error_to_failure,
     slice_plates::output_directory,
     split_native_list,
@@ -158,7 +158,6 @@ pub(super) async fn slice(
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
             })
     });
-    let force_arrange = directory.is_some();
     let destination_path = outputdir.map(|directory| directory.join("plate_1.gcode"));
     let destination = destination_path.as_deref().unwrap_or_else(|| args.output());
     let failure = |error| {
@@ -203,6 +202,17 @@ pub(super) async fn slice(
             files.insert(path, read(Path::new(path.as_ref())).map_err(failure)?);
         }
     }
+    let first_saved_3mf = paths.first().is_some_and(|path| {
+        files
+            .get(path)
+            .is_some_and(|bytes| ares_core::is_saved_project_input(bytes, path.as_ref()))
+    });
+    let placement =
+        if directory.is_some() || (args.assemble && args.arrange != Some(0) && !first_saved_3mf) {
+            Placement::Arrange
+        } else {
+            Placement::None
+        };
     let inputs = paths
         .iter()
         .map(|path| AssemblyFile {
@@ -211,11 +221,15 @@ pub(super) async fn slice(
         })
         .collect::<Vec<_>>();
     let assembly = match &list {
-        Some(list) => Assembly::from_list(list, &inputs),
-        None => Assembly::from_models(&inputs, &args.load_filament_ids),
+        Some(list) => Assembly::from_list_with_mtl(list, &inputs, |path, mtl| {
+            resolve_obj_mtl(Path::new(path), mtl)
+        }),
+        None => Assembly::from_models_with_mtl(&inputs, &args.load_filament_ids, |path, mtl| {
+            resolve_obj_mtl(Path::new(path), mtl)
+        }),
     }
     .map_err(|error| {
-        if let AssemblyError::Invalid(message) = &error
+        if let AssemblyError::Invalid(message) | AssemblyError::Data(message) = &error
             && message.starts_with("construct_assemble_list: ")
         {
             // OrcaSlicer.cpp:823-1094 logs errors and returns a failure code without stderr.
@@ -269,7 +283,7 @@ pub(super) async fn slice(
     let filament_files = read_preset_list(args.load_filaments.as_deref())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
-    let loaded_sources = if force_arrange {
+    let loaded_sources = if placement == Placement::Arrange {
         Some(sources_for_slice(
             args.datadir.as_deref(),
             (&settings, &filaments),
@@ -303,12 +317,8 @@ pub(super) async fn slice(
             loaded_sources: loaded_sources.as_ref(),
             uptodate: false,
             plate: args.plate,
-            overrides: &ConfigOverrides::default(),
-            placement: if force_arrange {
-                Placement::Arrange
-            } else {
-                Placement::None
-            },
+            overrides: &args.print_overrides,
+            placement,
             orient: false,
             sliced_plate: &mut sliced_plate,
         },

@@ -10,7 +10,9 @@ use crate::{
         slice_source_with_archive,
     },
 };
+mod assembly;
 mod compose;
+pub use assembly::slice_assembly;
 pub(crate) use compose::compose_project_for_model;
 
 /// Model identity and preset files supplied by the native
@@ -151,57 +153,6 @@ pub(super) fn slice_load_settings_source(
             )
         },
     )
-}
-
-/// Slices one assembly plate with the ordinary CLI preset overlay.
-pub async fn slice_assembly(
-    assembly: &crate::Assembly<'_>,
-    request: LoadSettingsSliceRequest<'_>,
-    metadata: GenerationMetadata,
-    context: SlicerContext<'_>,
-) -> Result<Vec<u8>, SliceError> {
-    let input = ProjectInput::Assembly(assembly);
-    if request.placement != Placement::Arrange
-        && request.settings.is_empty()
-        && request.filaments.is_empty()
-    {
-        return slice_source(
-            ProjectSource {
-                loaded: None,
-                input,
-                plate: request.plate,
-                profile: None,
-                refresh: None,
-                system_catalog: None,
-                overrides: request.overrides,
-                validate_print: true,
-                validate_post_process: input.has_embedded_3mf(),
-                validate_config: true,
-                validate_loaded_config: true,
-                skip_modified_gcodes: false,
-                allow_mix_temp: false,
-                cli: true,
-                cli_mixed_filament_checks: true,
-                orient: false,
-                upward: None,
-                sliced_plate: Some(request.sliced_plate),
-                max_triangle_count: 0,
-                custom_gcodes: None,
-                downward: None,
-                hub_ams: None,
-                edits: &crate::plater::NO_EDITS,
-            },
-            metadata,
-            false,
-            context,
-        )
-        .map(|processed| processed.gcode);
-    }
-    let bytes = assembly.archive().map_or(&[][..], |file| file.bytes);
-    with_load_settings_source((input, bytes, None), request, None, false, |source| {
-        slice_source(source, metadata, false, context)
-    })
-    .map(|processed| processed.gcode)
 }
 
 pub async fn slice_with_load_settings_processed(
