@@ -128,7 +128,7 @@ pub(super) fn validate(
         warning.push_str("Prime tower is too close to others, and collisions may be caused.\n");
     }
     if intersects(&exclusion, &checked)? {
-        return Err(collision(
+        return Err(super::layered_clearance::collision(
             settings,
             plate_number,
             "Prime tower is too close to an exclusion area, and collisions will be caused.\n",
@@ -137,7 +137,7 @@ pub(super) fn validate(
     if let Some(area) = &wrapping
         && intersects(std::slice::from_ref(area), &checked)?
     {
-        return Err(collision(
+        return Err(super::layered_clearance::collision(
             settings,
             plate_number,
             "Prime tower is too close to the clumping detection area, and collisions will be caused.\n",
@@ -163,7 +163,7 @@ pub(super) fn validate(
         .map_err(|error| SliceError::InvalidInput(format!("{error:?}")))?
         .is_empty()
     {
-        return Err(collision(
+        return Err(super::layered_clearance::collision(
             settings,
             plate_number,
             "Prime tower is partially outside the printable area, and it cannot be printed.\n",
@@ -191,14 +191,4 @@ fn translate(polygon: &Polygon, shift: Point) -> Polygon {
             .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y()))
             .collect(),
     )
-}
-
-fn collision(settings: &crate::ProjectSettings, plate_index: u32, message: &str) -> SliceError {
-    SliceError::LayeredPrintCollision {
-        message: message.to_owned(),
-        plate_index,
-        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-        wall_loops: settings.process.region.wall_loops.0,
-        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
-    }
 }

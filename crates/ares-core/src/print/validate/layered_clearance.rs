@@ -65,16 +65,22 @@ struct Walk<'a, 'b> {
 impl Walk<'_, '_> {
     fn run(&mut self) -> Result<Vec<Polygon>, SliceError> {
         let context = self.context;
-        let instances = context.resolved.objects.iter().flat_map(|object| {
-            let source = &context.project.objects()[object.source_object_index];
-            object.print_objects.iter().flat_map(move |print_object| {
-                print_object
-                    .instance_indices
-                    .iter()
-                    .map(move |&index| (object, source, index))
+        let mut instances: Vec<_> = context
+            .resolved
+            .objects
+            .iter()
+            .flat_map(|object| {
+                let source = &context.project.objects()[object.source_object_index];
+                object.print_objects.iter().flat_map(move |print_object| {
+                    print_object
+                        .instance_indices
+                        .iter()
+                        .map(move |&index| (object.source_object_index, index, object, source))
+                })
             })
-        });
-        for (object, source, index) in instances {
+            .collect();
+        instances.sort_unstable_by_key(|(object_index, index, _, _)| (*object_index, *index));
+        for (_, index, object, source) in instances {
             self.check_instance(object, source, index)?;
         }
         Ok(std::mem::take(&mut self.previous))
@@ -130,7 +136,7 @@ fn append_warning(warning: &mut String, name: &str) {
     ));
 }
 
-fn collision(settings: &ProjectSettings, plate_index: u32, text: &str) -> SliceError {
+pub(super) fn collision(settings: &ProjectSettings, plate_index: u32, text: &str) -> SliceError {
     SliceError::LayeredPrintCollision {
         message: text.to_owned(),
         plate_index,

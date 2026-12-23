@@ -3,8 +3,8 @@
 //! keep-outs and per-extruder collision volumes, first hit returns.
 
 use crate::{
-    DynamicPrintConfig, Project, ProjectFilamentMapMode, ProjectObject, ProjectSettings,
-    ProjectVolumeType, SliceError,
+    DynamicPrintConfig, Project, ProjectFilamentMapMode, ProjectObject, ProjectVolumeType,
+    SliceError,
     bed_exclusion::{
         BedExcludeRegion, ExclusionFilamentMap, bed_exclusion_extruder_for_filament,
         get_bed_excluded_regions_by_extruder, model_part_intersects_region,
@@ -77,7 +77,7 @@ impl Exclusion {
         let instance = &source.instances()[instance_index];
         if self.automatic && self.is_bbl {
             if intersects_any(source, instance.transform(), &self.groups[0], false) {
-                return Err(message(
+                return Err(super::layered_clearance::collision(
                     settings,
                     plate_index,
                     &format!(
@@ -91,7 +91,7 @@ impl Exclusion {
                 .iter()
                 .all(|group| intersects_any(source, instance.transform(), group, true))
             {
-                return Err(message(
+                return Err(super::layered_clearance::collision(
                     settings,
                     plate_index,
                     &format!(
@@ -129,7 +129,7 @@ impl Exclusion {
             ));
         }
         if intersects_any(source, instance.transform(), &self.groups[0], false) {
-            return Err(message(
+            return Err(super::layered_clearance::collision(
                 settings,
                 plate_index,
                 &format!(
@@ -141,7 +141,7 @@ impl Exclusion {
         if let Some(extruder) =
             collision_extruder(source, instance.transform(), &filaments, &map, &self.groups)
         {
-            return Err(message(
+            return Err(super::layered_clearance::collision(
                 settings,
                 plate_index,
                 &format!(
@@ -211,14 +211,4 @@ fn point(x: f64, y: f64) -> Result<Point, SliceError> {
             .checked_scale(y)
             .ok_or_else(invalid)?,
     ))
-}
-
-fn message(settings: &ProjectSettings, plate_index: u32, text: &str) -> SliceError {
-    SliceError::LayeredPrintCollision {
-        message: text.to_owned(),
-        plate_index,
-        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-        wall_loops: settings.process.region.wall_loops.0,
-        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
-    }
 }
