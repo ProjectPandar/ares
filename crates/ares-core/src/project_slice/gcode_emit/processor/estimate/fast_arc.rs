@@ -4,7 +4,7 @@
 use super::{
     super::{
         exclusion_volume_check::ExclusionRecordedMotion,
-        motion::arc::{admits, center_from_radius},
+        motion::arc::{admits, center_from_radius, sweep},
         motion_util::MMMIN_TO_MMSEC,
         moves::RecordedMotion,
         used_filaments::UsedFilaments,
@@ -121,56 +121,17 @@ pub(super) fn try_record<'a>(
     let (i, j) = match words.r.filter(|&r| r != 0.0) {
         Some(r) => {
             let Some(center) =
-                center_from_radius([start[0], start[1]], [next[0], next[1]], r, !is_g2)
+                center_from_radius([start[0], start[1]], [next[0], next[1]], r as f32, !is_g2)
             else {
                 return false;
             };
-            ((center[0] - start[0]) as f32, (center[1] - start[1]) as f32)
+            (
+                (f64::from(center[0]) - start[0]) as f32,
+                (f64::from(center[1]) - start[1]) as f32,
+            )
         }
         None => (words.i.unwrap_or(0.0) as f32, words.j.unwrap_or(0.0) as f32),
     };
-    let (general_i, general_j, general_radius) = match words.r.filter(|&r| r != 0.0) {
-        Some(r) => {
-            let Some(center) =
-                center_from_radius([start[0], start[1]], [next[0], next[1]], r, !is_g2)
-            else {
-                return false;
-            };
-            let i = center[0] - start[0];
-            let j = center[1] - start[1];
-            (i, j, (i * i + j * j).sqrt())
-        }
-        None => {
-            let i = words.i.unwrap_or(0.0);
-            let j = words.j.unwrap_or(0.0);
-            (i, j, (i * i + j * j).sqrt())
-        }
-    };
-    let delta_x = next[0] - start[0];
-    let delta_y = next[1] - start[1];
-    let same_xy = delta_x.abs() <= f64::EPSILON && delta_y.abs() <= f64::EPSILON;
-    let mut general_sweep = if same_xy {
-        0.0
-    } else {
-        let start_angle = (-general_j).atan2(-general_i);
-        let end_angle = (delta_y - general_j).atan2(delta_x - general_i);
-        let mut sweep = end_angle - start_angle;
-        sweep = match (is_g2, sweep >= 0.0, sweep <= 0.0) {
-            (true, true, _) => sweep - 2.0 * std::f64::consts::PI,
-            (false, _, true) => sweep + 2.0 * std::f64::consts::PI,
-            _ => sweep,
-        };
-        sweep
-    };
-    let turns = if same_xy {
-        2.0 * std::f64::consts::PI
-    } else {
-        0.0
-    };
-    general_sweep += if is_g2 { -turns } else { turns };
-    if (general_radius * general_sweep.abs()).hypot(next[2] - start[2]) <= f64::EPSILON {
-        return false;
-    }
     let center = [start[0] + f64::from(i), start[1] + f64::from(j)];
     let start_radius = [start[0] - center[0], start[1] - center[1]];
     let end_radius = [next[0] - center[0], next[1] - center[1]];
@@ -178,15 +139,7 @@ pub(super) fn try_record<'a>(
     if radius <= f64::EPSILON {
         return false;
     }
-    let cross = start_radius[0] * end_radius[1] - start_radius[1] * end_radius[0];
-    let dot = start_radius[0] * end_radius[0] + start_radius[1] * end_radius[1];
-    let mut sweep = cross.atan2(dot);
-    if sweep < 0.0 {
-        sweep += std::f64::consts::TAU;
-    }
-    if is_g2 {
-        sweep -= std::f64::consts::TAU;
-    }
+    let sweep = sweep(start_radius, end_radius, is_g2);
     if radius * sweep.abs() <= 1.0e-9 {
         return false;
     }

@@ -15,25 +15,29 @@ pub(super) fn arc_internal_g1_lines(code: &str, command: &str, state: &MotionSta
         return 0;
     }
     let start = state.position;
+    let units = f64::from(state.units);
     let (end_x, end_y) = (precise_word(code, 'X'), precise_word(code, 'Y'));
     let end_x = end_x.map_or(start[0], |value| {
+        let value = value * units;
         if state.relative {
             start[0] + value
         } else {
-            value
+            state.origin[0] + value
         }
     });
     let end_y = end_y.map_or(start[1], |value| {
+        let value = value * units;
         if state.relative {
             start[1] + value
         } else {
-            value
+            state.origin[1] + value
         }
     });
     // Degenerate R arc (coincident endpoints): `center_from_radius`
     // returns None and upstream's process_G2_G3 falls through without
     // segments.
-    let Some(parsed) = parse_arc(command, code, start, [end_x, end_y, start[2]]) else {
+    let Some(parsed) = parse_arc(command, code, start, [end_x, end_y, start[2]], state.units)
+    else {
         return 0;
     };
     let angle = parsed.sweep.abs().min(std::f64::consts::TAU);

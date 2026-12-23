@@ -46,12 +46,8 @@ pub(super) struct MotionState {
     pub(super) axis_origin_known: [bool; 3],
     pub(super) processing_homing_move: bool,
     pub(super) gcode_flavor: GCodeFlavor,
-    /// Firmware-retraction emulation values for G10/G11
-    /// (`GCodeProcessor.cpp:4873-4893`).
-    pub(super) retraction_length: f64,
-    pub(super) retract_restart_extra: f64,
-    pub(super) retraction_feedrate: f64,
-    pub(super) deretraction_feedrate: f64,
+    pub(super) retraction: super::retraction::RetractionValues,
+    pub(super) active_extruder: usize,
 }
 
 impl Default for MotionState {
@@ -85,10 +81,8 @@ impl Default for MotionState {
             axis_position_known: [false; 3],
             axis_origin_known: [true; 3],
             processing_homing_move: false,
-            retraction_length: 0.0,
-            retract_restart_extra: 0.0,
-            retraction_feedrate: 0.0,
-            deretraction_feedrate: 0.0,
+            retraction: Default::default(),
+            active_extruder: 0,
         }
     }
 }
@@ -188,6 +182,7 @@ impl MotionState {
                 e_delta: self.e_position - start_e,
                 feedrate: self.feedrate,
                 gcode_flavor: self.gcode_flavor,
+                units: self.units,
             },
         ) else {
             push_linear(self, block, out);
