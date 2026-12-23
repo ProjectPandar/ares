@@ -11,6 +11,7 @@ import type {
   InstalledPrinters,
   PresetKind,
   LayerHeightProfileEdit,
+  CoordinateType,
   ScaleEdit,
   SlicingStatus,
 } from "./types.js";
@@ -27,14 +28,14 @@ export type { CutArgs, CutEdit } from "./cutProtocol.js";
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
   | { op: "autoOrient"; selectedObject: number | null; currentPlate: number | null }
-  | { op: "translate"; object: number; instance: number; displacement: Vec3 }
-  | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number }
+  | { op: "translate"; object: number; instance: number; displacement: Vec3; coordinates: CoordinateType }
+  | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number; coordinates: CoordinateType }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
   | CutEdit
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
-  | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit }
-  | { op: "scale"; object: number; instance: number; factor: Vec3 }
+  | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
+  | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
@@ -294,7 +295,22 @@ export type WorkerRequest =
   | { id: number; kind: "platerPaintedFacets"; sessionId: number; object: number; volume: number }
   | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
-  | { id: number; kind: "platerScaleAndSize"; sessionId: number; object: number; instance: number }
+  | {
+      id: number;
+      kind: "platerInstanceFrame";
+      sessionId: number;
+      object: number;
+      instance: number;
+      coordinates: CoordinateType;
+    }
+  | {
+      id: number;
+      kind: "platerScaleAndSize";
+      sessionId: number;
+      object: number;
+      instance: number;
+      coordinates: CoordinateType;
+    }
   | { id: number; kind: "platerSetInstalledVendors"; sessionId: number; catalogId: number }
   | { id: number; kind: "platerArrangeSettings"; sessionId: number }
   | { id: number; kind: "platerShownArrangeSettings"; sessionId: number; settings: ArrangeSettings }

@@ -1,41 +1,97 @@
 //! Instance-mode `Selection` edits and the canvas follow-up that writes
 //! them to the model (`GLCanvas3D::do_move` / `do_rotate` / `do_scale`).
 
+use std::collections::BTreeSet;
+
 use super::eigen::{rotation_transform, scale_transform, translation_transform};
 use super::min_sphere;
 use super::plate_list::{BoundingBox, InstanceKey};
-use super::transformation::{synchronized, without_scaling_factor};
+use super::transformation::without_scaling_factor;
 use crate::{Point3d, Project, ProjectVolumeType, Transform3d};
 
-/// `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a `float`).
-const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+mod sync;
 
-fn instance_transform(project: &Project, (object, instance): InstanceKey) -> Transform3d {
+pub(super) use sync::ensure_not_below_bed;
+pub(super) use sync::{SyncRotationType, synchronize_unselected_instances};
+
+/// `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a `float`).
+pub(super) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+
+pub(super) fn instance_transform(
+    project: &Project,
+    (object, instance): InstanceKey,
+) -> Transform3d {
     project.objects()[object].instances()[instance].transform()
 }
 
-/// `Selection::translate` for a full instance in world coordinates
-/// (`Selection.cpp:1253-1268`, `transform_instance_relative` `:3347-3357`):
-/// `T(c) · T(d) · T(-c) · M` with `c` the dragging centre.
+/// `Selection::translate(object, instance, displacement)`
+/// (`Selection.cpp:1758-1772`): that instance alone moves.
 pub(super) fn translate(project: &mut Project, key: InstanceKey, displacement: [f64; 3]) {
-    let center = selection_bounding_box_center(project, key);
-    let trafo = translation_transform(center)
-        .then(translation_transform(displacement))
-        .then(translation_transform(center.map(|value| -value)));
-    let transform = trafo.then(instance_transform(project, key));
-    project.set_instance_transform(key.0, key.1, transform);
+    let selected = BTreeSet::from([key]);
+    let trafo = translation_about_center(project, &selected, displacement);
+    pretransform(project, &selected, trafo);
 }
 
-/// `Selection::rotate` for a full instance in world coordinates
-/// (`Selection.cpp:1331-1384`): `T(p) · R · T(-p) · M` with `p` the
+/// `Selection::translate` for full instances in world coordinates
+/// (`Selection.cpp:1279-1341`): the move, then the height of the object's
+/// other instances and the bed limit.
+pub(super) fn translate_selection(
+    project: &mut Project,
+    selected: &BTreeSet<InstanceKey>,
+    displacement: [f64; 3],
+) {
+    let trafo = translation_about_center(project, selected, displacement);
+    let old = pretransform(project, selected, trafo);
+    synchronize_unselected_instances(project, &old, SyncRotationType::None);
+    ensure_not_below_bed(project);
+}
+
+/// `transform_instance_relative` (`Selection.cpp:3364-3372`) of a translation:
+/// `T(c) · T(d) · T(-c)` with `c` the dragging centre.
+fn translation_about_center(
+    project: &Project,
+    selected: &BTreeSet<InstanceKey>,
+    displacement: [f64; 3],
+) -> Transform3d {
+    let center = selection_bounding_box_center(project, selected);
+    translation_transform(center)
+        .then(translation_transform(displacement))
+        .then(translation_transform(center.map(|value| -value)))
+}
+
+/// `trafo · M` for every selected instance; returns each with its old `M`.
+fn pretransform(
+    project: &mut Project,
+    selected: &BTreeSet<InstanceKey>,
+    trafo: Transform3d,
+) -> Vec<(InstanceKey, Transform3d)> {
+    selected
+        .iter()
+        .map(|&key| {
+            let old = instance_transform(project, key);
+            project.set_instance_transform(key.0, key.1, trafo.then(old));
+            (key, old)
+        })
+        .collect()
+}
+
+/// `Selection::rotate` for full instances in world coordinates
+/// (`Selection.cpp:1343-1391`): `T(p) · R · T(-p) · M` with `p` the
 /// bounding-sphere pivot and `R` = `Geometry::rotation_transform(rotation)`.
-pub(super) fn rotate(project: &mut Project, key: InstanceKey, rotation: [f64; 3]) {
-    let (pivot, _) = bounding_sphere(project, key);
+/// The object's other instances follow a tilt but not a turn about Z (`:1425-1435`).
+pub(super) fn rotate(project: &mut Project, selected: &BTreeSet<InstanceKey>, rotation: [f64; 3]) {
+    let (pivot, _) = bounding_sphere(project, selected);
     let trafo = translation_transform(pivot)
         .then(rotation_transform(rotation))
         .then(translation_transform(pivot.map(|value| -value)));
-    let transform = trafo.then(instance_transform(project, key));
-    project.set_instance_transform(key.0, key.1, transform);
+    let old = pretransform(project, selected, trafo);
+    let [x, y, z] = rotation.map(f64::abs);
+    let sync = if z > x && z > y {
+        SyncRotationType::None
+    } else {
+        SyncRotationType::General
+    };
+    synchronize_unselected_instances(project, &old, sync);
 }
 
 /// Whether a world `TransformationType` is absolute or relative.
@@ -64,20 +120,13 @@ pub(super) fn scale(
         }
         TransformationType::Relative => scale,
     };
-    let center = selection_bounding_box_center(project, key);
+    let selected = BTreeSet::from([key]);
+    let center = selection_bounding_box_center(project, &selected);
     let trafo = translation_transform(center)
         .then(scale_transform(relative))
         .then(translation_transform(center.map(|value| -value)));
-    let old = instance_transform(project, key);
-    let current = trafo.then(old);
-    project.set_instance_transform(key.0, key.1, current);
-    for sibling in 0..project.objects()[key.0].instances().len() {
-        if sibling != key.1 {
-            let old_sibling = instance_transform(project, (key.0, sibling));
-            let transform = synchronized(old_sibling, old, current);
-            project.set_instance_transform(key.0, sibling, transform);
-        }
-    }
+    let old = pretransform(project, &selected, trafo);
+    synchronize_unselected_instances(project, &old, SyncRotationType::General);
 }
 
 /// The size of `Selection::get_bounding_box_in_reference_system(World)`
@@ -221,8 +270,18 @@ fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate:
 /// `Selection::get_bounding_box().center()` (`Selection.cpp:2530`): every
 /// selected volume's local box corners through its world matrix
 /// (`GLVolume::transformed_bounding_box`).
-fn selection_bounding_box_center(project: &Project, key: InstanceKey) -> [f64; 3] {
-    let bbox = selection_bounding_box(project, key);
+pub(super) fn selection_bounding_box_center(
+    project: &Project,
+    selected: &BTreeSet<InstanceKey>,
+) -> [f64; 3] {
+    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+    for &key in selected {
+        let (min, max) = selection_bounding_box(project, key);
+        for axis in 0..3 {
+            bbox.0[axis] = bbox.0[axis].min(min[axis]);
+            bbox.1[axis] = bbox.1[axis].max(max[axis]);
+        }
+    }
     std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]))
 }
 
@@ -261,17 +320,19 @@ pub(super) fn selection_bounding_box(project: &Project, key: InstanceKey) -> Bou
     bbox
 }
 
-/// `Selection::get_bounding_sphere` over every volume of the instance
+/// `Selection::get_bounding_sphere` over every volume of the instances
 /// (`Selection.cpp:1203-1236`): its centre and radius.
-pub(super) fn bounding_sphere(project: &Project, key: InstanceKey) -> ([f64; 3], f64) {
-    let transform = instance_transform(project, key);
+fn bounding_sphere(project: &Project, selected: &BTreeSet<InstanceKey>) -> ([f64; 3], f64) {
     let mut points = Vec::new();
-    for volume in project.objects()[key.0].volumes() {
-        let world = transform.then(volume.transform());
-        points.extend(volume.mesh().vertices().iter().map(|vertex| {
-            let point = world.transform_point(*vertex);
-            [point.x as f32, point.y as f32, point.z as f32]
-        }));
+    for &key in selected {
+        let transform = instance_transform(project, key);
+        for volume in project.objects()[key.0].volumes() {
+            let world = transform.then(volume.transform());
+            points.extend(volume.mesh().vertices().iter().map(|vertex| {
+                let point = world.transform_point(*vertex);
+                [point.x as f32, point.y as f32, point.z as f32]
+            }));
+        }
     }
     min_sphere::bounding_sphere(&points)
 }
@@ -294,6 +355,9 @@ impl super::PlaterSession {
         instance: usize,
     ) -> Result<([f64; 3], f64), crate::SliceError> {
         self.check(object, instance)?;
-        Ok(bounding_sphere(&self.project, (object, instance)))
+        Ok(bounding_sphere(
+            &self.project,
+            &BTreeSet::from([(object, instance)]),
+        ))
     }
 }

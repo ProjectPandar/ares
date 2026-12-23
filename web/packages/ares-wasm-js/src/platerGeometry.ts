@@ -1,7 +1,7 @@
 import { PlaterGroupingMethods } from "./platerGrouping.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
-import type { PlaterLayout, ScaleAndSize, ScaleEdit } from "./types.js";
+import type { CoordinateType, InstanceFrame, PlaterLayout, ScaleAndSize, ScaleEdit } from "./types.js";
 
 type Vec3 = [number, number, number];
 type Axis = 0 | 1 | 2;
@@ -13,16 +13,27 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
   }
 
   /**
-   * Moves an instance by `displacement` (`Selection::translate`), then drops it onto the bed
-   * unless it now sinks into it (`GLCanvas3D::do_move`) and reassigns it to the plate it lies on.
+   * Moves an instance by `displacement` in `coordinates` (`Selection::translate`), then drops it
+   * onto the bed unless it now sinks into it (`GLCanvas3D::do_move`) and reassigns it to its plate.
    */
-  translate(object: number, instance: number, displacement: Vec3): Promise<PlaterLayout> {
-    return this.edit({ op: "translate", object, instance, displacement });
+  translate(
+    object: number,
+    instance: number,
+    displacement: Vec3,
+    coordinates: CoordinateType = "world",
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "translate", object, instance, displacement, coordinates });
   }
 
-  /** Sets one world position coordinate of an instance (the Position fields, `change_position_value`). */
-  setPosition(object: number, instance: number, axis: Axis, value: number): Promise<PlaterLayout> {
-    return this.edit({ op: "setPosition", object, instance, axis, value });
+  /** Sets one Position coordinate in `coordinates` (the Position fields, `change_position_value`). */
+  setPosition(
+    object: number,
+    instance: number,
+    axis: Axis,
+    value: number,
+    coordinates: CoordinateType = "world",
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "setPosition", object, instance, axis, value, coordinates });
   }
 
   /**
@@ -35,11 +46,21 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
   }
 
   /**
-   * Scales an instance by relative world `factor`s about its bounding-box centre, then drops it onto
-   * the bed (a scale gizmo drag step, `GLGizmoScale3D` and `GLCanvas3D::do_scale`).
+   * Scales an instance by relative `factor`s in `coordinates` about its bounding-box centre, then
+   * drops it onto the bed (a scale gizmo drag step, `GLGizmoScale3D` and `GLCanvas3D::do_scale`).
    */
-  scale(object: number, instance: number, factor: Vec3): Promise<PlaterLayout> {
-    return this.edit({ op: "scale", object, instance, factor });
+  scale(object: number, instance: number, factor: Vec3, coordinates: CoordinateType = "world"): Promise<PlaterLayout> {
+    return this.edit({ op: "scale", object, instance, factor, coordinates });
+  }
+
+  /** The handle frame and Object move axes of one copy (`Selection::get_bounding_box_in_current_reference_system`). */
+  async instanceFrame(
+    object: number,
+    instance: number,
+    coordinates: CoordinateType = "object",
+  ): Promise<InstanceFrame> {
+    const request = { kind: "platerInstanceFrame", sessionId: this.sessionId, object, instance, coordinates } as const;
+    return (await this.request(request)) as InstanceFrame;
   }
 
   /**
@@ -79,9 +100,10 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     return this.edit({ op: "scaleToFit", object, instance });
   }
 
-  /** The instance's Scale (percent) and Size (mm) fields in world coordinates (`GizmoObjectManipulation`). */
-  async scaleAndSize(object: number, instance: number): Promise<ScaleAndSize> {
-    return this.instanceQuery("platerScaleAndSize", object, instance);
+  /** The instance's Scale (percent) and Size (mm) fields in `coordinates` (`GizmoObjectManipulation`). */
+  async scaleAndSize(object: number, instance: number, coordinates: CoordinateType = "world"): Promise<ScaleAndSize> {
+    const request = { kind: "platerScaleAndSize", sessionId: this.sessionId, object, instance, coordinates } as const;
+    return (await this.request(request)) as ScaleAndSize;
   }
 
   /**
@@ -89,13 +111,23 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
    * its object's other instances take the same scale, and each drops onto the bed unless it stays
    * sinking (`GLCanvas3D::do_scale`). A value at or below zero, or the shown one, changes nothing.
    */
-  setScale(object: number, instance: number, edit: ScaleEdit): Promise<PlaterLayout> {
-    return this.edit({ op: "setScale", object, instance, edit });
+  setScale(
+    object: number,
+    instance: number,
+    edit: ScaleEdit,
+    coordinates: CoordinateType = "world",
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "setScale", object, instance, edit, coordinates });
   }
 
   /** Sets one Size field in millimetres (`change_size_value`), scaling as `setScale` does. */
-  setSize(object: number, instance: number, edit: ScaleEdit): Promise<PlaterLayout> {
-    return this.edit({ op: "setSize", object, instance, edit });
+  setSize(
+    object: number,
+    instance: number,
+    edit: ScaleEdit,
+    coordinates: CoordinateType = "world",
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "setSize", object, instance, edit, coordinates });
   }
 
   /**

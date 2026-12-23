@@ -3,9 +3,9 @@
 //! (`Selection.cpp:1708-1712`) and `GLCanvas3D::do_mirror` (`GLCanvas3D.cpp:6010-6092`). See
 //! `docs/architecture/web-plater-mirror.md`.
 
-use super::PlaterSession;
 use super::selection::TransformationType;
 use super::session::{Model, check_axis, keys};
+use super::{CoordinateType, PlaterSession};
 use crate::SliceError;
 
 impl PlaterSession {
@@ -21,7 +21,11 @@ impl PlaterSession {
         self.check(object, instance)?;
         let axis = check_axis(axis)?;
         let mirror = std::array::from_fn(|index| if index == axis { -1.0 } else { 1.0 });
-        self.scale_and_drop((object, instance), (mirror, TransformationType::Relative));
+        self.scale_and_drop(
+            (object, instance),
+            (mirror, TransformationType::Relative),
+            CoordinateType::World,
+        );
         for key in keys(&self.project) {
             self.plates
                 .notify_instance_update(&Model(&mut self.project), key);

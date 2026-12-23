@@ -1,5 +1,14 @@
+import type { CoordinateType, InstanceFrame } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { disposeTree } from "./dispose";
+import {
+  boxFrame,
+  handleFrame,
+  handleGizmoFrame,
+  previewHandleFrame,
+  type HandleFrame,
+  type GizmoFrame,
+} from "./handleFrame";
 import type { InstanceRef, Sphere } from "./instanceDrag";
 import { buildMoveGizmo } from "./moveGizmo";
 import { buildScaleGizmo, type ScaleHit } from "./scaleGizmo";
@@ -7,13 +16,27 @@ import { buildScaleGizmo, type ScaleHit } from "./scaleGizmo";
 /** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C) and Color Painting (N) gizmos. */
 export type GizmoMode = "move" | "rotate" | "scale" | "flatten" | "cut" | "mmuSegmentation";
 
-/** A press on a gizmo: a move arrow or a rotate ring, about `center`, or a scale grabber. */
+/** A press on a gizmo: a move arrow, a rotate ring, or a scale grabber. */
 export type GizmoHit =
-  { kind: "axis" | "ring"; axis: THREE.Vector3; point: THREE.Vector3; center: THREE.Vector3 } | ScaleHit;
+  | {
+      kind: "axis";
+      axis: THREE.Vector3;
+      axisIndex: 0 | 1 | 2;
+      point: THREE.Vector3;
+      center: THREE.Vector3;
+      coordinates: CoordinateType;
+      frame?: HandleFrame;
+    }
+  | { kind: "ring"; axis: THREE.Vector3; point: THREE.Vector3; center: THREE.Vector3 }
+  | (ScaleHit & { coordinates: CoordinateType; frame?: HandleFrame });
 
 /** `GLGizmoBase::AXES_COLOR`, the Bed3D axis colours. */
 const AXIS_COLORS = [0xff3c5b, 0x64c818, 0x2f88e9];
-const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+const AXES: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = [
+  new THREE.Vector3(1, 0, 0),
+  new THREE.Vector3(0, 1, 0),
+  new THREE.Vector3(0, 0, 1),
+];
 const NAMES = ["x", "y", "z"] as const;
 /** `GLGizmoRotate::Offset` (GLGizmoRotate.cpp:49) and the 44 px touch target. */
 const RING_OFFSET = 5;
@@ -57,17 +80,24 @@ function buildRotateGizmo(sphere: THREE.Sphere, pixel: number) {
  * the scale gizmo the +X+Y corner's `uniform` grabber with its drag pivot, the bottom centre, as
  * the centre. The rotate gizmo also publishes its rings' world centre and radius as `ring`. Color Painting
  * publishes the instance's bounding box `corners`, corner i taking the maximum x, y and z for bits 0, 1 and 2.
+ * In Object coordinates the Move and Scale gizmos use the handle frame from the core; World
+ * keeps the box's world axes.
  */
 export class Gizmos {
   mode: GizmoMode | null = null;
+  coordinates: CoordinateType = "world";
   #group: THREE.Group | null = null;
-  /** The scale grabbers' world centres and the box's bottom centre. */
-  #scale: { at: (grabber: number) => THREE.Vector3; bottom: THREE.Vector3 } | null = null;
+  #axes: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = AXES;
+  /** The scale grabbers' world centres, the box's bottom centre and its plane normal. */
+  #scale: { at: (grabber: number) => THREE.Vector3; bottom: THREE.Vector3; normal: THREE.Vector3 } | null = null;
+  #handleFrame: HandleFrame | null = null;
   /** The core's bounding sphere of an instance group's instance, its centre in the group's local frame. */
   #sphere: { group: THREE.Object3D; center: THREE.Vector3; radius: number } | null = null;
+  #frame: { group: THREE.Object3D; frame: HandleFrame; matrix: THREE.Matrix4 } | null = null;
   #sphereRequest = 0;
+  #frameRequest = 0;
 
-  /** `placed` runs when a bounding sphere arrives, to place the rotate gizmo with it. */
+  /** `placed` runs when a bounding sphere or handle frame arrives, to place the gizmo with it. */
   constructor(
     readonly scene: THREE.Scene,
     readonly camera: THREE.PerspectiveCamera,
@@ -77,23 +107,42 @@ export class Gizmos {
 
   /**
    * GLGizmoRotate::init_data_from_selection reads Selection::get_bounding_sphere on every render
-   * (GLGizmoRotate.cpp:170-171, 235-249). While the Rotate gizmo is open, `query` asks the core for
-   * the sphere of `group`'s instance after each scene, selection or gizmo change. The answer is kept
-   * in the group's local frame, so the rings follow the group's previewed drags, as the per-render
-   * read does. Until the first answer for a group the rings are not shown; the answer is dropped
-   * while the gizmo is closed.
+   * (GLGizmoRotate.cpp:170-171, 235-249), and the Move/Scale widgets read the box of
+   * get_bounding_box_in_current_reference_system. While the Rotate gizmo is open, `sphereQuery`
+   * asks the core for the sphere of `group`'s instance after each scene, selection or gizmo
+   * change; in Object coordinates `frameQuery` asks for the handle frame of Move/Scale. Answers
+   * are kept in the group's local frame, so the rings and handles follow the group's previewed
+   * drags, as the per-render reads do. Until the first answer for a group the gizmo is not shown;
+   * an answer is dropped while the gizmo is closed or its request is superseded.
    */
-  refresh(group: THREE.Object3D | undefined, query: ((target: InstanceRef) => Promise<Sphere>) | undefined) {
-    const request = ++this.#sphereRequest;
-    if (!group || !query || this.mode !== "rotate") {
+  refresh(
+    group: THREE.Object3D | undefined,
+    sphereQuery: ((target: InstanceRef) => Promise<Sphere>) | undefined,
+    frameQuery: ((target: InstanceRef, coordinates: CoordinateType) => Promise<InstanceFrame>) | undefined,
+    coordinates: CoordinateType,
+  ) {
+    this.coordinates = coordinates;
+    const sphereRequest = ++this.#sphereRequest;
+    if (!group || !sphereQuery || this.mode !== "rotate") {
       this.#sphere = null;
+    } else {
+      group.updateWorldMatrix(true, false);
+      const toLocal = group.matrixWorld.clone().invert();
+      void sphereQuery(group.userData.ref as InstanceRef).then(([x, y, z, radius]) => {
+        if (sphereRequest !== this.#sphereRequest) return;
+        this.#sphere = { group, center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal), radius };
+        this.placed();
+      });
+    }
+    const frameRequest = ++this.#frameRequest;
+    if (!group || !frameQuery || coordinates !== "object" || (this.mode !== "move" && this.mode !== "scale")) {
+      this.#frame = null;
       return;
     }
     group.updateWorldMatrix(true, false);
-    const toLocal = group.matrixWorld.clone().invert();
-    void query(group.userData.ref as InstanceRef).then(([x, y, z, radius]) => {
-      if (request !== this.#sphereRequest) return;
-      this.#sphere = { group, center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal), radius };
+    void frameQuery(group.userData.ref as InstanceRef, coordinates).then((frame) => {
+      if (frameRequest !== this.#frameRequest) return;
+      this.#frame = { group, frame: handleFrame(frame), matrix: group.matrix.clone() };
       this.placed();
     });
   }
@@ -106,6 +155,7 @@ export class Gizmos {
       this.#group = null;
     }
     this.#scale = null;
+    this.#handleFrame = null;
     delete this.container.dataset.gizmo;
     if (!group || !this.mode || this.mode === "flatten" || this.mode === "cut") return;
     const box = new THREE.Box3().setFromObject(group);
@@ -117,10 +167,43 @@ export class Gizmos {
       this.container.dataset.gizmo = JSON.stringify({ mode: this.mode, corners });
       return;
     }
+    const objectHandles = (this.mode === "move" || this.mode === "scale") && this.coordinates === "object";
+    const cached = objectHandles && this.#frame?.group === group ? this.#frame : null;
+    if (objectHandles && !cached) return;
     const known = this.mode === "rotate" && this.#sphere?.group === group ? this.#sphere : null;
     const sphere = known && new THREE.Sphere(known.center.clone().applyMatrix4(group.matrixWorld), known.radius);
     if (this.mode === "rotate" && !sphere) return;
-    const center = sphere?.center ?? box.getCenter(new THREE.Vector3());
+
+    let frame: GizmoFrame;
+    let handle: HandleFrame | null = null;
+    let center: THREE.Vector3;
+    let publishedCenter: THREE.Vector3;
+    if (cached) {
+      if (this.mode === "scale") {
+        handle = previewHandleFrame(group, cached.frame);
+        frame = {
+          center: handle.center,
+          half: handle.size.clone().multiplyScalar(0.5),
+          axes: handle.axes,
+        };
+      } else {
+        const delta = new THREE.Vector3()
+          .setFromMatrixPosition(group.matrix)
+          .sub(new THREE.Vector3().setFromMatrixPosition(cached.matrix));
+        frame = handleGizmoFrame(cached.frame, delta);
+        handle = {
+          ...cached.frame,
+          center: frame.center,
+          pivot: cached.frame.pivot.clone().add(delta),
+        };
+      }
+      center = handle.center;
+      publishedCenter = center;
+    } else {
+      frame = boxFrame(box);
+      center = sphere?.center ?? frame.center;
+      publishedCenter = center;
+    }
     const height = this.container.clientHeight;
     // World length of one screen pixel at the gizmo centre.
     const pixel =
@@ -128,22 +211,28 @@ export class Gizmos {
     const handles: Record<string, THREE.Vector3> = {};
     let ring: { center: number[]; radius: number } | undefined;
     if (this.mode === "move") {
-      const { gizmo, tips } = buildMoveGizmo(box, pixel);
+      const { gizmo, tips } = buildMoveGizmo(frame, pixel);
       this.#group = gizmo;
+      this.#axes = frame.axes;
+      this.#handleFrame = handle;
       NAMES.forEach((name, index) => (handles[name] = tips[index]));
     } else if (this.mode === "rotate") {
       const { gizmo, radius } = buildRotateGizmo(sphere!, pixel);
       this.#group = gizmo;
+      this.#axes = AXES;
       // A point on each ring: X's ring towards +y, Y's and Z's towards +x.
       handles.x = new THREE.Vector3(0, radius, 0).add(center);
       handles.y = new THREE.Vector3(radius, 0, 0).add(center);
       handles.z = new THREE.Vector3(radius, 0, 0).add(center);
       ring = { center: center.toArray(), radius };
     } else {
-      const { gizmo, at, bottom } = buildScaleGizmo(box, pixel);
+      const { gizmo, at, bottom, normal } = buildScaleGizmo(frame, pixel);
       this.#group = gizmo;
-      this.#scale = { at, bottom };
+      this.#axes = frame.axes;
+      this.#scale = { at, bottom, normal };
+      this.#handleFrame = handle;
       Object.assign(handles, { x: at(1), y: at(3), z: at(5), uniform: at(8) });
+      publishedCenter = bottom;
     }
     this.scene.add(this.#group);
     // `hit` raycasts the world matrices, which a render would only update after a press that
@@ -151,7 +240,8 @@ export class Gizmos {
     this.#group.updateMatrixWorld(true);
     this.container.dataset.gizmo = JSON.stringify({
       mode: this.mode,
-      center: this.#screen(this.#scale?.bottom ?? center),
+      coordinates: this.coordinates,
+      center: this.#screen(publishedCenter),
       ...Object.fromEntries(Object.entries(handles).map(([name, point]) => [name, this.#screen(point)])),
       ring,
     });
@@ -170,16 +260,40 @@ export class Gizmos {
     const hits = this.#group
       ? raycaster
           .intersectObject(this.#group, true)
-          .filter(({ object }) => object.userData.axis || object.userData.grabber !== undefined)
+          .filter(
+            ({ object }) =>
+              object.userData.axis || object.userData.axisIndex !== undefined || object.userData.grabber !== undefined,
+          )
       : [];
     const hit = hits.find(({ object }) => ((object as THREE.Mesh).material as THREE.Material).visible) ?? hits[0];
     if (!hit) return null;
     if (this.mode === "scale") {
       const { grabber } = hit.object.userData as { grabber: number };
-      return { kind: "grabber", grabber, point: this.#scale!.at(grabber), bottom: this.#scale!.bottom.clone() };
+      const scale = this.#scale!;
+      return {
+        kind: "grabber",
+        grabber,
+        point: scale.at(grabber),
+        bottom: scale.bottom.clone(),
+        normal: scale.normal.clone(),
+        coordinates: this.coordinates,
+        frame: this.#handleFrame ?? undefined,
+      };
+    }
+    if (this.mode === "move") {
+      const axisIndex = hit.object.userData.axisIndex as 0 | 1 | 2;
+      return {
+        kind: "axis",
+        axis: this.#axes[axisIndex].clone(),
+        axisIndex,
+        point: hit.point,
+        center: this.#group!.position.clone(),
+        coordinates: this.coordinates,
+        frame: this.#handleFrame ?? undefined,
+      };
     }
     return {
-      kind: this.mode === "move" ? "axis" : "ring",
+      kind: "ring",
       axis: hit.object.userData.axis as THREE.Vector3,
       point: hit.point,
       center: this.#group!.position.clone(),

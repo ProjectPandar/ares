@@ -86,13 +86,24 @@ pub(crate) fn apply_ground_face(project: &mut Project, selection: GroundFace) ->
     GroundFaceOutcome::Laid
 }
 
-pub(crate) fn lay_on_face_instance(
+fn lay_on_face_instance(project: &mut Project, object: usize, instance: usize, normal: [f64; 3]) {
+    flatten_instance(project, object, instance, normal);
+    let bbox = selection::instance_bounding_box(project, (object, instance));
+    let mut placed = *project.objects()[object].instances()[instance]
+        .transform()
+        .as_matrix();
+    placed[2][3] -= bbox.0[2];
+    project.set_instance_transform(object, instance, Transform3d::from_rows(placed));
+}
+
+/// `Selection::flattening_rotate` (`Selection.cpp:1457-1463`): the instance turned about its
+/// offset so that the face's `normal` points down.
+pub(crate) fn flatten_instance(
     project: &mut Project,
     object: usize,
     instance: usize,
     normal: [f64; 3],
 ) {
-    let key = (object, instance);
     let old = project.objects()[object].instances()[instance].transform();
     let rotation = lay_on_face_rotation(normal, old.without_translation());
     let matrix = old.as_matrix();
@@ -107,12 +118,6 @@ pub(crate) fn lay_on_face_instance(
         instance,
         offset.then(rotation).then(old.without_translation()),
     );
-    let bbox = selection::instance_bounding_box(project, key);
-    let mut placed = *project.objects()[object].instances()[instance]
-        .transform()
-        .as_matrix();
-    placed[2][3] -= bbox.0[2];
-    project.set_instance_transform(object, instance, Transform3d::from_rows(placed));
 }
 
 fn select_plane(

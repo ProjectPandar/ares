@@ -13,6 +13,7 @@ import {
   PresetCatalog,
   type ColorRange,
   type ConfigOverrides,
+  type CoordinateType,
   type SlicingStatus,
   type Rgb,
   type ViewColors,
@@ -102,7 +103,7 @@ export const checks = [
   assert<Equal<ReturnType<AresSlicer["sliceStl"]>, Promise<SliceResult>>>(),
   assert<Equal<Parameters<AresSlicer["createPlaterSession"]>, [Uint8Array, string]>>(),
   assert<Equal<ReturnType<AresSlicer["createPlaterSession"]>, Promise<PlaterSession>>>(),
-  assert<Equal<Parameters<PlaterSession["translate"]>, [number, number, [number, number, number]]>>(),
+  assert<Equal<Parameters<PlaterSession["translate"]>, [number, number, [number, number, number], CoordinateType?]>>(),
   assert<Equal<ReturnType<PlaterSession["translate"]>, Promise<PlaterLayout>>>(),
   assert<Equal<ReturnType<PlaterSession["scene"]>, Promise<Scene>>>(),
   assert<

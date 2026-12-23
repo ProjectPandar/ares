@@ -2,14 +2,15 @@
 //! object menu's mirror (`Selection` and `GizmoObjectManipulation` through
 //! `ares_core::PlaterSession`).
 
-use ares_core::ScaleEdit;
 use ares_core::plater::{AlignParent, AlignType, DistributeType};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
 
+mod coordinates;
 mod cut;
+mod handles;
 mod parts;
 
 #[derive(Serialize)]
@@ -19,26 +20,6 @@ struct LayOnFacePlaneJson {
     normal: [f64; 3],
     to_plane_frame: [f64; 16],
     area: f32,
-}
-
-/// A scale or size field edit as the web passes it (`ScaleEdit`).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ScaleEditJson {
-    axis: usize,
-    value: f64,
-    uniform: bool,
-}
-
-impl ScaleEditJson {
-    fn parse(json: &str) -> Result<ScaleEdit, JsValue> {
-        let edit: Self = serde_json::from_str(json).map_err(js_error)?;
-        Ok(ScaleEdit {
-            axis: edit.axis,
-            value: edit.value,
-            uniform: edit.uniform,
-        })
-    }
 }
 
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
@@ -64,29 +45,22 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// A world move by `displacement` `[x, y, z]` (`Selection::translate`, `GLCanvas3D::do_move`).
+    /// A move by `displacement` `[x, y, z]` in `coordinate` (`Selection::translate`,
+    /// `GLCanvas3D::do_move`).
     pub fn translate(
         &mut self,
         object: usize,
         instance: usize,
         displacement: Vec<f64>,
+        coordinate: &str,
     ) -> Result<(), JsValue> {
         self.session
-            .translate_instance(object, instance, vector(&displacement)?)
-            .map_err(js_error)
-    }
-
-    /// A world position field edit (`GizmoObjectManipulation::change_position_value`).
-    #[wasm_bindgen(js_name = setPosition)]
-    pub fn set_position(
-        &mut self,
-        object: usize,
-        instance: usize,
-        axis: usize,
-        value: f64,
-    ) -> Result<(), JsValue> {
-        self.session
-            .set_instance_position(object, instance, axis, value)
+            .translate_instance_in(
+                object,
+                instance,
+                vector(&displacement)?,
+                coordinates::coordinate_type(coordinate)?,
+            )
             .map_err(js_error)
     }
 
@@ -135,55 +109,22 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// The scale (percent) and size (mm) fields, `[scale x, y, z, size x, y, z]`
-    /// (`GizmoObjectManipulation::update_settings_value`).
-    #[wasm_bindgen(js_name = scaleAndSize)]
-    pub fn scale_and_size(&self, object: usize, instance: usize) -> Result<Vec<f64>, JsValue> {
-        let (scale, size) = self
-            .session
-            .scale_and_size(object, instance)
-            .map_err(js_error)?;
-        Ok([scale, size].concat())
-    }
-
-    /// A "Scale ratios" field edit, `edit_json` `{axis, value, uniform}` (`change_scale_value`).
-    #[wasm_bindgen(js_name = setScale)]
-    pub fn set_scale(
-        &mut self,
-        object: usize,
-        instance: usize,
-        edit_json: &str,
-    ) -> Result<(), JsValue> {
-        let edit = ScaleEditJson::parse(edit_json)?;
-        self.session
-            .set_scale(object, instance, edit)
-            .map_err(js_error)
-    }
-
-    /// A scale gizmo drag step by relative world factors `[x, y, z]` (`GLGizmoScale3D`,
-    /// `GLCanvas3D::do_scale`).
+    /// A scale gizmo drag step by relative factors `[x, y, z]` in `coordinate`
+    /// (`GLGizmoScale3D`, `GLCanvas3D::do_scale`).
     pub fn scale(
         &mut self,
         object: usize,
         instance: usize,
         factor: Vec<f64>,
+        coordinate: &str,
     ) -> Result<(), JsValue> {
         self.session
-            .scale_instance(object, instance, vector(&factor)?)
-            .map_err(js_error)
-    }
-
-    /// A "Size" field edit, `edit_json` `{axis, value, uniform}` (`change_size_value`).
-    #[wasm_bindgen(js_name = setSize)]
-    pub fn set_size(
-        &mut self,
-        object: usize,
-        instance: usize,
-        edit_json: &str,
-    ) -> Result<(), JsValue> {
-        let edit = ScaleEditJson::parse(edit_json)?;
-        self.session
-            .set_size(object, instance, edit)
+            .scale_instance_in(
+                object,
+                instance,
+                vector(&factor)?,
+                coordinates::coordinate_type(coordinate)?,
+            )
             .map_err(js_error)
     }
 

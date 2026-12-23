@@ -5,6 +5,7 @@ import type {
   CompatiblePresets,
   ConfigOptionDef,
   ConfigOverrides,
+  CoordinateType,
   FilamentSlotState,
   InstalledPrinters,
   NozzleCountState,
@@ -147,6 +148,8 @@ export interface AppState {
   filamentSelection: FilamentSelection[];
   importMessage?: string;
   selectedObject: number | null;
+  /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
+  coordinates: CoordinateType;
   layerHeightOverlay?: LayerHeightOverlay;
   /** The selected object's selected instance item, by index (ObjectList's itInstance). */
   selectedInstance: number | null;
@@ -236,6 +239,7 @@ export const useApp = create<AppState>(() => ({
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],
+  coordinates: "world",
   overrides: {},
   processDraft: {},
   confirmProcessDiscard: null,
@@ -260,3 +264,29 @@ export const useApp = create<AppState>(() => ({
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }
       : null,
 }));
+
+/** Sets the shared World/Object field choice (`GizmoObjectManipulation::set_coordinates_type`). */
+export function setCoordinateType(coordinates: CoordinateType) {
+  useApp.setState({ coordinates });
+}
+
+/** A single whole copy is selected (not a part, not several whole objects). */
+function singleWholeCopy(state: AppState) {
+  const part = state.filamentSelection.some((target) => target.volume !== undefined);
+  const objects = new Set(
+    state.filamentSelection.filter((target) => target.volume === undefined).map((target) => target.object),
+  );
+  return state.selectedObject !== null && state.filamentSelection.length > 0 && !part && objects.size <= 1;
+}
+
+let singleCopySelection = false;
+useApp.subscribe((state) => {
+  const single = singleWholeCopy(state);
+  if (!single) {
+    singleCopySelection = false;
+    if (state.coordinates !== "world") useApp.setState({ coordinates: "world" });
+  } else if (!singleCopySelection) {
+    singleCopySelection = true;
+    if (state.coordinates !== "world") useApp.setState({ coordinates: "world" });
+  }
+});
