@@ -33,9 +33,24 @@ fn scale(a: Vector, scalar: f32) -> Vector {
     [a[0] * scalar, a[1] * scalar, a[2] * scalar]
 }
 
+/// Eigen `Vec3f::squaredNorm()` reduction order (`Core/Dot.h:23-25`,
+/// `Core/Redux.h:104-106`): `x*x + (y*y + z*z)`.
+pub(super) fn squared_norm(value: Vector) -> f32 {
+    value[0] * value[0] + (value[1] * value[1] + value[2] * value[2])
+}
+
+/// Eigen `Vec3f::normalized()` (`Core/Dot.h:91-102`): zero vectors are
+/// returned unchanged. Callers mirror `its_face_normal`
+/// (`TriangleMesh.hpp:349-352`), `TriangleSelector.cpp:2119` and
+/// `ParametrizedLine::Through` (`Geometry/ParametrizedLine.h:63-65`).
 fn normalized(value: Vector) -> Vector {
-    let length = dot(value, value).sqrt();
-    [value[0] / length, value[1] / length, value[2] / length]
+    let squared = squared_norm(value);
+    if squared > 0.0 {
+        let length = squared.sqrt();
+        value.map(|component| component / length)
+    } else {
+        value
+    }
 }
 
 fn face_normal(vertices: &[[f32; 3]], face: [u32; 3]) -> Vector {

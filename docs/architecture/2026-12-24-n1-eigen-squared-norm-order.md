@@ -6,7 +6,7 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
 
 - `src/libslic3r/GCode/SeamPlacer.cpp:1018-1019` decimates the occlusion and
   negative-volume meshes before seam sampling.
-- `src/libslic3r/ShortEdgeCollapse.cpp:35` grows `edge_len` with
+- `src/libslic3r/ShortEdgeCollapse.cpp:99` grows `edge_len` with
   `edge_len * (1.0f + 1.0 - decimation_ratio)`; the unsuffixed `1.0` makes the
   whole factor and product double before narrowing to float.
 - `src/libslic3r/ShortEdgeCollapse.cpp:117` compares
@@ -36,7 +36,7 @@ predicates.
   `normalized` use it, keeping `dot` left to right.
 - `crates/ares-core/src/project_slice/seam_placement/short_edge_collapse/mod.rs:169`
   uses `distance.dot(distance)`; switch to `distance.norm_squared()`.
-- `.../short_edge_collapse/mod.rs:35` computes the growth in `f32`; evaluate
+- `.../short_edge_collapse/mod.rs:37` computes the growth in `f32`; evaluate
   `f64::from(edge_len) * (2.0 - f64::from(decimation_ratio))` and narrow.
 - Other 3D norm ports checked: `geometry/mesh_normals.rs`,
   `project_slice/profile/adaptive.rs`, `project/export_stl/helpers.rs`,
@@ -45,9 +45,13 @@ predicates.
   `fill/adaptive/octree/frame.rs`, `mesh_slicer/coplanar.rs`,
   `project_slice/contour_z`, `gcode_thumbnails/render/mesh.rs` and
   `motion/scarf/split.rs` already use the matching `f32`/`f64` order.
-  `project/facets_annotation/selector.rs:36` uses left-to-right order for an
-  `f32` `normalized()`, but it feeds painted-triangle selection/remapping
-  rather than the G-code paths measured here and is left unchanged.
+  `project/facets_annotation/selector.rs:36` also used left-to-right order
+  for an `f32` `normalized()` and produced NaN for zero vectors; a follow-up
+  commit fixes it to `x*x + (y*y + z*z)` with zero vectors returned unchanged,
+  matching Eigen `Vec3f::normalized()` (`Core/Dot.h:91-102`) for
+  `its_face_normal` (`TriangleMesh.hpp:349-352`), the cursor direction
+  (`TriangleSelector.cpp:2119`), `ParametrizedLine::Through`
+  (`Geometry/ParametrizedLine.h:63-65`) and its squared distance (`:81-90`).
   `project_slice/gcode_emit/processor/moves/actual_speed.rs:173` already uses
   `x*x + (y*y + z*z)`.
 

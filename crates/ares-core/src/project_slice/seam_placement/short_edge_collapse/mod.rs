@@ -32,7 +32,7 @@ pub(super) fn short_edge_collapse(mesh: &mut IndexedMesh, target_triangle_count:
     let mut generator = ShuffleRng::new(27_644_437);
 
     while face_indices.len() > target_triangle_count {
-        // `ShortEdgeCollapse.cpp:35`: the unsuffixed `1.0` promotes the
+        // `ShortEdgeCollapse.cpp:99`: the unsuffixed `1.0` promotes the
         // factor and product to double before narrowing to float.
         edge_len = (f64::from(edge_len) * (2.0 - f64::from(decimation_ratio))) as f32;
         let mut query = CollapseQuery {
