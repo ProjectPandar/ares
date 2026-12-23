@@ -37,6 +37,9 @@ mod cli_normative_check;
 #[cfg(target_os = "linux")]
 #[path = "cli_nozzle_override_cases.rs"]
 mod cli_nozzle_override_cases;
+#[cfg(target_os = "linux")]
+#[path = "cli_nozzle_reader_clearance.rs"]
+mod cli_nozzle_reader_clearance;
 #[cfg(unix)]
 #[path = "cli_nozzle_volume_type.rs"]
 mod cli_nozzle_volume_type;
