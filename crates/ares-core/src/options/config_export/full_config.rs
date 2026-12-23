@@ -67,7 +67,9 @@ pub(super) fn write_entries(
 ) -> Result<(), SliceError> {
     // GCode.cpp:8338-8351: serialize the applied FullPrintConfig, not a
     // historical output-key list. Registry ownership supplies absent defaults.
-    let filament_count = settings.filament.gcode.filament_diameter.0.len();
+    let filament_count = raw_settings
+        .get("filament_settings_id")
+        .map_or(0, |value| value.len());
     let mut lines: Vec<(String, String)> = Vec::new();
     let entry_keys: HashSet<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
     let nil_entry_keys: HashSet<&str> = entries
@@ -230,10 +232,12 @@ pub(super) fn write_entries(
     }
     applied_filament_maps(settings, raw_settings, applied_filament_map, &mut lines);
     // Print::apply also initializes preset identities absent from the CLI project.
-    if composer == crate::project::ConfigComposer::CliRun
-        && raw_settings.contains_key("filament_ids")
-    {
-        for key in ["filament_settings_id", "print_settings_id"] {
+    if composer == crate::project::ConfigComposer::CliRun {
+        for key in [
+            "filament_settings_id",
+            "print_settings_id",
+            "printer_settings_id",
+        ] {
             if !emitted_keys.contains(key) && !raw_settings.contains_key(key) {
                 let definition = registry::option_definition(key).unwrap();
                 emit(
