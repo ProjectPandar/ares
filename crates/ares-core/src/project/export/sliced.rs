@@ -214,10 +214,6 @@ impl<'a> CliSavedSlicedProject<'a> {
         self.loaded.substitutions()
     }
 
-    pub fn check_post_process(&self) -> Result<(), SliceError> {
-        self.loaded.validate_post_process()
-    }
-
     pub fn take_upward_source(&mut self) -> Result<Option<UpwardMachineSource>, SliceError> {
         self.loaded.take_upward_source()
     }
@@ -314,9 +310,13 @@ impl<'a> CliSavedSlicedProject<'a> {
             && replacement.is_none()
             && !context.cli_arrange.forced()
             && context.cli_saved_transforms().is_empty();
+        // Forced arrange already adds its two IDs in `write_sliced_3mf_package`;
+        // only the automatic non-BBL arrange branch is missing here.
+        let auto_arrange = matches!(context.cli_arrange, crate::CliArrangeMode::Auto)
+            && !loaded.is_bbl_family_3mf();
         let first_id = saved_print_object_id(loaded.project(), plate_members)
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?
-            + object_ids::arrange_object_id_offset(loaded.is_bbl_family_3mf(), context.cli_arrange);
+            + u32::from(auto_arrange) * 2;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
         // model-settings writer (`bbs_3mf.cpp:8512-8515`).
