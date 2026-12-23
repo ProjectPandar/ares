@@ -7,7 +7,7 @@ endpoint ordering is owned by three upstream sites.
 
 ## Split precision and support roles
 
-`src/libslic3r/GCode/FanMover.hpp:33-106` stores the export precision on the
+`src/libslic3r/GCode/FanMover.hpp:18-31,33-102` stores the export precision on the
 mover (`m_high_precision = writer.config.high_precision_gcode.value`), stores
 `ExtrusionRole role` on every `BufferData`, and calls a split line high
 precision only when `m_high_precision && !is_support(line.role)`.
@@ -18,9 +18,8 @@ precision only when `m_high_precision && !is_support(line.role)`.
 feedrate digits stay 3.
 
 `src/libslic3r/GCode/FanMover.cpp:147-148,205-206` uses those digits in both
-middle-insertion helpers. `_make_buffer_data` in `FanMover.cpp:444-449` stores
-the start coordinate and delta; `_process_gcode_line` sets `new_data.role =
-current_role` for lines pushed with `time >= 0` (`:469-472`).
+middle-insertion helpers. `_process_gcode_line` in `FanMover.cpp:469-491`
+stores the line's role (`:471`) and start coordinates/deltas (`:472-490`).
 
 ## `_put_in_middle_G1` guard and copy semantics
 
@@ -39,7 +38,7 @@ that half still has its start/delta/role fields.
 
 ## T handling does not flush the buffer
 
-`src/libslic3r/GCode/FanMover.cpp:315-317` routes `T` (and lowercase `t`) to
+`src/libslic3r/GCode/FanMover.cpp:312-316` routes `T` (and lowercase `t`) to
 `_process_T` (`:283-300`). That helper only updates the unused
 `m_currrent_extruder`; it never sets `need_flush`. The only non-layer-end
 flush is the custom-gcode fan branch (`:437-440`). A `T0` inside layer G-code
@@ -57,10 +56,10 @@ therefore stays buffered in order and does not drain earlier timed lines.
 ## Deferred
 
 - FanMover reader coordinate and lowercase command semantics
-  (`GCodeReader.cpp:29-127`) are a separate slice.
+  (`GCodeReader.cpp:53-147`) are a separate slice.
 - `_set_fan` flavor/PWM floor (`FanMover.cpp:254-260` ->
   `GCodeWriter::set_fan`) and Mach3/Machinekit `P` fan reads
-  (`FanMover.cpp:101-118`) have no isolated Native CLI witness yet.
+  (`FanMover.cpp:111-112`) have no isolated Native CLI witness yet.
 - Missing `S`/`T` words cast NaN to `int16_t` in `get_fan_speed` (UB); not
   ported.
 
