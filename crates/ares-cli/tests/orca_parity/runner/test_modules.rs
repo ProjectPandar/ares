@@ -274,6 +274,9 @@ mod snapmaker_u1;
 #[path = "stage_tests.rs"]
 mod stage_tests;
 #[cfg(test)]
+#[path = "start_temperature_extruders.rs"]
+mod start_temperature_extruders;
+#[cfg(test)]
 #[path = "stl_model_label.rs"]
 mod stl_model_label;
 #[cfg(test)]

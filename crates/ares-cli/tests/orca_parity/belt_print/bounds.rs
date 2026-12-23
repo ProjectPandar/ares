@@ -68,6 +68,8 @@ fn mk4_belt_zero_first_layer_start_region_matches_native() {
         result.status
     );
     let actual = fs::read(out.join("plate_1.gcode")).unwrap();
+    golden::compare_ordered_bytes_generator_only(&native, &actual)
+        .unwrap_or_else(|error| panic!("complete output: {error}; {work:?}"));
     let native = std::str::from_utf8(&native).unwrap();
     let actual = std::str::from_utf8(&actual).unwrap();
     assert_start_region_matches(&work, native, actual, "M555 ");
@@ -110,8 +112,8 @@ fn compare_mk4_center(name: &str, brim_type: Option<&str>, has_belt_brim: bool) 
     )
     .unwrap();
     fs::rename(&out, work.join("native")).unwrap();
-    let native = fs::read(work.join("native/plate_1.gcode")).unwrap();
-    let native = std::str::from_utf8(&native).unwrap();
+    let native_bytes = fs::read(work.join("native/plate_1.gcode")).unwrap();
+    let native = std::str::from_utf8(&native_bytes).unwrap();
     assert_eq!(
         native.lines().any(|line| line == ";TYPE:Brim"),
         has_belt_brim,
@@ -125,6 +127,8 @@ fn compare_mk4_center(name: &str, brim_type: Option<&str>, has_belt_brim: bool) 
         result.status
     );
     let actual = fs::read(out.join("plate_1.gcode")).unwrap();
+    golden::compare_ordered_bytes_generator_only(&native_bytes, &actual)
+        .unwrap_or_else(|error| panic!("complete output: {error}; {work:?}"));
     let actual = std::str::from_utf8(&actual).unwrap();
     assert_start_region_matches(&work, native, actual, "; CENTER ");
 }
