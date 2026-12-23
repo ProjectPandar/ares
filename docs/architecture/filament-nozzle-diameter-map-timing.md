@@ -52,8 +52,10 @@ Tree support reads `Print::brim_flow` while it generates support (`Support/TreeS
 | `Print.cpp:2706`, bridge width validation | `print/validate/extrusion_width.rs::bridge_widths` | input |
 | `Print.cpp:3085`, `Print::brim_flow` | `gcode_emit/brim.rs`, `belt/brim/mod.rs` | grouped |
 | `Print.cpp:3085` through `TreeSupport.cpp:1706` | `support_material/project/tree_input.rs` | input |
-| `Print.cpp:3107`, `Print::skirt_flow` through `Print.cpp:920` | `print/object_skirt.rs`, clearance validation and arrangement | input |
-| `Print.cpp:3107` for the printed skirt | `gcode_emit/skirt/generate.rs` | deferred |
+| `Print.cpp:3107` through `Print.cpp:5810`, `Print::object_skirt_offset` called from `Print.cpp:920` and `ArrangeJob.cpp:993-1001` | `print/object_skirt.rs`; `print/validate/sequential_clearance.rs`; `plater/arrange_job/object_skirt.rs` | input |
+| `Print.cpp:3107` through `Print.cpp:4095`, `Print::_make_skirt` (printed skirt, per-object skirt, draft shield) | `gcode_emit/skirt/generate.rs` | grouped |
+| `Print.cpp:3107` through `GCode.cpp:5942`, `GCode::generate_skirt` (printed skirt, per-object skirt, draft shield) | `gcode_emit/skirt.rs`, `gcode_emit/layers/skirt_emit.rs`, `gcode_emit/layers/object_skirt.rs` | grouped |
+| `Print.cpp:3107` through `Print.cpp:3046`, `Print::total_bounding_box` | none; upstream wraps it in `#if 0` | - |
 | `Fill/Fill.cpp:1109`, locked zag skin and skeleton | `group_fills/params/locked.rs` | input |
 | `Fill/Fill.cpp:1843`, ironing | `fill_entities/ironing.rs`, `ironing/areas.rs` | input |
 | `PrintObject.cpp:4984-4985`, combined infill | `prepare_infill/combine_infill/process.rs` | input |
@@ -74,12 +76,12 @@ Upstream reads `nozzle_diameter` with the filament ID, with index 0, or as a min
 
 ## Included and deferred behavior
 
-Included: the callers in the table, on Bambu Lab printers with several nozzles. For other printers and for one nozzle the function returns the same diameter as before.
+Included: the callers in the table, on Bambu Lab printers with several nozzles and on other printers with several nozzles. For one nozzle the function returns the same diameter as before. The printed skirt, per-object skirt and draft shield read the grouped map in `gcode_emit/skirt/generate.rs`; this also fixes printers without a filament map, where the filament ID selects the nozzle directly.
 
-Deferred: the printed skirt. `gcode_emit/skirt/generate.rs` always reads the first nozzle, which also differs from upstream on printers without a filament map. It needs its own slice.
+Deferred: none for this function.
 
 Unchanged: filament grouping, the moment at which it runs, flow arithmetic, and the identity adapter.
 
 ## Verification
 
-Complete G-code of the pinned OrcaSlicer and of Ares, API and CLI, for an H2C project with a 0.4 mm and a 0.6 mm nozzle. The cases cover sparse and solid infill, percentage widths, reversed nozzles, combined infill, raft, normal, slim and organic support, brim, by-object printing, locked zag, interlocking beams, elephant foot compensation, curled perimeters, ironing, vertical shells, painted fuzzy skin, seams, wall-avoiding travel, and the bridge and organic width validation. The controls use the map `1,2,1,1`, where the filament ID and the mapped extruder select the same diameter, and a printer from another vendor. A belt printer with two nozzles covers the belt brim.
+Complete G-code of the pinned OrcaSlicer and of Ares, API and CLI, for an H2C project with a 0.4 mm and a 0.6 mm nozzle. The cases cover sparse and solid infill, percentage widths, reversed nozzles, combined infill, raft, normal, slim and organic support, brim, printed skirt, per-object skirt, draft shield, by-object printing, locked zag, interlocking beams, elephant foot compensation, curled perimeters, ironing, vertical shells, painted fuzzy skin, seams, wall-avoiding travel, and the bridge and organic width validation. The controls use the map `1,2,1,1`, where the filament ID and the mapped extruder select the same diameter, `support_filament = 0` for the skirt, and a printer from another vendor. A belt printer with two nozzles covers the belt brim.
