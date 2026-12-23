@@ -36,10 +36,12 @@ compatibility shell. Keep its welding, facet repair, unit inference and
 STL-specific preset overlay out of OBJ import. Propagate `SliceError::ModelRead`
 with the positional path and requested report directory.
 
-Defer textures, materials, vertex colours, authored normals, UV data,
-partitioning by object or group, malformed numeric recovery and unchecked
-index behavior. Leave generic format detection, unit conversion, multiple
-inputs, exports, the `slice` subcommand and resident sessions unchanged.
+Defer textures, authored normals, UV data, partitioning by object or group,
+malformed numeric recovery and unchecked index behavior. Materials and
+vertex colours are parsed by the loader (`obj-colour-import.md`), but
+positional slicing keeps the single default extruder and creates no paint
+facets. Leave generic format detection, unit conversion, multiple inputs,
+exports, the `slice` subcommand and resident sessions unchanged.
 
 ## Placement on the first plate
 

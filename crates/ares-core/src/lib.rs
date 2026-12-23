@@ -128,6 +128,7 @@ pub use profiles::entry::load_settings::{
 };
 pub use profiles::entry::slice_assembly;
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
+pub use project::obj::MtlLookup;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
     CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_with_options,

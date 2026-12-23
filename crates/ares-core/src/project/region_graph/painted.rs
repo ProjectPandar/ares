@@ -10,8 +10,10 @@ pub(crate) struct PaintedRegion {
     pub(crate) region_id: usize,
 }
 
-fn used_states(source: &ProjectObject) -> [bool; 17] {
-    let mut used = [false; 17];
+fn used_states(
+    source: &ProjectObject,
+) -> [bool; crate::project::facets_annotation::SELECTOR_MAX_STATE as usize + 1] {
+    let mut used = [false; crate::project::facets_annotation::SELECTOR_MAX_STATE as usize + 1];
     for volume in source.volumes() {
         for (dst, state) in used
             .iter_mut()

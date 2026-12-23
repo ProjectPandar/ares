@@ -50,6 +50,15 @@ impl ProjectVolume {
     }
 }
 
+impl ProjectVolume {
+    pub(crate) fn set_mmu_segmentation_facets(
+        &mut self,
+        facets: crate::project::facets_annotation::FacetsAnnotation,
+    ) {
+        self.mesh.mmu_segmentation_facets = facets;
+    }
+}
+
 impl ProjectMesh {
     /// Loader mesh-cache identity (`bbs_3mf.cpp` mesh reuse): volumes
     /// cloned from the same cached mesh compare equal for
