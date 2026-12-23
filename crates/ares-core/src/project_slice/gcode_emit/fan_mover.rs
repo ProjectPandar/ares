@@ -13,7 +13,9 @@ use crate::{ExtrusionRole, GCodeFlavor};
 
 use helpers::set_fan_line;
 
-use helpers::{LineMotion, parse_motion, read_fan_speed, role_from_str};
+use helpers::{LineMotion, fan_percent, parse_motion, read_fan_speed, role_from_str};
+
+const EPSILON: f64 = 1e-4;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct BufferData {
@@ -68,6 +70,7 @@ pub(crate) struct FanMover {
     high_precision: bool,
     flavor: GCodeFlavor,
     gcode_comments: bool,
+    part_cooling_fan_min_pwm: i32,
     buffer: VecDeque<BufferData>,
     buffer_time_size: f64,
     front_buffer_fan_speed: i16,
@@ -90,7 +93,12 @@ impl FanMover {
         fan_kickstart: f64,
         only_overhangs: bool,
         relative_e: bool,
-        (flavor, gcode_comments, high_precision): (GCodeFlavor, bool, bool),
+        (flavor, gcode_comments, high_precision, part_cooling_fan_min_pwm): (
+            GCodeFlavor,
+            bool,
+            bool,
+            i32,
+        ),
     ) -> Self {
         let delay = if fan_speedup_time > 0.0 {
             (fan_speedup_time as f32).max(0.01)
@@ -105,6 +113,7 @@ impl FanMover {
             high_precision,
             flavor,
             gcode_comments,
+            part_cooling_fan_min_pwm,
             buffer: VecDeque::new(),
             buffer_time_size: 0.0,
             // FanMover.hpp:51-52: both buffer fan speeds start at 0 (the
@@ -154,24 +163,30 @@ impl FanMover {
             if motion.has_f {
                 self.current_speed = f64::from(motion.f_mm_s);
             }
-            // GCodeReader only tracks position for G0/G1/G2/G3/G92 —
-            // axis words on M/T commands (e.g. `M205 X12 Y12`) must not
-            // teleport the tracked position.
-            if !command.starts_with('G') {
-                motion.x = None;
-                motion.y = None;
-                motion.z = None;
-                motion.e = None;
-            }
-            match command.as_bytes()[0] {
+        }
+        let updates_reader = matches!(command, "G0" | "G1" | "G2" | "G3" | "G92");
+        if self.relative_e && motion.e.is_some() {
+            self.e_position = 0.0;
+        }
+        let start = self.position;
+        let e_start = self.e_position;
+        if command.len() > 1 {
+            self.prepare_motion(&mut motion);
+            match command
+                .as_bytes()
+                .first()
+                .map(|byte| byte.to_ascii_uppercase())
+            {
                 // `FanMover.cpp:315-317`: T/t updates the extruder only and never flushes.
-                b'T' => {}
-                b'G' => time = self.process_g_command(command, &mut motion),
-                b'M' => (fan_speed, need_flush) = self.process_m_command(raw, &mut time),
+                Some(b'T') => {}
+                Some(b'G') => time = self.process_g_command(command, &mut motion),
+                Some(b'M') => (fan_speed, need_flush) = self.process_m_command(raw, &mut time),
                 _ => {}
             }
-        } else if let Some(comment) = raw.strip_prefix(';') {
-            if let Some(role) = comment.strip_prefix("TYPE:") {
+        } else if raw.starts_with(';') {
+            if raw.len() > 10
+                && let Some(role) = raw.strip_prefix(";TYPE:")
+            {
                 self.current_role = role_from_str(role);
             }
             let internal_marker = raw.starts_with(";_FAN_MOVER_SKIP_");
@@ -188,24 +203,25 @@ impl FanMover {
         }
 
         if time >= 0.0 {
-            let start = self.position;
-            let e_start = self.e_position;
-            self.track_motion(&mut motion);
             let mut data = BufferData::new(raw.to_owned(), time as f32, fan_speed, false);
             data.role = self.current_role;
             self.push_buffer(data, &motion, start, e_start);
             self.advance_kickstart(time);
         }
+        if updates_reader {
+            self.commit_reader(&motion);
+        }
 
-        while let Some(front_time) = self.buffer.front().map(|data| data.time)
-            && (need_flush
-                || self.nb_seconds_delay <= f32::EPSILON
-                || self.buffer_time_size - f64::from(front_time)
-                    > f64::from(self.nb_seconds_delay - f32::EPSILON))
-        {
-            let front = self.buffer.pop_front().expect("checked front");
-            self.buffer_time_size -= f64::from(front.time);
-            self.emit_front(front);
+        if time >= 0.0 {
+            while let Some(front_time) = self.buffer.front().map(|data| data.time)
+                && (need_flush
+                    || self.buffer_time_size - f64::from(front_time)
+                        > f64::from(self.nb_seconds_delay) - EPSILON)
+            {
+                let front = self.buffer.pop_front().expect("checked front");
+                self.buffer_time_size -= f64::from(front.time);
+                self.emit_front(front);
+            }
         }
     }
 
@@ -220,10 +236,11 @@ impl FanMover {
     }
 
     fn process_m_command(&mut self, raw: &str, time: &mut f64) -> (i16, bool) {
-        let fan_speed = read_fan_speed(raw, self.flavor);
-        if fan_speed < 0 {
-            return (fan_speed, false);
+        let raw_speed = read_fan_speed(raw, self.flavor);
+        if raw_speed < 0 {
+            return (raw_speed, false);
         }
+        let fan_speed = fan_percent(raw_speed);
         self.current_kickstart = None;
         if self.is_custom_gcode {
             // The flush updates emitted fan state while retaining the previous scheduling speed.
@@ -249,7 +266,7 @@ impl FanMover {
                 );
                 self.put_in_middle(self.buffer.len() - 1, split, data);
             }
-            self.current_kickstart = (kick.time >= 0.0).then_some(kick);
+            self.current_kickstart = (kick.time > 0.0).then_some(kick);
         }
     }
 
@@ -261,8 +278,11 @@ impl FanMover {
             return;
         }
         if front.is_kickstart && front.fan_speed < self.front_buffer_fan_speed {
-            self.output
-                .push_str(&set_fan_line(front.fan_speed, self.gcode_comments));
+            self.output.push_str(&set_fan_line(
+                front.fan_speed,
+                self.gcode_comments,
+                self.part_cooling_fan_min_pwm,
+            ));
             self.front_buffer_fan_speed = front.fan_speed;
         } else {
             self.output.push_str(&front.raw);
