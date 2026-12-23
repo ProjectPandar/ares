@@ -44,16 +44,20 @@ not reach the handler.
   `M83` by exact command word, preserving lowercase behavior through the
   motion, arc, seam, and g1-id accounting.
 - `processor/estimate.rs`, `processor/estimate/commands.rs`,
-  `processor/estimate/elapsed.rs`, `processor.rs`, `processor/delays.rs`:
-  use the same exact command matching for motion command classification and
-  delay/sync dispatch so lowercase motion commands and prefix rejection agree
-  with Native.
+  `processor/delays.rs`: use the same exact command matching for motion
+  command classification and delay/sync dispatch so lowercase motion
+  commands and prefix rejection agree with Native.
+- `processor/estimate/elapsed.rs`, `processor.rs`: keep the post-process
+  export progress/move counter on uppercase `cmd_is` spelling
+  (`GCodeReader.hpp:86-90`), with an exact word boundary, so lowercase
+  commands are timed by the processor but do not advance export M73 markers.
 
 ## Included and deferred
 
 - **Included:** exact uppercase/all-lowercase dispatch for the config and
   motion opcodes above; Klipper-only case-insensitive `SET_VELOCITY_LIMIT`
-  with unclamped live `ACCEL`; exact `G4`/`M400`/`M191` delay dispatch.
+  with unclamped live `ACCEL`; exact `G4`/`M400`/`M191` delay dispatch;
+  uppercase-only export progress counting (`GCodeReader.hpp:86-90`).
 - **Deferred:** `G22`/`G23` move-vertex emission, worker-19-owned
   `G29`/`M622`/`M623`/`VM104`/`VM109` behavior, pressure-advance and
   temperature command lowercase dispatch, and G-code reader coordinate

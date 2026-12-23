@@ -19,7 +19,7 @@ use super::delays::command_delay;
 use super::elegoo;
 use super::filament_change::FilamentChange;
 use super::motion::MotionState;
-use super::motion_util::{command_word, word};
+use super::motion_util::{command_word, is_command, word};
 use super::moves::tags::ParsedLine;
 use super::moves::{MoveRecorder, RecordedMotion};
 use super::schedule::{DelayTarget, PendingDelay};
@@ -259,20 +259,19 @@ impl Estimate {
                     recorder,
                 );
             }
-            let command = code.split_whitespace().next().unwrap_or_default();
-            if command == "VG1" {
+            let command = command_word(code);
+            let is_vg1 = command == "VG1";
+            if is_vg1 {
                 // `process_VG1` advances G1 identity even for no displacement;
                 // it queues a default move_id=0 block and never stores a vertex.
                 g1_line_id += 1;
                 saw_motion_command = true;
             }
-            let virtual_block = (command == "VG1")
-                .then(|| state.virtual_motion(code))
-                .flatten();
-            if command == "VG1" && word(code, 'F').is_some() {
+            let virtual_block = is_vg1.then(|| state.virtual_motion(code)).flatten();
+            if is_vg1 && word(code, 'F').is_some() {
                 recorder.set_feedrate(state.feedrate, false);
             }
-            if command == "VG1" && virtual_block.is_none() {
+            if is_vg1 && virtual_block.is_none() {
                 continue;
             }
             if let Some(block) = virtual_block {
@@ -291,8 +290,8 @@ impl Estimate {
                 );
                 continue;
             }
-            let arc_internal = matches!(command, "G2" | "G3")
-                .then(|| arc_internal_g1_lines(code, command, &state));
+            let arc = is_command(command, "G2") || is_command(command, "G3");
+            let arc_internal = arc.then(|| arc_internal_g1_lines(code, command, &state));
             let arc_start = state.position;
             state.motions_indexed(code, &mut motion_blocks);
             for motion in &motion_blocks {
@@ -311,12 +310,17 @@ impl Estimate {
                 &mut state,
                 (&mut seam_vertices, &mut cache_eligible),
             );
-            let arc = matches!(command, "G2" | "G3");
-            if matches!(command, "G10" | "G11") || word(code, 'F').is_some() {
+            if is_command(command, "G10") || is_command(command, "G11") || word(code, 'F').is_some()
+            {
                 recorder.set_feedrate(state.feedrate, arc);
             }
-            let base_id =
-                g1_line_id + usize::from(matches!(command, "G0" | "G1" | "G28" | "G2" | "G3"));
+            let base_id = g1_line_id
+                + usize::from(
+                    is_command(command, "G0")
+                        || is_command(command, "G1")
+                        || is_command(command, "G28")
+                        || arc,
+                );
             let mut start = line_start;
             let last_segment = motion_blocks.len().saturating_sub(1);
             let mut rewritten = None;

@@ -20,6 +20,7 @@ mod used_filaments;
 mod virtual_motion;
 use crate::options::GCodeFlavor;
 use estimate::Estimate;
+use motion_util::command_word;
 use moves::{MoveRecorder, RecordMode};
 pub(super) use stats::DEFERRED_PLACEHOLDERS;
 
@@ -382,12 +383,6 @@ fn run_pass_two(
 }
 
 fn is_progress_motion(line: &str) -> bool {
-    matches!(
-        line.split(';')
-            .next()
-            .unwrap_or_default()
-            .split_whitespace()
-            .next(),
-        Some("G0" | "G1" | "G2" | "G3")
-    )
+    let code = line.split(';').next().unwrap_or_default().trim();
+    matches!(command_word(code), "G0" | "G1" | "G2" | "G3")
 }

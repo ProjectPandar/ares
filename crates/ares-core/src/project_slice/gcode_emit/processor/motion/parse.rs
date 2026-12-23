@@ -2,45 +2,46 @@
 use super::{MotionBlock, MotionKind, MotionState, arc, firmware, homing};
 use crate::GCodeFlavor;
 use crate::project_slice::gcode_emit::processor::motion_util::{
-    LinearWords, MMMIN_TO_MMSEC, norm, precise_word, scan_linear_code, word,
+    LinearWords, MMMIN_TO_MMSEC, command_word, is_command, norm, precise_word, scan_linear_code,
+    word,
 };
 use std::f64::consts::PI;
 
 impl MotionState {
     pub(super) fn motion(&mut self, code: &str) -> Option<MotionBlock> {
-        if code == "G20" {
+        let command = command_word(code);
+        if is_command(command, "G20") {
             self.units = 25.4;
             return None;
         }
-        if code == "G21" {
+        if is_command(command, "G21") {
             self.units = 1.0;
             return None;
         }
-        if code == "G90" {
+        if is_command(command, "G90") {
             self.relative = false;
             return None;
         }
-        if code == "G91" {
+        if is_command(command, "G91") {
             self.relative = true;
             return None;
         }
-        if code == "M82" {
+        if is_command(command, "M82") {
             self.e_relative = false;
             return None;
         }
-        if code == "M83" {
+        if is_command(command, "M83") {
             self.e_relative = true;
             return None;
         }
-        if code.split_whitespace().next() == Some("G92") {
+        if is_command(command, "G92") {
             self.set_position(code);
             return None;
         }
         if self.handle_config_command(code) || self.handle_cached_feedrate(code) {
             return None;
         }
-        let command = code.split_whitespace().next()?;
-        if command == "G10" || command == "G11" {
+        if is_command(command, "G10") || is_command(command, "G11") {
             // `GCodeProcessor::process_G10/G11` (`GCodeProcessor.cpp:4873-
             // 4893`): emulate a G1 with the retraction E delta and the
             // retraction/deretraction feedrate — the fake G1's line id was
@@ -48,15 +49,16 @@ impl MotionState {
             // unchanged.
             return firmware::emulate_firmware_retraction(self, command);
         }
-        if command == "G28" {
+        if is_command(command, "G28") {
             return self.motion(&homing::homing_g1(code));
         }
-        if matches!(command, "G0" | "G1") {
+        if is_command(command, "G0") || is_command(command, "G1") {
             let precise = self.gcode_flavor == GCodeFlavor::Klipper;
             let words = scan_linear_code(code, precise);
             return self.linear_motion(words);
         }
-        if !matches!(command, "G2" | "G3") {
+        let is_g2 = is_command(command, "G2");
+        if !is_g2 && !is_command(command, "G3") {
             return None;
         }
         if let Some(value) = word(code, 'F') {
@@ -99,12 +101,7 @@ impl MotionState {
             // the center/radius come from `ArcWelder::arc_center`.
             let (i, j, radius) = match word(code, 'R').filter(|r| *r != 0.0) {
                 Some(r) => {
-                    match arc::center_from_radius(
-                        [old[0], old[1]],
-                        [next[0], next[1]],
-                        r,
-                        command != "G2",
-                    ) {
+                    match arc::center_from_radius([old[0], old[1]], [next[0], next[1]], r, !is_g2) {
                         Some(center) => (
                             center[0] - old[0],
                             center[1] - old[1],
@@ -126,16 +123,16 @@ impl MotionState {
                 let start = (-j).atan2(-i);
                 let end = (delta[1] - j).atan2(delta[0] - i);
                 let mut sweep = end - start;
-                sweep = match (command, sweep >= 0.0, sweep <= 0.0) {
-                    ("G2", true, _) => sweep - 2.0 * PI,
-                    ("G3", _, true) => sweep + 2.0 * PI,
+                sweep = match (is_g2, sweep >= 0.0, sweep <= 0.0) {
+                    (true, true, _) => sweep - 2.0 * PI,
+                    (false, _, true) => sweep + 2.0 * PI,
                     _ => sweep,
                 };
                 sweep
             };
             let turns = word(code, 'P').unwrap_or(0.0);
             let turns = if same_xy && turns == 0.0 { 1.0 } else { turns } * 2.0 * PI;
-            sweep += if command == "G2" { -turns } else { turns };
+            sweep += if is_g2 { -turns } else { turns };
             distance = (radius * sweep.abs()).hypot(delta[2]);
             delta[0] = sweep.cos() * radius;
             delta[1] = sweep.sin() * radius;
