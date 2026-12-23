@@ -9,6 +9,13 @@ pub(in crate::project_slice) const CONSTRAINED_TEST_STACK_SIZE: usize = 256 * 10
 mod archive_plate;
 mod belt;
 pub(crate) use belt::kinematics::MachineFrameTransform;
+
+pub(crate) fn validate_belt_printer(
+    project: &Project,
+    resolved: &BoundedResolvedProjectConfig,
+) -> Result<(), SliceError> {
+    belt::admit(project, resolved)
+}
 mod bounds;
 mod capabilities;
 mod closing;
