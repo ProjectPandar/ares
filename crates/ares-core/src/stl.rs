@@ -11,6 +11,14 @@ pub(crate) struct LoadedStl {
     pub(crate) volume: f32,
 }
 
+impl LoadedStl {
+    pub(crate) fn has_non_finite_vertex(&self) -> bool {
+        self.vertices
+            .iter()
+            .any(|point| point.iter().any(|coordinate| !coordinate.is_finite()))
+    }
+}
+
 const BINARY_HEADER_LEN: usize = 80;
 const OLTP_HEADER_LEN: usize = 256;
 const TRIANGLE_COUNT_LEN: usize = 4;
@@ -95,33 +103,37 @@ fn parse_binary(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceErro
     for _ in 0..count {
         let vertex_offset = offset + 12;
         let vertices = [
-            read_point(input, vertex_offset)?,
-            read_point(input, vertex_offset + 12)?,
-            read_point(input, vertex_offset + 24)?,
+            read_point(input, vertex_offset),
+            read_point(input, vertex_offset + 12),
+            read_point(input, vertex_offset + 24),
         ];
         let normal = std::array::from_fn(|axis| {
             let start = offset + axis * 4;
             f32::from_le_bytes(input[start..start + 4].try_into().unwrap())
         });
-        triangles.push(Facet { normal, vertices });
+        // stlinit.cpp:297-308,337: a facet with a NaN vertex leaves the
+        // zero-initialized facet slot; infinite coordinates are kept.
+        if has_nan_vertex(&vertices) {
+            triangles.push(zero_facet());
+        } else {
+            triangles.push(Facet { normal, vertices });
+        }
         offset += BINARY_TRIANGLE_LEN;
     }
 
     Ok(triangles)
 }
 
-fn read_point(input: &[u8], offset: usize) -> Result<Point3, SliceError> {
-    Ok(Point3::new(
-        read_finite_f32(input, offset)?,
-        read_finite_f32(input, offset + 4)?,
-        read_finite_f32(input, offset + 8)?,
-    ))
+fn read_point(input: &[u8], offset: usize) -> Point3 {
+    Point3::new(
+        read_f32(input, offset),
+        read_f32(input, offset + 4),
+        read_f32(input, offset + 8),
+    )
 }
 
-fn read_finite_f32(input: &[u8], offset: usize) -> Result<f32, SliceError> {
-    finite_f32(f32::from_le_bytes(
-        input[offset..offset + 4].try_into().unwrap(),
-    ))
+fn read_f32(input: &[u8], offset: usize) -> f32 {
+    f32::from_le_bytes(input[offset..offset + 4].try_into().unwrap())
 }
 
 fn parse_ascii(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
@@ -182,10 +194,15 @@ fn parse_ascii(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
                 if !has_terminator_separator(raw_line, marker) || vertices.len() != 3 {
                     return Err(malformed_stl());
                 }
-                triangles.push(Facet {
-                    normal,
-                    vertices: [vertices[0], vertices[1], vertices[2]],
-                });
+                let facet = if has_nan_vertex(&[vertices[0], vertices[1], vertices[2]]) {
+                    zero_facet()
+                } else {
+                    Facet {
+                        normal,
+                        vertices: [vertices[0], vertices[1], vertices[2]],
+                    }
+                };
+                triangles.push(facet);
                 vertices.clear();
                 in_facet = false;
             }
@@ -210,14 +227,19 @@ fn has_terminator_separator(line: &str, marker: &str) -> bool {
 }
 
 fn parse_ascii_f32(value: &str) -> Result<f32, SliceError> {
-    finite_f32(value.parse().map_err(|_| malformed_stl())?)
+    value.parse().map_err(|_| malformed_stl())
 }
 
-fn finite_f32(value: f32) -> Result<f32, SliceError> {
-    if value.is_finite() {
-        Ok(value)
-    } else {
-        Err(malformed_stl())
+fn has_nan_vertex(vertices: &[Point3; 3]) -> bool {
+    vertices
+        .iter()
+        .any(|point| point.x.is_nan() || point.y.is_nan() || point.z.is_nan())
+}
+
+fn zero_facet() -> Facet {
+    Facet {
+        normal: [0.0; 3],
+        vertices: [Point3::new(0.0, 0.0, 0.0); 3],
     }
 }
 

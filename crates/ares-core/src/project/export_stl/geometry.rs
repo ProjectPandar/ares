@@ -158,6 +158,9 @@ pub(super) fn mesh_from_model(
     filename: &str,
     unit: Option<StlUnit>,
 ) -> Result<Mesh, SliceError> {
+    if loaded.has_non_finite_vertex() {
+        return Err(SliceError::NonFiniteStlGeometry);
+    }
     let vertices = loaded.vertices.clone();
     let faces = loaded
         .triangles
