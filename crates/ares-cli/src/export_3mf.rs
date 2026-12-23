@@ -20,6 +20,7 @@ mod stl;
 use model::read_model;
 use options::unsupported_option;
 use preflight::{admit_saved_project, import_error, reject_later_project};
+
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
