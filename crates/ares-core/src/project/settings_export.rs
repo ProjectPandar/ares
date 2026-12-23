@@ -42,7 +42,7 @@ fn export_saved_settings(
 
 pub(crate) fn export_loaded_project_settings(
     mut project: super::Project,
-    preparation: flush_matrix::PreparationContext,
+    mut preparation: flush_matrix::PreparationContext,
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
     let overrides = ConfigOverrides::default();
@@ -64,6 +64,7 @@ pub(crate) fn export_loaded_project_settings(
         } else {
             (catalog.refresh_direct_filaments(embedded)?, false)
         };
+        preparation.bind_loaded_nozzle_count(&refreshed)?;
         if refreshed.contains_key("flush_volumes_matrix") {
             refreshed
         } else {

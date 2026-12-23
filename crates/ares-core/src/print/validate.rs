@@ -7,6 +7,7 @@ mod estimated_tower;
 mod extrusion_width;
 mod identity;
 mod imex;
+mod layered_clearance;
 mod layered_exclusion;
 mod layered_wrapping;
 mod mixed_temperature;
@@ -22,6 +23,7 @@ use regex::Regex;
 use crate::{
     ConfigOverrides, GCodeFlavor, PrintValidationKind, ProcessBrimType, ProcessPrintSequence,
     Project, ProjectSettings, SliceError, SliceOptions,
+    geometry::CoordinateScale,
     project::effective_config::{
         resolve_bounded_project_config, types::BoundedResolvedProjectConfig,
     },
@@ -99,7 +101,7 @@ pub(crate) fn validate_applied_project(
     plate_number: u32,
     selected_printer: Option<&str>,
     allow_mix_temp: bool,
-) -> Result<Vec<&'static str>, SliceError> {
+) -> Result<Vec<String>, SliceError> {
     let settings = &resolved.views.full;
     let into_validate = |error: SliceError| into_validate_message(error, settings);
     mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
@@ -108,8 +110,20 @@ pub(crate) fn validate_applied_project(
         &project.documents().project_settings_raw,
         selected_printer,
     )?;
-    layered_wrapping::validate(project, resolved, plate_number)?;
-    layered_exclusion::validate(project, resolved, plate_number, bbl)?;
+    let scale = CoordinateScale::from_printable_area(&settings.printer.remaining.printable_area);
+    let layered = layered_clearance::Context {
+        project,
+        resolved,
+        plate_number,
+        is_bbl: bbl,
+        scale,
+    };
+    let mut layered_warning = String::new();
+    let layered_hulls = if layered_clearance::applies(resolved) {
+        layered.validate(&mut layered_warning)?
+    } else {
+        Vec::new()
+    };
     // Belt admission runs the same check after checking for active brim.
     if !settings.printer.remaining.belt_printer.0 {
         validate_spiral_copies(project, resolved, plate_number)?;
@@ -134,9 +148,21 @@ pub(crate) fn validate_applied_project(
         plate_number,
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
-    let mut warnings = estimated_tower::validate(project, resolved, plate_number)?;
-    warnings.extend(belt_brim_warnings(resolved));
-    warnings.extend(adaptive_pa::warnings(resolved));
+    if layered_clearance::applies(resolved) {
+        estimated_tower::validate(&layered, &layered_hulls, &mut layered_warning)?;
+    }
+    let mut warnings: Vec<String> = belt_brim_warnings(resolved)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    if !layered_warning.is_empty() {
+        warnings.push(layered_warning);
+    }
+    warnings.extend(
+        adaptive_pa::warnings(resolved)
+            .into_iter()
+            .map(str::to_owned),
+    );
     Ok(warnings)
 }
 

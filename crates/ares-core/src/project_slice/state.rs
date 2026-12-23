@@ -35,7 +35,7 @@ pub(super) struct ProjectSliceState {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) looped_objects: Vec<LoopedPrintObject>,
-    pub(super) validation_warnings: Vec<&'static str>,
+    pub(super) validation_warnings: Vec<String>,
     pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
     report_config: ReportConfig,
 }
@@ -227,7 +227,7 @@ pub(super) fn prepare_loaded_project_slice_with_validation(
 pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
-    validation_warnings: Vec<&'static str>,
+    validation_warnings: Vec<String>,
     report_config: ReportConfig,
 }
 
@@ -257,17 +257,21 @@ pub(super) fn apply_plate(
         ReportConfig::from_settings(project.settings(), triangle_count, sliced_count);
     let assembly_settings_applied =
         project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
+    let new_extruder_count = preparation.map_or_else(
+        || project.settings().project.print.nozzle_diameter.0.len(),
+        |(context, _)| context.extruder_count(project.settings()),
+    );
     if let Some((_, overrides)) = preparation {
         if validation.cli {
             project.reapply_plate_cli_overrides(overrides);
         }
-        project.apply_cli_filament_maps(overrides)?;
+        project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }
     if validation.cli_mixed_filament_checks {
         mixed_filament::check_plate(&project, plate_id)?;
     }
     if validation.cli_manual_filament_check {
-        manual_filament::check(&project)?;
+        manual_filament::check(&project, new_extruder_count)?;
     }
     let resolved = match preparation {
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,

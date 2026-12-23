@@ -1,25 +1,17 @@
-//! Print.cpp:932-979,1304-1310: by-layer wrapping-region hull admission.
+//! Print.cpp:932-979,1598-1624: by-layer wrapping-region hull admission.
 use crate::{
-    Point3d, ProcessPrintSequence, Project, ProjectInstance, ProjectObject, ProjectVolumeType,
+    Point3d, Project, ProjectInstance, ProjectObject, ProjectSettings, ProjectVolumeType,
     SliceError,
     geometry::{CoordinateScale, Point, Polygon, convex_hull, intersection_polygons_paths},
-    project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
-pub(super) fn validate(
+pub(super) fn area(
     project: &Project,
-    resolved: &BoundedResolvedProjectConfig,
-    plate_index: u32,
-) -> Result<(), SliceError> {
-    let settings = &resolved.views.full;
-    if settings.process.print.print_sequence != ProcessPrintSequence::ByLayer
-        || !settings.process.gcode.enable_wrapping_detection.0
-    {
-        return Ok(());
-    }
-    let scale = CoordinateScale::from_printable_area(&settings.printer.remaining.printable_area);
+    settings: &ProjectSettings,
+    scale: CoordinateScale,
+) -> Result<Polygon, SliceError> {
     let origin = project.plate_origin();
-    let area = Polygon::new(
+    Ok(Polygon::new(
         settings
             .printer
             .gcode
@@ -28,42 +20,19 @@ pub(super) fn validate(
             .iter()
             .map(|p| point(scale, p.x + origin.0, p.y + origin.1))
             .collect::<Result<Vec<_>, _>>()?,
-    );
-    for object in project.objects() {
-        for instance in object
-            .instances()
-            .iter()
-            .filter(|instance| instance.printable())
-        {
-            if intersects(object, instance, &area, scale)? {
-                return Err(SliceError::LayeredPrintCollision {
-                    message: format!(
-                        "{} is too close to the clumping detection area. There may be collisions when printing.\n",
-                        object.name()
-                    ),
-                    plate_index,
-                    layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-                    wall_loops: settings.process.region.wall_loops.0,
-                    sparse_infill_density: f64::from(
-                        settings.process.region.sparse_infill_density.0 as f32,
-                    ),
-                });
-            }
-        }
-    }
-    Ok(())
+    ))
 }
 
-fn intersects(
+pub(super) fn instance_hulls(
     object: &ProjectObject,
     instance: &ProjectInstance,
-    area: &Polygon,
     scale: CoordinateScale,
-) -> Result<bool, SliceError> {
+) -> Result<Vec<Polygon>, SliceError> {
     let instance_offset = instance
         .transform()
         .transform_point(Point3d::new(0.0, 0.0, 0.0));
     let instance_shift = point(scale, instance_offset.x, instance_offset.y)?;
+    let mut hulls = Vec::new();
     for volume in object
         .volumes()
         .iter()
@@ -91,7 +60,7 @@ fn intersects(
                 point(scale, transformed.x, transformed.y)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let hull = Polygon::new(
+        hulls.push(Polygon::new(
             convex_hull(&points)
                 .into_iter()
                 .map(|p| {
@@ -101,17 +70,18 @@ fn intersects(
                     )
                 })
                 .collect(),
-        );
-        let intersection =
-            intersection_polygons_paths(std::slice::from_ref(area), std::slice::from_ref(&hull))
-                .map_err(|_| {
-                    SliceError::InvalidInput("wrapping region intersection failed".into())
-                })?;
-        if !intersection.is_empty() {
-            return Ok(true);
-        }
+        ));
     }
-    Ok(false)
+    Ok(hulls)
+}
+
+pub(super) fn intersects(left: &[Polygon], right: &[Polygon]) -> Result<bool, SliceError> {
+    if left.is_empty() || right.is_empty() {
+        return Ok(false);
+    }
+    let intersection = intersection_polygons_paths(left, right)
+        .map_err(|_| SliceError::InvalidInput("wrapping region intersection failed".into()))?;
+    Ok(!intersection.is_empty())
 }
 
 fn point(scale: CoordinateScale, x: f64, y: f64) -> Result<Point, SliceError> {

@@ -77,7 +77,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     if !master_in_range {
         let plate_index = traversal.project.first_plate_id();
         if !is_bbl && head_count == 1 {
-            return Err(super::print_sequence::slicing_failure(
+            return Err(SliceError::slicing(
                 current,
                 plate_index,
                 "master_extruder_id out of range",
