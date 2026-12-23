@@ -1,6 +1,6 @@
 use super::super::filament_change::unloads_filament;
 use super::super::motion::{IndexedMotion, KlipperConfig, MotionBlock, MotionKind};
-use super::{SeamDetector, command_word, word};
+use super::{SeamDetector, command_word, is_command, word};
 use crate::GCodeFlavor;
 
 pub(super) fn bed_temperature_too_high(
@@ -112,7 +112,11 @@ pub(super) fn classify_motion_seams(
     // fake firmware retract/unretract delta runs the same seam
     // lifecycle (`:4192-4234`) and can close a pending Outer wall
     // seam before the following travel.
-    if matches!(command, "G0" | "G1" | "G28" | "G10" | "G11")
+    if (is_command(command, "G0")
+        || is_command(command, "G1")
+        || is_command(command, "G28")
+        || is_command(command, "G10")
+        || is_command(command, "G11"))
         && let Some(IndexedMotion { block, .. }) = motion_blocks.first()
     {
         let extruding = !state.wiping
@@ -121,7 +125,8 @@ pub(super) fn classify_motion_seams(
         let seam_vertex = associate_linear_seam(seams, extruding, &mut state.position);
         cache_eligible.push((!block.e_only || state.wiping) && seam_vertex.is_none());
         seam_vertices.push(seam_vertex);
-    } else if matches!(command, "G2" | "G3") && !motion_blocks.is_empty() {
+    } else if (is_command(command, "G2") || is_command(command, "G3")) && !motion_blocks.is_empty()
+    {
         arc_seams(
             seams,
             motion_blocks,
@@ -143,18 +148,23 @@ pub(super) fn synchronizes_planner(
 ) -> bool {
     let command = command_word(code);
     if skip_end_gcode_delays
-        && command == "M400"
+        && is_command(command, "M400")
         && (word(code, 'S').is_some() || word(code, 'P').is_some())
     {
         return false;
     }
-    matches!(command, "M0" | "M1")
-        || matches!(command, "M400" | "M109" | "VM109" | "M190") && flavor == GCodeFlavor::Klipper
-        || matches!(command, "G4" | "M400")
-            && (word(code, 'S').is_some() || word(code, 'P').is_some())
+    is_command(command, "M0")
+        || is_command(command, "M1")
+        || ((is_command(command, "M400")
+            || is_command(command, "M109")
+            || is_command(command, "VM109")
+            || is_command(command, "M190"))
+            && flavor == GCodeFlavor::Klipper)
+        || ((is_command(command, "G4") || is_command(command, "M400"))
+            && (word(code, 'S').is_some() || word(code, 'P').is_some()))
         || measured_g29
-        || command == "M191" && word(code, 'S').unwrap_or(0.0) > 40.0
-        || command == "G92" && word(code, 'E').is_none()
+        || (is_command(command, "M191") && word(code, 'S').unwrap_or(0.0) > 40.0)
+        || (is_command(command, "G92") && word(code, 'E').is_none())
         || unloads_filament(code)
-        || command == "SYNC" && word(code, 'T').is_some()
+        || (is_command(command, "SYNC") && word(code, 'T').is_some())
 }

@@ -9,6 +9,7 @@ pub(super) struct SplitParameters<'a> {
     pub(super) length: f32,
     pub(super) max_segment_length: f32,
     pub(super) use_relative_e_distances: bool,
+    pub(super) high_precision: bool,
     pub(super) original_feedrate: f32,
     pub(super) comment: Option<&'a str>,
 }
@@ -22,6 +23,7 @@ pub(super) fn emit_accel_then_decel(
         length,
         max_segment_length,
         use_relative_e_distances,
+        high_precision,
         original_feedrate,
         comment,
     } = parameters;
@@ -89,7 +91,14 @@ pub(super) fn emit_accel_then_decel(
         }
         let feedrate = pos_start[F]
             + ((target_max_feedrate as f32) - pos_start[F]) * (i as f32 - 0.5) / segments as f32;
-        push_line_to_output(buffer, line, use_relative_e_distances, feedrate, comment);
+        push_line_to_output(
+            buffer,
+            line,
+            use_relative_e_distances,
+            high_precision,
+            feedrate,
+            comment,
+        );
         line.pos_start = line.pos_end;
     }
 
@@ -103,6 +112,7 @@ pub(super) fn emit_accel_then_decel(
         buffer,
         line,
         use_relative_e_distances,
+        high_precision,
         target_max_feedrate as f32,
         None,
     );
@@ -120,7 +130,14 @@ pub(super) fn emit_accel_then_decel(
         }
         let feedrate =
             pos_start[F] + (pos_end_backup[F] - pos_start[F]) * (i as f32 - 0.5) / segments as f32;
-        push_line_to_output(buffer, line, use_relative_e_distances, feedrate, None);
+        push_line_to_output(
+            buffer,
+            line,
+            use_relative_e_distances,
+            high_precision,
+            feedrate,
+            None,
+        );
         line.pos_start = line.pos_end;
     }
 
@@ -129,6 +146,7 @@ pub(super) fn emit_accel_then_decel(
         buffer,
         line,
         use_relative_e_distances,
+        high_precision,
         pos_end_backup[F],
         None,
     );
@@ -147,6 +165,7 @@ pub(super) fn emit_single_slope(
         length,
         max_segment_length,
         use_relative_e_distances,
+        high_precision,
         original_feedrate: _,
         comment,
     } = parameters;
@@ -198,6 +217,7 @@ pub(super) fn emit_single_slope(
                 buffer,
                 line,
                 use_relative_e_distances,
+                high_precision,
                 pos_start[F],
                 comment,
             );
@@ -218,18 +238,39 @@ pub(super) fn emit_single_slope(
         }
         let feedrate =
             pos_start[F] + (pos_end[F] - pos_start[F]) * (i as f32 - 0.5) / segments as f32;
-        push_line_to_output(buffer, line, use_relative_e_distances, feedrate, comment);
+        push_line_to_output(
+            buffer,
+            line,
+            use_relative_e_distances,
+            high_precision,
+            feedrate,
+            comment,
+        );
         comment = None;
         line.pos_start = line.pos_end;
     }
     if l_steady > 0.0 && accelerating {
         line.pos_end[..4].copy_from_slice(&pos_end2[..4]);
         line.pos_provided[..4].fill(true);
-        push_line_to_output(buffer, line, use_relative_e_distances, pos_end[F], comment);
+        push_line_to_output(
+            buffer,
+            line,
+            use_relative_e_distances,
+            high_precision,
+            pos_end[F],
+            comment,
+        );
     } else {
         line.pos_end[..4].copy_from_slice(&pos_end_backup[..4]);
         line.pos_provided[..4].fill(true);
-        push_line_to_output(buffer, line, use_relative_e_distances, pos_end[F], comment);
+        push_line_to_output(
+            buffer,
+            line,
+            use_relative_e_distances,
+            high_precision,
+            pos_end[F],
+            comment,
+        );
     }
     let _ = pos_start_backup;
 }

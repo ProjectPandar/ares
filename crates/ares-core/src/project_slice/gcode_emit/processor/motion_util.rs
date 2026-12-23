@@ -93,6 +93,14 @@ pub(super) fn command_word(code: &str) -> &str {
     &trimmed[..end]
 }
 
+/// Upstream registers each command under its uppercase spelling and its
+/// all-lowercase spelling only (`GCodeProcessor.cpp:2907-2921`).
+pub(super) fn is_command(command: &str, uppercase: &str) -> bool {
+    command == uppercase
+        || (command.eq_ignore_ascii_case(uppercase)
+            && command.bytes().all(|byte| !byte.is_ascii_uppercase()))
+}
+
 /// Parse a complete argument word like `GCodeReader.cpp:29-84`.
 /// A leading `+` carries no value: `fast_float::from_chars` rejects it.
 pub(super) fn word(code: &str, letter: char) -> Option<f64> {
@@ -154,17 +162,6 @@ fn has_nan_payload(value: &str) -> bool {
 
 pub(super) fn clamped_word(code: &str, letter: char, current: f64, maximum: f64) -> f64 {
     word(code, letter).map_or(current, |value| clamp(value, maximum))
-}
-
-/// Parse a `KEY=value` assignment such as Klipper's `SET_VELOCITY_LIMIT
-/// ACCEL=500 ACCEL_TO_DECEL=250`.
-pub(super) fn assignment(code: &str, key: &str) -> Option<f64> {
-    let start = code.find(key)? + key.len();
-    let value = &code[start..];
-    let end = value
-        .find(|character: char| !character.is_ascii_digit() && character != '.')
-        .unwrap_or(value.len());
-    value[..end].trim().parse::<f32>().ok().map(f64::from)
 }
 
 /// `GCodeProcessor.cpp:41`: the feed-rate conversion multiplies by the f32

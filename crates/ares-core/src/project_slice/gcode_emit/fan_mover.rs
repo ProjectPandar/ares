@@ -21,6 +21,7 @@ pub(super) struct BufferData {
     time: f32,
     fan_speed: i16,
     is_kickstart: bool,
+    role: ExtrusionRole,
     /// End coordinates / deltas of a G0/G1 line (`-1` when the word is
     /// absent, mirroring the reader's NaN-free sentinel usage via `has`).
     x: f32,
@@ -40,6 +41,7 @@ impl BufferData {
             time,
             fan_speed,
             is_kickstart,
+            role: ExtrusionRole::None,
             x: -1.0,
             y: -1.0,
             z: -1.0,
@@ -63,6 +65,7 @@ pub(crate) struct FanMover {
     only_overhangs: bool,
     kickstart: f32,
     relative_e: bool,
+    high_precision: bool,
     flavor: GCodeFlavor,
     gcode_comments: bool,
     buffer: VecDeque<BufferData>,
@@ -87,7 +90,7 @@ impl FanMover {
         fan_kickstart: f64,
         only_overhangs: bool,
         relative_e: bool,
-        (flavor, gcode_comments): (GCodeFlavor, bool),
+        (flavor, gcode_comments, high_precision): (GCodeFlavor, bool, bool),
     ) -> Self {
         let delay = if fan_speedup_time > 0.0 {
             (fan_speedup_time as f32).max(0.01)
@@ -99,6 +102,7 @@ impl FanMover {
             only_overhangs,
             kickstart: fan_kickstart as f32,
             relative_e,
+            high_precision,
             flavor,
             gcode_comments,
             buffer: VecDeque::new(),
@@ -117,6 +121,10 @@ impl FanMover {
             position: [0.0; 3],
             e_position: 0.0,
         }
+    }
+
+    pub(super) fn line_high_precision(&self, line: &BufferData) -> bool {
+        self.high_precision && !line.role.is_support()
     }
 
     pub(crate) fn process_gcode_into(&mut self, gcode: &str, flush: bool, out: &mut Vec<u8>) {
@@ -156,7 +164,8 @@ impl FanMover {
                 motion.e = None;
             }
             match command.as_bytes()[0] {
-                b'T' => need_flush = true,
+                // `FanMover.cpp:315-317`: T/t updates the extruder only and never flushes.
+                b'T' => {}
                 b'G' => time = self.process_g_command(command, &mut motion),
                 b'M' => (fan_speed, need_flush) = self.process_m_command(raw, &mut time),
                 _ => {}
@@ -182,12 +191,9 @@ impl FanMover {
             let start = self.position;
             let e_start = self.e_position;
             self.track_motion(&mut motion);
-            self.push_buffer(
-                BufferData::new(raw.to_owned(), time as f32, fan_speed, false),
-                &motion,
-                start,
-                e_start,
-            );
+            let mut data = BufferData::new(raw.to_owned(), time as f32, fan_speed, false);
+            data.role = self.current_role;
+            self.push_buffer(data, &motion, start, e_start);
             self.advance_kickstart(time);
         }
 

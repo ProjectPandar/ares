@@ -41,6 +41,77 @@ fn append_start_gcode(input: &[u8], suffix: &str) -> Vec<u8> {
     })
 }
 
+fn append_before_layer_gcode(input: &[u8], suffix: &str) -> Vec<u8> {
+    let suffix = suffix.to_owned();
+    rewrite_archive(input, move |name, source| {
+        if name != "Metadata/project_settings.config" {
+            return None;
+        }
+        let mut settings: Value = serde_json::from_str(source).unwrap();
+        let start = settings["before_layer_change_gcode"].as_str().unwrap();
+        settings["before_layer_change_gcode"] = json!(format!("{start}{suffix}"));
+        Some(settings.to_string())
+    })
+}
+
+#[test]
+fn lowercase_m204_matches_native_timing() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("official v2.5.0 slicing oracle");
+    let project = append_before_layer_gcode(STOCK, "m204 S1\n");
+    let case = NativeCase::slice_live(&runner, &project, "lowercase-m204-accel-");
+    assert!(case.native.contains("\nm204 S1\n"));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn m2040_prefix_is_not_m204() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("official v2.5.0 slicing oracle");
+    let project = append_before_layer_gcode(STOCK, "M2040 S1\n");
+    let case = NativeCase::slice_live(&runner, &project, "m2040-prefix-");
+    assert!(case.native.contains("\nM2040 S1\n"));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn lowercase_g1_moves_match_native() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("official v2.5.0 slicing oracle");
+    let project = append_before_layer_gcode(
+        STOCK,
+        "g1 X50 Y50 F3000\ng1 X150 Y150 F3000\ng1 X50 Y50 F3000\n",
+    );
+    let case = NativeCase::slice_live(&runner, &project, "lowercase-g1-");
+    assert!(case.native.contains("\ng1 X50 Y50 F3000\n"));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn klipper_lowercase_set_velocity_limit_matches_native() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("official v2.5.0 slicing oracle");
+    let project = append_before_layer_gcode(KLIPPER, "set_velocity_limit ACCEL=1\n");
+    let case = NativeCase::slice_live(&runner, &project, "klipper-lowercase-setvel-");
+    assert!(case.native.contains("\nset_velocity_limit ACCEL=1\n"));
+    case.compare(GenerationMetadata::default());
+}
+
+#[test]
+fn marlin_set_velocity_limit_is_ignored_like_native() {
+    let runner = OrcaRunner::from_env()
+        .unwrap()
+        .expect("official v2.5.0 slicing oracle");
+    let project = append_before_layer_gcode(STOCK, "SET_VELOCITY_LIMIT ACCEL=20000\n");
+    let case = NativeCase::slice_live(&runner, &project, "marlin-setvel-ignored-");
+    assert!(case.native.contains("\nSET_VELOCITY_LIMIT ACCEL=20000\n"));
+    case.compare(GenerationMetadata::default());
+}
+
 #[test]
 fn g29_exact_word_ignores_g290_prefix_like_native() {
     let runner = OrcaRunner::from_env()

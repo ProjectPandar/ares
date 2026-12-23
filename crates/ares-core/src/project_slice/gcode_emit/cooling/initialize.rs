@@ -90,6 +90,7 @@ impl CoolingState {
                     .map(|value| value.0)
                     .collect::<Vec<f64>>(),
                 gcode.use_relative_e_distances.0,
+                full.process.gcode.high_precision_gcode.0,
             )
         });
         Self {

@@ -1,7 +1,6 @@
 //! `ConflictChecker.cpp::getAllLayersExtrusionPathsFromObject` and entity traversal.
 use super::Layer;
 use crate::{
-    ExtrusionRole,
     geometry::Point,
     project_slice::{
         fill_entities::FillExtrusionEntity,
@@ -52,7 +51,7 @@ pub(super) fn support(
         let mut target = Layer::new((layer.print_z - layer.height) as f32);
         for entity in &layer.support_fills {
             entity.for_each_path(&mut |path| {
-                polyline3(&mut target, &path.polyline, is_support(path.role))
+                polyline3(&mut target, &path.polyline, path.role.is_support())
             });
         }
         output.push(target);
@@ -103,7 +102,7 @@ fn fill(output: &mut Layer, entity: &FillExtrusionEntity) {
                 .points()
                 .iter()
                 .map(|point| crate::geometry::Point::new(point.x, point.y)),
-            is_support(path.role),
+            path.role.is_support(),
         ),
         FillExtrusionEntity::VariableWidth(path) => gap(output, path),
     }
@@ -126,12 +125,4 @@ fn polyline3(output: &mut Layer, polyline: &Polyline3, support: bool) {
             .map(|point| Point::new(point.x, point.y)),
         support,
     );
-}
-fn is_support(role: ExtrusionRole) -> bool {
-    matches!(
-        role,
-        ExtrusionRole::SupportMaterial
-            | ExtrusionRole::SupportMaterialInterface
-            | ExtrusionRole::SupportTransition
-    )
 }

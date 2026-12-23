@@ -111,24 +111,26 @@ pub(super) fn split_line(
     data: &mut BufferData,
     percent: f32,
     relative_e: bool,
+    xyz_digits: usize,
+    e_digits: usize,
 ) -> (String, String) {
     let mut before = data.raw.clone();
     if data.dx != 0.0 {
-        before = replace_word(&before, 'X', data.x + data.dx * percent, 3);
+        before = replace_word(&before, 'X', data.x + data.dx * percent, xyz_digits);
     }
     if data.dy != 0.0 {
-        before = replace_word(&before, 'Y', data.y + data.dy * percent, 3);
+        before = replace_word(&before, 'Y', data.y + data.dy * percent, xyz_digits);
     }
     if data.dz != 0.0 {
-        before = replace_word(&before, 'Z', data.z + data.dz * percent, 3);
+        before = replace_word(&before, 'Z', data.z + data.dz * percent, xyz_digits);
     }
     let mut after = data.raw.clone();
     if data.de != 0.0 {
         if relative_e {
-            before = replace_word(&before, 'E', data.de * percent, 5);
-            after = replace_word(&after, 'E', data.de * (1.0 - percent), 5);
+            before = replace_word(&before, 'E', data.de * percent, e_digits);
+            after = replace_word(&after, 'E', data.de * (1.0 - percent), e_digits);
         } else {
-            before = replace_word(&before, 'E', data.e + data.de * percent, 5);
+            before = replace_word(&before, 'E', data.e + data.de * percent, e_digits);
         }
     }
     (before, after)
@@ -145,10 +147,13 @@ pub(super) fn replace_word(line: &str, axis: char, value: f32, digits: usize) ->
 }
 
 pub(super) fn role_from_str(role: &str) -> ExtrusionRole {
-    match role.trim() {
-        "Outer wall" => ExtrusionRole::ExternalPerimeter,
-        "Inner wall" => ExtrusionRole::Perimeter,
-        "Overhang wall" => ExtrusionRole::OverhangPerimeter,
-        _ => ExtrusionRole::None,
-    }
+    ExtrusionRole::from_name(role.trim())
+}
+
+pub(super) fn xyz_digits(high_precision: bool) -> usize {
+    if high_precision { 4 } else { 3 }
+}
+
+pub(super) fn e_digits(high_precision: bool) -> usize {
+    if high_precision { 6 } else { 5 }
 }
