@@ -1,6 +1,8 @@
 //! Instance-mode `Selection` edits and the canvas follow-up that writes
 //! them to the model (`GLCanvas3D::do_move` / `do_rotate` / `do_scale`).
 
+use std::collections::BTreeSet;
+
 use super::eigen::{rotation_transform, scale_transform, translation_transform};
 use super::min_sphere;
 use super::plate_list::{BoundingBox, InstanceKey};
@@ -18,24 +20,39 @@ fn instance_transform(project: &Project, (object, instance): InstanceKey) -> Tra
 /// (`Selection.cpp:1253-1268`, `transform_instance_relative` `:3347-3357`):
 /// `T(c) · T(d) · T(-c) · M` with `c` the dragging centre.
 pub(super) fn translate(project: &mut Project, key: InstanceKey, displacement: [f64; 3]) {
-    let center = selection_bounding_box_center(project, key);
+    translate_selection(project, &BTreeSet::from([key]), displacement);
+}
+
+/// [`translate`] for several selected instances, about their common centre.
+pub(super) fn translate_selection(
+    project: &mut Project,
+    selected: &BTreeSet<InstanceKey>,
+    displacement: [f64; 3],
+) {
+    let center = selection_bounding_box_center(project, selected);
     let trafo = translation_transform(center)
         .then(translation_transform(displacement))
         .then(translation_transform(center.map(|value| -value)));
-    let transform = trafo.then(instance_transform(project, key));
-    project.set_instance_transform(key.0, key.1, transform);
+    pretransform(project, selected, trafo);
 }
 
-/// `Selection::rotate` for a full instance in world coordinates
-/// (`Selection.cpp:1331-1384`): `T(p) · R · T(-p) · M` with `p` the
+/// `trafo · M` for every selected instance.
+fn pretransform(project: &mut Project, selected: &BTreeSet<InstanceKey>, trafo: Transform3d) {
+    for &key in selected {
+        let transform = trafo.then(instance_transform(project, key));
+        project.set_instance_transform(key.0, key.1, transform);
+    }
+}
+
+/// `Selection::rotate` for full instances in world coordinates
+/// (`Selection.cpp:1343-1391`): `T(p) · R · T(-p) · M` with `p` the
 /// bounding-sphere pivot and `R` = `Geometry::rotation_transform(rotation)`.
-pub(super) fn rotate(project: &mut Project, key: InstanceKey, rotation: [f64; 3]) {
-    let (pivot, _) = bounding_sphere(project, key);
+pub(super) fn rotate(project: &mut Project, selected: &BTreeSet<InstanceKey>, rotation: [f64; 3]) {
+    let (pivot, _) = bounding_sphere(project, selected);
     let trafo = translation_transform(pivot)
         .then(rotation_transform(rotation))
         .then(translation_transform(pivot.map(|value| -value)));
-    let transform = trafo.then(instance_transform(project, key));
-    project.set_instance_transform(key.0, key.1, transform);
+    pretransform(project, selected, trafo);
 }
 
 /// Whether a world `TransformationType` is absolute or relative.
@@ -64,7 +81,7 @@ pub(super) fn scale(
         }
         TransformationType::Relative => scale,
     };
-    let center = selection_bounding_box_center(project, key);
+    let center = selection_bounding_box_center(project, &BTreeSet::from([key]));
     let trafo = translation_transform(center)
         .then(scale_transform(relative))
         .then(translation_transform(center.map(|value| -value)));
@@ -221,8 +238,15 @@ fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate:
 /// `Selection::get_bounding_box().center()` (`Selection.cpp:2530`): every
 /// selected volume's local box corners through its world matrix
 /// (`GLVolume::transformed_bounding_box`).
-fn selection_bounding_box_center(project: &Project, key: InstanceKey) -> [f64; 3] {
-    let bbox = selection_bounding_box(project, key);
+fn selection_bounding_box_center(project: &Project, selected: &BTreeSet<InstanceKey>) -> [f64; 3] {
+    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+    for &key in selected {
+        let (min, max) = selection_bounding_box(project, key);
+        for axis in 0..3 {
+            bbox.0[axis] = bbox.0[axis].min(min[axis]);
+            bbox.1[axis] = bbox.1[axis].max(max[axis]);
+        }
+    }
     std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]))
 }
 
@@ -261,17 +285,19 @@ pub(super) fn selection_bounding_box(project: &Project, key: InstanceKey) -> Bou
     bbox
 }
 
-/// `Selection::get_bounding_sphere` over every volume of the instance
+/// `Selection::get_bounding_sphere` over every volume of the instances
 /// (`Selection.cpp:1203-1236`): its centre and radius.
-pub(super) fn bounding_sphere(project: &Project, key: InstanceKey) -> ([f64; 3], f64) {
-    let transform = instance_transform(project, key);
+fn bounding_sphere(project: &Project, selected: &BTreeSet<InstanceKey>) -> ([f64; 3], f64) {
     let mut points = Vec::new();
-    for volume in project.objects()[key.0].volumes() {
-        let world = transform.then(volume.transform());
-        points.extend(volume.mesh().vertices().iter().map(|vertex| {
-            let point = world.transform_point(*vertex);
-            [point.x as f32, point.y as f32, point.z as f32]
-        }));
+    for &key in selected {
+        let transform = instance_transform(project, key);
+        for volume in project.objects()[key.0].volumes() {
+            let world = transform.then(volume.transform());
+            points.extend(volume.mesh().vertices().iter().map(|vertex| {
+                let point = world.transform_point(*vertex);
+                [point.x as f32, point.y as f32, point.z as f32]
+            }));
+        }
     }
     min_sphere::bounding_sphere(&points)
 }
@@ -294,6 +320,9 @@ impl super::PlaterSession {
         instance: usize,
     ) -> Result<([f64; 3], f64), crate::SliceError> {
         self.check(object, instance)?;
-        Ok(bounding_sphere(&self.project, (object, instance)))
+        Ok(bounding_sphere(
+            &self.project,
+            &BTreeSet::from([(object, instance)]),
+        ))
     }
 }
