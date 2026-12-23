@@ -1,0 +1,116 @@
+//! Assembly slicing through the ordinary CLI preset overlay
+//! (`OrcaSlicer.cpp:2475-2526`).
+use super::{
+    LoadSettingsSliceRequest, Placement, ProjectInput, ProjectSource, slice_source,
+    with_load_settings_source,
+};
+use crate::{GenerationMetadata, SliceError, SlicerContext};
+
+/// Slices one assembly plate with the ordinary CLI preset overlay.
+pub async fn slice_assembly(
+    assembly: &crate::Assembly<'_>,
+    request: LoadSettingsSliceRequest<'_>,
+    metadata: GenerationMetadata,
+    context: SlicerContext<'_>,
+) -> Result<Vec<u8>, SliceError> {
+    let LoadSettingsSliceRequest {
+        filename,
+        catalog_json,
+        loaded_sources,
+        uptodate,
+        settings,
+        filaments,
+        plate,
+        overrides,
+        placement,
+        orient,
+        sliced_plate,
+    } = request;
+    let palette = assembly.obj_colours();
+    let mut expanded_filaments = filaments.to_vec();
+    let palette_overrides = if palette.is_empty() {
+        None
+    } else {
+        if filaments.is_empty() {
+            return Err(SliceError::ColoredObjMissingFilaments);
+        }
+        if overrides.contains_key("filament_colour") {
+            return Err(SliceError::ColoredObjFilamentColourOverride);
+        }
+        if filaments.len() < palette.len() {
+            expanded_filaments.extend(std::iter::repeat_n(
+                filaments[0],
+                palette.len() - filaments.len(),
+            ));
+        }
+        let colours = palette
+            .iter()
+            .map(|colour| {
+                let channel = |index: usize| ((colour[index] * 255.0) as i32).clamp(0, 255);
+                format!(
+                    "#{:02X}{:02X}{:02X}{:02X}",
+                    channel(0),
+                    channel(1),
+                    channel(2),
+                    channel(3)
+                )
+            })
+            .collect::<Vec<_>>();
+        Some(overrides.clone().with_filament_colour(&colours))
+    };
+    let request = LoadSettingsSliceRequest {
+        filename,
+        catalog_json,
+        loaded_sources,
+        uptodate,
+        settings,
+        filaments: &expanded_filaments,
+        plate,
+        overrides: palette_overrides.as_ref().unwrap_or(overrides),
+        placement,
+        orient,
+        sliced_plate,
+    };
+    let input = ProjectInput::Assembly(assembly);
+    if request.placement != Placement::Arrange
+        && request.settings.is_empty()
+        && request.filaments.is_empty()
+    {
+        return slice_source(
+            ProjectSource {
+                loaded: None,
+                input,
+                plate: request.plate,
+                profile: None,
+                refresh: None,
+                system_catalog: None,
+                overrides: request.overrides,
+                validate_print: true,
+                validate_post_process: input.has_embedded_3mf(),
+                validate_config: true,
+                validate_loaded_config: true,
+                skip_modified_gcodes: false,
+                allow_mix_temp: false,
+                cli: true,
+                cli_mixed_filament_checks: true,
+                orient: false,
+                upward: None,
+                sliced_plate: Some(request.sliced_plate),
+                max_triangle_count: 0,
+                custom_gcodes: None,
+                downward: None,
+                hub_ams: None,
+                edits: &crate::plater::NO_EDITS,
+            },
+            metadata,
+            false,
+            context,
+        )
+        .map(|processed| processed.gcode);
+    }
+    let bytes = assembly.archive().map_or(&[][..], |file| file.bytes);
+    with_load_settings_source((input, bytes, None), request, None, false, |source| {
+        slice_source(source, metadata, false, context)
+    })
+    .map(|processed| processed.gcode)
+}

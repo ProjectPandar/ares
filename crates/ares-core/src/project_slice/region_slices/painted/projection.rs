@@ -2,7 +2,7 @@
 
 use super::{painted_lines::PaintedLine, preprocess::Layer, projection_visitor};
 use crate::{
-    ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
+    Point3d, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
     geometry::{BoundingBox, CoordinateScale, Line, Point, fixed_gcc_sort_by},
     project::facets_annotation::ordinary_facets,
 };
@@ -23,20 +23,9 @@ pub(super) struct Input<'a> {
     pub(super) scale: CoordinateScale,
 }
 
-fn affine(a: Transform3d, b: Transform3d) -> [[f32; 4]; 3] {
-    let a = a.as_matrix().map(|row| row.map(|x| x as f32));
-    let b = b.as_matrix().map(|row| row.map(|x| x as f32));
-    std::array::from_fn(|row| {
-        std::array::from_fn(|column| {
-            let linear =
-                a[row][0] * b[0][column] + a[row][1] * b[1][column] + a[row][2] * b[2][column];
-            if column == 3 {
-                linear + a[row][3]
-            } else {
-                linear
-            }
-        })
-    })
+fn cast_affine(transform: Transform3d) -> [[f32; 4]; 3] {
+    let matrix = transform.as_matrix();
+    std::array::from_fn(|row| matrix[row].map(|value| value as f32))
 }
 
 fn transformed(matrix: &[[f32; 4]; 3], p: [f32; 3]) -> [f32; 3] {
@@ -94,8 +83,8 @@ fn triangle(
         };
         let lattice = |p: [f32; 3]| {
             Point::new(
-                input.scale.scaled_delta(f64::from(p[0])).round() as i64 - input.center.x(),
-                input.scale.scaled_delta(f64::from(p[1])).round() as i64 - input.center.y(),
+                input.scale.scaled_delta(f64::from(p[0])).round() as i64,
+                input.scale.scaled_delta(f64::from(p[1])).round() as i64,
             )
         };
         let line = Line::new(lattice(a), lattice(b));
@@ -127,10 +116,13 @@ fn clipped(line: Line, (min, max): (Point, Point), scale: CoordinateScale) -> Op
 
 fn volume(
     input: &Input<'_>,
+    centered: Transform3d,
     volume: &ProjectVolume,
     layers: &[Layer],
     output: &mut [Vec<PaintedLine>],
 ) -> Result<(), SliceError> {
+    let product = centered.then(volume.transform());
+    let transform = cast_affine(product);
     for color in 1..input.states {
         let facets = ordinary_facets(
             volume.mesh(),
@@ -143,7 +135,6 @@ fn volume(
         if volume.volume_type() != ProjectVolumeType::ModelPart || facets.triangles.is_empty() {
             continue;
         }
-        let transform = affine(input.transform, volume.transform());
         for indices in facets.triangles {
             let facet = indices.map(|i| transformed(&transform, facets.vertices[i as usize]));
             triangle(input, facet, layers, color, output)?;
@@ -156,9 +147,14 @@ pub(super) fn project(
     input: &Input<'_>,
     layers: &[Layer],
 ) -> Result<Vec<Vec<PaintedLine>>, SliceError> {
+    let centered = input.transform.pretranslated(Point3d::new(
+        -input.scale.unscale(input.center.x()),
+        -input.scale.unscale(input.center.y()),
+        0.0,
+    ));
     let mut output = vec![Vec::new(); layers.len()];
     for source in input.source.volumes() {
-        volume(input, source, layers, &mut output)?;
+        volume(input, centered, source, layers, &mut output)?;
     }
     Ok(output)
 }

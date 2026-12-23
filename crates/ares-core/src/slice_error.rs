@@ -21,6 +21,9 @@ pub enum SliceError {
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
     NonFiniteStlGeometry,
+    /// Coloured OBJ import requires loaded filament presets and no explicit filament_colour.
+    ColoredObjMissingFilaments,
+    ColoredObjFilamentColourOverride,
     /// `Flow.cpp:147-164,201-206`: Flow spacing exceptions.
     FlowSpacing(FlowSpacingError),
     HubAms(String),
@@ -230,6 +233,12 @@ impl fmt::Display for SliceError {
                 write!(f, "invalid plate id {selection}, total {total}")
             }
             Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
+            Self::ColoredObjMissingFilaments => {
+                f.write_str("filament config not loaded when loading colored obj")
+            }
+            Self::ColoredObjFilamentColourOverride => {
+                f.write_str("filament_colour should not be set when loading colored obj")
+            }
             Self::GroundFacePointMiss => f.write_str(
                 "Invalid parameters: no face of any object contains the requested point",
             ),

@@ -8,8 +8,9 @@ use super::{
     ProjectObject, ProjectVolume, Transform3d, multipart::stl_volume, plate_selection,
 };
 use crate::{
-    OrcaInt, SliceError,
+    MtlLookup, OrcaInt, SliceError,
     options::{ObjectOptionOverrides, RegionOptionOverrides},
+    project::obj,
 };
 
 pub use list::AssemblyList;
@@ -76,6 +77,7 @@ pub struct AssemblyFile<'a> {
 pub struct Assembly<'a> {
     pub(crate) source: AssemblySource<'a>,
     pub(crate) arrange_options: AssemblyArrangeOptions,
+    pub(crate) obj_colours: Vec<[f32; 4]>,
 }
 
 #[derive(Debug)]
@@ -86,6 +88,11 @@ pub(crate) enum AssemblySource<'a> {
 }
 
 impl Assembly<'_> {
+    /// OBJ cluster colours appended across this assembly's coloured inputs.
+    pub fn obj_colours(&self) -> &[[f32; 4]] {
+        &self.obj_colours
+    }
+
     pub fn archive(&self) -> Option<AssemblyFile<'_>> {
         match self.source {
             AssemblySource::Archive(file) => Some(file),
@@ -123,6 +130,14 @@ impl<'a> Assembly<'a> {
         files: &[AssemblyFile<'a>],
         filament_ids: &[i32],
     ) -> Result<Self, AssemblyError> {
+        Self::from_models_with_mtl(files, filament_ids, |_, _| MtlLookup::Missing)
+    }
+
+    pub fn from_models_with_mtl(
+        files: &[AssemblyFile<'a>],
+        filament_ids: &[i32],
+        resolve_mtl: impl Fn(&str, &str) -> MtlLookup,
+    ) -> Result<Self, AssemblyError> {
         if files.is_empty() {
             return Err(AssemblyError::Invalid(
                 "Invalid params: --assemble needs at least one input model.".into(),
@@ -146,18 +161,25 @@ impl<'a> Assembly<'a> {
             return Ok(Self {
                 source: AssemblySource::Archive(*file),
                 arrange_options: AssemblyArrangeOptions::default(),
+                obj_colours: Vec::new(),
             });
         }
         let volumes = files
             .iter()
             .enumerate()
             .map(|(index, file)| {
-                if !has_suffix(file.path, "stl") {
+                let mut volume = if has_suffix(file.path, "stl") {
+                    read_stl(*file, basename(file.path), index as u32)?
+                } else if has_suffix(file.path, "obj") {
+                    let file_resolver = |_: &str, name: &str| resolve_mtl(file.path, name);
+                    obj::load(file.bytes, basename(file.path), &file_resolver)
+                        .map_err(|error| AssemblyError::Data(format!("{}: {error}", file.path)))?
+                        .volume
+                } else {
                     return Err(AssemblyError::Invalid(
-                        "positional assembly requires STL inputs or one 3MF".into(),
+                        "positional assembly requires STL, OBJ or one 3MF input".into(),
                     ));
-                }
-                let mut volume = read_stl(*file, basename(file.path), index as u32)?;
+                };
                 set_volume_extruder(
                     &mut volume,
                     filament_ids.get(index).copied().unwrap_or(0).max(0),
@@ -173,6 +195,7 @@ impl<'a> Assembly<'a> {
                 Vec::new(),
             ))),
             arrange_options: AssemblyArrangeOptions::default(),
+            obj_colours: Vec::new(),
         })
     }
 
@@ -180,6 +203,15 @@ impl<'a> Assembly<'a> {
         list: &AssemblyList,
         files: &[AssemblyFile<'_>],
     ) -> Result<Self, AssemblyError> {
+        Self::from_list_with_mtl(list, files, |_, _| MtlLookup::Missing)
+    }
+
+    pub fn from_list_with_mtl(
+        list: &AssemblyList,
+        files: &[AssemblyFile<'_>],
+        resolve_mtl: impl Fn(&str, &str) -> MtlLookup,
+    ) -> Result<Self, AssemblyError> {
+        let resolver: &dyn Fn(&str, &str) -> MtlLookup = &resolve_mtl;
         let files = files
             .iter()
             .map(|file| (file.path, *file))
@@ -188,10 +220,21 @@ impl<'a> Assembly<'a> {
         let mut plate_models = Vec::new();
         let mut names = Vec::new();
         let mut volume_id = 0;
+        let mut obj_colours = Vec::new();
+        let mut filament_counts = Vec::new();
+        let mut rng = obj::colour::Rng::new();
         for (plate_index, plate) in list.plates.iter().enumerate() {
             let assembly_settings = plate.decode_plate_params()?;
             let start = objects.len();
-            list::append_plate_objects(&mut objects, &mut volume_id, &files, plate, plate_index)?;
+            let targets = list::AppendTargets {
+                objects: &mut objects,
+                volume_id: &mut volume_id,
+                all_colours: &mut obj_colours,
+                rng: &mut rng,
+            };
+            let filament_count =
+                list::append_plate_objects(targets, &files, plate, plate_index, resolver)?;
+            filament_counts.push(filament_count);
             let instances = objects[start..]
                 .iter()
                 .map(|object| identity(object.id()))
@@ -206,11 +249,12 @@ impl<'a> Assembly<'a> {
             source: AssemblySource::List(
                 model,
                 AssemblyListPlacement {
-                    filament_counts: list.filament_counts(),
+                    filament_counts,
                     arranged: list.arranged_plate_indexes(),
                 },
             ),
             arrange_options: AssemblyArrangeOptions::default(),
+            obj_colours,
         })
     }
 }
