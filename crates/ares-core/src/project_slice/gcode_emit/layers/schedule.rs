@@ -109,7 +109,12 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .map(|object| object.slicing_parameters())
         .collect::<Vec<_>>();
     let raft = raft_schedule::build(
-        settings,
+        (
+            settings,
+            traversal
+                .resolved
+                .nozzle_diameters(&traversal.resolved.applied_filament_map),
+        ),
         &object_options,
         &first_layer_lslices,
         &slicing_parameters,

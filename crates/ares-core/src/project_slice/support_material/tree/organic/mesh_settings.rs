@@ -3,8 +3,9 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::{
-    ObjectOptions, OrcaFloats, RegionOptions, SliceError,
+    ObjectOptions, RegionOptions, SliceError,
     geometry::{Coord, CoordinateScale},
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         parameters::SlicingParameters,
         perimeters::flow::{SupportFlows, resolve_nominal_external_perimeter_flow},
@@ -17,7 +18,7 @@ pub(in super::super) struct MeshGroupInput<'a> {
     pub(in super::super) object: &'a ObjectOptions,
     pub(in super::super) nominal_flows: &'a SupportFlows,
     pub(in super::super) regions: &'a [RegionOptions],
-    pub(in super::super) nozzle_diameters: &'a OrcaFloats,
+    pub(in super::super) nozzle_diameters: NozzleDiameters<'a>,
     pub(in super::super) resolution: f64,
     pub(in super::super) slicing: &'a SlicingParameters,
     pub(in super::super) scale: CoordinateScale,
