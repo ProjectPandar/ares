@@ -102,9 +102,9 @@ Each line names a closed source-bounded slice, its Ares destination module (with
 Remaining gaps are ordered by the ranked gap inventory. Every open item keeps the future-milestone gate: spec first with the named upstream boundary and Ares destination, then a public parity test against Native, then the bounded implementation.
 
 ### P0 known gap: `--repair --export-3mf`
-- **Upstream boundary:** `MeshRepair.cpp` repair transform (`repair_its`, `exact_cleanup`) behind the Native repair/export route; routes in `docs/architecture/cli-repair-multi-shell.md`.
+- **Upstream boundary:** `MeshRepair.cpp` repair transform (`repair_its`) behind the Native repair/export route; routes in `docs/architecture/cli-repair-multi-shell.md`.
 - **Ares destination:** `crates/ares-cli/src/export_3mf`, `crates/ares-core/src/project/domain/repair.rs`, and the CLI repair action.
-- **Exit criteria:** port the repair transform shared with `exact_cleanup` or return a typed refusal until ported; add a public parity or refusal test for `--repair --export-3mf`; remove the silent no-op; unchanged exact-single-shell repair behavior; formatting, Clippy all targets, and CI parity lanes pass.
+- **Exit criteria:** port the shared repair transform or return a typed refusal until ported; add a public parity or refusal test for `--repair --export-3mf`; remove the silent no-op; unchanged exact-single-shell repair behavior; formatting, Clippy all targets, and CI parity lanes pass.
 
 ### P1: 3MF Save writer
 - **Upstream boundary:** `Format/bbs_3mf.cpp` `_BBS_3MF_Exporter` (`:6171,6292,6318,6418,6912`) and `Plater.cpp:9126-9240`.
@@ -112,7 +112,7 @@ Remaining gaps are ordered by the ranked gap inventory. Every open item keeps th
 - **Exit criteria:** save layer ranges, brim ear points, modifier/negative/enforcer/blocker volumes, painted facets, and partial cut families through the source-cited exporter; add public saved-3MF complete-output parity tests for each admitted shape; preserve current `--export-3mf` controls; no Ares-owned scene-writer abstraction remains.
 
 ### P1: Mesh repair
-- **Upstream boundary:** `MeshRepair.cpp` repair pipeline (`repair_its` and open/holed shell, local self-intersection, multi-shell, CGAL orient fallback paths at `:255-263,850-948,1083-1180`).
+- **Upstream boundary:** `MeshRepair.cpp` repair pipeline (`repair_its` and open/holed shell, local self-intersection, multi-shell, CGAL orient fallback paths at `:255-263,850-948,1083-1180`); order in `docs/architecture/cli-repair-soup-order.md`.
 - **Ares destination:** `crates/ares-core/src/stl/repair.rs`, `crates/ares-core/src/project/domain/repair.rs`, and `crates/ares-core/src/project/export_stl/repair/`.
 - **Exit criteria:** port the named repair stages beyond the exact single-shell branch; add public fixtures for broken downloaded STL shapes and repair controls; match Native repaired output or typed refused contracts exactly; no heuristic replacement.
 
