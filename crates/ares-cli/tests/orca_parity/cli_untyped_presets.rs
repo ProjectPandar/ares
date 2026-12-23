@@ -159,7 +159,8 @@ fn untyped_presets_slice_a_saved_project() {
 fn untyped_presets_slice_an_stl() {
     let case = Case::new("stl");
     let settings = [case.file(MACHINE), case.file(PROCESS)];
-    case.compare(&settings, &[case.file(FILAMENT)], STL, 0);
+    let filament = case.write(FILAMENT, json!({"filament_flow_ratio": ["0.9"]}));
+    case.compare(&settings, &[filament], STL, 0);
 }
 
 #[test]

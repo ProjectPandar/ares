@@ -152,6 +152,8 @@ mod cli_bed_filament;
 mod cli_convert_unit;
 #[path = "cli_debug_logfile.rs"]
 mod cli_debug_logfile;
+#[path = "cli_different_settings.rs"]
+mod cli_different_settings;
 #[path = "cli_empty_layer_warning.rs"]
 mod cli_empty_layer_warning;
 #[path = "cli_enable_timelapse.rs"]
