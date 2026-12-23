@@ -37,7 +37,7 @@ pub(crate) fn deserialize_preset_config<T: DeserializeOwned>(
 pub(crate) fn deserialize_preset_config_for_profile<T: DeserializeOwned>(
     input: RawConfigValue,
 ) -> Result<T, SliceError> {
-    T::deserialize(RawConfigValue::Object(decode_preset_values(input, true)?))
+    T::deserialize(RawConfigValue::Object(decode_preset_values(input)?))
         .map_err(|error| SliceError::InvalidInput(error.to_string()))
 }
 
@@ -45,7 +45,7 @@ pub(crate) fn deserialize_preset_config_for_profile<T: DeserializeOwned>(
 pub(crate) fn deserialize_refreshed_config(
     input: RawConfigValue,
 ) -> Result<super::ProjectSettingsBuilder, String> {
-    let values = decode_preset_values(input, false).map_err(|error| error.to_string())?;
+    let values = decode_preset_values(input).map_err(|error| error.to_string())?;
     super::ProjectSettingsBuilder::deserialize(RawConfigValue::Object(values))
         .map_err(|error| error.to_string())
 }
@@ -54,7 +54,7 @@ pub(crate) fn deserialize_refreshed_config(
 pub(crate) fn deserialize_config_values(
     input: RawConfigValue,
 ) -> Result<super::ProjectSettingsBuilder, String> {
-    let values = decode_preset_values(input, false).map_err(|error| error.to_string())?;
+    let values = decode_preset_values(input).map_err(|error| error.to_string())?;
     crate::options::project_deserialize::deserialize_config_values(RawConfigValue::Object(values))
 }
 
@@ -104,9 +104,10 @@ fn decode_borrowed_value<'a>(
     }
 }
 
+pub(crate) use super::model_config_deserialize::wire::decode_document_scalar_strings;
+
 fn decode_preset_values(
     input: RawConfigValue,
-    decode_scalar_strings: bool,
 ) -> Result<BTreeMap<String, RawConfigValue>, SliceError> {
     let RawConfigValue::Object(mut values) = input else {
         unreachable!("preset config loader receives an option object")
@@ -117,11 +118,7 @@ fn decode_preset_values(
         };
         let kind = definition.kind;
         let decoded = match value {
-            RawConfigValue::Text(value)
-                if is_vector(kind)
-                    || scalar::is_scalar(kind)
-                    || (decode_scalar_strings && kind == OptionValueKind::String) =>
-            {
+            RawConfigValue::Text(value) if is_vector(kind) || scalar::is_scalar(kind) => {
                 Some(decode_option(kind, value))
             }
             RawConfigValue::List(values) if is_string_array(values) => Some(

@@ -13,7 +13,7 @@ pub(crate) fn deserialize_config_values_with_overrides(
     input: RawConfigValue,
     overrides: &ConfigOverrides,
 ) -> Result<ProjectSettingsBuilder, String> {
-    let values = decode_preset_values(input, false).map_err(|error| error.to_string())?;
+    let values = decode_preset_values(input).map_err(|error| error.to_string())?;
     project_deserialize::deserialize_config_map_with_overrides(
         RawConfigValue::Object(values),
         overrides,
@@ -42,7 +42,7 @@ pub(crate) fn deserialize_refreshed_config_with_overrides(
     input: RawConfigValue,
     overrides: &ConfigOverrides,
 ) -> Result<ProjectSettingsBuilder, String> {
-    let values = decode_preset_values(input, false).map_err(|error| error.to_string())?;
+    let values = decode_preset_values(input).map_err(|error| error.to_string())?;
     deserialize_project_builder_with_overrides(RawConfigValue::Object(values), overrides)
 }
 
@@ -61,7 +61,7 @@ pub(crate) fn deserialize_preset_project_builder_with_overrides(
     input: RawConfigValue,
     overrides: &ConfigOverrides,
 ) -> Result<ProjectSettingsBuilder, String> {
-    let values = decode_preset_values(input, true).map_err(|error| error.to_string())?;
+    let values = decode_preset_values(input).map_err(|error| error.to_string())?;
     project_deserialize::deserialize_project_builder_with_overrides(
         RawConfigValue::Object(values),
         overrides,
