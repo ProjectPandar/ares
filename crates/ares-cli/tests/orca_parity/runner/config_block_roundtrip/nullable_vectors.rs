@@ -55,6 +55,8 @@ mod nozzle_manual;
 mod overlays;
 #[path = "nullable_vectors/plate_metadata_order.rs"]
 mod plate_metadata_order;
+#[path = "nullable_vectors/printed_skirt.rs"]
+mod printed_skirt;
 #[path = "nullable_vectors/process_vector_readers.rs"]
 mod process_vector_readers;
 #[path = "nullable_vectors/retraction_column.rs"]

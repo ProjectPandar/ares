@@ -12,7 +12,7 @@ const MODEL: &str = "3D/3dmodel.model";
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 
 #[derive(Clone, Copy)]
-pub(super) enum Shape {
+pub(crate) enum Shape {
     Cubes(&'static [u32]),
     /// The first and the third cube, far enough apart to print one after the other.
     Spread,
@@ -49,7 +49,7 @@ impl Shape {
 }
 
 /// `height` scales the 10 mm cubes; `update` replaces project settings.
-pub(super) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
+pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
     let mut settings = json!({
         "bridge_line_width": "0.35",
         "extruder_nozzle_stats": ["Standard#1", "Standard#6"],

@@ -11,7 +11,7 @@ use crate::{
 };
 
 #[path = "mixed_nozzle_diameter/input.rs"]
-mod input;
+pub(super) mod input;
 use input::{Shape, project};
 
 /// The complete output must match; `present` are Native lines that show the case is exercised.
