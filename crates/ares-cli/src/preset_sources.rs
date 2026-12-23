@@ -250,7 +250,10 @@ pub(super) fn load<'a>(
             if id != library && vendor::exists(root, library) {
                 vendor::add_vendor(&mut sources, &mut loaded, root, library)?;
             }
-            vendor::add_vendor(&mut sources, &mut loaded, root, id)?;
+            // PresetBundle.cpp:618-647,689-722: a vendor manifest error is a
+            // per-candidate failure in resolve_preset_config_type, not a
+            // global load error.
+            let _ = vendor::add_vendor(&mut sources, &mut loaded, root, id);
             break;
         }
     }

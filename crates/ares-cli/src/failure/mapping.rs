@@ -312,7 +312,11 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::InvalidPresetFile(_) => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]
             output,
-            format!("{error}\n"),
+            if error.to_string().starts_with("operator():file ") {
+                error.to_string()
+            } else {
+                format!("{error}\n")
+            },
         ),
     }
 }
