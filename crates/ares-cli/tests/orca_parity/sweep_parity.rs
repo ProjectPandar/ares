@@ -21,6 +21,9 @@ mod a1_timelapse_toolchange;
 #[path = "sweep_parity/n1_seam_mesh.rs"]
 mod n1_seam_mesh;
 
+#[path = "sweep_parity/n2_auto_brim.rs"]
+mod n2_auto_brim;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
