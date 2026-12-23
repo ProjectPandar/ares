@@ -28,7 +28,7 @@ pub(super) fn load_with_profile(
     load_with_profile_preparation(project, profile, None, None).map(|(loaded, _)| loaded)
 }
 
-fn load_with_profile_preparation(
+pub(super) fn load_with_profile_preparation(
     project: &ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,

@@ -41,7 +41,9 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
   `ProjectPresetRefresh::apply_to_project`, saved CLI bytes' embedded and
   direct-catalog config application, and saved-settings export. Contexts
   without a bound merged view retain the existing typed nozzle-count
-  fallback.
+  fallback. Helpers split to keep touched modules under 400 lines:
+  `project_slice/profile_project.rs`, `project_slice/source/input.rs`,
+  `profiles/entry/load_settings/compose.rs`, and `effective_config.rs`.
 
 ## Included / deferred
 
