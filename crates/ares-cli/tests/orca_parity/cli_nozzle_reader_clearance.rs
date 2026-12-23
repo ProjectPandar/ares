@@ -2,10 +2,7 @@
 //! filament restrictions on plates, mixed filaments and auto modes.
 #![cfg(target_os = "linux")]
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
 
 use crate::{
     artifacts, golden::compare_ordered_bytes_generator_only,
@@ -116,17 +113,9 @@ fn mixed_disallowed_map_refused_like_native() {
     );
 }
 
-struct Outcome {
-    root: PathBuf,
-    stderr: String,
-}
-
-fn compare(label: &str, project: &[u8], flags: &[&str]) -> Outcome {
+fn compare(label: &str, project: &[u8], flags: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return Outcome {
-            root: PathBuf::new(),
-            stderr: String::new(),
-        };
+        return;
     };
     let root = tempfile::Builder::new()
         .prefix(&format!("cli-nozzle-reader-clearance-{label}-"))
@@ -190,9 +179,6 @@ fn compare(label: &str, project: &[u8], flags: &[&str]) -> Outcome {
         },
         &context,
     );
-    let stderr =
-        String::from_utf8_lossy(&fs::read(root.join("ares/stderr.log")).unwrap()).into_owned();
-    Outcome { root, stderr }
 }
 
 fn compare_optional(native: &Path, ares: &Path, compare: impl FnOnce(&[u8], &[u8]), context: &str) {
