@@ -1,11 +1,11 @@
-use std::{fs, process::Command};
+use std::fs;
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use serde_json::{Value, json};
 
 use super::{
-    OrcaRunner, native_api_cli::NativeCase, profile_entry::plater_archive::rewrite_archive,
-    repo_root,
+    OrcaRunner, application, native_api_cli::NativeCase,
+    profile_entry::plater_archive::rewrite_archive, repo_root,
 };
 
 const H2C_SINGLE: &[u8] = include_bytes!(
@@ -19,6 +19,24 @@ const ENDER3: &[u8] = include_bytes!("../../../../../tests/parity/orca_cli_ender
 const BBL_CUSTOM: &str = "; FEATURE: Custom\n";
 const MARLIN_CUSTOM: &str = ";TYPE:Custom\n";
 const SLOT_MARKER: &str = "; END_FILAMENT ";
+const TIQ2_CONFIG_LINES: [&str; 16] = [
+    "; default_nozzle_volume_type = Standard,Standard",
+    "; extruder_variant_list = \"Direct Drive Standard\";\"Direct Drive Standard\"",
+    "; filament_change_length_nc = 10,10",
+    "; filament_dev_ams_drying_ams_limitations = ;",
+    "; filament_dev_ams_drying_heat_distortion_temperature = 0,0",
+    "; filament_dev_ams_drying_temperature = 0,0",
+    "; filament_dev_ams_drying_time = 0,0",
+    "; filament_dev_chamber_drying_bed_temperature = 0,0",
+    "; filament_dev_chamber_drying_time = 0,0",
+    "; filament_dev_drying_cooling_temperature = 0,0",
+    "; filament_dev_drying_softening_temperature = 0,0",
+    "; filament_prime_volume = 45,45",
+    "; filament_prime_volume_nc = 60,60",
+    "; initial_layer_fan_speed = -1,-1",
+    "; print_extruder_id = 1,2",
+    "; printer_extruder_id = 1,1",
+];
 
 #[test]
 fn stock_h2c_machine_end_uses_the_single_filament() {
@@ -62,6 +80,29 @@ fn non_semm_machine_end_inherits_the_last_configured_filament_slot() {
             assert_eq!(end_slot_marker(stream), "; END_FILAMENT 1");
         },
         end_slot_marker,
+    );
+}
+
+#[test]
+fn non_semm_tiq2_config_columns_match_native_complete_output() {
+    check(
+        "tiq2-config-columns-",
+        || with_tiq2_end(""),
+        |stream| {
+            for line in TIQ2_CONFIG_LINES {
+                assert!(
+                    stream.lines().any(|actual| actual == line),
+                    "Native premise: {line}"
+                );
+            }
+            assert!(
+                !stream
+                    .lines()
+                    .any(|line| line.starts_with("; filament_retract_length_nc = ")),
+                "Native omits the nil-policy filament retract override"
+            );
+        },
+        |stream| end_parts(stream, MARLIN_CUSTOM).1,
     );
 }
 
@@ -226,7 +267,7 @@ fn check(
     let api = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()
-        .block_on(ares_core::slice_project_plate_validated(
+        .block_on(application::slice_project_plate_validated(
             &project,
             GenerationMetadata::deterministic(2026, 1, 1, 0, 0, 0),
             Some(1),
@@ -234,7 +275,7 @@ fn check(
             SlicerContext::new(0),
         ));
     let cli_path = case.root.join("ares.cli.gcode");
-    let cli = Command::new(env!("CARGO_BIN_EXE_ares"))
+    let cli = application::cli_command()
         .args(["slice", "-o"])
         .arg(&cli_path)
         .arg(case.root.join("input.3mf"))
@@ -249,14 +290,23 @@ fn check(
         case.root,
         String::from_utf8_lossy(&cli.stderr)
     );
-    let cli = fs::read_to_string(cli_path).unwrap();
+    let cli = fs::read(&cli_path).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(case.native.as_bytes(), &api)
+        .unwrap_or_else(|error| panic!("API {prefix} complete output: {error}; {:?}", case.root));
+    crate::golden::compare_ordered_bytes_generator_only(case.native.as_bytes(), &cli)
+        .unwrap_or_else(|error| panic!("CLI {prefix} complete output: {error}; {:?}", case.root));
     assert_eq!(
         region(std::str::from_utf8(&api).unwrap()),
         native,
         "API at {:?}",
         case.root
     );
-    assert_eq!(region(&cli), native, "CLI at {:?}", case.root);
+    assert_eq!(
+        region(std::str::from_utf8(&cli).unwrap()),
+        native,
+        "CLI at {:?}",
+        case.root
+    );
 }
 
 fn end_parts<'a>(stream: &'a str, custom: &str) -> (&'a str, &'a str) {

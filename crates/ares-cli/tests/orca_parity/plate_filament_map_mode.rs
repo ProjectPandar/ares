@@ -72,6 +72,11 @@ fn compare_slice(map: Option<&str>, settings: [&str; 3], markers: &[&str]) {
     fs::write(native.root.join("ares.stderr"), &actual.stderr).unwrap();
     assert!(actual.status.success(), "{:?}: {:?}", native.root, actual);
     let actual = fs::read_to_string(native.root.join("out/plate_1.gcode")).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(
+        native.native.as_bytes(),
+        actual.as_bytes(),
+    )
+    .unwrap_or_else(|error| panic!("complete output: {error}; {:?}", native.root));
     assert_grouping(&actual, settings, markers);
 }
 
