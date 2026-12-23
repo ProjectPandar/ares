@@ -24,6 +24,19 @@ fn sub_matrix(segment: Option<&[f64]>, physical: &[usize], slots: usize) -> Vec<
 }
 
 impl Project {
+    pub(crate) fn prepare_cli_flush_matrix(
+        &mut self,
+        context: &crate::options::flush_matrix::PreparationContext,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        crate::options::flush_matrix::prepare(
+            &mut self.settings,
+            &self.documents.project_settings_raw,
+            context,
+            overrides,
+        )
+    }
+
     /// `physical_filament_config_indices` (`libslic3r/PresetBundle.cpp:4488-4495`).
     fn physical_slots(&self) -> Vec<usize> {
         self.filament_slots()

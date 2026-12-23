@@ -116,6 +116,9 @@ impl LoadedPresetSources {
             let Some(name) = raw.name else {
                 return Err(invalid("missing field `name`".to_owned()));
             };
+            let mut fields = raw.fields;
+            crate::options::json_deserialize::decode_document_scalar_strings(&mut fields)
+                .map_err(invalid)?;
             let document = ProfileDocument {
                 kind: kind_str.to_owned(),
                 name,
@@ -123,7 +126,7 @@ impl LoadedPresetSources {
                 instantiation: raw.instantiation,
                 includes: raw.includes,
                 preserve_default_thumbnails: false,
-                fields: raw.fields,
+                fields,
             };
             parsed.push((collection_name.as_str(), kind, document, identity));
         }

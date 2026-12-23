@@ -236,6 +236,8 @@ mod profile_overlay_default_gcodes;
 #[cfg(test)]
 #[path = "project_export_metadata.rs"]
 mod project_export_metadata;
+#[path = "project_text_escapes.rs"]
+mod project_text_escapes;
 #[cfg(test)]
 #[path = "scarf_default_threshold.rs"]
 mod scarf_default_threshold;

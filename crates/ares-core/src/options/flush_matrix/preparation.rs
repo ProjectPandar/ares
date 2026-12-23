@@ -74,7 +74,11 @@ pub(crate) fn prepare_palette(
     raw: &ProjectSettingsRaw,
 ) -> Result<Option<bool>, SliceError> {
     // CLI:1893,2528-2529: count selected presets, not diameter overrides.
-    let filament_count = settings.project.preset.filament_settings_id.0.len();
+    let filament_count = if raw.contains_key("filament_settings_id") {
+        settings.project.preset.filament_settings_id.0.len()
+    } else {
+        0
+    };
     let has_palette = raw.contains_key("filament_colour");
     let mut palette_raw = ProjectSettingsRaw::default();
     // Config.cpp:323–341,1721–1741: option(key, true) clones the registered

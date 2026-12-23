@@ -49,14 +49,8 @@ pub(super) fn load_settings_preset_names(
                     .map(|parent| cli_different_settings(&document.fields, parent))
                     .transpose()?;
                 machine = Some(descriptor(&document));
-                if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model")
-                    && let Ok(RawConfigValue::Text(model)) =
-                        crate::options::json_deserialize::decode(
-                            crate::OptionValueKind::String,
-                            model,
-                        )
-                {
-                    printer_model = model;
+                if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model") {
+                    printer_model = model.clone();
                 }
                 if direct_stl {
                     let mut raw = ProjectSettingsRaw::default();
