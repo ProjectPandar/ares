@@ -12,7 +12,7 @@ pub(super) fn geometric_unprintables(
     config: &DynamicPrintConfig,
 ) -> Result<Vec<BTreeSet<usize>>, SliceError> {
     let settings = &traversal.resolved.views.full;
-    let count = settings.project.print.nozzle_diameter.0.len();
+    let count = traversal.resolved.new_extruder_count;
     let mut result = vec![BTreeSet::new(); count];
     if count == 1 {
         return Ok(result);

@@ -232,14 +232,18 @@ pub(super) fn apply_plate(
         ReportConfig::from_settings(project.settings(), triangle_count, sliced_count);
     let assembly_settings_applied =
         project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
+    let new_extruder_count = preparation.map_or_else(
+        || project.settings().project.print.nozzle_diameter.0.len(),
+        |(context, _)| context.extruder_count(project.settings()),
+    );
     if let Some((_, overrides)) = preparation {
         if validation.cli {
             project.reapply_plate_cli_overrides(overrides);
         }
-        project.apply_cli_filament_maps(overrides)?;
+        project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }
     if validation.cli_manual_filament_check {
-        manual_filament::check(&project)?;
+        manual_filament::check(&project, new_extruder_count)?;
     }
     let resolved = match preparation {
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
