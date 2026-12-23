@@ -160,44 +160,57 @@ Ares (`project_slice/gcode_emit/tool_ordering/collect.rs`, `next_support_extrude
 
 The uninitialized axes are independent: a template that moves only in Y leaves
 `pos.x()` unset, a template that moves only in X leaves `pos.y()` unset, and a
-template with no executed XY move leaves both unset. In
-`GCode.cpp:1521-1523`, `Vec3f gcode_last_pos;` is declared without
-initialization and the return of `GCodeProcessor::get_last_position_from_gcode`
-(`GCodeProcessor.cpp:4331-4418`) is ignored; the parser writes only axes that
-appear in executed `G0`/`G1`/`G2`/`G3` words. The same missing-axis read also
-applies when Y is absent: the scanner's `pos.y()` is equally indeterminate.
+template with no executed XY move leaves both unset. In `GCode.cpp:1521-1523`,
+`Vec3f gcode_last_pos;` is declared without initialization and the return of
+`GCodeProcessor::get_last_position_from_gcode` (`GCodeProcessor.cpp:4331-4418`)
+is ignored; the parser writes only axes that appear in executed
+`G0`/`G1`/`G2`/`G3` words. `toolchange_gcode_str` at `:1522` is the rendered
+`change_filament_gcode` plus the toolchange command; `nozzle_change_gcode_trans`
+is prepended to `end_filament_gcode_str` at `:1257`, not to this string, so the
+stock empty nozzle-change setting does not define an axis here. A template's
+`{else}` branch for `next_filament_id == 255` emits
+`G1 X[x_after_toolchange] Y[y_after_toolchange]`, defining both axes; custom
+scripts can also define an axis.
 
-Scanning all shipped `change_filament_gcode` templates that select the Type1
-`append_tcr` path (`GCode.cpp:1218-1538`):
+`wipe_avoid_perimeter` in the template is the same bool as
+`is_used_travel_avoid_perimeter` (`GCode.cpp:1226-1227,1449`). When it is false,
+`:1515-1518` travels straight to the tower start and `gcode_last_pos` is never
+declared or read, so a skipped-points path does not enter this UB. All shipped
+Bambu Lab process profiles inherit the `PrintConfig.cpp:8449-8452` default
+`prime_tower_skip_points=true` (no shipped BBL process or machine profile
+overrides it).
 
-- `Bambu Lab H2C 0.4 nozzle`: default `prime_tower_skip_points=1` executes
-  `G1 X{wipe_avoid_pos_x}` (X defined) but moves Y only with `G387`, which the
-  scanner ignores, so **Y is unset**; with `prime_tower_skip_points=0` or the
-  same-extruder nozzle-change path, `wipe_avoid_perimeter=false`, so no `G1 X`
-  executes and **both X and Y are unset**.
-- `Bambu Lab A2L 0.4 nozzle`: no executed XY motion words in the normal
-  branch, so **both X and Y are unset**.
-- `Bambu Lab X2D 0.4 nozzle`: `G1 Y256` defines Y; **X is unset**.
-- `Bambu Lab P2S 0.4 nozzle`: `G1 Y247`/`G1 Y217`/`G1 Y256` define Y; **X is
-  unset**.
-- `Bambu Lab H2D 0.4 nozzle`, `H2D Pro 0.4 nozzle`, `H2S 0.4 nozzle`: default
-  skip points execute `G1 Y320`, `G1 X{wipe_avoid_pos_x}`, `G1 Y295`,
-  `G1 Y265`, defining both axes; with skip points off only the Y moves remain,
-  so **X is unset**.
-- `Bambu Lab X1`, `X1 Carbon`, `X1E`, `P1P`, `P1S`, `A1`, `A1 mini` and the
-  shipped Qidi `type1` templates execute both an X and a Y motion word; neither
-  axis is unset. The Type2 `append_tcr2` path initializes `last_gcode_pos` from
-  the writer position (`GCode.cpp:1790`) and is not affected.
+Stock templates reaching the read on the normal `next_filament_id < 255`
+branch, with the stock default skip points on:
 
-The saved `h2c-0.6-two-heads.3mf` template omits X (Y=265 defined), and the
-saved X2D `print-bed-two-plates.3mf` omits X (Y=256 defined). With the last
-executed move changed to `G1 X100 Y265 F18000` or `G1 X300 Y265 F18000`
-(H2C, tower on both sides) and `G1 X50 Y256 F18000` or
-`G1 X230 Y256 F18000` (X2D slice 2), both axes are defined: official and seeded
-Native each repeated identically over five runs and matched Ares complete
-generator-only output byte-for-byte. The previous H2C differences
-(`Y230.557` vs `Y230.556`, the `Y234.904`/`Y238.485` route choice, and M73
-ordering) therefore came from the unset start and vanish with explicit X; there
-is no remaining defined-behavior fix. Ares keeps its deterministic zero start
-for templates that leave an axis unset and claims no byte equality against
-Native's undefined value.
+- `Bambu Lab H2C 0.4 nozzle`, 2.5.0 stock template: `G1 X{wipe_avoid_pos_x}`
+  defines X; Y is moved only by `G387`, which the parser ignores, so **Y is
+  unset** (unless the TPU High Flow branch executes `G1 X30 Y30`/`G1 X300 Y30`).
+  The saved H2C 0.6 script from profile 02.08.01.55
+  (`h2c-0.6-two-heads.3mf`) is the older shape: it sets Y (last `G1 Y265`) and
+  leaves **X unset**.
+- `Bambu Lab A2L 0.4 nozzle`, 2.5.0 stock template: no executed XY motion
+  words in this branch, so **both X and Y are unset**.
+- `Bambu Lab X2D 0.4 nozzle`, 2.5.0 stock template: `G1 Y256` defines Y;
+  **X is unset**.
+- `Bambu Lab P2S 0.4 nozzle`, 2.5.0 stock template: `G1 Y247`, `G1 Y217`,
+  `G1 Y256` define Y; **X is unset**.
+
+The `next_filament_id == 255` else branch defines both axes on all four.
+`Bambu Lab H2D`, `H2D Pro`, and `H2S` 2.5.0 stock templates define both axes
+whenever the read happens (`G1 Y320`, `G1 X{wipe_avoid_pos_x}`, `G1 Y295`,
+`G1 Y265`), and skip points off skips the read, so they are unaffected.
+`Bambu Lab X1`, `X1 Carbon`, `X1E`, `P1P`, `P1S`, `A1`, `A1 mini` and the
+shipped Qidi `type1` templates execute both an X and a Y motion word; neither
+axis is unset. The Type2 `append_tcr2` path initializes `last_gcode_pos` from
+the writer position (`GCode.cpp:1790`) and is not affected.
+
+With the last executed move changed to `G1 X100 Y265 F18000` or
+`G1 X300 Y265 F18000` (saved H2C, tower on both sides) and
+`G1 X50 Y256 F18000` or `G1 X230 Y256 F18000` (saved X2D slice 2), both axes
+are defined: official and seeded Native each repeated identically over five
+runs and matched Ares complete output except the `; generated by` line. The
+`Y230.557` vs `Y230.556`, the `Y234.904`/`Y238.485` route choice, and M73
+ordering were therefore consequences of the unset start. Ares keeps its
+deterministic zero start when an axis is unset and makes no byte-equality claim
+against Native's undefined value.
