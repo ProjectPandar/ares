@@ -30,11 +30,15 @@ pub(super) fn fill_holes(
         .collect();
     let mut done = vec![false; borders.len()];
     for members in groups(vertices, &borders, tolerance) {
-        if let Some(patch) = region(vertices, faces, &borders, &members) {
-            faces.extend(patch);
-            for index in members {
-                done[index] = true;
+        match region(vertices, faces, &borders, &members) {
+            Region::Patch(patch) => {
+                faces.extend(patch);
+                for index in members {
+                    done[index] = true;
+                }
             }
+            Region::Rejected => {}
+            Region::KeepInput => return Err(Failure::NoVolume),
         }
     }
     let mut left = borders.iter().zip(done).filter(|(_, done)| !done);
@@ -188,15 +192,18 @@ fn groups(vertices: &[Vertex], borders: &[Border], tolerance: f64) -> Vec<Vec<us
         .collect()
 }
 
+enum Region {
+    Patch(Vec<Face>),
+    Rejected,
+    KeepInput,
+}
+
 /// Build and validate the complete region before mutating the soup.
 /// A failed group leaves all its borders available for single-hole fill.
-fn region(
-    vertices: &[Vertex],
-    faces: &[Face],
-    borders: &[Border],
-    members: &[usize],
-) -> Option<Vec<Face>> {
-    let (normal, _) = borders[members[0]].plane?;
+fn region(vertices: &[Vertex], faces: &[Face], borders: &[Border], members: &[usize]) -> Region {
+    let Some((normal, _)) = borders[members[0]].plane else {
+        return Region::Rejected;
+    };
     let helper = if normal[0].abs() < 0.9 {
         [1.0, 0.0, 0.0]
     } else {
@@ -220,18 +227,35 @@ fn region(
             [dot(p, e1), dot(p, e2)]
         })
         .collect();
-    let patch: Vec<_> = cdt::triangulate(&projected, &ranges)?
-        .into_iter()
-        .map(|f| f.map(|i| index[i]))
-        .collect();
+    let Some(patch) = cdt::triangulate(&projected, &ranges) else {
+        return Region::Rejected;
+    };
+    let patch: Vec<_> = patch.into_iter().map(|f| f.map(|i| index[i])).collect();
     let edges = |&[a, b, c]: &Face| [(a, b), (b, c), (c, a)];
     let added: HashSet<_> = patch.iter().flat_map(edges).collect();
-    if faces.iter().flat_map(edges).any(|e| added.contains(&e)) {
-        return None;
-    }
-    members
+    if !members
         .iter()
         .flat_map(|&i| borders[i].edges())
         .all(|e| added.contains(&e))
-        .then_some(patch)
+    {
+        return Region::Rejected;
+    }
+    let existing: HashSet<_> = faces.iter().flat_map(edges).collect();
+    if let Some(index) = patch
+        .iter()
+        .position(|face| edges(face).into_iter().any(|edge| existing.contains(&edge)))
+    {
+        // Observed with NDEBUG: add_face creates new edges whose opposite
+        // halfedges stay null_face; remove_face only marks the added faces
+        // removed. The single-loop/fan fills do not pair those internal
+        // halfedges, so is_closed(mesh) is false after collect_garbage and
+        // repair_soup fails, leaving the caller to keep the input
+        // (MeshRepair.cpp:748-751,823-841,1083,1120,1215-1218).
+        return if index > 0 {
+            Region::KeepInput
+        } else {
+            Region::Rejected
+        };
+    }
+    Region::Patch(patch)
 }

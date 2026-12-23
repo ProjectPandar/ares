@@ -79,13 +79,8 @@ applies.
   there, Ares refuses it.
 - The count of self-intersections (`:850-862`) still sees only proper
   crossings.
-- Filling several nested flat loops as one region (`fill_planar_region`,
-  `:677-748`) is unchanged and differs from upstream in two ways. The order of
-  neighbouring triangles can be swapped, because CGAL inserts a constraint by
-  removing the crossed faces and triangulating both sides again. And when
-  upstream cannot add a triangle of the region, it leaves border links behind
-  that make CGAL fail, so upstream keeps the whole input. Ares fills the loops
-  one by one instead.
+- Filling several nested flat loops as one region follows
+  [cli-repair-flat-region-cdt.md](cli-repair-flat-region-cdt.md).
 
 ## Witnesses
 

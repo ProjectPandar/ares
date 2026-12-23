@@ -68,9 +68,11 @@ and the basis at lines 696-698. Insert each loop's points and constraints
 before starting the next loop. Mark nesting from infinity, incrementing
 at constrained edges (`mark_nesting`, lines 664-691). Iterate odd finite
 faces in triangulation storage order, verify all directed border edges
-and add the patch atomically. If a group fails, try its loops individually.
-A successful join may combine previously distinct components. Keep source
-face provenance aligned through the join and post-fill shell resolution.
+and add the patch faces in that order. Constraint insertion and a failed
+addition follow
+[cli-repair-flat-region-cdt.md](cli-repair-flat-region-cdt.md). A successful
+join may combine previously distinct components. Keep source face
+provenance aligned through the join and post-fill shell resolution.
 
 ## Observable checks
 
