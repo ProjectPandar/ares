@@ -293,10 +293,6 @@ fn append_filament(
         (layer_count, writer_temperatures, non_support),
     )?;
     motion::refresh_writer_state(&mut config, state);
-    config.insert(
-        "current_nozzle_id",
-        value::Value::Integer(state.initial_filaments.nozzle_id(filament)),
-    );
     if start {
         placeholders::refresh_filament_aliases(&mut config, filament);
         config.insert("current_extruder", value::Value::Integer(filament as i64));
@@ -309,6 +305,10 @@ fn append_filament(
         config.insert(
             "current_extruder_id",
             value::Value::Integer(state.initial_filaments.extruder_id(filament)),
+        );
+        config.insert(
+            "current_nozzle_id",
+            value::Value::Integer(state.initial_filaments.nozzle_id(filament)),
         );
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));
