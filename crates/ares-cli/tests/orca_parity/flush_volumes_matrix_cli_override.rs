@@ -147,6 +147,11 @@ fn h2d_flush_volumes_matrix_cli_four_entries_match_native() {
 }
 
 #[test]
+fn k1_nozzle_diameter_override_preserves_saved_flush_matrix() {
+    compare_row("k1-two-nozzles", K1, &["--nozzle-diameter", "0.4,0.4"]);
+}
+
+#[test]
 fn k1_flush_volumes_matrix_cli_one_entry_matches_native() {
     compare_row("k1-one", K1, &["--flush-volumes-matrix", "0.5"]);
 }
