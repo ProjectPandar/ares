@@ -155,3 +155,49 @@ The legacy no-count Hybrid archive tests only defined Ares behavior. Native Hybr
 At `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`, a support layer with no object extrusion, `support_filament = 0` and a set `support_interface_filament` picks its base filament in `GCode/ToolOrdering.cpp:962-989`. `get_next_extruder` walks `Print::extruders()`. That list includes a raw height-range, volume or object `extruder` above the filament count (`Print.cpp:705-726`). It then reads `wipe_volumes[extruder_interface - 1][extruder_id]` with `operator[]` (`:978-983`). For an id at or past the matrix width, that read is out of range. Upstream behaviour there is undefined, and no Native value is ported.
 
 Ares (`project_slice/gcode_emit/tool_ordering/collect.rs`, `next_support_extruder`) skips a candidate at or past the flush matrix width: a filament that does not exist has no flush entry. It picks among the existing columns only. Ares makes no parity claim on that path, and fixtures keep support off when a raw id exceeds the count. See [raw extruder above the filament count](raw-extruder-above-filament-count.md).
+
+## Stock templates and explicit-X witness (2026-12-23)
+
+The uninitialized axes are independent: a template that moves only in Y leaves
+`pos.x()` unset, a template that moves only in X leaves `pos.y()` unset, and a
+template with no executed XY move leaves both unset. In
+`GCode.cpp:1521-1523`, `Vec3f gcode_last_pos;` is declared without
+initialization and the return of `GCodeProcessor::get_last_position_from_gcode`
+(`GCodeProcessor.cpp:4331-4418`) is ignored; the parser writes only axes that
+appear in executed `G0`/`G1`/`G2`/`G3` words. The same missing-axis read also
+applies when Y is absent: the scanner's `pos.y()` is equally indeterminate.
+
+Scanning all shipped `change_filament_gcode` templates that select the Type1
+`append_tcr` path (`GCode.cpp:1218-1538`):
+
+- `Bambu Lab H2C 0.4 nozzle`: default `prime_tower_skip_points=1` executes
+  `G1 X{wipe_avoid_pos_x}` (X defined) but moves Y only with `G387`, which the
+  scanner ignores, so **Y is unset**; with `prime_tower_skip_points=0` or the
+  same-extruder nozzle-change path, `wipe_avoid_perimeter=false`, so no `G1 X`
+  executes and **both X and Y are unset**.
+- `Bambu Lab A2L 0.4 nozzle`: no executed XY motion words in the normal
+  branch, so **both X and Y are unset**.
+- `Bambu Lab X2D 0.4 nozzle`: `G1 Y256` defines Y; **X is unset**.
+- `Bambu Lab P2S 0.4 nozzle`: `G1 Y247`/`G1 Y217`/`G1 Y256` define Y; **X is
+  unset**.
+- `Bambu Lab H2D 0.4 nozzle`, `H2D Pro 0.4 nozzle`, `H2S 0.4 nozzle`: default
+  skip points execute `G1 Y320`, `G1 X{wipe_avoid_pos_x}`, `G1 Y295`,
+  `G1 Y265`, defining both axes; with skip points off only the Y moves remain,
+  so **X is unset**.
+- `Bambu Lab X1`, `X1 Carbon`, `X1E`, `P1P`, `P1S`, `A1`, `A1 mini` and the
+  shipped Qidi `type1` templates execute both an X and a Y motion word; neither
+  axis is unset. The Type2 `append_tcr2` path initializes `last_gcode_pos` from
+  the writer position (`GCode.cpp:1790`) and is not affected.
+
+The saved `h2c-0.6-two-heads.3mf` template omits X (Y=265 defined), and the
+saved X2D `print-bed-two-plates.3mf` omits X (Y=256 defined). With the last
+executed move changed to `G1 X100 Y265 F18000` or `G1 X300 Y265 F18000`
+(H2C, tower on both sides) and `G1 X50 Y256 F18000` or
+`G1 X230 Y256 F18000` (X2D slice 2), both axes are defined: official and seeded
+Native each repeated identically over five runs and matched Ares complete
+generator-only output byte-for-byte. The previous H2C differences
+(`Y230.557` vs `Y230.556`, the `Y234.904`/`Y238.485` route choice, and M73
+ordering) therefore came from the unset start and vanish with explicit X; there
+is no remaining defined-behavior fix. Ares keeps its deterministic zero start
+for templates that leave an axis unset and claims no byte equality against
+Native's undefined value.
