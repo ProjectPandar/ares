@@ -8,7 +8,6 @@ use super::{Cycle, Face, Point, cross, distance_squared, dot, key, minus};
 #[derive(Default)]
 pub(super) struct Locks {
     pub vertices: HashSet<usize>,
-    // Each border edge is identified by its target after fan splitting.
     pub edges: HashSet<usize>,
 }
 
@@ -17,6 +16,8 @@ struct Corner {
     prev: usize,
     v: usize,
     next: usize,
+    edge: usize,
+    next_edge: usize,
 }
 
 fn groups(points: &[Point], cycles: &[Cycle]) -> Vec<Vec<Corner>> {
@@ -29,10 +30,13 @@ fn groups(points: &[Point], cycles: &[Cycle]) -> Vec<Vec<Corner>> {
                 groups.push(Vec::new());
                 groups.len() - 1
             });
+            let next = cycle[(i + 1) % cycle.len()];
             groups[index].push(Corner {
                 prev: edge.from,
                 v,
-                next: cycle[(i + 1) % cycle.len()].to,
+                next: next.to,
+                edge: edge.id,
+                next_edge: next.id,
             });
         }
     }
@@ -123,7 +127,7 @@ impl Locks {
     /// only to rays pointing in the same direction.
     fn side(&mut self, points: &[Point], a: Corner, b: Corner) -> bool {
         if points[a.prev] == points[b.next] {
-            self.edges.extend([a.v, b.next]);
+            self.edges.extend([a.edge, b.next_edge]);
             return true;
         }
         let x = minus(points[a.prev], points[a.v]);
@@ -133,7 +137,8 @@ impl Locks {
         if sp < 0. || sp * sp < xx * yy * 0.999_992_283_970_463_1 {
             return false;
         }
-        self.edges.insert(if xx < yy { a.v } else { b.next });
+        self.edges
+            .insert(if xx < yy { a.edge } else { b.next_edge });
         true
     }
 }

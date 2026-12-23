@@ -1,0 +1,176 @@
+//! Shell separation and resolution after the repair of each unit
+//! (`MeshRepair.cpp:302-337,1117-1183`).
+
+use std::collections::{HashMap, HashSet};
+
+use super::{
+    Face, Failure, cross, dot, find, minus, multi, oriented_manifold, self_intersection,
+    soup::{Shell, extract_group},
+    union, unsupported,
+};
+
+/// The largest edge-connected shell stays in place and comes first; the
+/// others are copied out in face order (`:302-337`).
+pub(super) fn split_shells(mesh: Shell) -> Result<Vec<Shell>, Failure> {
+    let mut parts = edge_components(&mesh.faces);
+    if parts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let largest = (0..parts.len())
+        .rev()
+        .max_by_key(|&i| parts[i].len())
+        .expect("a mesh with faces has a shell");
+    let mut retained = parts.remove(largest);
+    compact_faces(&mut retained);
+    let mut shells = vec![retain(&mesh, &retained)];
+    for part in &parts {
+        let faces: Vec<Face> = part.iter().map(|&f| mesh.faces[f]).collect();
+        if oriented_manifold(&faces).is_none() {
+            // soup_to_meshes would call orient_polygon_soup here (`:295-296`).
+            return Err(unsupported("STL repair cannot orient a non-manifold shell").into());
+        }
+        let sources = part.iter().map(|&f| mesh.sources[f].clone()).collect();
+        shells.push(extract_group(&mesh.vertices, &faces, sources));
+    }
+    Ok(shells)
+}
+
+fn edge_components(faces: &[Face]) -> Vec<Vec<usize>> {
+    let mut parents: Vec<_> = (0..faces.len()).collect();
+    let mut owner = HashMap::new();
+    for (f, &[a, b, c]) in faces.iter().enumerate() {
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            if let Some(g) = owner.insert((u.min(v), u.max(v)), f) {
+                union(&mut parents, f, g);
+            }
+        }
+    }
+    let mut parts = vec![Vec::new(); faces.len()];
+    for f in 0..faces.len() {
+        parts[find(&mut parents, f)].push(f);
+    }
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+/// Surface_mesh::collect_garbage moves the last live face into each gap.
+fn compact_faces(retained: &mut Vec<usize>) {
+    let count = retained.len();
+    let mut live = std::mem::take(retained).into_iter().peekable();
+    for slot in 0..count {
+        let index = live
+            .next_if_eq(&slot)
+            .unwrap_or_else(|| live.next_back().expect("one live face per slot"));
+        retained.push(index);
+    }
+}
+
+/// Unused vertices leave gaps too: once when the unit is collected, once
+/// more when the other shells are gone (Surface_mesh.h:2605-2615).
+fn retain(mesh: &Shell, retained: &[usize]) -> Shell {
+    let mut slots: Vec<usize> = (0..mesh.vertices.len()).collect();
+    let faces: Vec<Face> = retained.iter().map(|&f| mesh.faces[f]).collect();
+    for live in [&mesh.faces, &faces] {
+        let used: HashSet<usize> = live.iter().flatten().copied().collect();
+        let mut i = 0;
+        while i < slots.len() {
+            if used.contains(&slots[i]) {
+                i += 1;
+            } else {
+                slots.swap_remove(i);
+            }
+        }
+    }
+    let mut local = vec![0; mesh.vertices.len()];
+    for (index, &v) in slots.iter().enumerate() {
+        local[v] = index;
+    }
+    Shell {
+        vertices: slots.iter().map(|&v| mesh.vertices[v]).collect(),
+        faces: faces.iter().map(|face| face.map(|v| local[v])).collect(),
+        sources: retained.iter().map(|&f| mesh.sources[f].clone()).collect(),
+    }
+}
+
+/// Drop flat shells, refuse local self-intersections, then remove or
+/// reverse shells by winding. The kept shells follow each other in the
+/// result (`:1117-1146,1167-1180`).
+pub(super) fn resolve(
+    mut shells: Vec<Shell>,
+    mut modified: bool,
+    tolerance: f64,
+) -> Result<Option<Shell>, Failure> {
+    let count = shells.len();
+    let volumes = shells.iter().map(measure).collect::<Vec<_>>();
+    let mut volumes = volumes.into_iter();
+    let mut kept_volumes = Vec::with_capacity(count);
+    shells.retain(|shell| {
+        let (volume, area) = volumes.next().expect("one measure per shell");
+        let flat = shell.faces.len() < 4 || volume.abs() <= 0.1 * tolerance * area;
+        if !flat {
+            kept_volumes.push(volume);
+        }
+        !flat
+    });
+    for shell in &shells {
+        let distinct = self_intersection::proper_intersecting_faces(&shell.vertices, &shell.faces);
+        if distinct > 0 && 20 * distinct <= shell.faces.len() {
+            return Err(unsupported("STL repair requires a self-intersection-free shell").into());
+        }
+    }
+    modified |= shells.len() < count;
+
+    let mut vertices = Vec::new();
+    let components: Vec<multi::Component> = shells
+        .iter()
+        .zip(kept_volumes)
+        .map(|(shell, volume)| {
+            let offset = vertices.len();
+            vertices.extend_from_slice(&shell.vertices);
+            multi::Component::new(&shell.vertices, &shell.faces, offset, volume)
+        })
+        .collect();
+    let classes = multi::classify_shells(&vertices, &components);
+    modified |= classes.remove.contains(&true) || classes.reverse.contains(&true);
+
+    let mut result = Shell {
+        vertices: Vec::new(),
+        faces: Vec::new(),
+        sources: Vec::new(),
+    };
+    for (index, shell) in shells.into_iter().enumerate() {
+        if classes.remove[index] {
+            continue;
+        }
+        let offset = result.vertices.len();
+        result.vertices.extend(shell.vertices);
+        result.sources.extend(shell.sources);
+        result.faces.extend(shell.faces.into_iter().map(|mut face| {
+            // A face is written from its stored halfedge, the closing one
+            // of the input triangle; reversing the shell moves it.
+            if classes.reverse[index] {
+                face.swap(1, 2);
+            } else {
+                face.rotate_right(1);
+            }
+            face.map(|v| v + offset)
+        }));
+    }
+    if result.faces.is_empty() {
+        return Err(Failure::NoVolume);
+    }
+    Ok(modified.then_some(result))
+}
+
+/// Signed volume and area.
+fn measure(shell: &Shell) -> (f64, f64) {
+    let origin = shell.vertices[shell.faces[0][0]].map(f64::from);
+    let (mut volume, mut area) = (0.0, 0.0);
+    for face in &shell.faces {
+        let [a, b, c] = face.map(|i| shell.vertices[i].map(f64::from));
+        let normal = cross(minus(b, a), minus(c, a));
+        area += dot(normal, normal).sqrt() * 0.5;
+        volume += dot(normal, minus(a, origin)) / 6.0;
+    }
+    (volume, area)
+}
