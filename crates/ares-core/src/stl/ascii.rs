@@ -136,15 +136,13 @@ impl<'a> Cursor<'a> {
 
     fn skip_keyword_line(&mut self, keyword: &[u8]) {
         self.skip_space();
-        if self.literal(keyword) {
-            while let Some(byte) = self.peek() {
-                if byte == b'\n' {
-                    break;
-                }
-                self.pos += 1;
-            }
-            self.skip_space();
+        if !self.literal(keyword) {
+            return;
         }
+        while self.peek().is_some_and(|byte| byte != b'\n') {
+            self.pos += 1;
+        }
+        self.skip_space();
     }
 
     fn token(&mut self, max: usize) -> Option<&'a [u8]> {
@@ -222,14 +220,15 @@ fn float_prefix(bytes: &[u8]) -> Option<(f32, usize)> {
     if starts_with_ignore_case(rest, b"nan") {
         let mut consumed = 3;
         if rest.get(3) == Some(&b'(') {
-            for (index, &byte) in rest[4..].iter().enumerate() {
-                if byte == b')' {
-                    consumed = 4 + index + 1;
-                    break;
-                }
-                if !(byte.is_ascii_alphanumeric() || byte == b'_') {
-                    break;
-                }
+            let body = &rest[4..];
+            let close = body.iter().position(|&byte| byte == b')');
+            let invalid = body
+                .iter()
+                .position(|&byte| !(byte.is_ascii_alphanumeric() || byte == b'_'));
+            if let Some(close) = close
+                && invalid.is_none_or(|invalid| close < invalid)
+            {
+                consumed = 4 + close + 1;
             }
         }
         let value = if negative { -f32::NAN } else { f32::NAN };
