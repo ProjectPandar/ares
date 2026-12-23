@@ -62,6 +62,7 @@ pub(super) fn emit(
                 as i64,
         );
         state.last_position_defined = true;
+        state.pending_start_position = None;
         state.wipe_start = Some(point);
     }
     let wipe_end = if state.tags.is_bbl() {

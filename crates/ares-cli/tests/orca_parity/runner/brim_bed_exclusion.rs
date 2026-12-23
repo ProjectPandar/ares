@@ -12,6 +12,8 @@ use crate::runner::{OrcaRunner, application, native_api_cli::NativeCase};
 
 #[path = "brim_bed_exclusion/brim_types.rs"]
 mod brim_types;
+#[path = "brim_bed_exclusion/no_detour.rs"]
+mod no_detour;
 #[path = "brim_bed_exclusion/per_extruder.rs"]
 mod per_extruder;
 #[path = "brim_bed_exclusion/per_extruder_types.rs"]
