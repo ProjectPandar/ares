@@ -23,11 +23,12 @@ pub fn probe_slicedata_load(
     ),
     context: SlicerContext<'_>,
 ) -> Result<(), SliceError> {
-    let mut project = crate::CliPresetProject::open_3mf(input, allow_newer_file)?;
+    let mut project = crate::CliPresetProject::open_3mf(input.to_vec(), allow_newer_file)?;
     if repair {
         project.repair_volumes()?;
     }
     let (input, loaded) = project.into_parts();
+    let input = input.as_slice();
     let source_input = match refresh {
         None => ProjectInput::SavedCliBytes {
             bytes: input,
@@ -174,7 +175,7 @@ pub async fn slice_cli_project_plate_validated_with_catalog_to_sink(
     )
 }
 
-impl crate::CliPresetProject<'_> {
+impl crate::CliPresetProject {
     /// Streams finalized G-code chunks directly into `sink` using the
     /// already-opened 3MF archive.
     pub fn slice_project_to_sink(
@@ -190,8 +191,9 @@ impl crate::CliPresetProject<'_> {
         context: SlicerContext<'_>,
         sink: &mut dyn GCodeSink,
     ) -> Result<StreamedGCode, SliceError> {
+        let (input, loaded) = self.into_parts();
         slice_cli_project_to_sink(
-            self.into_parts(),
+            (input.as_slice(), loaded),
             request,
             metadata_and_presets,
             context,

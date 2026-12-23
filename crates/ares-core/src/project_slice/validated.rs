@@ -66,7 +66,7 @@ pub async fn slice_cli_project_plate_with_refresh(
     )
 }
 
-impl crate::CliPresetProject<'_> {
+impl crate::CliPresetProject {
     pub fn slice_project(
         self,
         request: CliProjectSliceRequest<'_>,
@@ -77,7 +77,14 @@ impl crate::CliPresetProject<'_> {
         ),
         context: SlicerContext<'_>,
     ) -> Result<ProcessedGCode, SliceError> {
-        slice_cli_project(self.into_parts(), request, metadata, presets, context)
+        let (input, loaded) = self.into_parts();
+        slice_cli_project(
+            (input.as_slice(), loaded),
+            request,
+            metadata,
+            presets,
+            context,
+        )
     }
 }
 

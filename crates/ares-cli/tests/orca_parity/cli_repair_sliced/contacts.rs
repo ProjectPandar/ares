@@ -82,13 +82,13 @@ fn compare(relative: &str) {
 
 fn slice_repaired(input: &[u8]) -> Result<Vec<u8>, SliceError> {
     let context = SlicerContext::new(0).with_cli_load_placement(true);
-    let mut project = CliPresetProject::admit(input, &context)?;
+    let mut project = CliPresetProject::admit(input.to_vec(), &context)?;
     project.repair_volumes()?;
     slice_plate(project, context)
 }
 
 pub(super) fn slice_plate(
-    mut project: CliPresetProject<'_>,
+    mut project: CliPresetProject,
     context: SlicerContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
     let plate = project.validate_plate_selection(1)?;

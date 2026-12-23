@@ -10,7 +10,7 @@ use crate::{
 
 pub(super) async fn slice(
     args: &SliceArgs,
-    admitted: ares_core::CliPresetProject<'_>,
+    admitted: ares_core::CliPresetProject,
     overrides: &ares_core::ConfigOverrides,
     (load_settings, load_filaments): (&[&str], &[&str]),
     (context, _warnings): (ares_core::SlicerContext<'_>, &mut crate::PositionalWarnings),

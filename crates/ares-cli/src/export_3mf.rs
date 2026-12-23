@@ -7,6 +7,7 @@ use crate::{
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
     settings_export::saved_export,
 };
+
 mod archive;
 mod model;
 mod options;
@@ -22,6 +23,7 @@ pub(super) async fn run_direct(
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
     export_before_slice: bool,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
@@ -168,7 +170,7 @@ pub(super) async fn run_direct(
         let filename = filename.to_owned();
         plain::export(
             args,
-            (&bytes, &filename),
+            (bytes, &filename, admission.take()),
             presets,
             (&overrides, &mut sliced_plate),
             &version_report,
