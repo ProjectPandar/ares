@@ -172,6 +172,8 @@ mod independent_heads;
 mod multipart_heads;
 #[path = "multi_filament/placements.rs"]
 mod placements;
+#[path = "multi_filament/second_nozzle.rs"]
+mod second_nozzle;
 
 pub(super) fn project(
     slots: usize,
