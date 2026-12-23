@@ -37,12 +37,24 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
   pre-override count, and uses it for the count-change and malformed-matrix
   triggers.
 - The same pre-override count reaches the other `OrcaSlicer.cpp:6579,6644,
-  6724-6736,6843-6858,6977-6984,7123` readers: `ResolvedProjectConfig` carries
+  6724-6766,6843-6858,6977-6984,7123` readers: `ResolvedProjectConfig` carries
   `new_extruder_count`, automatic maps reset to one head from that count,
   manual map admission and volume-map synthesis in `state.rs`/
-  `manual_filament.rs`/`plate_config.rs` use it, manual-mode single-color
-  object bbox rejection against `extruder_printable_area` reports `-66`, and
-  the sliced archive's plate-map write gate uses it.
+  `manual_filament.rs`/`plate_config.rs` use it, and the sliced archive's
+  plate-map write gate uses it.
+- `state/manual_filament.rs` mirrors the `6631-6661,6738-6766` extruder-area
+  restriction: head polygons are translated to the plate origin, only
+  printable instances with `pvs == Inside` (skipped instances are excluded)
+  are considered, a single-filament object is expanded through
+  `filament_mixed_components` for the per-head unprintable sets while the
+  single-colour test still uses the unexpanded ids, and auto modes reject the
+  intersection of all heads that lack a restriction with `-66` before
+  slicing.
+- Where official Native v2.5.0 segfaults on a one-nozzle preset with
+  `--nozzle-diameter 0.4,0.4` (STL load-settings or saved replacement-printer
+  slice), Ares continues with the pre-override matrix/nozzle-view and succeeds;
+  the committed Native-backed cases use two-nozzle loaded presets for a
+  clean Native comparison.
 - Callers bind the merged pre-override raw config immediately before CLI
   overrides apply: `with_3mf_profiles`, `stl_settings::compose`,
   `ProjectPresetRefresh::apply_to_project`, saved CLI bytes' embedded and
