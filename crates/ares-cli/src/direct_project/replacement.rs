@@ -40,7 +40,8 @@ pub(super) fn slice(
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources = sources_for_slice(
         options.datadir,
-        settings.iter().chain(&filaments).copied(),
+        (&settings, &filaments),
+        Some(&mut options.diagnostics.borrow_mut()),
         output,
         #[cfg(target_os = "linux")]
         plate,
@@ -55,12 +56,11 @@ pub(super) fn slice(
             output,
         },
         &mut admitted,
-        &settings,
-        &filaments,
+        (&settings, &filaments, &loaded_sources),
     )?;
     options.diagnostics.borrow_mut().project_vendors(
         admitted.upward_source().ok().flatten(),
-        (&settings, &filaments),
+        (&settings, &filaments, Some(&loaded_sources)),
         (refresh.as_ref(), None),
         None,
     );

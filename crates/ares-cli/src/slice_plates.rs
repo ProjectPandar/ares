@@ -54,7 +54,8 @@ pub(super) fn run(
     let (settings, source, machine_full) = if loaded_files {
         loaded_sources = sources_for_slice(
             args.datadir,
-            settings.iter().chain(&filaments).copied(),
+            (&settings, &filaments),
+            args.diagnostics.as_deref_mut(),
             &result_path,
             #[cfg(target_os = "linux")]
             args.report_plate,
@@ -74,8 +75,11 @@ pub(super) fn run(
                 output: &result_path,
             },
             &mut admitted,
-            if catalog.is_none() { &settings } else { &[] },
-            &filaments,
+            (
+                if catalog.is_none() { &settings } else { &[] },
+                &filaments,
+                &loaded_sources,
+            ),
         )?;
         (
             CliPlatesSettings::Files {

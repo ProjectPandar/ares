@@ -263,7 +263,7 @@ fn export_json(
         if let Some(log) = diagnostics {
             log.project_vendors(
                 source,
-                (&[], &[]),
+                (&[], &[], None),
                 (refresh.as_ref(), catalog.as_ref()),
                 None,
             );
