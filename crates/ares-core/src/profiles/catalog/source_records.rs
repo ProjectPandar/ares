@@ -1,4 +1,5 @@
 mod cache;
+mod preset_type;
 mod user;
 
 use serde::{Deserialize, de::value::MapDeserializer};
@@ -186,6 +187,8 @@ impl LoadedPresetSources {
                 self.catalog.index[&(Scope::User, record.kind, record.document.name.clone())];
             let raw = resolved_fields(&self.catalog, position, record.kind)?;
             record.document.fields = raw.into_entries();
+            record.document.preserve_default_thumbnails =
+                keeps_default_thumbnails(record.kind, &self.catalog.resolved_layers(position)?);
             record.document.name = authored_name;
             record.direct = true;
             self.loaded.push(SourceRecord {
@@ -312,10 +315,7 @@ impl LoadedPresetSources {
             let record = &self.catalog.records[*position];
             let mut document = record.document.clone();
             let layers = self.catalog.resolved_layers(*position)?;
-            document.preserve_default_thumbnails = record.kind == ProfileKind::Machine
-                && !layers
-                    .iter()
-                    .any(|layer| layer.fields.contains_key("thumbnails"));
+            document.preserve_default_thumbnails = keeps_default_thumbnails(record.kind, &layers);
             let mut raw = ProjectSettingsRaw::default();
             raw.extend(super::super::project_refresh::default_preset_fields(
                 record.kind,
@@ -353,6 +353,17 @@ impl LoadedPresetSources {
         }
         Ok(())
     }
+}
+
+// PrintConfig.cpp:10046-10073 rewrites only an authored value; the default keeps its spelling.
+fn keeps_default_thumbnails(
+    kind: ProfileKind,
+    layers: &[std::borrow::Cow<'_, ProfileDocument>],
+) -> bool {
+    kind == ProfileKind::Machine
+        && !layers
+            .iter()
+            .any(|layer| layer.fields.contains_key("thumbnails"))
 }
 
 fn resolved_fields(

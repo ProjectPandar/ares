@@ -28,7 +28,7 @@ pub(super) fn load_settings_preset_names(
     let mut process_seen = false;
     let mut process_different = None;
     for file in request.settings {
-        let (kind, document) = parse_file(file)?;
+        let (kind, document) = parse_file(file, request.loaded_sources)?;
         let (document, parent) = catalog.admit_document(
             ProfileKind::parse(&kind)?,
             document,
