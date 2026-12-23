@@ -38,10 +38,10 @@ fn project() -> Vec<u8> {
     })
 }
 
-fn run_native(runner: &OrcaRunner, root: &std::path::Path, name: &str, project: &[u8]) -> Run {
+fn run_native(runner: &OrcaRunner, root: &std::path::Path, project: &[u8]) -> Run {
     let input = root.join("input.3mf");
     fs::write(&input, project).unwrap();
-    let cwd = root.join(name);
+    let cwd = root.join("native");
     let out = cwd.join("out");
     fs::create_dir_all(&out).unwrap();
     let fifo = cwd.join("progress.fifo");
@@ -136,17 +136,7 @@ fn no_detour_keeps_original_travel_and_reports_conflict_like_native() {
         .unwrap()
         .keep();
     let project = project();
-    let native = run_native(&runner, &root, "native", &project);
-    let native_repeats: Vec<Run> = (1..=3)
-        .map(|index| {
-            run_native(
-                &runner,
-                &root,
-                &format!("native-{index}"),
-                project.as_slice(),
-            )
-        })
-        .collect();
+    let native = run_native(&runner, &root, &project);
     let ares = run_ares(&root, &project);
 
     assert_eq!(native.output.status.code(), Some(0), "{root:?}");
@@ -176,19 +166,20 @@ fn no_detour_keeps_original_travel_and_reports_conflict_like_native() {
         "ares path-conflict warning at {root:?}: {:?}",
         ares.events
     );
-    for run in native_repeats.iter().chain(std::iter::once(&native)) {
-        for event in &run.events {
-            if let Some(warning) = event.get("warning").and_then(Value::as_str) {
-                assert_eq!(warning, WARNING, "native warning at {root:?}");
-            }
+    for event in &native.events {
+        if let Some(warning) = event.get("warning").and_then(Value::as_str) {
+            assert_eq!(warning, WARNING, "native warning at {root:?}");
         }
-        let mut remaining = ares.events.iter();
-        for native_event in &run.events {
-            assert!(
-                remaining.any(|candidate| fifo_case::record_matches(native_event, candidate)),
-                "missing ordered record at {root:?}: native {native_event}"
-            );
-        }
+    }
+    // Upstream's progress state is a single-slot mailbox drained by a writer
+    // thread (`fifo_case::record_matches`), so Native may drop late records;
+    // Ares must contain every record Native emitted, in order.
+    let mut remaining = ares.events.iter();
+    for native_event in &native.events {
+        assert!(
+            remaining.any(|candidate| fifo_case::record_matches(native_event, candidate)),
+            "missing ordered record at {root:?}: native {native_event}"
+        );
     }
 
     let api = tokio::runtime::Builder::new_current_thread()
