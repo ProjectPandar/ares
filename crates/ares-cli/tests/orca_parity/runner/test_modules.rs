@@ -154,6 +154,8 @@ mod machine_end_current_filament;
 mod manual_filament_admission;
 #[path = "mixed_filament_cli_gates.rs"]
 mod mixed_filament_cli_gates;
+#[path = "mixed_filament_cli_routes.rs"]
+mod mixed_filament_cli_routes;
 #[cfg(test)]
 #[path = "multi_object_skirt.rs"]
 mod multi_object_skirt;

@@ -29,7 +29,7 @@ struct Outcome {
     files: BTreeMap<String, Vec<u8>>,
 }
 
-fn rewrite(project: &[u8], mutate: impl Fn(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+fn rewrite(project: &[u8], mut mutate: impl FnMut(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(project)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..archive.len() {
@@ -50,14 +50,14 @@ fn rewrite(project: &[u8], mutate: impl Fn(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8>
 }
 
 fn patch_settings(project: &[u8], edit: impl Fn(&mut serde_json::Map<String, Value>)) -> Vec<u8> {
-    let edit = std::cell::RefCell::new(Some(edit));
+    let mut edit = Some(edit);
     rewrite(project, |name, bytes| {
         if name != SETTINGS {
             return bytes;
         }
         let mut value: Value = serde_json::from_slice(&bytes).unwrap();
         value["enable_mixed_color_sublayer"] = json!("1");
-        if let Some(edit) = edit.borrow_mut().take() {
+        if let Some(edit) = edit.take() {
             edit(value.as_object_mut().unwrap());
         }
         serde_json::to_vec(&value).unwrap()
