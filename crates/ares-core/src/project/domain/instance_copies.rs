@@ -8,7 +8,8 @@ use super::{Project, ProjectInstance};
 use crate::Transform3d;
 
 impl Project {
-    /// Appends a default instance (`new ModelInstance(this)`: printable) with `transform`,
+    /// Appends a default instance (`new ModelInstance(this)`: printable; Auto Drop is the object's,
+    /// `Model.hpp:405`) with `transform`,
     /// `instance_id` and `identify_id` as its export identity. Its imported copy keeps the
     /// object's frame offset, instance 0's, as `set_instance_transform` keeps every instance's.
     pub(crate) fn add_instance(
@@ -27,7 +28,7 @@ impl Project {
         let instance = ProjectInstance::new(
             [object.id, instance_id, identify_id],
             true,
-            false,
+            first.auto_drop,
             transform,
         );
         if let Some(frame) = frame {
