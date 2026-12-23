@@ -17,7 +17,7 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
     if physical_count <= 1 {
         return Ok(());
     }
-    let plate_index = project.current_plate_index() as u32 + 1;
+    let plate_index = project.first_plate_id();
     let unprintable = geometric_unprintables(project, physical_count);
     if is_auto_filament_map_mode(map.filament_map_mode) {
         let mut conflict = BTreeSet::new();
