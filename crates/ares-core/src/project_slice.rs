@@ -103,49 +103,11 @@ pub(crate) use validated::{
     embedded_post_process_nonempty, slice_loaded_project_plate_with_archive, validate_post_process,
 };
 
-/// Loads the project for a selected-profile request without slicing it —
-/// the same load path `prepare_profile_slice` uses, exposed for the
-/// `profile_settings` view.
-pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project, SliceError> {
-    if let Some(refresh) = source.refresh {
-        return source
-            .input
-            .load(
-                source.overrides,
-                Some(refresh),
-                source.system_catalog,
-                (
-                    source.validate_post_process,
-                    source.skip_modified_gcodes,
-                    None,
-                ),
-            )
-            .map(|(project, _)| project);
-    }
-    let Some(profile) = source.profile else {
-        return Err(SliceError::InvalidInput(
-            "a selected profile is required".to_owned(),
-        ));
-    };
-    profile_entry::load_with_profile(source, profile)
-}
-
-/// Loads the project and runs the CLI's loaded-preset compatibility and
-/// flush-preparation stages when a selected profile is present.
-pub(crate) fn load_profile_project_with_stages(
-    source: &ProjectSource<'_>,
-) -> Result<Project, SliceError> {
-    let project = load_profile_project(source)?;
-    if let Some(profile) = source.profile {
-        run_preset_stages(
-            &project,
-            profile,
-            source.overrides,
-            source.input.has_embedded_3mf(),
-        )?;
-    }
-    Ok(project)
-}
+mod profile_project;
+pub(crate) use profile_project::{
+    load_profile_project, load_profile_project_with_stages,
+    load_profile_project_with_stages_and_preparation,
+};
 mod centering;
 mod raw_intersections;
 mod region_slices;
@@ -362,7 +324,7 @@ struct PreparedPostClosing {
     config_block: Option<Vec<u8>>,
     scale: CoordinateScale,
     objects: Vec<closing::PostClosingPrintObject>,
-    validation_warnings: Vec<&'static str>,
+    validation_warnings: Vec<String>,
     loaded: Option<slicedata::load::LoadedSlice>,
 }
 
@@ -373,6 +335,6 @@ struct PreparedPostRegions {
     scale: CoordinateScale,
     objects: Vec<region_slices::PostRegionPrintObject>,
     painting: Vec<region_slices::painted::ObjectRegions>,
-    validation_warnings: Vec<&'static str>,
+    validation_warnings: Vec<String>,
     loaded: Option<slicedata::load::LoadedSlice>,
 }
