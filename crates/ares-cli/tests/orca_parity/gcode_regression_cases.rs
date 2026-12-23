@@ -211,3 +211,6 @@ mod firmware_retraction_feedrate;
 
 #[path = "by_object_ooze_cooldown.rs"]
 mod by_object_ooze_cooldown;
+
+#[path = "inch_mode_limits_and_arcs.rs"]
+mod inch_mode_limits_and_arcs;
