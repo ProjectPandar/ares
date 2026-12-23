@@ -54,10 +54,14 @@ pub(super) fn export_stls_arranged_inner<'a>(
         }
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
         let is_stl = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("stl"));
-        let is_plain = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
+        let is_plain = extension.is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("3mf")
+                || ext.eq_ignore_ascii_case("obj")
+                || ext.eq_ignore_ascii_case("amf")
+        });
         if !is_stl && !is_plain {
             return Err(unsupported(
-                "arranged STL export requires STL or plain 3MF input",
+                "arranged STL export requires STL, 3MF, OBJ, or AMF input",
             ));
         }
         let unit = match (convert_unit, merged_unit) {
@@ -149,7 +153,11 @@ pub(super) fn export_stls_arranged_inner<'a>(
         let mut vertices = Vec::new();
         let mut faces = Vec::new();
         for placed in &placement.instances {
-            let part = if orient || mesh.unit_converted || !mesh.plain_instances.is_empty() {
+            let part = if orient
+                || mesh.unit_converted
+                || !mesh.plain_instances.is_empty()
+                || mesh.format.is_some()
+            {
                 // Orientation rotates volumes, not instances
                 // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
                 // loaded volume transform under the instance matrix.

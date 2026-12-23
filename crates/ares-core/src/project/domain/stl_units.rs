@@ -76,8 +76,8 @@ pub struct ImportedStl {
     pub(super) cli_filament_slot: Option<crate::OrcaInt>,
     solid_volume: Option<f32>,
     cli_source_offset: Option<[f32; 3]>,
-    instance_transform: Transform3d,
-    extra_instance_transforms: Vec<Transform3d>,
+    pub(super) instance_transform: Transform3d,
+    pub(super) extra_instance_transforms: Vec<Transform3d>,
     pub(super) instance_printable: bool,
     pub(super) instance_auto_drop: bool,
     pub(super) extra_instance_printable: Vec<bool>,
@@ -133,7 +133,7 @@ impl ImportedStl {
         Self::from_volume(volume, Some(solid_volume))
     }
 
-    fn from_volume(volume: ProjectVolume, solid_volume: Option<f32>) -> Self {
+    pub(super) fn from_volume(volume: ProjectVolume, solid_volume: Option<f32>) -> Self {
         // CLI::run puts the imported instance on the bed before it scales the
         // volume (OrcaSlicer.cpp:1978,4961–4972).
         let instance_transform = volume.on_bed_transform();

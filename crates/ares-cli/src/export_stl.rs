@@ -13,7 +13,9 @@ mod routes;
 mod validate;
 pub(super) use routes::run_direct_with_report;
 pub(crate) use routes::{requested, run_direct};
-use validate::{ExportRequest, load_presets, reject_unsupported, stl_failure};
+use validate::{
+    ExportRequest, load_presets, reject_unloadable_inputs, reject_unsupported, stl_failure,
+};
 
 pub(super) fn run(
     args: &SliceArgs,
@@ -21,6 +23,7 @@ pub(super) fn run(
     write_report: bool,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
+    reject_unloadable_inputs(&args.inputs, outputdir)?;
     let unsupported = [
         (
             args.export_stl.is_none() && args.export_stls.is_none(),
@@ -51,7 +54,7 @@ pub(super) fn run(
         export_stls: args.export_stls.as_deref(),
         datadir: args.datadir.as_deref(),
         repair: args.repair.unwrap_or_default(),
-        convert_unit: false,
+        convert_unit: args.convert_unit,
         orient: args.orient == Some(1),
         arrange: match args.arrange {
             Some(0) => ares_core::CliArrangeMode::Disable,
@@ -127,8 +130,11 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
     }
     let all_stl_or_plain = files.iter().all(|(_, filename)| {
         let extension = Path::new(filename).extension();
-        extension
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("3mf"))
+        extension.is_some_and(|ext| {
+            ["stl", "3mf", "obj", "amf"]
+                .iter()
+                .any(|name| ext.eq_ignore_ascii_case(name))
+        })
     });
     let all_stl = files.iter().all(|(_, filename)| {
         Path::new(filename)
@@ -163,6 +169,12 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
                 .to_string()
         })
         .collect::<Vec<_>>();
+    let inputs_paths = inputs
+        .iter()
+        .copied()
+        .zip(&source_paths)
+        .map(|((input, filename), path)| (input, filename, path.as_str()))
+        .collect::<Vec<_>>();
     let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
         let options = ares_core::SavedStlExportOptions {
             convert_unit: args.convert_unit,
@@ -193,8 +205,8 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         if saved_presets {
             ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
         } else if args.convert_unit {
-            ares_core::export_stls_arranged_with_unit_conversion(
-                inputs.clone(),
+            ares_core::export_stls_arranged_with_unit_conversion_and_source_paths(
+                inputs_paths.clone(),
                 presets,
                 args.arrange,
                 ares_core::StlArrangeOptions {
@@ -206,11 +218,7 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
             )
         } else {
             ares_core::export_stls_arranged_with_source_paths(
-                inputs
-                    .iter()
-                    .copied()
-                    .zip(&source_paths)
-                    .map(|((input, filename), path)| (input, filename, path.as_str())),
+                inputs_paths.clone(),
                 presets,
                 args.arrange,
                 ares_core::StlArrangeOptions {
@@ -222,9 +230,13 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
             )
         }
     } else if args.convert_unit {
-        ares_core::export_stls_with_unit_conversion(inputs.clone(), args.repair, args.orient)
+        ares_core::export_stls_with_unit_conversion_and_source_paths(
+            inputs_paths.clone(),
+            args.repair,
+            args.orient,
+        )
     } else {
-        ares_core::export_stls(inputs.clone(), args.repair, args.orient)
+        ares_core::export_stls_with_source_paths(inputs_paths.clone(), args.repair, args.orient)
     }
     .map_err(|err| {
         if saved_any

@@ -11,6 +11,12 @@ pub(super) use repair::{
 use crate::project::{Project, ProjectVolumeType, StlUnit};
 use crate::{ImportedStl, LoadSettingsRequest, SliceError};
 
+pub(super) struct ExportFlags {
+    pub(super) repair: bool,
+    pub(super) convert_unit: bool,
+    pub(super) orient: bool,
+}
+
 /// One object produced by the Native CLI's binary STL action.
 #[derive(Debug)]
 pub struct StlExport {
@@ -62,7 +68,16 @@ pub fn export_stls<'a>(
     repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, repair, false, orient, None)
+    export_models(
+        inputs,
+        &[],
+        ExportFlags {
+            repair,
+            convert_unit: false,
+            orient,
+        },
+        None,
+    )
 }
 
 /// Apply the explicit printer's bed geometry to saved projects before STL export.
@@ -72,7 +87,16 @@ pub fn export_stls_with_presets<'a>(
     repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, repair, false, orient, Some(presets))
+    export_models(
+        inputs,
+        &[],
+        ExportFlags {
+            repair,
+            convert_unit: false,
+            orient,
+        },
+        Some(presets),
+    )
 }
 
 /// Whether the input is a saved-project 3MF (its archive carries
@@ -120,94 +144,37 @@ pub fn export_stls_with_unit_conversion<'a>(
     repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, repair, true, orient, None)
-}
-
-/// Export STL and plain 3MF inputs with the default arranged placement
-/// applied, in arranged model order. Preset composition and bed inputs
-/// come from the loaded presets exactly as on the direct slice route.
-/// Anything else stays on the caller's raw route.
-pub fn export_stls_arranged<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
-    presets: LoadSettingsRequest<'a>,
-    arrange: crate::CliArrangeMode,
-    options: StlArrangeOptions,
-) -> Result<Vec<StlExport>, SliceError> {
-    arranged::export_stls_arranged_inner(
+    export_models(
         inputs,
         &[],
-        presets,
-        arranged::ArrangedExportOptions {
-            convert_unit: false,
-            arrange,
-            orient: options.orient,
-            arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            repair: options.repair,
-        },
-    )
-}
-
-/// Export STL and plain 3MF inputs with the default arranged placement
-/// applied, in arranged model order, using each input's resolved source
-/// path for empty-name fallback filenames. Preset composition and bed
-/// inputs come from the loaded presets exactly as on the direct slice
-/// route. Anything else stays on the caller's raw route.
-pub fn export_stls_arranged_with_source_paths<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
-    presets: LoadSettingsRequest<'a>,
-    arrange: crate::CliArrangeMode,
-    options: StlArrangeOptions,
-) -> Result<Vec<StlExport>, SliceError> {
-    let (inputs, source_paths): (Vec<(&[u8], &str)>, Vec<String>) = inputs
-        .into_iter()
-        .map(|(input, filename, source_path)| ((input, filename), source_path.to_owned()))
-        .unzip();
-    arranged::export_stls_arranged_inner(
-        inputs,
-        &source_paths,
-        presets,
-        arranged::ArrangedExportOptions {
-            convert_unit: false,
-            arrange,
-            orient: options.orient,
-            arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            repair: options.repair,
-        },
-    )
-}
-
-/// Export STL inputs with inferred unit conversion applied before the
-/// default arrange, in arranged model order. The unit is decided once
-/// over every input and applied to both loaders on the inputs that
-/// infer to it. Preset composition and bed inputs come from the loaded
-/// presets exactly as on the direct slice route.
-pub fn export_stls_arranged_with_unit_conversion<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
-    presets: LoadSettingsRequest<'a>,
-    arrange: crate::CliArrangeMode,
-    options: StlArrangeOptions,
-) -> Result<Vec<StlExport>, SliceError> {
-    arranged::export_stls_arranged_inner(
-        inputs,
-        &[],
-        presets,
-        arranged::ArrangedExportOptions {
+        ExportFlags {
+            repair,
             convert_unit: true,
-            arrange,
-            orient: options.orient,
-            arrange_options: (options.allow_rotations, options.align_to_y_axis),
-            repair: options.repair,
+            orient,
         },
+        None,
     )
 }
 
-fn export_models<'a>(
+mod source_paths;
+pub use source_paths::{
+    export_stls_arranged, export_stls_arranged_with_source_paths,
+    export_stls_arranged_with_unit_conversion,
+    export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_source_paths,
+    export_stls_with_unit_conversion_and_source_paths,
+};
+
+pub(super) fn export_models<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
-    repair: bool,
-    convert_unit: bool,
-    orient: bool,
+    input_paths: &[String],
+    flags: ExportFlags,
     presets: Option<&LoadSettingsRequest<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
+    let ExportFlags {
+        repair,
+        convert_unit,
+        orient,
+    } = flags;
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     // OrcaSlicer.cpp:8332 loops over m_models, which :1724 leaves empty for
     // zero inputs, and returns true without exporting anything.
@@ -266,9 +233,13 @@ fn export_models<'a>(
             objects.push(mesh);
             models.push(imported);
         } else if orient {
-            if !extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
+            if !extension.is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("3mf")
+                    || ext.eq_ignore_ascii_case("obj")
+                    || ext.eq_ignore_ascii_case("amf")
+            }) {
                 return Err(unsupported(
-                    "STL export orientation requires STL or plain 3MF input",
+                    "STL export orientation requires STL, 3MF, OBJ, or AMF input",
                 ));
             }
             // One plain parse feeds both the export meshes and the
@@ -282,10 +253,13 @@ fn export_models<'a>(
             if repair {
                 repair_meshes(&mut meshes)?;
             }
+            geometry::set_source_path(&mut meshes, input_paths.get(index).map(String::as_str));
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
-            objects.extend(geometry::load(input, filename, unit, repair, presets)?);
+            let mut meshes = geometry::load(input, filename, unit, repair, presets)?;
+            geometry::set_source_path(&mut meshes, input_paths.get(index).map(String::as_str));
+            objects.extend(meshes);
         }
     }
     // Orientation rotates volumes, then recenters and grounds

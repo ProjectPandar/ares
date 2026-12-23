@@ -2,6 +2,11 @@ use super::super::{Face, SliceError, Vertex, invalid};
 use crate::Point3d;
 use crate::project::{PlainInstance, Transform3d};
 
+pub(crate) struct FormatMesh {
+    pub(crate) volume: Transform3d,
+    pub(crate) instances: Vec<Transform3d>,
+}
+
 pub(crate) struct Mesh {
     pub name: String,
     pub vertices: Vec<Vertex>,
@@ -11,6 +16,8 @@ pub(crate) struct Mesh {
     pub(crate) unit_converted: bool,
     /// The plain 3MF build-item instances and their object flags.
     pub(crate) plain_instances: Vec<PlainInstance>,
+    /// Loaded OBJ/AMF volume and instance transforms.
+    pub(crate) format: Option<FormatMesh>,
     pub(crate) input_file: String,
     pub(crate) from_saved_project: bool,
     pub(crate) bbl_family: bool,
@@ -51,6 +58,7 @@ impl Mesh {
             offset,
             unit_converted: false,
             plain_instances: Vec::new(),
+            format: None,
             input_file: String::new(),
             from_saved_project: false,
             bbl_family: false,
@@ -104,6 +112,7 @@ impl Mesh {
             offset: [0.0; 3],
             unit_converted: false,
             plain_instances: instances,
+            format: None,
             input_file: String::new(),
             from_saved_project: false,
             bbl_family: !ground,
@@ -115,6 +124,17 @@ impl Mesh {
     /// object's instances with one binary32 cast; repeated plain build items
     /// merge into one object mesh as `ModelObject::mesh()` does.
     pub(crate) fn placed_mesh(&self) -> (Vec<Vertex>, Vec<Face>) {
+        if let Some(format) = &self.format {
+            let mut vertices = Vec::new();
+            let mut faces = Vec::new();
+            let volume = format.volume.to_column_major();
+            for instance in &format.instances {
+                let base = vertices.len();
+                vertices.extend(self.oriented_vertices(instance.to_column_major(), volume));
+                faces.extend(self.faces.iter().map(|face| face.map(|index| index + base)));
+            }
+            return (vertices, faces);
+        }
         if !self.plain_instances.is_empty() {
             let mut vertices = Vec::new();
             let mut faces = Vec::with_capacity(self.faces.len() * self.plain_instances.len());

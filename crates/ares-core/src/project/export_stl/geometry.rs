@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+mod formats;
 mod mesh;
 mod saved;
 
@@ -10,7 +11,7 @@ use super::{
 use crate::project::PlainInstance;
 use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object, prepare_plain};
 
-pub(crate) use mesh::Mesh;
+pub(crate) use mesh::{FormatMesh, Mesh};
 
 pub(super) use saved::{is_empty_saved_project, is_saved_project, saved_export};
 
@@ -31,6 +32,12 @@ pub(super) fn load(
         }
         return plain(input, filename, unit);
     }
+    if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("obj")) {
+        return formats::load_obj(input, filename, unit);
+    }
+    if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("amf")) {
+        return formats::load_amf(input, filename, unit);
+    }
     Err(unsupported(if unit.is_some() {
         "STL unit conversion requires STL or plain 3MF input"
     } else {
@@ -38,7 +45,20 @@ pub(super) fn load(
     }))
 }
 
+pub(super) fn set_source_path(meshes: &mut [Mesh], path: Option<&str>) {
+    let Some(path) = path else { return };
+    for mesh in meshes.iter_mut().filter(|mesh| mesh.format.is_some()) {
+        mesh.input_file = path.to_owned();
+    }
+}
+
 pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, SliceError> {
+    let is_format = filename
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("obj") || ext.eq_ignore_ascii_case("amf"));
+    if is_format {
+        return formats::solid_volumes(input, filename);
+    }
     let is_3mf = filename
         .rsplit_once('.')
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("3mf"));
@@ -99,6 +119,14 @@ pub(super) fn load_orient_model(
 /// (`from_plain_model` runs no second centering), and the instance
 /// is the loaded, grounded instance instead of the STL grounding default.
 pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
+    if let Some(format) = &mesh.format {
+        return crate::ImportedStl::from_format(
+            (&mesh.vertices, &mesh.faces, format.volume),
+            its_volume(&mesh.vertices, &mesh.faces),
+            &mesh.name,
+            &format.instances,
+        );
+    }
     crate::ImportedStl::from_plain_model(
         &mesh_model(mesh, [0.0; 3]),
         its_volume(&mesh.vertices, &mesh.faces),
@@ -277,7 +305,7 @@ fn multi_volume_geometry(volumes: &[crate::ProjectVolume]) -> (Vec<Vertex>, Vec<
 
 // TriangleMesh.cpp:1479-1495 its_volume, as read by TriangleMesh::volume
 // (:249) for the Model.cpp:978/:1018 unit thresholds.
-fn its_volume(vertices: &[Vertex], faces: &[Face]) -> f32 {
+pub(super) fn its_volume(vertices: &[Vertex], faces: &[Face]) -> f32 {
     let Some(&origin) = vertices.first() else {
         return 0.0;
     };

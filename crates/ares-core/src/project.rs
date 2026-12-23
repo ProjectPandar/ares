@@ -64,8 +64,11 @@ pub use export::{
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project, export_stl,
     export_stls, export_stls_arranged, export_stls_arranged_with_source_paths,
-    export_stls_arranged_with_unit_conversion, export_stls_with_presets,
-    export_stls_with_unit_conversion, is_saved_project_input, saved_project_is_empty,
+    export_stls_arranged_with_unit_conversion,
+    export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
+    export_stls_with_source_paths, export_stls_with_unit_conversion,
+    export_stls_with_unit_conversion_and_source_paths, is_saved_project_input,
+    saved_project_is_empty,
 };
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,

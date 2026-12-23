@@ -2,6 +2,58 @@ use std::path::{Path, PathBuf};
 
 use ares_core::{ConfigOverrides, UpwardMachineInput, UpwardMachineSource};
 
+const UNKNOWN_FORMAT: &str =
+    "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
+const LOAD_FAILED: &str = "Loading of a model file failed.";
+const SVG_FAILED: &str = "import SVG failed: could not parse imported SVG data.";
+const INCOMPATIBLE: &str = "The file format is incompatible and cannot be parsed.";
+
+pub(super) fn reject_unloadable_inputs(
+    inputs: &[PathBuf],
+    outputdir: &Path,
+) -> Result<(), CliFailure> {
+    for input in inputs {
+        let name = input
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let extension = input
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if name.ends_with(".amf.xml") {
+            return Err(unloadable(input, outputdir, UNKNOWN_FORMAT));
+        }
+        match extension.as_str() {
+            "stl" | "3mf" | "obj" | "amf" => continue,
+            "drc" => {
+                return Err(stl_failure(
+                    &outputdir.join("result.stl"),
+                    StlExportFailure::Unsupported,
+                    "unsupported STL export input format .drc: deferred".to_owned(),
+                ));
+            }
+            "oltp" => return Err(unloadable(input, outputdir, LOAD_FAILED)),
+            "svg" => return Err(unloadable(input, outputdir, SVG_FAILED)),
+            "glb" | "gltf" | "fbx" => return Err(unloadable(input, outputdir, INCOMPATIBLE)),
+            _ => return Err(unloadable(input, outputdir, UNKNOWN_FORMAT)),
+        }
+    }
+    Ok(())
+}
+
+fn unloadable(input: &Path, outputdir: &Path, message: &str) -> CliFailure {
+    let resolved = crate::positional_warnings::resolve_input(input);
+    CliFailure::export_failure(
+        #[cfg(target_os = "linux")]
+        &outputdir.join("result.stl"),
+        (-6, "The input model file to the slicer can not be parsed."),
+        format!("{}: {message}\n", resolved.display()),
+    )
+}
+
 use crate::{
     CliFailure,
     diagnostics::DiagnosticLog,
