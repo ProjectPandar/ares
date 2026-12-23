@@ -16,9 +16,14 @@ Upstream boundary: `OrcaSlicer.cpp` only (not `Print::validate`).
   config validation (`:4277`), gated to CLI-stage checks; the project load
   already padded `filament_settings_id` to the palette, so `filament_count`
   and the `inherits_group` length are captured from the loaded project's
-  `embedded_raw` before load mutates them. `filament_is_mixed` lists longer
-  than that original count are kept by
+  `embedded_raw` before load mutates them (`project::embedded_mixed_metadata`).
+  `filament_is_mixed` lists longer than that original count are kept by
   `initialize_cli_loaded_project_config` until the gate reads them.
+- The same predicate also runs on the other CLI load routes that reach
+  `OrcaSlicer.cpp:4229-4240`: unsliced 3MF export (`--export-3mf`,
+  `--export-settings`, after the upward report is built) and direct STL
+  `--load-settings`/`--load-filaments` composition before mixed metadata is
+  resized (`project/domain/profile_input/stl_settings.rs`).
 - Pure predicate: `filament_mixer::first_mixed_slot_without_own_filament`
   (`/index` zero-based, first `is_mixed[i]` for `i >= filament_count`).
 
@@ -52,16 +57,22 @@ Upstream boundary: `OrcaSlicer.cpp` only (not `Print::validate`).
   tool-change custom g-code; sorted and deduplicated before mixed expansion).
   `used_filaments` keeps expanding from `used_slots`.
 - Ares check destination: `state/mixed_filament.rs::check_plate` called from
-  `state.rs::apply_plate` after `manual_filament::check` and before the
-  resolved-config / `Print::validate` stage, so the all-plate precheck
-  (`--slice 0`) rejects a broken second plate before any `plate_1.gcode` is
-  published, matching Native `OrcaSlicer.cpp:7054,7289-7290`.
-- Error/CLI mapping: new `SliceError::MixedFilamentInvalid { plate_index, stderr }`;
+  `state.rs::apply_plate` after the build-volume/triangle checks and before
+  `manual_filament::check`, matching the upstream order at
+  `OrcaSlicer.cpp:6562-6721` (volume/triangle/nothing-to-slice first, TPU
+  check always true, mixed type gate at `:6680-6721`, then automatic/manual
+  map checks at `:6724-6907`). It runs before the resolved-config /
+  `Print::validate` stage, so the all-plate precheck (`--slice 0`) rejects a
+  broken second plate before any `plate_1.gcode` is published, matching Native
+  `OrcaSlicer.cpp:7054,7289-7290`.
+- Error/CLI mapping: `SliceError::MixedFilamentInvalid { plate_index }`;
   `failure/mapping.rs` maps it to `-69` with the `cli_errors` string from
-  `OrcaSlicer.cpp:239`, `plate_index` from the error (0 for the load gate,
-  selected plate id for the plate gate), empty stderr for the clean type gate,
-  and the `inherits_group` size warning when the load carries one
-  (`OrcaSlicer.cpp:1854`).
+  `OrcaSlicer.cpp:239` and `plate_index` from the error (0 for the load gate,
+  selected plate id for the plate gate). The `inherits_group` size warning
+  (`OrcaSlicer.cpp:1854`) is independent of the gate and prints from the
+  general CLI load path whenever the embedded group length differs from
+  `filament_count + 2`, including successful slices; the error carries only
+  its code and plate.
 
 ## CLI-only boundary
 
@@ -76,8 +87,8 @@ projects. No rule is added to `print::validate`.
 - Included: both CLI gates, exact `-69` family fields, stdout/stderr,
   result.json and output-directory inventory; clean and warning no-own-slot,
   type mismatch and matching/unused controls, second-plate failure on
-  `--slice 0`, two-TPU-plus-mixed ordering.
-- Deferred: emitting the `inherits_group` size warning on successful CLI
-  loads (currently only carried on the mixed-gate error path);
-  `check_mixed_filament_integrity` and delete-remap helpers (separate mixed
-  row).
+  `--slice 0`, two-TPU-plus-mixed ordering, mixed-before-manual map ordering,
+  the independent `inherits_group` warning on successful loads, and
+  `--export-3mf`, `--export-settings`, direct-STL load-route gate parity.
+- Deferred: `check_mixed_filament_integrity` and delete-remap helpers (separate
+  mixed row).
