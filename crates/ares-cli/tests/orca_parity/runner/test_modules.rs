@@ -33,6 +33,8 @@ mod avoid_crossing_routes_around_top_surfaces;
 mod brim_to_object_travel;
 #[path = "by_object_layer_count.rs"]
 mod by_object_layer_count;
+#[path = "by_object_object_bottom.rs"]
+mod by_object_object_bottom;
 #[cfg(test)]
 #[path = "cache_contract_tests.rs"]
 mod cache_contract_tests;
