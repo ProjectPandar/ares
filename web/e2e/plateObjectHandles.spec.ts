@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { guiExport, matrix, orcaPlate, probedTowers } from "./platerOracle";
+import { prismProject } from "./prismProject";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -291,4 +292,75 @@ test("Object handles of one copy of a two-copy object sync the other copy and sl
     ],
     edits: ["Rotate (relative) Z 45", "Object Move X arrow drag", "Object Scale X grabber drag"],
   });
+});
+
+/** Drags a shown handle and returns the preview matrix and the published gizmo before mouse up. */
+async function dragHandleWithFrame(page: Page, handle: "x" | "y" | "z" | "uniform", factor: number) {
+  const box = (await canvas(page).boundingBox())!;
+  const shown = (await shownGizmo(page))!;
+  const at = shown[handle]!;
+  await page.mouse.move(box.x + at[0], box.y + at[1]);
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + at[0] + factor * (at[0] - shown.center[0]),
+    box.y + at[1] + factor * (at[1] - shown.center[1]),
+    {
+      steps: 10,
+    },
+  );
+  const preview = JSON.parse((await canvas(page).getAttribute("data-drag-matrix"))!) as number[];
+  const frame = (await shownGizmo(page))!;
+  await page.mouse.up();
+  return { preview, frame };
+}
+
+/** During an Object Scale X drag the handles follow the box, and the release keeps them there. */
+async function expectScaleHandlesFollow(page: Page, name: string) {
+  await coordinates(page).selectOption("object");
+  await expect.poll(() => coordinates(page).inputValue()).toBe("object");
+  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await gizmoButton(page, "Scale").click();
+  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
+  const rest = (await shownGizmo(page))!;
+  const { preview, frame } = await dragHandleWithFrame(page, "x", 0.5);
+  expect(
+    Math.hypot(frame.x[0] - rest.x[0], frame.x[1] - rest.x[1]),
+    `${name}: x handle moves during drag`,
+  ).toBeGreaterThan(2);
+  await previewMatchesRelease(page, preview);
+  await page.waitForTimeout(200);
+  const settled = (await shownGizmo(page))!;
+  for (const key of ["center", "x", "y", "z", "uniform"] as const) {
+    const a = settled[key]!;
+    const b = frame[key]!;
+    expect(Math.abs(a[0] - b[0]), `:  x after release`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a[1] - b[1]), `:  y after release`).toBeLessThanOrEqual(1);
+  }
+}
+
+test("Object Scale handles follow the turned cube during a drag and stay there after release", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dir = `${artifacts}preview-turned/`;
+  await openProject(page, dir, CUBE, "cube.3mf");
+  await setField(page, "Rotate (relative)", "Z", "45");
+  await expectScaleHandlesFollow(page, "turned cube");
+});
+
+test("Object Scale handles follow a copy whose offset is not its box centre during a drag and stay there after release", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const dir = `${artifacts}preview-offset/`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const project = `${dir}prism.3mf`;
+  writeFileSync(project, prismProject("1 0 0 0 1 0 0 0 1 100 100 0"));
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
+  // About the bounding-sphere centre, the asymmetric prism's offset moves away from its box centre.
+  await setField(page, "Rotate (relative)", "Z", "90");
+  await expectScaleHandlesFollow(page, "off-centre prism");
 });
