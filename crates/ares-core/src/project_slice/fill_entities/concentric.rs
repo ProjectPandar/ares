@@ -151,6 +151,7 @@ pub(super) fn append_configured(
                         },
                         params.smooth_factor,
                         params.resolution,
+                        params.fill_order,
                     ),
                     params.loop_clipping,
                     scale,
