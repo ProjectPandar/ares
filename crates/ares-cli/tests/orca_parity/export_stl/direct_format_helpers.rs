@@ -264,3 +264,72 @@ pub(super) fn scale_amf(input: &[u8], factor: f64) -> Vec<u8> {
     }
     output.into_bytes()
 }
+
+pub(super) const VALID_OLTP: &[u8] =
+    include_bytes!("../../../../../tests/parity/export-stl-direct/valid.oltp");
+pub(super) const VALID_GLTF: &[u8] =
+    include_bytes!("../../../../../tests/parity/export-stl-direct/valid.gltf");
+pub(super) const VALID_GLB: &[u8] =
+    include_bytes!("../../../../../tests/parity/export-stl-direct/valid.glb");
+pub(super) const VALID_SVG: &[u8] =
+    include_bytes!("../../../../../tests/parity/export-stl-direct/square.svg");
+
+pub(super) const ASSIMP_REFUSAL: &str = "Assimp import pipeline is not ported; byte-exact geometry requires Triangulate, PreTransformVertices, SortByPType, and vertex merge/compaction";
+pub(super) const SVG_REFUSAL: &str = "NanoSVG/Clipper/OCCT import pipeline is not ported; byte-exact geometry requires NanoSVG curve flattening, Clipper offset/union, and OCCT prism tessellation";
+
+pub(super) struct RefusalCase<'a> {
+    pub(super) filename: &'a str,
+    pub(super) input: &'a [u8],
+    pub(super) reason: &'a str,
+    pub(super) native_accepts: bool,
+}
+
+pub(super) fn compare_typed_refusal(
+    runner: &OrcaRunner,
+    label: &str,
+    refusal: RefusalCase<'_>,
+    case: &Case,
+) -> (Side, Side) {
+    let (native, ares) = run_pair(runner, label, refusal.filename, refusal.input, case);
+    if refusal.native_accepts {
+        assert_eq!(
+            native.code,
+            Some(0),
+            "{label}: Native rejected accepted input: {}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        assert_eq!(native.stderr, b"", "{label}: Native stderr");
+        let report = report(&fs::read(native.dir.join("out/result.json")).unwrap());
+        assert_eq!(report["return_code"], 0, "{label}: Native report");
+    } else {
+        assert_ne!(
+            native.code,
+            Some(0),
+            "{label}: Native unexpectedly accepted"
+        );
+    }
+    let extension = refusal
+        .filename
+        .rsplit_once('.')
+        .map_or(refusal.filename, |(_, extension)| extension);
+    let expected_stderr = format!(
+        "Invalid parameters to the slicer. unsupported model format .{extension}: {}\n",
+        refusal.reason
+    );
+    let expected_code = if cfg!(unix) { 254 } else { -2 };
+    assert_eq!(ares.code, Some(expected_code), "{label}: {expected_stderr}");
+    assert_eq!(
+        String::from_utf8_lossy(&ares.stderr),
+        expected_stderr,
+        "{label}"
+    );
+    let expected_stdout: &[u8] = if cfg!(unix) {
+        b"run found error, return -2, exit...\n"
+    } else {
+        b"run found error, exit\n"
+    };
+    assert_eq!(ares.stdout, expected_stdout, "{label}");
+    assert!(ares.files.is_empty(), "{label}: {:?}", ares.files);
+    assert!(!ares.dir.join("out").exists(), "{label}");
+    (native, ares)
+}

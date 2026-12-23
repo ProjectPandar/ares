@@ -1,7 +1,7 @@
 use std::fs;
 
 use super::direct_format_helpers::{
-    AMF_MULTI, AMF_NAMED, AMF_SHIFTED, AMF_UNNAMED, OBJ, assert_unnamed_warning, case,
+    AMF_MULTI, AMF_NAMED, AMF_SHIFTED, AMF_UNNAMED, OBJ, VALID_OLTP, assert_unnamed_warning, case,
     compare_success, runner, scale_amf, scale_obj,
 };
 
@@ -9,6 +9,69 @@ const OBJ_OUT: &[&str] = &["out/result.json", "out/stl/obj_1_cube.obj.stl"];
 const OBJ_PLURAL: &[&str] = &["out/plurals/obj_1_cube.obj.stl", "out/result.json"];
 const AMF_OUT: &[&str] = &["out/result.json", "out/stl/obj_1_Probe Cube.stl"];
 const AMF_PLURAL: &[&str] = &["out/plurals/obj_1_Probe Cube.stl", "out/result.json"];
+const OLTP_OUT: &[&str] = &["out/result.json", "out/stl/obj_1_valid.oltp.stl"];
+const OLTP_PLURAL: &[&str] = &["out/plurals/obj_1_valid.oltp.stl", "out/result.json"];
+
+#[test]
+fn cli_export_stl_oltp_matches_native() {
+    let Some(runner) = runner() else {
+        return;
+    };
+    for (label, extra, plural, slice_route) in [
+        (
+            "oltp-raw",
+            &["--arrange", "0", "--orient", "0"][..],
+            false,
+            false,
+        ),
+        (
+            "oltp-orient",
+            &["--arrange", "0", "--orient", "1"][..],
+            false,
+            false,
+        ),
+        (
+            "oltp-arrange",
+            &["--arrange", "1", "--orient", "0"][..],
+            false,
+            false,
+        ),
+        ("oltp-default", &[][..], false, false),
+        (
+            "oltp-unit",
+            &["--arrange", "0", "--orient", "0", "--convert-unit"][..],
+            false,
+            false,
+        ),
+        (
+            "oltp-repair",
+            &["--arrange", "0", "--orient", "0", "--repair"][..],
+            false,
+            false,
+        ),
+        (
+            "oltp-plural",
+            &["--arrange", "0", "--orient", "0"][..],
+            true,
+            false,
+        ),
+        (
+            "oltp-slice",
+            &["--arrange", "0", "--orient", "0"][..],
+            false,
+            true,
+        ),
+    ] {
+        let expected = if plural { OLTP_PLURAL } else { OLTP_OUT };
+        compare_success(
+            &runner,
+            label,
+            ("valid.oltp", VALID_OLTP),
+            &case(true, extra, plural, slice_route),
+            expected,
+        );
+    }
+}
 
 #[test]
 fn cli_export_stl_obj_actions_match_native() {

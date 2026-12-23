@@ -1,10 +1,11 @@
-use super::direct_format_helpers::{compare_error, runner};
+use super::direct_format_helpers::{
+    ASSIMP_REFUSAL, RefusalCase, SVG_REFUSAL, VALID_GLB, VALID_GLTF, VALID_SVG, case,
+    compare_error, compare_typed_refusal, runner,
+};
 
 const UNKNOWN: &str =
     "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
 const LOAD_FAILED: &str = "Loading of a model file failed.";
-const SVG: &str = "import SVG failed: could not parse imported SVG data.";
-const INCOMPATIBLE: &str = "The file format is incompatible and cannot be parsed.";
 
 const STEP: &[u8] = include_bytes!("../../../../../tests/parity/export-stl-direct/cube.step");
 const STP: &[u8] = include_bytes!("../../../../../tests/parity/export-stl-direct/cube.stp");
@@ -26,15 +27,11 @@ fn cli_export_stl_unloadable_formats_match_native_errors() {
     let Some(runner) = runner() else {
         return;
     };
-    let cases: [(&str, &[u8], &str); 14] = [
+    let cases: [(&str, &[u8], &str); 10] = [
         ("cube.step", STEP, UNKNOWN),
         ("cube.stp", STP, UNKNOWN),
         ("cube.amf.xml", AMF_XML, UNKNOWN),
         ("cube.oltp", OLTP, LOAD_FAILED),
-        ("dummy.svg", SVG_BYTES, SVG),
-        ("dummy.glb", GLB, INCOMPATIBLE),
-        ("dummy.gltf", GLTF, INCOMPATIBLE),
-        ("dummy.fbx", FBX, INCOMPATIBLE),
         ("dummy.usd", USD, UNKNOWN),
         ("dummy.usda", USDA, UNKNOWN),
         ("dummy.usdc", USDC, UNKNOWN),
@@ -58,13 +55,11 @@ fn slice_route_unloadable_formats_match_native_errors() {
     let Some(runner) = runner() else {
         return;
     };
-    let cases: [(&str, &[u8], &str); 6] = [
+    let cases: [(&str, &[u8], &str); 4] = [
         ("cube.step", STEP, UNKNOWN),
         ("cube.stp", STP, UNKNOWN),
         ("cube.amf.xml", AMF_XML, UNKNOWN),
         ("cube.oltp", OLTP, LOAD_FAILED),
-        ("dummy.svg", SVG_BYTES, SVG),
-        ("dummy.glb", GLB, INCOMPATIBLE),
     ];
     for (index, (filename, bytes, message)) in cases.iter().enumerate() {
         compare_error(
@@ -74,6 +69,71 @@ fn slice_route_unloadable_formats_match_native_errors() {
             true,
             message,
         );
+    }
+}
+
+#[test]
+fn cli_export_stl_valid_unported_formats_are_typed_refusals() {
+    let Some(runner) = runner() else {
+        return;
+    };
+    for slice_route in [false, true] {
+        let route = case(
+            true,
+            &["--arrange", "0", "--orient", "0"],
+            false,
+            slice_route,
+        );
+        for (filename, input, reason) in [
+            ("valid.gltf", VALID_GLTF, ASSIMP_REFUSAL),
+            ("valid.glb", VALID_GLB, ASSIMP_REFUSAL),
+            ("square.svg", VALID_SVG, SVG_REFUSAL),
+        ] {
+            compare_typed_refusal(
+                &runner,
+                &format!("unported-valid-{filename}-{slice_route}"),
+                RefusalCase {
+                    filename,
+                    input,
+                    reason,
+                    native_accepts: true,
+                },
+                &route,
+            );
+        }
+    }
+}
+
+#[test]
+fn cli_export_stl_corrupt_unported_formats_are_same_typed_refusals() {
+    let Some(runner) = runner() else {
+        return;
+    };
+    for slice_route in [false, true] {
+        let route = case(
+            true,
+            &["--arrange", "0", "--orient", "0"],
+            false,
+            slice_route,
+        );
+        for (filename, input, reason) in [
+            ("dummy.svg", SVG_BYTES, SVG_REFUSAL),
+            ("dummy.glb", GLB, ASSIMP_REFUSAL),
+            ("dummy.gltf", GLTF, ASSIMP_REFUSAL),
+            ("dummy.fbx", FBX, ASSIMP_REFUSAL),
+        ] {
+            compare_typed_refusal(
+                &runner,
+                &format!("unported-corrupt-{filename}-{slice_route}"),
+                RefusalCase {
+                    filename,
+                    input,
+                    reason,
+                    native_accepts: false,
+                },
+                &route,
+            );
+        }
     }
 }
 
