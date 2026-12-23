@@ -1,0 +1,246 @@
+//! World and Object coordinates for the Position, Scale and Size fields of one copy
+//! (`GizmoObjectManipulation.cpp:115-205, 317-349, 408-498`; `Selection.cpp:1279-1341,
+//! 1627-1706` at OrcaSlicer 2.5.0 `40ecc66f7`). See
+//! `docs/architecture/2026-12-23-plater-object-coordinates.md`.
+
+use std::collections::BTreeSet;
+
+use super::eigen::{scale_transform, translation_transform};
+use super::plate_list::InstanceKey;
+use super::selection::{self, SyncRotationType, TransformationType};
+use super::session::check_axis;
+use super::{PlaterSession, transformation};
+use crate::geometry::{Matrix3, compute_rotation_scaling};
+use crate::{Point3d, Project, SliceError, Transform3d};
+
+/// `EPSILON` (`libslic3r.h:52`).
+const EPSILON: f64 = 1e-4;
+
+/// `ECoordinatesType` (`GUI_Geometry.hpp:7`), restricted to the two types one whole copy offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoordinateType {
+    World,
+    Object,
+}
+
+/// One Position field edit: the axis and the new coordinate (`GizmoObjectManipulation::change_position_value`).
+#[derive(Clone, Copy, Debug)]
+pub struct PositionEdit {
+    pub axis: usize,
+    pub value: f64,
+}
+
+fn rounded(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+fn linear(transform: Transform3d) -> Matrix3 {
+    let m = transform.as_matrix();
+    std::array::from_fn(|row| std::array::from_fn(|column| m[row][column]))
+}
+
+fn affine(matrix: Matrix3, offset: [f64; 3]) -> Transform3d {
+    let mut rows = [[0.0; 4]; 4];
+    for row in 0..3 {
+        rows[row][..3].copy_from_slice(&matrix[row]);
+        rows[row][3] = offset[row];
+    }
+    rows[3][3] = 1.0;
+    Transform3d::from_rows(rows)
+}
+
+fn linear_vector(matrix: Matrix3, vector: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|row| {
+        matrix[row][0] * vector[0] + matrix[row][1] * vector[1] + matrix[row][2] * vector[2]
+    })
+}
+
+fn merge(bbox: &mut ([f64; 3], [f64; 3]), point: Point3d) {
+    for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+        bbox.0[axis] = bbox.0[axis].min(value);
+        bbox.1[axis] = bbox.1[axis].max(value);
+    }
+}
+
+fn size((min, max): ([f64; 3], [f64; 3])) -> [f64; 3] {
+    std::array::from_fn(|axis| max[axis] - min[axis])
+}
+
+/// `Selection::get_bounding_box_in_reference_system(Instance)` (`Selection.cpp:1126-1196`):
+/// the box along the instance's rotation axes, without its scale or mirror factor (`:1139-1142`).
+fn object_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
+    let transform = selection::instance_transform(project, key);
+    let basis = transformation::without_scaling_factor(transform).without_translation();
+    let basis = linear(basis);
+    let axes: [[f64; 3]; 3] =
+        std::array::from_fn(|axis| [basis[0][axis], basis[1][axis], basis[2][axis]]);
+    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+    for volume in project.objects()[key.0].volumes() {
+        let world = transform.then(volume.transform());
+        for vertex in volume.mesh().vertices() {
+            let point = world.transform_point(*vertex);
+            let world = [point.x, point.y, point.z];
+            for (axis, direction) in axes.iter().enumerate() {
+                let component =
+                    direction[0] * world[0] + direction[1] * world[1] + direction[2] * world[2];
+                bbox.0[axis] = bbox.0[axis].min(component);
+                bbox.1[axis] = bbox.1[axis].max(component);
+            }
+        }
+    }
+    size(bbox)
+}
+
+/// `Selection::get_full_unscaled_instance_local_bounding_box` (`Selection.cpp:1088-1105`):
+/// every volume's box in the object's own frame, ignoring the instance matrix.
+pub(super) fn local_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
+    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+    for volume in project.objects()[key.0].volumes() {
+        let transform = volume.transform();
+        for vertex in volume.mesh().vertices() {
+            merge(&mut bbox, transform.transform_point(*vertex));
+        }
+    }
+    size(bbox)
+}
+
+pub(super) fn position_fields(
+    project: &Project,
+    key: InstanceKey,
+    coordinates: CoordinateType,
+) -> [f64; 3] {
+    match coordinates {
+        CoordinateType::World => {
+            transformation::get_offset(selection::instance_transform(project, key))
+        }
+        CoordinateType::Object => [0.0; 3],
+    }
+}
+
+/// The Scale, Size and `m_unscale_size` field values (`update_settings_value`,
+/// `GizmoObjectManipulation.cpp:127-145`).
+pub(super) fn field_values(
+    project: &Project,
+    key: InstanceKey,
+    coordinates: CoordinateType,
+) -> ([f64; 3], [f64; 3], [f64; 3]) {
+    let (box_size, unscaled) = match coordinates {
+        CoordinateType::World => (
+            selection::world_box_size(project, key),
+            selection::unscaled_instance_box_size(project, key, true),
+        ),
+        CoordinateType::Object => (object_box_size(project, key), local_box_size(project, key)),
+    };
+    let scale = std::array::from_fn(|axis| box_size[axis] / unscaled[axis] * 100.0);
+    (scale, box_size, unscaled)
+}
+
+pub(super) fn full_unscaled_size(
+    project: &Project,
+    key: InstanceKey,
+    coordinates: CoordinateType,
+) -> [f64; 3] {
+    match coordinates {
+        CoordinateType::World => selection::unscaled_instance_box_size(project, key, false),
+        CoordinateType::Object => local_box_size(project, key),
+    }
+}
+
+/// `Selection::translate` in Object coordinates (`Selection.cpp:1288-1290`), then the
+/// `synchronize_unselected_instances(NONE)` and `ensure_not_below_bed` steps (`:1328-1335`).
+pub(super) fn translate_selection(
+    project: &mut Project,
+    selected: &BTreeSet<InstanceKey>,
+    displacement: [f64; 3],
+    coordinates: CoordinateType,
+) {
+    if coordinates == CoordinateType::World {
+        selection::translate_selection(project, selected, displacement);
+        return;
+    }
+    let old: Vec<_> = selected
+        .iter()
+        .map(|&key| {
+            let transform = selection::instance_transform(project, key);
+            let rotation = linear(transformation::rotation_matrix(transform));
+            let delta = linear_vector(rotation, displacement);
+            let mut rows = *transform.as_matrix();
+            for (row, value) in delta.into_iter().enumerate() {
+                rows[row][3] += value;
+            }
+            project.set_instance_transform(key.0, key.1, Transform3d::from_rows(rows));
+            (key, transform)
+        })
+        .collect();
+    selection::synchronize_unselected_instances(project, &old, SyncRotationType::None);
+    selection::ensure_not_below_bed(project);
+}
+
+/// `GizmoObjectManipulation::change_position_value` (`GizmoObjectManipulation.cpp:317-349`).
+pub(super) fn set_position(
+    session: &mut PlaterSession,
+    key: InstanceKey,
+    edit: PositionEdit,
+    coordinates: CoordinateType,
+) -> Result<(), SliceError> {
+    session.check(key.0, key.1)?;
+    let axis = check_axis(edit.axis)?;
+    let current = position_fields(&session.project, key, coordinates);
+    if (rounded(current[axis]) - edit.value).abs() < EPSILON {
+        return Ok(());
+    }
+    let mut displacement = [0.0; 3];
+    displacement[axis] = edit.value - current[axis];
+    session.translate_instances_in(&[key], displacement, coordinates)
+}
+
+/// `Selection::scale_and_translate` (`Selection.cpp:1627-1706`) in Object coordinates.
+fn scale_object(
+    project: &mut Project,
+    key: InstanceKey,
+    (scale, transformation_type): ([f64; 3], TransformationType),
+) {
+    let relative: [f64; 3] = match transformation_type {
+        TransformationType::Absolute => {
+            let current = object_box_size(project, key);
+            let original = local_box_size(project, key);
+            std::array::from_fn(|axis| original[axis] * scale[axis] / current[axis])
+        }
+        TransformationType::Relative => scale,
+    };
+    let transform = selection::instance_transform(project, key);
+    let offset = transformation::get_offset(transform);
+    let selected = BTreeSet::from([key]);
+    let center = selection::selection_bounding_box_center(project, &selected);
+    let world_pivot = std::array::from_fn(|axis| center[axis] - offset[axis]);
+    let inverse = transform
+        .without_translation()
+        .try_inverse_affine()
+        .expect("instance matrix is invertible");
+    let local_pivot = linear_vector(linear(inverse), world_pivot);
+    let (rotation, inst_scale) = compute_rotation_scaling(linear(transform));
+    let scale_trafo = affine(inst_scale, [0.0; 3]).then(scale_transform(relative));
+    let edited = translation_transform(world_pivot)
+        .then(translation_transform(offset))
+        .then(affine(rotation, [0.0; 3]))
+        .then(scale_trafo)
+        .then(translation_transform(local_pivot.map(|value| -value)));
+    project.set_instance_transform(key.0, key.1, edited);
+    selection::synchronize_unselected_instances(
+        project,
+        &[(key, transform)],
+        SyncRotationType::General,
+    );
+}
+
+pub(super) fn scale(
+    project: &mut Project,
+    key: InstanceKey,
+    factor: ([f64; 3], TransformationType),
+    coordinates: CoordinateType,
+) {
+    match coordinates {
+        CoordinateType::World => selection::scale(project, key, factor),
+        CoordinateType::Object => scale_object(project, key, factor),
+    }
+}

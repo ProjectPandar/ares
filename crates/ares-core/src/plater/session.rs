@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
-use super::{eigen, selection};
+use super::{CoordinateType, PositionEdit, coordinates, eigen, selection};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
 
@@ -227,21 +227,32 @@ impl PlaterSession {
         self.plates.unprintable.instances.iter().copied().collect()
     }
 
+    /// The "Position" field values (`update_settings_value`, `GizmoObjectManipulation.cpp:127-141`).
+    pub fn instance_position(
+        &self,
+        object: usize,
+        instance: usize,
+        coordinates: CoordinateType,
+    ) -> Result<[f64; 3], SliceError> {
+        self.check(object, instance)?;
+        Ok(coordinates::position_fields(
+            &self.project,
+            (object, instance),
+            coordinates,
+        ))
+    }
+
     /// The "Position" field (`GizmoObjectManipulation::change_position_value`,
-    /// `GizmoObjectManipulation.cpp:309-341`): a move by the difference to the
-    /// instance offset on `axis`.
+    /// `GizmoObjectManipulation.cpp:317-349`): a move by the difference to the
+    /// instance offset on `axis`, in `coordinates`.
     pub fn set_instance_position(
         &mut self,
         object: usize,
         instance: usize,
-        axis: usize,
-        value: f64,
+        edit: PositionEdit,
+        coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
-        let axis = check_axis(axis)?;
-        let offset = self.instance_transform(object, instance)?.as_matrix()[axis][3];
-        let mut displacement = [0.0; 3];
-        displacement[axis] = value - offset;
-        self.translate_instance(object, instance, displacement)
+        coordinates::set_position(self, (object, instance), edit, coordinates)
     }
 
     pub fn lay_on_face_planes(

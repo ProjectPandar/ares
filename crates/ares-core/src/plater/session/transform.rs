@@ -8,6 +8,7 @@ use crate::SliceError;
 use crate::plater::flatten_instance;
 use crate::plater::plate_list::InstanceKey;
 use crate::plater::selection::{self, SyncRotationType};
+use crate::plater::{CoordinateType, coordinates};
 
 impl PlaterSession {
     /// A move by `displacement` in world coordinates: `Selection::translate`
@@ -28,8 +29,18 @@ impl PlaterSession {
         instances: &[(usize, usize)],
         displacement: [f64; 3],
     ) -> Result<(), SliceError> {
+        self.translate_instances_in(instances, displacement, CoordinateType::World)
+    }
+
+    /// [`translate_instances`](Self::translate_instances) in `coordinates`.
+    pub(in crate::plater) fn translate_instances_in(
+        &mut self,
+        instances: &[(usize, usize)],
+        displacement: [f64; 3],
+        coordinates: CoordinateType,
+    ) -> Result<(), SliceError> {
         let selected = self.selected(instances)?;
-        selection::translate_selection(&mut self.project, &selected, displacement);
+        coordinates::translate_selection(&mut self.project, &selected, displacement, coordinates);
         for key in selected {
             self.notify(key);
         }

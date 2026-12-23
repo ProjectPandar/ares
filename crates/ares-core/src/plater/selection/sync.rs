@@ -52,7 +52,7 @@ pub(in crate::plater) fn synchronize_unselected_instances(
 /// `Selection::ensure_not_below_bed` (`Selection.cpp:3159-3193`) without
 /// selected parts: an instance whose model parts all end below the threshold
 /// is raised to it.
-pub(super) fn ensure_not_below_bed(project: &mut Project) {
+pub(in crate::plater) fn ensure_not_below_bed(project: &mut Project) {
     for key in keys(project) {
         if model_parts(project, key.0).next().is_none() {
             continue;

@@ -10,7 +10,12 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "translate":
       return session.translate(edit.object, edit.instance, new Float64Array(edit.displacement));
     case "setPosition":
-      return session.setPosition(edit.object, edit.instance, edit.axis, edit.value);
+      return session.setPosition(
+        edit.object,
+        edit.instance,
+        JSON.stringify({ axis: edit.axis, value: edit.value }),
+        edit.coordinates,
+      );
     case "rotate":
       return session.rotate(edit.object, edit.instance, new Float64Array(edit.radians));
     case "layOnFace":
@@ -24,9 +29,9 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "setAbsoluteRotation":
       return session.setAbsoluteRotation(edit.object, edit.instance, edit.axis, edit.degrees);
     case "setScale":
-      return session.setScale(edit.object, edit.instance, JSON.stringify(edit.edit));
+      return session.setScale(edit.object, edit.instance, JSON.stringify(edit.edit), edit.coordinates);
     case "setSize":
-      return session.setSize(edit.object, edit.instance, JSON.stringify(edit.edit));
+      return session.setSize(edit.object, edit.instance, JSON.stringify(edit.edit), edit.coordinates);
     case "scale":
       return session.scale(edit.object, edit.instance, new Float64Array(edit.factor));
     case "mirror":

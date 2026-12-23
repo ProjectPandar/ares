@@ -237,9 +237,16 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerAbsoluteRotation":
       return [[...sessions.get(request.sessionId)!.absoluteRotation(request.object, request.instance)], []];
     case "platerScaleAndSize": {
-      const values = sessions.get(request.sessionId)!.scaleAndSize(request.object, request.instance);
+      const values = sessions
+        .get(request.sessionId)!
+        .scaleAndSize(request.object, request.instance, request.coordinates);
       return [{ scale: [...values.subarray(0, 3)], size: [...values.subarray(3)] }, []];
     }
+    case "platerPositionFields":
+      return [
+        [...sessions.get(request.sessionId)!.positionFields(request.object, request.instance, request.coordinates)],
+        [],
+      ];
     case "platerSlice": {
       const result = processedResult(
         await sessions

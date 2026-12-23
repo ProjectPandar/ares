@@ -11,13 +11,16 @@ use crate::{Point3d, Project, ProjectVolumeType, Transform3d};
 
 mod sync;
 
-use sync::ensure_not_below_bed;
+pub(super) use sync::ensure_not_below_bed;
 pub(super) use sync::{SyncRotationType, synchronize_unselected_instances};
 
 /// `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a `float`).
 pub(super) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 
-fn instance_transform(project: &Project, (object, instance): InstanceKey) -> Transform3d {
+pub(super) fn instance_transform(
+    project: &Project,
+    (object, instance): InstanceKey,
+) -> Transform3d {
     project.objects()[object].instances()[instance].transform()
 }
 
@@ -57,7 +60,7 @@ fn translation_about_center(
 }
 
 /// `trafo · M` for every selected instance; returns each with its old `M`.
-fn pretransform(
+pub(super) fn pretransform(
     project: &mut Project,
     selected: &BTreeSet<InstanceKey>,
     trafo: Transform3d,
@@ -267,7 +270,10 @@ fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate:
 /// `Selection::get_bounding_box().center()` (`Selection.cpp:2530`): every
 /// selected volume's local box corners through its world matrix
 /// (`GLVolume::transformed_bounding_box`).
-fn selection_bounding_box_center(project: &Project, selected: &BTreeSet<InstanceKey>) -> [f64; 3] {
+pub(super) fn selection_bounding_box_center(
+    project: &Project,
+    selected: &BTreeSet<InstanceKey>,
+) -> [f64; 3] {
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for &key in selected {
         let (min, max) = selection_bounding_box(project, key);

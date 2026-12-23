@@ -148,7 +148,10 @@ export interface ScaleEdit {
   uniform: boolean;
 }
 
-/** The Scale (percent) and Size (mm) fields of one instance in world coordinates. */
+/** `ECoordinatesType` (`GUI_Geometry.hpp:7`) choices the web sends for one whole copy. */
+export type CoordinateType = "world" | "object";
+
+/** The Scale (percent) and Size (mm) fields of one instance in `world` or `object` coordinates. */
 export interface ScaleAndSize {
   scale: [number, number, number];
   size: [number, number, number];

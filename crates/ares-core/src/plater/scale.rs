@@ -5,10 +5,10 @@
 
 use std::collections::BTreeSet;
 
-use super::PlaterSession;
 use super::plate_list::InstanceKey;
-use super::selection::{self, TransformationType};
+use super::selection::TransformationType;
 use super::session::check_axis;
+use super::{CoordinateType, PlaterSession};
 use crate::SliceError;
 
 /// `MAX_NUM` (`GizmoObjectManipulation.cpp:45`).
@@ -35,11 +35,11 @@ struct Fields {
 }
 
 impl Fields {
-    fn read(session: &PlaterSession, key: InstanceKey) -> Self {
-        let size = selection::world_box_size(&session.project, key);
-        let unscale_size = selection::unscaled_instance_box_size(&session.project, key, true);
+    fn read(session: &PlaterSession, key: InstanceKey, coordinates: CoordinateType) -> Self {
+        let (scale, size, unscale_size) =
+            super::coordinates::field_values(&session.project, key, coordinates);
         Self {
-            scale: std::array::from_fn(|axis| size[axis] / unscale_size[axis] * 100.0),
+            scale,
             size,
             unscale_size,
         }
@@ -57,9 +57,10 @@ impl PlaterSession {
         &self,
         object: usize,
         instance: usize,
+        coordinates: CoordinateType,
     ) -> Result<([f64; 3], [f64; 3]), SliceError> {
         self.check(object, instance)?;
-        let fields = Fields::read(self, (object, instance));
+        let fields = Fields::read(self, (object, instance), coordinates);
         Ok((fields.scale, fields.size))
     }
 
@@ -70,17 +71,23 @@ impl PlaterSession {
         object: usize,
         instance: usize,
         edit: ScaleEdit,
+        coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
         let axis = check_axis(edit.axis)?;
-        let fields = Fields::read(self, (object, instance));
+        let fields = Fields::read(self, (object, instance), coordinates);
         if edit.value <= 0.0 || (rounded(fields.scale[axis]) - edit.value).abs() < EPSILON {
             return Ok(());
         }
         let mut scale = fields.scale;
         scale[axis] = edit.value;
         let scale = scale.map(|value| value / 100.0);
-        self.do_scale((object, instance), (edit, scale), fields.unscale_size);
+        self.do_scale(
+            (object, instance),
+            (edit, scale),
+            fields.unscale_size,
+            coordinates,
+        );
         Ok(())
     }
 
@@ -91,19 +98,25 @@ impl PlaterSession {
         object: usize,
         instance: usize,
         edit: ScaleEdit,
+        coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
         let axis = check_axis(edit.axis)?;
-        let fields = Fields::read(self, (object, instance));
+        let fields = Fields::read(self, (object, instance), coordinates);
         if edit.value <= 0.0 || (rounded(fields.size[axis]) - edit.value).abs() < EPSILON {
             return Ok(());
         }
         let mut size = fields.size;
         size[axis] = edit.value;
         let ref_size =
-            selection::unscaled_instance_box_size(&self.project, (object, instance), false);
+            super::coordinates::full_unscaled_size(&self.project, (object, instance), coordinates);
         let scale = std::array::from_fn(|axis| size[axis] / ref_size[axis]);
-        self.do_scale((object, instance), (edit, scale), fields.unscale_size);
+        self.do_scale(
+            (object, instance),
+            (edit, scale),
+            fields.unscale_size,
+            coordinates,
+        );
         Ok(())
     }
 
@@ -116,7 +129,11 @@ impl PlaterSession {
         factor: [f64; 3],
     ) -> Result<(), SliceError> {
         self.check(object, instance)?;
-        self.scale_and_drop((object, instance), (factor, TransformationType::Relative));
+        self.scale_and_drop(
+            (object, instance),
+            (factor, TransformationType::Relative),
+            CoordinateType::World,
+        );
         Ok(())
     }
 
@@ -129,6 +146,7 @@ impl PlaterSession {
         key: InstanceKey,
         (edit, scale): (ScaleEdit, [f64; 3]),
         unscale_size: [f64; 3],
+        coordinates: CoordinateType,
     ) {
         let mut scaling_factor = if edit.uniform {
             [scale[edit.axis]; 3]
@@ -140,7 +158,11 @@ impl PlaterSession {
                 *factor = MAX_NUM / unscale;
             }
         }
-        self.scale_and_drop(key, (scaling_factor, TransformationType::Absolute));
+        self.scale_and_drop(
+            key,
+            (scaling_factor, TransformationType::Absolute),
+            coordinates,
+        );
     }
 
     /// `Selection::scale_and_translate`, then the canvas step `GLCanvas3D::do_scale` and `do_mirror`
@@ -151,9 +173,10 @@ impl PlaterSession {
         &mut self,
         key: InstanceKey,
         factor: ([f64; 3], TransformationType),
+        coordinates: CoordinateType,
     ) {
         let min_zs = self.min_zs();
-        selection::scale(&mut self.project, key, factor);
+        super::coordinates::scale(&mut self.project, key, factor, coordinates);
         self.finish_transform(&BTreeSet::from([key.0]), min_zs);
     }
 }

@@ -2,9 +2,9 @@
 //! `Plater.cpp:11092-11112` at v2.5.0-beta `345efec64`; `Selection::scale_to_fit_print_volume`,
 //! `Selection.cpp:1481-1580`). See `docs/architecture/web-plater-scale-to-fit.md`.
 
-use super::PlaterSession;
 use super::plate_list::{BoundingBox, InstanceKey};
 use super::selection::{self, TransformationType};
+use super::{CoordinateType, PlaterSession};
 use crate::SliceError;
 use crate::arrangement::SCALING_FACTOR;
 use crate::geometry::enclosing_circle::smallest_enclosing_circle_welzl;
@@ -169,7 +169,11 @@ impl PlaterSession {
         if s <= 0.0 || s == 1.0 {
             return;
         }
-        self.scale_and_drop(key, ([s; 3], TransformationType::Relative));
+        self.scale_and_drop(
+            key,
+            ([s; 3], TransformationType::Relative),
+            CoordinateType::World,
+        );
         offset[2] = -selection::selection_bounding_box(&self.project, key).0[2];
         self.translate_instance(key.0, key.1, offset)
             .expect("the fitted instance exists");
