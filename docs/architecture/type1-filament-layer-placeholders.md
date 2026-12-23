@@ -128,7 +128,13 @@ while its `current_extruder` remains the persistent initial filament
 
 Included: all persistent-id reads during the `bbl_init_pending` window,
 including the first `filament_end_gcode` render on the Type1 tower and
-non-tower paths. Deferred: none for these names.
+non-tower paths. At the `set_extruder` end render the dynamic config sets
+only `layer_num`, `layer_z`, `max_layer_z` and `filament_extruder_id`
+(`GCode.cpp:11077-11088`), so `current_nozzle_id` remains the persistent
+initial value; only the start render overrides `current_nozzle_id`.
+The Type1 `append_tcr` end render explicitly sets the old filament's
+`current_filament_id` and `current_nozzle_id` (`GCode.cpp:1189-1191`).
+Deferred: none for these names.
 
 ## Witnesses
 
@@ -141,7 +147,12 @@ in the filament-end fixtures (see Deferred below):
 - `support-caps-toolchange` (X1C, Type1) with filament-end probes:
   Native renders every probe; before the fix the slice fails at
   `{max_layer_z}` (line 3 of the template).
-- The same fixture with filament-start probes: Native renders every
+- `h2c-0.8-right-tpu` with support-first `filament_is_support=[1,0]` and
+  filament-end probes (tower on and off): the initial support filament and
+  first non-support filament are on different extruders, so the first
+  end render distinguishes persistent `current_nozzle_id` (initial) from
+  `filament_extruder_id` (outgoing).
+- The same fixtures with filament-start probes: Native renders every
   probe; before the fix the slice fails at `{layer_z}` (line 2).
 - `direct` (H2C, two heads, `filament_map=[1,2]`) with filament-end
   probes: same failure before the fix.
