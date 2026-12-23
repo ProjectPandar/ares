@@ -1,5 +1,7 @@
 use std::fmt;
 
+mod slicing;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum PresetAdmissionReason {
     NotFound,
@@ -275,22 +277,6 @@ impl SliceError {
 
     pub(crate) fn model_read(error: Self) -> Self {
         Self::ModelRead(Box::new(error))
-    }
-
-    pub(crate) fn slicing(
-        settings: &crate::ProjectSettings,
-        plate_index: u32,
-        message: impl Into<String>,
-    ) -> Self {
-        Self::Slicing {
-            message: message.into(),
-            plate_index,
-            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: f64::from(
-                settings.process.region.sparse_infill_density.0 as f32,
-            ),
-        }
     }
 }
 

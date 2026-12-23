@@ -107,7 +107,7 @@ impl Context {
             // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
             let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
             if machine_filament_list.next().is_none() {
-                return Err(print_sequence::slicing_failure(
+                return Err(SliceError::slicing(
                     settings,
                     input.plate_index,
                     "Empty ams filament in For-Match mode.",
@@ -158,7 +158,7 @@ impl Context {
         let nozzle_groups = inventory.expand(&print.nozzle_diameter);
         if nozzle_groups.is_empty() {
             // ToolOrdering.cpp:1640–1644 throws immediately after build_nozzle_list.
-            return Err(print_sequence::slicing_failure(
+            return Err(SliceError::slicing(
                 settings,
                 input.plate_index,
                 "No valid nozzle found. Please check nozzle count.",
