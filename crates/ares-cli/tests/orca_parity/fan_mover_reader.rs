@@ -25,7 +25,7 @@ fn lowercase_axis_words_do_not_move_reader() {
     compare(
         include_bytes!("../../../../tests/parity/fan-mover-reader/lowercase-axis.3mf"),
         "fan-mover-reader-lowercase-axis-",
-        "\ng1 x100 y100 f6000\n",
+        "\nG1 x100 y100 f6000\n",
     );
 }
 
