@@ -57,7 +57,6 @@ pub(super) fn import_error(
             0,
         );
     }
-    let _ = report;
     CliFailure::import_or_export_error(
         error,
         inputs,
@@ -72,4 +71,15 @@ pub(super) fn report_path(args: &DirectSliceArgs) -> std::path::PathBuf {
         .as_deref()
         .unwrap_or_else(|| Path::new("."))
         .join("result.json")
+}
+
+pub(super) fn project_failed(output: &Path, detail: String) -> CliFailure {
+    CliFailure::project_export(output, false, detail)
+}
+
+pub(super) fn input_count_failed(output: &Path) -> CliFailure {
+    project_failed(
+        output,
+        "3MF export requires exactly one input model".to_owned(),
+    )
 }

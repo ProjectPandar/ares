@@ -7,6 +7,7 @@ use crate::{
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
     settings_export::saved_export,
 };
+
 mod archive;
 mod model;
 mod options;
@@ -15,6 +16,7 @@ mod preflight;
 mod progress;
 mod saved;
 mod stl;
+
 use model::read_model;
 use options::unsupported_option;
 use preflight::{admit_saved_project, import_error, reject_later_project};
@@ -112,11 +114,8 @@ pub(super) async fn run_direct(
     let version_report = preflight::report_path(args);
     reject_later_project(args, arranged_stl, &version_report)?;
     options::reject_unsupported(&output, &unsupported)?;
-    let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !arranged_stl {
-        return Err(failed(
-            "3MF export requires exactly one input model".to_owned(),
-        ));
+        return Err(preflight::input_count_failed(&output));
     }
     let technology = crate::failure::technology_without_presets(args, &output);
     let input_paths = args.inputs.clone();
@@ -227,7 +226,7 @@ pub(super) async fn run_direct(
         crate::settings_export::finish(pending)?;
         let source = project
             .upward_source()
-            .map_err(|error| failed(error.to_string()))?;
+            .map_err(|error| preflight::project_failed(&output, error.to_string()))?;
         let request = saved_export(args, &version_report, &overrides);
         let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;

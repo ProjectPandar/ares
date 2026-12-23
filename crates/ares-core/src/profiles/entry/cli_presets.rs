@@ -186,7 +186,12 @@ impl<'a> CliPresetProject<'a> {
         let Some(loaded) = self.loaded else {
             return crate::project::export_project_settings_with_catalog(self.input, catalog);
         };
-        let (project, preparation) = loaded.into_direct_project(overrides)?;
+        let is_bbl = loaded.is_bbl_family_3mf();
+        let (project, preparation) = if is_bbl {
+            loaded.into_direct_project(overrides)?
+        } else {
+            loaded.into_unretained_project(overrides)?
+        };
         export_loaded_project_settings(project, preparation, Some(catalog))
     }
 

@@ -2,6 +2,8 @@
 use super::super::{ArchiveLimits, CliPlatePlacement, LoadedProfileProject, ProjectArchive};
 use super::saved_assets::SavedArchiveExtras;
 use member::sliced_member;
+
+mod admit;
 mod records;
 mod repair;
 use super::{
@@ -17,6 +19,7 @@ use crate::{
     project_slice::SavedArchiveConfig,
 };
 pub use member::export_sliced_3mf;
+
 mod custom_gcodes;
 mod member;
 mod object_ids;
@@ -25,6 +28,7 @@ mod selection;
 
 pub use object_ids::print_object_id;
 use object_ids::saved_print_object_id;
+
 struct PackageOptions<'a> {
     min_save: bool,
     full_saved_cli_slice: bool,
@@ -176,18 +180,6 @@ pub struct SavedSlicedReplacement<'a> {
 }
 
 impl<'a> CliSavedSlicedProject<'a> {
-    pub fn admit(
-        input: &'a [u8],
-        allow_newer_file: bool,
-        normative_check: bool,
-    ) -> Result<Self, SliceError> {
-        let project = Self::open(input, !allow_newer_file, SavedArchiveConfig::Cli)?;
-        if normative_check {
-            project.loaded.validate_post_process()?;
-        }
-        Ok(project)
-    }
-
     fn open(
         input: &'a [u8],
         check_version: bool,
@@ -318,7 +310,8 @@ impl<'a> CliSavedSlicedProject<'a> {
             && !context.cli_arrange.forced()
             && context.cli_saved_transforms().is_empty();
         let first_id = saved_print_object_id(loaded.project(), plate_members)
-            .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
+            .map_err(|detail| SliceError::InvalidInput(detail.into()))?
+            + object_ids::arrange_object_id_offset(loaded.is_bbl_family_3mf(), context.cli_arrange);
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
         // model-settings writer (`bbs_3mf.cpp:8512-8515`).
