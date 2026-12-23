@@ -205,3 +205,6 @@ mod lightning_smoothing;
 mod sparse_infill_smoothing;
 #[path = "trapezoidal_smoothing.rs"]
 mod trapezoidal_smoothing;
+
+#[path = "firmware_retraction_feedrate.rs"]
+mod firmware_retraction_feedrate;
