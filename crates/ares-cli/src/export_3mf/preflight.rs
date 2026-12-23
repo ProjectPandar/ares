@@ -73,24 +73,23 @@ pub(super) fn read_models_ordered<'a>(
     let mut models = Vec::with_capacity(inputs.len());
     for (index, path) in inputs.iter().enumerate() {
         let (bytes, filename) = super::model::read_model(path, output)?;
-        if inputs.len() > 1 {
-            let is_3mf = Path::new(filename)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
-            if index == 0 && !stl {
-                if is_3mf && !sliced {
-                    crate::check_positional_project_version(&bytes, allow_newer_file, report)?;
-                }
-                crate::project_checks::admit_leading_input(
-                    &bytes,
-                    filename,
-                    path,
-                    (allow_newer_file, normative_check, sliced && !plain_input),
-                    (output, report, inputs),
-                )?;
-            } else if index > 0 && is_3mf && ares_core::is_bbl_family_3mf_input(&bytes) {
-                return Err(CliFailure::invalid_file_list_order(report));
-            }
+        let is_3mf = Path::new(filename)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
+        if inputs.len() > 1 && index == 0 && !stl {
+            crate::project_checks::admit_leading_input(
+                &bytes,
+                filename,
+                path,
+                (allow_newer_file, normative_check, sliced && !plain_input),
+                (output, report, inputs),
+            )?;
+        } else if inputs.len() > 1
+            && index > 0
+            && is_3mf
+            && ares_core::is_bbl_family_3mf_input(&bytes)
+        {
+            return Err(CliFailure::invalid_file_list_order(report));
         }
         models.push((bytes, filename));
     }
@@ -114,37 +113,37 @@ pub(super) fn write_success_report(
         if let Some(selection) = args.selection {
             crate::result_json::Success {
                 strict_mode: args.strict_enabled(),
-                output: &version_report,
+                output: version_report,
                 plate: 1,
                 plate_index: selection as u32,
                 sliced_plate,
-                upward_machines: &upward_report,
+                upward_machines: upward_report,
                 downward_machines: &[],
             }
             .write_with_plate(!stl_unsliced, warnings.take());
         } else {
             crate::result_json::write_action_result(
-                &version_report,
+                version_report,
                 (0, "Success."),
                 (0, args.strict_enabled()),
-                &upward_report,
+                upward_report,
                 &warnings.take(),
             );
         }
     } else if let Some(selection) = args.selection {
         crate::result_json::write_plate_batch(
-            &version_report,
+            version_report,
             (selection as u32, args.strict_enabled()),
             warnings.take(),
-            (&upward_report, &[]),
-            &completed,
+            (upward_report, &[]),
+            completed,
         );
     } else {
         crate::result_json::write_action_result(
-            &version_report,
+            version_report,
             (0, "Success."),
             (0, args.strict_enabled()),
-            &upward_report,
+            upward_report,
             &warnings.take(),
         );
     }

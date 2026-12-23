@@ -102,6 +102,9 @@ pub(crate) fn admit_leading_input(
         .extension()
         .and_then(|ext| ext.to_str())
         .map(str::to_ascii_lowercase);
+    if extension.as_deref() == Some("3mf") && !sliced {
+        check_positional_project_version(input, allow_newer_file, report)?;
+    }
     let loaded = match extension.as_deref() {
         Some("3mf") if sliced => {
             ares_core::CliSavedSlicedProject::admit(input, allow_newer_file, normative_check)
