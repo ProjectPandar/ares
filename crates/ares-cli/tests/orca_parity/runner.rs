@@ -174,7 +174,6 @@ pub(crate) mod object_copy_second_print_instance;
 mod profile_entry;
 #[path = "runner/vg1_two_filament_inputs.rs"]
 pub(crate) mod vg1_two_filament_inputs;
-#[cfg(target_os = "linux")]
 pub(crate) use profile_entry::placed_cube;
 #[cfg(test)]
 #[path = "runner/change_script.rs"]
