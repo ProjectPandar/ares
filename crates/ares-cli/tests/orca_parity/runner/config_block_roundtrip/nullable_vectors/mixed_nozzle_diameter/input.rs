@@ -26,6 +26,10 @@ pub(crate) enum Shape {
     Joined,
     /// The first and the third cube as two parts of one object; the third has a small bottom face.
     Stepped,
+    /// The first cube and a tapered part that touches it only above the first layer.
+    Touching,
+    /// The same tapered part, far enough away to stay a separate volume group on every layer.
+    Separate,
 }
 
 impl Shape {
@@ -33,6 +37,7 @@ impl Shape {
     fn bottom(self) -> Option<[&'static str; 2]> {
         match self {
             Shape::Overhang | Shape::Stepped => Some(["0.5", "0.5"]),
+            Shape::Touching | Shape::Separate => Some(["1", "1"]),
             Shape::Ridge => Some(["0.6", "3"]),
             Shape::Cubes(_) | Shape::Spread | Shape::Painted | Shape::Joined => None,
         }
@@ -43,6 +48,8 @@ impl Shape {
         match self {
             Shape::Joined => Some(["0.1", "5.5"]),
             Shape::Stepped => Some(["1", "10"]),
+            Shape::Touching => Some(["0.5", "7.5"]),
+            Shape::Separate => Some(["0.5", "25"]),
             _ => None,
         }
     }
@@ -64,7 +71,7 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
         Shape::Cubes(cubes) => cubes,
         Shape::Spread | Shape::Painted => &[1, 3],
         Shape::Overhang | Shape::Ridge => &[3],
-        Shape::Joined | Shape::Stepped => &[1],
+        Shape::Joined | Shape::Stepped | Shape::Touching | Shape::Separate => &[1],
     };
     let kept = |id: &str| cubes.contains(&(id.parse::<u32>().unwrap() / 2));
     rewrite_archive(&project, |name, text| match name {
