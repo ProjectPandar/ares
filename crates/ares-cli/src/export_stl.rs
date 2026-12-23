@@ -21,6 +21,7 @@ pub(super) fn run(
     args: &SliceArgs,
     diagnostics: &mut DiagnosticLog,
     write_report: bool,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     reject_unloadable_inputs(&args.inputs, outputdir)?;
@@ -47,42 +48,48 @@ pub(super) fn run(
         (args.progress, "--progress"),
     ];
     reject_unsupported(outputdir, &unsupported)?;
-    export(ExportRequest {
-        diagnostics,
-        inputs: &args.inputs,
-        outputdir,
-        export_stls: args.export_stls.as_deref(),
-        datadir: args.datadir.as_deref(),
-        repair: args.repair.unwrap_or_default(),
-        convert_unit: args.convert_unit,
-        orient: args.orient == Some(1),
-        arrange: match args.arrange {
-            Some(0) => ares_core::CliArrangeMode::Disable,
-            Some(1) => ares_core::CliArrangeMode::Force,
-            _ => ares_core::CliArrangeMode::Auto,
+    export(
+        ExportRequest {
+            diagnostics,
+            inputs: &args.inputs,
+            outputdir,
+            export_stls: args.export_stls.as_deref(),
+            datadir: args.datadir.as_deref(),
+            repair: args.repair.unwrap_or_default(),
+            convert_unit: args.convert_unit,
+            orient: args.orient == Some(1),
+            arrange: match args.arrange {
+                Some(0) => ares_core::CliArrangeMode::Disable,
+                Some(1) => ares_core::CliArrangeMode::Force,
+                _ => ares_core::CliArrangeMode::Auto,
+            },
+            arrange_options: (args.allow_rotations, args.align_to_y_axis),
+            allow_multicolor_oneplate: args.allow_multicolor_oneplate,
+            allow_newer_file: args.allow_newer_file,
+            load_settings: args
+                .load_settings
+                .as_deref()
+                .map(crate::split_native_list)
+                .unwrap_or_default(),
+            load_filaments: args
+                .load_filaments
+                .as_deref()
+                .map(crate::split_native_list)
+                .unwrap_or_default(),
+            technology: Ok(()),
+            overrides: ConfigOverrides::default(),
+            adopt_stl: false,
+            write_report,
+            strict_mode: false,
         },
-        arrange_options: (args.allow_rotations, args.align_to_y_axis),
-        allow_multicolor_oneplate: args.allow_multicolor_oneplate,
-        allow_newer_file: args.allow_newer_file,
-        load_settings: args
-            .load_settings
-            .as_deref()
-            .map(crate::split_native_list)
-            .unwrap_or_default(),
-        load_filaments: args
-            .load_filaments
-            .as_deref()
-            .map(crate::split_native_list)
-            .unwrap_or_default(),
-        technology: Ok(()),
-        overrides: ConfigOverrides::default(),
-        adopt_stl: false,
-        write_report,
-        strict_mode: false,
-    })
+        admission,
+    )
 }
 
-fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
+fn export(
+    mut args: ExportRequest<'_>,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
     let files = args
@@ -175,6 +182,11 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
         .zip(&source_paths)
         .map(|((input, filename), path)| (input, filename, path.as_str()))
         .collect::<Vec<_>>();
+    let preloaded = if loaded.is_none() {
+        admission.take()
+    } else {
+        None
+    };
     let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
         let options = ares_core::SavedStlExportOptions {
             convert_unit: args.convert_unit,
@@ -195,6 +207,14 @@ fn export(mut args: ExportRequest<'_>) -> Result<(), CliFailure> {
                 input_path,
                 options,
             )
+        } else if let Some(project) = preloaded {
+            match project.into_project() {
+                Ok(Some(project)) => {
+                    ares_core::export_saved_stl_project_from_project(project, input_path, options)
+                }
+                Ok(None) => Err(SliceError::EmptyInput),
+                Err(error) => Err(error),
+            }
         } else {
             ares_core::export_saved_stl_project(input.as_slice(), None, input_path, options)
         }

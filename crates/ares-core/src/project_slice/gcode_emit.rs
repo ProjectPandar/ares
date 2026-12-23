@@ -61,7 +61,7 @@ mod orchestration_finish;
 pub(super) use orchestration_finish::{FinalAnalysis, final_gcode_replacement};
 
 pub(crate) mod value;
-mod wipe_tower;
+pub(crate) mod wipe_tower;
 pub(super) use orchestration::emit_to_sink;
 pub use wipe_tower::{
     ConventionalWipeTower, ObservedWipeTower, WipeTowerExtrusion, WipeTowerToolLayer,

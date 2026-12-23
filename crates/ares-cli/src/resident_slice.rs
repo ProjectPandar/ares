@@ -3,6 +3,7 @@ use std::{
     fs,
     io::{self, BufRead as _},
     path::PathBuf,
+    sync::Arc,
 };
 
 use ares_core::{
@@ -64,7 +65,9 @@ struct Session {
 }
 
 pub(super) async fn run(args: Args) -> Result<(), CliFailure> {
-    let mut session = Session::open(args)?;
+    let mut admission =
+        crate::first_3mf::admit(std::slice::from_ref(&args.input), false, true, None)?;
+    let mut session = Session::open(args, &mut admission)?;
     let mut events = io::stdout().lock();
     send(&mut events, json!({"event": "ready"}))?;
     for line in io::stdin().lock().lines() {
@@ -91,7 +94,7 @@ pub(super) async fn run(args: Args) -> Result<(), CliFailure> {
 }
 
 impl Session {
-    fn open(args: Args) -> Result<Self, CliFailure> {
+    fn open(args: Args, admission: &mut crate::first_3mf::Admission) -> Result<Self, CliFailure> {
         if crate::input_extension(&args.input).as_deref() != Some("3mf") {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -99,15 +102,24 @@ impl Session {
             )
             .into());
         }
-        let input = fs::read(&args.input)?;
-        let mut admitted = CliPresetProject::open(&input, false).map_err(io::Error::other)?;
-        let source = admitted.take_upward_source().map_err(io::Error::other)?;
+        let (preloaded_bytes, preloaded_project) = admission.take_with_bytes();
+        let input = match preloaded_bytes {
+            Some(bytes) => bytes,
+            None => Arc::new(fs::read(&args.input)?),
+        };
+        let admitted = match preloaded_project {
+            Some(project) => project,
+            None => CliPresetProject::open(Arc::clone(&input), false).map_err(io::Error::other)?,
+        };
         let resources = crate::installed_resources::resolve(args.resources_dir.as_deref())?;
-        let machine = crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
+        let machine = crate::compatible_machine::read_machine_full(
+            admitted.upward_source().map_err(io::Error::other)?,
+            &resources,
+        )?;
         let catalog = crate::project_presets::retained_printer_catalog(
             &resources,
             None,
-            source.as_ref(),
+            admitted.upward_source().map_err(io::Error::other)?,
             args.resources_dir.is_some(),
         )?;
         let watched = args
@@ -122,7 +134,8 @@ impl Session {
                 catalog,
                 machine,
                 MAX_GCODE_BYTES,
-            ),
+            )
+            .with_preloaded_cli(admitted),
             watched,
             accepted: None,
         })

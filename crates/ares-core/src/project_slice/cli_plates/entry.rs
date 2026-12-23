@@ -48,7 +48,7 @@ pub fn slice_cli_project_plates_to_sink<S: crate::GCodeSink>(
     )
 }
 
-impl crate::CliPresetProject<'_> {
+impl crate::CliPresetProject {
     pub fn slice_plates(
         self,
         request: CliPlatesRequest<'_>,
@@ -56,8 +56,9 @@ impl crate::CliPresetProject<'_> {
         context: SlicerContext<'_>,
         mut publish: impl FnMut(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
     ) -> Result<(), CliPlateFailure> {
+        let (input, loaded) = self.into_parts();
         slice_project_plates_to_sink(
-            self.into_parts(),
+            (input.as_slice(), loaded),
             (request, false),
             metadata,
             context,
@@ -97,8 +98,9 @@ impl crate::CliPresetProject<'_> {
             impl FnMut(u32, S, &SlicedPlate) -> Result<(), SliceError>,
         ),
     ) -> Result<(), CliPlateFailure> {
+        let (input, loaded) = self.into_parts();
         slice_project_plates_to_sink(
-            self.into_parts(),
+            (input.as_slice(), loaded),
             (request, false),
             metadata,
             context,
@@ -119,8 +121,9 @@ impl crate::CliPresetProject<'_> {
             impl FnMut(u32, S, &SlicedPlate, &crate::GCodeProcessorResult) -> Result<(), SliceError>,
         ),
     ) -> Result<(), CliPlateFailure> {
+        let (input, loaded) = self.into_parts();
         slice_project_plates_to_sink(
-            self.into_parts(),
+            (input.as_slice(), loaded),
             (request, record_moves),
             metadata,
             context,

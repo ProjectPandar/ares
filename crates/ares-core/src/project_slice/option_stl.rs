@@ -251,6 +251,7 @@ fn slice_with_report(
             overrides,
             max_triangle_count: 0,
             cli: true,
+            cli_mixed_filament_checks: true,
             ..ProjectSource::from(&[][..])
         },
         GenerationMetadata::default(),

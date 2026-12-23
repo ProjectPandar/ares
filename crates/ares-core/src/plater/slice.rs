@@ -43,6 +43,7 @@ pub async fn slice_plater_plate(
             validate_post_process: slice.validate_print && input.has_embedded_3mf(),
             allow_mix_temp: false,
             cli: false,
+            cli_mixed_filament_checks: false,
             validate_config: false,
             validate_loaded_config: false,
             skip_modified_gcodes: false,

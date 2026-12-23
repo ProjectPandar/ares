@@ -89,7 +89,7 @@ pub(super) fn prepare(
         return Ok(None);
     };
     let request = saved_export(args, report, overrides);
-    let document = export_json(&request, None, None, false).map(|(json, _)| json);
+    let document = export_json(&request, None, None, false, None).map(|(json, _)| json);
     if before_slice {
         write(destination, &document?)?;
         Ok(None)
@@ -107,7 +107,7 @@ pub(super) fn prepare_plates(
         return Ok(None);
     };
     let request = saved_export_from_plates(args, report, overrides);
-    let document = export_json(&request, None, None, false).map(|(json, _)| json);
+    let document = export_json(&request, None, None, false, None).map(|(json, _)| json);
     if args.export_before_slice {
         write(destination, &document?)?;
         Ok(None)
@@ -144,11 +144,11 @@ pub(super) fn reject_export_stdout_conflicts(
 }
 
 pub(super) fn run(
-    input: &Path,
-    destination: &Path,
+    (input, destination): (&Path, &Path),
     args: &mut DirectSliceArgs,
     overrides: &ConfigOverrides,
     warnings: &mut crate::PositionalWarnings,
+    admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
@@ -177,11 +177,13 @@ pub(super) fn run(
         enable_timelapse: args.enable_timelapse,
         overrides,
     };
+    let preloaded = admission.take();
     let (json, upward) = export_json(
         &request,
         Some(&mut args.diagnostics),
         Some(&mut *warnings),
         true,
+        preloaded,
     )?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
@@ -206,25 +208,30 @@ fn export_json(
     diagnostics: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
     upward: bool,
+    preloaded: Option<CliPresetProject>,
 ) -> Result<(Vec<u8>, Vec<String>), CliFailure> {
-    let project = fs::read(request.input)?;
-    let opened =
-        CliPresetProject::open_3mf(&project, request.allow_newer_file).map_err(|error| {
-            if matches!(
-                error,
-                SliceError::FileVersionNotSupported | SliceError::ModelRead(_)
-            ) {
-                CliFailure::positional_project_load_error(
+    let opened = match preloaded {
+        Some(project) => project,
+        None => {
+            let project = fs::read(request.input)?;
+            CliPresetProject::open_3mf(project, request.allow_newer_file).map_err(|error| {
+                if matches!(
                     error,
-                    request.input,
-                    request.report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            } else {
-                io::Error::other(error).into()
-            }
-        })?;
+                    SliceError::FileVersionNotSupported | SliceError::ModelRead(_)
+                ) {
+                    CliFailure::positional_project_load_error(
+                        error,
+                        request.input,
+                        request.report,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                } else {
+                    io::Error::other(error).into()
+                }
+            })?
+        }
+    };
     let explicit = request.load_settings.is_some() || request.load_filaments.is_some();
     let context = request
         .actions
@@ -287,7 +294,7 @@ fn export_json(
 }
 
 fn export_explicit(
-    project: CliPresetProject<'_>,
+    project: CliPresetProject,
     request: &SavedExport<'_>,
     mut log: Option<&mut DiagnosticLog>,
 ) -> Result<Vec<u8>, CliFailure> {

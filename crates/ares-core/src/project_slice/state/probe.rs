@@ -16,6 +16,7 @@ pub(in crate::project_slice) fn probe_project_source(
         max_triangle_count: source.max_triangle_count,
         allow_mix_temp: source.allow_mix_temp,
         cli: source.cli,
+        cli_mixed_filament_checks: source.cli_mixed_filament_checks,
         cli_manual_filament_check,
         fresh_plate_map_mode: source.uses_fresh_plate_map_mode(),
         skip_fresh_stl: source.input.skip_fresh_stl(),
