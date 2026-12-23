@@ -12,7 +12,7 @@ pub(crate) struct RaftStream {
     pub(crate) first_layer_flow_spacing_mm: f64,
 }
 
-pub(super) fn raft_geometry_error(error: ClipperError) -> SliceError {
+pub(crate) fn raft_geometry_error(error: ClipperError) -> SliceError {
     SliceError::InvalidInput(format!("raft geometry error: {error:?}"))
 }
 

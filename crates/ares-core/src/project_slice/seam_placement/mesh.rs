@@ -27,7 +27,9 @@ impl Vec3 {
     }
 
     pub(super) fn norm_squared(self) -> f32 {
-        self.dot(self)
+        // Eigen `squaredNorm()` unrolls a fixed length of three as
+        // `x*x + (y*y + z*z)` (`Core/Dot.h:24`, `Core/Redux.h:104-106`).
+        self.x * self.x + (self.y * self.y + self.z * self.z)
     }
 
     pub(super) fn norm(self) -> f32 {
@@ -37,7 +39,7 @@ impl Vec3 {
     pub(super) fn normalized(self) -> Self {
         // Eigen normalized() returns the vector unchanged for zero vectors
         // (Eigen/src/Core/Dot.h:92-102): 0/0 stays zero instead of NaN.
-        let z = self.dot(self);
+        let z = self.norm_squared();
         if z > 0.0 { self / z.sqrt() } else { self }
     }
 

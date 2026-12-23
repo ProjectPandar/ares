@@ -152,14 +152,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
     let settings = &traversal.resolved.views.full;
     empty_layers::check_print(traversal, &tool_ordering, belt_purge)?;
     tool_ordering.install_tower_support_layers(support);
-    let sequential_layer_counts = object_counts::count(object_counts::Input {
-        traversal,
-        objects,
-        support,
-        belt_brim: &belt_brim,
-        raft: raft.as_ref(),
-        belt: belt_printer,
-    });
     let mut merged = Vec::new();
     let mut raw_zs = Vec::new();
     let mut skirt_layers = Vec::new();
@@ -232,6 +224,15 @@ pub(in crate::project_slice::gcode_emit) fn build(
         }));
     }
     merged.sort_by(|a, b| a.0.total_cmp(&b.0));
+    empty_layers::check_first_layers(&merged, traversal, objects, support, raft.as_ref())?;
+    let sequential_layer_counts = object_counts::count(object_counts::Input {
+        traversal,
+        objects,
+        support,
+        belt_brim: &belt_brim,
+        raft: raft.as_ref(),
+        belt: belt_printer,
+    });
     // Header/tail m_layer_count uses raw unique Z adjacency, not chunk groups.
     raw_zs.sort_by(f64::total_cmp);
     raw_zs.dedup();
@@ -240,42 +241,6 @@ pub(in crate::project_slice::gcode_emit) fn build(
             .windows(2)
             .filter(|pair| (pair[1] - pair[0]).abs() >= EPSILON)
             .count();
-    let mut empty_first_layers = Vec::new();
-    for object_index in (0..object_count).filter(|_| !belt_printer) {
-        let first = &merged
-            .iter()
-            .find(|(_, entry)| entry.object_index == object_index)
-            .ok_or_else(|| crate::SliceError::InvalidInput("no layers were detected".into()))?
-            .1;
-        let object_extrusions = first.object_layer.is_some_and(|layer| {
-            objects[object_index][layer]
-                .islands
-                .iter()
-                .any(|island| !island.entities.is_empty())
-        });
-        let support_extrusions = first
-            .support_layer
-            .is_some_and(|layer| !support[object_index][layer].support_fills.is_empty());
-        let raft_extrusions = first.raft_layer.is_some_and(|layer| {
-            raft.as_ref()
-                .expect("raft entry retains its adapter")
-                .layers[object_index][layer]
-                .islands
-                .iter()
-                .any(|island| !island.entities.is_empty())
-        });
-        if !object_extrusions && !support_extrusions && !raft_extrusions {
-            let (resolved, _) = traversal.print_object_config(object_index);
-            let object = &traversal.project.objects()[resolved.source_object_index];
-            empty_first_layers.push(object.name().to_owned());
-        }
-    }
-    if !empty_first_layers.is_empty() {
-        return Err(empty_layers::first_layer_error(
-            traversal,
-            empty_first_layers,
-        ));
-    }
     let warnings = empty_layers::collect(
         &merged,
         traversal,
