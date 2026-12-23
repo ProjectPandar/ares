@@ -80,10 +80,14 @@ pub(super) fn end(
     config.insert("layer_num", Value::Integer(context.layer.index as i64));
     config.insert("layer_z", Value::number(f64::from(print_z)));
     config.insert("max_layer_z", Value::number(context.layer.max_z));
-    // `GCode.cpp:1190`: the dyn config names the outgoing filament
-    // explicitly; the refresh active id is the first-used filament at
-    // the priming render.
+    // `GCode.cpp:1189-1191`: the dyn config names the outgoing filament
+    // and its nozzle explicitly.
     config.insert("current_filament_id", Value::Integer(tool as i64));
+    let layer_id = i32::try_from(context.layer.index).unwrap_or(i32::MAX);
+    config.insert(
+        "current_nozzle_id",
+        Value::Integer(state.placeholder_nozzle_id(tool, layer_id)),
+    );
     config.insert("filament_extruder_id", Value::Integer(tool as i64));
     let mask = state.filament_instances_code.take();
     let mut output = mask.as_ref().map_or_else(String::new, |code| {

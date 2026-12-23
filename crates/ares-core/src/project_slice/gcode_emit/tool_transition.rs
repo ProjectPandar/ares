@@ -176,6 +176,7 @@ pub(super) fn set_extruder(
         let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
         state.current_hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
         state.current_nozzle_id = state.placeholder_nozzle_id(filament, layer_id);
+        state.bbl_init_pending = false;
         append_filament(
             output,
             state,
@@ -217,6 +218,7 @@ pub(super) fn set_extruder(
     temperature::preheat_for_tower(output, state, filament, context);
     let custom = change::append(output, state, filament, context)?;
     motion::tool_selection::toolchange(output, state, context.traversal, filament, &custom);
+    state.bbl_init_pending = false;
     // `GCode.cpp:11399-11405` (`set_extruder` tail): SEMM without a prime
     // tower re-emits the nozzle temperature after every filament change —
     // initial-layer while `m_layer_index <= 0`, ordinary after.
@@ -258,7 +260,6 @@ pub(super) fn set_extruder(
     )?;
     temperature::post(output, state, context);
     super::pressure_advance::append_selection(output, state, context.traversal, filament);
-    state.bbl_init_pending = false;
     state.last_position_defined = false;
     if let Some(before) = position_before_toolchange.as_ref() {
         motion::synchronize_toolchange_position(state, before, &output[output_start..]);
@@ -313,11 +314,6 @@ fn append_filament(
         (layer_count, writer_temperatures, non_support),
     )?;
     motion::refresh_writer_state(&mut config, state);
-    let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
-    config.insert(
-        "current_nozzle_id",
-        value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
-    );
     if start {
         placeholders::refresh_filament_aliases(&mut config, filament);
         config.insert("current_extruder", value::Value::Integer(filament as i64));
@@ -330,6 +326,11 @@ fn append_filament(
         config.insert(
             "current_extruder_id",
             value::Value::Integer(state.initial_filaments.extruder_id(filament)),
+        );
+        let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
+        config.insert(
+            "current_nozzle_id",
+            value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
         );
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));

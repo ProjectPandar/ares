@@ -70,12 +70,9 @@ pub(super) fn append(
     if injected.is_empty() || (runtime.manual_filament_change.0 && state.toolchange_count == 1) {
         return Ok(String::new());
     }
-    if !state.extruder_selected || state.bbl_init_pending {
+    if !state.extruder_selected {
         // `GCode.cpp:2856`: the parser retains the initial logical tool
-        // until the first set_extruder render has completed. BBL
-        // `init_extruder` (`:4418`) likewise leaves the seeded
-        // `current_extruder` published only after that first
-        // `set_extruder` completes (`:11408`).
+        // until the first set_extruder render has completed.
         config.insert(
             "current_extruder",
             value::Value::Integer(state.initial_filaments.initial() as i64),
