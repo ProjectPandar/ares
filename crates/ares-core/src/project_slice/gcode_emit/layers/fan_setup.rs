@@ -11,6 +11,14 @@ pub(super) fn gate(traversal: &PreparedPostClassicTraversal) -> Option<FanMover>
     (speedup_time != 0.0 || kickstart > 0.0).then(|| {
         let relative_e = gcode.use_relative_e_distances.0;
         let flavor: GCodeFlavor = gcode.gcode_flavor;
+        let high_precision = traversal
+            .resolved
+            .views
+            .full
+            .process
+            .gcode
+            .high_precision_gcode
+            .0;
         FanMover::new(
             f64::from((speedup_time as f32).abs()),
             kickstart,
@@ -19,6 +27,7 @@ pub(super) fn gate(traversal: &PreparedPostClassicTraversal) -> Option<FanMover>
             (
                 flavor,
                 traversal.resolved.views.full.process.print.gcode_comments.0,
+                high_precision,
             ),
         )
     })

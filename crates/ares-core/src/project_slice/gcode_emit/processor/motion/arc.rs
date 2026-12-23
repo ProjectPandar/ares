@@ -1,4 +1,4 @@
-use super::super::motion_util::{argument_words, parse_numeric_word};
+use super::super::motion_util::{argument_words, is_command, parse_numeric_word};
 use super::word;
 use crate::{geometry::arc_welder::arc_discretization_steps, options::GCodeFlavor};
 
@@ -92,10 +92,10 @@ pub(in crate::project_slice::gcode_emit::processor) fn parse_arc(
     start: [f64; 3],
     end: [f64; 3],
 ) -> Option<ParsedArc> {
+    let is_g2 = is_command(command, "G2");
     let (i, j) = match word(code, 'R').filter(|r| *r != 0.0) {
         Some(r) => {
-            let center =
-                center_from_radius([start[0], start[1]], [end[0], end[1]], r, command != "G2")?;
+            let center = center_from_radius([start[0], start[1]], [end[0], end[1]], r, !is_g2)?;
             ((center[0] - start[0]) as f32, (center[1] - start[1]) as f32)
         }
         None => (
@@ -123,7 +123,7 @@ pub(in crate::project_slice::gcode_emit::processor) fn parse_arc(
         if angle < 0.0 {
             angle += std::f64::consts::TAU;
         }
-        if command == "G2" {
+        if is_g2 {
             angle -= std::f64::consts::TAU;
         }
         angle

@@ -4,22 +4,23 @@
 //! whether the line was consumed (no motion block produced).
 use super::MotionState;
 use crate::project_slice::gcode_emit::processor::motion_util::{
-    assignment, clamp, clamped_word, word,
+    clamp, clamped_word, command_word, is_command, word,
 };
 
 impl MotionState {
     /// Returns true when `code` was a consumed config command (M201, M203,
     /// M204, M205, M221, M566, SET_VELOCITY_LIMIT) producing no motion block.
     pub(super) fn handle_config_command(&mut self, code: &str) -> bool {
-        if code.starts_with("M201") {
+        let command = command_word(code);
+        if is_command(command, "M201") {
             self.update_axis_limits(code, true);
             return true;
         }
-        if code.starts_with("M203") {
+        if is_command(command, "M203") {
             self.update_axis_limits(code, false);
             return true;
         }
-        if code.starts_with("M204") {
+        if is_command(command, "M204") {
             if self.gcode_flavor == crate::GCodeFlavor::Klipper {
                 self.klipper_m204(code);
                 return true;
@@ -51,7 +52,7 @@ impl MotionState {
             }
             return true;
         }
-        if code.starts_with("M205") {
+        if is_command(command, "M205") {
             // `GCodeProcessor.cpp:5241–5249`: X writes both XY axes,
             // then an explicit Y overrides only Y.
             if let Some(value) = word(code, 'X') {
@@ -70,7 +71,7 @@ impl MotionState {
             }
             return true;
         }
-        if code.starts_with("M221") {
+        if is_command(command, "M221") {
             // `GCodeProcessor::process_M221` (`GCodeProcessor.cpp:5317-
             // 5326`): an S word without a T word rescales the E-axis
             // feedrate. Upstream's parser reads a BARE `S` word as 0
@@ -81,30 +82,17 @@ impl MotionState {
             }
             return true;
         }
-        if code.starts_with("M566") {
+        if is_command(command, "M566") {
             self.update_jerk_limits(code);
             return true;
         }
-        if code.split_whitespace().next() == Some("SET_VELOCITY_LIMIT") {
+        if command.eq_ignore_ascii_case("SET_VELOCITY_LIMIT") {
+            // `GCodeProcessor.cpp:4201-4207` dispatches SET_VELOCITY_LIMIT
+            // case-insensitively only for Klipper; other flavors have no
+            // registered handler and leave their live limits untouched.
             if self.gcode_flavor == crate::GCodeFlavor::Klipper {
                 self.klipper_velocity_limit(code);
-                return true;
             }
-            // Klipper: ACCEL applies to print and travel moves alike; each
-            // setter clamps the raw value to its own limit
-            // (`GCodeProcessor.cpp:5287-5298`), and Klipper's travel limit is
-            // 0 (`supports_separate_travel_acceleration`), i.e. unclamped.
-            if let Some(value) = assignment(code, "ACCEL=") {
-                self.acceleration = clamp(value, self.max_print_acceleration);
-                self.travel_acceleration = clamp(value, self.max_travel_acceleration);
-            }
-            if let Some(value) = assignment(code, "SQUARE_CORNER_VELOCITY=") {
-                self.jerk[0] = value;
-                self.jerk[1] = value;
-            }
-            // Upstream also updates machine_max_speed_x/y from `VELOCITY=`
-            // (`GCodeProcessor.cpp:5301-5313`); Ares' planner has no
-            // per-axis speed limit yet, so the field is not tracked.
             return true;
         }
         false

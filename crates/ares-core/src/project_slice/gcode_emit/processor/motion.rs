@@ -10,7 +10,7 @@ pub(super) use klipper_config::KlipperConfig;
 mod segment;
 
 mod limits;
-use super::motion_util::word;
+use super::motion_util::{command_word, is_command, word};
 use crate::options::GCodeFlavor;
 mod planner;
 pub(super) use planner::{Planner, Trapezoid};
@@ -173,8 +173,8 @@ impl MotionState {
                 end: [x, y, z, state.e_position],
             });
         };
-        let command = code.split_whitespace().next().unwrap_or_default();
-        if !matches!(command, "G2" | "G3") {
+        let command = command_word(code);
+        if !(is_command(command, "G2") || is_command(command, "G3")) {
             push_linear(self, block, out);
             return;
         }
