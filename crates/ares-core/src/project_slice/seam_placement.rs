@@ -121,16 +121,6 @@ pub(in crate::project_slice) fn apply(
         .into_iter()
         .map(|slot| slot.and_then(|idx| built_visibilities[idx].as_ref().map(Arc::clone)))
         .collect::<Vec<_>>();
-    let nozzle_diameter = traversal
-        .resolved
-        .views
-        .full
-        .project
-        .print
-        .nozzle_diameter
-        .0
-        .first()
-        .map_or(0.4, |value| value.0) as f32;
     let mut nearest_seam_plans = std::mem::take(&mut prepared.nearest_seam_plans);
     nearest_seam_plans.resize_with(placements.len(), Vec::new);
     apply_objects(
@@ -139,7 +129,6 @@ pub(in crate::project_slice) fn apply(
         SeamObjectSettings {
             placements: &placements,
             visibilities: &visibilities,
-            nozzle_diameter,
             cancel,
         },
         &mut nearest_seam_plans,
@@ -152,7 +141,6 @@ pub(in crate::project_slice) fn apply(
 struct SeamObjectSettings<'a> {
     placements: &'a [Option<ProcessSeamPosition>],
     visibilities: &'a [Option<Arc<visibility::GlobalVisibility>>],
-    nozzle_diameter: f32,
     cancel: &'a CancelToken,
 }
 
@@ -162,7 +150,6 @@ fn apply_objects(
     SeamObjectSettings {
         placements,
         visibilities,
-        nozzle_diameter,
         cancel,
     }: SeamObjectSettings<'_>,
     nearest_plans: &mut [Vec<NearestSeamLayer>],
@@ -188,8 +175,7 @@ fn apply_objects(
                 return Ok(());
             }
             // SeamPlacer.cpp:1024-1032 consumes each physical Layer::slice_z.
-            let layer_zs = traversal.objects[object_index]
-                .physical_layers()
+            let layer_zs = traversal.objects[object_index].physical_layers()[..layers.len()]
                 .iter()
                 .map(|layer| layer.slice_z as f32)
                 .collect::<Vec<_>>();
@@ -219,7 +205,6 @@ fn apply_objects(
                 (layers, &layer_zs),
                 traversal,
                 object_index,
-                nozzle_diameter,
                 alignment::PreparationInput {
                     visibility,
                     paint: paint.as_ref(),

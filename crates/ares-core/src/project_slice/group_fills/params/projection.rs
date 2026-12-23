@@ -147,7 +147,7 @@ pub(super) fn project_surface(
     ) {
         crate::project_slice::fill_entities::adaptive::line_spacing::configured(
             context.region,
-            context.nozzles,
+            context.nozzles.by_extruder,
             params.multiline,
         )
     } else {

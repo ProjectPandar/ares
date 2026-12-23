@@ -70,10 +70,10 @@ pub(in crate::project_slice) struct LayerSeamCandidates {
 pub(in crate::project_slice) struct RegionPerimeters<'a> {
     pub(in crate::project_slice) collection: Option<&'a ExtrusionEntityCollection>,
     pub(in crate::project_slice) external_flow_width: f32,
+    pub(in crate::project_slice) external_nozzle: f32,
 }
 
 pub(in crate::project_slice) struct SeamCandidatesInput<'a> {
-    pub(in crate::project_slice) angle_arm_mm: f32,
     pub(in crate::project_slice) paint: Option<&'a SeamPaint>,
     pub(in crate::project_slice) strong: &'a [StrongModifier],
     pub(in crate::project_slice) weak: &'a [WeakModifier],
@@ -98,6 +98,7 @@ pub(in crate::project_slice) fn generate_regions(
 struct SourcePerimeterPolygon {
     points: Vec<Point>,
     flow_width: f32,
+    angle_arm_mm: f32,
     boundary_hole: Option<bool>,
 }
 
@@ -105,13 +106,18 @@ fn extract_perimeter_polygons(regions: &[RegionPerimeters<'_>]) -> Vec<SourcePer
     let mut polygons = Vec::new();
     for region in regions {
         if let Some(collection) = region.collection {
-            extract_collection(collection, region.external_flow_width, &mut polygons);
+            extract_collection(
+                collection,
+                (region.external_flow_width, region.external_nozzle),
+                &mut polygons,
+            );
         }
     }
     if polygons.is_empty() {
         polygons.push(SourcePerimeterPolygon {
             points: vec![Point::new(0, 0)],
             flow_width: 0.0,
+            angle_arm_mm: 0.5,
             boundary_hole: None,
         });
     }
@@ -120,7 +126,7 @@ fn extract_perimeter_polygons(regions: &[RegionPerimeters<'_>]) -> Vec<SourcePer
 
 fn extract_collection(
     collection: &ExtrusionEntityCollection,
-    external_flow_width: f32,
+    (flow_width, angle_arm_mm): (f32, f32),
     polygons: &mut Vec<SourcePerimeterPolygon>,
 ) {
     // SeamPlacer.cpp:485,507-513: the fallback is per collection.
@@ -156,7 +162,8 @@ fn extract_collection(
         };
         polygons.push(SourcePerimeterPolygon {
             points: collect_loop_points(paths),
-            flow_width: external_flow_width,
+            flow_width,
+            angle_arm_mm,
             // SeamPlacer.cpp::extract_perimeter_polygons: loop role survives
             // printing-direction reversal; open paths have unknown boundaries.
             boundary_hole: match entity {
@@ -182,7 +189,8 @@ fn extract_collection(
         if !points.is_empty() {
             polygons.push(SourcePerimeterPolygon {
                 points,
-                flow_width: external_flow_width,
+                flow_width,
+                angle_arm_mm,
                 boundary_hole: None,
             });
         }
@@ -212,7 +220,6 @@ fn process_polygon(
         return Ok(());
     }
     let SeamCandidatesInput {
-        angle_arm_mm,
         paint,
         strong,
         weak,
@@ -232,7 +239,7 @@ fn process_polygon(
             prepare_precise_polygon(strong, weak, &mut points, layer_id, scale)?;
     }
     let lengths = edge_lengths(&points, scale);
-    let angles = vertex_angles(&points, &lengths, angle_arm_mm);
+    let angles = vertex_angles(&points, &lengths, source.angle_arm_mm);
     let perimeter_index = output.perimeters.len();
     let start_index = output.points.len();
     let candidates = points

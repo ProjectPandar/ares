@@ -1,3 +1,4 @@
+use crate::print::nozzle_diameters::NozzleDiameters;
 use crate::project_slice::{
     layers::PlannedPrintObject,
     perimeters::{flow::with_flow_ratio, types::Flow},
@@ -5,7 +6,7 @@ use crate::project_slice::{
 use crate::{FloatOrPercent, ObjectOptions, ProjectSettings, geometry::CoordinateScale};
 
 pub(super) fn dimensions(
-    settings: &ProjectSettings,
+    (settings, nozzles): (&ProjectSettings, NozzleDiameters<'_>),
     object: &ObjectOptions,
     plan: &PlannedPrintObject,
     (interface_flow, bridge_flow_ratio): (Flow, f64),
@@ -20,10 +21,8 @@ pub(super) fn dimensions(
         .map(|height| height.0.max(0.01))
         .chain(plan.layers.iter().map(|layer| layer.height.max(0.01)))
         .fold(0.01 / scale.factor(), f64::min);
-    let interface_nozzle = super::region::nozzle(
-        object.support_interface_filament.0,
-        &settings.project.print.nozzle_diameter,
-    );
+    // SupportMaterial.cpp:2244.
+    let interface_nozzle = nozzles.for_filament(object.support_interface_filament.0);
     let extrusion_width = match object.line_width {
         FloatOrPercent::Float(width) => width,
         FloatOrPercent::Percent(percent) => interface_nozzle * percent.0 / 100.0,

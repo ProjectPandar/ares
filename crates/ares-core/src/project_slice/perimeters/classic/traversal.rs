@@ -1,4 +1,5 @@
 mod classify;
+mod grouped_flows;
 pub(in crate::project_slice) mod types;
 
 pub(in crate::project_slice) use types::{

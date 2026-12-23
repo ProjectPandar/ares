@@ -3,6 +3,7 @@
 use crate::{
     ExtrusionRole, ObjectOptions, OrcaFloats, RegionOptions, SliceError,
     geometry::{CoordinateScale, ExPolygon, Point, Polyline},
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         fill_entities::{FillExtrusionEntity, LayerFillEntities},
         layers::PlannedLayer,
@@ -54,8 +55,8 @@ impl<'a> Region<'a> {
     pub(super) fn new(
         source: RegionSource<'a>,
         settings: &crate::ProjectSettings,
+        nozzles: NozzleDiameters<'_>,
     ) -> Result<Self, SliceError> {
-        let nozzles = &settings.project.print.nozzle_diameter;
         let flows = resolve_perimeter_flows(
             source.layer,
             settings.process.print.initial_layer_line_width,
@@ -112,8 +113,8 @@ impl<'a> Region<'a> {
             fills: source.fills,
             region_index: source.region_index,
             flows,
-            bridging_height: bridging_height(source.options, nozzles),
-            outer_nozzle: nozzle(source.options.outer_wall_filament_id.0, nozzles),
+            bridging_height: bridging_height(source.options, nozzles.by_extruder),
+            outer_nozzle: nozzle(source.options.outer_wall_filament_id.0, nozzles.by_extruder),
         })
     }
 

@@ -1,10 +1,11 @@
 use crate::{
-    CancelToken, OrcaFloats, RegionOptions, SliceError,
+    CancelToken, RegionOptions, SliceError,
     geometry::{
         ClipperError, CoordinateScale, Point, Polygon, intersection_polygons_paths,
         union_polygons_paths,
     },
     parallel::par_range_map_ordered_try,
+    print::nozzle_diameters::NozzleDiameters,
     project_slice::{
         layers::PlannedLayer, perimeters::flow::resolve_thick_solid_infill_bridge_flow,
     },
@@ -65,7 +66,7 @@ pub(in crate::project_slice) fn cluster_candidate_layers(
 pub(in crate::project_slice) fn cluster_candidate_object(
     candidates: &BridgeCandidateObject,
     planned_layers: &[PlannedLayer],
-    (first_region, nozzle_diameters): (&RegionOptions, &OrcaFloats),
+    (first_region, nozzle_diameters): (&RegionOptions, NozzleDiameters<'_>),
     scale: CoordinateScale,
     cancel: &CancelToken,
 ) -> Result<Vec<Vec<usize>>, SliceError> {
