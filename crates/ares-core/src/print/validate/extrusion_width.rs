@@ -1,4 +1,5 @@
 //! Print.cpp:1524-1556,1627-1692: nozzle-dependent height/width bounds.
+use crate::print::nozzle_diameters::NozzleDiameters;
 use crate::project::effective_config::{
     types::{BoundedProjectUsage, BoundedResolvedProjectConfig},
     usage,
@@ -25,8 +26,16 @@ macro_rules! region_widths {
     };
 }
 
-pub(super) fn applied(resolved: &BoundedResolvedProjectConfig) -> Result<(), SliceError> {
+pub(super) fn applied(
+    resolved: &BoundedResolvedProjectConfig,
+    is_bbl: bool,
+) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
+    let nozzle_diameters = NozzleDiameters {
+        by_extruder: &settings.project.print.nozzle_diameter,
+        filament_map: &resolved.applied_filament_map,
+        is_bbl,
+    };
     let nozzles = nozzle_bounds(
         settings,
         &resolved.applied_filament_map,
@@ -37,7 +46,7 @@ pub(super) fn applied(resolved: &BoundedResolvedProjectConfig) -> Result<(), Sli
         .iter()
         .filter(|object| !object.print_objects.is_empty())
     {
-        check_organic_support(settings, &object.object)?;
+        check_organic_support(nozzle_diameters, &object.object)?;
         layer_heights(settings, &object.object, nozzles.0)?;
         object_widths(&object.object, nozzles)?;
         // Upstream iterates keys before regions, not regions before keys.
@@ -50,12 +59,20 @@ pub(super) fn applied(resolved: &BoundedResolvedProjectConfig) -> Result<(), Sli
                 )?;
             }
         }
-        bridge_widths(settings, &object.object, &object.all_regions)?;
+        bridge_widths(nozzle_diameters, &object.object, &object.all_regions)?;
     }
     Ok(())
 }
 
-pub(super) fn flat(settings: &ProjectSettings) -> Result<BoundedProjectUsage, SliceError> {
+pub(super) fn flat(
+    settings: &ProjectSettings,
+    is_bbl: bool,
+) -> Result<BoundedProjectUsage, SliceError> {
+    let nozzle_diameters = NozzleDiameters {
+        by_extruder: &settings.project.print.nozzle_diameter,
+        filament_map: &settings.project.gcode.filament_map,
+        is_bbl,
+    };
     let object = ObjectOptions::from_base(&settings.process.object);
     let region = RegionOptions::from_base(&settings.process.region);
     let used = usage::collect_usage(
@@ -76,13 +93,13 @@ pub(super) fn flat(settings: &ProjectSettings) -> Result<BoundedProjectUsage, Sl
         &settings.project.gcode.filament_map,
         &used.supported_used_filaments,
     )?;
-    check_organic_support(settings, &object)?;
+    check_organic_support(nozzle_diameters, &object)?;
     layer_heights(settings, &object, nozzles.0)?;
     object_widths(&object, nozzles)?;
     for value in region_widths!(region) {
         width(value, object.layer_height.0, nozzles)?;
     }
-    bridge_widths(settings, &object, std::slice::from_ref(&region))?;
+    bridge_widths(nozzle_diameters, &object, std::slice::from_ref(&region))?;
     Ok(used)
 }
 
@@ -153,12 +170,11 @@ fn layer_heights(
 }
 
 fn bridge_widths(
-    settings: &ProjectSettings,
+    nozzles: NozzleDiameters<'_>,
     object: &ObjectOptions,
     regions: &[RegionOptions],
 ) -> Result<(), SliceError> {
     let allow_thin = object.thick_bridges.0 && object.thick_internal_bridges.0;
-    let diameters = &settings.project.print.nozzle_diameter.0;
     for region in regions {
         // PrintRegion.cpp:7-23, in Print.cpp:1675-1692 role order.
         for selector in [
@@ -167,9 +183,8 @@ fn bridge_widths(
             region.internal_solid_filament_id,
             region.top_surface_filament_id,
         ] {
-            // Unsigned selector0 underflows; get_at falls back to front. No map.
-            let index = (selector.0 as usize).wrapping_sub(1);
-            let nozzle = diameters.get(index).unwrap_or(&diameters[0]).0;
+            // Print.cpp:2706 maps the filament to its extruder.
+            let nozzle = nozzles.for_filament(selector.0);
             let width = match region.bridge_line_width {
                 FloatOrPercent::Float(value) => value,
                 FloatOrPercent::Percent(value) => nozzle * value.0 / 100.0,
@@ -195,7 +210,7 @@ fn has_support(object: &ObjectOptions) -> bool {
 }
 
 fn check_organic_support(
-    settings: &ProjectSettings,
+    nozzles: NozzleDiameters<'_>,
     object: &ObjectOptions,
 ) -> Result<(), SliceError> {
     if !has_support(object) {
@@ -212,7 +227,7 @@ fn check_organic_support(
     if !is_tree || !organic {
         return Ok(());
     }
-    let (base, interface) = support_and_interface_widths(settings, object, object.layer_height.0)?;
+    let (base, interface) = support_and_interface_widths(nozzles, object, object.layer_height.0)?;
     let extrusion_width = f64::from(base.min(interface));
     if object.tree_support_tip_diameter.0 < extrusion_width - ORGANIC_SUPPORT_DIAMETER_EPSILON {
         return Err(SliceError::InvalidInput(

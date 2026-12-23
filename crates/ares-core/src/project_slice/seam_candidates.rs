@@ -1,3 +1,4 @@
+mod angles;
 use super::seam_placement::paint::{SeamPaint, paint_candidates};
 use super::seam_placement::precise_seam::{
     PreciseSeamWarnings, StrongModifier, WeakModifier, WeakModifierSegment, apply_weak_zones,
@@ -12,6 +13,7 @@ use crate::{
         materialize::{ExtrusionPath, ExtrusionRole},
     },
 };
+use angles::{edge_lengths, signed_area, vertex_angles};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::project_slice) struct SeamCandidatePosition {
@@ -71,10 +73,10 @@ pub(in crate::project_slice) struct LayerSeamCandidates {
 pub(in crate::project_slice) struct RegionPerimeters<'a> {
     pub(in crate::project_slice) collection: Option<&'a ExtrusionEntityCollection>,
     pub(in crate::project_slice) external_flow_width: f32,
+    pub(in crate::project_slice) external_nozzle: f32,
 }
 
 pub(in crate::project_slice) struct SeamCandidatesInput<'a> {
-    pub(in crate::project_slice) angle_arm_mm: f32,
     pub(in crate::project_slice) paint: Option<&'a SeamPaint>,
     pub(in crate::project_slice) strong: &'a [StrongModifier],
     pub(in crate::project_slice) weak: &'a [WeakModifier],
@@ -100,6 +102,7 @@ pub(in crate::project_slice) fn generate_regions(
 struct SourcePerimeterPolygon {
     points: Vec<Point>,
     flow_width: f32,
+    angle_arm_mm: f32,
     boundary_hole: Option<bool>,
 }
 
@@ -107,13 +110,18 @@ fn extract_perimeter_polygons(regions: &[RegionPerimeters<'_>]) -> Vec<SourcePer
     let mut polygons = Vec::new();
     for region in regions {
         if let Some(collection) = region.collection {
-            extract_collection(collection, region.external_flow_width, &mut polygons);
+            extract_collection(
+                collection,
+                (region.external_flow_width, region.external_nozzle),
+                &mut polygons,
+            );
         }
     }
     if polygons.is_empty() {
         polygons.push(SourcePerimeterPolygon {
             points: vec![Point::new(0, 0)],
             flow_width: 0.0,
+            angle_arm_mm: 0.5,
             boundary_hole: None,
         });
     }
@@ -122,7 +130,7 @@ fn extract_perimeter_polygons(regions: &[RegionPerimeters<'_>]) -> Vec<SourcePer
 
 fn extract_collection(
     collection: &ExtrusionEntityCollection,
-    external_flow_width: f32,
+    (flow_width, angle_arm_mm): (f32, f32),
     polygons: &mut Vec<SourcePerimeterPolygon>,
 ) {
     // SeamPlacer.cpp:485,507-513: the fallback is per collection.
@@ -158,7 +166,8 @@ fn extract_collection(
         };
         polygons.push(SourcePerimeterPolygon {
             points: collect_loop_points(paths),
-            flow_width: external_flow_width,
+            flow_width,
+            angle_arm_mm,
             // SeamPlacer.cpp::extract_perimeter_polygons: loop role survives
             // printing-direction reversal; open paths have unknown boundaries.
             boundary_hole: match entity {
@@ -184,7 +193,8 @@ fn extract_collection(
         if !points.is_empty() {
             polygons.push(SourcePerimeterPolygon {
                 points,
-                flow_width: external_flow_width,
+                flow_width,
+                angle_arm_mm,
                 boundary_hole: None,
             });
         }
@@ -214,7 +224,6 @@ fn process_polygon(
         return Ok(());
     }
     let SeamCandidatesInput {
-        angle_arm_mm,
         paint,
         strong,
         weak,
@@ -235,7 +244,7 @@ fn process_polygon(
             prepare_precise_polygon((strong, weak), &mut points, layer_id, scale, warnings)?;
     }
     let lengths = edge_lengths(&points, scale);
-    let angles = vertex_angles(&points, &lengths, angle_arm_mm);
+    let angles = vertex_angles(&points, &lengths, source.angle_arm_mm);
     let perimeter_index = output.perimeters.len();
     let start_index = output.points.len();
     let candidates = points
@@ -322,77 +331,4 @@ fn process_polygon(
         precise_seam,
     });
     Ok(())
-}
-
-fn edge_lengths(points: &[Point], scale: CoordinateScale) -> Vec<f32> {
-    let mut lengths = points
-        .windows(2)
-        .map(|edge| point_distance_mm(edge[0], edge[1], scale) as f32)
-        .collect::<Vec<_>>();
-    lengths.push(point_distance_mm(points[0], points[points.len() - 1], scale).max(0.1) as f32);
-    lengths
-}
-
-fn vertex_angles(points: &[Point], lengths: &[f32], min_arm_length: f32) -> Vec<f32> {
-    let mut result = vec![0.0; points.len()];
-    let mut previous = 0_usize;
-    let mut current = 0;
-    let mut next = 0;
-    let mut distance_to_previous = 0.0;
-    let mut distance_to_next = 0.0;
-
-    while distance_to_previous < min_arm_length {
-        previous = previous.checked_sub(1).unwrap_or(points.len() - 1);
-        distance_to_previous += lengths[previous];
-    }
-    while current < points.len() {
-        while distance_to_previous - lengths[previous] > min_arm_length {
-            distance_to_previous -= lengths[previous];
-            previous = (previous + 1) % points.len();
-        }
-        while distance_to_next < min_arm_length {
-            distance_to_next += lengths[next];
-            next = (next + 1) % points.len();
-        }
-        result[current] = signed_angle(
-            vector(points[previous], points[current]),
-            vector(points[current], points[next]),
-        );
-        let current_distance = lengths[current];
-        current += 1;
-        distance_to_previous += current_distance;
-        distance_to_next -= current_distance;
-    }
-    result
-}
-
-fn signed_area(points: &[Point]) -> f64 {
-    let mut previous = points[points.len() - 1];
-    let mut doubled_negative_area = 0.0;
-    for &current in points {
-        doubled_negative_area +=
-            (previous.x() as f64 + current.x() as f64) * (previous.y() as f64 - current.y() as f64);
-        previous = current;
-    }
-    -doubled_negative_area * 0.5
-}
-
-fn point_distance_mm(left: Point, right: Point, scale: CoordinateScale) -> f64 {
-    let left_x = scale.unscale(left.x());
-    let left_y = scale.unscale(left.y());
-    let right_x = scale.unscale(right.x());
-    let right_y = scale.unscale(right.y());
-    let dx = left_x - right_x;
-    let dy = left_y - right_y;
-    (dx * dx + dy * dy).sqrt()
-}
-
-fn vector(from: Point, to: Point) -> [f64; 2] {
-    [(to.x() - from.x()) as f64, (to.y() - from.y()) as f64]
-}
-
-fn signed_angle(first: [f64; 2], second: [f64; 2]) -> f32 {
-    let cross = first[0] * second[1] - first[1] * second[0];
-    let dot = first[0] * second[0] + first[1] * second[1];
-    cross.atan2(dot) as f32
 }

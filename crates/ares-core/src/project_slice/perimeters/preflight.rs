@@ -1,5 +1,6 @@
 use crate::{
     FloatOrPercent, ObjectOptions, OrcaFloats, RegionOptions, SliceError,
+    print::nozzle_diameters::NozzleDiameters,
     project::effective_config::types::ResolvedProjectObject,
 };
 
@@ -12,7 +13,7 @@ pub(in crate::project_slice) fn preflight_perimeter_flows(
     objects: &[PostCompensationPrintObject],
     resolved_objects: &[ResolvedProjectObject],
     initial_layer_width: FloatOrPercent,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
     reuse_shared: bool,
 ) -> Result<Vec<PreparedObjectFlows>, SliceError> {
     let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects, reuse_shared);
@@ -43,7 +44,7 @@ pub(in crate::project_slice) fn preflight_perimeter_flows(
                 initial_layer_width,
                 region_options,
                 &resolved.object,
-                nozzle_diameters,
+                nozzle_diameters.by_extruder,
             )?;
         }
         for layer in &plan.layers {
@@ -69,7 +70,7 @@ fn prepare_object_flows(
     object: &PostCompensationPrintObject,
     object_options: &ObjectOptions,
     initial_layer_width: FloatOrPercent,
-    nozzle_diameters: &OrcaFloats,
+    nozzle_diameters: NozzleDiameters<'_>,
 ) -> Result<PreparedObjectFlows, SliceError> {
     let (post_region, _) = object.as_parts();
     let (plan, _, regions) = post_region.as_parts();

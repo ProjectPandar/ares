@@ -65,21 +65,10 @@ pub(in crate::project_slice) fn apply(
         &configurations,
         traversal.resolved.views.full.process.print.spiral_mode.0,
     );
-    let nozzle_diameter = traversal
-        .resolved
-        .views
-        .full
-        .project
-        .print
-        .nozzle_diameter
-        .0
-        .first()
-        .map_or(0.4, |value| value.0) as f32;
     if !placements.iter().any(Option::is_some) {
         return precise_seam_warnings::evaluate_without_placement(
             &prepared.objects,
             traversal,
-            nozzle_diameter,
             cancel,
         );
     }
@@ -146,7 +135,6 @@ pub(in crate::project_slice) fn apply(
         SeamObjectSettings {
             placements: &placements,
             visibilities: &visibilities,
-            nozzle_diameter,
             precise_warnings: &precise_warnings,
             cancel,
         },
@@ -163,7 +151,6 @@ pub(in crate::project_slice) fn apply(
 struct SeamObjectSettings<'a> {
     placements: &'a [Option<ProcessSeamPosition>],
     visibilities: &'a [Option<Arc<visibility::GlobalVisibility>>],
-    nozzle_diameter: f32,
     precise_warnings: &'a precise_seam::PreciseSeamWarnings,
     cancel: &'a CancelToken,
 }
@@ -174,7 +161,6 @@ fn apply_objects(
     SeamObjectSettings {
         placements,
         visibilities,
-        nozzle_diameter,
         precise_warnings,
         cancel,
     }: SeamObjectSettings<'_>,
@@ -202,13 +188,12 @@ fn apply_objects(
                     layers,
                     traversal,
                     object_index,
-                    (nozzle_diameter, precise_warnings, cancel),
+                    (precise_warnings, cancel),
                 )?;
                 return Ok(());
             }
             // SeamPlacer.cpp:1024-1032 consumes each physical Layer::slice_z.
-            let layer_zs = traversal.objects[object_index]
-                .physical_layers()
+            let layer_zs = traversal.objects[object_index].physical_layers()[..layers.len()]
                 .iter()
                 .map(|layer| layer.slice_z as f32)
                 .collect::<Vec<_>>();
@@ -238,7 +223,6 @@ fn apply_objects(
                 (layers, &layer_zs),
                 traversal,
                 object_index,
-                nozzle_diameter,
                 alignment::PreparationInput {
                     visibility,
                     paint: paint.as_ref(),

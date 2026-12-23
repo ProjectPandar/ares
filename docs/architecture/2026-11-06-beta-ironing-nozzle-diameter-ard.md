@@ -9,6 +9,8 @@ Pinned OrcaSlicer revision: `345efec64c7b95a05ce5cf96df0dde66a158835c`.
 
 The Rust destination is `project_slice/fill_entities/ironing/areas.rs::selected_nozzle`, with its private input wiring through `ironing.rs`, `ironing/spans.rs`, and `fill_entities/generate.rs`. Replace direct logical-ID indexing and its `InvalidInput` result; do not retain it as a fallback or add a new validation policy.
 
+The selection itself now belongs to the shared port described in [filament-nozzle-diameter-map-timing.md](filament-nozzle-diameter-map-timing.md). Ironing keeps the map timing below and passes `resolved.applied_filament_map` to it.
+
 ## Non-negotiable map timing
 
 Ironing consumes the application-time map, not the later grouping result:
