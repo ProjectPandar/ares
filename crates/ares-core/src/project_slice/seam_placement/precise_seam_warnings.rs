@@ -67,12 +67,15 @@ pub(super) fn evaluate_object_warnings(
     object_index: usize,
     (nozzle_diameter, warnings, cancel): (f32, &PreciseSeamWarnings, &CancelToken),
 ) -> Result<(), SliceError> {
+    let (source, group) = traversal.print_object_config(object_index);
+    if !warnings.has_object(source.source_object_index) {
+        return Ok(());
+    }
     let layer_zs = traversal.objects[object_index]
         .physical_layers()
         .iter()
         .map(|layer| layer.slice_z as f32)
         .collect::<Vec<_>>();
-    let (source, group) = traversal.print_object_config(object_index);
     let precise_transform = traversal.objects[object_index]
         .belt_slice_transform()
         .unwrap_or_else(|| {

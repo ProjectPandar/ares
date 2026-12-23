@@ -42,6 +42,12 @@ impl PreciseSeamWarnings {
         self.modifier_usage.entry(key).or_default();
     }
 
+    pub(in crate::project_slice) fn has_object(&self, source: usize) -> bool {
+        self.modifier_usage
+            .keys()
+            .any(|(key_source, _)| *key_source == source)
+    }
+
     pub(super) fn record_extraction(
         &self,
         key: ModifierKey,
