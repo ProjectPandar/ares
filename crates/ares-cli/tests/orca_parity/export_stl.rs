@@ -27,6 +27,8 @@ mod native_runner;
 mod nearby_edges;
 #[path = "export_stl/nest_compare.rs"]
 mod nest_compare;
+#[path = "export_stl/nonfinite_import.rs"]
+mod nonfinite_import;
 #[path = "export_stl/open_retained.rs"]
 mod open_retained;
 #[path = "export_stl/orient_repair.rs"]
