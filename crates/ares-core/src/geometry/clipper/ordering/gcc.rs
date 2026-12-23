@@ -97,8 +97,15 @@ fn final_insertion_sort<T>(items: &mut [T], less: &mut impl FnMut(&T, &T) -> boo
     }
 }
 
+/// `std::__insertion_sort` (`bits/stl_algo.h`): an item below the first goes straight to the front.
+/// That decides the result when `less` is no strict weak ordering, as in
+/// `apply_first_layer_order` (`ToolOrdering.cpp:618-634`) with an unlisted filament.
 fn insertion_sort<T>(items: &mut [T], less: &mut impl FnMut(&T, &T) -> bool) {
     for index in 1..items.len() {
+        if less(&items[index], &items[0]) {
+            items[..=index].rotate_right(1);
+            continue;
+        }
         let mut index = index;
         while index > 0 && less(&items[index], &items[index - 1]) {
             items.swap(index, index - 1);
