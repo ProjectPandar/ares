@@ -123,14 +123,21 @@ fn short_flush_volumes_matrix_rebuild_is_rejected_with_typed_error() {
         ],
     );
     let context = format!("short-matrix; {root:?}");
-    assert_eq!(code, Some(1), "{context}");
+    assert_eq!(code, Some(156), "{context}");
+    assert_eq!(
+        String::from_utf8_lossy(&fs::read(root.join("ares/stdout.log")).unwrap()),
+        "run found error, return -100, exit...\n",
+        "{context}"
+    );
     assert_eq!(
         String::from_utf8_lossy(&fs::read(root.join("ares/stderr.log")).unwrap()),
-        format!("Error: {MATRIX_ERROR}\n"),
+        format!("{MATRIX_ERROR}\n"),
         "{context}"
     );
     assert!(!cwd.join("out/plate_1.gcode").exists(), "{context}");
-    assert!(!cwd.join("out/result.json").exists(), "{context}");
+    let report = fs::read_to_string(cwd.join("out/result.json")).unwrap();
+    assert!(report.contains("\"return_code\": -100"), "{context}");
+    assert!(report.contains("\"plate_index\": 1"), "{context}");
 }
 
 #[test]
