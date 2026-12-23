@@ -97,15 +97,6 @@ pub(super) fn format_axis(value: f64, digits: usize) -> String {
     text
 }
 
-fn is_support(role: ExtrusionRole) -> bool {
-    matches!(
-        role,
-        ExtrusionRole::SupportMaterial
-            | ExtrusionRole::SupportMaterialInterface
-            | ExtrusionRole::SupportTransition
-    )
-}
-
 /// `push_line_to_output` (`PressureEqualizer.cpp:930-967`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_line_to_output(
@@ -146,7 +137,7 @@ pub(super) fn push_line_to_output(
     }
     buffer.push(&feedrate_line, true);
 
-    let high_precision = high_precision && !is_support(line.extrusion_role);
+    let high_precision = high_precision && !line.extrusion_role.is_support();
     let xyz_digits = if high_precision { 4 } else { 3 };
     let e_digits = if high_precision { 6 } else { 5 };
     let mut extrusion = String::from("G1");

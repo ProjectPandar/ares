@@ -150,15 +150,6 @@ pub(super) fn role_from_str(role: &str) -> ExtrusionRole {
     ExtrusionRole::from_name(role.trim())
 }
 
-pub(super) fn is_support(role: ExtrusionRole) -> bool {
-    matches!(
-        role,
-        ExtrusionRole::SupportMaterial
-            | ExtrusionRole::SupportMaterialInterface
-            | ExtrusionRole::SupportTransition
-    )
-}
-
 pub(super) fn xyz_digits(high_precision: bool) -> usize {
     if high_precision { 4 } else { 3 }
 }

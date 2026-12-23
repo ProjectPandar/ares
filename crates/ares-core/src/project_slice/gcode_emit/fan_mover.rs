@@ -13,7 +13,7 @@ use crate::{ExtrusionRole, GCodeFlavor};
 
 use helpers::set_fan_line;
 
-use helpers::{LineMotion, is_support, parse_motion, read_fan_speed, role_from_str};
+use helpers::{LineMotion, parse_motion, read_fan_speed, role_from_str};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct BufferData {
@@ -124,7 +124,7 @@ impl FanMover {
     }
 
     pub(super) fn line_high_precision(&self, line: &BufferData) -> bool {
-        self.high_precision && !is_support(line.role)
+        self.high_precision && !line.role.is_support()
     }
 
     pub(crate) fn process_gcode_into(&mut self, gcode: &str, flush: bool, out: &mut Vec<u8>) {

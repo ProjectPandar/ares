@@ -98,4 +98,11 @@ impl ExtrusionRole {
             Self::BridgeInfill | Self::InternalBridgeInfill | Self::OverhangPerimeter
         )
     }
+
+    pub const fn is_support(self) -> bool {
+        matches!(
+            self,
+            Self::SupportMaterial | Self::SupportMaterialInterface | Self::SupportTransition
+        )
+    }
 }
