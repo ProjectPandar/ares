@@ -91,10 +91,12 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
             ),
         )?;
         super::super::motion::refresh_writer_state(&mut config, state);
-        config.insert(
-            "current_extruder",
-            super::super::value::Value::Integer(filament as i64),
-        );
+        if !is_bbl {
+            config.insert(
+                "current_extruder",
+                super::super::value::Value::Integer(filament as i64),
+            );
+        }
         config.insert(
             "filament_extruder_id",
             super::super::value::Value::Integer(filament as i64),
