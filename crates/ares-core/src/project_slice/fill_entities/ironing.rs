@@ -138,6 +138,7 @@ pub(super) fn append_areas(
                                 },
                                 0.0,
                                 0.0125,
+                                crate::ProcessSurfaceFillOrder::Default,
                             ),
                             0,
                             input.scale,
