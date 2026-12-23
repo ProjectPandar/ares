@@ -16,6 +16,8 @@ mod motion;
 mod motion_util;
 mod moves;
 mod pre_heating;
+mod retraction;
+pub(super) use retraction::RetractionValues;
 mod schedule;
 mod stats;
 mod stop_times;
@@ -47,17 +49,12 @@ pub(super) struct ProcessorLimits {
     pub(super) max_feedrate: [f64; 4],
     pub(super) max_acceleration: [f64; 4],
     pub(super) jerk: [f64; 4],
-    /// Firmware-retraction emulation inputs (`GCodeProcessor.cpp:4873-
-    /// 4893`: G10/G11 expand to fake G1s with these E/F words).
-    pub(super) retraction_length: f64,
-    pub(super) retract_restart_extra: f64,
-    pub(super) retraction_feedrate: f64,
-    pub(super) deretraction_feedrate: f64,
 }
 
 pub(super) struct ProcessorConfig<'a> {
     limits: ProcessorLimits,
     settings: &'a crate::ProjectSettings,
+    pub(super) retraction: RetractionValues,
     pub(super) diagnostics: Option<super::hybrid::ExportDiagnostics<'a>>,
     detect_layer_based_on_tag: bool,
     /// Also record `GCodeProcessorResult::moves` (`GCodeProcessor::process_file`).
@@ -81,6 +78,7 @@ impl ProcessorLimits {
         ProcessorConfig {
             limits: self,
             settings,
+            retraction: RetractionValues::from_settings(settings),
             diagnostics: None,
             detect_layer_based_on_tag: settings.process.print.spiral_mode.0
                 || settings.project.gcode.has_scarf_joint_seam.0,
@@ -97,6 +95,11 @@ impl ProcessorLimits {
 }
 
 impl<'a> ProcessorConfig<'a> {
+    pub(super) fn retraction(mut self, retraction: RetractionValues) -> Self {
+        self.retraction = retraction;
+        self
+    }
+
     pub(super) fn mass_locator(mut self, locator: Option<super::object_mass::Locator<'a>>) -> Self {
         self.mass_locator = locator;
         self
