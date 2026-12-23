@@ -9,7 +9,7 @@ import {
   setInstanceScale,
   setInstanceSize,
 } from "../state/plates";
-import { useApp } from "../state/store";
+import { setCoordinateType, useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
 import { Section } from "./Section";
 import { ObjectManipulationAlign } from "./ObjectManipulationAlign";
@@ -129,13 +129,7 @@ export function ObjectManipulation() {
       ? selectedInstance
       : 0;
   const matrix = item?.instances[instance]?.matrix ?? null;
-  const single = Boolean(matrix) && !partSelected && !multipleObjects;
-  const [choice, setChoice] = useState<{ single: boolean; value: CoordinateType }>({
-    single: false,
-    value: "world",
-  });
-  if (choice.single !== single) setChoice({ single, value: "world" });
-  const coordinates = choice.single === single ? choice.value : "world";
+  const coordinates = useApp((state) => state.coordinates);
   const effective: CoordinateType = partSelected || multipleObjects ? "world" : coordinates;
   const [fields, setFields] = useState<
     ({ matrix: readonly number[]; coordinates: CoordinateType; degrees: number[] } & ScaleAndSize) | null
@@ -173,7 +167,7 @@ export function ObjectManipulation() {
           aria-label="Coordinate system"
           value={effective}
           disabled={disabled || multipleObjects}
-          onChange={(event) => setChoice({ single: true, value: event.target.value as CoordinateType })}
+          onChange={(event) => setCoordinateType(event.target.value as CoordinateType)}
         >
           <option value="world">World</option>
           {!multipleObjects && <option value="object">Object</option>}

@@ -92,9 +92,9 @@ export async function lockPlate(index: number, locked: boolean) {
 type Vec3 = [number, number, number];
 
 /** A canvas drag or move gizmo drag's total (Selection::translate, then GLCanvas3D::do_move). */
-export async function moveInstance(target: InstanceRef, displacement: Vec3) {
+export async function moveInstance(target: InstanceRef, displacement: Vec3, coordinates: CoordinateType = "world") {
   const { plater, currentPlate } = useApp.getState();
-  applyLayout(await plater!.translate(target.object, target.instance, displacement), currentPlate);
+  applyLayout(await plater!.translate(target.object, target.instance, displacement, coordinates), currentPlate);
 }
 
 /** The instance's bounding sphere: the rotate gizmo's rings and the pivot of its drags (`Selection::get_bounding_sphere`). */
@@ -139,9 +139,9 @@ export async function autoOrient(currentPlateOnly = false) {
 }
 
 /** A scale gizmo drag's total, relative world factors (Selection::scale_and_translate, then GLCanvas3D::do_scale). */
-export async function scaleInstance(target: InstanceRef, factor: Vec3) {
+export async function scaleInstance(target: InstanceRef, factor: Vec3, coordinates: CoordinateType = "world") {
   const { plater, currentPlate } = useApp.getState();
-  applyLayout(await plater!.scale(target.object, target.instance, factor), currentPlate);
+  applyLayout(await plater!.scale(target.object, target.instance, factor, coordinates), currentPlate);
 }
 
 /** A Position field edit in the chosen coordinates (GizmoObjectManipulation::change_position_value). */
