@@ -14,19 +14,37 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
     let settings = project.settings();
     let map = &settings.project.gcode;
     let physical_count = new_extruder_count;
-    if physical_count <= 1 || is_auto_filament_map_mode(map.filament_map_mode) {
+    if physical_count <= 1 {
         return Ok(());
     }
+    let plate_index = project.current_plate_index() as u32 + 1;
     let unprintable = geometric_unprintables(project, physical_count);
+    if is_auto_filament_map_mode(map.filament_map_mode) {
+        let mut conflict = BTreeSet::new();
+        let mut all_restrict = true;
+        for filaments in &unprintable {
+            if filaments.is_empty() {
+                all_restrict = false;
+                break;
+            }
+            if conflict.is_empty() {
+                conflict.extend(filaments.iter().copied());
+            } else {
+                conflict.retain(|id| filaments.contains(id));
+            }
+        }
+        if all_restrict && !conflict.is_empty() {
+            return Err(SliceError::FilamentCanNotMap { plate_index });
+        }
+        return Ok(());
+    }
     for (slot, head) in map.filament_map.0.iter().enumerate() {
         let head = usize::try_from(head.0 - 1).unwrap_or(usize::MAX);
         if unprintable
             .get(head)
             .is_some_and(|filaments| filaments.contains(&(slot as i32 + 1)))
         {
-            return Err(SliceError::FilamentCanNotMap {
-                plate_index: project.first_plate_id(),
-            });
+            return Err(SliceError::FilamentCanNotMap { plate_index });
         }
     }
 
@@ -49,9 +67,7 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
                     == 0
         });
     if rejected {
-        return Err(SliceError::FilamentNotSupportedByMappedExtruder {
-            plate_index: project.first_plate_id(),
-        });
+        return Err(SliceError::FilamentNotSupportedByMappedExtruder { plate_index });
     }
     Ok(())
 }
@@ -185,6 +201,7 @@ fn geometric_unprintables(project: &Project, extruder_count: usize) -> Vec<BTree
     let areas = &printer.extruder_printable_area.0;
     let heights = &printer.extruder_printable_height.0;
     let bed_height = printer.printable_height.0;
+    let (origin_x, origin_y) = project.plate_origin();
     let mut result = vec![BTreeSet::new(); extruder_count];
     if areas.is_empty() {
         return result;
@@ -206,10 +223,10 @@ fn geometric_unprintables(project: &Project, extruder_count: usize) -> Vec<BTree
             let mut min = [f64::INFINITY; 2];
             let mut max = [f64::NEG_INFINITY; 2];
             for point in area {
-                min[0] = min[0].min(point.x);
-                min[1] = min[1].min(point.y);
-                max[0] = max[0].max(point.x);
-                max[1] = max[1].max(point.y);
+                min[0] = min[0].min(point.x + origin_x);
+                min[1] = min[1].min(point.y + origin_y);
+                max[0] = max[0].max(point.x + origin_x);
+                max[1] = max[1].max(point.y + origin_y);
             }
             Some(Limit { min, max, height })
         })
@@ -221,20 +238,49 @@ fn geometric_unprintables(project: &Project, extruder_count: usize) -> Vec<BTree
             .filter(|instance| instance.is_printable())
             .map(|instance| instance.transform())
             .collect();
-        let Some(filament) = single_object_filament(object) else {
+        if single_object_filament(object).is_none() {
             continue;
-        };
+        }
         for volume in object
             .volumes()
             .iter()
             .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
         {
+            let filaments = expand_volume_filaments(project, object, volume);
             for (min, max) in volume_bboxes(volume, &transforms) {
-                mark_heads(&limits, &mut result, filament, min, max);
+                mark_filaments(&limits, &mut result, &filaments, min, max);
             }
         }
     }
     result
+}
+
+fn expand_filament(project: &Project, filament: i32) -> Vec<i32> {
+    let raw = &project.documents().project_settings_raw;
+    let token = |key: &str| {
+        let index = usize::try_from(filament).ok()?.checked_sub(1)?;
+        raw.get(key)?.element(index)?.token()
+    };
+    if token("filament_is_mixed").is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
+        && let Some(components) = token("filament_mixed_components")
+    {
+        return parse_mixed_components(&components)
+            .into_iter()
+            .map(|id| id as i32)
+            .collect();
+    }
+    vec![filament]
+}
+
+fn expand_volume_filaments(
+    project: &Project,
+    object: &ProjectObject,
+    volume: &crate::ProjectVolume,
+) -> Vec<i32> {
+    volume_extruders(object, volume)
+        .into_iter()
+        .flat_map(|filament| expand_filament(project, filament))
+        .collect()
 }
 
 fn single_object_filament(object: &ProjectObject) -> Option<i32> {
@@ -304,5 +350,17 @@ fn mark_heads(
         if !inside && head < result.len() {
             result[head].insert(filament);
         }
+    }
+}
+
+fn mark_filaments(
+    limits: &[Option<Limit>],
+    result: &mut [BTreeSet<i32>],
+    filaments: &[i32],
+    min: [f64; 3],
+    max: [f64; 3],
+) {
+    for &filament in filaments {
+        mark_heads(limits, result, filament, min, max);
     }
 }
