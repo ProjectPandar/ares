@@ -5,6 +5,8 @@ use ares_core::PlaterSession;
 
 use super::{SINGLE, assert_oracle_like_native, assert_plate_like_native, load, rewrite_archive};
 
+#[path = "plater_instance_sync.rs"]
+mod instance_sync;
 #[path = "plater_mirror.rs"]
 mod mirror;
 #[path = "plater_rotation_pivot.rs"]
