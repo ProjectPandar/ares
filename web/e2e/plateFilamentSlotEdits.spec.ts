@@ -36,14 +36,18 @@ const nozzle = (page: Page, name: "Left Nozzle" | "Right Nozzle") =>
 
 async function openProject(page: Page, work: string) {
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 60_000,
+  });
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
   await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(plateSequenceProject(`${work}orders.3mf`));
+  await page
+    .getByTestId("import-input")
+    .setInputFiles(plateSequenceProject(`${work}orders.3mf`, { thumbnails: "48x48/PNG" }));
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
@@ -62,7 +66,10 @@ async function close(dialog: Locator, button: "OK" | "Cancel") {
 /** Sets plate 1's first layer to 3 1 2. Its layers 2 to 6 stay at the file's 1 2 3. */
 async function customizeFirstLayer(page: Page) {
   await openSettings(page);
-  const earlier = firstLayer(page).getByRole("button", { name: "Move filament 3 earlier", exact: true });
+  const earlier = firstLayer(page).getByRole("button", {
+    name: "Move filament 3 earlier",
+    exact: true,
+  });
   await earlier.click();
   await earlier.click();
   expect(await filaments(firstLayer(page))).toEqual([3, 1, 2]);
@@ -152,7 +159,9 @@ test("deleting a filament takes it out of a plate's own order, which slices and 
   await expectOrders(page, [2, 1], [1, 2]);
 
   await action(page, "Slice plate").click();
-  await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
+  await expect(status(page)).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
   const capture = `${work}orders_plate_1.gcode`;
   await download.saveAs(capture);
@@ -198,7 +207,12 @@ test("a plate's own grouping follows the filaments that are added and deleted", 
   await openGrouping(page);
   await grouping(page).getByRole("button", { name: "Custom", exact: true }).click();
   expect(await nozzle(page, "Left Nozzle")).toEqual([1, 2, 3]);
-  await grouping(page).getByRole("button", { name: "Move filament 1 to the right nozzle", exact: true }).click();
+  await grouping(page)
+    .getByRole("button", {
+      name: "Move filament 1 to the right nozzle",
+      exact: true,
+    })
+    .click();
   expect(await nozzle(page, "Right Nozzle")).toEqual([1]);
   await close(grouping(page), "OK");
 

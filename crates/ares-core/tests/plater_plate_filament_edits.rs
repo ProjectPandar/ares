@@ -1,5 +1,4 @@
-//! A plate's filament orders and grouping after Add, Delete and Merge
-//! (`docs/architecture/web-plate-filament-slot-edits.md`). The expected values are worked out from
+//! `docs/architecture/web-plate-filament-slot-edits.md`. Expected values are worked out from
 //! `PartPlate.cpp:5683-5752` (orders) and `:5883-5954` (maps), for three filaments before the edit.
 
 use std::io::{Cursor, Read, Write};
@@ -115,16 +114,21 @@ fn dialog(sequences: &PlateSequences) -> PlaterSession {
     session
 }
 
-/// The values of the first plate's `key` entries in the saved project.
-fn saved(session: &PlaterSession, key: &str) -> Vec<String> {
+fn saved_text(session: &PlaterSession, member: &str) -> String {
     let bytes = session.save_project(&ConfigOverrides::default()).unwrap();
     let mut text = String::new();
     ZipArchive::new(Cursor::new(bytes))
         .unwrap()
-        .by_name("Metadata/model_settings.config")
+        .by_name(member)
         .unwrap()
         .read_to_string(&mut text)
         .unwrap();
+    text
+}
+
+/// The values of the first plate's `key` entries in the saved project.
+fn saved(session: &PlaterSession, key: &str) -> Vec<String> {
+    let text = saved_text(session, "Metadata/model_settings.config");
     let plate = text.split("<plate>").nth(1).unwrap();
     plate
         .split(&format!(r#"key="{key}" value=""#))
@@ -151,7 +155,6 @@ fn slot_edits_update_a_plates_filament_orders() {
         ("merge", &[3, 1, 2], MERGE_1_INTO_3, &[2, 1], &[2, 1]),
         // The fill starts at the order's length: size 2 of 4 adds 3 and 4.
         ("short add", &[3, 1], ADD, &[3, 1, 3, 4], &[3, 1, 3, 4]),
-        // A delete does not fill.
         ("short delete", &[3, 1], DELETE_1, &[2], &[2]),
         // Above 4 filaments: 5 and 6 go. Only a range is then filled from size 3 to 4.
         ("long add", &[5, 6, 1, 2, 3], ADD, &[1, 2, 3], &[1, 2, 3, 4]),
@@ -362,5 +365,36 @@ fn slot_edits_leave_the_project_configs_orders_alone() {
             [2, 6, 3, 1, 2],
             "{edit:?}"
         );
+    }
+}
+
+/// The process, each filament and the printer have an entry each (`PresetBundle.cpp:5655-5840`).
+#[test]
+fn slot_edits_keep_each_presets_entry_in_the_saved_preset_lists() {
+    /// Holds only the filaments.
+    const CONDITIONS: &str = "compatible_process_expression_group";
+    let lists = [
+        "different_settings_to_system",
+        "inherits_group",
+        "compatible_machine_expression_group",
+    ];
+    // The loader drops anything but option names from the first list.
+    let [one, two, three] = ["filament_cost", "filament_density", "filament_notes"];
+    let all = |filaments: &[&str]| json!([&["wall_loops"], filaments, &["printer_notes"]].concat());
+    let mut keys = lists.map(|key| (key, all(&[one, two, three]))).to_vec();
+    keys.push((CONDITIONS, json!([one, two, three])));
+    for (edit, filaments) in [
+        (ADD, vec![one, two, three, three]),
+        (DELETE_1, vec![two, three]),
+        (MERGE_1_INTO_3, vec![two, three]),
+    ] {
+        let mut session = PlaterSession::load(project("", &keys)).unwrap();
+        session.edit_filament_slots(edit.clone()).unwrap();
+        let text = saved_text(&session, "Metadata/project_settings.config");
+        let settings: Value = text.parse().unwrap();
+        for key in lists {
+            assert_eq!(settings[key], all(&filaments), "{edit:?} {key}");
+        }
+        assert_eq!(settings[CONDITIONS], json!(filaments), "{edit:?}");
     }
 }

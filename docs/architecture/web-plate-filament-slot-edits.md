@@ -61,6 +61,12 @@ function in `src/slic3r` or `src/libslic3r` writes them outside a plate's config
 3. **The project config's orders are left as they are.** See the decision below.
 4. **Undo.** A slot edit takes no snapshot (`web-undo-snapshot-model-plates.md`). A snapshot holds each plate's orders and
    grouping, so an undo puts them back as they were saved.
+5. **The saved preset lists.** `different_settings_to_system`, `inherits_group` and
+   `compatible_machine_expression_group` hold the process, each filament and the printer;
+   `compatible_process_expression_group` holds each filament. `full_fff_config` rebuilds them from the presets in use
+   (`libslic3r/PresetBundle.cpp:5655-5840`). With their old length, OrcaSlicer reads the printer's
+   entry at the wrong place and drops the project's changes to the printer. An edit moves each filament's entry with its
+   slot, and a new slot gets the entry of the slot whose preset it copies.
 
 ## Decisions
 
@@ -120,4 +126,6 @@ The expected orders and maps are worked out from the cited lines, with three fil
     defined result for such a comparison; for a list this short, libstdc++ runs an insertion sort, which moves only 3 to
     the front: 3, 1, 2. Ares runs the same insertion sort.
 - **Browser.** `web/e2e/plateFilamentSlotEdits.spec.ts` sets an order in Plate Settings, deletes, adds and merges
-  filaments in the sidebar, and checks the dialog, the saved project and the G-code against Native on the saved file.
+  filaments in the sidebar, and checks the dialog, the saved project and the G-code against Native on the saved file. The
+  project keeps one thumbnail size, because the command line's refresh spells a list of sizes differently
+  (`web-physical-filament-slots.md`).
