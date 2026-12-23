@@ -143,7 +143,7 @@ fn reset_finished(native: &Value, ares: &Value) -> bool {
     masked(native) == masked(ares)
 }
 
-pub(super) fn start_progress_capture(fifo: PathBuf) -> impl FnOnce() -> Vec<u8> {
+pub(crate) fn start_progress_capture(fifo: PathBuf) -> impl FnOnce() -> Vec<u8> {
     let guard = reader_presence(&fifo).unwrap();
     let mut input = guard.try_clone().unwrap();
     let reader = thread::spawn(move || read_all(&mut input));
