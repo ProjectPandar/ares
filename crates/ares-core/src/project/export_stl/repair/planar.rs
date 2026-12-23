@@ -2,7 +2,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::{Face, OPEN_SHELL, Vertex, cdt, cdt2, cross, dot, find, multi, union, unsupported};
+use super::{
+    Face, Failure, OPEN_SHELL, Vertex, cdt, cdt2, cross, dot, find, surface::add_vertex, union,
+    unsupported,
+};
 
 type Point = [f64; 3];
 
@@ -13,119 +16,14 @@ struct Border {
     plane: Option<(Point, f64)>,
 }
 
-pub(super) fn fill_planar_holes(
+/// `tolerance` comes from the whole input soup, not from this unit.
+pub(super) fn fill_holes(
     vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
-    soup: super::weld_border::Soup,
-    order: &mut super::points::Remainder<'_>,
-) -> Result<Vec<Vec<usize>>, crate::SliceError> {
-    let mut filled = soup.faces;
-    let mut provenance = soup.provenance;
-    let rings = super::merge_vertices::prepare_open(vertices, &mut filled, &mut provenance)
-        .ok_or_else(|| unsupported(OPEN_SHELL))?;
-    fill_rings(vertices, faces, (filled, &mut provenance), rings, order)
-}
-
-/// Both open inputs and validated fan cuts reach this point. Cleaning
-/// again would weld the copies whose indices distinguish the two fans.
-pub(super) fn fill_rings(
-    vertices: &mut Vec<Vertex>,
-    faces: &mut Vec<Face>,
-    (mut filled, provenance): (Vec<Face>, &mut Vec<Vec<usize>>),
-    rings: Vec<Vec<usize>>,
-    order: &mut super::points::Remainder<'_>,
-) -> Result<Vec<Vec<usize>>, crate::SliceError> {
-    fill_holes(vertices, &mut filled, rings).ok_or_else(|| unsupported(OPEN_SHELL))?;
-    super::degenerate::remove(vertices, &mut filled, provenance);
-    // A planar patch may join walls that were separate when we entered
-    // fill_holes. Split only now and carry the face indices through both
-    // admission and resolution. Newly added faces have no source paint.
-    let mut components = multi::partition(vertices.len(), &filled);
-    compact_largest(&mut components);
-    let admitted = super::front::admitted_shells(vertices, &filled, &components)?;
-    let (resolved, kept) =
-        super::resolve::resolve_admitted(vertices, &filled, &components, &admitted)?;
-    order.split(vertices.len(), &filled, &components, &[components.len()]);
-    // A failed fan-cut fill leaves the welded groups for the open attempt.
-    provenance.resize_with(filled.len(), Vec::new);
-    *faces = resolved;
-    Ok(kept
-        .into_iter()
-        .flat_map(|i| &components[i])
-        .map(|&i| std::mem::take(&mut provenance[i]))
-        .collect())
-}
-
-/// Each closed unit has its own face slots. Translate interleaved source
-/// indices to local slots for compaction, then restore the source indices.
-pub(super) fn compact_units(
-    units: Vec<Vec<usize>>,
-    mut shells: Vec<Vec<usize>>,
-) -> (Vec<Vec<usize>>, Vec<usize>) {
-    if units.len() == 1 {
-        compact_largest(&mut shells);
-        let size = shells.len();
-        return (shells, vec![size]);
-    }
-    let mut slots = vec![(0, 0); units.iter().map(Vec::len).sum()];
-    for (unit, faces) in units.iter().enumerate() {
-        for (slot, &face) in faces.iter().enumerate() {
-            slots[face] = (unit, slot);
-        }
-    }
-    let mut groups = vec![Vec::new(); units.len()];
-    for mut shell in shells.drain(..) {
-        let unit = slots[shell[0]].0;
-        for face in &mut shell {
-            *face = slots[*face].1;
-        }
-        groups[unit].push(shell);
-    }
-    let sizes = groups.iter().map(Vec::len).collect();
-    for (mut group, faces) in groups.into_iter().zip(units) {
-        compact_largest(&mut group);
-        for face in group.iter_mut().flatten() {
-            *face = faces[*face];
-        }
-        shells.extend(group);
-    }
-    (shells, sizes)
-}
-
-/// split_shells copies the smaller shells in face order and compacts
-/// the largest in place by swapping the last live face into each gap
-/// (MeshRepair.cpp:302-336, Surface_mesh::collect_garbage).
-fn compact_largest(components: &mut [Vec<usize>]) {
-    if components.len() <= 1 {
-        return;
-    }
-    let largest = (0..components.len())
-        .rev()
-        .max_by_key(|&i| components[i].len())
-        .unwrap();
-    components[..=largest].rotate_right(1);
-    let retained = &mut components[0];
-    let count = retained.len();
-    let mut live = std::mem::take(retained).into_iter().peekable();
-    for slot in 0..count {
-        let index = live
-            .next_if_eq(&slot)
-            .unwrap_or_else(|| live.next_back().unwrap());
-        retained.push(index);
-    }
-}
-
-fn fill_holes(
-    vertices: &mut Vec<Vertex>,
+    free_vertices: &mut Vec<usize>,
     faces: &mut Vec<Face>,
     rings: Vec<Vec<usize>>,
-) -> Option<()> {
-    if rings.is_empty() {
-        // The second stitch can close the last gap before filling.
-        return Some(());
-    }
-    let (lo, hi) = bounds(vertices, faces.iter().flatten().copied());
-    let tolerance = 1e-4 * length(super::minus(hi, lo));
+    tolerance: f64,
+) -> Result<(), Failure> {
     let borders: Vec<_> = rings
         .into_iter()
         .map(|r| Border::new(vertices, r, tolerance))
@@ -139,23 +37,31 @@ fn fill_holes(
             }
         }
     }
-    for (border, filled) in borders.iter().zip(done) {
-        if !filled {
-            match cdt2::hole_patch(vertices, faces, &border.ring) {
-                Some(patch) => faces.extend(patch),
-                // Above 100 edges MeshRepair.cpp:824-830 searches a 3D
-                // Delaunay triangulation whose choice varies between runs;
-                // keep refusing those holes instead of forcing a fan.
-                None if border.ring.len() > 100 => return None,
-                None => faces.extend(centroid_fan(vertices, &border.ring)),
-            }
-        }
+    let mut left = borders.iter().zip(done).filter(|(_, done)| !done);
+    // CGAL fills no loop that visits a vertex twice, and the fan cannot use
+    // the edge from that vertex to its centroid twice: the unit stays open.
+    if left.clone().any(|(border, _)| border.repeats_vertex()) {
+        return Err(Failure::NoVolume);
     }
-    Some(())
+    left.try_for_each(|(border, _)| {
+        match cdt2::hole_patch(vertices, faces, &border.ring) {
+            Some(patch) => faces.extend(patch),
+            // Above 100 edges MeshRepair.cpp:824-830 searches a 3D
+            // Delaunay triangulation whose choice varies between runs;
+            // keep refusing those holes instead of forcing a fan.
+            None if border.ring.len() > 100 => return Err(unsupported(OPEN_SHELL).into()),
+            None => faces.extend(centroid_fan(vertices, free_vertices, &border.ring)),
+        }
+        Ok(())
+    })
 }
 
 /// Last-resort fan around the loop centroid (`MeshRepair.cpp:751-759`).
-fn centroid_fan(vertices: &mut Vec<Vertex>, ring: &[usize]) -> Vec<Face> {
+fn centroid_fan(
+    vertices: &mut Vec<Vertex>,
+    free_vertices: &mut Vec<usize>,
+    ring: &[usize],
+) -> Vec<Face> {
     let count = ring.len();
     let mut sum = [0.0; 3];
     for &index in ring[count - 1..].iter().chain(&ring[..count - 1]) {
@@ -164,8 +70,11 @@ fn centroid_fan(vertices: &mut Vec<Vertex>, ring: &[usize]) -> Vec<Face> {
             sum[axis] += point[axis];
         }
     }
-    let center = vertices.len();
-    vertices.push(sum.map(|value| (value / count as f64) as f32));
+    let center = add_vertex(
+        vertices,
+        free_vertices,
+        sum.map(|value| (value / count as f64) as f32),
+    );
     (0..count)
         .map(|k| {
             let previous = ring[(k + count - 1) % count];
@@ -220,7 +129,12 @@ impl Border {
         this
     }
 
-    // prepare_open records border targets. The region CDT inserts
+    fn repeats_vertex(&self) -> bool {
+        let mut seen = HashSet::new();
+        !self.ring.iter().all(|vertex| seen.insert(vertex))
+    }
+
+    // The rings record border targets. The region CDT inserts
     // sources, starting with the closing edge's source.
     fn edges(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         let ring = &self.ring;

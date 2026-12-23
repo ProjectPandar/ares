@@ -1,5 +1,8 @@
 # Spec — `--repair` keeps leaf facet paint through exact cleanup
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Gap
 
 Under `--repair`, `ProjectVolume::repair_mesh`

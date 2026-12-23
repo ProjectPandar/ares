@@ -1,5 +1,8 @@
 # Vertex order after boundary joins and shell separation
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 OrcaSlicer v2.5.0 `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19` assigns
 vertex indices independently in each repair unit. The order is visible
 in the vertices and triangle references of a saved 3MF.

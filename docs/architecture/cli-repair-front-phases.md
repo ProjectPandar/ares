@@ -1,5 +1,8 @@
 # Spec — MeshRepair front and back phases: duplicate cancellation, closed-shell takes, flat-shell drop
 
+> The repair now follows the order in [cli-repair-soup-order.md](cli-repair-soup-order.md).
+> Ares file and function names below describe the code before that change.
+
 ## Upstream boundary
 
 All three phases are `src/libslic3r/MeshRepair.cpp` (v2.5.0) functions of
