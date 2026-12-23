@@ -76,7 +76,8 @@ pub use import::{
 pub use layer_config_ranges::LayerConfigRange;
 pub use load::{ConfigSubstitution, load_project, load_project_with, project_config_substitutions};
 pub(crate) use load::{
-    LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
+    LoadedProfileProject, load_project_for_profiles, load_project_for_profiles_named,
+    load_project_with_preparation, load_project_with_preparation_named,
     read_embedded_project_settings,
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};

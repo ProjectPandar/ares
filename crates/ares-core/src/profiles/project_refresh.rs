@@ -55,7 +55,7 @@ pub(super) enum RefreshSource<'a> {
 pub(crate) struct ProjectPresetRefresh<'a> {
     pub(super) source: RefreshSource<'a>,
     pub(super) policy: ProjectPresetPolicy,
-    pub(super) filename: &'a str,
+    pub(crate) filename: &'a str,
     pub(super) placement: Placement,
     /// The plater's selection at open, which an `Always` slice applies instead of selecting.
     pub(super) opened: Option<&'a OpenedSelection>,
@@ -222,9 +222,10 @@ impl<'a> ProjectPresetRefresh<'a> {
             .map_or(RetainedConnectionFields::Reset, |project| {
                 project.retained_connection_fields()
             });
+        let filename = self.filename;
         let (project, preparation) = match loaded {
             Some(project) => project.into_profile_project()?,
-            None => crate::project::load_project_for_profiles(input)?,
+            None => crate::project::load_project_for_profiles_named(input, filename)?,
         };
         let saved_bed = match self.source {
             RefreshSource::Native {

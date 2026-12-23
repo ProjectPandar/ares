@@ -21,7 +21,9 @@ pub(super) fn admit<'a>(
             args.report_plate,
         )
     };
-    let mut admitted = CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?;
+    let filename = super::options::model_filename(args.input)?;
+    let mut admitted =
+        CliPresetProject::open_named(input, args.allow_newer_file, filename).map_err(map_err)?;
     admitted.check_post_process(context).map_err(map_err)?;
     if args.repair {
         admitted.repair_volumes().map_err(map_err)?;

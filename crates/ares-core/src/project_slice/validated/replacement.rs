@@ -41,6 +41,7 @@ pub(super) fn slice(
         |source| {
             slice_source_with_archive(
                 ProjectSource {
+                    filename: "",
                     loaded: Some(loaded),
                     upward,
                     ..source

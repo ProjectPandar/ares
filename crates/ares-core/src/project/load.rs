@@ -1,6 +1,7 @@
 mod archive;
 mod assemble;
 pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
+pub(crate) use archive::{is_bbl_family_metadata, is_published_3mf_metadata};
 pub(super) use io::read_optional;
 mod colors;
 mod graph;
@@ -24,7 +25,6 @@ use super::{
     domain::{Project, ProjectDocuments},
     filament_sequence::FilamentSequences,
     model_settings::ModelSettings,
-    model_xml::ModelMetadata,
     plate::PlateJson,
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
@@ -91,6 +91,14 @@ pub(crate) fn load_project_with_preparation(
     input: impl AsRef<[u8]>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    load_project_with_preparation_named(input, overrides, "")
+}
+
+pub(crate) fn load_project_with_preparation_named(
+    input: impl AsRef<[u8]>,
+    overrides: &crate::ConfigOverrides,
+    filename: &str,
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let bytes = input.as_ref();
     if crate::InputFormat::detect(bytes) == crate::InputFormat::Step {
         let meshes = crate::step::load_step_meshes(bytes, crate::CadImportOptions::default())?;
@@ -108,6 +116,7 @@ pub(crate) fn load_project_with_preparation(
         overrides,
         Some(RetainedConnectionFields::Reset),
         (false, false),
+        filename,
     )?;
     Ok((loaded.project, loaded.preparation))
 }
@@ -115,11 +124,19 @@ pub(crate) fn load_project_with_preparation(
 pub(crate) fn load_project_for_profiles(
     input: &[u8],
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    load_project_for_profiles_named(input, "")
+}
+
+pub(crate) fn load_project_for_profiles_named(
+    input: &[u8],
+    filename: &str,
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let loaded = load_project_raw(
         input,
         &crate::ConfigOverrides::default(),
         None,
         (false, false),
+        filename,
     )?;
     Ok((loaded.project, loaded.preparation))
 }
@@ -129,6 +146,7 @@ fn load_project_raw(
     overrides: &crate::ConfigOverrides,
     retained_defaults: Option<RetainedConnectionFields>,
     cli_flags: (bool, bool),
+    filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (cli_import, _) = cli_flags;
     let mut archive = if input.is_empty() {
@@ -137,7 +155,13 @@ fn load_project_raw(
         ProjectArchive::open(input, ArchiveLimits::PROJECT)
     }
     .map_err(|error| import_error(error, cli_import))?;
-    load_project_from_archive(&mut archive, overrides, retained_defaults, cli_flags)
+    load_project_from_archive(
+        &mut archive,
+        overrides,
+        retained_defaults,
+        cli_flags,
+        filename,
+    )
 }
 
 fn import_error(error: SliceError, cli_import: bool) -> SliceError {
@@ -153,6 +177,7 @@ fn load_project_from_archive(
     overrides: &crate::ConfigOverrides,
     retained_defaults: Option<RetainedConnectionFields>,
     (capture_cli_metadata, check_version): (bool, bool),
+    filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (prefetched_rels, prefetched_root) = if check_version {
         profile_project::prefetch_and_check_version(archive)?
@@ -258,8 +283,15 @@ fn load_project_from_archive(
     let (project_settings_raw, settings) =
         settings::resolve(project_settings_raw, overrides, retained_defaults)?;
 
-    let (models, mut objects) =
+    let (mut models, mut objects) =
         assemble::project_domain(&graph, &metadata, &model_settings, saved_filament_limit)?;
+    archive::split_loaded_copies(
+        &graph,
+        &mut models,
+        &mut objects,
+        filename,
+        root_is_bbl_family,
+    );
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
     let unsupported_cut_information =
@@ -321,17 +353,6 @@ fn load_project_from_archive(
         sparse_settings,
         embedded_raw,
         upward_source,
-    })
-}
-
-/// Whether any root metadata entry marks the document as bbl-family:
-/// an `Application` value prefixed `BambuStudio-`/`OrcaSlicer-`, or a
-/// parseable `OrcaSlicer` version tag (`bbs_3mf.cpp:4167-4188`).
-pub(crate) fn is_bbl_family_metadata(entries: &[ModelMetadata]) -> bool {
-    entries.iter().any(|entry| {
-        (entry.name == "Application"
-            && (entry.value.starts_with("BambuStudio-") || entry.value.starts_with("OrcaSlicer-")))
-            || (entry.name == "OrcaSlicer" && super::preset_version::parse(&entry.value).is_some())
     })
 }
 

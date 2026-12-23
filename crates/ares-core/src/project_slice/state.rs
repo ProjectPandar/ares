@@ -56,6 +56,15 @@ pub(super) fn load_project_source(
     let old_clearance = saved
         .filter(|_| source.plate.is_some_and(|id| id > 0))
         .map(|loaded| placement::saved_clearance(loaded.project()));
+    let filename = if source.filename.is_empty() {
+        source
+            .profile
+            .map(|profile| profile.filename)
+            .or_else(|| source.refresh.as_ref().map(|refresh| refresh.filename))
+            .unwrap_or("")
+    } else {
+        source.filename
+    };
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -64,6 +73,7 @@ pub(super) fn load_project_source(
             source.validate_post_process,
             source.skip_modified_gcodes,
             source.loaded,
+            filename,
         ),
     )?;
     if let Some(custom_gcodes) = source.custom_gcodes {

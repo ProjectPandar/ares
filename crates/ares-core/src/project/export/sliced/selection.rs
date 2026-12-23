@@ -156,6 +156,7 @@ impl CliSavedSlicedProject<'_> {
         let mut settings = Vec::new();
         slice_saved_archive_plates(
             ProjectSource {
+                filename: "",
                 loaded: Some(Box::new(self.loaded)),
                 input: ProjectInput::SavedCliBytes {
                     bytes: self.input,

@@ -102,12 +102,17 @@ impl LoadedProfileProject {
         crate::project_slice::validate_post_process(&self.project)
     }
 
-    pub(crate) fn open(input: &[u8], check_version: bool) -> Result<Self, SliceError> {
+    pub(crate) fn open_named(
+        input: &[u8],
+        check_version: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
         let data = load_project_raw(
             input,
             &crate::ConfigOverrides::empty(),
             Some(RetainedConnectionFields::Reset),
             (true, check_version),
+            filename,
         )?;
         Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }
@@ -122,6 +127,7 @@ impl LoadedProfileProject {
             &crate::ConfigOverrides::empty(),
             Some(connection_fields),
             (true, check_version),
+            "",
         )?;
         Ok(Self::from_data(data, connection_fields))
     }
@@ -132,6 +138,7 @@ impl LoadedProfileProject {
             &crate::ConfigOverrides::default(),
             None,
             (true, false),
+            "",
         )?;
         Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }

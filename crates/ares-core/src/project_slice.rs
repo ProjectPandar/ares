@@ -118,6 +118,14 @@ pub(crate) fn load_profile_project(source: &ProjectSource<'_>) -> Result<Project
                     source.validate_post_process,
                     source.skip_modified_gcodes,
                     None,
+                    if source.filename.is_empty() {
+                        source
+                            .profile
+                            .map(|profile| profile.filename)
+                            .unwrap_or(refresh.filename)
+                    } else {
+                        source.filename
+                    },
                 ),
             )
             .map(|(project, _)| project);
@@ -373,4 +381,14 @@ struct PreparedPostRegions {
     painting: Vec<region_slices::painted::ObjectRegions>,
     validation_warnings: Vec<&'static str>,
     loaded: Option<slicedata::load::LoadedSlice>,
+}
+
+impl CliUpwardMachine<'_> {
+    pub(super) fn commit(self) -> Result<(), SliceError> {
+        *self.report = match self.source {
+            Some(original) => original.select(self.input)?,
+            None => Vec::new(),
+        };
+        Ok(())
+    }
 }

@@ -34,10 +34,24 @@ impl<'a> CliPresetProject<'a> {
 
     /// Open a positional 3MF even if its ZIP signature is missing.
     pub fn open_3mf(input: &'a [u8], allow_newer_file: bool) -> Result<Self, SliceError> {
-        let loaded = LoadedProfileProject::open(input, !allow_newer_file)?;
+        let loaded = LoadedProfileProject::open_named(input, !allow_newer_file, "")?;
         Ok(Self {
             input,
             loaded: Some(Box::new(loaded)),
+        })
+    }
+
+    pub fn open_named(
+        input: &'a [u8],
+        allow_newer_file: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
+        let loaded = (InputFormat::detect(input) == InputFormat::ThreeMf)
+            .then(|| LoadedProfileProject::open_named(input, !allow_newer_file, filename))
+            .transpose()?;
+        Ok(Self {
+            input,
+            loaded: loaded.map(Box::new),
         })
     }
 

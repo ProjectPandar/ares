@@ -5,6 +5,7 @@ use crate::{
 /// Input bytes and caller-selected plate/config. Loading occurs only at the
 /// existing project-state seam; no intermediate archive is serialized.
 pub(crate) struct ProjectSource<'a> {
+    pub(crate) filename: &'a str,
     pub(crate) input: ProjectInput<'a>,
     pub(crate) loaded: Option<Box<crate::project::LoadedProfileProject>>,
     pub(crate) plate: Option<u32>,
@@ -55,16 +56,6 @@ pub struct CliUpwardMachine<'a> {
     pub source: Option<crate::UpwardMachineSource>,
     pub input: crate::UpwardMachineInput<'a>,
     pub report: &'a mut Vec<String>,
-}
-
-impl CliUpwardMachine<'_> {
-    pub(super) fn commit(self) -> Result<(), crate::SliceError> {
-        *self.report = match self.source {
-            Some(original) => original.select(self.input)?,
-            None => Vec::new(),
-        };
-        Ok(())
-    }
 }
 
 /// The plate values of the CLI's success report (`OrcaSlicer.cpp:8126-8136` at v2.5.0-beta
@@ -179,10 +170,11 @@ impl<'a> ProjectInput<'a> {
         overrides: &ConfigOverrides,
         refresh: Option<crate::profiles::ProjectPresetRefresh<'_>>,
         system_catalog: Option<&crate::PresetCatalogHandle>,
-        (validate_post_process, skip_modified_gcodes, loaded): (
+        (validate_post_process, skip_modified_gcodes, loaded, filename): (
             bool,
             bool,
             Option<Box<crate::project::LoadedProfileProject>>,
+            &str,
         ),
     ) -> Result<
         (
@@ -207,11 +199,13 @@ impl<'a> ProjectInput<'a> {
                     }
                     None if saved_cli || system_catalog.is_some() => match loaded {
                         Some(project) => project.into_profile_project()?,
-                        None => crate::project::load_project_for_profiles(bytes)?,
+                        None => crate::project::load_project_for_profiles_named(bytes, filename)?,
                     },
                     None => match loaded {
                         Some(project) => project.into_direct_project(overrides)?,
-                        None => crate::project::load_project_with_preparation(bytes, overrides)?,
+                        None => crate::project::load_project_with_preparation_named(
+                            bytes, overrides, filename,
+                        )?,
                     },
                 };
                 // CLI::run collects the retained names only for BBL-family 3MFs.
@@ -249,7 +243,12 @@ impl<'a> ProjectInput<'a> {
                         overrides,
                         refresh,
                         system_catalog,
-                        (validate_post_process, skip_modified_gcodes, loaded),
+                        (
+                            validate_post_process,
+                            skip_modified_gcodes,
+                            loaded,
+                            filename,
+                        ),
                     )?;
                     if let crate::project::assembly::AssemblySource::List(_, arrangement) =
                         &assembly.source
@@ -369,6 +368,7 @@ static EMPTY_OVERRIDES: ConfigOverrides = ConfigOverrides::empty();
 impl<'a> From<&'a [u8]> for ProjectSource<'a> {
     fn from(bytes: &'a [u8]) -> Self {
         Self {
+            filename: "",
             loaded: None,
             input: ProjectInput::Bytes(bytes),
             plate: None,

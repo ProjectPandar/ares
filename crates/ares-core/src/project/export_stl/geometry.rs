@@ -216,6 +216,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
     let PreparedPlain {
         project,
         bbl_family,
+        published,
         settings_parse_error,
         ..
     } = prepare_plain(input, filename)?;
@@ -225,7 +226,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            let loaded = plain_loaded_object(object, ground)?;
+            let loaded = plain_loaded_object(object, ground && !published)?;
             if !object.name().is_empty() && !leaf_name(object.name()) {
                 return Err(unsupported("STL export requires safe named 3MF objects"));
             }

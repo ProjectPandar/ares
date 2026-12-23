@@ -46,6 +46,7 @@ pub fn probe_slicedata_load(
     let validate_post_process = source_input.has_embedded_3mf();
     super::state::probe_project_source(
         ProjectSource {
+            filename: "",
             loaded,
             input: source_input,
             plate,
@@ -259,6 +260,7 @@ pub(super) fn slice_cli_project_to_sink(
     };
     slice_source_to_sink(
         ProjectSource {
+            filename: "",
             loaded,
             input,
             plate,
@@ -310,6 +312,7 @@ pub(super) fn slice_project_plate_to_sink_inner(
     let input = ProjectInput::Bytes(input);
     slice_source_to_sink(
         ProjectSource {
+            filename: "",
             loaded: None,
             input,
             plate,
