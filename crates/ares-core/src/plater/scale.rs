@@ -3,10 +3,12 @@
 //! `Selection::scale` (`Selection.cpp:1475-1478, 1627-1719`) with the instance sync (`:3045`) and
 //! `GLCanvas3D::do_scale` (`GLCanvas3D.cpp:5889-5985`). See `docs/architecture/web-plater-scale.md`.
 
+use std::collections::BTreeSet;
+
 use super::PlaterSession;
 use super::plate_list::InstanceKey;
 use super::selection::{self, TransformationType};
-use super::session::{Model, check_axis, keys};
+use super::session::check_axis;
 use crate::SliceError;
 
 /// `MAX_NUM` (`GizmoObjectManipulation.cpp:45`).
@@ -150,23 +152,8 @@ impl PlaterSession {
         key: InstanceKey,
         factor: ([f64; 3], TransformationType),
     ) {
-        let instances: Vec<_> = keys(&self.project)
-            .into_iter()
-            .map(|key| {
-                let min_z = selection::instance_bounding_box(&self.project, key).0[2];
-                (key, min_z)
-            })
-            .collect();
+        let min_zs = self.min_zs();
         selection::scale(&mut self.project, key, factor);
-        for instance in 0..self.project.objects()[key.0].instances().len() {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), (key.0, instance));
-        }
-        for (key, min_z) in instances {
-            if selection::drop_after_transform(&mut self.project, key, min_z) {
-                self.plates
-                    .notify_instance_update(&Model(&mut self.project), key);
-            }
-        }
+        self.finish_transform(&BTreeSet::from([key.0]), min_zs);
     }
 }
