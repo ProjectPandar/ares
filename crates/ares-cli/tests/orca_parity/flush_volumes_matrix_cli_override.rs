@@ -198,6 +198,8 @@ fn x2d_fewer_nozzles_manual_map_refusal_matches_native() {
         "x2d-manual-fewer",
         X2D,
         &[
+            "--debug",
+            "0",
             "--nozzle-diameter",
             "0.4",
             "--filament-map-mode",
