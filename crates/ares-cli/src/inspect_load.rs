@@ -29,7 +29,8 @@ pub(super) fn load(
     let filaments = crate::preset_sources::as_load_settings_files(&filament_files);
     let loaded_sources = crate::preset_sources::sources_for_slice(
         args.datadir.as_deref(),
-        settings.iter().chain(&filaments).copied(),
+        (&settings, &filaments),
+        Some(&mut args.diagnostics),
         output,
         #[cfg(target_os = "linux")]
         0,

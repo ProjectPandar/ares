@@ -26,9 +26,10 @@ pub(super) fn load_settings_preset_names(
     let mut direct_stl_machine = None;
     let mut machine_seen = false;
     let mut process_seen = false;
+    let mut machine_different = None;
     let mut process_different = None;
     for file in request.settings {
-        let (kind, document) = parse_file(file)?;
+        let (kind, document) = parse_file(file, request.loaded_sources)?;
         let (document, parent) = catalog.admit_document(
             ProfileKind::parse(&kind)?,
             document,
@@ -44,6 +45,9 @@ pub(super) fn load_settings_preset_names(
                     )));
                 }
                 machine_seen = true;
+                machine_different = parent
+                    .map(|parent| cli_different_settings(&document.fields, parent))
+                    .transpose()?;
                 machine = Some(descriptor(&document));
                 if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model")
                     && let Ok(RawConfigValue::Text(model)) =
@@ -89,11 +93,13 @@ pub(super) fn load_settings_preset_names(
     Ok(LoadedPresetNames {
         machine,
         printer_model,
+        machine_different,
         process,
         process_different,
         embedded: None,
         direct_stl_machine,
         filament_indices: Vec::new(),
+        filament_different: Vec::new(),
     })
 }
 
