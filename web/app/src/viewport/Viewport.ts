@@ -1,4 +1,4 @@
-import type { Scene, Toolpaths } from "@ares-slicer/wasm";
+import type { CoordinateType, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
@@ -7,6 +7,7 @@ import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
+import { SelectionState } from "./selectionState";
 import { attachInstanceDrag, type DragHit, type EditHandlers, type InstanceRef } from "./instanceDrag";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
@@ -55,7 +56,7 @@ export class Viewport {
   #dirty = false;
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
-  #selected: number | null = null;
+  readonly #selection = new SelectionState(this.#models);
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #flatten: FlattenPlanes;
   onPick?: (objectId: number | null) => void;
@@ -64,7 +65,7 @@ export class Viewport {
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
-  readonly painted = new PaintedVolumes(() => this.setSelected(this.#selected));
+  readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
   /** The user started orbiting away from a preset view. */
@@ -112,7 +113,8 @@ export class Viewport {
     this.container.appendChild(canvas);
     this.#listeners = new AbortController();
     const { signal } = this.#listeners;
-    const painting = () => (this.#edit && this.#gizmos.mode === "mmuSegmentation" ? this.#selectedGroup() : undefined);
+    const painting = () =>
+      this.#edit && this.#gizmos.mode === "mmuSegmentation" ? this.#selection.group() : undefined;
     this.painted.attach(canvas, this.#camera, painting, signal);
     this.#controls.connect(canvas);
     attachPicking(
@@ -173,7 +175,7 @@ export class Viewport {
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
-      this.setSelected(this.#selected);
+      this.setSelected(this.#selection.object);
       return;
     }
     disposeGeometries(this.#models);
@@ -183,27 +185,20 @@ export class Viewport {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
     this.#models.updateMatrixWorld(true);
-    this.setSelected(this.#selected);
+    this.setSelected(this.#selection.object);
   }
 
   /** The open gizmo on the selected object's first instance, while instances can be edited. */
   #placeGizmo() {
-    const group = this.#edit && this.#models.visible ? this.#selectedGroup() : undefined;
+    const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
   }
-
-  #selectedGroup() {
-    return this.#models.children.find(
-      (node) => node.userData.objectId === this.#selected && node.userData.ref.instance === 0,
-    );
-  }
-
   #dragHit(raycaster: THREE.Raycaster): DragHit | null {
     if (!this.#edit || !this.#models.visible) return null;
     const gizmo = this.#gizmos.hit(raycaster);
     const hit = gizmo ? null : raycaster.intersectObject(this.#models, true)[0];
-    const group = gizmo ? this.#selectedGroup()! : hit?.object.parent;
+    const group = gizmo ? this.#selection.group()! : hit?.object.parent;
     return group
       ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo }
       : null;
@@ -220,15 +215,20 @@ export class Viewport {
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
-    this.#gizmos.refresh(this.#selectedGroup(), edit?.sphere);
+    this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
 
-  setSelected(objectId: number | null, overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null) {
-    this.#selected = objectId;
+  setSelected(
+    objectId: number | null,
+    overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null,
+    instance: number | null = this.#selection.instance,
+    coordinates: CoordinateType = this.#selection.coordinates,
+  ) {
+    this.#selection.select(objectId, instance, coordinates);
     const material = this.#layerHeight.select(objectId, overlay ?? undefined);
     applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material, this.painted);
-    this.#gizmos.refresh(this.#selectedGroup(), this.#edit?.sphere);
+    this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
 

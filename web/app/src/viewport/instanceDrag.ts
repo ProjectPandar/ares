@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import type { CoordinateType, InstanceFrame } from "@ares-slicer/wasm";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { GizmoHit } from "./gizmos";
+import { objectScaleMatrix } from "./handleFrame";
 import { grabberAxes, scaleRatio } from "./scaleGizmo";
 
 /** An instance by its `Scene.objects` index and its `instances` index. */
@@ -21,9 +23,10 @@ export type Sphere = [number, number, number, number];
 export type EditHandlers = {
   start: (target: InstanceRef) => void;
   sphere: (target: InstanceRef) => Promise<Sphere>;
-  move: (target: InstanceRef, displacement: Vec3) => void;
+  frame: (target: InstanceRef, coordinates: CoordinateType) => Promise<InstanceFrame>;
+  move: (target: InstanceRef, displacement: Vec3, coordinates: CoordinateType) => void;
   rotate: (target: InstanceRef, radians: Vec3) => void;
-  scale: (target: InstanceRef, factor: Vec3) => void;
+  scale: (target: InstanceRef, factor: Vec3, coordinates: CoordinateType) => void;
 };
 
 /** What a pointer press landed on: an instance body, or one of its gizmo's handles, and the instance's model group. */
@@ -50,6 +53,8 @@ type Drag = DragHit & {
 };
 
 const UP = new THREE.Vector3(0, 0, 1);
+/** `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`): Selection::ensure_not_below_bed raises a previewed instance. */
+const SINKING_MIN_Z_THRESHOLD = 0.05;
 
 /**
  * GLCanvas3D::on_mouse dragging (`m_mouse.drag`): a press on an instance starts a move on the
@@ -82,10 +87,20 @@ export function attachInstanceDrag(
     return raycaster;
   };
   const preview = (current: Drag) => {
-    const total = transform(current);
-    if (!total) return;
-    current.group.matrix.multiplyMatrices(total, current.matrix);
+    const absolute = objectPreview(current);
+    if (absolute) {
+      current.group.matrix.copy(absolute);
+    } else {
+      const total = transform(current);
+      if (!total) return;
+      current.group.matrix.multiplyMatrices(total, current.matrix);
+    }
     current.group.updateMatrixWorld(true);
+    const maxZ = new THREE.Box3().setFromObject(current.group).max.z;
+    if (maxZ < SINKING_MIN_Z_THRESHOLD) {
+      current.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
+      current.group.updateMatrixWorld(true);
+    }
     canvas.dataset.dragMatrix = JSON.stringify(current.group.matrix.toArray());
     scene.previewed();
   };
@@ -193,12 +208,36 @@ function transform(drag: Drag): THREE.Matrix4 | null {
   return new THREE.Matrix4().makeTranslation(drag.displacement);
 }
 
+function objectPreview(drag: Drag): THREE.Matrix4 | null {
+  const { gizmo } = drag;
+  if (!gizmo || !("coordinates" in gizmo) || gizmo.coordinates !== "object" || !gizmo.frame) return null;
+  if (gizmo.kind === "grabber") {
+    const factor = scaleFactor(gizmo.grabber, drag.ratio);
+    const offset = new THREE.Vector3().setFromMatrixPosition(drag.matrix);
+    return objectScaleMatrix(drag.matrix, gizmo.frame.pivot, factor, offset);
+  }
+  if (gizmo.kind === "axis") {
+    const scalar = drag.displacement.dot(gizmo.axis);
+    const delta = gizmo.frame.moveAxes[gizmo.axisIndex].clone().multiplyScalar(scalar);
+    return new THREE.Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(drag.matrix);
+  }
+  return null;
+}
+
 function commit(drag: Drag, handlers: EditHandlers) {
   const { gizmo, target } = drag;
-  if (gizmo?.kind === "grabber") handlers.scale(target, scaleFactor(gizmo.grabber, drag.ratio));
-  else if (gizmo?.kind === "ring")
+  if (gizmo?.kind === "grabber") {
+    handlers.scale(target, scaleFactor(gizmo.grabber, drag.ratio), gizmo.coordinates);
+  } else if (gizmo?.kind === "ring") {
     handlers.rotate(target, gizmo.axis.toArray().map((component) => component * drag.angle) as Vec3);
-  else handlers.move(target, drag.displacement.toArray());
+  } else if (gizmo?.kind === "axis" && gizmo.coordinates === "object" && gizmo.frame) {
+    const scalar = drag.displacement.dot(gizmo.axis);
+    const displacement: Vec3 = [0, 0, 0];
+    displacement[gizmo.axisIndex] = scalar;
+    handlers.move(target, displacement, "object");
+  } else {
+    handlers.move(target, drag.displacement.toArray(), "world");
+  }
 }
 
 /** The grabber's axes scaled by `ratio`, the others kept. */

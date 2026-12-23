@@ -1,4 +1,4 @@
-import type { PlaterLayout, ScaleEdit, Scene, SceneObject } from "@ares-slicer/wasm";
+import type { CoordinateType, PlaterLayout, ScaleEdit, Scene, SceneObject } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
@@ -92,9 +92,9 @@ export async function lockPlate(index: number, locked: boolean) {
 type Vec3 = [number, number, number];
 
 /** A canvas drag or move gizmo drag's total (Selection::translate, then GLCanvas3D::do_move). */
-export async function moveInstance(target: InstanceRef, displacement: Vec3) {
+export async function moveInstance(target: InstanceRef, displacement: Vec3, coordinates: CoordinateType = "world") {
   const { plater, currentPlate } = useApp.getState();
-  applyLayout(await plater!.translate(target.object, target.instance, displacement), currentPlate);
+  applyLayout(await plater!.translate(target.object, target.instance, displacement, coordinates), currentPlate);
 }
 
 /** The instance's bounding sphere: the rotate gizmo's rings and the pivot of its drags (`Selection::get_bounding_sphere`). */
@@ -139,16 +139,21 @@ export async function autoOrient(currentPlateOnly = false) {
 }
 
 /** A scale gizmo drag's total, relative world factors (Selection::scale_and_translate, then GLCanvas3D::do_scale). */
-export async function scaleInstance(target: InstanceRef, factor: Vec3) {
+export async function scaleInstance(target: InstanceRef, factor: Vec3, coordinates: CoordinateType = "world") {
   const { plater, currentPlate } = useApp.getState();
-  applyLayout(await plater!.scale(target.object, target.instance, factor), currentPlate);
+  applyLayout(await plater!.scale(target.object, target.instance, factor, coordinates), currentPlate);
 }
 
-/** A Position field edit in world coordinates (GizmoObjectManipulation::change_position_value). */
-export async function setInstancePosition(target: InstanceRef, axis: 0 | 1 | 2, value: number) {
+/** A Position field edit in the chosen coordinates (GizmoObjectManipulation::change_position_value). */
+export async function setInstancePosition(
+  target: InstanceRef,
+  axis: 0 | 1 | 2,
+  value: number,
+  coordinates: CoordinateType = "world",
+) {
   const { plater, currentPlate } = useApp.getState();
   takeSnapshot();
-  applyLayout(await plater!.setPosition(target.object, target.instance, axis, value), currentPlate);
+  applyLayout(await plater!.setPosition(target.object, target.instance, axis, value, coordinates), currentPlate);
 }
 
 /** "Add instance" / "Remove instance" (Plater::increase_instances / decrease_instances, Plater.cpp:19289-19364). */
@@ -344,17 +349,27 @@ export async function scaleToFit(target: InstanceRef) {
 }
 
 /** A Scale field edit in percent (GizmoObjectManipulation::change_scale_value). */
-export async function setInstanceScale(target: InstanceRef, edit: ScaleEdit) {
+export async function setInstanceScale(target: InstanceRef, edit: ScaleEdit, coordinates: CoordinateType = "world") {
   const { plater, currentPlate } = useApp.getState();
   takeSnapshot();
-  applyLayout(await plater!.setScale(target.object, target.instance, edit), currentPlate);
+  applyLayout(await plater!.setScale(target.object, target.instance, edit, coordinates), currentPlate);
 }
 
 /** A Size field edit in millimetres (GizmoObjectManipulation::change_size_value). */
-export async function setInstanceSize(target: InstanceRef, edit: ScaleEdit) {
+export async function setInstanceSize(target: InstanceRef, edit: ScaleEdit, coordinates: CoordinateType = "world") {
   const { plater, currentPlate } = useApp.getState();
   takeSnapshot();
-  applyLayout(await plater!.setSize(target.object, target.instance, edit), currentPlate);
+  applyLayout(await plater!.setSize(target.object, target.instance, edit, coordinates), currentPlate);
+}
+
+/** `reset_scale_value` (GizmoObjectManipulation.cpp:609-616): one snapshot, then the three Scale axes set to 100. */
+export async function resetInstanceScale(target: InstanceRef, uniform: boolean, coordinates: CoordinateType = "world") {
+  const { plater, currentPlate } = useApp.getState();
+  takeSnapshot("Reset scale");
+  let layout: PlaterLayout | null = null;
+  for (const axis of [0, 1, 2] as const)
+    layout = await plater!.setScale(target.object, target.instance, { axis, value: 100, uniform }, coordinates);
+  if (layout) applyLayout(layout, currentPlate);
 }
 
 /** An absolute rotation field edit in degrees (GizmoObjectManipulation::change_absolute_rotation_value). */

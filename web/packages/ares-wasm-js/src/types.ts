@@ -148,10 +148,22 @@ export interface ScaleEdit {
   uniform: boolean;
 }
 
-/** The Scale (percent) and Size (mm) fields of one instance in world coordinates. */
+/** `ECoordinatesType` (`GUI_Geometry.hpp:7`) choices the web sends for one whole copy. */
+export type CoordinateType = "world" | "object";
+
+/** The Scale (percent) and Size (mm) fields of one instance in `world` or `object` coordinates. */
 export interface ScaleAndSize {
   scale: [number, number, number];
   size: [number, number, number];
+}
+
+/** The handle frame and Object move axes of one copy (`Selection.cpp:1126-1200`, `Geometry.cpp:431-464`). */
+export interface InstanceFrame {
+  center: [number, number, number];
+  pivot: [number, number, number];
+  size: [number, number, number];
+  axes: [[number, number, number], [number, number, number], [number, number, number]];
+  moveAxes: [[number, number, number], [number, number, number], [number, number, number]];
 }
 
 /** The arrange settings popup (`GLCanvas3D::ArrangeSettings`); `distance` 0 spaces items automatically. */

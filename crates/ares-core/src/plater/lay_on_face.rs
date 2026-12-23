@@ -11,7 +11,7 @@ mod block_inverse;
 mod ground;
 use block_inverse::block_inverse3;
 pub use ground::{GroundFace, GroundFaceOutcome};
-pub(crate) use ground::{apply_ground_face, apply_ground_face_project, lay_on_face_instance};
+pub(crate) use ground::{apply_ground_face, apply_ground_face_project, flatten_instance};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayOnFacePlane {

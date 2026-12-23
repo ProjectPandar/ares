@@ -4,7 +4,7 @@
 //! instance sync (`Selection.cpp:1627-1719, 3045`) and `GLCanvas3D::do_scale`'s drop to the bed
 //! (`GLCanvas3D.cpp:5949-5962`). Native slices the project the GUI exports for the session.
 
-use ares_core::{PlaterSession, ScaleEdit};
+use ares_core::{CoordinateType, PlaterSession, ScaleEdit};
 
 use super::{SINGLE, assert_plate_like_native, load};
 
@@ -54,6 +54,7 @@ fn plater_uniform_scale_drops_the_scaled_cube_to_the_bed_like_native() {
                 value: 120.0,
                 uniform: true,
             },
+            CoordinateType::World,
         )
         .unwrap();
     assert_instance_transform(&session, (0, 0), scaled_at([1.2; 3], [110.0, 110.0, 6.0]));
@@ -73,6 +74,7 @@ fn plater_size_field_scales_one_axis_when_not_uniform_like_native() {
                 value: 12.0,
                 uniform: false,
             },
+            CoordinateType::World,
         )
         .unwrap();
     assert_instance_transform(
@@ -98,6 +100,7 @@ fn plater_scaling_one_instance_scales_its_sibling_like_native() {
                 value: 120.0,
                 uniform: true,
             },
+            CoordinateType::World,
         )
         .unwrap();
     assert_instance_transform(&session, (0, 0), scaled_at([1.2; 3], [90.0, 110.0, 6.0]));

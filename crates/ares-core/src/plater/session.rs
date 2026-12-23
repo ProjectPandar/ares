@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
-use super::{eigen, selection};
+use super::{CoordinateType, PositionEdit, coordinates, eigen, selection};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
 
@@ -11,6 +11,7 @@ mod auto_orient;
 mod edit_state;
 mod import;
 mod plates;
+mod transform;
 use super::arrange_job;
 
 mod input;
@@ -226,47 +227,19 @@ impl PlaterSession {
         self.plates.unprintable.instances.iter().copied().collect()
     }
 
-    /// A move by `displacement` in world coordinates: `Selection::translate`
-    /// then `GLCanvas3D::do_move` (`GLCanvas3D.cpp:4910-5001`).
-    pub fn translate_instance(
-        &mut self,
-        object: usize,
-        instance: usize,
-        displacement: [f64; 3],
-    ) -> Result<(), SliceError> {
-        self.check(object, instance)?;
-        let key = (object, instance);
-        selection::translate(&mut self.project, key, displacement);
-        self.plates
-            .notify_instance_update(&Model(&mut self.project), key);
-        if selection::drop_after_move(&mut self.project, key) {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), key);
-        }
-        Ok(())
-    }
-
     /// The "Position" field (`GizmoObjectManipulation::change_position_value`,
-    /// `GizmoObjectManipulation.cpp:309-341`): a move by the difference to the
-    /// instance offset on `axis`.
+    /// `GizmoObjectManipulation.cpp:317-349`): a move by the difference to the
+    /// instance offset on `axis`, in `coordinates`.
     pub fn set_instance_position(
         &mut self,
         object: usize,
         instance: usize,
-        axis: usize,
-        value: f64,
+        edit: PositionEdit,
+        coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
-        let axis = check_axis(axis)?;
-        let offset = self.instance_transform(object, instance)?.as_matrix()[axis][3];
-        let mut displacement = [0.0; 3];
-        displacement[axis] = value - offset;
-        self.translate_instance(object, instance, displacement)
+        coordinates::set_position(self, (object, instance), edit, coordinates)
     }
 
-    /// A rotation by `rotation` (radians, `Geometry::rotation_transform` order)
-    /// about the world axes: `Selection::rotate` then `GLCanvas3D::do_rotate`
-    /// (`GLCanvas3D.cpp:5026-5110`). The gizmo rings and the relative rotation
-    /// fields both rotate this way.
     pub fn lay_on_face_planes(
         &self,
         object: usize,
@@ -277,39 +250,6 @@ impl PlaterSession {
             &self.project.objects()[object],
             instance_matrix.without_translation(),
         ))
-    }
-
-    pub fn lay_on_face(
-        &mut self,
-        object: usize,
-        instance: usize,
-        normal: [f64; 3],
-    ) -> Result<(), SliceError> {
-        self.check(object, instance)?;
-        let key = (object, instance);
-        super::lay_on_face_instance(&mut self.project, object, instance, normal);
-        self.plates
-            .notify_instance_update(&Model(&mut self.project), key);
-        Ok(())
-    }
-
-    pub fn rotate_instance(
-        &mut self,
-        object: usize,
-        instance: usize,
-        rotation: [f64; 3],
-    ) -> Result<(), SliceError> {
-        self.check(object, instance)?;
-        let key = (object, instance);
-        let min_z_before = selection::instance_bounding_box(&self.project, key).0[2];
-        selection::rotate(&mut self.project, key, rotation);
-        self.plates
-            .notify_instance_update(&Model(&mut self.project), key);
-        if selection::drop_after_transform(&mut self.project, key, min_z_before) {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), key);
-        }
-        Ok(())
     }
 
     /// The absolute rotation fields' values in degrees

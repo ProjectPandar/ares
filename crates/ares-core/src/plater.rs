@@ -17,6 +17,7 @@ mod cad;
 mod center;
 mod clone;
 mod clone_sort;
+mod coordinates;
 mod current_plate;
 mod custom_gcodes;
 mod fill_bed;
@@ -44,7 +45,7 @@ mod printable;
 pub use lay_on_face::{
     GroundFace, GroundFaceOutcome, LayOnFacePlane, lay_on_face_planes, lay_on_face_rotation,
 };
-pub(crate) use lay_on_face::{apply_ground_face, apply_ground_face_project, lay_on_face_instance};
+pub(crate) use lay_on_face::{apply_ground_face, apply_ground_face_project, flatten_instance};
 mod physical_slots;
 pub(crate) use physical_slots::{NewSlot, SlotChange};
 mod flushing_volumes;
@@ -90,6 +91,7 @@ pub(crate) use arrange_job::{
     arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
     arrange_cli_stl_with_options, place_cli_assembly_list,
 };
+pub use coordinates::{CoordinateType, InstanceFrame, PositionEdit};
 pub use edits::PlaterEdits;
 pub(crate) use initial_plate::{
     initialize_slice_plates, reload_plate_membership_with_grid, reload_slice_plate_membership,
