@@ -247,7 +247,7 @@ impl InputFormat {
 /// Whether `input` is a loadable `.oltp`: `load_stl(..., 256)` succeeds and
 /// the resulting mesh has facets (`Model.cpp:355-356`; `Format/STL.cpp:18-30`).
 pub fn validate_oltp_stl(input: &[u8]) -> bool {
-    stl::load_oltp(input).is_ok_and(|(model, _)| !model.triangles().is_empty())
+    stl::load_oltp(input).is_ok_and(|loaded| !loaded.triangles.is_empty())
 }
 
 pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {
@@ -257,11 +257,11 @@ pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {
     }
     match InputFormat::detect(bytes) {
         InputFormat::Step => step::load_step_model(bytes, CadImportOptions::default()),
-        _ => load_stl_model(bytes).map(|(model, _)| model),
+        _ => load_stl_model(bytes).map(|loaded| loaded.model),
     }
 }
 
-fn load_stl_model(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
+fn load_stl_model(input: &[u8]) -> Result<stl::LoadedStl, SliceError> {
     if input.is_empty() {
         return Err(SliceError::EmptyInput);
     }

@@ -2,7 +2,10 @@ use super::{Facet, normals};
 
 // admesh/util.cpp::get_volume: source-order float accumulation around vertex 0.
 pub(super) fn calculate(facets: &[Facet]) -> f32 {
-    let reference = facets[0].vertices[0];
+    let Some(first) = facets.first() else {
+        return 0.0;
+    };
+    let reference = first.vertices[0];
     let mut volume = 0.0_f32;
     for facet in facets {
         let point = facet.vertices[0];
@@ -35,4 +38,41 @@ fn area(facet: &Facet) -> f32 {
     });
     let sum = std::array::from_fn(|axis| (cross[0][axis] + cross[1][axis] + cross[2][axis]) as f32);
     0.5 * normals::dot(normals::calculate(facet), sum)
+}
+
+// TriangleMesh.cpp:1479-1495 its_volume over the shared-vertex mesh.
+pub(super) fn its_volume(vertices: &[[f32; 3]], faces: &[[u32; 3]]) -> f32 {
+    let Some(&origin) = vertices.first() else {
+        return 0.0;
+    };
+    faces.iter().fold(0.0, |sum, &face| {
+        let [a, b, c] = face.map(|index| vertices[index as usize]);
+        let u = minus(b, a);
+        let v = minus(c, a);
+        let cross = cross(u, v);
+        let area = 0.5 * dot(cross, cross).sqrt();
+        sum + area * dot(normalized(cross), minus(a, origin)) / 3.0
+    })
+}
+
+fn minus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|axis| a[axis] - b[axis])
+}
+
+fn cross([x, y, z]: [f32; 3], [a, b, c]: [f32; 3]) -> [f32; 3] {
+    [y * c - z * b, z * a - x * c, x * b - y * a]
+}
+
+fn dot([x, y, z]: [f32; 3], [a, b, c]: [f32; 3]) -> f32 {
+    x * a + (y * b + z * c)
+}
+
+fn normalized(v: [f32; 3]) -> [f32; 3] {
+    let squared = dot(v, v);
+    if squared > 0.0 {
+        let length = squared.sqrt();
+        v.map(|x| x / length)
+    } else {
+        v
+    }
 }

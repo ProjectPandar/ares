@@ -1,13 +1,9 @@
-use std::collections::HashMap;
-
 mod formats;
 mod mesh;
 mod saved;
 
 use super::super::StlUnit;
-use super::{
-    Face, SliceError, Vertex, coordinate_key, cross, dot, leaf_name, minus, normalized, unsupported,
-};
+use super::{Face, SliceError, Vertex, cross, dot, leaf_name, minus, normalized, unsupported};
 use crate::project::PlainInstance;
 use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object, prepare_plain};
 
@@ -81,31 +77,10 @@ pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, Sl
             .map(|mesh| its_volume(&mesh.vertices, &mesh.faces))
             .collect());
     }
-    // Unit conversion decides from the repaired mesh volume over the
-    // `Model.cpp:978,1016` thresholds (signed `its_volume` stats,
-    // `TriangleMesh.cpp:61-64`): closed repairs return their solid
-    // volume; retained open meshes use the signed volume of the
-    // repaired triangles (`TriangleMesh.cpp:1479`).
-    let (model, volume) = load_stl_export_model(input, filename)?;
-    Ok(vec![repaired_volume(&model, volume, filename)?])
-}
-
-/// Solid volume for routes that read repaired mesh stats: the
-/// closed-shell repair volume when present, else the signed
-/// `its_volume` of the retained (open) repaired triangles
-/// (`TriangleMesh.cpp:1479`).
-fn repaired_volume(
-    model: &crate::Model,
-    volume: Option<f32>,
-    filename: &str,
-) -> Result<f32, SliceError> {
-    match volume {
-        Some(volume) => Ok(volume),
-        None => {
-            let mesh = mesh_from_model(model, filename, None)?;
-            Ok(its_volume(&mesh.vertices, &mesh.faces))
-        }
-    }
+    // Unit conversion decides from the repaired its_volume stat
+    // (`TriangleMesh.cpp:224,1479`; `Model.cpp:978,1016`).
+    let loaded = load_stl_export_model(input, filename)?;
+    Ok(vec![loaded.volume])
 }
 
 /// Orientation scoring runs on the repaired mesh whatever its
@@ -114,10 +89,8 @@ fn repaired_volume(
 pub(super) fn load_orient_model(
     input: &[u8],
     filename: &str,
-) -> Result<(crate::Model, f32), SliceError> {
-    let (model, volume) = load_stl_export_model(input, filename)?;
-    let volume = repaired_volume(&model, volume, filename)?;
-    Ok((model, volume))
+) -> Result<crate::stl::LoadedStl, SliceError> {
+    load_stl_export_model(input, filename)
 }
 
 /// Orientation model for one plain mesh, with the plain
@@ -159,14 +132,14 @@ fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
 }
 
 fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
-    let (model, _solid_volume) = load_stl_export_model(input, filename)?;
-    mesh_from_model(&model, filename, unit)
+    let loaded = load_stl_export_model(input, filename)?;
+    mesh_from_model(&loaded, filename, unit)
 }
 
 fn load_stl_export_model(
     input: &[u8],
     filename: &str,
-) -> Result<(crate::Model, Option<f32>), SliceError> {
+) -> Result<crate::stl::LoadedStl, SliceError> {
     let is_oltp = filename
         .rsplit_once('.')
         .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("oltp"));
@@ -180,24 +153,15 @@ fn load_stl_export_model(
 }
 
 pub(super) fn mesh_from_model(
-    model: &crate::Model,
+    loaded: &crate::stl::LoadedStl,
     filename: &str,
     unit: Option<StlUnit>,
 ) -> Result<Mesh, SliceError> {
-    let mut index = HashMap::new();
-    let mut vertices = Vec::new();
-    let faces = model
-        .triangles()
+    let vertices = loaded.vertices.clone();
+    let faces = loaded
+        .triangles
         .iter()
-        .map(|triangle| {
-            triangle.vertices().map(|p| {
-                let point = [p.x, p.y, p.z];
-                *index.entry(coordinate_key(point)).or_insert_with(|| {
-                    vertices.push(point);
-                    vertices.len() - 1
-                })
-            })
-        })
+        .map(|face| face.map(|index| index as usize))
         .collect();
     let mut mesh = Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])?;
     if let Some(unit) = unit {

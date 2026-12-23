@@ -1,8 +1,15 @@
 mod repair;
 
-use crate::{InputFormat, Model, Point3, SliceError};
-use repair::Facet;
+use crate::{InputFormat, Model, Point3, SliceError, Triangle};
 pub(crate) use repair::index_vertices;
+use repair::{Facet, ReadStats};
+
+pub(crate) struct LoadedStl {
+    pub(crate) model: Model,
+    pub(crate) vertices: Vec<[f32; 3]>,
+    pub(crate) triangles: Vec<[u32; 3]>,
+    pub(crate) volume: f32,
+}
 
 const BINARY_HEADER_LEN: usize = 80;
 const OLTP_HEADER_LEN: usize = 256;
@@ -11,18 +18,35 @@ const BINARY_TRIANGLE_LEN: usize = 50;
 const FORMAT_PROBE_LEN: usize = 128;
 const MIN_BINARY_LEN: usize = 284;
 
-pub(crate) fn load(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
+pub(crate) fn load(input: &[u8]) -> Result<LoadedStl, SliceError> {
     load_with_header(input, BINARY_HEADER_LEN)
 }
 
 /// `load_stl(..., custom_header_length = 256)` (`Model.cpp:355-356`).
-pub(crate) fn load_oltp(input: &[u8]) -> Result<(Model, Option<f32>), SliceError> {
+pub(crate) fn load_oltp(input: &[u8]) -> Result<LoadedStl, SliceError> {
     load_with_header(input, OLTP_HEADER_LEN)
 }
 
-fn load_with_header(input: &[u8], header_len: usize) -> Result<(Model, Option<f32>), SliceError> {
-    let (triangles, volume) = repair::into_triangles(parse(input, header_len)?)?;
-    Ok((Model::new(InputFormat::Stl, triangles), volume))
+fn load_with_header(input: &[u8], header_len: usize) -> Result<LoadedStl, SliceError> {
+    let facets = parse(input, header_len)?;
+    let stats = ReadStats::from_facets(&facets);
+    let repaired = repair::into_mesh(facets, stats)?;
+    let triangles = repaired
+        .triangles
+        .iter()
+        .map(|face| {
+            Triangle::new(face.map(|index| {
+                let point = repaired.vertices[index as usize];
+                Point3::new(point[0], point[1], point[2])
+            }))
+        })
+        .collect();
+    Ok(LoadedStl {
+        model: Model::new(InputFormat::Stl, triangles),
+        vertices: repaired.vertices,
+        triangles: repaired.triangles,
+        volume: repaired.volume,
+    })
 }
 
 fn parse(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceError> {

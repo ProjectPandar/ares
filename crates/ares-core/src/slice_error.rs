@@ -61,6 +61,8 @@ pub enum SliceError {
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),
+    /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
+    StlRepairCycle,
     /// `Flow.cpp:147-164,201-206`: Flow spacing exceptions.
     FlowSpacing(FlowSpacingError),
     HubAms(String),
@@ -287,6 +289,9 @@ impl fmt::Display for SliceError {
                 "Invalid parameters: no face of any object contains the requested point",
             ),
             Self::InvalidInput(message) => f.write_str(message),
+            Self::StlRepairCycle => f.write_str(
+                "STL import repair vertex fan cycle did not terminate",
+            ),
             Self::FlowSpacing(error) => error.fmt(f),
             Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),
             Self::AssemblyArrangeFailed => {

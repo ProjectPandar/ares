@@ -101,9 +101,14 @@ impl ImportedStl {
 
     /// Build from an already-parsed model, for callers that parse each
     /// STL once and feed both the export mesh and the orientation model.
-    pub(crate) fn from_model(model: &crate::Model, solid_volume: f32, filename: &str) -> Self {
-        let volume = super::multipart::stl_model_volume(model, filename, 0);
-        Self::from_volume(volume, Some(solid_volume))
+    pub(crate) fn from_model(loaded: &crate::stl::LoadedStl, filename: &str) -> Self {
+        let volume = super::multipart::stl_model_volume(
+            loaded.vertices.clone(),
+            loaded.triangles.clone(),
+            filename,
+            0,
+        );
+        Self::from_volume(volume, Some(loaded.volume))
     }
 
     /// Plain-decomposition model (`bbs_3mf.cpp:2337-2358`): the geometry
