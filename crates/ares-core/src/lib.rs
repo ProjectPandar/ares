@@ -275,10 +275,7 @@ fn load_stl_model(input: &[u8]) -> Result<stl::LoadedStl, SliceError> {
         InputFormat::Step => Err(SliceError::InvalidInput(
             "STEP input must be loaded with load_step_project".to_owned(),
         )),
-        InputFormat::Unknown if stl::looks_like_binary(input) => stl::load(input),
-        InputFormat::Unknown => Err(SliceError::InvalidInput(
-            "unsupported or malformed model input".to_owned(),
-        )),
+        InputFormat::Unknown => stl::load(input),
     }
 }
 

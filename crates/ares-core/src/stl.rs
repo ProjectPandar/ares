@@ -1,3 +1,4 @@
+mod ascii;
 mod repair;
 
 use crate::{InputFormat, Model, Point3, SliceError, Triangle};
@@ -65,12 +66,8 @@ fn parse(input: &[u8], header_len: usize) -> Result<Vec<Facet>, SliceError> {
     if looks_like_binary_header(input, header_len) {
         parse_binary(input, header_len)
     } else {
-        parse_ascii(input)
+        ascii::parse(input)
     }
-}
-
-pub fn looks_like_binary(input: &[u8]) -> bool {
-    looks_like_binary_header(input, BINARY_HEADER_LEN)
 }
 
 fn looks_like_binary_header(input: &[u8], header_len: usize) -> bool {
@@ -134,100 +131,6 @@ fn read_point(input: &[u8], offset: usize) -> Point3 {
 
 fn read_f32(input: &[u8], offset: usize) -> f32 {
     f32::from_le_bytes(input[offset..offset + 4].try_into().unwrap())
-}
-
-fn parse_ascii(input: &[u8]) -> Result<Vec<Facet>, SliceError> {
-    let text = std::str::from_utf8(input).map_err(|_| malformed_stl())?;
-    let mut triangles = Vec::new();
-    let mut in_solid = false;
-    let mut in_facet = false;
-    let mut in_loop = false;
-    let mut normal = [0.0; 3];
-    let mut vertices = Vec::new();
-
-    for raw_line in text.split_inclusive('\n') {
-        let line = raw_line.trim();
-        if line.is_empty() {
-            continue;
-        }
-
-        let mut parts = line.split_whitespace();
-        match parts.next() {
-            Some("solid") if !in_solid && !in_facet && !in_loop => in_solid = true,
-            Some("facet") if in_solid && !in_facet && !in_loop => {
-                if parts.next() != Some("normal") {
-                    return Err(malformed_stl());
-                }
-                for component in &mut normal {
-                    *component = parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?;
-                }
-                if parts.next().is_some() {
-                    return Err(malformed_stl());
-                }
-                in_facet = true;
-            }
-            Some("outer") if in_facet && !in_loop => {
-                if parts.next() != Some("loop") || parts.next().is_some() {
-                    return Err(malformed_stl());
-                }
-                in_loop = true;
-                vertices.clear();
-            }
-            Some("vertex") if in_loop => {
-                let vertex = Point3::new(
-                    parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?,
-                    parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?,
-                    parse_ascii_f32(parts.next().ok_or_else(malformed_stl)?)?,
-                );
-                if parts.next().is_some() {
-                    return Err(malformed_stl());
-                }
-                vertices.push(vertex);
-            }
-            Some(marker @ "endloop") if in_loop => {
-                if !has_terminator_separator(raw_line, marker) || vertices.len() != 3 {
-                    return Err(malformed_stl());
-                }
-                in_loop = false;
-            }
-            Some(marker @ "endfacet") if in_facet && !in_loop => {
-                if !has_terminator_separator(raw_line, marker) || vertices.len() != 3 {
-                    return Err(malformed_stl());
-                }
-                let facet = if has_nan_vertex(&[vertices[0], vertices[1], vertices[2]]) {
-                    zero_facet()
-                } else {
-                    Facet {
-                        normal,
-                        vertices: [vertices[0], vertices[1], vertices[2]],
-                    }
-                };
-                triangles.push(facet);
-                vertices.clear();
-                in_facet = false;
-            }
-            Some("endsolid") if in_solid && !in_facet && !in_loop => {
-                in_solid = false;
-            }
-            _ => return Err(malformed_stl()),
-        }
-    }
-
-    if in_solid || in_facet || in_loop || !vertices.is_empty() || triangles.is_empty() {
-        return Err(malformed_stl());
-    }
-
-    Ok(triangles)
-}
-
-// admesh/stlinit.cpp:257–266 checks the marker and one byte, then discards the tail.
-fn has_terminator_separator(line: &str, marker: &str) -> bool {
-    let next = line.trim_start().as_bytes().get(marker.len());
-    matches!(next, Some(b' ' | b'\t' | b'\r' | b'\n'))
-}
-
-fn parse_ascii_f32(value: &str) -> Result<f32, SliceError> {
-    value.parse().map_err(|_| malformed_stl())
 }
 
 fn has_nan_vertex(vertices: &[Point3; 3]) -> bool {
