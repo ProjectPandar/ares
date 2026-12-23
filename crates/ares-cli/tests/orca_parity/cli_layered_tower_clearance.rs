@@ -29,6 +29,9 @@ const TOWER_OTHERS: &[u8] =
 const OBJECT_OTHERS: &[u8] = include_bytes!(
     "../../../../tests/parity/validation/layered-tower-clearance/object_warning.3mf"
 );
+const ORDER_WARNINGS: &[u8] = include_bytes!(
+    "../../../../tests/parity/validation/layered-tower-clearance/order_warnings.3mf"
+);
 
 const WRAP_ERROR: &str =
     "Prime tower is too close to the clumping detection area, and collisions will be caused.";
@@ -39,12 +42,13 @@ const TOWER_OTHERS_WARNING: &str =
     "Prime tower is too close to others, and collisions may be caused.";
 const OBJECT_OTHERS_WARNING: &str =
     "in-recess.stl is too close to others, and collisions may be caused.";
+const ORDER_WARNING: &str = "l.stl is too close to others, and collisions may be caused.";
 
 #[test]
 fn control_has_no_layered_clearance_warning_like_native() {
     let outcome = compare("tower-control", CONTROL, 0);
     assert_eq!(
-        outcome.warning_lines,
+        outcome.warning_blocks,
         Vec::<String>::new(),
         "{:?}",
         outcome.root
@@ -81,28 +85,71 @@ fn overlapping_recess_object_warning_matches_native() {
     assert_warning(&outcome, OBJECT_OTHERS_WARNING);
 }
 
+#[test]
+fn one_object_copy_order_warning_matches_native() {
+    let outcome = compare("order-warnings", ORDER_WARNINGS, 0);
+    let lines: Vec<&str> = outcome
+        .warning_blocks
+        .iter()
+        .flat_map(|block| block.lines())
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            format!("got warnings: {ORDER_WARNING}"),
+            ORDER_WARNING.to_owned()
+        ],
+        "warning count differs from Native: {:?}",
+        outcome.root
+    );
+}
+
 fn assert_warning(outcome: &Outcome, expected: &str) {
     let line = format!("got warnings: {expected}");
     assert!(
-        outcome.warning_lines.iter().any(|actual| actual == &line),
+        outcome
+            .warning_blocks
+            .iter()
+            .any(|block| block.lines().next() == Some(line.as_str())),
         "expected {line:?} in {:?}, got {:?}",
         outcome.root,
-        outcome.warning_lines
+        outcome.warning_blocks
     );
 }
 
 struct Outcome {
     root: PathBuf,
     stderr: String,
-    warning_lines: Vec<String>,
+    warning_blocks: Vec<String>,
 }
 
-fn warning_lines(log: &[u8]) -> Vec<String> {
-    String::from_utf8_lossy(log)
-        .lines()
-        .filter(|line| line.starts_with("got warnings:"))
-        .map(str::to_owned)
-        .collect()
+fn warning_blocks(log: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(log);
+    let mut blocks = Vec::new();
+    let mut current: Option<Vec<&str>> = None;
+    for line in text.lines() {
+        if line.starts_with("got warnings: ") {
+            if let Some(block) = current.take() {
+                blocks.push(block.join("\n"));
+            }
+            current = Some(vec![line]);
+        } else if let Some(block) = current.as_mut() {
+            if line.starts_with("update_values_to_printer_extruders_for_multiple_filaments,")
+                || line.starts_with("got error")
+                || line.starts_with("found slicing")
+                || line.starts_with("cli mode,")
+            {
+                blocks.push(current.take().unwrap().join("\n"));
+            } else {
+                block.push(line);
+            }
+        }
+    }
+    if let Some(block) = current {
+        blocks.push(block.join("\n"));
+    }
+    blocks
 }
 
 fn compare(name: &str, project: &[u8], expected_exit: i32) -> Outcome {
@@ -110,7 +157,7 @@ fn compare(name: &str, project: &[u8], expected_exit: i32) -> Outcome {
         return Outcome {
             root: PathBuf::new(),
             stderr: String::new(),
-            warning_lines: Vec::new(),
+            warning_blocks: Vec::new(),
         };
     };
     let root = tempfile::Builder::new()
@@ -149,8 +196,8 @@ fn compare(name: &str, project: &[u8], expected_exit: i32) -> Outcome {
     assert_eq!(ares.stdout, native.stdout, "{root:?}");
     let native_log = fs::read(native_cwd.join("00000.log")).unwrap();
     let ares_log = fs::read(ares_cwd.join("00000.log")).unwrap();
-    let native_warnings = warning_lines(&native_log);
-    let ares_warnings = warning_lines(&ares_log);
+    let native_warnings = warning_blocks(&native_log);
+    let ares_warnings = warning_blocks(&ares_log);
     assert_eq!(
         ares_warnings, native_warnings,
         "warning log differs: {root:?}"
@@ -181,6 +228,6 @@ fn compare(name: &str, project: &[u8], expected_exit: i32) -> Outcome {
     Outcome {
         root,
         stderr: String::from_utf8_lossy(&ares.stderr).into_owned(),
-        warning_lines: ares_warnings,
+        warning_blocks: ares_warnings,
     }
 }
