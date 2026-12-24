@@ -252,6 +252,8 @@ mod option_only_stl_exit_codes;
 mod preset_scalar_string_vectors;
 #[path = "preset_vector_scalar_export.rs"]
 mod preset_vector_scalar_export;
+#[path = "third_party_amf.rs"]
+mod third_party_amf;
 #[path = "third_party_files.rs"]
 mod third_party_files;
 #[path = "third_party_lift.rs"]
