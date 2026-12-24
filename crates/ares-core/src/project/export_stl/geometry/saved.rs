@@ -77,7 +77,7 @@ pub(crate) fn saved_export_from_project(
         project.repair_volumes()?;
     }
     if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+        let _ = crate::plater::apply_cli_orientation(&mut project, None)?;
     }
     if options.arrange {
         project = crate::plater::arrange_cli_saved_project(

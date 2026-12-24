@@ -311,6 +311,7 @@ pub(super) async fn run(
             }
         }
     };
+    crate::orientation::print(&sliced_plate.orientation_reports);
     #[cfg(target_os = "linux")]
     let report_only = matches!(&outcome, Ok(DirectOutcome::ReportOnly));
     if matches!(&outcome, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {

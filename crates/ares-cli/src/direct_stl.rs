@@ -204,6 +204,7 @@ pub(super) async fn run(
                 .await
             };
             validation_warnings.flush(&mut args.diagnostics);
+            crate::orientation::print(&sliced_plate.orientation_reports);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
@@ -327,6 +328,7 @@ pub(super) async fn run(
                 .await
             };
             validation_warnings.flush(&mut args.diagnostics);
+            crate::orientation::print(&sliced_plate.orientation_reports);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),

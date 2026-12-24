@@ -171,7 +171,7 @@ pub(crate) fn load_and_place_with_preparation(
         load_with_profile_preparation(project, profile, upward_report, loaded)?;
     let mut arranged_without_rotations = false;
     if orient_before_placement {
-        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+        let _ = crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
     if profile.placement == Placement::Center {
         let bed = bed_center(&profile.composed.settings().printer.remaining.printable_area);
@@ -219,7 +219,13 @@ pub(super) fn prepare_profile_slice(
         plate,
         arranged_without_rotations,
         fit_tower,
-    } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
+    } = load_profile_slice(
+        project,
+        profile,
+        upward_report,
+        (false, None, false),
+        &mut Vec::new(),
+    )?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         (loaded, fit_tower),
@@ -252,6 +258,7 @@ pub(super) fn load_profile_slice(
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
+    orientations: &mut Vec<crate::OrientationReport>,
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
@@ -309,7 +316,11 @@ pub(super) fn load_profile_slice(
         loaded.remove_custom_plate_gcodes();
     }
     if project.orient {
-        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+        let reports = crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+        orientations.extend(reports.iter().cloned());
+        if let Some(report) = project.sliced_plate.as_deref_mut() {
+            report.orientation_reports.extend(reports);
+        }
     }
     if let super::ProjectInput::ReplacementCliBytes {
         arrange,

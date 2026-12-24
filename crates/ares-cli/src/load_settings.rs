@@ -68,6 +68,7 @@ pub(super) async fn slice(
     ) {
         Ok(gcode) => gcode,
         Err(ares_core::SliceError::ModelRead(_)) => {
+            crate::orientation::print(&sliced_plate.orientation_reports);
             return Err(CliFailure::invalid_model_input(
                 args.input(),
                 #[cfg(target_os = "linux")]
@@ -75,6 +76,7 @@ pub(super) async fn slice(
             ));
         }
         Err(error) => {
+            crate::orientation::print(&sliced_plate.orientation_reports);
             crate::failure::slicing::check(args, &sliced_plate, &sliced_plate.upward_machines)?;
             #[cfg(target_os = "linux")]
             let flow_spacing = matches!(&error, ares_core::SliceError::FlowSpacing(_));
@@ -100,6 +102,7 @@ pub(super) async fn slice(
             return Err(failure);
         }
     };
+    crate::orientation::print(&sliced_plate.orientation_reports);
     crate::failure::slicing::check(args, &sliced_plate, &sliced_plate.upward_machines)?;
     fs::write(args.output(), gcode)?;
     #[cfg(target_os = "linux")]

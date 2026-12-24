@@ -76,6 +76,8 @@ impl CliUpwardMachine<'_> {
 pub struct SlicedPlate {
     /// `PrintObject` warnings captured before export, including on later failure.
     pub warnings: Vec<crate::PrintWarning>,
+    /// CLI orientation reports in Native `std::cout` emission order.
+    pub orientation_reports: Vec<crate::OrientationReport>,
     /// Original upward vector committed after compatibility (OrcaSlicer.cpp:3005).
     pub upward_machines: Vec<String>,
     pub triangle_count: usize,

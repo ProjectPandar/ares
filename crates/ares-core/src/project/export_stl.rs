@@ -247,7 +247,7 @@ pub(super) fn export_models<'a>(
     // transform in place of the arranged one.
     let orientations = if orient {
         let mut project = Project::from_cli_stl_models(models);
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+        let _ = crate::plater::apply_cli_orientation(&mut project, None)?;
         project
             .objects()
             .iter()

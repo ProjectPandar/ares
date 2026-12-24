@@ -1,4 +1,4 @@
-use crate::{ConfigOverrides, Project, SliceError, SliceOptions};
+use crate::{ConfigOverrides, OrientationReport, Project, SliceError, SliceOptions};
 
 /// CLI inspect and paint-summary load options (`OrcaSlicer.cpp:4830-5619`).
 #[derive(Default)]
@@ -12,6 +12,7 @@ pub struct CliInspectOptions<'a> {
     pub ensure_on_bed: bool,
     pub repair: bool,
     pub preloaded: Option<Project>,
+    pub orientations: Option<&'a mut Vec<OrientationReport>>,
 }
 
 /// Loads one or more direct inputs for CLI inspection without slicing them:
@@ -107,7 +108,7 @@ pub fn load_cli_inspect_project_from_models(
     preset_settings: &[crate::LoadSettingsFile<'_>],
     preset_filaments: &[crate::LoadSettingsFile<'_>],
     overrides: &ConfigOverrides,
-    options: CliInspectOptions<'_>,
+    mut options: CliInspectOptions<'_>,
 ) -> Result<Project, SliceError> {
     let loaded_sources = options.loaded_sources;
     let model_count = models.len();
@@ -150,7 +151,10 @@ pub fn load_cli_inspect_project_from_models(
         project.repair_volumes()?;
     }
     if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+        let reports = crate::plater::apply_cli_orientation(&mut project, None)?;
+        if let Some(orientations) = options.orientations.as_deref_mut() {
+            orientations.extend(reports);
+        }
     }
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
     let auto =

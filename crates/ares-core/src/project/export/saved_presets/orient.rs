@@ -42,7 +42,14 @@ pub(super) fn apply(
     mut project: crate::Project,
     orient: bool,
     arrange: (bool, bool, bool, Option<bool>),
-) -> Result<(crate::Project, Option<Vec<SavedPlate>>), SliceError> {
+) -> Result<
+    (
+        crate::Project,
+        Option<Vec<SavedPlate>>,
+        Vec<crate::OrientationReport>,
+    ),
+    SliceError,
+> {
     if orient && !orient_supported(&project) {
         return Err(refusal("--orient"));
     }
@@ -54,11 +61,13 @@ pub(super) fn apply(
     } else {
         None
     };
-    if orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
-    }
+    let orientation_reports = if orient {
+        crate::plater::apply_cli_orientation(&mut project, None)?
+    } else {
+        Vec::new()
+    };
     if arrange.0 {
         project = crate::plater::arrange_cli_saved_project(project, arrange.2, arrange.3)?;
     }
-    Ok((project, saved_plates))
+    Ok((project, saved_plates, orientation_reports))
 }

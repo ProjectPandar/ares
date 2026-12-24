@@ -17,7 +17,7 @@ pub(crate) fn slice_saved_archive_plates(
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
     source.custom_gcodes = context.custom_gcodes.take();
-    let mut loaded = state::load_project_source(source)?;
+    let mut loaded = state::load_project_source(source, &mut Vec::new())?;
     let selected = loaded.plate;
     loaded.project = crate::plater::initialize_slice_plates(loaded.project);
     let plates: Vec<_> = loaded
@@ -42,6 +42,7 @@ pub(crate) fn slice_saved_archive_plates(
         (plates, None),
         overrides,
         &context,
+        &[],
         |plate, report| {
             current = plate;
             if let Some(report) = report {

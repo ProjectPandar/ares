@@ -33,11 +33,12 @@ impl StlPlateFailure {
         error: SliceError,
         plate: u32,
         print_settings: Option<(f64, i32, f64)>,
-        upward_machines: Vec<String>,
+        (upward_machines, orientation_reports): (Vec<String>, Vec<crate::OrientationReport>),
     ) -> Self {
-        let report = (!upward_machines.is_empty()).then(|| {
+        let report = (!upward_machines.is_empty() || !orientation_reports.is_empty()).then(|| {
             Box::new(SlicedPlate {
                 upward_machines,
+                orientation_reports,
                 ..SlicedPlate::default()
             })
         });
@@ -68,7 +69,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             SliceError::EmptyInput,
             0,
             None,
-            Vec::new(),
+            (Vec::new(), Vec::new()),
         ));
     }
     let single_input = models.len() == 1;
@@ -125,6 +126,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             ProjectPresetRefresh::catalog_retained_merged_handle(catalog)
         }
     });
+    let mut load_orientations = Vec::new();
     let (prechecked, upward) =
         with_load_settings_source((input, &[], None), request, retained, all_stl, |source| {
             precheck(
@@ -132,6 +134,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
                 (selection, single_input, ensure_on_bed, skip_fresh_stl),
                 &mut context,
                 (&mut plate, &mut print_settings),
+                &mut load_orientations,
             )
         })
         .map_err(|error| {
@@ -139,9 +142,13 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
                 error,
                 plate,
                 print_settings,
-                report_target.upward_machines.clone(),
+                (
+                    report_target.upward_machines.clone(),
+                    load_orientations.clone(),
+                ),
             )
         })?;
+    let orientation_reports = load_orientations;
     Ok(prechecked
         .into_iter()
         .scan(false, move |failed, (plate, state)| {
@@ -150,6 +157,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             }
             let mut report = SlicedPlate::default();
             report.upward_machines.clone_from(&upward);
+            report.orientation_reports.clone_from(&orientation_reports);
             state.report(&mut report);
             let result = slice_plate(
                 (GenerationMetadata::default(), record_moves),
@@ -187,6 +195,7 @@ fn precheck(
     (selection, single_input, ensure_on_bed, skip_fresh_stl): (u32, bool, bool, bool),
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
+    orientations: &mut Vec<crate::OrientationReport>,
 ) -> Result<PrecheckResult, SliceError> {
     let profile = source.profile.expect("loaded settings supply a profile");
     let mut upward = Vec::new();
@@ -205,6 +214,7 @@ fn precheck(
             context.cli_align_to_y_axis.filter(|_| !single_input),
             ensure_on_bed,
         ),
+        orientations,
     )?;
     if let Some(report) = source.sliced_plate.as_deref_mut() {
         report.upward_machines.clone_from(&upward);
@@ -307,6 +317,7 @@ pub fn arranged_instance_placements(
                 profile,
                 None,
                 (arrange_options.0, arrange_options.1, false),
+                &mut Vec::new(),
             )?;
             if has_presets {
                 crate::project_slice::run_preset_stages(

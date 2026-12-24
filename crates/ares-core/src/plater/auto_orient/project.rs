@@ -49,16 +49,18 @@ pub fn auto_orient_instance(
 pub(crate) fn apply_cli_orientation(
     project: &mut Project,
     plate: Option<u32>,
-) -> Result<(), SliceError> {
+) -> Result<Vec<super::OrientationReport>, SliceError> {
     // An explicit plate's importer membership is established before model actions;
     // do not rematerialize pre-action volume transforms in later plate selection.
     project.prepare_import_scope(plate);
+    let mut reports = Vec::with_capacity(project.objects().len());
     for index in 0..project.objects().len() {
         let result = auto_orient_object(&project.objects()[index])?;
         let angles = super::super::eigen::angle_axis_euler(result.angle, result.axis);
         project.apply_object_orientation(index, angles);
+        reports.push(result.report);
     }
-    Ok(())
+    Ok(reports)
 }
 
 fn object_mesh(object: &ProjectObject) -> ProjectMesh {

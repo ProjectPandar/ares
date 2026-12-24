@@ -57,6 +57,7 @@ pub(super) fn load(
         })
         .collect::<Vec<_>>()
         .join(";");
+    let mut orientations = Vec::new();
     let options = CliInspectOptions {
         loaded_sources: Some(&loaded_sources),
         transforms: args.saved_transform.ordered(),
@@ -67,6 +68,7 @@ pub(super) fn load(
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
         preloaded: None,
+        orientations: Some(&mut orientations),
     };
     let project = ares_core::load_cli_inspect_project_from_models(
         (models, &filename),
@@ -74,8 +76,9 @@ pub(super) fn load(
         &filaments,
         &args.print_overrides,
         options,
-    )
-    .map_err(|error| match error {
+    );
+    crate::orientation::print(&orientations);
+    let project = project.map_err(|error| match error {
         ares_core::SliceError::GroundFacePointMiss => {
             crate::direct_stl::ground::point_miss_failure(&report, Some(&mut args.diagnostics))
         }

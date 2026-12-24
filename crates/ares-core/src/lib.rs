@@ -149,7 +149,7 @@ pub use project_slice::{
     smooth_layer_height_profile,
 };
 
-pub use plater::{GroundFace, GroundFaceOutcome};
+pub use plater::{GroundFace, GroundFaceOutcome, OrientationCost, OrientationReport};
 pub use profiles::Placement;
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,

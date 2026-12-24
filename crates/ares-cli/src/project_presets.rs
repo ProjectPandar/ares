@@ -190,6 +190,7 @@ pub(super) fn slice(
             streamed.map(|streamed| SliceOutcome::Streamed(streamed, sink))
         }
     };
+    crate::orientation::print(&sliced_plate.orientation_reports);
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(error) => {
@@ -275,12 +276,14 @@ pub(super) fn slice_embedded(
         sliced_plate: &mut sliced_plate,
     };
     let mut sink = crate::gcode_file_sink::AtomicFileSink::new(args.output().to_owned());
-    let streamed = match admitted.slice_project_to_sink(
+    let streamed = admitted.slice_project_to_sink(
         request,
         (metadata, (system_catalog.as_ref(), None)),
         context,
         &mut sink,
-    ) {
+    );
+    crate::orientation::print(&sliced_plate.orientation_reports);
+    let streamed = match streamed {
         Ok(streamed) => streamed,
         Err(error) => {
             if let Some(io_error) = sink.take_error() {

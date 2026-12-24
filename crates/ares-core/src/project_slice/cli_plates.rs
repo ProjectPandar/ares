@@ -123,39 +123,49 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         source_input.refresh = source_input
             .refresh
             .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
-        let mut source_input = ProjectSource {
-            loaded,
-            max_triangle_count: 0,
-            orient,
-            validate_post_process: normative_check && source_input.input.has_embedded_3mf(),
-            validate_loaded_config: true,
-            skip_modified_gcodes,
-            custom_gcodes,
-            downward: None,
-            hub_ams,
-            ..source_input
-        };
-        let selected_printer = source_input
-            .profile
-            .map(super::source::ProfileInput::printer_name);
-        let mut loaded = if let Some(profile) = source_input.profile {
-            profile_entry::load_profile_slice(
-                &mut source_input,
-                profile,
-                Some(upward_report),
-                (false, None, false),
-            )?
-        } else {
-            state::load_project_source(ProjectSource {
+        let (loaded, selected_printer, load_orientations) = {
+            let mut load_orientations = Vec::new();
+            let mut source_input = ProjectSource {
+                loaded,
                 max_triangle_count: 0,
-                upward: Some(CliUpwardMachine {
-                    source,
-                    input: upward_input,
-                    report: upward_report,
-                }),
+                orient,
+                validate_post_process: normative_check && source_input.input.has_embedded_3mf(),
+                validate_loaded_config: true,
+                skip_modified_gcodes,
+                custom_gcodes,
+                downward: None,
+                hub_ams,
                 ..source_input
-            })?
+            };
+            let selected_printer = source_input
+                .profile
+                .map(super::source::ProfileInput::printer_name);
+            let loaded = if let Some(profile) = source_input.profile {
+                profile_entry::load_profile_slice(
+                    &mut source_input,
+                    profile,
+                    Some(upward_report),
+                    (false, None, false),
+                    &mut load_orientations,
+                )
+            } else {
+                state::load_project_source(
+                    ProjectSource {
+                        max_triangle_count: 0,
+                        upward: Some(CliUpwardMachine {
+                            source,
+                            input: upward_input,
+                            report: upward_report,
+                        }),
+                        ..source_input
+                    },
+                    &mut load_orientations,
+                )
+            };
+            (loaded, selected_printer, load_orientations)
         };
+        loaded_report.orientation_reports = load_orientations;
+        let mut loaded = loaded?;
         crate::downward::check_project(&loaded.project, loaded.plate, downward);
         loaded.project = crate::plater::initialize_slice_plates(loaded.project);
         let plates = loaded
@@ -172,11 +182,13 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 "invalid CLI plate selection".to_owned(),
             ));
         }
+        let orientation_reports = loaded_report.orientation_reports.clone();
         let applied = prepare_plates(
             loaded,
             (plates, selected_printer),
             overrides,
             &context,
+            &orientation_reports,
             |plate, report| {
                 current = plate;
                 if let Some(report) = report {
@@ -332,6 +344,7 @@ fn prepare_plates(
     (plates, selected_printer): (Vec<u32>, Option<&str>),
     overrides: &ConfigOverrides,
     context: &SlicerContext<'_>,
+    orientation_reports: &[crate::OrientationReport],
     mut progress: impl FnMut(u32, Option<&SlicedPlate>),
 ) -> Result<Vec<(u32, state::AppliedPlate, SlicedPlate)>, SliceError> {
     let fit_tower = loaded.fit_tower;
@@ -369,6 +382,9 @@ fn prepare_plates(
                 |_| {},
             )?;
             let mut report = SlicedPlate::default();
+            report
+                .orientation_reports
+                .extend_from_slice(orientation_reports);
             state.report(&mut report);
             progress(plate, Some(&report));
             Ok((plate, state, report))

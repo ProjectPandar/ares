@@ -52,6 +52,7 @@ pub(super) fn slice_arranged(
         )
     };
     let mut timer = SliceTimer::start(time_limit);
+    let mut printed_orientation = false;
     let plates = ares_core::slice_stl_models_with_load_settings(
         models,
         request,
@@ -59,9 +60,23 @@ pub(super) fn slice_arranged(
         context,
         statistics,
     )
-    .map_err(|error| failure(error, diagnostics, completed))?;
+    .map_err(|error| {
+        if let Some(report) = error.report.as_deref() {
+            crate::orientation::print(&report.orientation_reports);
+        }
+        failure(error, diagnostics, completed)
+    })?;
     for plate in plates {
-        let plate = plate.map_err(|error| failure(error, diagnostics, completed))?;
+        let plate = plate.map_err(|error| {
+            if let Some(report) = error.report.as_deref() {
+                crate::orientation::print(&report.orientation_reports);
+            }
+            failure(error, diagnostics, completed)
+        })?;
+        if !printed_orientation {
+            crate::orientation::print(&plate.report.orientation_reports);
+            printed_orientation = true;
+        }
         let id = plate.id;
         publish(
             output,

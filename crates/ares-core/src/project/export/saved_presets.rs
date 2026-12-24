@@ -101,6 +101,24 @@ impl<'a> CliUnsliced3mf<'a> {
     /// Apply explicit CLI config overrides after saved preset composition.
     pub fn export_with_refresh_and_overrides(
         self,
+        presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
+        flags: (bool, bool, bool, (bool, bool, bool, Option<bool>)),
+    ) -> Result<Vec<u8>, SliceError> {
+        self.export_with_refresh_and_overrides_collecting(
+            presets,
+            refresh,
+            catalog,
+            flags,
+            &mut Vec::new(),
+        )
+    }
+
+    /// `export_with_refresh_and_overrides`, retaining orientation reports for
+    /// the CLI to print (`Orient.cpp:154-203`).
+    pub fn export_with_refresh_and_overrides_collecting(
+        self,
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
@@ -110,6 +128,7 @@ impl<'a> CliUnsliced3mf<'a> {
             bool,
             (bool, bool, bool, Option<bool>),
         ),
+        orientations: &mut Vec<crate::OrientationReport>,
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
@@ -129,7 +148,8 @@ impl<'a> CliUnsliced3mf<'a> {
                 project.repair_volumes()?;
             }
             let preview_policy = PreviewPolicy::unsliced(orient, arrange.0);
-            let (project, saved_plates) = orient::apply(project, orient, arrange)?;
+            let (project, saved_plates, reports) = orient::apply(project, orient, arrange)?;
+            orientations.extend(reports);
             return export_saved(
                 archive,
                 self.filename,
@@ -159,6 +179,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 repair: self.repair,
             },
         )?;
+        orientations.extend(loaded.orientation_reports);
         let (objects, embedded) = (loaded.objects, loaded.embedded);
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config

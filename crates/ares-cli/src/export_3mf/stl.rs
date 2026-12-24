@@ -66,13 +66,7 @@ pub(super) async fn export_stl(
     let [model] = models.as_slice() else {
         let plates = ares_core::slice_stl_models_with_load_settings(
             models,
-            stl_slice_request(
-                filename,
-                presets,
-                placement,
-                &mut SlicedPlate::default(),
-                overrides,
-            ),
+            stl_slice_request(filename, presets, placement, sliced_plate, overrides),
             (None, 0),
             SlicerContext::new(0)
                 .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),

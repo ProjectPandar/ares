@@ -221,10 +221,15 @@ pub(super) fn run(
             None => crate::gcode_file_sink::PlateSink::Discard,
         })
     };
+    let mut printed_orientation = false;
     let on_complete = |plate,
                        sink: crate::gcode_file_sink::PlateSink,
                        report: &ares_core::SlicedPlate,
                        result: &ares_core::GCodeProcessorResult| {
+        if !printed_orientation {
+            crate::orientation::print(&report.orientation_reports);
+            printed_orientation = true;
+        }
         let warning_failure = diagnostics.borrow_mut().as_deref_mut().map_or_else(
             || {
                 crate::failure::slicing::critical_failure(
@@ -293,6 +298,9 @@ pub(super) fn run(
         (make_sink, on_complete),
     );
     if let Err(mut error) = result {
+        if !printed_orientation {
+            crate::orientation::print(&error.report.orientation_reports);
+        }
         let diagnostics = diagnostics.borrow_mut().take();
         if publish_failure.is_none()
             && let Some(io_error) = sink_error.borrow_mut().take()

@@ -179,8 +179,9 @@ pub(super) async fn run_direct(
     let filaments = as_load_settings_files(&files.filaments);
     let presets = files.request(&settings, &filaments, &overrides);
     let mut sliced_plate = ares_core::SlicedPlate::default();
+    let mut export_orientations = Vec::new();
     let mut completed = Vec::new();
-    let archive = if plain_input {
+    let archive_result = if plain_input {
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
         plain::export(
@@ -246,7 +247,7 @@ pub(super) async fn run_direct(
             (refresh.as_ref(), catalog.as_ref()),
             None,
         );
-        project.export_with_refresh_and_overrides(
+        let exported = project.export_with_refresh_and_overrides_collecting(
             (presets, &overrides),
             refresh.as_ref(),
             catalog.as_ref(),
@@ -261,7 +262,9 @@ pub(super) async fn run_direct(
                     args.arrange.allow_multicolor_oneplate,
                 ),
             ),
-        )
+            &mut export_orientations,
+        );
+        exported
     } else {
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
@@ -272,8 +275,13 @@ pub(super) async fn run_direct(
             (warnings, &version_report, export_before_slice),
             (&mut upward_report, &mut completed, &overrides, &pipe),
         )?
+    };
+    if !export_orientations.is_empty() {
+        crate::orientation::print(&export_orientations);
+    } else {
+        crate::orientation::print(&sliced_plate.orientation_reports);
     }
-    .map_err(|err| {
+    let archive = archive_result.map_err(|err| {
         use ares_core::SliceError;
         let slice_failure = |error, output: &Path, _plate_index: u32| {
             crate::failure::slice_error_to_failure(

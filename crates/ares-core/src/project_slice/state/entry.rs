@@ -27,7 +27,7 @@ pub(in crate::project_slice) fn prepare_project_source(
         ..Default::default()
     };
     let overrides = source.overrides;
-    let loaded = load_project_source(source)?;
+    let loaded = load_project_source(source, &mut Vec::new())?;
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
     prepare_loaded_project_slice_with_validation(

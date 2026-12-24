@@ -66,6 +66,28 @@ pub struct CoolingOrientation {
     pub rotation_matrix: [[f64; 3]; 3],
 }
 
+/// One `CostItems` row (`Orient.cpp:45-69`). `area_projected` is initialized
+/// to 0 at `Orient.cpp:55` and never written before `field_values()` prints it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrientationCost {
+    pub direction: [f32; 3],
+    pub overhang: f32,
+    pub bottom: f32,
+    pub bottom_hull: f32,
+    pub contour: f32,
+    pub area_laf: f32,
+    pub area_projected: f32,
+    pub unprintability: f32,
+}
+
+/// Print-shaped orientation result (`Orient.cpp:154-203`): every tested
+/// orientation in evaluation order and the selected orientation's cost row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrientationReport {
+    pub tested: Vec<OrientationCost>,
+    pub best: OrientationCost,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Orientation {
     pub direction: [f64; 3],
@@ -74,4 +96,5 @@ pub struct Orientation {
     pub rotation_matrix: [[f64; 3]; 3],
     pub euler_angles: [f64; 3],
     pub cooling: Option<CoolingOrientation>,
+    pub report: OrientationReport,
 }

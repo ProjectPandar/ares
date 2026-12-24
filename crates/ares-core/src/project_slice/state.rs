@@ -52,6 +52,7 @@ pub(super) struct LoadedSlice {
 
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
+    orientations: &mut Vec<crate::OrientationReport>,
 ) -> Result<LoadedSlice, SliceError> {
     let fit_tower = super::fit_tower::should_fit_tower(
         &source,
@@ -166,7 +167,11 @@ pub(super) fn load_project_source(
         project.apply_cli_saved_transforms(source.plate, transforms)?;
     }
     if source.orient {
-        crate::plater::apply_cli_orientation(&mut project, source.plate)?;
+        let reports = crate::plater::apply_cli_orientation(&mut project, source.plate)?;
+        orientations.extend(reports.iter().cloned());
+        if let Some(report) = source.sliced_plate.as_deref_mut() {
+            report.orientation_reports.extend(reports);
+        }
     }
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,

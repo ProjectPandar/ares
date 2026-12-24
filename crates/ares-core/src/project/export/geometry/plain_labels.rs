@@ -7,6 +7,7 @@ pub(crate) struct PlainLoad {
     pub embedded: Option<PlainEmbedded>,
     pub(in crate::project::export) mesh_resources: Option<MeshResources>,
     pub(in crate::project::export) plates: Vec<SavedPlate>,
+    pub(crate) orientation_reports: Vec<crate::OrientationReport>,
 }
 
 // PartPlate.cpp:8374-8385,8450-8455 stores the rebuilt plate membership.

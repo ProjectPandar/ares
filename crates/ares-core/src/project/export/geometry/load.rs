@@ -63,6 +63,7 @@ pub(crate) fn load(
             embedded: None,
             mesh_resources: None,
             plates: Vec::new(),
+            orientation_reports: Vec::new(),
         });
     }
     if !filename.to_ascii_lowercase().ends_with(".3mf") {
@@ -267,9 +268,11 @@ fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<Plai
     // (`:5052-5064`); with no count condition upstream, every
     // arrange-enabled ground input takes it, single instances too.
     let arrange_enabled = ground && !options.arrange_disabled;
-    if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
-    }
+    let orientation_reports = if options.orient {
+        crate::plater::apply_cli_orientation(&mut project, None)?
+    } else {
+        Vec::new()
+    };
     let fresh = fresh_volumes(project.objects(), copy_count);
     let (project, orders) = if arrange_enabled {
         crate::plater::arrange_cli_plain_project_with_order(
@@ -359,6 +362,7 @@ fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<Plai
         } else {
             Vec::new()
         },
+        orientation_reports,
     })
 }
 
