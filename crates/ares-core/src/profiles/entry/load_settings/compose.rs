@@ -30,6 +30,57 @@ pub(crate) fn compose_project_for_model<T>(
     )
 }
 
+pub(super) fn export_cli_stl_settings_project(
+    source: &crate::project_slice::ProjectSource<'_>,
+    has_presets: bool,
+    arrange: (bool, Option<bool>),
+) -> Result<Vec<u8>, SliceError> {
+    let profile = source.profile.expect("loaded settings profile");
+    let (project, preparation, _) = crate::project_slice::load_and_place_with_preparation(
+        source,
+        profile,
+        None,
+        None,
+        ((source.orient, false), (arrange.0, arrange.1, false, None)),
+    )?;
+    let project = if profile.placement == crate::profiles::Placement::Arrange
+        && matches!(source.input, crate::project_slice::ProjectInput::Model(_))
+    {
+        crate::plater::arrange_cli_stl_with_options(
+            project,
+            crate::project::assembly::AssemblyArrangeOptions {
+                allow_rotations: arrange.0,
+                align_to_y_axis: arrange.1,
+                ..Default::default()
+            },
+        )?
+        .0
+    } else {
+        project
+    };
+    if has_presets {
+        crate::project_slice::run_preset_stages(
+            &project,
+            profile,
+            source.overrides,
+            source.input.has_embedded_3mf(),
+        )?;
+    }
+    project.settings().validate_loaded_config(
+        &project.documents().project_settings_raw,
+        source.validate_print,
+    )?;
+    let mut raw = project.documents().project_settings_raw.clone();
+    let mut settings = project.settings().clone();
+    crate::options::flush_matrix::prepare_stl_settings_export(
+        &mut settings,
+        &mut raw,
+        &preparation,
+        source.overrides,
+    )?;
+    crate::project::export_loaded_settings(raw, project.cli_filament_count())
+}
+
 pub(super) fn export_stl_settings_project(
     source: &crate::project_slice::ProjectSource<'_>,
     has_presets: bool,

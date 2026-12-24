@@ -136,12 +136,15 @@ pub(super) async fn run(
             crate::gcode_file_sink::with_output(context, (input_file, &output), &output_name);
         let mut options: slice_plates::PlateOptions = args.into();
         options.diagnostics = Some(&mut diagnostics);
+        let pipe = crate::progress_pipe::ProgressPipe::default();
         return slice_plates::run(
             options,
             (selection, input_arc.clone(), preloaded_project),
             &overrides,
             (context, warnings, &output_name),
-        );
+            &pipe,
+        )
+        .map(|_| ());
     }
     let load_settings = args
         .load_settings

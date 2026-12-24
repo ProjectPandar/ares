@@ -2,30 +2,10 @@ use std::path::Path;
 
 use crate::{CliFailure, SliceArgs, args::DirectSliceArgs, preset_sources::borrow_preset_labels};
 
-use super::validate::{ExportRequest, reject_unloadable_inputs, reject_unsupported};
+use super::validate::{ExportRequest, reject_unloadable_inputs};
 
 pub(crate) fn requested(args: &SliceArgs) -> bool {
     args.export_stl.is_some() || args.export_stls.is_some() || args.repair.is_some()
-}
-
-pub(crate) fn run_direct(
-    args: &mut DirectSliceArgs,
-    admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    #[cfg(target_os = "linux")]
-    let pipe = args
-        .selection
-        .is_none()
-        .then(|| crate::progress_pipe::ProgressPipe::start_project(args));
-    let result = super::run_direct_with_report(args, true, admission);
-    #[cfg(target_os = "linux")]
-    if result.is_ok()
-        && let Some(pipe) = pipe
-    {
-        pipe.loading_finished();
-        pipe.finish_project();
-    }
-    result
 }
 
 pub(crate) fn run_direct_with_report(
@@ -34,7 +14,8 @@ pub(crate) fn run_direct_with_report(
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
-    let raw = args.arrange.disabled(); // OrcaSlicer.cpp:5051-5066: `--arrange 0` keeps raw placement.
+    let clone_objects = args.clone_objects.clone();
+    let load_filament_ids = args.load_filament_ids.clone();
     reject_unloadable_inputs(&args.inputs, outputdir)?;
     // OrcaSlicer.cpp:1545,5051-5066: only an explicit --arrange 0 disables
     // the default arrange; omitted/auto values keep it armed. The
@@ -45,44 +26,9 @@ pub(crate) fn run_direct_with_report(
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
     });
-    let all_stl_or_plain = args.inputs.iter().all(|input| {
-        input.extension().is_some_and(|ext| {
-            ["stl", "oltp", "3mf", "obj", "amf", "drc"]
-                .iter()
-                .any(|name| ext.eq_ignore_ascii_case(name))
-        })
-    });
-    let arrange_default = !args.arrange.disabled() && all_stl_or_plain;
-    let plain_raw_convert = raw && !all_stl;
-    let plain_arranged_convert = arrange_default && !all_stl;
-    reject_unsupported(
-        outputdir,
-        &[
-            (args.arrange.forced() && !arrange_default, "--arrange"),
-            (
-                args.orient.is_some_and(|value| value != 0) && !all_stl_or_plain,
-                "--orient",
-            ),
-            (args.export_statistics, "--export-statistics"),
-            (args.mtcpp.is_some(), "--mtcpp"),
-            (args.enable_timelapse, "--enable-timelapse"),
-            (args.uptodate, "--uptodate"),
-            (args.uptodate_settings.is_some(), "--uptodate-settings"),
-            (args.uptodate_filaments.is_some(), "--uptodate-filaments"),
-            (args.load_defaultfila, "--load-defaultfila"),
-            (args.filament_map.is_some(), "--filament-map"),
-            (args.filament_nozzle_map.is_some(), "--filament-nozzle-map"),
-            (args.filament_volume_map.is_some(), "--filament-volume-map"),
-            (args.nozzle_volume_type.is_some(), "--nozzle-volume-type"),
-            (
-                args.convert_unit && !all_stl && !plain_raw_convert && !plain_arranged_convert,
-                "--convert-unit",
-            ),
-        ],
-    )?;
     let technology =
         crate::failure::technology_without_presets(args, &outputdir.join("result.stl"));
-    let overrides = std::mem::take(&mut args.print_overrides);
+    let overrides = args.print_overrides.clone();
     let strict_mode = args.strict_enabled();
     super::export(
         ExportRequest {
@@ -97,6 +43,8 @@ pub(crate) fn run_direct_with_report(
             arrange: args.arrange.core_mode(),
             arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
             allow_multicolor_oneplate: args.arrange.allow_multicolor_oneplate,
+            clone_objects,
+            load_filament_ids,
             allow_newer_file: args.allow_newer_file,
             load_settings: args
                 .load_settings

@@ -27,6 +27,9 @@ pub(super) struct Mesh {
 pub(crate) struct Object {
     pub name: String,
     pub(super) backup_id: Option<i32>,
+    /// CLI model creation order (`ProjectObject::id`) used for Native's
+    /// pointer-order `model_settings.config` object stream.
+    pub(super) creation_order: u32,
     pub(super) instances: Vec<Instance>,
     pub(super) parts: Vec<Part>,
     pub(super) metadata: Vec<Metadata>,
@@ -129,6 +132,7 @@ impl Object {
         Ok(Self {
             name: name.to_owned(),
             backup_id: None,
+            creation_order: object.id(),
             instances: vec![if keep_instance_pose {
                 Instance {
                     transform: instance.transform(),
@@ -160,6 +164,7 @@ impl Object {
         Self {
             name: mesh.name.clone(),
             backup_id: None,
+            creation_order: 0,
             instances: vec![instance],
             metadata: cli_object_metadata(),
             auto_drop: true,
