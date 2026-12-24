@@ -11,46 +11,10 @@
 //! is exactly one vocabulary for the `full.process.region` fallback
 //! and the resolved override — no parallel per-field path to drift.
 
-use super::super::{
-    MotionOptions,
-    helpers::{absolute, acceleration},
-};
+use super::super::{MotionOptions, helpers::absolute};
 use super::scarf;
 use crate::options::ProcessRegionSourceOptions;
-use crate::project::effective_config::types::ResolvedProjectObject;
-use crate::{FloatOrPercent, Percent, ProjectSettings, RegionOptions};
-
-/// Raw object-scoped references for `ConfigBase::get_abs_value` percentages.
-/// `GCode.cpp:6414-6439` rounds only the selected role acceleration.
-pub(in crate::project_slice::gcode_emit) struct RegionAccelerations {
-    pub(in crate::project_slice::gcode_emit) outer_wall_acceleration: f64,
-    pub(in crate::project_slice::gcode_emit) default_acceleration: f64,
-}
-
-pub(in crate::project_slice::gcode_emit) fn accelerations(
-    full: &ProjectSettings,
-    object: Option<&ResolvedProjectObject>,
-    nozzle_index: usize,
-) -> RegionAccelerations {
-    RegionAccelerations {
-        outer_wall_acceleration: acceleration(
-            object.map(|value| &value.object),
-            full.process
-                .object
-                .outer_wall_acceleration
-                .get_at(nozzle_index),
-            |value| value.outer_wall_acceleration.get_at(nozzle_index),
-        ),
-        default_acceleration: acceleration(
-            object.map(|value| &value.object),
-            full.process
-                .object
-                .default_acceleration
-                .get_at(nozzle_index),
-            |value| value.default_acceleration.get_at(nozzle_index),
-        ),
-    }
-}
+use crate::{FloatOrPercent, Percent, RegionOptions};
 
 /// Region `config()` apply — `default` is the print-level
 /// `full.process.region` fallback, `region` the resolved region being
@@ -141,10 +105,20 @@ pub(in crate::project_slice::gcode_emit) fn apply(
     options.top_surface_speed = region.map_or(default.top_surface_speed.get_at(slot), |value| {
         value.top_surface_speed.get_at(slot)
     });
-    options.ironing_speed = region.map_or(default.ironing_speed.0, |value| value.ironing_speed.0);
+    options.ironing_speed = region.map_or(default.ironing_speed.0, |value| {
+        value.filament_ironing_speed.0
+    });
     options.gap_infill_speed = region.map_or(default.gap_infill_speed.get_at(slot), |value| {
         value.gap_infill_speed.get_at(slot)
     });
+    options.small_support_perimeter_speed = region.map_or(
+        default.small_support_perimeter_speed.get_at(slot),
+        |value| value.small_support_perimeter_speed.get_at(slot),
+    );
+    options.small_support_perimeter_threshold = region.map_or(
+        default.small_support_perimeter_threshold.get_at(slot),
+        |value| value.small_support_perimeter_threshold.get_at(slot),
+    );
     options.enable_overhang_speed = region.map_or_else(
         || default.enable_overhang_speed.get_at(slot),
         |value| value.enable_overhang_speed.get_at(slot),

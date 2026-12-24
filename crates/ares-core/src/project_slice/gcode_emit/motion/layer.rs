@@ -1,8 +1,8 @@
 //! GCode.cpp regional layer phases and infill chaining.
 
 use super::{
-    EmitState, LayerGeometry, MotionOptions, emit_fill_entity, emit_variable_width_entity,
-    local_cursor, loop_paths::wipe_inward::WipeInwardSupport, perimeter,
+    EmitState, LayerGeometry, emit_fill_entity, emit_variable_width_entity, local_cursor,
+    loop_paths::wipe_inward::WipeInwardSupport, perimeter,
 };
 use crate::{
     SliceError,
@@ -48,11 +48,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_layer<F, D>(
 ) -> Result<bool, SliceError>
 where
     F: FnMut(&mut Vec<u8>, &mut EmitState) -> Result<bool, SliceError>,
-    D: Fn(
-        usize,
-        &mut MotionOptions,
-        &mut crate::FloatOrPercent,
-    ) -> (f64, bool, super::super::small_area::Gate),
+    D: Fn(usize, &mut EmitState) -> (f64, bool, super::super::small_area::Gate),
 {
     let geometry = phase.geometry;
     let mut interlude_emitted = false;
@@ -93,11 +89,7 @@ fn emit_ordered_islands<F, D>(
 ) -> Result<(), SliceError>
 where
     F: FnMut(&mut Vec<u8>, &mut EmitState) -> Result<bool, SliceError>,
-    D: Fn(
-        usize,
-        &mut MotionOptions,
-        &mut crate::FloatOrPercent,
-    ) -> (f64, bool, super::super::small_area::Gate),
+    D: Fn(usize, &mut EmitState) -> (f64, bool, super::super::small_area::Gate),
 {
     for &island_index in order {
         let (has_infill, used_end) =
@@ -119,8 +111,7 @@ where
             if region.infills.is_empty() {
                 continue;
             }
-            let (density, _, gate) =
-                options_for_region(id, &mut state.options, &mut state.current_seam_gap);
+            let (density, _, gate) = options_for_region(id, state);
             state.small_area_gate = gate;
             emit_infills(output, &region.infills, geometry, state, density)?;
         }
@@ -142,8 +133,7 @@ where
             if region.ironing.is_empty() {
                 continue;
             }
-            let (density, _, gate) =
-                options_for_region(id, &mut state.options, &mut state.current_seam_gap);
+            let (density, _, gate) = options_for_region(id, state);
             state.small_area_gate = gate;
             emit_infills(output, &region.ironing, geometry, state, density)?;
         }
@@ -204,19 +194,14 @@ fn emit_perimeters<D>(
     options_for_region: &D,
 ) -> Result<(), SliceError>
 where
-    D: Fn(
-        usize,
-        &mut MotionOptions,
-        &mut crate::FloatOrPercent,
-    ) -> (f64, bool, super::super::small_area::Gate),
+    D: Fn(usize, &mut EmitState) -> (f64, bool, super::super::small_area::Gate),
 {
     // GCode.cpp:8927-8967: support is local to this region and perimeter pass.
     for (id, region) in regions.iter().enumerate() {
         if !region.had_perimeters {
             continue;
         }
-        let (density, infill_first, gate) =
-            options_for_region(id, &mut state.options, &mut state.current_seam_gap);
+        let (density, infill_first, gate) = options_for_region(id, state);
         state.small_area_gate = gate;
         let should_print = if first_layer {
             !is_infill_first
