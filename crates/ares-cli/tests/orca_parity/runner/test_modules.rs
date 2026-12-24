@@ -293,6 +293,9 @@ mod separated_infills;
 #[path = "several_inputs_info.rs"]
 mod several_inputs_info;
 #[cfg(test)]
+#[path = "several_inputs_matrix.rs"]
+mod several_inputs_matrix;
+#[cfg(test)]
 #[path = "several_inputs_saved_first.rs"]
 mod several_inputs_saved_first;
 #[cfg(test)]
