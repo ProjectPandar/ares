@@ -77,6 +77,9 @@ mod c8_zaa_seam;
 #[path = "sweep_parity/c9_first_layer_center.rs"]
 mod c9_first_layer_center;
 
+#[path = "sweep_parity/c10_fan_support_layer.rs"]
+mod c10_fan_support_layer;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
