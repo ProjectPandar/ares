@@ -1,6 +1,6 @@
-use super::{Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
+use super::{PlateMetadata, Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
 use crate::{
-    AmfLoadError, SliceError,
+    AmfLoadError, OrcaInt, SliceError,
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
 };
 use std::collections::BTreeMap;
@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 /// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
 pub enum CliModel {
     Stl(Box<ImportedStl>),
-    Obj(Box<ProjectVolume>),
-    Amf(Vec<ProjectObject>),
-    Drc(Box<ProjectVolume>),
-    Plain(Vec<ProjectObject>),
+    Obj(Box<ProjectVolume>, Option<OrcaInt>),
+    Amf(Vec<ProjectObject>, Option<OrcaInt>),
+    Drc(Box<ProjectVolume>, Option<OrcaInt>),
+    Plain(Box<Project>, Option<OrcaInt>),
     Saved(Box<Project>),
 }
 
@@ -24,7 +24,7 @@ impl From<ImportedStl> for CliModel {
 impl CliModel {
     pub fn obj(input: &[u8], name: &str) -> Result<Self, SliceError> {
         let volume = crate::project::obj::read(input, name).map_err(SliceError::model_read)?;
-        Ok(Self::Obj(Box::new(volume)))
+        Ok(Self::Obj(Box::new(volume), None))
     }
 
     pub fn obj_with_mtl(
@@ -34,7 +34,7 @@ impl CliModel {
     ) -> Result<Self, SliceError> {
         let loaded =
             crate::project::obj::load(input, name, &resolve_mtl).map_err(SliceError::model_read)?;
-        Ok(Self::Obj(Box::new(loaded.volume)))
+        Ok(Self::Obj(Box::new(loaded.volume), None))
     }
 
     pub fn amf(input: &[u8], name: &str) -> Result<(Self, bool), SliceError> {
@@ -45,12 +45,12 @@ impl CliModel {
 
     pub fn amf_with_diagnostic(input: &[u8], name: &str) -> Result<(Self, bool), AmfLoadError> {
         let (objects, use_inches) = crate::project::amf::read(input, name)?;
-        Ok((Self::Amf(objects), use_inches))
+        Ok((Self::Amf(objects, None), use_inches))
     }
 
     pub fn drc(input: &[u8], name: &str) -> Result<Self, SliceError> {
         let volume = crate::project::drc::read(input, name).map_err(SliceError::model_read)?;
-        Ok(Self::Drc(Box::new(volume)))
+        Ok(Self::Drc(Box::new(volume), None))
     }
 
     pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
@@ -83,18 +83,51 @@ impl CliModel {
         for object in &mut model.objects {
             object.source_model_path = name.to_owned();
         }
-        Ok(Self::Plain(model.objects))
+        Ok(Self::Plain(Box::new(model), None))
+    }
+
+    pub fn with_cli_filament_slot(self, slot: Option<i32>) -> Self {
+        let slot = slot.filter(|&id| id > 0).map(OrcaInt);
+        match self {
+            Self::Stl(model) => {
+                Self::Stl(Box::new(model.with_cli_filament_slot(slot.map(|s| s.0))))
+            }
+            Self::Obj(volume, _) => Self::Obj(volume, slot),
+            Self::Amf(objects, _) => Self::Amf(objects, slot),
+            Self::Drc(volume, _) => Self::Drc(volume, slot),
+            Self::Plain(project, _) => Self::Plain(project, slot),
+            Self::Saved(project) => Self::Saved(project),
+        }
+    }
+
+    fn cli_filament_slot(&self) -> Option<i32> {
+        match self {
+            Self::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
+            Self::Obj(_, slot) | Self::Amf(_, slot) | Self::Drc(_, slot) | Self::Plain(_, slot) => {
+                slot.map(|slot| slot.0)
+            }
+            Self::Saved(_) => None,
+        }
     }
 
     fn append(self, objects: &mut Vec<ProjectObject>) {
         match self {
             Self::Stl(model) => append_stl(*model, objects),
-            Self::Amf(model) => objects.extend(model),
-            Self::Plain(model) => objects.extend(model),
+            Self::Amf(mut model, slot) => {
+                set_cli_filament_slot(&mut model, slot);
+                objects.extend(model);
+            }
+            Self::Plain(project, slot) => {
+                let mut model = project.objects;
+                set_cli_filament_slot(&mut model, slot);
+                objects.extend(model);
+            }
             Self::Saved(_) => unreachable!("saved project must be first"),
-            Self::Obj(volume) | Self::Drc(volume) => {
+            Self::Obj(volume, slot) | Self::Drc(volume, slot) => {
                 let transform = volume.on_bed_transform();
-                objects.push(mesh_object(*volume, transform, true, true));
+                let mut object = mesh_object(*volume, transform, true, true);
+                object.region_overrides.extruder = slot;
+                objects.push(object);
             }
         }
     }
@@ -136,12 +169,18 @@ fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
 fn cli_used_filaments(models: &[CliModel]) -> std::collections::BTreeSet<i32> {
     models
         .iter()
-        .filter_map(|model| match model {
-            CliModel::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
-            _ => None,
-        })
+        .filter_map(CliModel::cli_filament_slot)
         .filter(|&id| id > 0)
         .collect()
+}
+
+fn set_cli_filament_slot(objects: &mut [ProjectObject], slot: Option<OrcaInt>) {
+    let Some(slot) = slot else {
+        return;
+    };
+    for object in objects {
+        object.region_overrides.extruder = Some(slot);
+    }
 }
 
 fn mesh_object(
@@ -174,6 +213,14 @@ impl Project {
             return Self::merge_saved_project(*project, models);
         }
         let cli_used_filaments = cli_used_filaments(&models);
+        let plain_plate_count = models
+            .iter()
+            .filter_map(|model| match model {
+                CliModel::Plain(project, _) => Some(project.plates.len()),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -192,10 +239,10 @@ impl Project {
         for (index, model) in models.into_iter().enumerate() {
             match &model {
                 CliModel::Stl(stl) => clones += u32::from(stl.cli_clone_count - 1),
-                CliModel::Plain(_) => {
+                CliModel::Plain(..) => {
                     first_archive.get_or_insert(index as u32);
                 }
-                CliModel::Obj(_) | CliModel::Amf(_) | CliModel::Drc(_) => {}
+                CliModel::Obj(..) | CliModel::Amf(..) | CliModel::Drc(..) => {}
                 CliModel::Saved(_) => unreachable!("saved project must be first"),
             }
             model.append(&mut objects);
@@ -226,6 +273,7 @@ impl Project {
             for (i, instance) in object.instances.iter_mut().enumerate() {
                 let label = original_label
                     .filter(|_| i == 0)
+                    .or_else(|| instance.saved_identify_id().filter(|&id| id != 0))
                     .unwrap_or_else(|| labels.add_instance());
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(
@@ -244,6 +292,9 @@ impl Project {
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
         project.initialize_plate(instances);
+        for id in 2..=plain_plate_count as u32 {
+            project.plates.push(PlateMetadata::new(id, Vec::new()));
+        }
         project.cli_used_filaments = cli_used_filaments;
         project
     }

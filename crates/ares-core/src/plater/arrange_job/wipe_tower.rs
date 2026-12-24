@@ -189,20 +189,27 @@ impl PlaterSession {
         if settings.printer.remaining.belt_printer.0 || !needs(max_count) {
             return Ok((items, false));
         }
-        if !from_project {
+        let mut seed = if from_project {
+            None
+        } else {
             let brim = config.option("prime_tower_brim_width").float() as f32;
             let is_i3 = config.option("printer_structure").key() == "i3";
-            let seed = tower_seed_position(is_i3, if brim < 0.0 { 8.0 } else { brim });
-            for plate in 0..count {
-                set_at(&mut positions.0, plate, seed[0]);
-                set_at(&mut positions.1, plate, seed[1]);
-            }
-        }
+            Some(tower_seed_position(
+                is_i3,
+                if brim < 0.0 { 8.0 } else { brim },
+            ))
+        };
         for bed in 0..MAX_NUM_PLATES as usize {
             let valid = bed.min(count - 1);
             let extruder_size = counts.get(bed).copied().unwrap_or(max_count) as usize;
             if !needs(extruder_size as i32) {
                 continue;
+            }
+            if bed < count
+                && let Some(seed_pos) = seed
+            {
+                set_at(&mut positions.0, valid, seed_pos[0]);
+                set_at(&mut positions.1, valid, seed_pos[1]);
             }
             let towers = Towers {
                 plates: &self.plates,
@@ -216,6 +223,7 @@ impl PlaterSession {
             if bed < count {
                 set_at(&mut positions.0, valid, fitted[0]);
                 set_at(&mut positions.1, valid, fitted[1]);
+                seed = seed.map(|_| fitted);
             }
             item.bed_idx = bed as i32;
             items.push(item);

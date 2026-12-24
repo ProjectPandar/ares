@@ -7,13 +7,13 @@ pub(crate) fn resolve_route(args: &DirectSliceArgs) {
         && args.inputs.iter().any(|input| {
             !matches!(
                 crate::input_extension(input).as_deref(),
-                Some("stl" | "3mf")
+                Some("stl" | "3mf" | "obj" | "amf" | "drc")
             )
         })
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
-            "--load-filament-ids requires direct STL slicing",
+            "--load-filament-ids requires direct model slicing",
         )
         .exit();
     }

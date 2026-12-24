@@ -157,7 +157,10 @@ fn read_archive(
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
-        let model = Project::from_stl_objects(filename, objects);
+        let mut model = Project::from_stl_objects(filename, objects);
+        if !metadata.plates.is_empty() {
+            model.replace_plates(metadata.plates);
+        }
         return Ok(ThreeMfImport { model, info });
     };
     let mut raw = match info.effective_strategy {
