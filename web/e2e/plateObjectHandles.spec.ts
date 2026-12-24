@@ -333,8 +333,8 @@ async function expectScaleHandlesFollow(page: Page, name: string) {
   for (const key of ["center", "x", "y", "z", "uniform"] as const) {
     const a = settled[key]!;
     const b = frame[key]!;
-    expect(Math.abs(a[0] - b[0]), `:  x after release`).toBeLessThanOrEqual(1);
-    expect(Math.abs(a[1] - b[1]), `:  y after release`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a[0] - b[0]), `${name}: ${key} x after release`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a[1] - b[1]), `${name}: ${key} y after release`).toBeLessThanOrEqual(1);
   }
 }
 
