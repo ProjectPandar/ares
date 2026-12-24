@@ -359,3 +359,7 @@ mod object_motion_config;
 #[cfg(test)]
 #[path = "object_junction_deviation.rs"]
 mod object_junction_deviation;
+
+#[cfg(test)]
+#[path = "object_region_motion_config.rs"]
+mod object_region_motion_config;
