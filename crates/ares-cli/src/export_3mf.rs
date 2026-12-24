@@ -33,11 +33,8 @@ pub(super) async fn run_direct(
     let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
-    let stl = args.inputs.iter().all(|path| {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-    });
+    let (all_stl, obj_input) = preflight::input_extensions(&args.inputs);
+    let stl = all_stl || (obj_input && matches!(args.selection, Some(0 | 1)));
     let sliced = args.selection.is_some();
     let single_stl = stl && args.inputs.len() == 1;
     let stl_unsliced = stl && args.selection.is_some_and(|plate| plate > 1);
@@ -127,21 +124,24 @@ pub(super) async fn run_direct(
     if args.convert_unit && !stl && !(saved_input && matches!(args.selection, Some(0 | 1))) {
         return Err(unsupported_option(&output, "--convert-unit"));
     }
-    if sliced && !stl && !saved_input && !plain_3mf && !plain_multi {
+    let obj_unsliced = obj_input && args.selection.is_none_or(|plate| plate > 1);
+    if sliced && !stl && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced {
         return Err(failed(
             "--slice with --export-3mf supports 3MF and STL inputs, not OBJ".to_owned(),
         ));
     }
     let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);
-    let unsliced_project_route = !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced);
+    let unsliced_project_route =
+        !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced);
     let orient_saved = args.orient == Some(1) && unsliced_project_route;
     let arrange_saved = args.arrange.forced() && unsliced_project_route;
-    let unsliced_export = !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced;
-    let plain_input = plain_3mf || plain_multi;
+    let unsliced_export =
+        !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
+    let plain_input = plain_3mf || plain_multi || obj_unsliced;
     let saved_zero = saved_input && args.selection == Some(0);
     let mut upward_report = Vec::new();
     let unsliced_project = if !stl
-        && (!sliced || plain_range_unsliced || plain_multi_unsliced)
+        && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced)
         && !models.is_empty()
     {
         if plain_multi {
@@ -210,7 +210,12 @@ pub(super) async fn run_direct(
         }
         let filename = models[0].1;
         let metadata = args.model_metadata();
-        match stl::import_models(models, args.convert_unit, args.saved_transform.ordered()) {
+        match stl::import_models(
+            models,
+            args.convert_unit,
+            args.saved_transform.ordered(),
+            obj_input,
+        ) {
             Ok(imported) => {
                 technology?;
                 stl::export_stl(

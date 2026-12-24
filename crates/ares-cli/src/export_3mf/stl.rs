@@ -10,12 +10,17 @@ pub(super) fn import_models(
     inputs: Vec<(Vec<u8>, &str)>,
     convert: bool,
     transforms: &[CliSavedProjectTransform],
+    obj: bool,
 ) -> Result<Vec<ImportedStl>, ares_core::SliceError> {
     let mut models: Vec<ImportedStl> = inputs
         .into_iter()
         .map(|(bytes, name)| {
-            let mut model = ImportedStl::read(&bytes, name)
-                .map_err(|error| ares_core::SliceError::ModelRead(Box::new(error)))?;
+            let mut model = if obj {
+                ImportedStl::from_obj(&bytes, name)?
+            } else {
+                ImportedStl::read(&bytes, name)
+                    .map_err(|error| ares_core::SliceError::ModelRead(Box::new(error)))?
+            };
             let source_offset = model.source_offset();
             if convert && let Some(unit) = model.infer_unit() {
                 model.convert_to_millimeters(unit);
@@ -128,9 +133,11 @@ pub(super) async fn export_stl(
         ),
         GenerationMetadata::default(),
         SlicerContext::new(0)
+            .with_cli_arrange_mode(arrange.core_mode())
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
     )
     .await?;
+    let arrange_disabled = placement == ares_core::Placement::None;
     if let Some(path) = loose_gcode
         && let Err(error) = crate::gcode_file_sink::write_loose_gcode(
             None,
@@ -143,11 +150,12 @@ pub(super) async fn export_stl(
         log.project_slice_error(None, 1, &error);
         return Err(error);
     }
+    let first_object_id = ares_core::print_object_id(1, 1, false, !arrange_disabled);
     ares_core::export_sliced_3mf(
         &[],
         filename,
         processed,
-        ares_core::print_object_id(1, 1, false),
+        first_object_id,
         (min_save, catalog, model_metadata),
     )
 }

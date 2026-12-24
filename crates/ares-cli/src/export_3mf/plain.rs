@@ -104,8 +104,8 @@ pub(super) fn export(
                 return Err(error);
             }
         }
-        let first_object_id = ares_core::print_object_id(count, count, false)
-            - u32::from(args.arrange.disabled()) * 2;
+        let first_object_id =
+            ares_core::print_object_id(count, count, false, !args.arrange.disabled());
         ares_core::export_sliced_3mf(
             &[],
             filename,

@@ -59,9 +59,19 @@ pub(super) fn validate_saved_objects(
 }
 
 /// The CLI's first `PrintObject` ID after loading `objects` model objects with `volumes` volumes.
-pub fn print_object_id(objects: u32, volumes: u32, saved: bool) -> u32 {
-    // Direct paths carry one instance per object.
+pub fn print_object_id(
+    objects: u32,
+    volumes: u32,
+    saved: bool,
+    arrange_original_model: bool,
+) -> u32 {
+    // Direct paths carry one instance per object. The count includes the
+    // `Model original_model` default-constructed at OrcaSlicer.cpp:5619-5621
+    // in the `else if (need_arrange)` branch; when arrange does not run, its
+    // Model and ModelWipeTower members (two ObjectBase IDs, Model.hpp:1704,1753)
+    // are not allocated, independent of object or instance count.
     print_object_id_for_plates(objects, volumes, objects, u32::from(saved))
+        - if arrange_original_model { 0 } else { 2 }
 }
 
 pub(super) fn print_object_id_for_plates(
