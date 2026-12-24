@@ -20,8 +20,28 @@ pub(super) fn fill(
     points: &[Point],
     existing: &[(usize, usize)],
 ) -> Option<Vec<Face>> {
-    let n = points.len();
     let border = opposite_points(vertices, faces, ring)?;
+    let best = solve(points, &border, existing);
+    cdt2::trace(ring, |i, k| best[i][k]?.apex)
+}
+
+/// Whole-space polyline search traced in `Tracer_polyline_incomplete`
+/// order (`Triangulate_hole_polyline.h:1190-1271, 530-566`).
+pub(in super::super) fn polyline_fill(
+    points: &[Point],
+    third_points: &[Point],
+    existing: &[(usize, usize)],
+) -> Option<Vec<[usize; 3]>> {
+    let best = solve(points, third_points, existing);
+    trace_polyline(points.len(), |i, k| best[i][k]?.apex)
+}
+
+fn solve(
+    points: &[Point],
+    border: &[Point],
+    existing: &[(usize, usize)],
+) -> Vec<Vec<Option<Patch>>> {
+    let n = points.len();
     let mut best = vec![vec![None; n]; n];
     for (i, row) in best.iter_mut().enumerate().take(n - 1) {
         row[i + 1] = Some(Patch {
@@ -32,10 +52,28 @@ pub(super) fn fill(
     for span in 2..n {
         for i in 0..n - span {
             let k = i + span;
-            best[i][k] = best_patch((i, k), points, &border, existing, &best);
+            best[i][k] = best_patch((i, k), points, border, existing, &best);
         }
     }
-    cdt2::trace(ring, |i, k| best[i][k]?.apex)
+    best
+}
+
+fn trace_polyline(
+    n: usize,
+    mut apex: impl FnMut(usize, usize) -> Option<usize>,
+) -> Option<Vec<[usize; 3]>> {
+    let mut stack = vec![(0usize, n - 1)];
+    let mut out = Vec::new();
+    while let Some((first, second)) = stack.pop() {
+        if first + 1 == second {
+            continue;
+        }
+        let la = apex(first, second)?;
+        out.push([first, la, second]);
+        stack.push((first, la));
+        stack.push((la, second));
+    }
+    Some(out)
 }
 
 fn best_patch(

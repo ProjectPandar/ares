@@ -14,6 +14,7 @@ mod multi;
 mod orient;
 mod planar;
 mod quad;
+mod remesh;
 mod self_intersection;
 mod shells;
 mod soup;

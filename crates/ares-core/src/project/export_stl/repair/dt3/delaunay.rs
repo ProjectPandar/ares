@@ -5,6 +5,7 @@ use super::predicates;
 
 pub(super) struct Delaunay {
     pub faces: Vec<[u32; 3]>,
+    pub cells: usize,
 }
 
 fn equal(a: [f64; 3], b: [f64; 3]) -> bool {
@@ -47,11 +48,11 @@ pub(super) fn build(points: &[[f64; 3]]) -> Option<Delaunay> {
         .iter()
         .any(|&p| predicates::orientation(p0, q0, r0, p) != 0);
     if dim3 {
-        let faces = delaunay3::triangulate(points);
-        Some(Delaunay { faces })
+        let (faces, cells) = delaunay3::triangulate(points);
+        Some(Delaunay { faces, cells })
     } else {
         let (i, j) = axes(p0, q0, r0).expect("non-collinear points have a projection");
-        let faces = delaunay2::triangulate(points, (i, j));
-        Some(Delaunay { faces })
+        let (faces, cells) = delaunay2::triangulate(points, (i, j));
+        Some(Delaunay { faces, cells })
     }
 }

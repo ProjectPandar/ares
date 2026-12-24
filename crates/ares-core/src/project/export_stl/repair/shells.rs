@@ -16,10 +16,13 @@ pub(super) fn split_shells(mesh: Shell) -> Result<Vec<Shell>, Failure> {
     if parts.is_empty() {
         return Ok(Vec::new());
     }
-    let largest = (0..parts.len())
-        .rev()
-        .max_by_key(|&i| parts[i].len())
-        .expect("a mesh with faces has a shell");
+    let largest = (1..parts.len()).fold(0usize, |best, i| {
+        if parts[i].len() > parts[best].len() {
+            i
+        } else {
+            best
+        }
+    });
     let mut retained = parts.remove(largest);
     compact_faces(&mut retained);
     let mut shells = vec![retain(&mesh, &retained)];
@@ -112,13 +115,29 @@ pub(super) fn resolve(
         }
         !flat
     });
-    for shell in &shells {
-        let distinct = self_intersection::count::intersecting_faces(&shell.vertices, &shell.faces);
-        if distinct > 0 && 20 * distinct <= shell.faces.len() {
-            return Err(unsupported("STL repair requires a self-intersection-free shell").into());
-        }
-    }
     modified |= shells.len() < count;
+    let mut resolved_shells = Vec::new();
+    let mut resolved_volumes = Vec::new();
+    for (shell, volume) in shells.into_iter().zip(kept_volumes) {
+        let face_set =
+            self_intersection::count::intersecting_face_set(&shell.vertices, &shell.faces);
+        if !face_set.is_empty()
+            && 20 * face_set.len() <= shell.faces.len()
+            && let Some(pieces) =
+                super::remesh::remesh_shell(&shell, &face_set.into_iter().collect(), tolerance)?
+        {
+            modified = true;
+            for piece in pieces {
+                resolved_volumes.push(measure(&piece).0);
+                resolved_shells.push(piece);
+            }
+            continue;
+        }
+        resolved_volumes.push(volume);
+        resolved_shells.push(shell);
+    }
+    let shells = resolved_shells;
+    let kept_volumes = resolved_volumes;
 
     let mut vertices = Vec::new();
     let components: Vec<multi::Component> = shells

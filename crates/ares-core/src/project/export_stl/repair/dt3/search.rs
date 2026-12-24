@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use super::super::cubic;
+use super::graph::CandidateSpace;
 use super::predicates;
 
 type Point = [f64; 3];
@@ -136,7 +137,7 @@ struct CandSet {
 
 struct Solver<'a> {
     geo: Geometry<'a>,
-    cands: &'a HashMap<Key, Vec<u32>>,
+    cands: &'a CandidateSpace,
     cap: usize,
     memo: HashMap<Key, Option<Rc<Vec<Outcome>>>>,
     nodes: Vec<Node>,
@@ -174,12 +175,9 @@ impl Solver<'_> {
     }
 
     fn valid_candidates(&self, v0: u32, v1: u32) -> Vec<u32> {
-        let key = (v0, v1);
         self.cands
-            .get(&key)
+            .candidates((v0, v1))
             .into_iter()
-            .flatten()
-            .copied()
             .filter(|&v2| {
                 v2 > v0 && v2 < v1 && self.geo.valid([v0 as usize, v2 as usize, v1 as usize])
             })
@@ -307,7 +305,7 @@ pub(super) fn search(
     points: &[Point],
     q: Option<&[Point]>,
     existing: &[(usize, usize)],
-    cands: &HashMap<Key, Vec<u32>>,
+    cands: &CandidateSpace,
     n: usize,
 ) -> SearchResult {
     let mut solver = Solver {

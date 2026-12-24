@@ -180,6 +180,24 @@ fn faces_intersect(vertices: &[Point], f: Face, g: Face) -> bool {
     triangles_intersect(t1, t2)
 }
 
+fn argmax3(span: [f32; 3]) -> usize {
+    let mut best = 0usize;
+    for (index, &value) in span.iter().enumerate().skip(1) {
+        if value > span[best] {
+            best = index;
+        }
+    }
+    best
+}
+
+fn record_hit(hit: &mut [bool], (i, j): (usize, usize), data: (&[Point], &[Face], &[usize])) {
+    let (vertices, faces, face_ids) = data;
+    if j > i && faces_intersect(vertices, faces[face_ids[i]], faces[face_ids[j]]) {
+        hit[i] = true;
+        hit[j] = true;
+    }
+}
+
 struct Node {
     bounds: Box3,
     left: Option<usize>,
@@ -211,11 +229,12 @@ impl Bvh {
             range: start..start + order.len(),
         });
         if order.len() > 8 {
-            let axis = (0..3)
-                .max_by(|&a, &b| {
-                    (bounds.1[a] - bounds.0[a]).total_cmp(&(bounds.1[b] - bounds.0[b]))
-                })
-                .unwrap_or(0);
+            let span = [
+                bounds.1[0] - bounds.0[0],
+                bounds.1[1] - bounds.0[1],
+                bounds.1[2] - bounds.0[2],
+            ];
+            let axis = argmax3(span);
             let mid = order.len() / 2;
             let boxes = &self.boxes;
             order.select_nth_unstable_by(mid, |&a, &b| {
@@ -263,8 +282,8 @@ impl Bvh {
     }
 }
 
-/// Count distinct faces involved in a CGAL self-intersection pair.
-pub(crate) fn intersecting_faces(vertices: &[Point], faces: &[Face]) -> usize {
+/// Distinct faces involved in a CGAL self-intersection pair.
+pub(crate) fn intersecting_face_set(vertices: &[Point], faces: &[Face]) -> Vec<usize> {
     let mut involved = vec![false; faces.len()];
     let mut face_ids = Vec::with_capacity(faces.len());
     let mut boxes = Vec::with_capacity(faces.len());
@@ -277,31 +296,31 @@ pub(crate) fn intersecting_faces(vertices: &[Point], faces: &[Face]) -> usize {
         face_ids.push(index);
         boxes.push(face_box(vertices, face));
     }
-    if face_ids.is_empty() {
-        return involved.iter().filter(|&&x| x).count();
-    }
-    let mut bvh = Bvh {
-        boxes,
-        nodes: Vec::new(),
-        root: None,
-    };
-    let mut order: Vec<usize> = (0..bvh.boxes.len()).collect();
-    bvh.build(&mut order);
-    let mut hit = vec![false; bvh.boxes.len()];
-    let root = bvh.root.expect("non-empty tree");
-    for i in 0..bvh.boxes.len() {
-        let query = bvh.boxes[i];
-        bvh.query_node(root, &order, query, &mut |j| {
-            if j > i && faces_intersect(vertices, faces[face_ids[i]], faces[face_ids[j]]) {
-                hit[i] = true;
-                hit[j] = true;
+    if !face_ids.is_empty() {
+        let mut bvh = Bvh {
+            boxes,
+            nodes: Vec::new(),
+            root: None,
+        };
+        let mut order: Vec<usize> = (0..bvh.boxes.len()).collect();
+        bvh.build(&mut order);
+        let mut hit = vec![false; bvh.boxes.len()];
+        let root = bvh.root.expect("non-empty tree");
+        for i in 0..bvh.boxes.len() {
+            let query = bvh.boxes[i];
+            bvh.query_node(root, &order, query, &mut |j| {
+                record_hit(&mut hit, (i, j), (vertices, faces, &face_ids));
+            });
+        }
+        for (i, &face) in face_ids.iter().enumerate() {
+            if hit[i] {
+                involved[face] = true;
             }
-        });
-    }
-    for (i, &face) in face_ids.iter().enumerate() {
-        if hit[i] {
-            involved[face] = true;
         }
     }
-    involved.iter().filter(|&&x| x).count()
+    involved
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, hit)| hit.then_some(index))
+        .collect()
 }

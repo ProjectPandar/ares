@@ -27,6 +27,8 @@ struct Builder<'a> {
     cells: Vec<Tri>,
     faces: HashMap<[u32; 2], Vec<usize>>,
     hint: usize,
+    alive: usize,
+    peak: usize,
 }
 
 impl<'a> Builder<'a> {
@@ -61,6 +63,8 @@ impl<'a> Builder<'a> {
     fn add_triangle(&mut self, v: [u32; 3]) -> usize {
         let id = self.cells.len();
         self.cells.push(Tri { v, alive: true });
+        self.alive += 1;
+        self.peak = self.peak.max(self.alive);
         for e in 0..3 {
             let (x, y) = (v[e], v[(e + 1) % 3]);
             self.add_face(key(x, y), id);
@@ -166,6 +170,11 @@ impl<'a> Builder<'a> {
     }
 
     fn retriangulate(&mut self, conflict: &HashSet<usize>, edges: Vec<[u32; 2]>, p: u32) {
+        let new_cells = edges
+            .iter()
+            .filter(|&&[a, b]| self.ori(a, b, p) != 0)
+            .count();
+        self.peak = self.peak.max(self.alive + new_cells);
         for &ci in conflict {
             self.cells[ci].alive = false;
             let vs = self.cells[ci].v;
@@ -173,6 +182,7 @@ impl<'a> Builder<'a> {
                 self.remove_face(key(vs[e], vs[(e + 1) % 3]), ci);
             }
         }
+        self.alive -= conflict.len();
         let mut last = None;
         for [a0, b0] in edges {
             let mut a = a0;
@@ -202,7 +212,7 @@ impl<'a> Builder<'a> {
     }
 }
 
-pub(super) fn triangulate(orig: &[[f64; 3]], axes: (usize, usize)) -> Vec<[u32; 3]> {
+pub(super) fn triangulate(orig: &[[f64; 3]], axes: (usize, usize)) -> (Vec<[u32; 3]>, usize) {
     let n = orig.len();
     let mut proj: Vec<[f64; 2]> = orig.iter().map(|p| [p[axes.0], p[axes.1]]).collect();
     let mut minx = f64::INFINITY;
@@ -236,6 +246,8 @@ pub(super) fn triangulate(orig: &[[f64; 3]], axes: (usize, usize)) -> Vec<[u32; 
         cells: Vec::new(),
         faces: HashMap::new(),
         hint: 0,
+        alive: 0,
+        peak: 0,
     };
     builder.add_triangle(super_v);
     for p in spatial::unique_order(orig) {
@@ -251,5 +263,13 @@ pub(super) fn triangulate(orig: &[[f64; 3]], axes: (usize, usize)) -> Vec<[u32; 
             out.push(c.v);
         }
     }
-    out
+    let mut edge_count: HashMap<[u32; 2], usize> = HashMap::new();
+    for tri in &out {
+        for e in 0..3 {
+            *edge_count.entry(key(tri[e], tri[(e + 1) % 3])).or_default() += 1;
+        }
+    }
+    let hull_edges = edge_count.values().filter(|&&count| count == 1).count();
+    let cells = out.len() + hull_edges;
+    (out, builder.peak.saturating_sub(3).max(cells))
 }

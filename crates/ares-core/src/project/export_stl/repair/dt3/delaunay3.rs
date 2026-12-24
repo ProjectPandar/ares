@@ -42,6 +42,8 @@ struct Builder<'a> {
     cells: Vec<Tetra>,
     faces: HashMap<[u32; 3], Vec<usize>>,
     hint: usize,
+    alive: usize,
+    peak: usize,
 }
 
 impl<'a> Builder<'a> {
@@ -77,6 +79,8 @@ impl<'a> Builder<'a> {
     fn add_cell(&mut self, v: [u32; 4]) -> usize {
         let id = self.cells.len();
         self.cells.push(Tetra { v, alive: true });
+        self.alive += 1;
+        self.peak = self.peak.max(self.alive);
         for f in faces_of(v) {
             self.add_face(f, id);
         }
@@ -251,17 +255,28 @@ impl<'a> Builder<'a> {
             return;
         }
         let boundary = self.boundary_faces(&conflict);
+        let new_cells = boundary
+            .iter()
+            .filter(|triple| {
+                triple.contains(&INF) || {
+                    let v = [triple[0], triple[1], triple[2], p];
+                    self.orientation(v[0], v[1], v[2], v[3]) != 0
+                }
+            })
+            .count();
+        self.peak = self.peak.max(self.alive + new_cells);
         for &ci in &conflict {
             self.cells[ci].alive = false;
             for f in faces_of(self.cells[ci].v) {
                 self.remove_face(f, ci);
             }
         }
+        self.alive -= conflict.len();
         self.connect_boundary(boundary, p);
     }
 }
 
-pub(super) fn triangulate(orig: &[[f64; 3]]) -> Vec<[u32; 3]> {
+pub(super) fn triangulate(orig: &[[f64; 3]]) -> (Vec<[u32; 3]>, usize) {
     let unique = spatial::unique_order(orig);
     let mut seed = [0u32; 4];
     seed[0] = unique[0];
@@ -288,6 +303,8 @@ pub(super) fn triangulate(orig: &[[f64; 3]]) -> Vec<[u32; 3]> {
         cells: Vec::new(),
         faces: HashMap::new(),
         hint: 0,
+        alive: 0,
+        peak: 0,
     };
     builder.add_cell(seed);
     for skip in 0..4 {
@@ -311,5 +328,5 @@ pub(super) fn triangulate(orig: &[[f64; 3]]) -> Vec<[u32; 3]> {
             }
         }
     }
-    out
+    (out, builder.peak)
 }
