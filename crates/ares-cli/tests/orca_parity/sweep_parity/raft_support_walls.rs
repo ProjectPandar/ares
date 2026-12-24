@@ -107,3 +107,24 @@ fn first_layer_print_box_is_the_first_layer_hull() {
         &["20mm_cube.obj"],
     );
 }
+
+/// The cooling buffer sorts and sums fan markers together with the moves
+/// (`CoolingBuffer.cpp`), which decides the last digit of slowed feedrates.
+#[test]
+fn slowed_feedrates_count_fan_markers() {
+    compare(
+        "sweep-fan-marker-feedrate-",
+        &[
+            ("extruder_clearance_radius", json!("5")),
+            ("extruder_clearance_height_to_rod", json!("200")),
+            ("extruder_clearance_height_to_lid", json!("200")),
+            ("z_hop", json!(["0.4"])),
+        ],
+        &[
+            ("print_sequence", json!("by object")),
+            ("raft_layers", json!("2")),
+            ("reduce_crossing_wall", json!("1")),
+        ],
+        &["extruder_idler.obj", "V.obj"],
+    );
+}
