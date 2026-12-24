@@ -157,6 +157,16 @@ impl Project {
     }
 }
 
+impl super::ProjectObject {
+    /// `ModelObject::ensure_on_bed` (`Model.cpp:1896-1921`): only auto-drop
+    /// objects move, by the first instance's minimum Z.
+    pub(crate) fn ensure_on_bed(&mut self) {
+        if self.instances.iter().all(|instance| instance.auto_drop) {
+            ground_object(self);
+        }
+    }
+}
+
 fn ground_object(object: &mut super::ProjectObject) {
     let Some(first) = object.instances.first() else {
         return;

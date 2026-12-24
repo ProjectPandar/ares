@@ -368,7 +368,9 @@ pub(super) fn load_models(
     Ok(LoadedModels {
         mesh: matches!(
             models.as_slice(),
-            [ares_core::CliModel::Obj(_) | ares_core::CliModel::Drc(_)]
+            [ares_core::CliModel::Obj(_)
+                | ares_core::CliModel::Amf(_)
+                | ares_core::CliModel::Drc(_)]
         ),
         models,
         imported,

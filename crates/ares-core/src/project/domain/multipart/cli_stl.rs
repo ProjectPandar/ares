@@ -54,7 +54,10 @@ impl CliModel {
     }
 
     pub fn amf_with_diagnostic(input: &[u8], name: &str) -> Result<(Self, bool), AmfLoadError> {
-        let (objects, use_inches) = crate::project::amf::read(input, name)?;
+        let (mut objects, use_inches) = crate::project::amf::read(input, name)?;
+        for object in &mut objects {
+            object.ensure_on_bed();
+        }
         Ok((Self::Amf(objects), use_inches))
     }
 
@@ -200,21 +203,23 @@ impl Project {
             model.append(&mut objects);
         }
         // OrcaSlicer.cpp:1940–1967,4039–4056 clones within each input first.
-        // Only a single input keeps its original instance ID.
-        let (mut labels, mut original_label) = if count == 1 {
-            let (labels, first) = ObjectIdCounter::cli_stl_read();
-            (labels, Some(first))
+        // Single inputs allocate every object and volume before default
+        // instances (`Model::add_default_instances`, `Model.cpp:331`).
+        let single = count == 1;
+        let mut labels = if single {
+            let mut labels = ObjectIdCounter::model_read();
+            objects
+                .iter()
+                .for_each(|object| labels.add_object_volumes(object.volumes.len()));
+            labels
         } else {
-            (
-                ObjectIdCounter::cli_merge(count, &objects, clones, first_archive),
-                None,
-            )
+            ObjectIdCounter::cli_merge(count, &objects, clones, first_archive)
         };
         let mut instances = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {
             object.id = index as u32 + 1;
-            if original_label.is_none() {
+            if !single {
                 labels.add_object_volumes(object.volumes.len());
             }
             for volume in &mut object.volumes {
@@ -223,9 +228,8 @@ impl Project {
                 volume_id += 1;
             }
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                let label = original_label
-                    .filter(|_| i == 0)
-                    .unwrap_or_else(|| labels.add_instance());
+                let first = single && index == 0 && i == 0;
+                let label = labels.instance_label(instance, first);
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(
                     identity,
@@ -235,7 +239,7 @@ impl Project {
                 );
                 instances.push(identity);
             }
-            if original_label.take().is_none() {
+            if !single || index > 0 {
                 labels.add_layer_height_profile();
             }
             object.import_instances.clone_from(&object.instances);
