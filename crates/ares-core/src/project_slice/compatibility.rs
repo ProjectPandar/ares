@@ -46,7 +46,7 @@ pub(crate) struct PresetDescriptor {
 
 impl PresetDescriptor {
     /// `new_*_system_name` (`OrcaSlicer.cpp:2041-2046,:2081-2086`).
-    fn system_name(&self) -> &str {
+    pub(crate) fn system_name(&self) -> &str {
         if self.from == "system" {
             &self.name
         } else {
@@ -169,7 +169,7 @@ pub(crate) fn reject_incompatible_load_settings(
 
 /// `OrcaSlicer.cpp:2908–2945`: translate the embedded process keys, then
 /// `Preset.cpp:909–964` checks the supplied machine, not the merged project.
-fn retained_process_compatible(
+pub(crate) fn retained_process_compatible(
     process: &ProjectSettingsRaw,
     machine: &ProjectSettingsRaw,
     printer_name: &str,

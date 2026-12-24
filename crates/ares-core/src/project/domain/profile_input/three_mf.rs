@@ -143,9 +143,10 @@ impl Project {
         let switch = machine_switch(
             &embedded_raw,
             settings,
-            project.documents.bbl_family_3mf,
-            cli_bbl_3mf,
-        );
+            profile_raw,
+            load_names,
+            (project.documents.bbl_family_3mf, cli_bbl_3mf),
+        )?;
         let mut merge_base = match retained_refresh {
             Some(refresh) => refresh.retained(&embedded_raw, settings)?,
             None => embedded_raw.clone(),
