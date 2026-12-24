@@ -34,7 +34,7 @@ fn rewrite(source: &[u8], output: &Path, edit: impl FnOnce(&mut Vec<(String, Vec
     archive.finish().unwrap();
 }
 
-fn remove_settings(members: &mut Vec<(String, Vec<u8>)>, keys: &[&str]) {
+fn remove_settings(members: &mut [(String, Vec<u8>)], keys: &[&str]) {
     for (name, bytes) in members.iter_mut() {
         if name == "Metadata/project_settings.config" {
             let mut config: Value = serde_json::from_slice(bytes).unwrap();
@@ -42,6 +42,22 @@ fn remove_settings(members: &mut Vec<(String, Vec<u8>)>, keys: &[&str]) {
                 config.as_object_mut().unwrap().remove(*key);
             }
             *bytes = serde_json::to_vec(&config).unwrap();
+        }
+    }
+}
+
+fn strip_bbl_metadata(members: &mut [(String, Vec<u8>)]) {
+    for (name, bytes) in members.iter_mut() {
+        if name == "3D/3dmodel.model" {
+            *bytes = String::from_utf8(bytes.clone())
+                .unwrap()
+                .lines()
+                .filter(|line| {
+                    !line.contains("name=\"Application\"") && !line.contains("OrcaSlicer")
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+                .into_bytes();
         }
     }
 }
@@ -182,19 +198,7 @@ fn non_bbl_project_without_tower_keys_larger_bed_matches_native() {
         SAVED,
         |members| {
             remove_settings(members, &["wipe_tower_x", "wipe_tower_y"]);
-            for (name, bytes) in members.iter_mut() {
-                if name == "3D/3dmodel.model" {
-                    *bytes = String::from_utf8(bytes.clone())
-                        .unwrap()
-                        .lines()
-                        .filter(|line| {
-                            !line.contains("name=\"Application\"") && !line.contains("OrcaSlicer")
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                        .into_bytes();
-                }
-            }
+            strip_bbl_metadata(members);
         },
         &["--printable-area", "0x0,300x0,300x300,0x300"],
         false,
