@@ -140,6 +140,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.cutSelection(Uint32Array.from(edit.selection.flat()), clipboard);
     case "deleteSelection":
       return session.deleteSelection(Uint32Array.from(edit.selection.flat()));
+    case "assemble":
+      return session.assemble(Uint32Array.from(edit.objects), Uint32Array.from(edit.instances.flat()));
     case "pasteClipboard":
       return session.pasteClipboard(clipboard);
     case "cloneObjects":

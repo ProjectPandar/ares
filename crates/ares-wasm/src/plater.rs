@@ -13,6 +13,7 @@ use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
 use crate::{SceneData, SliceOutput};
 
+mod assemble;
 mod clipboard;
 mod custom_gcodes;
 mod filament;
