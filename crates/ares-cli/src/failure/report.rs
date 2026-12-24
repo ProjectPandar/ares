@@ -194,6 +194,19 @@ impl CliFailure {
         input: &Path,
         #[cfg(target_os = "linux")] output: &Path,
     ) -> Self {
+        Self::invalid_model_input_detail(
+            input,
+            #[cfg(target_os = "linux")]
+            output,
+            "Loading of a model file failed.".to_owned(),
+        )
+    }
+
+    pub(crate) fn invalid_model_input_detail(
+        input: &Path,
+        #[cfg(target_os = "linux")] output: &Path,
+        detail: String,
+    ) -> Self {
         // Model::read_from_file throws the model-load detail (Model.cpp:493–498);
         // the CLI adds the input path and returns CLI_DATA_FILE_ERROR (OrcaSlicer.cpp:1999–2002).
         Self::Family(Box::new(FamilyFailure {
@@ -206,7 +219,6 @@ impl CliFailure {
             wall_loops: 0,
             #[cfg(target_os = "linux")]
             sparse_infill_density: 0.0,
-            #[cfg(target_os = "linux")]
             error_string: "The input model file to the slicer can not be parsed.".to_owned(),
             upward_machines: Vec::new(),
             downward_machines: Vec::new(),
@@ -216,7 +228,7 @@ impl CliFailure {
             plate_warning: None,
             #[cfg(target_os = "linux")]
             completed: Vec::new(),
-            stderr: format!("{}: Loading of a model file failed.\n", input.display()),
+            stderr: format!("{}: {detail}\n", input.display()),
             #[cfg(target_os = "linux")]
             output: output.to_owned(),
         }))

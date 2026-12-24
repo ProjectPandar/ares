@@ -244,6 +244,7 @@ impl<'a> CliUnsliced3mf<'a> {
                         embedded.bbl_family,
                         overrides,
                         loaded_filament_count,
+                        uptodate,
                     )?,
                     // No settings member was loaded (bbs_3mf.cpp:2042 branch
                     // skipped): the empty config is completed from defaults
@@ -255,6 +256,7 @@ impl<'a> CliUnsliced3mf<'a> {
                             embedded.bbl_family,
                             overrides,
                             0,
+                            uptodate,
                         )?
                     }
                     None => project_settings::write(&presets)?,
@@ -265,6 +267,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 false,
                 overrides,
                 0,
+                uptodate,
             )?,
             None => project_settings::write(&presets)?,
         };

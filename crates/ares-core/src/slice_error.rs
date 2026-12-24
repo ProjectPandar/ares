@@ -21,6 +21,9 @@ pub enum SliceError {
     /// `filament_settings_id` parsed to an empty list reaches `values[0]`,
     /// which is undefined in Native; refused instead (ARD-0124).
     EmbeddedFilamentPresetEmptyId,
+    /// `bbs_3mf.cpp:2067-2069,2846` legacy `print_setting_N.config` INI parse
+    /// or value failure (`Config.cpp:1175-1191`); Native returns CLI_DATA_FILE_ERROR.
+    EmbeddedPresetIni(String),
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
@@ -250,6 +253,7 @@ impl fmt::Display for SliceError {
             Self::EmbeddedFilamentPresetEmptyId => {
                 f.write_str("embedded filament preset has an empty filament_settings_id")
             }
+            Self::EmbeddedPresetIni(detail) => f.write_str(detail),
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
             ),
