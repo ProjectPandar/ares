@@ -146,6 +146,8 @@ mod precise_seam_weak;
 
 #[path = "absolute_e_reset_comment.rs"]
 mod absolute_e_reset_comment;
+#[path = "cli_app_config.rs"]
+mod cli_app_config;
 #[path = "cli_bed_filament.rs"]
 mod cli_bed_filament;
 #[path = "cli_convert_unit.rs"]
