@@ -128,3 +128,32 @@ fn slowed_feedrates_count_fan_markers() {
         &["extruder_idler.obj", "V.obj"],
     );
 }
+
+/// `get_boundary` takes the support layer's own slices and those of the layer
+/// below (`AvoidCrossingPerimeters.cpp:1122-1137`), not the paired object layer.
+#[test]
+fn support_crossing_boundary_uses_support_slices() {
+    compare(
+        "sweep-support-boundary-",
+        &[],
+        &[
+            ("enable_support", json!("1")),
+            ("reduce_crossing_wall", json!("1")),
+        ],
+        &["extruder_idler.obj"],
+    );
+}
+
+#[test]
+fn tree_support_crossing_boundary_uses_support_slices() {
+    compare(
+        "sweep-tree-support-boundary-",
+        &[],
+        &[
+            ("enable_support", json!("1")),
+            ("support_type", json!("tree(auto)")),
+            ("reduce_crossing_wall", json!("1")),
+        ],
+        &["extruder_idler.obj"],
+    );
+}
