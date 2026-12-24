@@ -4,7 +4,7 @@
 #![cfg(target_os = "linux")]
 
 use super::load_settings_project_exit_parity_support::{
-    args_for, artifact_root, check, fixture, native_environment, presets, rewrite_project_settings,
+    args_for, artifact_root, check, fixture, native_environment, presets,
 };
 
 #[test]
@@ -122,4 +122,52 @@ fn embedded_filament_count_comes_from_project_names() {
             .contains("loaded filament selection has 2 slots but the project embeds 1"),
         "short count refusal stderr"
     );
+}
+
+#[test]
+fn machine_switch_process_full_lookup_matches_native() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("switch-default-process-");
+    let cat = fixture("bbl-type1-tower/two-categories.3mf");
+    let h2c = fixture("bbl-type1-tower/h2c-0.6-two-heads.3mf");
+    for (name, input, prefix) in [
+        ("cat-core", &cat, "core"),
+        ("cat-h2d", &cat, "h2d"),
+        ("h2c-h2d", &h2c, "h2d"),
+    ] {
+        for action in ["set", "e3", "slice"] {
+            check(
+                &root,
+                (name, action, &presets(prefix, "mach", 1), input, false),
+            );
+        }
+    }
+}
+
+#[test]
+fn machine_switch_missing_file_result_keeps_upward_list() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("switch-upward-list-");
+    let cat = fixture("bbl-type1-tower/two-categories.3mf");
+    let ucat = crate::load_settings_cli::project_preset_support::unmarked_project(
+        &root,
+        "u-cat.3mf",
+        &cat,
+    );
+    for (name, prefix, action, input) in [
+        ("cat-h2d-mach", "h2d", "upset", &cat),
+        ("cat-core-mach", "core", "upe3", &cat),
+        ("cat-en-mach", "en", "e3", &cat),
+        ("u-cat-h2d-mach-slice", "h2d", "sl3", &ucat),
+        ("u-cat-h2d-mach-e3", "h2d", "upe3", &ucat),
+    ] {
+        check(
+            &root,
+            (name, action, &presets(prefix, "mach", 1), input, false),
+        );
+    }
 }
