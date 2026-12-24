@@ -177,6 +177,9 @@ mod arranged_smooth_timelapse;
 #[path = "runner/arranged_loaded_presets.rs"]
 mod arranged_loaded_presets;
 
+#[path = "runner/change_filament_travel.rs"]
+mod change_filament_travel;
+
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
