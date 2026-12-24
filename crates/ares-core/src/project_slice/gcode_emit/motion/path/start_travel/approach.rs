@@ -28,13 +28,11 @@ pub(super) struct Approach<'a> {
     pub(super) travel_distance: f64,
 }
 
-/// Returns `(travel_set_layer_z, restate_if_undefined,
-/// consumed_change_layer_flag)`.
 pub(super) fn emit_needs_travel(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     approach: Approach<'_>,
-) -> Result<(bool, bool, bool), crate::SliceError> {
+) -> Result<(), crate::SliceError> {
     let Approach {
         first_scaled,
         first_x,
@@ -310,7 +308,7 @@ pub(super) fn emit_needs_travel(
         );
         None
     };
-    let move_outcome = move_emit::emit_approach_move(
+    move_emit::emit_approach_move(
         output,
         state,
         move_emit::MoveContext {
@@ -329,39 +327,23 @@ pub(super) fn emit_needs_travel(
     );
     state.x = travel_x;
     state.y = travel_y;
-    let detour_set_layer_z = if let Some(zs) = explicit_zs.as_ref() {
-        waypoints::emit_explicit_waypoints(output, state, &route, zs, first_travel_comment)
+    if let Some(zs) = explicit_zs.as_ref() {
+        waypoints::emit_explicit_waypoints(output, state, &route, zs, first_travel_comment);
     } else {
-        waypoints::emit_detour_waypoints(output, state, &route, slope_start_z, first_travel_comment)
-    };
-    let travel_set_layer_z = move_outcome.travel_set_layer_z || detour_set_layer_z;
+        waypoints::emit_detour_waypoints(
+            output,
+            state,
+            &route,
+            slope_start_z,
+            first_travel_comment,
+        );
+    }
     state.last_scaled_position = first_scaled;
     state.last_position_defined = true;
     state.pending_start_position = None;
     state.positioned = true;
     state.current_feedrate = state.travel_feedrate;
-
-    // The forced writer move emits even after combined XYZ reaches nominal Z
-    // (`GCodeWriter.cpp:1156–1199`).
-    let restate_if_undefined = move_outcome.combined_nominal_xyz
-        || (move_outcome.restate_if_undefined && !travel_set_layer_z);
-    // `GCode.cpp:10650-10679` clears `m_need_change_layer_lift_z` on the
-    // first `travel_to_xyz` leg whenever the routed travel reaches that
-    // call. The upstream polyline is built with the two-point constructor
-    // `Polyline(travel_start, point)` (`GCode.cpp:10449`,
-    // `Polyline.hpp:33-38`), which stores both points unconditionally, so
-    // the routed travel always has at least two points here and the flag
-    // is consumed. (Only an avoidance reroute that shrinks the polyline
-    // below two points could leave it live upstream; the routed result
-    // here starts at the cursor and ends at the destination, and a
-    // single-point route is the coincident case the constructor still
-    // counts as two upstream.)
-    let consumed_change_layer_flag = true;
-    Ok((
-        travel_set_layer_z,
-        restate_if_undefined,
-        consumed_change_layer_flag,
-    ))
+    Ok(())
 }
 
 /// `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-928`): a lifted
