@@ -228,6 +228,8 @@ mod cli_saved_load_settings_remap;
 mod cli_saved_project_family;
 #[path = "cli_saved_slice_zero_flags.rs"]
 mod cli_saved_slice_zero_flags;
+#[path = "cli_saved_tower_defaults.rs"]
+mod cli_saved_tower_defaults;
 #[path = "cli_sparse_filament_slots.rs"]
 mod cli_sparse_filament_slots;
 #[path = "cli_strict.rs"]
