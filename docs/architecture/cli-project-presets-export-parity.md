@@ -84,3 +84,34 @@ Deferred: unported options, C7/C8 machine-switch embedded preset and
 `(auto)` scalar naming (W12 TODO 308), C9/C3/C12 placement/arrangement
 follow-ups, and C11 uninitialized wipe-tower plate JSON fields (ARD).
 
+## Retained filament variant layout and sliced placement (C6, C9)
+
+`OrcaSlicer.cpp:3512-3561` walks `filament_self_index` into per-slot variant
+ranges and keeps variant columns past that index untouched; the final index
+rewrite at `:3836-3845` sizes `filament_self_index` to
+`filament_extruder_variant` with trailing entries defaulting to 1. Ares
+`overlay/variant.rs` now carries the unindexed trailing range through
+`values()` and emits trailing `1` in `self_index()`, so loaded slots replace
+only their own ranges while BBL's third `Direct Drive High Flow` column
+survives (`bbl all set/exp3/sl3`).
+
+`OrcaSlicer.cpp:4414-4443,4602-4700,8081-8086`: a bed translation or
+recenter moves plate/model instances and the exported archive carries the
+translated transform. Ares `recenter.rs` now marks
+`CliPlatePlacement::Translated` in `translate_plate` and
+`translate_saved_plates`, so `project_slice/gcode_emit/archive.rs:188-191`
+and the sliced archive writer serialize the moved transforms.
+
+## Correction to variant index and normalization placement
+
+`filament_self_index` has one entry per variant, not per filament: the slot
+table is built by walking it with `filament_count` slots, regenerating
+`1..=filament_count` when absent/out of range, and the final list is sized to
+`filament_extruder_variant` with trailing entries set to 1
+(`OrcaSlicer.cpp:3512-3561,3836-3845`). `overlay/variant.rs` follows that
+rule directly without cutting by filament count. `normalize_export_settings`
+is called once at each export producer (3MF project-settings raw, STL
+unsliced settings, sliced archive facts, standalone `--export-settings`);
+`write_raw` is a plain serializer. Unmarked `--uptodate` compatibility
+clearing goes through `CliPresetProject::apply_uptodate_compatible_printers`
+and the same check in `CliUnsliced3mf`/`CliSavedSlicedProject` paths.
