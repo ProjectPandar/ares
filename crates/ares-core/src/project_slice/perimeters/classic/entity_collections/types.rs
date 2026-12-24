@@ -97,7 +97,8 @@ pub(in crate::project_slice) struct OrderedExtrusionLoop {
     pub(in crate::project_slice) unsupported_distance: Option<f32>,
     pub(in crate::project_slice) extrusion_loop: ExtrusionLoop,
     pub(in crate::project_slice) inset_idx: i32,
-    /// Loop polygon captured before seam placement for inward wipe targets.
+    /// Loop polygon captured before seam placement for inward wipe targets and
+    /// island lookups.
     pub(in crate::project_slice) pre_seam_polyline: Option<Vec<Point>>,
 }
 

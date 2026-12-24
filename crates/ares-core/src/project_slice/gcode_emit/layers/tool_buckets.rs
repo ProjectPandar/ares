@@ -123,7 +123,8 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
                 .map(|(tool, layer)| ((tool, false), layer))
                 .collect()
         } else if let Some(index) = source.object_layer {
-            let regions = input.traversal.objects[source.object_index].regions();
+            let object = &input.traversal.objects[source.object_index];
+            let regions = object.regions();
             let layer = &mut input.objects[source.object_index][index];
             // The consuming adapter replays additional copies, moving the last
             // one. A single instance retains its allocation-free move path.
@@ -137,6 +138,7 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
             object::split(
                 layer,
                 input.layer_tools,
+                object.slices(index).unwrap_or(&[]),
                 |region| &regions[region].options,
                 |collection| wiping.entity(source.object_index, collection, instance.copy),
             )
