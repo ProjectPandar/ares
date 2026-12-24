@@ -41,7 +41,8 @@ pub(in crate::project::export) fn plate_json(
         })
         .collect();
     if let Some((id, bbox)) = archive.wipe_tower {
-        // OrcaSlicer.cpp:8027–8040 supplies only name, id and bbox for the tower.
+        // OrcaSlicer.cpp:8027–8040 leaves BBoxData area/layer_height unset;
+        // ARD 0123 (`ard-sliced-wipe-tower-bbox.md`) writes 0.0 for both.
         bbox_objects.push(Object {
             area: 0.0,
             bbox,

@@ -21,7 +21,7 @@ mod backup_ids;
 #[path = "export_3mf_sliced/byobject_seeded_ordering.rs"]
 mod byobject_seeded_ordering;
 #[path = "export_3mf_sliced/comparator.rs"]
-mod comparator;
+pub(crate) mod comparator;
 #[path = "export_3mf_sliced/comparison_tests.rs"]
 mod comparison_tests;
 #[path = "export_3mf_sliced/direct_variants.rs"]
