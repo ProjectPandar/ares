@@ -53,7 +53,7 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         crate::project::raw_settings::RawConfigValue,
     > = serde_json::from_str(json).map_err(|error| error.to_string())?;
     let mut scalar_check = fields.clone();
-    crate::options::json_deserialize::decode_document_scalar_strings(&mut scalar_check)?;
+    crate::options::json_deserialize::validate_document_scalars(&mut scalar_check)?;
     let mut invalid_json_types = Vec::new();
     fields.retain(|key, value| {
         if !preset_metadata_key(key)
