@@ -5,8 +5,6 @@ mod saved_plates;
 mod shared;
 use saved_plates::translate_saved_plates;
 
-use std::collections::BTreeMap;
-
 use shared::SharedCenter;
 
 use super::super::plate_selection::{compute_colum_count, plate_origin_at};
@@ -17,7 +15,7 @@ use crate::project::{
     CliPlatePlacement, effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue,
 };
 use crate::{
-    Point2d, Point3d, SliceError,
+    Point2d, SliceError,
     plater::{cli_recenter_bounds, cli_shrink_tower_bounds},
 };
 
@@ -343,9 +341,9 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
     ];
     let raw = &mut project.documents.project_settings_raw;
     shift_wipe_tower(raw, offset, defaults);
-    for (positions, delta) in [
-        (&mut print.wipe_tower_x.0, offset[0]),
-        (&mut print.wipe_tower_y.0, offset[1]),
+    for (key, positions, delta) in [
+        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
+        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
     ] {
         if let Some(position) = positions.first_mut() {
             position.0 += delta;

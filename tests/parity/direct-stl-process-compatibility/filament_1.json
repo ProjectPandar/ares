@@ -1,6 +1,6 @@
 {
  "type": "filament",
- "name": "W29 filament 1",
+ "name": "Sweep filament 1",
  "from": "User",
  "activate_air_filtration": [
   "0"

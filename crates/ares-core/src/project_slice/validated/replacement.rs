@@ -19,7 +19,6 @@ pub(super) fn slice(
         &ConfigOverrides,
     ),
     metadata: GenerationMetadata,
-    overrides: &ConfigOverrides,
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     let embedded = loaded.embedded_raw().cloned();

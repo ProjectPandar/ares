@@ -148,12 +148,23 @@ pub(super) fn clip_plate(
             .iter()
             .map(|points| polygon(global_bed_points(&traversal.project, points), scale))
             .collect::<Result<Vec<_>, _>>()?;
-        // Model.cpp:3026 selects the first flat difference result.
-        Some(
+        let bed = if excluded.is_empty() {
+            // Model.cpp:3263 skips diff() when there are no exclusion polygons.
+            bed
+        } else {
+            // Model.cpp:3263 selects the first flat difference result.
             difference_polygons_paths(&[bed], &excluded)
                 .map_err(brim_geometry_error)?
-                .swap_remove(0),
-        )
+                .into_iter()
+                .next()
+                .ok_or_else(|| {
+                    SliceError::bed_exclude_covers_bed(
+                        &traversal.resolved.views.full,
+                        traversal.project.first_plate_id(),
+                    )
+                })?
+        };
+        Some(bed)
     } else {
         // Print.cpp:getObjectExtruderMap / Brim.cpp:666,697-699: logical wall → physical slot;
         // a physical slot without a configured area entry adds no bed-exterior border.
