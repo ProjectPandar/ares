@@ -88,10 +88,8 @@ pub(crate) fn export_prepared_settings(
     overrides: &ConfigOverrides,
     filament_count: usize,
 ) -> Result<Vec<u8>, SliceError> {
-    // OrcaSlicer.cpp:3849–4023 prepares the missing matrix before default completion.
-    if !raw.contains_key("flush_volumes_matrix") {
-        prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
-    }
+    // OrcaSlicer.cpp:3849–4023 prepares the palette and matrix before default completion.
+    prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
     export_loaded_settings(raw, filament_count)
 }
 

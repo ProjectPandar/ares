@@ -71,16 +71,38 @@ impl<'a> SparseVariants<'a> {
         }
     }
 
-    pub(super) fn values(&self, embedded: &ProjectSettingsRaw, key: &str) -> Vec<RawConfigValue> {
+    pub(super) fn values(
+        &self,
+        embedded: &ProjectSettingsRaw,
+        key: &str,
+    ) -> Result<Vec<RawConfigValue>, crate::SliceError> {
         let embedded_value = embedded.get(key);
+        let default = crate::profiles::filament_definition_default(key)?
+            .expect("variant option has a definition default")
+            .element(0)
+            .cloned()
+            .expect("variant definition default has an element");
+        // `PrintConfig.cpp:11408-11409`: normalization only expands a present
+        // self-index whose maximum is below its own length.
+        let expands_defaults = embedded
+            .get("filament_self_index")
+            .map(|value| {
+                let ids: Vec<i32> = (0..value.len())
+                    .filter_map(|index| value.element(index))
+                    .filter_map(|entry| entry.token()?.parse::<i32>().ok())
+                    .collect();
+                let max = ids.iter().copied().max().unwrap_or(0);
+                max > 0 && max < ids.len() as i32
+            })
+            .unwrap_or(false);
         let mut values = Vec::new();
         for slot in &self.slots {
             let slot_values = match slot.loaded {
                 Some(loaded) => match loaded.get(key) {
                     Some(value) => Self::expanded(value, 0..slot.count).collect(),
-                    None => kept_values(slot, embedded_value, values.first()),
+                    None => kept_values(slot, embedded_value, &default, expands_defaults),
                 },
-                None => existing_values(slot, embedded_value),
+                None => existing_values(slot, embedded_value, &default, expands_defaults),
             };
             values.extend(slot_values);
         }
@@ -92,7 +114,10 @@ impl<'a> SparseVariants<'a> {
             );
         }
         values.truncate(self.length);
-        values
+        while embedded_value.is_none() && expands_defaults && values.len() < self.length {
+            values.push(default.clone());
+        }
+        Ok(values)
     }
 
     pub(super) fn self_index(&self) -> Vec<RawConfigValue> {
@@ -114,44 +139,62 @@ impl<'a> SparseVariants<'a> {
     }
 }
 
-fn existing_values(slot: &Slot<'_>, embedded: Option<&RawConfigValue>) -> Vec<RawConfigValue> {
-    let Some(embedded) = embedded else {
-        return Vec::new();
-    };
-    slot.old
-        .clone()
-        .filter_map(|index| embedded.element(index).cloned())
-        .collect()
+fn existing_values(
+    slot: &Slot<'_>,
+    embedded: Option<&RawConfigValue>,
+    default: &RawConfigValue,
+    expands_defaults: bool,
+) -> Vec<RawConfigValue> {
+    match embedded {
+        Some(embedded) => slot
+            .old
+            .clone()
+            .filter_map(|index| embedded.element(index).cloned())
+            .collect(),
+        None if expands_defaults => vec![default.clone(); slot.old.len()],
+        None => Vec::new(),
+    }
 }
 
 fn kept_values(
     slot: &Slot<'_>,
     embedded: Option<&RawConfigValue>,
-    fallback: Option<&RawConfigValue>,
+    default: &RawConfigValue,
+    expands_defaults: bool,
 ) -> Vec<RawConfigValue> {
     let Some(embedded_value) = embedded else {
-        return Vec::new();
+        return if expands_defaults {
+            vec![default.clone(); slot.count]
+        } else {
+            Vec::new()
+        };
     };
+    // `Config.hpp:687-712`: a shorter existing vector repeats its own first
+    // element, not the definition default, and a loaded filament without the
+    // key leaves the embedded slot untouched.
     if embedded_value.len() < slot.old.end {
-        return Vec::new();
+        return slot
+            .old
+            .clone()
+            .filter_map(|index| embedded_value.element(index).cloned())
+            .collect();
     }
-    let first = embedded
-        .and_then(|value| value.element(slot.old.start))
+    let first = embedded_value
+        .element(slot.old.start)
         .cloned()
-        .or_else(|| fallback.cloned());
-    let empty = || RawConfigValue::Text(String::new());
+        .expect("embedded value covers the old variant range");
     let mut kept = Vec::with_capacity(slot.count);
     for variant in slot.loaded_variants.iter().take(slot.count) {
         let value = slot
             .old_variants
             .iter()
             .position(|old| old == variant)
-            .and_then(|index| embedded.and_then(|value| value.element(slot.old.start + index)))
+            .and_then(|index| embedded_value.element(slot.old.start + index))
             .cloned()
-            .or_else(|| first.clone());
-        kept.push(value.unwrap_or_else(empty));
+            .unwrap_or_else(|| first.clone());
+        kept.push(value);
     }
-    kept.resize(slot.count, first.unwrap_or_else(empty));
+    kept.resize(slot.count, first);
     kept
 }
 
