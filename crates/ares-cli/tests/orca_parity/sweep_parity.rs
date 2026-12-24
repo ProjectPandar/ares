@@ -33,6 +33,9 @@ mod validate_order;
 #[path = "sweep_parity/b1_validate_tower_checks.rs"]
 mod b1_validate_tower_checks;
 
+#[path = "sweep_parity/b2_tower_fit.rs"]
+mod b2_tower_fit;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

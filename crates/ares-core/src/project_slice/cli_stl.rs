@@ -194,6 +194,7 @@ fn precheck(
         mut project,
         preparation,
         arranged_without_rotations,
+        fit_tower,
         ..
     } = profile_entry::load_profile_slice(
         &mut source,
@@ -224,11 +225,13 @@ fn precheck(
     }
     for &id in &plates {
         *current = id;
-        project = crate::plater::fit_slice_wipe_tower(
-            project,
-            Some(id),
-            Some((&preparation, source.overrides)),
-        )?;
+        if fit_tower {
+            project = crate::plater::fit_slice_wipe_tower(
+                project,
+                Some(id),
+                Some((&preparation, source.overrides)),
+            )?;
+        }
     }
     let states = plates
         .into_iter()

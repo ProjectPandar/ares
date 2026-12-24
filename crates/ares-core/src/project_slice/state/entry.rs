@@ -31,7 +31,7 @@ pub(in crate::project_slice) fn prepare_project_source(
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
     prepare_loaded_project_slice_with_validation(
-        loaded.project,
+        (loaded.project, loaded.fit_tower),
         (loaded.plate, None),
         validation,
         Some((&loaded.preparation, overrides)),
