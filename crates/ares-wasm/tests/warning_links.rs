@@ -205,3 +205,44 @@ fn layered_warning_with_two_offenders_keeps_first_link() {
     );
     assert_eq!(first_name, "cube0.stl");
 }
+
+#[test]
+fn validation_warning_stays_beside_later_custom_gcode_error() {
+    let original = std::fs::read(repo().join(BELT_FIRST)).unwrap();
+    let Some(native_warning) = native_outcome(&repo().join(BELT_FIRST), 1) else {
+        return;
+    };
+    assert_eq!(native_warning.validation.len(), 1);
+    let patched = patch_config(&original, |config| {
+        config["layer_change_gcode"] = json!("{ares_missing_variable}");
+    });
+    let path = temp_path("belt-custom-gcode-error.3mf");
+    std::fs::write(&path, &patched).unwrap();
+    let Some(native_error) = native_outcome(&path, 1) else {
+        return;
+    };
+    assert!(
+        native_error
+            .stderr
+            .starts_with("Failed to generate G-code for invalid custom G-code.")
+    );
+    let metadata = scene_metadata(&original);
+    let (object_id, object_name) = scene_object_by_name(&metadata, "cube-plate-1.stl");
+    let failure = slice_failure(&patched, 1);
+    let failure_json: Value = serde_json::from_str(&failure.json()).unwrap();
+    assert_eq!(
+        failure_json,
+        json!({
+            "message": native_error.stderr,
+            "warnings": [{
+                "kind": "validation",
+                "message": native_warning.validation[0],
+                "target": {
+                    "objectId": object_id,
+                    "objectName": object_name,
+                    "optionKey": "brim_type",
+                },
+            }],
+        })
+    );
+}
