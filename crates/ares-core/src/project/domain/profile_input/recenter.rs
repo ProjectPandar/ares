@@ -327,16 +327,18 @@ fn shift_stored_plate_anchors(
 
 fn translate_plate(project: &mut Project, offset: [f64; 2]) {
     project.translate_all_instances(offset);
-    let raw = &mut project.documents.project_settings_raw;
-    shift_wipe_tower(raw, offset);
     let print = &mut project.settings.project.print;
-    for (key, positions, delta) in [
-        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
-        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
+    let defaults = [
+        print.wipe_tower_x.0.first().map_or(0.0, |value| value.0),
+        print.wipe_tower_y.0.first().map_or(0.0, |value| value.0),
+    ];
+    let raw = &mut project.documents.project_settings_raw;
+    shift_wipe_tower(raw, offset, defaults);
+    for (positions, delta) in [
+        (&mut print.wipe_tower_x.0, offset[0]),
+        (&mut print.wipe_tower_y.0, offset[1]),
     ] {
-        if raw.contains_key(key)
-            && let Some(position) = positions.first_mut()
-        {
+        if let Some(position) = positions.first_mut() {
             position.0 += delta;
         }
     }
