@@ -54,3 +54,24 @@ contract.
 Ares refuses the archive with the typed `SliceError::EmbeddedFilamentPresetEmptyId`
 (CLI exit `1`, message `embedded filament preset has an empty filament_settings_id`,
 no output archive) instead of reading `values[0]` from an empty list.
+
+## Legacy `print_setting_N.config` INI
+
+`bbs_3mf.cpp:2067-2069,2846` loads legacy `Metadata/print_setting_N.config`
+members with `ConfigBase::load_from_ini` (boost property_tree `read_ini`,
+`Config.cpp:1175-1191`). Ares follows its sections (text up to the first `]`,
+trailing text ignored), duplicate-key / duplicate-section / missing `=` /
+empty-key / unmatched-`[` errors, and keeps non-empty sections as top-level
+entries with an empty value so a section named like a String option sets it
+to `""` and one named like a numeric option reports Native's
+`Invalid value provided for parameter <key>: `. Root options with non-UTF-8
+values that Native parses as numbers report the same Native invalid-value
+message.
+
+For a text option (`String`/`Strings`, e.g. `notes`, `print_settings_id`, a
+G-code) carrying non-UTF-8 bytes, Native reaches `nlohmann::json` serialization
+and aborts (`type_error.316`, SIGABRT); Ares cannot store non-UTF-8 in its
+`String` model, so it returns the typed `SliceError::EmbeddedPresetIni`
+(CLI exit 250, message `legacy INI text value for <key> is not valid UTF-8`,
+no archive) with its own wording instead of reproducing the crash. Unknown
+options with non-UTF-8 values stay ignored.

@@ -304,6 +304,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
             replacement,
             (upward, refresh, sliced_plate, request.overrides),
             metadata,
+            request.overrides,
             context,
         );
     }

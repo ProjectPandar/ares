@@ -14,6 +14,7 @@ mod options;
 mod plain;
 mod preflight;
 mod progress;
+mod route;
 mod saved;
 mod stl;
 
@@ -30,38 +31,21 @@ pub(super) async fn run_direct(
     let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
-    let stl = args.inputs.iter().all(|path| {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
-    });
-    let sliced = args.selection.is_some();
-    let single_stl = stl && args.inputs.len() == 1;
-    let stl_unsliced = stl && args.selection.is_some_and(|plate| plate > 1);
-    let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
-    let stl_selected = stl_unsliced || stl_invalid;
-    let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
-    let arranged_stl =
-        stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
-    let stl_multi_unsliced =
-        stl && args.inputs.len() > 1 && args.selection.is_none_or(|plate| plate > 1);
-    let plain_multi = !stl
-        && args.inputs.len() > 1
-        && args.inputs.iter().all(|path| {
-            path.extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-        });
-    let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);
-    let stl_slice_route = single_stl && matches!(args.selection, Some(0 | 1));
-    let publish_stl_gcode = (stl_slice_route || arranged_stl) && explicit_presets;
-    let loose_gcode = stl::loose_gcode(args, publish_stl_gcode);
-    let placement = if args.arrange.disabled() {
-        ares_core::Placement::None
-    } else {
-        ares_core::Placement::Arrange
-    };
-    let orient_stl = args.orient == Some(1) && stl;
+    let route::Route {
+        obj_input,
+        stl,
+        sliced,
+        stl_unsliced,
+        stl_selected,
+        arranged_stl,
+        plain_multi,
+        plain_multi_unsliced,
+        publish_stl_gcode,
+        loose_gcode,
+        placement,
+        orient_stl,
+        multi,
+    } = route::Route::new(args);
     args.diagnostics.startup_version();
     let version_report = version_report(args);
     let input_paths = args.inputs.clone();
@@ -82,7 +66,7 @@ pub(super) async fn run_direct(
         return Err(unsupported_option(&output, "--export-statistics"));
     }
     let failed = |detail| CliFailure::project_export(&output, false, detail);
-    if args.inputs.len() != 1 && !arranged_stl && !stl_multi_unsliced && !plain_multi_unsliced {
+    if args.inputs.len() != 1 && !multi {
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
         ));
@@ -118,22 +102,25 @@ pub(super) async fn run_direct(
     if args.convert_unit && !stl && !(saved_input && matches!(args.selection, Some(0 | 1))) {
         return Err(unsupported_option(&output, "--convert-unit"));
     }
-    if sliced && !stl && !saved_input && !plain_3mf && !plain_multi {
+    let obj_unsliced = obj_input && args.selection.is_none_or(|plate| plate > 1);
+    if sliced && !stl && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced {
         return Err(failed(
             "--slice with --export-3mf supports 3MF and STL inputs, not OBJ".to_owned(),
         ));
     }
     let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);
-    let unsliced_project_route = !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced);
+    let unsliced_project_route =
+        !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced);
     let orient_saved = args.orient == Some(1) && unsliced_project_route;
     let arrange_saved =
         unsliced_project_route && saved::auto_arrange_saved(args, stl, sliced, &models);
-    let unsliced_export = !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced;
-    let plain_input = plain_3mf || plain_multi;
+    let unsliced_export =
+        !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
+    let plain_input = plain_3mf || plain_multi || obj_unsliced;
     let saved_zero = saved_input && args.selection == Some(0);
     let mut upward_report = Vec::new();
     let unsliced_project = if !stl
-        && (!sliced || plain_range_unsliced || plain_multi_unsliced)
+        && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced)
         && !models.is_empty()
     {
         if plain_multi {
@@ -143,14 +130,16 @@ pub(super) async fn run_direct(
                 .collect();
             let project = ares_core::CliUnsliced3mf::admit_many(&refs)
                 .map_err(|error| import_error(error, &args.inputs))?
-                .with_min_save(args.min_save);
+                .with_min_save(args.min_save)
+                .with_model_metadata(&args.model_metadata());
             warnings.record(&args.inputs[0], &version_report, project.substitutions());
             Some(project.with_volume_repair(args.repair == Some(true)))
         } else if models.len() == 1 {
             let (input, filename) = &models[0];
             let project = ares_core::CliUnsliced3mf::admit(input, filename)
                 .map_err(|error| import_error(error, &args.inputs))?
-                .with_min_save(args.min_save);
+                .with_min_save(args.min_save)
+                .with_model_metadata(&args.model_metadata());
             warnings.record(&args.inputs[0], &version_report, project.substitutions());
             Some(project.with_volume_repair(args.repair == Some(true)))
         } else {
@@ -206,7 +195,12 @@ pub(super) async fn run_direct(
         }
         let filename = models[0].1;
         let metadata = args.model_metadata();
-        match stl::import_models(models, args.convert_unit, args.saved_transform.ordered()) {
+        match stl::import_models(
+            models,
+            args.convert_unit,
+            args.saved_transform.ordered(),
+            obj_input,
+        ) {
             Ok(imported) => {
                 technology?;
                 stl::export_stl(
@@ -327,6 +321,7 @@ pub(super) async fn run_direct(
                 slice_failure(err, &version_report, 0)
                     .with_upward_report(std::mem::take(&mut upward_report))
             }
+            SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(stl)),
             SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();

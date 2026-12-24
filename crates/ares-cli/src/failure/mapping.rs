@@ -359,6 +359,7 @@ pub(crate) fn slice_error_to_failure_staged(
         | SliceError::InvalidInput(_)
         | SliceError::LoadedFilamentsExceedProject { .. }
         | SliceError::EmbeddedFilamentPresetEmptyId
+        | SliceError::EmbeddedPresetIni(_)
         | SliceError::StlRepairCycle
         | SliceError::NonFiniteStlGeometry
         | SliceError::GcodePathConflict(_)
