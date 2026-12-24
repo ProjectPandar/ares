@@ -37,6 +37,7 @@ impl<'a> SlicerContext<'a> {
             cli_skip_objects: self.cli_skip_objects,
             cli_repetitions: self.cli_repetitions,
             cli_ensure_on_bed: self.cli_ensure_on_bed,
+            cli_orient: self.cli_orient,
             enable_timelapse: self.enable_timelapse,
             custom_gcodes: self.custom_gcodes.clone(),
             downward: None,

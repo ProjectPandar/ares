@@ -234,12 +234,7 @@ pub(in crate::project::export) fn from_saved_selection(
     Ok((
         SavedModel {
             objects,
-            orca_version: doc
-                .metadata
-                .iter()
-                .rev()
-                .find(|m| m.name == "OrcaSlicer")
-                .map(|m| m.value.clone()),
+            metadata: documents.model_metadata.clone(),
             thumbnails,
             cut_information: crate::project::cut_information::write(project.objects())?,
         },

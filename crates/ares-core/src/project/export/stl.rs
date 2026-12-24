@@ -5,7 +5,9 @@ use super::{
     saved_presets::assign_geometric, write_package, write_project_settings_raw,
 };
 use crate::profiles::entry::load_settings::with_load_settings_source;
-use crate::project_slice::{ProjectInput, load_and_place_with_arrange_options};
+use crate::project_slice::{
+    ProjectInput, load_and_place_export_models, load_and_place_with_arrange_options,
+};
 use crate::{
     ConfigOverrides, ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement,
     SliceError,
@@ -58,6 +60,7 @@ pub fn export_imported_stl_3mf_with_overrides(
         (presets, overrides),
         (placement, orient, uptodate),
         (false, None, false, None),
+        false,
     )
 }
 
@@ -109,11 +112,31 @@ pub fn validate_stl_preset_stages(
 /// Export an STL with the CLI's placement, Auto Orient and arrangement options.
 pub fn export_imported_stl_3mf_with_arrange_options(
     model: &ImportedStl,
+    presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
+    modes: (Placement, bool, bool),
+    arrange: (bool, Option<bool>, bool, Option<bool>),
+    min_save: bool,
+) -> Result<Vec<u8>, SliceError> {
+    export_imported_stl_models_3mf(
+        std::slice::from_ref(model),
+        presets,
+        modes,
+        arrange,
+        min_save,
+    )
+}
+
+/// Merge several imported STL models into one project before placement,
+/// matching the upstream merge loop (`OrcaSlicer.cpp:4039-4056`).
+pub fn export_imported_stl_models_3mf(
+    models: &[ImportedStl],
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (placement, orient, uptodate): (Placement, bool, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
+    min_save: bool,
 ) -> Result<Vec<u8>, SliceError> {
-    let filename = model.volume().name();
+    let single = models.len() == 1;
+    let filename = models.first().map_or("", |model| model.volume().name());
     if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
         return Err(invalid(
             "export requires a source filename without a directory",
@@ -134,56 +157,65 @@ pub fn export_imported_stl_3mf_with_arrange_options(
         sliced_plate: &mut Default::default(),
     };
     // Model.cpp:2793–2808 records the import centering offset separately from pose.
-    let source_offset = model
-        .cli_source_offset()
-        .or_else(|| orient.then(|| model.volume().stl_source_offset()));
-    with_load_settings_source(
-        (ProjectInput::ImportedStl(model), &[], None),
-        request,
-        None,
-        false,
-        |source| {
-            let profile = source.profile.expect("loaded settings profile");
-            let project = load_and_place_with_arrange_options(&source, profile, arrange)?;
-            if has_presets {
-                crate::project_slice::run_preset_stages(
-                    &project,
-                    profile,
-                    source.overrides,
-                    source.input.has_embedded_3mf(),
-                )?;
-            }
-            // OrcaSlicer.cpp:4277–4283 validates composed settings before exporting.
-            project
-                .settings()
-                .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-            let model = placed_stl_model(&project, source_offset, placement != Placement::Center)?;
-            let raw = unsliced_stl_settings(&project, uptodate, source.overrides)?;
-            let settings = write_project_settings_raw(&raw)?;
-            let saved_plates: Vec<SavedPlate> = if placement == Placement::None {
-                Vec::new()
-            } else {
-                let mut plate = SavedPlate::plain(Vec::new());
-                assign_geometric(&project, std::slice::from_mut(&mut plate));
-                vec![plate]
-            };
-            write_package(
-                &model.objects,
-                settings,
+    let source_offset = single
+        .then(|| {
+            models[0]
+                .cli_source_offset()
+                .or_else(|| orient.then(|| models[0].volume().stl_source_offset()))
+        })
+        .and_then(|offset| offset);
+    let base = (!single).then(|| crate::Project::from_cli_stl_models(models.to_vec()));
+    let input = if single {
+        ProjectInput::ImportedStl(&models[0])
+    } else {
+        ProjectInput::Model(base.as_ref().unwrap())
+    };
+    with_load_settings_source((input, &[], None), request, None, false, |source| {
+        let profile = source.profile.expect("loaded settings profile");
+        let project = if single {
+            load_and_place_with_arrange_options(&source, profile, arrange)?
+        } else {
+            load_and_place_export_models(&source, profile, arrange)?
+        };
+        if has_presets {
+            crate::project_slice::run_preset_stages(
+                &project,
+                profile,
+                source.overrides,
+                source.input.has_embedded_3mf(),
+            )?;
+        }
+        // OrcaSlicer.cpp:4277–4283 validates composed settings before exporting.
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+        let model = placed_stl_model(&project, source_offset, placement != Placement::Center)?;
+        let raw = unsliced_stl_settings(&project, uptodate, source.overrides)?;
+        let settings = write_project_settings_raw(&raw)?;
+        let saved_plates: Vec<SavedPlate> = if placement == Placement::None {
+            Vec::new()
+        } else {
+            let mut plate = SavedPlate::plain(Vec::new());
+            assign_geometric(&project, std::slice::from_mut(&mut plate));
+            vec![plate]
+        };
+        write_package(
+            &model.objects,
+            settings,
+            None,
+            (
+                &BTreeMap::new(),
+                saved_plates,
                 None,
-                (
-                    &BTreeMap::new(),
-                    saved_plates,
-                    None,
-                    Vec::new(),
-                    Vec::new(),
-                    None,
-                    None,
-                    None,
-                    model.cut_information,
-                ),
+                Vec::new(),
+                Vec::new(),
                 None,
-            )
-        },
-    )
+                None,
+                None,
+                Vec::new(),
+                model.cut_information,
+            ),
+            (None, min_save),
+        )
+    })
 }

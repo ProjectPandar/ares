@@ -24,10 +24,10 @@ impl PlainBuildTransform {
                         let [x, y, z] = p.map(f64::from);
                         a * x + b * y + c * z
                     })
-                    .fold(f64::INFINITY, f64::min)
+                    .fold(f64::MAX, f64::min)
                     + shift
             })
-            .fold(f64::INFINITY, f64::min);
+            .fold(f64::MAX, f64::min);
         if min_z == 0.0 {
             instance
         } else {

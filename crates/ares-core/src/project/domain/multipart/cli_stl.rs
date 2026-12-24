@@ -178,7 +178,7 @@ impl CliModel {
     }
 }
 
-fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
+fn append_stl(mut model: ImportedStl, objects: &mut Vec<ProjectObject>) {
     let transform = model.ground_transform();
     let count = usize::from(model.cli_clone_count);
     let primary_printable = model.instance_printable;
@@ -196,6 +196,9 @@ fn append_stl(model: ImportedStl, objects: &mut Vec<ProjectObject>) {
         })
         .collect();
     let filament_slot = model.cli_filament_slot;
+    if let Some(offset) = model.cli_source_offset() {
+        model.volume.source_provenance.offset = offset.map(|value| Some(f64::from(value)));
+    }
     for (copy, volume) in std::iter::repeat_n(model.volume, count).enumerate() {
         let mut object = mesh_object(volume, transform, primary_printable, primary_auto_drop);
         for &(extra, printable, auto_drop) in &extras {
@@ -250,7 +253,14 @@ impl Project {
         Self::from_cli_models(models.into_iter().map(Into::into).collect())
     }
 
-    pub(crate) fn from_cli_models(mut models: Vec<CliModel>) -> Self {
+    pub(crate) fn from_cli_models(models: Vec<CliModel>) -> Self {
+        Self::from_cli_models_with_splits(models, 0)
+    }
+
+    pub(crate) fn from_cli_models_with_splits(
+        mut models: Vec<CliModel>,
+        split_copies: u32,
+    ) -> Self {
         if matches!(models.first(), Some(CliModel::Saved(_))) {
             let CliModel::Saved(project) = models.remove(0) else {
                 unreachable!();
@@ -303,7 +313,9 @@ impl Project {
                 .for_each(|object| labels.add_object_volumes(object.volumes.len()));
             labels
         } else {
-            ObjectIdCounter::cli_merge(count, &objects, clones, first_archive)
+            let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, first_archive);
+            labels.add_import_skips(split_copies.saturating_mul(4));
+            labels
         };
         let mut instances = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
