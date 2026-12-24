@@ -93,6 +93,8 @@ mod repair_flat;
 mod repair_flat_legalize;
 #[path = "export_stl/repair_multi.rs"]
 mod repair_multi;
+#[path = "export_stl/repair_remesh.rs"]
+mod repair_remesh;
 #[path = "export_stl/repair_route.rs"]
 pub(super) mod repair_route;
 #[path = "export_stl/repair_self_intersection.rs"]

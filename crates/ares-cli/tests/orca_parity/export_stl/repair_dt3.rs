@@ -105,3 +105,39 @@ fn export_stl_repair_dt3_almost_flat_rounded_150_matches_native() {
     let (vertices, faces) = almost_flat_rounded_hole(150);
     compare_synthetic_covered("Dt3AlmostFlatRounded150.stl", &vertices, &faces);
 }
+
+/// A non-planar open ring with a 20,000-vertex boundary: the 3D Delaunay
+/// triangulation has more live cells than the ascending Compact_container
+/// blocks hold, so DT3 refuses by name instead of using crossing blocks.
+fn wavy_ring(n: usize) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let mut state = 88_172_645_463_325_252u64;
+    let mut rnd = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0
+    };
+    let mut vertices = vec![[0.0, 0.0, 20.0]];
+    for i in 0..n {
+        let t = std::f64::consts::TAU * i as f64 / n as f64;
+        let r = 10.0 * (1.0 + 0.3 * (7.0 * t).cos()) + 0.01 * rnd();
+        let z = 3.0 * (7.0 * t).sin() + 0.01 * rnd();
+        vertices.push([(r * t.cos()) as f32, (r * t.sin()) as f32, z as f32]);
+    }
+    let mut faces = Vec::new();
+    for i in 0..n {
+        faces.push([0, 1 + (i + 1) % n, 1 + i]);
+    }
+    (vertices, faces)
+}
+
+#[test]
+fn export_stl_repair_dt3_ring_20000_fails_named_error() {
+    let (vertices, faces) = wavy_ring(20_000);
+    let error = export_stl(&soup_stl(&vertices, &faces), "WavyRing20000.stl", true).unwrap_err();
+    assert!(matches!(error, SliceError::StlRepairOrderDependentHole));
+    assert_eq!(
+        error.to_string(),
+        "STL repair requires a hole triangulation independent of memory layout"
+    );
+}
