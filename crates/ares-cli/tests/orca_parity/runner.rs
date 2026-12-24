@@ -72,6 +72,9 @@ mod aligned_rectilinear_multiline;
 #[path = "runner/aligned_template_identity.rs"]
 mod aligned_template_identity;
 
+#[path = "gcode_moves_oracle.rs"]
+mod gcode_moves_oracle;
+
 #[path = "runner/stock_project_native_stream.rs"]
 mod stock_project_native_stream;
 

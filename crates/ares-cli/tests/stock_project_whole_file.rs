@@ -1,8 +1,6 @@
 #[path = "stock_project_whole_file/golden.rs"]
 mod golden;
 // Diagnostic-only parsers and behavioral tests, never acceptance fallback.
-#[path = "stock_project_whole_file/semantic.rs"]
-mod semantic;
 #[path = "stock_project_whole_file/tests.rs"]
 mod tests;
 

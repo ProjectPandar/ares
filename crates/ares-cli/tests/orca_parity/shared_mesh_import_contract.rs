@@ -1,6 +1,8 @@
 //! bbs_3mf.cpp:2058-2082/3851-3872/4867-4891, approved SPEC415d796bd.
 use crate::shared_mesh_centering::compare_scope;
 
+#[path = "../stock_project_whole_file/ordered_bytes_tests.rs"]
+pub(crate) mod ordered_bytes_tests;
 #[path = "stl_format_detection.rs"]
 mod stl_format_detection;
 #[path = "stl_import_repair.rs"]
