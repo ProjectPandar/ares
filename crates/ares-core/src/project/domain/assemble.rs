@@ -10,8 +10,7 @@ use super::{Project, ProjectInstance, ProjectObject, ProjectVolume};
 mod merge;
 use merge::{
     append_split_members, assembly_bounds, assembly_center, assign_volume_ids, local_brim_points,
-    merge_members, remove_partial_instances, select_object_row, shift_volumes, volume_extruder,
-    volume_sort_key, whole_object_plan,
+    merge_members, remove_partial_instances, select_object_row, shift_volumes, whole_object_plan,
 };
 
 pub(super) struct Member {
@@ -23,6 +22,7 @@ pub(super) struct Member {
     pub(super) layer_ranges: Vec<crate::project::layer_config_ranges::LayerConfigRange>,
     pub(super) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
     pub(super) source_model_path: String,
+    pub(super) single_volume_extruder: Option<crate::OrcaInt>,
 }
 
 struct MemberPlan {
@@ -156,10 +156,16 @@ impl Project {
         for volume in &source.volumes {
             let mut copied = volume.clone();
             copied.transform = transform.then(copied.transform);
-            copied.source_transform = Transform3d::IDENTITY;
-            copied.region_overrides.extruder = volume_extruder(volume, source);
+            if copied.region_overrides.extruder.is_none() {
+                copied.region_overrides.extruder = source.region_overrides.extruder;
+            }
             volumes.push(copied);
         }
+        let single_volume_extruder = if source.volumes.len() == 1 {
+            source.region_overrides.extruder
+        } else {
+            None
+        };
         Ok(Member {
             instance_transform: transform,
             printable: placed.printable(),
@@ -173,17 +179,17 @@ impl Project {
             layer_ranges: source.layer_config_ranges.clone(),
             brim_points: source.brim_points.clone(),
             source_model_path: source.source_model_path.clone(),
+            single_volume_extruder,
         })
     }
 
     fn build_assembly(
-        &self,
+        &mut self,
         members: &[Member],
         identify_id: u32,
     ) -> Result<ProjectObject, SliceError> {
         let merged = merge_members(members)?;
         let mut volumes = merged.volumes;
-        volumes.sort_by_key(volume_sort_key);
         let (min, max) = assembly_bounds(&volumes);
         let center = assembly_center(min, max);
         let auto_drop = members.iter().all(|member| member.auto_drop);
@@ -199,10 +205,8 @@ impl Project {
             center[2] + z_shift,
         ));
         let brim_points = local_brim_points(merged.brim_points, transform);
-        let (object_id, volume_id) = (
-            self.next_assemble_object_id(),
-            self.next_assemble_volume_id(),
-        );
+        let object_id = self.allocate_object_id();
+        let volume_id = self.allocate_volume_ids(volumes.len());
         assign_volume_ids(&mut volumes, volume_id);
         let mut instance = ProjectInstance::new(
             [object_id, 0, identify_id],
@@ -227,25 +231,6 @@ impl Project {
         assembly.layer_config_ranges = merged.layer_ranges;
         assembly.brim_points = brim_points;
         Ok(assembly)
-    }
-
-    fn next_assemble_object_id(&self) -> u32 {
-        self.objects
-            .iter()
-            .map(ProjectObject::id)
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1)
-    }
-
-    fn next_assemble_volume_id(&self) -> u32 {
-        self.objects
-            .iter()
-            .flat_map(ProjectObject::volumes)
-            .map(ProjectVolume::id)
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1)
     }
 
     fn install_assembly(&mut self, plan: MemberPlan, assembly: ProjectObject) {

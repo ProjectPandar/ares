@@ -244,6 +244,8 @@ impl Project {
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             // OrcaSlicer.cpp:5690 `model.curr_plate_index = index`.
             curr_plate_index: source_index as i32,
+            next_object_id: self.next_object_id,
+            next_volume_id: self.next_volume_id,
         })
     }
 }

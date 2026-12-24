@@ -22,12 +22,6 @@ impl Project {
         let single_root = self.objects.len() == 1;
         let mut source_ids: Vec<u32> = self.objects.iter().map(|object| object.id).collect();
         source_ids.sort_unstable();
-        let mut next_id = source_ids
-            .iter()
-            .max()
-            .copied()
-            .unwrap_or_default()
-            .saturating_add(1);
         let mut copies: Vec<(u32, ProjectObject)> = Vec::new();
         for source_id in source_ids {
             let Some(position) = self
@@ -48,6 +42,7 @@ impl Project {
                     .get(&(source_id, ordinal))
                     .copied()
                     .unwrap_or_default();
+                let next_id = self.allocate_object_id();
                 copies.push((
                     source_id,
                     make_copy(
@@ -58,7 +53,6 @@ impl Project {
                         &popped,
                     ),
                 ));
-                next_id = next_id.saturating_add(1);
             }
         }
         let count = copies.len();

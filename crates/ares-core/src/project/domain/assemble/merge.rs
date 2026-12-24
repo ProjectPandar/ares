@@ -30,6 +30,12 @@ pub(super) fn merge_members(members: &[Member]) -> Result<MergedMembers, SliceEr
     };
     for member in members {
         merged.volumes.extend(member.volumes.iter().cloned());
+        merged.volumes.sort_by_key(volume_sort_key);
+        if let Some(extruder) = member.single_volume_extruder
+            && let Some(back) = merged.volumes.last_mut()
+        {
+            back.region_overrides.extruder = Some(extruder);
+        }
         merge_config(
             &mut merged.config_edits,
             &mut merged.object_overrides,
@@ -86,6 +92,11 @@ fn merge_layer_ranges(
             .any(|item| item.min_z() == range.min_z() && item.max_z() == range.max_z());
         if !exists {
             target.push(range.clone());
+            target.sort_by(|left, right| {
+                left.min_z()
+                    .total_cmp(&right.min_z())
+                    .then_with(|| left.max_z().total_cmp(&right.max_z()))
+            });
         }
     }
 }
@@ -124,17 +135,6 @@ pub(super) fn local_brim_points(
             point
         })
         .collect()
-}
-
-pub(super) fn volume_extruder(
-    volume: &ProjectVolume,
-    source: &ProjectObject,
-) -> Option<crate::OrcaInt> {
-    if volume.region_overrides.extruder.is_none() || source.volumes.len() == 1 {
-        source.region_overrides.extruder
-    } else {
-        volume.region_overrides.extruder
-    }
 }
 
 pub(super) fn select_object_row(
@@ -243,8 +243,10 @@ pub(super) fn volume_sort_key(volume: &ProjectVolume) -> u8 {
 }
 
 pub(super) fn whole_object_plan(objects: &[usize], plan: &mut OrderPlan) {
+    let mut ordered = objects.to_vec();
+    ordered.sort_unstable();
     let mut seen = BTreeSet::new();
-    for &object in objects {
+    for object in ordered {
         if !seen.insert(object) {
             continue;
         }

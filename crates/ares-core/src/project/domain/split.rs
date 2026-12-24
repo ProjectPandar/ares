@@ -28,8 +28,6 @@ impl Project {
         }
         let source_metadata = self.object_metadata(object);
         let multi_volume = source.volumes.len() > 1;
-        let mut next_object_id = self.next_object_id();
-        let mut next_volume_id = self.next_volume_id();
         let mut results = Vec::new();
         let mut object_counter = 1;
 
@@ -41,10 +39,8 @@ impl Project {
             let volume_overrides = volume.region_overrides.clone();
             let one_component = components.len() == 1;
             for component in components {
-                let volume_id = next_volume_id;
-                next_volume_id += 1;
-                let object_id = next_object_id;
-                next_object_id += 1;
+                let volume_id = self.allocate_volume_ids(1);
+                let object_id = self.allocate_object_id();
                 let name = split_object_name(one_component, volume, &source, object_counter);
                 object_counter += 1;
                 let (new_volume, shift) =
@@ -99,13 +95,11 @@ impl Project {
         // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
         // to the source volume's extruder id.
         let extruder = source_volume.effective_filament(source);
-        let mut next_volume_id = self.next_volume_id();
         let volumes = components
             .into_iter()
             .enumerate()
             .map(|(index, component)| {
-                let id = next_volume_id;
-                next_volume_id += 1;
+                let id = self.allocate_volume_ids(1);
                 let (mut volume, _) =
                     split_volume_geometry(&source_volume, component, id, true, true);
                 volume.region_overrides.extruder = Some(OrcaInt(extruder));
@@ -121,25 +115,6 @@ impl Project {
         // therefore follows the live instances after a split to parts.
         self.objects[object].import_instances = self.objects[object].instances.clone();
         Ok(())
-    }
-
-    fn next_object_id(&self) -> u32 {
-        self.objects
-            .iter()
-            .map(ProjectObject::id)
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1)
-    }
-
-    fn next_volume_id(&self) -> u32 {
-        self.objects
-            .iter()
-            .flat_map(ProjectObject::volumes)
-            .map(ProjectVolume::id)
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1)
     }
 
     fn replace_model_object_id(&mut self, old_id: u32, new_ids: impl Iterator<Item = u32>) {
