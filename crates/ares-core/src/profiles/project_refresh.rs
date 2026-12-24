@@ -10,7 +10,7 @@ pub(super) mod preset;
 pub(in crate::profiles) use filament::{dev_key, is_vector};
 pub(crate) use filament::{dev_key as is_filament_dev_key, set_filament_dev_options};
 pub(crate) use keys::{default_value as filament_preset_default_value, full_config_value};
-pub(crate) use preset::connection as is_connection_option;
+pub(crate) use preset::{SystemNames, connection as is_connection_option};
 mod native;
 pub use native::{NativeRefreshFile, NativeRefreshPresets};
 mod retained_defaults;
@@ -327,14 +327,11 @@ impl<'a> ProjectPresetRefresh<'a> {
 
     fn reject_oversized_machine(&self, project: &Project) -> Result<(), SliceError> {
         let raw = &project.documents().project_settings_raw;
-        let mut inherited = preset::strings(raw, "inherits_group");
-        if inherited.len() < 2 {
-            inherited.clear();
-        }
+        let inherited = preset::SystemNames::from_raw(raw)?;
         let names = preset::strings(raw, "printer_settings_id");
         let name = names.first().map(String::as_str).unwrap_or("");
         let slot = preset::strings(raw, "filament_settings_id").len() + 1;
-        let name = preset::system_name(name, &inherited, slot);
+        let name = inherited.printer(name);
         if name.is_empty() {
             return Ok(());
         }

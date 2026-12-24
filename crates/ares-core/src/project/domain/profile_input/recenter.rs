@@ -305,6 +305,16 @@ fn shift_stored_plate_anchors(
     .into_iter()
     .enumerate()
     {
+        if !raw.contains_key(key) {
+            if positions.is_empty() {
+                continue;
+            }
+            let initial = positions
+                .iter()
+                .map(|position| position.0.to_string())
+                .collect::<Vec<_>>();
+            raw.insert_strings(key, &initial);
+        }
         let Some(RawConfigValue::List(entries)) = raw.get_mut(key) else {
             continue;
         };
@@ -334,10 +344,11 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
         ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
         ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
     ] {
-        if raw.contains_key(key)
-            && let Some(position) = positions.first_mut()
-        {
+        if let Some(position) = positions.first_mut() {
             position.0 += delta;
+            if !raw.contains_key(key) {
+                raw.insert_strings(key, &[position.0.to_string()]);
+            }
         }
     }
 }

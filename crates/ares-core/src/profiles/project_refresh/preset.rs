@@ -26,6 +26,9 @@ const GCODES_KEY_SET: [&str; 12] = [
 const MACHINE_GCODES: &[&str] = GCODES_KEY_SET.split_at(10).0;
 
 mod resolved;
+mod system_names;
+pub(crate) use system_names::SystemNames;
+pub(super) use system_names::printable_size;
 
 pub(in crate::profiles) use resolved::{resolved_preset_config, system_config};
 
@@ -46,10 +49,7 @@ pub(super) fn refresh(
     scope: RefreshScope<'_>,
 ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
     let names = strings(project, "filament_settings_id");
-    let mut inherited = strings(project, "inherits_group");
-    if inherited.len() < 2 {
-        inherited.clear();
-    }
+    let inherited = SystemNames::from_raw(project)?;
     let columns = "different_settings_to_system";
     let dirty = strings(project, columns);
     let mut dirty_out = dirty.clone();
@@ -89,7 +89,11 @@ pub(super) fn refresh(
         }
         let identity = strings(project, identity_key);
         let name = identity.first().map(String::as_str).unwrap_or("");
-        let name = system_name(name, &inherited, slot);
+        let name = if kind == ProfileKind::Machine {
+            inherited.printer(name)
+        } else {
+            inherited.process(name)
+        };
         if name.is_empty() {
             continue;
         }
@@ -188,7 +192,7 @@ pub(super) fn refresh(
         .iter()
         .enumerate()
         .map(|(slot, name)| {
-            let name = system_name(name, &inherited, slot + 1);
+            let name = inherited.filament(slot, name);
             // CLI:2805–2807: a resolver miss keeps the imported filament slot.
             if name.is_empty() || lookup.filament_replaced(slot) {
                 Ok(None)
@@ -236,55 +240,6 @@ pub(super) fn normalize_authored_thumbnails(
         authored.get("thumbnails").unwrap().clone(),
     );
     Ok(())
-}
-
-pub(super) fn system_name<'a>(name: &'a str, inherited: &'a [String], slot: usize) -> &'a str {
-    inherited
-        .get(slot)
-        .map(String::as_str)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(name)
-}
-
-/// `OrcaSlicer.cpp:1899-1909,2563-2593`: the three dimensions used by the
-/// retained-machine admission, with the same bounding-box and integer truncation.
-pub(super) fn printable_size(raw: &ProjectSettingsRaw) -> [i32; 3] {
-    let points = raw
-        .get("printable_area")
-        .map(point_pairs)
-        .unwrap_or_default();
-    let (width, depth) = if points.len() >= 4 {
-        let (min_x, max_x, min_y, max_y) = points.iter().skip(1).fold(
-            (points[0].0, points[0].0, points[0].1, points[0].1),
-            |(min_x, max_x, min_y, max_y), &(x, y)| {
-                (min_x.min(x), max_x.max(x), min_y.min(y), max_y.max(y))
-            },
-        );
-        ((max_x - min_x) as i32, (max_y - min_y) as i32)
-    } else {
-        (0, 0)
-    };
-    let height = raw
-        .get("printable_height")
-        .and_then(|value| value.token())
-        .and_then(|value| value.trim().parse::<f64>().ok())
-        .map_or(0, |value| value as i32);
-    [width, depth, height]
-}
-
-fn point_pairs(value: &RawConfigValue) -> Vec<(f64, f64)> {
-    let tokens: Vec<String> = match value {
-        RawConfigValue::List(values) => values.iter().filter_map(|value| value.token()).collect(),
-        RawConfigValue::Text(value) => value.split(';').map(str::to_owned).collect(),
-        _ => Vec::new(),
-    };
-    tokens
-        .iter()
-        .filter_map(|token| {
-            let (x, y) = token.trim().split_once('x')?;
-            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
-        })
-        .collect()
 }
 
 pub(in crate::profiles) fn strings(raw: &ProjectSettingsRaw, key: &str) -> Vec<String> {

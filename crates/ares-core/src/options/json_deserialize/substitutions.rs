@@ -15,37 +15,38 @@ pub(crate) fn load_embedded_values(
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
     let mut invalid_array_at: Option<String> = None;
-    let keys: Vec<String> = values.keys().cloned().collect();
-    for key in keys {
-        let Some(definition) = option_definition(&key) else {
+    let mut remove_keys: Vec<String> = Vec::new();
+    for (key, value) in values.iter_mut() {
+        let Some(definition) = option_definition(key) else {
             continue;
         };
-        let nested_failure = match values.get(&key) {
-            Some(RawConfigValue::Text(_)) => false,
-            Some(RawConfigValue::List(items)) if !valid_str_array(items) => {
-                invalid_array_at = Some(key);
+        match value {
+            RawConfigValue::Text(_) => {}
+            RawConfigValue::List(items) if !valid_str_array(items) => {
+                invalid_array_at = Some(key.clone());
                 break;
             }
-            Some(RawConfigValue::List(items))
+            RawConfigValue::List(items)
                 if items
                     .iter()
                     .any(|item| matches!(item, RawConfigValue::List(_))) =>
             {
                 let outcome = nested_array_outcome(definition, items)?;
-                apply_nested_outcome(values, &key, outcome)
+                let (aborted, remove) = apply_nested_outcome_value(value, outcome);
+                if remove {
+                    remove_keys.push(key.clone());
+                }
+                if aborted {
+                    interrupted_at = Some(definition.key);
+                    break;
+                }
             }
-            Some(RawConfigValue::List(_)) => false,
-            Some(_) => {
-                values.remove(&key);
+            RawConfigValue::List(_) => {}
+            _ => {
+                remove_keys.push(key.clone());
                 continue;
             }
-            None => continue,
-        };
-        if nested_failure {
-            interrupted_at = Some(definition.key);
-            break;
         }
-        let value = values.get_mut(&key).expect("checked present");
         let old_wire = match value {
             RawConfigValue::Text(text)
                 if definition.kind == OptionValueKind::Strings
@@ -65,7 +66,10 @@ pub(crate) fn load_embedded_values(
         let default_wire = definition.default_wire_value;
         *value = decode(definition.kind, default_wire)
             .map_err(|error| format!("invalid PrintConfig default for {key}: {error}"))?;
-        substitutions.push(ConfigSubstitution::new(&key, &old_wire, default_wire));
+        substitutions.push(ConfigSubstitution::new(key, &old_wire, default_wire));
+    }
+    for key in remove_keys {
+        values.remove(&key);
     }
     if let Some(last) = invalid_array_at {
         values.retain(|key, _| key.as_str() < last.as_str());
@@ -103,23 +107,18 @@ fn nested_array_outcome(
     Ok(NestedOutcome::Aborted(partial))
 }
 
-fn apply_nested_outcome(
-    values: &mut BTreeMap<String, RawConfigValue>,
-    key: &str,
-    outcome: NestedOutcome,
-) -> bool {
+fn apply_nested_outcome_value(value: &mut RawConfigValue, outcome: NestedOutcome) -> (bool, bool) {
     match outcome {
         NestedOutcome::Decoded(decoded) => {
-            values.insert(key.to_owned(), decoded);
-            false
+            *value = decoded;
+            (false, false)
         }
         NestedOutcome::Aborted(partial) => {
             if let Some(partial) = partial {
-                values.insert(key.to_owned(), partial);
-            } else {
-                values.remove(key);
+                *value = partial;
+                return (true, false);
             }
-            true
+            (true, true)
         }
     }
 }

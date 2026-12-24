@@ -212,7 +212,7 @@ fn load_project_from_archive(
     let embedded = read_project_settings(archive)?;
     let project_settings_present = embedded.is_some();
     let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
-    let embedded_raw =
+    let mut embedded_raw =
         (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
@@ -226,6 +226,21 @@ fn load_project_from_archive(
             .map_err(|error| error.to_string())
     };
     settings::normalize_embedded(&mut project_settings_raw, &mut substitutions);
+    // OrcaSlicer.cpp:1899 creates the missing definition default in the
+    // loaded config; the key then counts as project-present for preset refresh.
+    if root_is_bbl_family && !project_settings_raw.contains_key("printable_area") {
+        let definition = crate::option_definition("printable_area")
+            .expect("printable_area has a definition default");
+        let default = crate::options::json_deserialize::decode(
+            definition.kind,
+            definition.default_wire_value,
+        )
+        .map_err(SliceError::InvalidInput)?;
+        project_settings_raw.insert("printable_area".to_owned(), default.clone());
+        if let Some(raw) = embedded_raw.as_mut() {
+            raw.insert("printable_area".to_owned(), default);
+        }
+    }
     // Config.cpp:1151–1171 reaches the composite conversions only on success.
     if !project_settings_raw.load_interrupted() {
         project_settings_raw.normalize_filament_values_to_variants();

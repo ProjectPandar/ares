@@ -249,16 +249,16 @@ fn machine_condition_compatible(
 /// — falling back to `printer_settings_id` when the slot or the whole
 /// group is absent or empty.
 fn printer_system_name(raw: &ProjectSettingsRaw) -> String {
-    raw.get("inherits_group")
-        .and_then(list_texts)
-        .and_then(|group| {
-            (group.len() >= 2)
-                .then(|| group.into_iter().last())
-                .flatten()
-        })
-        .filter(|name| !name.is_empty())
-        .or_else(|| raw.get("printer_settings_id").and_then(scalar_text))
-        .unwrap_or_default()
+    let system = crate::profiles::SystemNames::from_raw(raw)
+        .map(|inherited| inherited.printer_system().to_owned())
+        .unwrap_or_default();
+    if system.is_empty() {
+        raw.get("printer_settings_id")
+            .and_then(scalar_text)
+            .unwrap_or_default()
+    } else {
+        system
+    }
 }
 
 fn text_list(raw: &ProjectSettingsRaw, key: &str) -> Option<Vec<String>> {

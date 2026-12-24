@@ -111,13 +111,8 @@ impl Project {
         } else {
             embedded_count
         };
-        let non_bbl_retained_filaments = load_names.is_some()
-            && !project.documents.bbl_family_3mf
-            && selected == 0
-            && project_embedded_count > 0;
         // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
         // count stays zero and the CLI run continues.
-        let _ = non_bbl_retained_filaments;
         if selected > filament_count {
             return Err(SliceError::LoadedFilamentsExceedProject {
                 loaded: selected,

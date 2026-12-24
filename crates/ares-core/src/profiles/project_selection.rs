@@ -86,10 +86,7 @@ pub(super) fn refresh(
             "Always selection requires an ordinary FFF project".to_owned(),
         ));
     }
-    let mut inherited = strings(raw, "inherits_group");
-    if inherited.len() < 2 {
-        inherited.clear();
-    }
+    let inherited = crate::profiles::SystemNames::from_raw(raw)?;
     let machine_conditions = strings(raw, "compatible_machine_expression_group");
     let process_conditions = strings(raw, "compatible_process_expression_group");
     let differences = strings(raw, "different_settings_to_system");
@@ -110,7 +107,7 @@ pub(super) fn refresh(
     let mut retained_thumbnails = false;
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
-            ("inherits", &inherited, slot),
+            ("inherits", inherited.group(), slot),
             ("compatible_printers_condition", &machine_conditions, slot),
             (
                 "compatible_prints_condition",
@@ -124,11 +121,7 @@ pub(super) fn refresh(
             );
         }
         if kind == ProfileKind::Filament {
-            external::convert_single_filament_preset_name(
-                raw,
-                &mut combined,
-                inherited.get(slot).map_or("", String::as_str),
-            );
+            external::convert_single_filament_preset_name(raw, &mut combined, inherited.slot(slot));
         }
         combined.insert_strings(
             "compatible_printers",
@@ -178,7 +171,7 @@ pub(super) fn refresh(
             catalog,
             source: &combined,
             filament_ids: &filament_ids,
-            inherited: &inherited,
+            inherited: inherited.group(),
             machine_conditions: &machine_conditions,
             process_conditions: &process_conditions,
             differences: &differences,
