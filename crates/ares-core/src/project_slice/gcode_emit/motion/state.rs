@@ -141,6 +141,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) current_feedrate: f64,
     pub(in crate::project_slice::gcode_emit) feedrate: super::format::FeedrateFormatter,
     pub(in crate::project_slice::gcode_emit) options: MotionOptions,
+    /// Layer-start `auto_lift_type` from the outgoing filament (`GCode.cpp:6727`).
+    pub(in crate::project_slice::gcode_emit) layer_lift_mode: LiftMode,
+    /// Outgoing lift type captured before a Type1 tool switch (`GCode.cpp:1209`).
+    pub(in crate::project_slice::gcode_emit) outgoing_lift_mode: Option<LiftMode>,
     pub(in crate::project_slice::gcode_emit) force_standard_precision: bool,
     /// Current region field in GCode::m_config; object applies do not reset it.
     pub(in crate::project_slice::gcode_emit) current_seam_gap: crate::FloatOrPercent,
