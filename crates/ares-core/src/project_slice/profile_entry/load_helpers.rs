@@ -132,3 +132,56 @@ pub(crate) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
     );
     [(min_x + max_x) * 0.5, (min_y + max_y) * 0.5]
 }
+
+/// Loads with profiles and applies placement without slicing — the exact
+/// load+placement prefix of `prepare_profile_slice`.
+pub(crate) fn load_and_place_with_preparation(
+    project: &crate::project_slice::ProjectSource<'_>,
+    profile: crate::project_slice::ProfileInput<'_>,
+    upward_report: Option<&mut Vec<String>>,
+    loaded: Option<Box<crate::project::LoadedProfileProject>>,
+    (
+        orient_before_placement,
+        (allow_rotations, align_to_y_axis, avoid_extrusion_cali_region, allow_multicolor_oneplate),
+    ): (bool, (bool, Option<bool>, bool, Option<bool>)),
+) -> Result<
+    (
+        crate::Project,
+        crate::options::flush_matrix::PreparationContext,
+        bool,
+    ),
+    crate::SliceError,
+> {
+    let (mut loaded, preparation) =
+        super::load_with_profile_preparation(project, profile, upward_report, loaded)?;
+    let mut arranged_without_rotations = false;
+    if orient_before_placement {
+        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
+    }
+    if profile.placement == crate::profiles::Placement::Center {
+        let bed = bed_center(&profile.composed.settings().printer.remaining.printable_area);
+        loaded.center_instances_around_point(bed);
+        loaded.drop_instances_to_ground();
+    } else if profile.placement == crate::profiles::Placement::Arrange
+        && matches!(
+            project.input,
+            crate::project_slice::ProjectInput::ImportedStl(_)
+                | crate::project_slice::ProjectInput::ImportedObj(_)
+        )
+    {
+        let (arranged, without_rotations) = arrange_cli_stl_for_profile(
+            loaded,
+            &profile,
+            crate::project::assembly::AssemblyArrangeOptions {
+                allow_rotations,
+                align_to_y_axis,
+                avoid_extrusion_cali_region,
+                allow_multicolor_oneplate,
+            },
+            (&preparation, project.overrides),
+        )?;
+        loaded = arranged;
+        arranged_without_rotations = without_rotations;
+    }
+    Ok((loaded, preparation, arranged_without_rotations))
+}

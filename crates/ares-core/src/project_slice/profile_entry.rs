@@ -16,7 +16,7 @@ use crate::{
 pub(super) use load_helpers::cli_loaded_input;
 pub(crate) use load_helpers::{
     arrange_cli_stl_for_profile, bed_center, center_profile_project, load_and_place,
-    load_and_place_with_arrange_options, validate_profile_source,
+    load_and_place_with_arrange_options, load_and_place_with_preparation, validate_profile_source,
 };
 
 /// Loads the model with the selected profiles applied: `.3mf` inputs load
@@ -148,58 +148,6 @@ pub(super) fn load_with_profile_preparation(
     Ok((loaded, preparation))
 }
 
-/// Loads with profiles and applies placement without slicing — the exact
-/// load+placement prefix of `prepare_profile_slice`.
-pub(crate) fn load_and_place_with_preparation(
-    project: &ProjectSource<'_>,
-    profile: ProfileInput<'_>,
-    upward_report: Option<&mut Vec<String>>,
-    loaded: Option<Box<crate::project::LoadedProfileProject>>,
-    (
-        orient_before_placement,
-        (allow_rotations, align_to_y_axis, avoid_extrusion_cali_region, allow_multicolor_oneplate),
-    ): (bool, (bool, Option<bool>, bool, Option<bool>)),
-) -> Result<
-    (
-        Project,
-        crate::options::flush_matrix::PreparationContext,
-        bool,
-    ),
-    SliceError,
-> {
-    let (mut loaded, preparation) =
-        load_with_profile_preparation(project, profile, upward_report, loaded)?;
-    let mut arranged_without_rotations = false;
-    if orient_before_placement {
-        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
-    }
-    if profile.placement == Placement::Center {
-        let bed = bed_center(&profile.composed.settings().printer.remaining.printable_area);
-        loaded.center_instances_around_point(bed);
-        loaded.drop_instances_to_ground();
-    } else if profile.placement == Placement::Arrange
-        && matches!(
-            project.input,
-            super::ProjectInput::ImportedStl(_) | super::ProjectInput::ImportedObj(_)
-        )
-    {
-        let (arranged, without_rotations) = arrange_cli_stl_for_profile(
-            loaded,
-            &profile,
-            AssemblyArrangeOptions {
-                allow_rotations,
-                align_to_y_axis,
-                avoid_extrusion_cali_region,
-                allow_multicolor_oneplate,
-            },
-            (&preparation, project.overrides),
-        )?;
-        loaded = arranged;
-        arranged_without_rotations = without_rotations;
-    }
-    Ok((loaded, preparation, arranged_without_rotations))
-}
-
 /// Prepares the slice state for a selected-profile request: the loaded
 /// project enters the ordinary plate-selection lifecycle, with the
 /// requested placement applied first.
@@ -322,6 +270,7 @@ pub(super) fn load_profile_slice(
         && (matches!(arrange, crate::CliArrangeMode::Force) || project.input.duplicate_count() > 0)
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
+        let prep = Some((&preparation, project.overrides));
         loaded = crate::plater::arrange_cli_project_plate(
             loaded,
             plate,
@@ -330,6 +279,7 @@ pub(super) fn load_profile_slice(
                 project.input.duplicate_count(),
                 project.input.skip_objects(),
             ),
+            prep,
         )?;
     }
     let (mut loaded, arranged_without_rotations) = match project.input {
@@ -346,12 +296,18 @@ pub(super) fn load_profile_slice(
             crate::project::assembly::AssemblySource::Model(_)
                 if profile.placement == Placement::Arrange =>
             {
-                crate::plater::arrange_cli_assembly(loaded, assembly.arrange_options)?
+                let prep = Some((&preparation, project.overrides));
+                crate::plater::arrange_cli_assembly(loaded, assembly.arrange_options, prep)?
             }
             _ => (loaded, false),
         },
         ProjectInput::SavedModel(..) if profile.placement == Placement::Arrange => (
-            crate::plater::arrange_cli_saved_project(loaded, allow_rotations, None)?,
+            crate::plater::arrange_cli_saved_project(
+                loaded,
+                allow_rotations,
+                None,
+                Some((&preparation, project.overrides)),
+            )?,
             false,
         ),
         ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
@@ -371,9 +327,12 @@ pub(super) fn load_profile_slice(
             allow_rotations: plain_rotations,
             align_to_y_axis: plain_align,
             ..
-        } if plain_cli_load && !arrange.disabled() => {
-            crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)?
-        }
+        } if plain_cli_load && !arrange.disabled() => crate::plater::arrange_cli_plain_project(
+            loaded,
+            plain_rotations,
+            plain_align,
+            Some((&preparation, project.overrides)),
+        )?,
         _ => (loaded, placed_without_rotations),
     };
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.

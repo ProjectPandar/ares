@@ -150,8 +150,11 @@ impl PlaterSession {
                 positions: (&positions.0, &positions.1),
                 zones,
             };
-            let (mut item, fitted, _) =
-                towers.polygon((valid, valid), extruder_size, true, None)?;
+            let (mut item, fitted, _) = if from_project {
+                towers.polygon((valid, valid), extruder_size, true, None)?
+            } else {
+                towers.polygon_from_count(valid, extruder_size)?
+            };
             if bed < count {
                 set_at(&mut positions.0, valid, fitted[0]);
                 set_at(&mut positions.1, valid, fitted[1]);

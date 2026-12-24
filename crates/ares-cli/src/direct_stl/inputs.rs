@@ -154,8 +154,7 @@ pub(super) fn load_models(
         || skip_fresh_stl;
     let needs_import = plate_batch || stl_actions;
     // Model.cpp:357–360,467–472 reads each input before the action selects plates.
-    let fresh = !stl_actions
-        && !args.info
+    let fresh = !args.info
         && args.selection.is_some()
         && args.load_settings.is_some() == args.load_filaments.is_some();
     let mut models = Vec::new();
@@ -254,6 +253,9 @@ pub(super) fn load_models(
             staged.push(StagedModel::Ready(
                 archive
                     .map_err(|error| match error {
+                        error @ ares_core::SliceError::EmptySelectedPlate => {
+                            CliFailure::empty_selected_import(path, output, error)
+                        }
                         ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
                             path,
                             #[cfg(target_os = "linux")]

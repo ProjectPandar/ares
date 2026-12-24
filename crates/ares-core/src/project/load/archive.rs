@@ -40,8 +40,15 @@ pub(in crate::project) fn read_cli_geometry(
             _ => SliceError::model_read(error),
         })?
         .model;
-    if let Some(plate) = selection.filter(|&plate| plate > 0)
-        && let Some(metadata) = model.plates().get((plate - 1) as usize)
+    if let Some(metadata) = selection
+        .filter(|&plate| plate > 0)
+        .filter(|&plate| plate as usize <= model.plates().len())
+        .and_then(|plate| {
+            model
+                .plates()
+                .iter()
+                .find(|metadata| metadata.id() == plate)
+        })
     {
         let on_plate: BTreeSet<u32> = metadata
             .instances()
@@ -49,15 +56,14 @@ pub(in crate::project) fn read_cli_geometry(
             .map(|instance| instance[0])
             .collect();
         for index in (0..model.objects().len()).rev() {
-            if !on_plate.contains(&model.objects()[index].id()) {
+            let object = &model.objects()[index];
+            if !on_plate.contains(&object.id()) || object.volumes().is_empty() {
                 model.delete_object(index);
             }
         }
     }
     if model.objects().is_empty() {
-        return Err(SliceError::model_read(SliceError::NoSuitableObjects(
-            "The supplied file couldn't be read because it's empty.".to_owned(),
-        )));
+        return Err(SliceError::EmptySelectedPlate);
     }
     model.add_default_instances();
     model.ensure_import_objects_on_bed();
@@ -96,13 +102,6 @@ fn read_archive(
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph = graph::load(&mut archive, &paths, root, &relationships, None)
         .map_err(|_| model_failure())?;
-    if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
-        return Err(if strategy.contains(LoadStrategy::LOAD_CONFIG) {
-            SliceError::UnsupportedProjectFeature("saved 3MF among positional inputs".into())
-        } else {
-            SliceError::FileListInvalidOrder
-        });
-    }
     let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {

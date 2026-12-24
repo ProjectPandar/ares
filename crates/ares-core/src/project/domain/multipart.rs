@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{SliceError, StlFile, StlImportOptions};
 
+mod cli_saved;
 mod cli_stl;
 pub use cli_stl::CliModel;
 

@@ -134,6 +134,10 @@ pub fn load_cli_inspect_project_with_options(
     if options.orient {
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
+    let preparation = crate::options::flush_matrix::PreparationContext::capture(
+        &project.documents().project_settings_raw,
+        overrides,
+    )?;
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
     let auto =
         options.arrange.is_none() || matches!(options.arrange, Some(crate::CliArrangeMode::Auto));
@@ -146,8 +150,12 @@ pub fn load_cli_inspect_project_with_options(
             )?;
             project = arranged;
         } else if saved_first {
-            project =
-                crate::plater::arrange_cli_saved_project(project, options.allow_rotations, None)?;
+            project = crate::plater::arrange_cli_saved_project(
+                project,
+                options.allow_rotations,
+                None,
+                Some((&preparation, overrides)),
+            )?;
         } else {
             let (arranged, _) = crate::plater::arrange_cli_stl(
                 project,

@@ -79,10 +79,16 @@ pub(crate) fn saved_export_from_project(
         crate::plater::apply_cli_orientation(&mut project, None)?;
     }
     if options.arrange {
+        let overrides = crate::ConfigOverrides::default();
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            &project.documents().project_settings_raw,
+            &overrides,
+        )?;
         project = crate::plater::arrange_cli_saved_project(
             project,
             options.allow_rotations,
             options.allow_multicolor_oneplate,
+            Some((&preparation, &overrides)),
         )?;
     }
     saved_meshes(&project, input_path)
