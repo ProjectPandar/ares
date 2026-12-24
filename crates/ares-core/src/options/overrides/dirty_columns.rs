@@ -56,7 +56,13 @@ fn serialized(key: &str, value: &RawConfigValue) -> Result<WireValue, String> {
             tokens
                 .into_iter()
                 .map(|token| {
-                    if kind == OptionValueKind::Strings || token == "nil" {
+                    if kind == OptionValueKind::Strings
+                        || (token == "nil"
+                            && !matches!(
+                                kind,
+                                OptionValueKind::Points | OptionValueKind::PointsGroups
+                            ))
+                    {
                         Ok(token)
                     } else {
                         canonical(kind, &token)

@@ -59,7 +59,6 @@ let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
 
-
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
   return (percent: number, text: string) =>

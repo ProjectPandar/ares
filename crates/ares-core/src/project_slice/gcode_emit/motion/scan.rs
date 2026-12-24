@@ -27,7 +27,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
             // not the stale `state.travel_feedrate` cache
             // (`GCodeWriter.cpp:831-846`; the second layer was already
             // selected at `GCode.cpp:4590`).
-            let feedrate = if state.options.z_travel_feedrate > 0.0 {
+            let feedrate = if state.options.z_travel_feedrate != 0.0 {
                 state.options.z_travel_feedrate
             } else if state.on_first_layer {
                 state.options.first_layer_travel_feedrate
@@ -71,7 +71,7 @@ pub(super) fn scan_first_layer_block(output: &mut Vec<u8>, state: &mut EmitState
         // first-layer/normal travel fallback (`GCodeWriter.cpp:831-846`)
         // — the CURRENT layer's configured values, not the stale cached
         // `state.travel_feedrate`.
-        let z_feedrate = if state.options.z_travel_feedrate > 0.0 {
+        let z_feedrate = if state.options.z_travel_feedrate != 0.0 {
             state.options.z_travel_feedrate
         } else if state.on_first_layer {
             state.options.first_layer_travel_feedrate
