@@ -151,3 +151,10 @@ fn h2c_static_hotend_at_start_of_generic_two_heads_matches_native() {
     let native = compare_static("generic-two-heads-start-hotend-", &project);
     assert_eq!(values(&native, "FILE", "hot"), ["0"]);
 }
+
+#[test]
+fn h2c_layered_type1_tower_filament_end_nozzle_matches_native() {
+    let project = cubes(json!({ "enable_prime_tower": "1" }), [1.0, 1.0, 1.0, 0.5]);
+    let native = compare_layered("h2c-layered-type1-end-nozzle-", &project);
+    assert!(values(&native, "FE", "noz").len() > 1);
+}
