@@ -291,11 +291,15 @@ fn compare(label: &str, inputs: &[&str]) {
 }
 
 fn compare_case(label: &str, inputs: &[&str], flags: &[&str], presets: bool) {
-    compare_case_channels(label, inputs, flags, presets, true);
+    compare_case_channels(label, inputs, flags, presets, (true, true));
 }
 
 fn compare_case_without_stdout(label: &str, inputs: &[&str], flags: &[&str], presets: bool) {
-    compare_case_channels(label, inputs, flags, presets, false);
+    compare_case_channels(label, inputs, flags, presets, (false, true));
+}
+
+fn compare_case_result_only(label: &str, inputs: &[&str], flags: &[&str], presets: bool) {
+    compare_case_channels(label, inputs, flags, presets, (true, false));
 }
 
 fn compare_case_channels(
@@ -303,7 +307,7 @@ fn compare_case_channels(
     inputs: &[&str],
     flags: &[&str],
     presets: bool,
-    check_stdout: bool,
+    (check_stdout, check_gcode): (bool, bool),
 ) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -377,14 +381,16 @@ fn compare_case_channels(
         (None, None) => {}
         _ => panic!("result.json presence mismatch: {context}"),
     }
-    let native_gcode = fs::read(native_cwd.join("out/plate_1.gcode")).ok();
-    let ares_gcode = fs::read(ares_cwd.join("out/plate_1.gcode")).ok();
-    match (native_gcode, ares_gcode) {
-        (Some(native), Some(ares)) => {
-            compare_ordered_bytes_generator_only(&native, &ares)
-                .unwrap_or_else(|error| panic!("gcode: {context}: {error}"));
+    if check_gcode {
+        let native_gcode = fs::read(native_cwd.join("out/plate_1.gcode")).ok();
+        let ares_gcode = fs::read(ares_cwd.join("out/plate_1.gcode")).ok();
+        match (native_gcode, ares_gcode) {
+            (Some(native), Some(ares)) => {
+                compare_ordered_bytes_generator_only(&native, &ares)
+                    .unwrap_or_else(|error| panic!("gcode: {context}: {error}"));
+            }
+            (None, None) => {}
+            _ => panic!("gcode presence mismatch: {context}"),
         }
-        (None, None) => {}
-        _ => panic!("gcode presence mismatch: {context}"),
     }
 }
