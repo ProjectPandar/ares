@@ -40,7 +40,7 @@ pub(super) fn settings_failure(
 
 pub(super) fn admit_export_input(args: &DirectSliceArgs) -> bool {
     if let [input] = args.inputs.as_slice()
-        && input.extension().and_then(|ext| ext.to_str()) == Some("3mf")
+        && crate::input_extension(input).as_deref() == Some("3mf")
     {
         return true;
     }
