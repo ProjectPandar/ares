@@ -164,6 +164,13 @@ mod sweep_stl_loaded_filament_ids_rr5;
 #[path = "runner/sweep_filament_dev_options.rs"]
 mod sweep_filament_dev_options;
 
+#[cfg(target_os = "linux")]
+#[path = "runner/arranged_project_support.rs"]
+mod arranged_project_support;
+
+#[path = "runner/arranged_project_routes.rs"]
+mod arranged_project_routes;
+
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
