@@ -34,7 +34,6 @@ mod package;
 use options::oriented_export_project;
 use package::write_sliced_3mf_package;
 
-
 /// Single-open saved 3MF slice + export: opens the source archive once to validate
 /// the saved object layout, extract geometry for export, and slice plate 1; `min_save`
 /// adds `SaveStrategy::SkipModel`.

@@ -30,7 +30,7 @@ pub(super) struct ObjectLabels {
     object_id: u32,
     copy_id: u32,
     label_id: u32,
-    encoded_labels: [u8; 12],
+    encoded_labels: Option<[u8; 12]>,
     exclude_start: Option<String>,
     exclude_end: Option<String>,
 }
@@ -45,7 +45,7 @@ impl ObjectLabels {
         let (resolved, group) = traversal.print_object_config(object_index);
         let object = &traversal.project.objects()[resolved.source_object_index];
         let instance = &object.instances()[group.instance_indices[copy_index]];
-        let encoded_labels = inventory.encode_one(instance.labeled_id())?;
+        let encoded_labels = inventory.encode_one(instance.labeled_id());
         let (exclude_start, exclude_end) =
             super::footprint::in_print_labels(traversal, object_index, copy_index);
         // Beta GCode.cpp:4336-4340 assigns label IDs before the exclusion gate.
@@ -68,10 +68,6 @@ impl ObjectLabels {
             )
             .as_bytes(),
         );
-    }
-
-    pub(super) const fn start_label_data(&self) -> (u32, [u8; 12]) {
-        (self.label_id, self.encoded_labels)
     }
 
     pub(super) const fn exclude_start(&self) -> Option<&String> {
@@ -98,8 +94,9 @@ impl ObjectLabels {
             self.append_printing(output);
         }
         if state.tags.is_bbl() {
-            let (label_id, encoded_labels) = self.start_label_data();
-            super::motion::queue_object_start(state, label_id, encoded_labels);
+            if let Some(encoded_labels) = self.encoded_labels {
+                super::motion::queue_object_start(state, self.label_id, encoded_labels);
+            }
         } else if let Some(start) = self.exclude_start() {
             super::motion::queue_exclude_start(state, start.clone());
         }
@@ -120,7 +117,9 @@ impl ObjectLabels {
             self.append_stopping(output);
         }
         if state.tags.is_bbl() {
-            super::motion::queue_object_stop_label(state, self.label_id);
+            if self.encoded_labels.is_some() {
+                super::motion::queue_object_stop_label(state, self.label_id);
+            }
         } else if let Some(end) = self.exclude_end() {
             super::motion::queue_exclude_end(state, end.clone());
         }

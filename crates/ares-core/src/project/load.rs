@@ -44,7 +44,6 @@ const FILAMENT_SEQUENCE_PATH: &str = "Metadata/filament_sequence.json";
 const PROJECT_SETTINGS_PATH: &str = "Metadata/project_settings.config";
 const LAYER_HEIGHT_PROFILE_PATH: &str = "Metadata/layer_heights_profile.txt";
 
-
 /// The substitutions the 3MF load makes in the project settings
 /// (`config_substitutions` of `Model::read_from_file`, `OrcaSlicer.cpp:1737-1758`), which the CLI
 /// reports after the load (`cli_report_config_substitutions`, `:1992`). `load_from_json` hands

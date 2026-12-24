@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 
 use crate::project_slice::{
     extrusion_islands::{fill_collection_usage, fill_role, gap_role, is_inner_wall},
-
     island_print_order::{IslandPrintEntity, OrderedExtrusionIsland, OrderedExtrusionLayer},
     perimeters::classic::entity_collections::ExtrusionEntityCollection,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -165,7 +164,6 @@ fn split_walls(
     {
         let all_inner = !collection.entities.is_empty() && inner_count == collection.entities.len();
         let id = if all_inner {
-
             options.inner_wall_filament_id.0
         } else {
             options.outer_wall_filament_id.0
