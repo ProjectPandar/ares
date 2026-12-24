@@ -117,3 +117,32 @@ fn b2_s018_tower_refuses_before_no_layers_like_native() {
     .map(OsString::from);
     compare_refusal(&runner, &root, &argv, 192);
 }
+
+#[test]
+fn b2_mixed_3mf_stl_arrange_disabled_refuses_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root("sweep-b2-mixed-");
+    let machine = profile("Creality/machine/Creality Ender-3 0.4 nozzle.json");
+    let process = profile("Creality/process/0.20mm Standard @Creality Ender3 0.4.json");
+    let filament = profile("Creality/filament/Generic PLA @Creality.json");
+    let archive = repo_root().join("tests/parity/mixed-filament-runtime/gradient-tower.3mf");
+    let model = repo_root().join("tests/parity/stl-exact-repeated-corners/repeat-chain.stl");
+    let argv = [
+        "--slice".into(),
+        "0".into(),
+        "--outputdir".into(),
+        "out".into(),
+        "--load-settings".into(),
+        format!("{machine};{process}").into(),
+        "--load-filaments".into(),
+        format!("{filament};{filament}").into(),
+        "--arrange".into(),
+        "0".into(),
+        archive.into_os_string(),
+        model.into_os_string(),
+    ]
+    .map(OsString::from);
+    compare_refusal(&runner, &root, &argv, 192);
+}
