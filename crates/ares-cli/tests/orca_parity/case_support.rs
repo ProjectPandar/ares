@@ -260,6 +260,8 @@ mod third_party_files;
 mod third_party_lift;
 #[path = "third_party_orient.rs"]
 mod third_party_orient;
+#[path = "third_party_split.rs"]
+mod third_party_split;
 
 #[path = "mk4_tree_support_base_connect.rs"]
 mod mk4_tree_support_base_connect;
