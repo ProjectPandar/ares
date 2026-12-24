@@ -36,6 +36,8 @@ pub(crate) enum Shape {
     GapUpper,
     /// The second part sits inside a hole of the first.
     Hole,
+    /// A cube with a many-segment negative cylinder through the bottom face.
+    NegativeCylinder,
 }
 
 impl Shape {
@@ -51,7 +53,8 @@ impl Shape {
             | Shape::Joined
             | Shape::GapFirst
             | Shape::GapUpper
-            | Shape::Hole => None,
+            | Shape::Hole
+            | Shape::NegativeCylinder => None,
         }
     }
 
@@ -62,7 +65,9 @@ impl Shape {
             Shape::Stepped => Some(["1", "10"]),
             Shape::Touching => Some(["0.5", "7.5"]),
             Shape::Separate => Some(["0.5", "25"]),
-            Shape::GapFirst | Shape::GapUpper | Shape::Hole => Some(["1", "0"]),
+            Shape::GapFirst | Shape::GapUpper | Shape::Hole | Shape::NegativeCylinder => {
+                Some(["1", "0"])
+            }
             _ => None,
         }
     }
@@ -90,7 +95,8 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
         | Shape::Separate
         | Shape::GapFirst
         | Shape::GapUpper
-        | Shape::Hole => &[1],
+        | Shape::Hole
+        | Shape::NegativeCylinder => &[1],
     };
     let kept = |id: &str| cubes.contains(&(id.parse::<u32>().unwrap() / 2));
     rewrite_archive(&project, |name, text| match name {
@@ -114,10 +120,18 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
             })
         }
         MODEL_SETTINGS => {
-            let text = match shape.part() {
+            let mut text = match shape.part() {
                 Some(part) => join_parts(text, part),
                 None => text.to_owned(),
             };
+            if matches!(shape, Shape::NegativeCylinder) {
+                let start = text.find("<part id=\"5\"").unwrap();
+                let end = start + text[start..].find("</part>").unwrap();
+                let part = text[start..end]
+                    .replace("subtype=\"normal_part\"", "subtype=\"negative_part\"")
+                    .replace("<metadata key=\"extruder\" value=\"3\" />", "");
+                text.replace_range(start..end, &part);
+            }
             let text = retain(&text, "<object id=\"", "</object>", kept);
             Some(retain(
                 &text,
@@ -127,6 +141,9 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
             ))
         }
         "3D/Objects/cube-1.stl_1.model" if matches!(shape, Shape::Hole) => Some(ring_mesh_xml(1)),
+        "3D/Objects/cube-1.stl_1.model" if matches!(shape, Shape::NegativeCylinder) => Some(
+            combine_mesh_xml(1, &[box_mesh((-1.0, 1.0, -1.0, 1.0, -5.0, 5.0))]),
+        ),
         "3D/Objects/cube-3.stl_3.model" => {
             match shape {
                 Shape::GapFirst => {
@@ -152,6 +169,10 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
                         5,
                         &[box_mesh((-0.5, 0.5, -1.0, 1.0, -5.0, 5.0))],
                     ));
+                }
+                Shape::NegativeCylinder => {
+                    let (vertices, triangles) = cylinder_mesh(0.5, 10.0, 720);
+                    return Some(mesh_xml(5, &vertices, &triangles));
                 }
                 _ => {}
             }
@@ -259,6 +280,31 @@ fn combine_mesh_xml(object_id: u32, meshes: &[Mesh]) -> String {
         );
     }
     mesh_xml(object_id, &vertices, &triangles)
+}
+
+fn cylinder_mesh(radius: f64, height: f64, segments: usize) -> Mesh {
+    let mut vertices = Vec::with_capacity(segments * 2 + 2);
+    for z in [-height / 2.0, height / 2.0] {
+        for index in 0..segments {
+            let angle = 2.0 * std::f64::consts::PI * index as f64 / segments as f64;
+            vertices.push([radius * angle.cos(), radius * angle.sin(), z]);
+        }
+    }
+    let bottom_center = vertices.len();
+    vertices.push([0.0, 0.0, -height / 2.0]);
+    let top_center = vertices.len();
+    vertices.push([0.0, 0.0, height / 2.0]);
+    let ring = |layer: usize, index: usize| layer * segments + index % segments;
+    let mut triangles = Vec::with_capacity(segments * 4);
+    for index in 0..segments {
+        let (a, b) = (ring(0, index), ring(0, index + 1));
+        let (c, d) = (ring(1, index), ring(1, index + 1));
+        triangles.push([a, b, c]);
+        triangles.push([b, d, c]);
+        triangles.push([bottom_center, ring(0, index + 1), ring(0, index)]);
+        triangles.push([top_center, ring(1, index), ring(1, index + 1)]);
+    }
+    (vertices, triangles)
 }
 
 fn ring_mesh_xml(object_id: u32) -> String {

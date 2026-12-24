@@ -101,3 +101,30 @@ fn part_inside_hole_keeps_the_brim_clear_of_the_ring() {
     let project = project(Shape::Hole, 0.5, update);
     compare("hole", &project, true);
 }
+
+#[test]
+fn negative_cylinder_auto_brim_matches_native() {
+    let update = auto_brim(json!({
+        "elefant_foot_compensation": "0",
+        "extruder_nozzle_stats": ["Standard#1", "Standard#1"],
+        "inner_wall_line_width": "110%",
+        "outer_wall_line_width": "105%",
+        "resolution": "0.1",
+    }));
+    let project = project(Shape::NegativeCylinder, 0.5, update);
+    compare("negative-auto", &project, true);
+}
+
+#[test]
+fn negative_cylinder_outer_brim_matches_native() {
+    let update = auto_brim(json!({
+        "brim_type": "outer_only",
+        "elefant_foot_compensation": "0",
+        "extruder_nozzle_stats": ["Standard#1", "Standard#1"],
+        "inner_wall_line_width": "110%",
+        "outer_wall_line_width": "105%",
+        "resolution": "0.1",
+    }));
+    let project = project(Shape::NegativeCylinder, 0.5, update);
+    compare("negative-outer", &project, true);
+}
