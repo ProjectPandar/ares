@@ -65,3 +65,37 @@ outcome set, 0 varying under starts). Over 10,000 random loops the simple
 form refused 2,502, the tightened form 2,476, and 2,467 varied; no varying
 loop was missed. All 100,000 differential random loops matched CGAL's facet
 set exactly.
+
+## CDT2 trace fallback
+
+If the projected CDT2 patch is valid but tracing it fails or leaves an unused
+apex, Ares continues to the DT3/cubic fallback instead of returning no patch.
+This mirrors `triangulate_hole_polyline_with_cdt` returning false when a
+face fails `is_valid` (`Triangulate_hole_polyline.h:1535-1539`), after which
+`triangulate_hole_polyline` tries DT3/cubic (`:1597-1612`) as called from
+`MeshRepair.cpp:827-831`; for loops up to 100 the same call falls directly to
+the all-space cubic search (`Triangulate_hole_polyline.h:1207-1224`).
+
+## Circle filter and hull facets
+
+The coplanar circle filter now bounds the normal row before cancellation
+(`|pq_j|*|pr_k| + |pq_k|*|pr_j|` from `|pq| <= |q| + |p|`, and likewise for
+`n2`) and falls back to the exact determinant unless `|det| > 1e-9 * bound`.
+The failing rounded-trigonometry quadruples now take the exact sign.
+
+The 3D triangulation uses CGAL's explicit infinite vertex for hull facets
+(`Delaunay_triangulation_3.h:1477-1517`); a hull-facet conflict is the
+orientation test against the opposite finite vertex, and on the plane the
+coplanar bounded-circle test. The 2D dim-2 triangulation keeps a finite
+super triangle at `span * 1e24 + 1`; its coordinates are exact f64 inputs to
+the exact `exact_incircle_f64` determinant (`Big`), the super triangle is
+oriented positively, and because f32 inputs have at most 24-bit significands
+every circumcircle through three input points has radius at most
+`span * 2^48`, so the super vertices lie far outside every input circumcircle
+and contribute only the hull/infinite facets. Differential facet sets on
+25,000 loops for each input kind (axis-plane arcs with rounded-trig
+offsets, off-plane tiny offsets, subdivided collinear borders, duplicates and
+almost duplicates) are 0/25,000 against CGAL 6.2.1; before the fix they were
+4,462, 4,609, 4,845 and 24,026. Closed models built with loops from the
+13,916 mismatching kind 0-2 cases as holes produced no differing old/new
+output or refusal, so the integration test is kept as it is.
