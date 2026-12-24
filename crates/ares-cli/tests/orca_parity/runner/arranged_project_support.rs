@@ -88,6 +88,30 @@ impl TwoCubes<'_> {
     }
 }
 
+/// `--load-settings` and `--load-filaments` for two Centauri Carbon filaments, with `overrides`
+/// written into the process preset.
+pub(super) fn loaded_presets(root: &Path, overrides: &Value) -> [String; 2] {
+    let repo = super::repo_root();
+    let fixture = repo.join("tests/parity/stl-loaded-filament-ids-tower");
+    let mut process: Map<String, Value> =
+        serde_json::from_slice(&fs::read(fixture.join("process.json")).unwrap()).unwrap();
+    process.extend(overrides.as_object().unwrap().clone());
+    let path = root.join("process.json");
+    fs::write(&path, serde_json::to_vec_pretty(&process).unwrap()).unwrap();
+    let machine = repo.join(
+        "OrcaSlicer/resources/profiles/Elegoo/machine/ECC/Elegoo Centauri Carbon 0.4 nozzle.json",
+    );
+    let filament = |name: &str| fixture.join(name).display().to_string();
+    [
+        format!("{};{}", machine.display(), path.display()),
+        format!(
+            "{};{}",
+            filament("filament_1.json"),
+            filament("filament_2.json")
+        ),
+    ]
+}
+
 pub(super) fn argv(args: &[&str], inputs: &[&Path]) -> Vec<OsString> {
     ["--outputdir", "out"]
         .iter()

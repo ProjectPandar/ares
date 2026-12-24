@@ -4,14 +4,14 @@
 //! smooth `timelapse_type` reserves no prime tower in the CLI arrange and plate recentring
 //! (spec: docs/architecture/cli-arrange-smooth-timelapse.md).
 
-use std::{ffi::OsString, fs, path::Path};
+use std::{ffi::OsString, path::Path};
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{
     OrcaRunner,
     arranged_project_support::{
-        CUBE, TwoCubes, argv, compare_export_3mf, compare_export_stl, work_dir,
+        CUBE, TwoCubes, argv, compare_export_3mf, compare_export_stl, loaded_presets, work_dir,
     },
     sweep_cli_support::compare_cli,
 };
@@ -201,39 +201,6 @@ fn refreshed_selected_plate_recentre_includes_a_filament_tower() {
     );
 }
 
-/// Loaded presets whose process prints everything with the first filament.
-fn loaded_presets(root: &Path) -> [String; 2] {
-    let repo = super::repo_root();
-    let fixture = repo.join("tests/parity/stl-loaded-filament-ids-tower");
-    let mut process: Value =
-        serde_json::from_slice(&fs::read(fixture.join("process.json")).unwrap()).unwrap();
-    for (key, value) in [
-        ("timelapse_type", json!("1")),
-        ("enable_support", json!("0")),
-        ("outer_wall_filament_id", json!("1")),
-        ("wipe_tower_x", json!(["115"])),
-        ("wipe_tower_y", json!(["115"])),
-        // The rib wall prints no cone.
-        ("wipe_tower_cone_angle", json!("0")),
-    ] {
-        process[key] = value;
-    }
-    let path = root.join("process.json");
-    fs::write(&path, serde_json::to_vec_pretty(&process).unwrap()).unwrap();
-    let machine = repo.join(
-        "OrcaSlicer/resources/profiles/Elegoo/machine/ECC/Elegoo Centauri Carbon 0.4 nozzle.json",
-    );
-    let filament = |name: &str| fixture.join(name).display().to_string();
-    [
-        format!("{};{}", machine.display(), path.display()),
-        format!(
-            "{};{}",
-            filament("filament_1.json"),
-            filament("filament_2.json")
-        ),
-    ]
-}
-
 #[test]
 fn stl_and_project_list_arrange_follows_the_flag() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -243,7 +210,17 @@ fn stl_and_project_list_arrange_follows_the_flag() {
         let root = work_dir(name);
         let input = root.join("project.3mf");
         neptune(true).write(&input);
-        let [settings, filaments] = loaded_presets(&root);
+        // One filament prints everything, and the rib wall of the tower ignores the cone angle.
+        let [settings, filaments] = loaded_presets(
+            &root,
+            &json!({
+                "timelapse_type": "1",
+                "enable_support": "0",
+                "outer_wall_filament_id": "1",
+                "wipe_tower_x": ["115"],
+                "wipe_tower_y": ["115"],
+            }),
+        );
         let args: Vec<_> = ["--slice", "0", "--arrange", "1", "--load-settings"]
             .into_iter()
             .chain([settings.as_str(), "--load-filaments", filaments.as_str()])
