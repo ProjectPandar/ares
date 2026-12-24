@@ -26,6 +26,12 @@ pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceE
         "printer_technology".to_owned(),
         RawConfigValue::Text("FFF".to_owned()),
     );
+    let (materialized, settings) = crate::project::load::materialize_embedded(
+        raw.clone(),
+        &crate::ConfigOverrides::default(),
+    )?;
+    settings.validate_loaded_config(&materialized, true)?;
+    require_single_nozzle(&raw)?;
     // The load-settings CLI resizes the flush table to the logical
     // filament count squared per nozzle (OrcaSlicer.cpp:3944–3945).
     if filament_count == 1 {
@@ -206,6 +212,24 @@ pub(super) fn saved_settings(
     complete_preset_groups(&mut raw, count);
     complete_print_compatible_printers(&mut raw, project.settings());
     Ok(raw)
+}
+
+fn is_fff(raw: &ProjectSettingsRaw) -> bool {
+    raw.get("printer_technology")
+        .and_then(RawConfigValue::token)
+        .as_deref()
+        == Some("FFF")
+}
+
+fn require_single_nozzle(raw: &ProjectSettingsRaw) -> Result<(), SliceError> {
+    if !is_fff(raw)
+        || raw
+            .get("nozzle_diameter")
+            .is_some_and(|nozzles| nozzles.len() > 1)
+    {
+        return Err(deferred("expected a single-nozzle FFF machine"));
+    }
+    Ok(())
 }
 
 pub(super) fn write_raw(

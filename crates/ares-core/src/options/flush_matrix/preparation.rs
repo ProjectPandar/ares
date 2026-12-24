@@ -170,10 +170,7 @@ pub(crate) fn rebuild_matrix(
     let malformed_supplied = raw.contains_key("flush_volumes_matrix")
         && settings.project.print.flush_volumes_matrix.0.len()
             != new_nozzle_count * colors.len() * colors.len();
-    if requires_dataset
-        && malformed_supplied
-        && context.current_volume_types.len() < new_nozzle_count
-    {
+    if requires_dataset && malformed_supplied && types.len() < new_nozzle_count {
         return Ok(());
     }
     let datasets = if requires_dataset {

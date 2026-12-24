@@ -27,6 +27,8 @@ pub(in crate::project::export) fn write_embedded(
         saved_count
     };
     let (mut materialized, typed) = crate::project::load::materialize_embedded(raw, overrides)?;
+    // OrcaSlicer.cpp:4276–4284 validates before every export action.
+    typed.validate_loaded_config(&materialized, true)?;
     if typed.printer.remaining.printer_technology != crate::options::PrinterTechnology::Fff {
         return Err(SliceError::InvalidPrinterTechnology);
     }

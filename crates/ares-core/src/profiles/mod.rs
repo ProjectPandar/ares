@@ -62,7 +62,7 @@ pub use import::{BundleMetadata, ParsedPresetBundle, parse_bundle_metadata, pars
 pub use inheritance::{MergedProfile, MergedProfileMetadata};
 pub use load_settings::{
     LoadSettingsFile, LoadSettingsRequest, PresetVendorMiss, ProjectPresetLookup,
-    validate_preset_document, validate_stl_export_presets,
+    SanitizedPresetDocument, sanitize_preset_document, validate_stl_export_presets,
 };
 pub(crate) use load_settings::{export_settings, project_for_3mf_export};
 pub use project_refresh::{NativeRefreshFile, NativeRefreshPresets};
