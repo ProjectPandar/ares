@@ -38,7 +38,7 @@ use crate::{
 /// point (`OrcaSlicer.cpp:5981-5987`) — the f32-stored layer height and
 /// density widen to f64 like upstream's ConfigOptionFloat/Percent reads.
 pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(), SliceError> {
-    let into_validate = |error: SliceError| into_validate_message(error, settings);
+    let into_validate = |error: SliceError| into_validate_message(error, settings, 1);
     let usage = extrusion_width::flat_usage(settings);
     extrusions::validate(settings, &usage.supported_used_filaments, 1)?;
     extrusion_width::flat_validate(settings, &usage, bbl_printer).map_err(into_validate)?;
@@ -120,7 +120,8 @@ pub(crate) fn validate_applied_project(
     let mut warnings = Vec::new();
     let result: Result<(), SliceError> = (|| {
         let settings = &resolved.views.full;
-        let into_validate = |error: SliceError| into_validate_message(error, settings);
+        let into_validate =
+            |error: SliceError| into_validate_message(error, settings, plate_number);
         // Print.cpp:1993-2011: used extruders and filament flow ratios.
         extrusions::validate(
             settings,
@@ -201,7 +202,7 @@ pub(crate) fn validate_applied_project(
             &resolved.usage.supported_used_filaments,
             plate_number,
         )
-        .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
+        .map_err(|(kind, message)| validation_error(settings, kind, message, plate_number))?;
         if let Some(warning) = adaptive_pa::warnings(resolved) {
             warnings.push(warning);
         }
@@ -284,10 +285,14 @@ fn spiral_material_error(settings: &ProjectSettings, plate_number: u32) -> Slice
     )
 }
 
-fn into_validate_message(error: SliceError, settings: &ProjectSettings) -> SliceError {
+fn into_validate_message(
+    error: SliceError,
+    settings: &ProjectSettings,
+    plate_index: u32,
+) -> SliceError {
     match error {
         SliceError::InvalidInput(message) => {
-            validation_error(settings, PrintValidationKind::Generic, message, 1)
+            validation_error(settings, PrintValidationKind::Generic, message, plate_index)
         }
         other => other,
     }
