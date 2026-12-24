@@ -71,6 +71,8 @@ fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<
 
 #[path = "embedded_presets.rs"]
 mod embedded_presets;
+#[path = "legacy_ini.rs"]
+mod legacy_ini;
 #[path = "multi_second_routes.rs"]
 mod multi_second_routes;
 #[path = "obj_export_routes.rs"]

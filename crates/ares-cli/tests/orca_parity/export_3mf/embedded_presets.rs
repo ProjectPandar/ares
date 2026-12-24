@@ -168,6 +168,27 @@ fn cases() -> Vec<Case> {
         ),
         ("empty", vec![(leak(process("1")), Vec::new())]),
         (
+            "ini",
+            vec![(
+                leak(format!("{METADATA}print_setting_1.config")),
+                b"; x\nprint_settings_id = P1\nlayer_height = 0.2\n".to_vec(),
+            )],
+        ),
+        (
+            "section-before",
+            vec![(
+                leak(format!("{METADATA}print_setting_1.config")),
+                b"[foo]\nprint_settings_id = P1\nlayer_height = 0.2\n".to_vec(),
+            )],
+        ),
+        (
+            "section-after",
+            vec![(
+                leak(format!("{METADATA}print_setting_1.config")),
+                b"print_settings_id = P1\nlayer_height = 0.2\n[foo]\nwall_loops = 3\n".to_vec(),
+            )],
+        ),
+        (
             "noversion",
             vec![(
                 leak(process("1")),

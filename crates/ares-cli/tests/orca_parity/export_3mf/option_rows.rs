@@ -300,6 +300,32 @@ fn saved_sliced_export_recenters_to_printable_area_like_native() {
 }
 
 #[test]
+fn plain_uptodate_without_presets_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let input = plain();
+    let files: &[(&str, &[u8])] = &[("b.3mf", &input)];
+    let (native, native_dir, ares, ares_dir) =
+        run(&runner, "plain-uptodate", &["--uptodate"], files);
+    assert!(
+        native.status.success(),
+        "Native plain uptodate: {}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    assert!(
+        ares.status.success(),
+        "Ares plain uptodate: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    compare_archive_members(
+        &archive_members(&native_dir.join("out.3mf")),
+        &archive_members(&ares_dir.join("out.3mf")),
+        &ares_dir.join("out.3mf"),
+    );
+}
+
+#[test]
 fn uptodate_slice_with_presets_and_outputdir_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
