@@ -95,6 +95,34 @@ impl InitialFilaments {
     }
 }
 
+/// `ToolOrdering.cpp:1345-1356`: a plan that moves filaments names the head on
+/// each of the ordering's own layers; otherwise the print-wide head applies.
+fn filament_heads(
+    ordering: &ToolOrdering,
+    print_wide: impl Fn(usize) -> i64 + Copy,
+) -> impl Iterator<Item = (usize, i64)> {
+    let plan = ordering
+        .layered_group
+        .as_ref()
+        .filter(|group| group.is_dynamic());
+    let head = move |layer: usize, filament: usize| {
+        plan.map_or_else(
+            || print_wide(filament),
+            |group| i64::from(group.extruder_id(filament, layer as i32)),
+        )
+    };
+    ordering
+        .layers
+        .iter()
+        .enumerate()
+        .flat_map(move |(layer, tools)| {
+            tools
+                .extruders
+                .iter()
+                .map(move |&filament| (filament, head(layer, filament)))
+        })
+}
+
 pub(in crate::project_slice::gcode_emit) fn resolve(
     traversal: &PreparedPostClassicTraversal,
     prepared: &PreparedPostIslandPrintOrder,
@@ -175,19 +203,22 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     let initial = sequential_tools()
         .next()
         .unwrap_or_else(|| ordering.initial_extruder(settings));
-    let startup_tools = || {
-        sequential_tools().chain(
-            ordering
-                .ordered_tools()
-                .filter(|_| scoped_orderings.is_empty()),
-        )
+    let startup_orderings = if scoped_orderings.is_empty() {
+        std::slice::from_ref(ordering)
+    } else {
+        scoped_orderings
     };
-    let has_non_support = startup_tools().any(|id| !is_support(id));
+    let startup_tools = || {
+        startup_orderings
+            .iter()
+            .flat_map(|ordering| filament_heads(ordering, extruder))
+    };
+    let has_non_support = startup_tools().any(|(id, _)| !is_support(id));
     let mut non_support = None;
     let mut found_first = 0;
     let mut found_non_support = 0;
-    for filament in startup_tools() {
-        let slot = (!filament_map.0.is_empty()).then(|| (filament_map.0[filament].0 - 1) as usize);
+    for (filament, head) in startup_tools() {
+        let slot = (!filament_map.0.is_empty()).then_some(head as usize);
         if let Some(slot) = slot
             && first[slot] == -1
         {
