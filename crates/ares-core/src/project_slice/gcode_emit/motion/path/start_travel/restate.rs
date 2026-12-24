@@ -40,6 +40,29 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
         travel_set_layer_z,
         restate_if_undefined,
     } = context;
+    // `GCode.cpp:9377-9382`: after the first-point travel, Native forces
+    // `travel_to_z(m_nominal_z)` when the position was undefined at entry
+    // or the change-layer flag is still live; the signal arm preserves
+    // main's combined-XYZ restatement shapes bit-for-bit. The condition
+    // is upstream's verbatim: `slope_need_z_travel` defaults false and is
+    // set only for non-flat sloped paths (`GCode.cpp:9355-9360`), and
+    // spiral travel clears the flag in the shared `travel_to_xyz`
+    // branches (the spiral branch at `GCode.cpp:10640` is disabled).
+    // It runs before the contour reset (`GCode.cpp:9396-9401`), which then
+    // finds the writer at the nominal Z and stays silent.
+    let flag_restate = !slope_needs_z_travel && (undefined_at_entry || need_change_layer_lift_z);
+    if (undefined_at_entry && restate_if_undefined) || flag_restate {
+        let z_comment = if undefined_at_entry {
+            travel::gcode_comment(state, " ; ensure Z matches planned layer height")
+        } else {
+            travel::gcode_comment(state, "")
+        };
+        emit_z_restate(output, state, state.layer_z, z_comment);
+        // Forced travel_to_z cancels the lift (GCodeWriter.cpp:824).
+        state.lifted = false;
+        state.lifted_amount = 0.0;
+        state.template_lifted = false;
+    }
     // `GCode.cpp:6396-6400`: for a non-contoured, non-sloped path, any
     // drift between the writer Z and the nominal layer Z (e.g. a
     // role-change hook assigning `position[2]`) is restored with a
@@ -66,27 +89,6 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
         // `travel_to_z` cancels `m_lifted` (`GCodeWriter.cpp:824`) — a
         // template-assigned lift is equally cleared since the writer Z is
         // authoritative again.
-        state.lifted = false;
-        state.lifted_amount = 0.0;
-        state.template_lifted = false;
-    }
-    // `GCode.cpp:9377-9382`: after the first-point travel, Native forces
-    // `travel_to_z(m_nominal_z)` when the position was undefined at entry
-    // or the change-layer flag is still live; the signal arm preserves
-    // main's combined-XYZ restatement shapes bit-for-bit. The condition
-    // is upstream's verbatim: `slope_need_z_travel` defaults false and is
-    // set only for non-flat sloped paths (`GCode.cpp:9355-9360`), and
-    // spiral travel clears the flag in the shared `travel_to_xyz`
-    // branches (the spiral branch at `GCode.cpp:10640` is disabled).
-    let flag_restate = !slope_needs_z_travel && (undefined_at_entry || need_change_layer_lift_z);
-    if (undefined_at_entry && restate_if_undefined) || flag_restate {
-        let z_comment = if undefined_at_entry {
-            travel::gcode_comment(state, " ; ensure Z matches planned layer height")
-        } else {
-            travel::gcode_comment(state, "")
-        };
-        emit_z_restate(output, state, state.layer_z, z_comment);
-        // Forced travel_to_z cancels the lift (GCodeWriter.cpp:824).
         state.lifted = false;
         state.lifted_amount = 0.0;
         state.template_lifted = false;
