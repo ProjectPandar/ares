@@ -64,18 +64,10 @@ pub(super) fn applied(
     Ok(())
 }
 
-pub(super) fn flat(
-    settings: &ProjectSettings,
-    is_bbl: bool,
-) -> Result<BoundedProjectUsage, SliceError> {
-    let nozzle_diameters = NozzleDiameters {
-        by_extruder: &settings.project.print.nozzle_diameter,
-        filament_map: &settings.project.gcode.filament_map,
-        is_bbl,
-    };
+pub(super) fn flat_usage(settings: &ProjectSettings) -> BoundedProjectUsage {
     let object = ObjectOptions::from_base(&settings.process.object);
     let region = RegionOptions::from_base(&settings.process.region);
-    let used = usage::collect_usage(
+    usage::collect_usage(
         &[usage::ObjectUsageInput {
             object: &object,
             regions: std::slice::from_ref(&region),
@@ -87,7 +79,21 @@ pub(super) fn flat(
         settings,
         settings.filament.gcode.filament_diameter.0.len(),
         &[],
-    );
+    )
+}
+
+pub(super) fn flat_validate(
+    settings: &ProjectSettings,
+    used: &BoundedProjectUsage,
+    is_bbl: bool,
+) -> Result<(), SliceError> {
+    let nozzle_diameters = NozzleDiameters {
+        by_extruder: &settings.project.print.nozzle_diameter,
+        filament_map: &settings.project.gcode.filament_map,
+        is_bbl,
+    };
+    let object = ObjectOptions::from_base(&settings.process.object);
+    let region = RegionOptions::from_base(&settings.process.region);
     let nozzles = nozzle_bounds(
         settings,
         &settings.project.gcode.filament_map,
@@ -100,7 +106,7 @@ pub(super) fn flat(
         width(value, object.layer_height.0, nozzles)?;
     }
     bridge_widths(nozzle_diameters, &object, std::slice::from_ref(&region))?;
-    Ok(used)
+    Ok(())
 }
 
 fn nozzle_bounds(

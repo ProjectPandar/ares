@@ -30,6 +30,9 @@ mod b3_raft_empty_first;
 #[path = "sweep_parity/validate_order.rs"]
 mod validate_order;
 
+#[path = "sweep_parity/b1_validate_tower_checks.rs"]
+mod b1_validate_tower_checks;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

@@ -5,6 +5,7 @@ mod bed_filament;
 pub(crate) mod compacted_tower;
 mod estimated_tower;
 mod extrusion_width;
+mod extrusions;
 mod identity;
 mod imex;
 mod layered_clearance;
@@ -13,6 +14,7 @@ mod layered_wrapping;
 mod mixed_temperature;
 mod mixed_tower_filament;
 mod sequential_clearance;
+mod tower;
 
 pub(crate) use identity::project_is_bbl;
 
@@ -36,7 +38,9 @@ use crate::{
 /// density widen to f64 like upstream's ConfigOptionFloat/Percent reads.
 pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(), SliceError> {
     let into_validate = |error: SliceError| into_validate_message(error, settings);
-    let usage = extrusion_width::flat(settings, bbl_printer).map_err(into_validate)?;
+    let usage = extrusion_width::flat_usage(settings);
+    extrusions::validate(settings, &usage.supported_used_filaments, 1)?;
+    extrusion_width::flat_validate(settings, &usage, bbl_printer).map_err(into_validate)?;
     validate_layer_templates(settings, bbl_printer).map_err(into_validate)?;
     bed_filament::validate(settings, bbl_printer, &usage.supported_used_filaments, 1)
         .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
@@ -104,6 +108,12 @@ pub(crate) fn validate_applied_project(
 ) -> Result<Vec<String>, SliceError> {
     let settings = &resolved.views.full;
     let into_validate = |error: SliceError| into_validate_message(error, settings);
+    // Print.cpp:1993-2011: used extruders and filament flow ratios.
+    extrusions::validate(
+        settings,
+        &resolved.usage.supported_used_filaments,
+        plate_number as usize,
+    )?;
     let bbl = project_is_bbl(
         settings,
         &project.documents().project_settings_raw,
@@ -147,6 +157,9 @@ pub(crate) fn validate_applied_project(
     crate::project_slice::validate_layer_heights(project, resolved, plate_number)?;
     // Print.cpp:2441-2451: mixed wipe-tower filament.
     mixed_tower_filament::validate(project, resolved, plate_number)?;
+    let mut warnings: Vec<String> = Vec::new();
+    // Print.cpp:2453-2561: tower/belt-purge checks and warnings.
+    warnings.extend(tower::validate(project, resolved, plate_number)?);
     // Print.cpp:2583-2720: nozzle-dependent widths.
     extrusion_width::applied(resolved, bbl).map_err(into_validate)?;
     // Print.cpp:2723-2777: layer-change G92 E0 templates.
@@ -159,10 +172,7 @@ pub(crate) fn validate_applied_project(
         plate_number,
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
-    let mut warnings: Vec<String> = belt_brim_warnings(resolved)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    warnings.extend(belt_brim_warnings(resolved).into_iter().map(str::to_owned));
     if !layered_warning.is_empty() {
         warnings.push(layered_warning);
     }

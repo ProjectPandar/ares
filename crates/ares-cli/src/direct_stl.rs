@@ -153,7 +153,13 @@ pub(super) async fn run(
         crate::cli_info::print_text(text)?;
     }
     let mut sliced_plate = SlicedPlate::default();
-    let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?;
+    let validation_warnings = context::ValidationWarnings::new();
+    #[cfg(target_os = "linux")]
+    let mut log_validation_warning = validation_warnings.callback(&pipe);
+    #[cfg(not(target_os = "linux"))]
+    let mut log_validation_warning = validation_warnings.callback();
+    let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?
+        .with_validation_warning(&mut log_validation_warning);
     let mut export_after = None;
     let mut completed = Vec::new();
     let context = context.with_cli_path_conflict_check();
@@ -196,8 +202,9 @@ pub(super) async fn run(
                     context,
                 )
                 .await
-            }
-            .map_err(|error| {
+            };
+            validation_warnings.flush(&mut args.diagnostics);
+            let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
                     &mut args.diagnostics,
@@ -318,8 +325,9 @@ pub(super) async fn run(
                     args.export_statistics,
                 )
                 .await
-            }
-            .map_err(|error| {
+            };
+            validation_warnings.flush(&mut args.diagnostics);
+            let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
                     &mut args.diagnostics,
@@ -343,7 +351,7 @@ pub(super) async fn run(
                         .filter(|_| multiple && has_complete_presets),
                 );
             let system_catalog = plates::saved_catalog(args, &models, has_loaded_presets)?;
-            plates::slice_arranged(
+            let arranged = plates::slice_arranged(
                 (&args.inputs[0], &output),
                 (
                     &mut args.diagnostics,
@@ -354,7 +362,9 @@ pub(super) async fn run(
                 (models, request, system_catalog.as_ref(), selection, context),
                 limit,
                 &mut completed,
-            )?;
+            );
+            validation_warnings.flush(&mut args.diagnostics);
+            arranged?;
             Vec::new()
         }
     };
