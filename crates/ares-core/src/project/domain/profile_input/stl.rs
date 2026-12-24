@@ -67,7 +67,8 @@ impl Project {
         raw: crate::project::raw_settings::ProjectSettingsRaw,
     ) -> Self {
         let transform = imported.ground_transform();
-        Self::from_model_part(
+        let cli_used_filaments = usize::from(imported.cli_filament_slot.is_some());
+        let mut project = Self::from_model_part(
             imported.volume,
             ModelPartInstance {
                 transform,
@@ -77,7 +78,9 @@ impl Project {
             },
             settings,
             raw,
-        )
+        );
+        project.cli_used_filaments = cli_used_filaments;
+        project
     }
 
     pub(crate) fn from_obj_with_profiles(

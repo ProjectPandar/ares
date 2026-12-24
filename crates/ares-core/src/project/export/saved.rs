@@ -197,6 +197,7 @@ pub(in crate::project::export) fn from_saved_selection(
                 .collect::<Result<_, SliceError>>()?;
             Ok(Object {
                 name: object.name().to_owned(),
+                creation_order: 0,
                 backup_id: object
                     .backup_id
                     .filter(|_| documents.bbl_family_3mf)

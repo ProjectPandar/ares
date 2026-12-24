@@ -44,76 +44,17 @@ pub(super) fn print_text(text: &str) -> Result<(), CliFailure> {
     Ok(())
 }
 
-fn export_settings_stdout_conflict(args: &DirectSliceArgs) -> Option<CliFailure> {
-    if args.export_settings.as_deref() != Some(Path::new("-")) {
-        return None;
-    }
-    Some(CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        &args
-            .outputdir
-            .clone()
-            .unwrap_or_default()
-            .join("result.json"),
-        "--export-settings - cannot be combined with --info\n".to_owned(),
-    ))
-}
-
-pub(super) async fn dispatch_none(
-    mut direct: DirectSliceArgs,
-    warnings: &mut crate::PositionalWarnings,
-    admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    if direct.help && direct.help_only() {
-        #[cfg(target_os = "linux")]
-        crate::result_json::write_action_result(
-            &direct
-                .outputdir
-                .clone()
-                .unwrap_or_default()
-                .join("result.json"),
-            (0, "Success."),
-            (0, direct.strict_enabled()),
-            &[],
-            &[],
-        );
-        return Ok(());
-    }
-    if direct.info
-        && let Some(failure) = export_settings_stdout_conflict(&direct)
-    {
-        return Err(failure);
-    }
-    if direct.assemble || direct.load_assemble_list.is_some() {
-        let mut diagnostics = std::mem::replace(
-            &mut direct.diagnostics,
-            crate::diagnostics::DiagnosticLog::silent(),
-        );
-        let args = direct.into_slice_args();
-        return crate::assembly::slice(&args, &mut diagnostics).await;
-    }
-    if direct.export_stl {
-        return run_export_stl_with_info(&mut direct, admission);
-    }
-    if direct.inspect_mesh.is_some() {
-        return crate::mesh_inspect::run(direct, admission);
-    }
-    if direct.info && direct.selection.is_none() {
-        if direct.export_3mf.is_some()
-            || direct.export_settings.is_some()
-            || direct.export_stls.is_some()
-        {
-            print_info_only(&mut direct, admission)?;
-            direct.info = false;
-        } else {
-            return run(direct, admission);
-        }
-    }
-    match direct.export_3mf.clone().as_deref() {
-        Some(output) => {
-            crate::export_3mf::run_direct(&mut direct, output, warnings, admission).await
-        }
-        None => crate::direct_stl::run(&mut direct, warnings, admission).await,
+fn read_stl_input(path: &std::path::Path, output: &std::path::Path) -> Result<Vec<u8>, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
+    match fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(CliFailure::missing_input(
+            path,
+            #[cfg(target_os = "linux")]
+            &output.join("plate_1.gcode"),
+        )),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -128,7 +69,81 @@ fn info_text(
     let mut text = String::new();
     let mut upward_report = Vec::new();
     let input_paths = args.inputs.clone();
-    for index in (0..input_paths.len()).rev() {
+    if !input_paths.is_empty()
+        && input_paths
+            .iter()
+            .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
+    {
+        let mut inputs_bytes = Vec::with_capacity(input_paths.len());
+        let mut names = Vec::with_capacity(input_paths.len());
+        for path in &input_paths {
+            let bytes = read_stl_input(path, &output)?;
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("input.stl")
+                .to_owned();
+            inputs_bytes.push(bytes);
+            names.push(name);
+        }
+        let inputs: Vec<(&[u8], &str)> = inputs_bytes
+            .iter()
+            .zip(&names)
+            .map(|(bytes, name)| (bytes.as_slice(), name.as_str()))
+            .collect();
+        let loaded = if has_presets {
+            let presets = ExportPresets::load_stl(args, &report)?;
+            presets.validate(&report)?;
+            Some((presets, args.print_overrides.clone()))
+        } else {
+            None
+        };
+        let settings = loaded
+            .as_ref()
+            .map(|(presets, _)| as_load_settings_files(&presets.settings))
+            .unwrap_or_default();
+        let filaments = loaded
+            .as_ref()
+            .map(|(presets, _)| as_load_settings_files(&presets.filaments))
+            .unwrap_or_default();
+        let overrides = loaded
+            .as_ref()
+            .map_or(&args.print_overrides, |(_, overrides)| overrides);
+        let options = ares_core::CliInspectOptions {
+            loaded_sources: loaded.as_ref().map(|(presets, _)| &presets.sources),
+            transforms: args.saved_transform.ordered(),
+            arrange: args.arrange.requested().then(|| args.arrange.core_mode()),
+            allow_rotations: args.arrange.allow_rotations,
+            align_to_y_axis: args.arrange.align_to_y_axis,
+            orient: args.orient == Some(1),
+            ensure_on_bed: args.ensure_on_bed == Some(true),
+            repair: args.repair == Some(true),
+            preloaded: None,
+            clone_objects: &args.clone_objects,
+            load_filament_ids: &args.load_filament_ids,
+        };
+        let mut project = ares_core::load_cli_inspect_project_with_options(
+            &inputs, &settings, &filaments, overrides, options,
+        )
+        .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
+        project.add_default_instances();
+        let info_error = |error| {
+            info_failure(
+                error,
+                #[cfg(target_os = "linux")]
+                &report,
+            )
+        };
+        let text = project.print_info_text().map_err(info_error)?;
+        crate::failure::technology_without_presets(args, &report)?;
+        return Ok((text, upward_report));
+    }
+    let order: Vec<usize> = if args.clone_objects.is_empty() {
+        (0..input_paths.len()).rev().collect()
+    } else {
+        (0..input_paths.len()).collect()
+    };
+    for index in order {
         let input_path = &input_paths[index];
         let filename = input_path
             .file_name()
@@ -177,6 +192,7 @@ fn info_text(
             let overrides = args.print_overrides.clone();
             loaded = Some((presets, overrides));
         }
+        let mut piece = String::new();
         match extension.as_deref() {
             Some("3mf") => {
                 let opened = match preloaded_project {
@@ -197,7 +213,7 @@ fn info_text(
                 })?;
                 upward_report = crate::compatible_machine::export_upward(source, None)?;
                 for object in opened.project().unwrap().objects() {
-                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
+                    piece.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
             }
             Some("stl") => {
@@ -219,7 +235,7 @@ fn info_text(
                 }
                 .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
-                text.push_str(&project.print_info_text().map_err(info_error)?);
+                piece.push_str(&project.print_info_text().map_err(info_error)?);
             }
             _ => {
                 return Err(CliFailure::invalid_parameters(
@@ -228,6 +244,16 @@ fn info_text(
                     "--info requires STL or 3MF input\n".to_owned(),
                 ));
             }
+        }
+        let repeat = if args.clone_objects.is_empty() {
+            1
+        } else {
+            usize::from(crate::direct_stl::clone_objects::count(
+                args, index, &report,
+            )?)
+        };
+        for _ in 0..repeat {
+            text.push_str(&piece);
         }
     }
     if has_presets && loaded.is_none() {
@@ -247,47 +273,8 @@ fn info_text(
 pub(super) fn print_info_only(
     args: &mut DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    let (text, _) = info_text(args, admission)?;
-    print_text(&text)
-}
-
-pub(super) fn run_export_stl_with_info(
-    args: &mut DirectSliceArgs,
-    admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    if args.info {
-        print_info_only(args, admission)?;
-        args.info = false;
-    }
-    crate::export_stl::run_direct(args, admission)
-}
-
-pub(super) fn run(
-    mut args: DirectSliceArgs,
-    admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let (text, upward_report) = info_text(&mut args, admission)?;
-    #[cfg(target_os = "linux")]
-    pipe.loading_finished();
+) -> Result<Vec<String>, CliFailure> {
+    let (text, upward) = info_text(args, admission)?;
     print_text(&text)?;
-    #[cfg(target_os = "linux")]
-    {
-        let output = args.outputdir.clone().unwrap_or_default();
-        let report = output.join("result.json");
-        crate::result_json::write_action_result(
-            &report,
-            (0, "Success."),
-            (0, args.strict_enabled()),
-            &upward_report,
-            &[],
-        );
-        #[cfg(target_os = "linux")]
-        pipe.finish_project();
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = upward_report;
-    Ok(())
+    Ok(upward)
 }

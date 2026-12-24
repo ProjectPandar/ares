@@ -12,7 +12,7 @@ use crate::SliceError;
 use crate::arrangement::imex_zones::ImexZoneLayout;
 use crate::arrangement::{ArrangeParams, ArrangePolygon};
 use crate::geometry::{ExPolygon, JoinType, Point, Polygon, offset_paths};
-use crate::options::{ProcessPrintSequence, ProcessTimelapseType};
+use crate::options::ProcessPrintSequence;
 use crate::plater::PlaterSession;
 use crate::plater::plate_list::{Relocation, Towers};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
@@ -129,61 +129,6 @@ fn preview_box(
 }
 
 impl PlaterSession {
-    /// `OrcaSlicer.cpp:5729-5812`: the CLI global loop for a loaded project.
-    /// Returns the fixed tower polygons and whether loaded positions were written.
-    pub(super) fn cli_project_wipe_towers(
-        &self,
-        (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
-        positions: &mut TowerPositions,
-    ) -> Result<(Vec<ArrangePolygon>, bool), SliceError> {
-        let mut items = Vec::new();
-        let count = self.plates.plates.len();
-        if count == 0 {
-            return Ok((items, false));
-        }
-        let mut counts = Vec::with_capacity(count);
-        for plate in 0..count {
-            counts.push(
-                self.plates
-                    .plate_extruders(plate, (&self.project, config, zones), true)?
-                    .len() as i32,
-            );
-        }
-        let max_count = counts.iter().copied().max().unwrap_or(0);
-        let settings = self.project.settings();
-        let smooth = settings.process.print.timelapse_type == ProcessTimelapseType::Smooth;
-        let by_object = settings.process.print.print_sequence == ProcessPrintSequence::ByObject;
-        let allowed = config.option("enable_prime_tower").bool() && (smooth || !by_object);
-        let needs =
-            |filament_count: i32| allowed && (filament_count > 1 || (filament_count > 0 && smooth));
-        if settings.printer.remaining.belt_printer.0 || !needs(max_count) {
-            return Ok((items, false));
-        }
-        for bed in 0..MAX_NUM_PLATES as usize {
-            let valid = bed.min(count - 1);
-            let extruder_size = counts.get(bed).copied().unwrap_or(max_count) as usize;
-            if !needs(extruder_size as i32) {
-                continue;
-            }
-            let towers = Towers {
-                plates: &self.plates,
-                project: &self.project,
-                config,
-                positions: (&positions.0, &positions.1),
-                zones,
-            };
-            let (mut item, fitted, _) =
-                towers.polygon((valid, valid), extruder_size, true, None)?;
-            if bed < count {
-                set_at(&mut positions.0, valid, fitted[0]);
-                set_at(&mut positions.1, valid, fitted[1]);
-            }
-            item.bed_idx = bed as i32;
-            items.push(item);
-        }
-        Ok((items, true))
-    }
-
     /// `PartPlate::printable_instance_size`: the plate's printable instances not outside it.
     pub(in crate::plater) fn printable_instance_size(
         &self,

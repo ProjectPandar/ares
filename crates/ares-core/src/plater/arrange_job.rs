@@ -6,6 +6,7 @@
 
 mod belt_regions;
 mod cli;
+mod cli_tower;
 pub(crate) use cli::{
     arrange_cli_assembly, arrange_cli_plain_project, arrange_cli_plain_project_with_order,
     arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
@@ -179,7 +180,7 @@ impl PlaterSession {
             }
         };
         let cli_global = matches!((scope, &origin), (ArrangeScope::All, ArrangeOrigin::Cli));
-        let cli_project = cli_global && saved_project;
+        let cli_project = cli_global && (saved_project || self.project.cli_used_filaments() > 0);
         let project_settings = self.project.settings();
         let plate_sequence =
             current.map(|plate| prepare::real_print_sequence(&self.project, &self.plates, plate));

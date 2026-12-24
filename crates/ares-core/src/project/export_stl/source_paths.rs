@@ -72,6 +72,30 @@ pub fn export_stls_arranged_with_source_paths<'a>(
             arrange_options: (options.allow_rotations, options.align_to_y_axis),
             repair: options.repair,
         },
+        (&[], &[]),
+    )
+}
+
+/// Export CLI STL inputs with clone counts and filament slots applied before arrangement.
+pub fn export_stls_arranged_cli_with_source_paths<'a>(
+    inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
+    presets: LoadSettingsRequest<'a>,
+    options: StlArrangeOptions,
+    (arrange, convert_unit, clones, filament_ids): (crate::CliArrangeMode, bool, &[i32], &[i32]),
+) -> Result<Vec<StlExport>, SliceError> {
+    let (inputs, source_paths) = split_paths(inputs);
+    arranged::export_stls_arranged_inner(
+        inputs,
+        &source_paths,
+        presets,
+        ArrangedExportOptions {
+            convert_unit,
+            arrange,
+            orient: options.orient,
+            arrange_options: (options.allow_rotations, options.align_to_y_axis),
+            repair: options.repair,
+        },
+        (clones, filament_ids),
     )
 }
 
@@ -95,5 +119,6 @@ pub fn export_stls_arranged_with_unit_conversion_and_source_paths<'a>(
             arrange_options: (options.allow_rotations, options.align_to_y_axis),
             repair: options.repair,
         },
+        (&[], &[]),
     )
 }

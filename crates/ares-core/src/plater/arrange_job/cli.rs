@@ -153,12 +153,13 @@ fn arrange_cli_all_impl(
             &mut Model(&mut session.project),
         );
     }
+    let persist_tower = saved_project || session.project.cli_used_filaments() > 0;
     let mut edits = session.edits();
     // The CLI rebuilds plate membership without assigning GUI defaults to new
-    // tower positions. A saved project keeps the CLI loop's loaded-plate
-    // position writeback; a plain input's tower fit happens at slice time.
-    // OrcaSlicer.cpp:6037–6048,6089–6093,6483–6507.
-    if !saved_project {
+    // tower positions. A saved project and a fresh STL with explicit filament
+    // ids keep the CLI loop's position writeback; other plain inputs keep the
+    // legacy slice-time fit. OrcaSlicer.cpp:6037–6048,6089–6093,6483–6507.
+    if !persist_tower {
         edits.wipe_tower = None;
     }
     session.project.apply_plater_edits(&edits);

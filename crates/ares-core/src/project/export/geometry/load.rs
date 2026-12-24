@@ -325,6 +325,7 @@ fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<Plai
         let mut object = Object {
             name: loaded_object.name().to_owned(),
             backup_id: None,
+            creation_order: 0,
             instances,
             parts,
             metadata: cli_object_metadata(),

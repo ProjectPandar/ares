@@ -198,6 +198,10 @@ impl ImportedStl {
         self
     }
 
+    pub fn cli_clone_count(&self) -> u16 {
+        self.cli_clone_count
+    }
+
     /// Apply the CLI's one-based filament slot to each object from this input.
     #[must_use]
     pub fn with_cli_filament_slot(mut self, slot: Option<i32>) -> Self {

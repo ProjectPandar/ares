@@ -13,7 +13,6 @@ mod model;
 mod options;
 mod plain;
 mod preflight;
-mod progress;
 mod saved;
 mod stl;
 
@@ -28,10 +27,9 @@ pub(super) async fn run_direct(
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
+    pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
-    let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
-    crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let stl = args.inputs.iter().all(|path| {
         path.extension()
             .and_then(|ext| ext.to_str())
@@ -47,7 +45,10 @@ pub(super) async fn run_direct(
     let arranged_stl =
         stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
     let stl_slice_route = single_stl && matches!(args.selection, Some(0 | 1));
-    let publish_stl_gcode = (stl_slice_route || arranged_stl) && explicit_presets;
+    let stl_multi_slice =
+        stl && args.inputs.len() > 1 && matches!(args.selection, Some(0 | 1)) && explicit_presets;
+    let publish_stl_gcode =
+        (stl_slice_route || arranged_stl || stl_multi_slice) && explicit_presets;
     let loose_gcode = stl::loose_gcode(args, publish_stl_gcode);
     let plain_input = plain::candidate(args);
     let saved_zero = !stl && !plain_input && saved::admits_zero(args);
@@ -84,7 +85,10 @@ pub(super) async fn run_direct(
         (
             sliced
                 && args.outputdir.is_some()
-                && !(stl_slice_route || arranged_stl || (stl_selected && explicit_presets))
+                && !(stl_slice_route
+                    || arranged_stl
+                    || stl_multi_slice
+                    || (stl_selected && explicit_presets))
                 && !plain_input
                 && !saved::can_publish(args),
             "--outputdir",
@@ -113,6 +117,8 @@ pub(super) async fn run_direct(
         (args.load_defaultfila, "--load-defaultfila"),
         (args.enable_timelapse, "--enable-timelapse"),
         (args.export_statistics, "--export-statistics"),
+        (!args.skip_objects.is_empty(), "--skip-objects"),
+        (!args.clone_objects.is_empty(), "--clone-objects"),
     ];
     let version_report = version_report(args);
     let input_paths = args.inputs.clone();
@@ -130,7 +136,7 @@ pub(super) async fn run_direct(
     let technology = crate::failure::technology_without_presets(args, &output);
     options::reject_unsupported(&output, &unsupported)?;
     let failed = |detail| CliFailure::project_export(&output, false, detail);
-    if args.inputs.len() != 1 && !arranged_stl {
+    if args.inputs.len() != 1 && !arranged_stl && !stl {
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
         ));
@@ -205,7 +211,12 @@ pub(super) async fn run_direct(
         }
         let filename = models[0].1;
         let metadata = args.model_metadata();
-        match stl::import_models(models, args.convert_unit, args.saved_transform.ordered()) {
+        match stl::import_models(
+            models,
+            args.convert_unit,
+            args.saved_transform.ordered(),
+            (&args.clone_objects, &args.load_filament_ids),
+        ) {
             Ok(imported) => {
                 technology?;
                 stl::export_stl(
@@ -231,8 +242,6 @@ pub(super) async fn run_direct(
             Err(error) => Err(error),
         }
     } else if let Some(project) = unsliced_project {
-        let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
-        crate::settings_export::finish(pending)?;
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
@@ -269,7 +278,7 @@ pub(super) async fn run_direct(
             (&bytes, &filename),
             presets,
             (warnings, &version_report),
-            (&mut upward_report, &mut completed, &overrides, &pipe),
+            (&mut upward_report, &mut completed, &overrides, pipe),
         )?
     }
     .map_err(|err| {
@@ -351,9 +360,6 @@ pub(super) async fn run_direct(
             other => import_error(other, &args.inputs),
         }
     })?;
-    if !sliced || stl || plain_input {
-        pipe.loading_finished();
-    }
     pipe.export_milestones();
     if !archive::publish(&output, &archive, &mut args.diagnostics) {
         if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
@@ -371,6 +377,5 @@ pub(super) async fn run_direct(
         (stl, stl_unsliced, arranged_stl, plain_input),
         (&upward_report, sliced_plate, &completed),
     );
-    pipe.finish_project();
     Ok(())
 }

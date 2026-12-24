@@ -3,7 +3,7 @@ use crate::{
     AmfLoadError, SliceError,
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
 pub enum CliModel {
@@ -174,6 +174,14 @@ impl Project {
             }
         }
         let count = models.len() as u32;
+        let used_filaments: BTreeSet<i32> = models
+            .iter()
+            .filter_map(|model| match model {
+                CliModel::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
+                _ => None,
+            })
+            .filter(|&slot| slot > 0)
+            .collect();
         let mut objects = Vec::with_capacity(models.len());
         let mut first_archive = None;
         let mut clones = 0;
@@ -232,6 +240,7 @@ impl Project {
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
         project.initialize_plate(instances);
+        project.cli_used_filaments = used_filaments.len();
         project
     }
 

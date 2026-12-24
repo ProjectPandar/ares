@@ -1,8 +1,6 @@
-use std::path::Path;
-
 use ares_core::SlicerContext;
 
-use crate::{args::DirectSliceArgs, failure::CliFailure};
+use crate::args::DirectSliceArgs;
 
 pub(super) struct ValidationWarnings(std::cell::RefCell<Vec<String>>);
 
@@ -11,7 +9,6 @@ impl ValidationWarnings {
         Self(Default::default())
     }
 
-    #[cfg(target_os = "linux")]
     pub(super) fn callback<'a>(
         &'a self,
         pipe: &'a crate::progress_pipe::ProgressPipe,
@@ -20,11 +17,6 @@ impl ValidationWarnings {
             pipe.collect_selected_advisory(warning);
             self.record(warning);
         }
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub(super) fn callback<'a>(&'a self) -> impl FnMut(&str) + 'a {
-        move |warning| self.record(warning)
     }
 
     fn record(&self, warning: &str) {
@@ -48,12 +40,4 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
             args.slice_load_slicedata(),
         ))
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
-}
-
-pub(super) fn slicedata_load_only(output: &Path, strict_mode: bool) -> Result<(), CliFailure> {
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(output, (0, "Success."), (0, strict_mode), &[], &[]);
-    #[cfg(not(target_os = "linux"))]
-    let _ = (output, strict_mode);
-    Ok(())
 }

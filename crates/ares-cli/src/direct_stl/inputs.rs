@@ -152,7 +152,7 @@ pub(super) fn load_models(
         || super::repetitions::active(args.repetitions)
         || filament_ids.requested()
         || skip_fresh_stl;
-    let needs_import = plate_batch || stl_actions;
+    let needs_import = plate_batch || stl_actions || args.export_settings.is_some();
     // Model.cpp:357–360,467–472 reads each input before the action selects plates.
     let fresh = !stl_actions
         && !args.info
@@ -311,7 +311,7 @@ pub(super) fn load_models(
             StagedModel::Ready(model) => models.push(model),
             StagedModel::Stl => {
                 let model = stl_models.next().expect("staged STL model");
-                if plate_batch {
+                if plate_batch || args.export_settings.is_some() {
                     models.push(model.into());
                 } else {
                     imported = Some(model);
