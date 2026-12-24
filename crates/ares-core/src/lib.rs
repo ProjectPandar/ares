@@ -122,7 +122,9 @@ pub use plater::{
     slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
-pub use print::warnings::{PrintWarning, SlicingNotificationType, WarningLevel};
+pub use print::warnings::{
+    ObjectRef, PrintWarning, SlicingNotificationType, ValidationWarning, WarningLevel, WarningLink,
+};
 
 pub use profiles::entry::load_settings::{
     slice_obj_with_load_settings_processed, slice_stl_with_load_settings_for_export,
