@@ -1,6 +1,6 @@
 {
  "type": "process",
- "name": "W29 process",
+ "name": "Sweep process",
  "from": "User",
  "reduce_crossing_wall": "0",
  "bridge_flow": "1",

@@ -168,7 +168,7 @@ fn emit_travel_to_xyz(
             state,
             (point.x, point.y),
             feedrate,
-            (comment, precision),
+            (comment, precision.clone()),
         );
         let z_feedrate = crate::project_slice::gcode_emit::motion::travel::lift_z_feedrate(state);
         output.extend_from_slice(
