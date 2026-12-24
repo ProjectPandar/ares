@@ -69,6 +69,7 @@ pub(super) fn write_sliced_3mf_package(
     write_package(
         &model.objects,
         settings,
+        &[],
         Some(Sliced {
             members: vec![sliced],
             plate_count,

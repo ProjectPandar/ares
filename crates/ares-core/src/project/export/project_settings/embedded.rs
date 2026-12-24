@@ -12,6 +12,7 @@ pub(in crate::project::export) fn write_embedded(
     bbl_family: bool,
     overrides: &crate::ConfigOverrides,
     filament_count: usize,
+    uptodate: bool,
 ) -> Result<Vec<u8>, SliceError> {
     crate::project::load::normalize_embedded(&mut raw, &mut Vec::new());
     // OrcaSlicer.cpp:1823,1893,2528-2529: a bbl-family file seeds
@@ -60,6 +61,9 @@ pub(in crate::project::export) fn write_embedded(
         .unwrap_or(1);
     resize_flush_vectors(&mut materialized, project_filament_count, extruder_count);
     complete_preset_groups(&mut materialized, count);
+    if uptodate {
+        materialized.resize_refreshed_self_index(count);
+    }
     complete_print_compatible_printers(&mut materialized, &typed);
     if bbl_family && !materialized.contains_key("upward_compatible_machine") {
         materialized.insert_strings(

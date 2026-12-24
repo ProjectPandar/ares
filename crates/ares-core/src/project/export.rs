@@ -128,6 +128,7 @@ type PackageMetadata<'a> = (
 fn write_package(
     objects: &[geometry::Object],
     settings: Vec<u8>,
+    mesh_metadata: &[(String, String)],
     mut sliced: Option<Sliced>,
     (
         loaded_metadata,
@@ -162,10 +163,11 @@ fn write_package(
         .as_mut()
         .map(|sliced| std::mem::take(&mut sliced.cover_targets))
         .unwrap_or_default();
-    let model_metadata = sliced
+    let mut model_metadata = sliced
         .as_mut()
         .map(|sliced| std::mem::take(&mut sliced.model_metadata))
         .unwrap_or_default();
+    model_metadata.extend(mesh_metadata.iter().cloned());
     let plate_settings = sliced
         .as_ref()
         .map_or_else(Vec::new, |sliced| sliced.plate_settings.clone());
