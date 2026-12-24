@@ -9,8 +9,9 @@ use super::{Project, ProjectInstance, ProjectObject, ProjectVolume};
 
 mod merge;
 use merge::{
-    append_split_members, assembly_bounds, assembly_center, assign_volume_ids, local_brim_points,
-    merge_members, remove_partial_instances, select_object_row, shift_volumes, whole_object_plan,
+    append_split_members, assembly_bounds, assembly_center, assembly_full_bounds,
+    assign_volume_ids, local_brim_points, merge_members, remove_partial_instances,
+    select_object_row, shift_volumes, whole_object_plan,
 };
 
 pub(super) struct Member {
@@ -190,11 +191,12 @@ impl Project {
     ) -> Result<ProjectObject, SliceError> {
         let merged = merge_members(members)?;
         let mut volumes = merged.volumes;
-        let (min, max) = assembly_bounds(&volumes);
-        let center = assembly_center(min, max);
+        let (part_min, _) = assembly_bounds(&volumes);
+        let (all_min, all_max) = assembly_full_bounds(&volumes);
+        let center = assembly_center(all_min, all_max);
         let auto_drop = members.iter().all(|member| member.auto_drop);
-        let z_shift = if auto_drop && min[2].is_finite() {
-            -min[2]
+        let z_shift = if auto_drop && part_min[2].is_finite() {
+            -part_min[2]
         } else {
             0.0
         };

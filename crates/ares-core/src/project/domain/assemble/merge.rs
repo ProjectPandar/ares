@@ -181,12 +181,12 @@ pub(super) fn remove_partial_instances(object: &mut ProjectObject, selected: &BT
     }
 }
 
-pub(super) fn assembly_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3]) {
+fn volume_bounds(volumes: &[ProjectVolume], model_parts_only: bool) -> ([f64; 3], [f64; 3]) {
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
     for volume in volumes
         .iter()
-        .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        .filter(|volume| !model_parts_only || volume.volume_type() == ProjectVolumeType::ModelPart)
     {
         let matrix = volume.transform();
         for vertex in volume.mesh().vertices() {
@@ -195,6 +195,16 @@ pub(super) fn assembly_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3])
         }
     }
     (min, max)
+}
+
+/// `ModelObject::min_z()` / `ensure_on_bed`: model parts only.
+pub(super) fn assembly_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3]) {
+    volume_bounds(volumes, true)
+}
+
+/// `ModelObject::full_raw_mesh_bounding_box()`: every volume, modifiers included.
+pub(super) fn assembly_full_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3]) {
+    volume_bounds(volumes, false)
 }
 
 fn merge_bounds(min: &mut [f64; 3], max: &mut [f64; 3], point: Point3d) {

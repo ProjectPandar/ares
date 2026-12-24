@@ -42,14 +42,15 @@ impl Project {
                     .get(&(source_id, ordinal))
                     .copied()
                     .unwrap_or_default();
+                let first_volume_id =
+                    self.allocate_volume_ids(self.objects[position].volumes.len());
                 let next_id = self.allocate_object_id();
                 copies.push((
                     source_id,
                     make_copy(
                         &self.objects[position],
                         name.clone(),
-                        label,
-                        next_id,
+                        (next_id, label, first_volume_id),
                         &popped,
                     ),
                 ));
@@ -76,8 +77,7 @@ fn copy_name(single_root: bool, stem: &str, xml_names: &XmlNames, source_id: u32
 fn make_copy(
     source: &ProjectObject,
     name: String,
-    label: u32,
-    next_id: u32,
+    (next_id, label, first_volume_id): (u32, u32, u32),
     popped: &ProjectInstance,
 ) -> ProjectObject {
     let instance = ProjectInstance::new(
@@ -89,6 +89,7 @@ fn make_copy(
     // The importer names the new object's volumes after the split (:2179, :5479).
     let mut volumes = source.volumes.clone();
     for (index, volume) in volumes.iter_mut().enumerate() {
+        volume.id = first_volume_id.saturating_add(index as u32);
         volume.name = super::ProjectVolume::default_name(&name, index + 1);
     }
     ProjectObject::new(

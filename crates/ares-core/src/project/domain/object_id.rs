@@ -125,4 +125,21 @@ impl super::Project {
         self.next_volume_id = self.next_volume_id.saturating_add(count as u32);
         first
     }
+
+    pub(crate) fn next_volume_id(&self) -> u32 {
+        self.next_volume_id
+    }
+
+    pub(crate) fn reserve_ids_above(&mut self, objects: &[ProjectObject]) {
+        if let Some(max) = objects.iter().map(ProjectObject::id).max() {
+            self.next_object_id = self.next_object_id.max(max.saturating_add(1));
+        }
+        if let Some(max) = objects
+            .iter()
+            .flat_map(|object| object.volumes.iter().map(|volume| volume.id))
+            .max()
+        {
+            self.next_volume_id = self.next_volume_id.max(max.saturating_add(1));
+        }
+    }
 }
