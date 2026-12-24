@@ -65,6 +65,10 @@ pub(crate) struct ProjectDocuments {
     pub model_metadata: std::collections::BTreeMap<String, String>,
     pub preset_selection: Option<std::sync::Arc<crate::profiles::PresetSelection>>,
     pub config_composer: ConfigComposer,
+    /// Upstream `CLI::run`'s local `filament_count` once a profile composition
+    /// fixed it (`OrcaSlicer.cpp:1893,2528-2529`); loaded slots past the
+    /// embedded count can grow `filament_settings_id` without changing it.
+    pub cli_filament_count: Option<usize>,
 }
 
 /// What composed `project_settings_raw`: the CLI run, whose resize creates the absent dirty and
@@ -93,6 +97,7 @@ impl ProjectDocuments {
             model_metadata: self.model_metadata.clone(),
             preset_selection: self.preset_selection.clone(),
             config_composer: self.config_composer,
+            cli_filament_count: self.cli_filament_count,
         }
     }
 }

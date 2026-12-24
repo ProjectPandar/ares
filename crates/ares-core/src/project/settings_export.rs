@@ -107,7 +107,7 @@ pub(super) fn prepare_flush(
         .filament_settings_id
         .0
         .truncate(filament_count);
-    flush_matrix::prepare(&mut settings, raw, preparation, overrides)?;
+    flush_matrix::prepare(&mut settings, raw, preparation, overrides, filament_count)?;
     let colours = &settings.filament.gcode.filament_colour;
     if *colours != source.filament.gcode.filament_colour {
         raw.insert_strings("filament_colour", &colours.0);

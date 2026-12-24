@@ -129,7 +129,9 @@ impl ProjectSettingsRaw {
             // empty list: the CLI filament count starts at the archive
             // selection size (`OrcaSlicer.cpp:2528-2529`), so padding it to
             // the colour count would invent an embedded filament.
-            if !values.is_empty() || matches!(self_index_rule, SelfIndexRule::Refresh) {
+            if (!values.is_empty() || matches!(self_index_rule, SelfIndexRule::Refresh))
+                && values.len() < names_count
+            {
                 values.resize(names_count, RawConfigValue::Text(String::new()));
             }
             self.insert(

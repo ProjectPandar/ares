@@ -297,6 +297,7 @@ fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<Str
             model_metadata: Default::default(),
             preset_selection: None,
             config_composer: crate::project::domain::ConfigComposer::CliRun,
+            cli_filament_count: None,
         },
     )
 }

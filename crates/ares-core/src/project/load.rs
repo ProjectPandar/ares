@@ -310,6 +310,7 @@ fn load_project_from_archive(
             model_metadata: graph.model_info(&root_relationships),
             preset_selection: None,
             config_composer: crate::project::domain::ConfigComposer::CliRun,
+            cli_filament_count: None,
         },
     );
     project.apply_legacy_bbl_wrapping_disable();

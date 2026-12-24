@@ -124,22 +124,8 @@ impl Project {
                 "project embeds no filament selection".to_owned(),
             ));
         }
-        if selected > filament_count {
-            return Err(SliceError::InvalidInput(format!(
-                "selection has {selected} filaments but the project embeds {embedded_count}"
-            )));
-        }
-
         let filament_indices =
             load_names.map_or(&[][..], |names| names.filament_indices.as_slice());
-        if let Some(&last) = filament_indices.last()
-            && last >= filament_count
-        {
-            return Err(SliceError::InvalidInput(format!(
-                "selection targets filament slot {} but the project embeds {embedded_count}",
-                last + 1
-            )));
-        }
         let switch = machine_switch(
             &embedded_raw,
             settings,
@@ -250,6 +236,9 @@ impl Project {
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
         let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;
         project.initialize_cli_loaded_project_config(filament_count, upward);
+        if load_names.is_some() {
+            project.documents.cli_filament_count = Some(filament_count);
+        }
         Ok((project, preparation))
     }
 }

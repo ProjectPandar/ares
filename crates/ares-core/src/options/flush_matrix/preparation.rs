@@ -21,7 +21,8 @@ pub(crate) fn prepare_stl_settings_export(
     overrides: &crate::ConfigOverrides,
 ) -> Result<(), SliceError> {
     let context = PreparationContext::capture(&ProjectSettingsRaw::default(), overrides)?;
-    prepare(settings, raw, &context, overrides)?;
+    let filament_count = settings.project.preset.filament_settings_id.0.len();
+    prepare(settings, raw, &context, overrides, filament_count)?;
     raw.insert_strings(
         "filament_colour",
         &settings.filament.gcode.filament_colour.0,
@@ -52,6 +53,7 @@ pub(crate) fn prepare(
     raw: &ProjectSettingsRaw,
     context: &PreparationContext,
     overrides: &crate::ConfigOverrides,
+    filament_count: usize,
 ) -> Result<(), SliceError> {
     let nozzle_count = settings.project.print.nozzle_diameter.0.len();
     if let Some(tokens) = overrides.tokens("nozzle_volume_type")
@@ -63,7 +65,7 @@ pub(crate) fn prepare(
             tokens.len()
         )));
     }
-    if let Some(grown) = prepare_palette(settings, raw)? {
+    if let Some(grown) = prepare_palette(settings, raw, filament_count)? {
         rebuild_matrix(settings, raw, context, overrides, grown)?;
     }
     Ok(())
@@ -72,9 +74,9 @@ pub(crate) fn prepare(
 pub(crate) fn prepare_palette(
     settings: &mut ProjectSettings,
     raw: &ProjectSettingsRaw,
+    filament_count: usize,
 ) -> Result<Option<bool>, SliceError> {
     // CLI:1893,2528-2529: count selected presets, not diameter overrides.
-    let filament_count = settings.project.preset.filament_settings_id.0.len();
     let has_palette = raw.contains_key("filament_colour");
     let mut palette_raw = ProjectSettingsRaw::default();
     // Config.cpp:323–341,1721–1741: option(key, true) clones the registered

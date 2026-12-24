@@ -54,6 +54,7 @@ pub(crate) fn prepared_source(
         &project.documents().project_settings_raw,
         context,
         overrides,
+        project.cli_filament_count(),
     )?;
     Ok(source)
 }

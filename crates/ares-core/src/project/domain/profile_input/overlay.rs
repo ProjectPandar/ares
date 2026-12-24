@@ -118,6 +118,48 @@ impl FilamentSlots<'_> {
             self.filament_indices.binary_search(&slot).ok()
         }
     }
+
+    pub(super) fn slot_bound(self) -> usize {
+        if self.filament_indices.is_empty() {
+            self.selected
+        } else {
+            self.filament_indices.last().map_or(0, |last| last + 1)
+        }
+    }
+}
+
+fn ordinary_filament_values(
+    embedded_raw: &ProjectSettingsRaw,
+    filament_raws: &[ProjectSettingsRaw],
+    key: &str,
+    (selected, slots): (usize, FilamentSlots<'_>),
+) -> Result<Vec<RawConfigValue>, SliceError> {
+    let embedded_len = embedded_raw.get(key).map_or(0, RawConfigValue::len);
+    let loaded_len = if slots.filament_indices.is_empty() {
+        selected
+    } else {
+        let source = filament_raws
+            .iter()
+            .rposition(|raw| raw.get(key).is_some())
+            .expect("each filament key comes from at least one loaded file");
+        slots.filament_indices[source] + 1
+    };
+    let len = embedded_len.max(loaded_len);
+    let mut values: Vec<RawConfigValue> = Vec::with_capacity(len);
+    for index in 0..len {
+        let loaded = slots.source(index).map(|source| &filament_raws[source]);
+        let value = if let Some(loaded) = loaded {
+            filament_slot(embedded_raw, Some(loaded), key, index)?
+        } else if let Some(value) = embedded_raw.get(key).and_then(|field| field.element(index)) {
+            value.clone()
+        } else if index > 0 {
+            values[0].clone()
+        } else {
+            filament_slot(embedded_raw, None, key, index)?
+        };
+        values.push(value);
+    }
+    Ok(values)
 }
 
 pub(super) fn merged_profile_raw(
@@ -173,25 +215,7 @@ pub(super) fn merged_profile_raw(
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
                 sparse_variants.values(embedded_raw, key)
             } else {
-                let embedded_len = embedded_raw
-                    .get(key.as_str())
-                    .map_or(0, RawConfigValue::len);
-                let loaded_len = if slots.filament_indices.is_empty() {
-                    selected
-                } else {
-                    let source = filament_raws
-                        .iter()
-                        .rposition(|raw| raw.get(key).is_some())
-                        .expect("each filament key comes from at least one loaded file");
-                    slots.filament_indices[source] + 1
-                };
-                let len = embedded_len.max(loaded_len);
-                (0..len)
-                    .map(|index| {
-                        let loaded = slots.source(index).map(|source| &filament_raws[source]);
-                        filament_slot(embedded_raw, loaded, key, index)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?
+                ordinary_filament_values(embedded_raw, filament_raws, key, (selected, slots))?
             };
         inserts.push(((*key).clone(), RawConfigValue::List(values)));
     }
@@ -242,17 +266,29 @@ pub(super) fn merged_profile_raw(
         ("filament_ids", &settings.project.gcode.filament_ids.0),
     ] {
         let embedded_len = embedded_raw.get(key).map_or(0, RawConfigValue::len);
-        let len = embedded_len.max(embedded_count);
-        // OrcaSlicer.cpp:3593-3622 writes these keys per loaded filament only.
+        let len = embedded_len.max(embedded_count).max(slots.slot_bound());
+        // OrcaSlicer.cpp:3593-3622 writes these keys per loaded filament only;
+        // `set_at` grows past the embedded table to the loaded slot
+        // (`Config.hpp:451-459`), copying the current first entry.
         if len == 0 && !embedded_raw.contains_key(key) {
             continue;
         }
-        let values = (0..len)
-            .map(|index| {
-                let name = slots.source(index).and_then(|source| loaded.get(source));
-                name_slot(embedded_raw, key, name, index)
-            })
-            .collect();
+        let mut values: Vec<RawConfigValue> = Vec::with_capacity(len);
+        for index in 0..len {
+            let value = if let Some(name) =
+                slots.source(index).and_then(|source| loaded.get(source))
+            {
+                RawConfigValue::Text(name.clone())
+            } else if let Some(value) = embedded_raw.get(key).and_then(|field| field.element(index))
+            {
+                value.clone()
+            } else if index > 0 {
+                values[0].clone()
+            } else {
+                RawConfigValue::Text(String::new())
+            };
+            values.push(value);
+        }
         inserts.push((key.to_owned(), RawConfigValue::List(values)));
     }
     // `:2980-2984`: the loaded process's `compatible_printers` overwrites
@@ -356,10 +392,13 @@ pub(super) fn merged_profile_raw(
         merged.insert(key, value);
     }
 
-    device::apply(
-        &mut merged,
-        filament_raws,
-        selected > 0 && selected == embedded_count,
-    )?;
+    if selected > 0 {
+        let configs: Vec<Option<&ProjectSettingsRaw>> = (0..embedded_count)
+            .map(|slot| slots.source(slot).map(|source| &filament_raws[source]))
+            .collect();
+        if configs.iter().all(Option::is_some) {
+            device::apply(&mut merged, &configs)?;
+        }
+    }
     Ok(merged)
 }

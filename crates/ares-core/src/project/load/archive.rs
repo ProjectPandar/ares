@@ -227,6 +227,7 @@ fn read_archive(
         },
         preset_selection: None,
         config_composer: ConfigComposer::CliRun,
+        cli_filament_count: None,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.unsupported_cut_information = unsupported_cut_information;
