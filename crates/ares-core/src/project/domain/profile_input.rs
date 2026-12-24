@@ -3,6 +3,7 @@
 mod cli_machine_limits;
 mod mapped_prime_tower;
 mod recenter;
+pub(crate) use recenter::SavedCliBed;
 mod stl;
 mod stl_settings;
 pub(super) use stl_settings::compose as compose_stl_settings;
@@ -149,84 +150,6 @@ fn larger_bed_offset(old: [i32; 2], new: [i32; 2]) -> [f64; 2] {
 
 fn bed_center_offset(center: [f64; 2], (min, max): ([f64; 3], [f64; 3])) -> [f64; 2] {
     std::array::from_fn(|axis| center[axis] - (min[axis] + max[axis]) * 0.5)
-}
-
-fn saved_bed_size(raw: &ProjectSettingsRaw) -> [f64; 3] {
-    let (width, depth) = raw
-        .get("printable_area")
-        .map_or((0.0, 0.0), printable_bed_size);
-    [width, depth, printable_height(raw).unwrap_or(0.0)]
-}
-
-/// Old bed-size loading (`OrcaSlicer.cpp:1899-1904`): the diagonal-corner
-/// difference of the embedded `printable_area`; fewer than four parsable points
-/// leave the old bed size at zero (`:1901` guard) for the caller to substitute.
-fn printable_bed_size(area: &RawConfigValue) -> (f64, f64) {
-    let points = point_pairs(area);
-    if points.len() < 4 {
-        return (0.0, 0.0);
-    }
-    let first = &points[0];
-    let diagonal = &points[2];
-    (diagonal.0 - first.0, diagonal.1 - first.1)
-}
-
-fn printable_height(raw: &ProjectSettingsRaw) -> Option<f64> {
-    match raw.get("printable_height") {
-        Some(RawConfigValue::Text(token)) => token.trim().parse().ok(),
-        Some(RawConfigValue::Number(number)) => number.as_f64(),
-        _ => None,
-    }
-}
-
-/// `ConfigOptionPoints` wire entries (`"0x0"`, `"220x220"`) as coordinate
-/// pairs; unparsable entries are skipped (the typed layer owns parse
-/// diagnostics for config values).
-fn point_pairs(value: &RawConfigValue) -> Vec<(f64, f64)> {
-    let tokens: Vec<String> = match value {
-        RawConfigValue::List(items) => items
-            .iter()
-            .filter_map(|item| match item {
-                RawConfigValue::Text(token) => Some(token.clone()),
-                RawConfigValue::Number(number) => Some(number.to_string()),
-                _ => None,
-            })
-            .collect(),
-        RawConfigValue::Text(token) => token.split(';').map(str::to_owned).collect(),
-        _ => Vec::new(),
-    };
-    tokens
-        .iter()
-        .filter_map(|token| {
-            let (x, y) = token.trim().split_once('x')?;
-            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
-        })
-        .collect()
-}
-
-/// `OrcaSlicer.cpp:4038-4048`: the plate-0 wipe tower rides the
-/// re-centering delta (`set_at(…, 0)`); absent keys stay absent.
-fn shift_wipe_tower(raw: &mut ProjectSettingsRaw, [offset_x, offset_y]: [f64; 2]) {
-    for (key, offset) in [("wipe_tower_x", offset_x), ("wipe_tower_y", offset_y)] {
-        let Some(value) = raw.get(key).cloned() else {
-            continue;
-        };
-        let Some(shifted) = shift_first_slot(&value, offset) else {
-            continue;
-        };
-        raw.insert(key.to_owned(), shifted);
-    }
-}
-
-fn shift_first_slot(value: &RawConfigValue, offset: f64) -> Option<RawConfigValue> {
-    let mut items = match value {
-        RawConfigValue::List(items) => items.clone(),
-        _ => return None,
-    };
-    let first = items.first()?;
-    let position: f64 = first.token()?.trim().parse().ok()?;
-    items[0] = RawConfigValue::Text(format!("{}", position + offset));
-    Some(RawConfigValue::List(items))
 }
 
 mod overlay;

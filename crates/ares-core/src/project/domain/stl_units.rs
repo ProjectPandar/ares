@@ -174,6 +174,10 @@ impl ImportedStl {
         self.volume.stl_source_offset()
     }
 
+    pub(crate) fn solid_volume(&self) -> Option<f32> {
+        self.solid_volume
+    }
+
     pub fn with_cli_source_offset(mut self, offset: [f32; 3]) -> Self {
         self.cli_source_offset = Some(offset);
         self

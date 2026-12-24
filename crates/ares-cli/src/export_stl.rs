@@ -93,12 +93,8 @@ fn export(
 ) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
-    let files = inputs::read_inputs(
-        args.inputs,
-        &report_path,
-        args.allow_newer_file,
-        admission.is_open(),
-    )?;
+    let inputs::ReadInputs { files, stl_models } =
+        inputs::take_inputs(args.inputs, &report_path, args.allow_newer_file, admission)?;
     args.technology?;
     let saved_any = files
         .iter()
@@ -191,13 +187,34 @@ fn export(
                 options,
             )
         } else if let Some(project) = preloaded {
-            match project.into_project() {
-                Ok(Some(project)) => {
-                    ares_core::export_saved_stl_project_from_project(project, input_path, options)
-                }
-                Ok(None) => Err(SliceError::EmptyInput),
-                Err(error) => Err(error),
-            }
+            let source = project.upward_source().map_err(|error| {
+                crate::failure::slice_error_to_failure(
+                    error,
+                    &report_path,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
+            let resources = crate::installed_resources::resolve(None)?;
+            let catalog =
+                crate::project_presets::load_system_catalog(&resources, args.datadir, source)?;
+            let request = ares_core::LoadSettingsRequest {
+                settings: &[],
+                filaments: &[],
+                loaded_sources: None,
+                overrides: &args.overrides,
+            };
+            let project = project
+                .into_refreshed_project(&request, None, Some(&catalog))
+                .map_err(|error| {
+                    crate::failure::slice_error_to_failure(
+                        error,
+                        &report_path,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                })?;
+            ares_core::export_saved_stl_project_from_project(project, input_path, options)
         } else {
             ares_core::export_saved_stl_project(input.as_slice(), None, input_path, options)
         }
@@ -207,6 +224,20 @@ fn export(
         let presets = loaded.request(&settings, &filaments, &args.overrides);
         if saved_presets {
             ares_core::export_stls_with_presets(inputs.clone(), &presets, args.repair, args.orient)
+        } else if all_stl && stl_models.iter().all(Option::is_some) {
+            inputs::export_loaded_stls(
+                stl_models,
+                &files,
+                &source_paths,
+                presets,
+                (
+                    args.arrange,
+                    args.convert_unit,
+                    args.orient,
+                    args.repair,
+                    args.arrange_options,
+                ),
+            )
         } else if args.convert_unit {
             ares_core::export_stls_arranged_with_unit_conversion_and_source_paths(
                 inputs_paths.clone(),

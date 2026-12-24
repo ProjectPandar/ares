@@ -99,6 +99,7 @@ fn preview_box(
     config: &DynamicPrintConfig,
     (width, depth, height): (f32, f32, f32),
     brim: f32,
+    is_bbl: bool,
 ) -> Option<([f32; 2], [f32; 2], f32)> {
     if depth < 0.01 {
         return None;
@@ -108,7 +109,7 @@ fn preview_box(
     if brim > 0.0 {
         let outline = first_layer_outline(
             config,
-            resolve_wipe_tower_type(config),
+            resolve_wipe_tower_type(config, is_bbl),
             (f64::from(width), f64::from(depth), f64::from(height)),
         );
         let delta = (brim / 1e-6_f32) as i64 as f32;
@@ -265,7 +266,13 @@ impl PlaterSession {
                 footprint.depth as f32,
                 footprint.height as f32,
             );
-            let Some((min, max, top)) = preview_box(config, size, footprint.brim_width as f32)
+            let is_bbl = crate::print::validate::project_is_bbl(
+                self.project.settings(),
+                &self.project.documents().project_settings_raw,
+                None,
+            )?;
+            let Some((min, max, top)) =
+                preview_box(config, size, footprint.brim_width as f32, is_bbl)
             else {
                 continue;
             };

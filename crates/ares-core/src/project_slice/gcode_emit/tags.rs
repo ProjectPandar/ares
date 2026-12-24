@@ -25,15 +25,7 @@ impl Default for Tags {
 impl Tags {
     pub(super) fn of(traversal: &PreparedPostClassicTraversal) -> Self {
         Self {
-            bbl: traversal
-                .resolved
-                .views
-                .full
-                .printer
-                .remaining
-                .printer_model
-                .0
-                .starts_with("Bambu Lab"),
+            bbl: traversal.resolved.is_bbl,
         }
     }
 

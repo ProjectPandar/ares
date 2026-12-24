@@ -21,6 +21,7 @@ pub(crate) mod filament_ids;
 pub(crate) mod ground;
 mod info;
 mod inputs;
+use filament_ids::FilamentIds;
 use info::info_text;
 pub(crate) mod orient;
 mod plates;
@@ -57,8 +58,7 @@ pub(super) async fn run(
         return Ok(());
     }
     args.diagnostics.startup_version();
-    clone_objects::admit(args, &output)?;
-    let filament_ids = filament_ids::admit(args, &output)?;
+    let filament_ids = FilamentIds::current(args);
     if args.export_settings.is_some() && !export_settings::admit_export_input(args) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -108,7 +108,7 @@ pub(super) async fn run(
         mut imported,
         single_input,
         filename,
-    } = inputs::load_models(args, &output, plate_batch, &filament_ids)?;
+    } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
     let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();

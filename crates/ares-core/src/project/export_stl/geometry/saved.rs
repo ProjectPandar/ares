@@ -64,6 +64,7 @@ pub(crate) fn saved_export_from_project(
     input_path: &str,
     options: SavedStlExportOptions,
 ) -> Result<Vec<Mesh>, SliceError> {
+    project = project.recenter_cli_once(None, false)?;
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }

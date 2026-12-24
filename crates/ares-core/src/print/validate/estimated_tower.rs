@@ -40,7 +40,7 @@ pub(super) fn validate(
     } else {
         let footprint = estimate_footprint(
             &config,
-            resolve_wipe_tower_type(&config),
+            resolve_wipe_tower_type(&config, resolved.is_bbl),
             &slots,
             layer_height,
             max_height,
@@ -93,7 +93,7 @@ pub(super) fn validate(
     };
     let mut base = first_layer_outline(
         &config,
-        resolve_wipe_tower_type(&config),
+        resolve_wipe_tower_type(&config, resolved.is_bbl),
         (f64::from(width), f64::from(depth), max_height),
     );
     base.rotate(cos, sin);

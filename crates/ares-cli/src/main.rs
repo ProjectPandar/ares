@@ -72,7 +72,7 @@ async fn main() {
         }
         Some(Commands::Slice(args)) => first_3mf::admit_slice(args),
         Some(Commands::AresSliceSession(_)) => Ok(first_3mf::Admission::none()),
-        None => first_3mf::admit_direct(&cli.direct),
+        None => first_3mf::admit_direct(&mut cli.direct),
     };
     let result = match preflight {
         Err(failure) => Err(failure),

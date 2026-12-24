@@ -147,19 +147,17 @@ pub(super) fn load_project_source(
         project.remove_custom_plate_gcodes();
     }
     // CLI::run translates once before transforms and any forced arrangement.
-    let change = old_bed.and_then(|bed| bed.change(&project));
-    let old_clearance = old_clearance.filter(|_| change.is_none());
-    if let Some(change) = change
-        && !project.plates().is_empty()
-        && ["printable_area", "printable_height", "bed_exclude_area"]
-            .iter()
-            .any(|key| source.overrides.contains_key(key))
-        && let ProjectInput::SavedCliBytes {
-            placement: Some(options),
-            ..
-        } = source.input
-    {
-        project = change.apply(project, source.plate, options)?;
+    let bed_changed = old_bed.is_some_and(|bed| bed.changed(&project));
+    let old_clearance = old_clearance.filter(|_| !bed_changed);
+    if let ProjectInput::SavedCliBytes { placement, .. } = source.input {
+        let reduce = placement.and_then(|options| options.bed_reduction);
+        let enable_timelapse = placement.is_some_and(|options| options.enable_timelapse);
+        project = project.recenter_cli_once(source.plate, enable_timelapse)?;
+        if let Some(report) = reduce
+            && let Some((old, new)) = project.pending_bed_reduction.take()
+        {
+            report(old, new);
+        }
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
     if let ProjectInput::SavedCliBytes { transforms, .. } = source.input
@@ -315,7 +313,7 @@ impl AppliedPlate {
                 project.documents().config_composer,
             ),
             project.current_plate_index(),
-            None,
+            (None, resolved.is_bbl),
             &mut config_block,
         )?;
         let config_block = (!config_block.is_empty()).then_some(config_block);

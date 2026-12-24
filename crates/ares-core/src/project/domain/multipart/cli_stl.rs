@@ -21,6 +21,16 @@ impl From<ImportedStl> for CliModel {
     }
 }
 
+impl Project {
+    pub fn into_cli_plain_objects(mut self, name: &str) -> Vec<ProjectObject> {
+        self.ensure_import_objects_on_bed();
+        for object in &mut self.objects {
+            object.source_model_path = name.to_owned();
+        }
+        self.objects
+    }
+}
+
 impl CliModel {
     pub fn obj(input: &[u8], name: &str) -> Result<Self, SliceError> {
         let volume = crate::project::obj::read(input, name).map_err(SliceError::model_read)?;
@@ -70,6 +80,7 @@ impl CliModel {
             crate::project::load::is_bbl_family_archive(input).map_err(SliceError::model_read)?;
         if saved {
             if !first {
+                crate::project::load::read_cli_geometry(input, name, false)?;
                 return Err(SliceError::FileListInvalidOrder);
             }
             let (mut project, _) =

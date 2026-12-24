@@ -44,6 +44,7 @@ pub(crate) fn export_loaded_project_settings(
     mut preparation: flush_matrix::PreparationContext,
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
+    project = project.recenter_cli_once(None, false)?;
     let overrides = ConfigOverrides::default();
     let filament_count = project.cli_filament_count();
     // OrcaSlicer.cpp:1894 creates upward_compatible_machine only for a BBL-family 3MF;
@@ -59,13 +60,13 @@ pub(crate) fn export_loaded_project_settings(
     {
         // OrcaSlicer.cpp:3167–3200 fills the missing suffix from the retained
         // machine and process before completing FullPrintConfig defaults.
-        let embedded = &documents.project_settings_raw;
+        let embedded = documents.project_settings_raw.clone();
         let (refreshed, retained_thumbnails) = if embedded.load_interrupted() {
-            let (mut raw, retained) = catalog.refresh_direct(embedded, false)?;
+            let (mut raw, retained) = catalog.refresh_direct(&embedded, false)?;
             crate::profiles::RetainedConnectionFields::Reset.apply_defaults(&mut raw)?;
             (raw, retained)
         } else {
-            (catalog.refresh_direct_filaments(embedded)?, false)
+            (catalog.refresh_direct_filaments(&embedded)?, false)
         };
         preparation.bind_loaded_nozzle_count(&refreshed)?;
         if refreshed.contains_key("flush_volumes_matrix") {
@@ -88,10 +89,10 @@ pub(crate) fn export_prepared_settings(
     overrides: &ConfigOverrides,
     filament_count: usize,
 ) -> Result<Vec<u8>, SliceError> {
-    // OrcaSlicer.cpp:3849–4023 prepares the missing matrix before default completion.
-    if !raw.contains_key("flush_volumes_matrix") {
-        prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
-    }
+    // OrcaSlicer.cpp:3849–4023 prepares the matrix before default completion;
+    // `rebuild_matrix` keeps a stored matrix when the nozzle context is unchanged.
+    prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
+    crate::project::export::complete_print_compatible_printers(&mut raw, project.settings());
     export_loaded_settings(raw, filament_count)
 }
 

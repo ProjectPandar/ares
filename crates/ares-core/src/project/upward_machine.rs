@@ -88,11 +88,12 @@ impl UpwardMachineSource {
         let Some(bytes) = read_optional(&mut archive, "Metadata/project_settings.config")? else {
             return Ok(None);
         };
-        let (raw, _) =
-            ProjectSettingsRaw::from_embedded_json(crate::profiles::without_utf8_bom(&bytes))
-                .map_err(|error| {
-                    SliceError::InvalidInput(format!("invalid machine source JSON: {error}"))
-                })?;
+        // bbs_3mf.cpp:2806-2810: the importer records a JSON parse/load error
+        // and continues with the empty embedded config, including when a
+        // valid JSON value has an unexpected type.
+        let raw = ProjectSettingsRaw::from_embedded_json(crate::profiles::without_utf8_bom(&bytes))
+            .map(|(raw, _)| raw)
+            .unwrap_or_default();
         Self::from_raw_settings(&raw).map(Some)
     }
 

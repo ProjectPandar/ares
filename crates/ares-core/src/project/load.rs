@@ -212,11 +212,17 @@ fn load_project_from_archive(
     let embedded = read_project_settings(archive)?;
     let project_settings_present = embedded.is_some();
     let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
-    let embedded_raw =
-        (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
+    let saved_bed_raw = project_settings_raw.clone();
+    // OrcaSlicer.cpp:1822-1899 runs only inside the CLI `run()` BBL-3MF load;
+    // GUI/browser loads and plain 3MFs keep their raw keys unchanged.
+    if capture_cli_metadata && root_is_bbl_family {
+        project_settings_raw.seed_cli_project_config_defaults()?;
+    }
+    let embedded_raw =
+        (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     let upward_source = if !capture_cli_metadata || !root_is_bbl_family || !project_settings_present
     {
         Ok(None)
@@ -313,6 +319,7 @@ fn load_project_from_archive(
         },
     );
     project.apply_legacy_bbl_wrapping_disable();
+    project.cli_saved_bed = project.capture_cli_refresh_bed(Some(&saved_bed_raw));
     project.plates_custom_gcodes = plates_custom_gcodes;
     project.unsupported_cut_information = unsupported_cut_information;
     Ok(profile_project::LoadedProjectData {

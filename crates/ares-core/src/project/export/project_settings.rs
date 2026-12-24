@@ -150,7 +150,7 @@ pub(super) fn complete_preset_groups(
     }
 }
 
-pub(super) fn complete_print_compatible_printers(
+pub(crate) fn complete_print_compatible_printers(
     raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
     settings: &crate::ProjectSettings,
 ) {

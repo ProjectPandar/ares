@@ -127,9 +127,14 @@ impl Towers<'_> {
             .filter(|&&id| id > 0)
             .map(|&id| (id - 1) as u32)
             .collect();
+        let is_bbl = crate::print::validate::project_is_bbl(
+            self.project.settings(),
+            &self.project.documents().project_settings_raw,
+            None,
+        )?;
         Ok(estimate_footprint(
             config,
-            resolve_wipe_tower_type(config),
+            resolve_wipe_tower_type(config, is_bbl),
             &filament_ids,
             layer_height,
             max_height,
@@ -255,9 +260,14 @@ impl Towers<'_> {
         let (plate_width, plate_depth) = self.plates.size;
         let (w, depth) = (footprint.width as f32, footprint.depth as f32);
         let mut brim = footprint.brim_width as f32;
+        let is_bbl = crate::print::validate::project_is_bbl(
+            self.project.settings(),
+            &self.project.documents().project_settings_raw,
+            None,
+        )?;
         let outline = first_layer_outline(
             self.config,
-            resolve_wipe_tower_type(self.config),
+            resolve_wipe_tower_type(self.config, is_bbl),
             (f64::from(w), f64::from(depth), footprint.height),
         );
         let points = outline.points();

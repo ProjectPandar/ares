@@ -38,7 +38,9 @@ use zip::ZipWriter;
 use crate::{LoadSettingsRequest, SliceError};
 pub(crate) use geometry::{SavedModel, placed_plain_model, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
-pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
+pub(crate) use project_settings::{
+    complete_print_compatible_printers, direct_stl_settings, erase_private_print_host_fields,
+};
 use saved_assets::{
     AUXILIARY_COVER, PlatePreviews, PreviewPolicy, plate_gcode_checksum_name, plate_gcode_name,
     plate_json_name,

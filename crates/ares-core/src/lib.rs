@@ -132,8 +132,8 @@ pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList}
 pub use project::obj::MtlLookup;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
-    CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_with_options,
-    load_cli_inspect_project_with_overrides,
+    CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_from_models,
+    load_cli_inspect_project_with_options, load_cli_inspect_project_with_overrides,
 };
 pub use project_slice::option_stl::{
     slice_cli_stl_with_defaults, slice_cli_stl_with_defaults_processed,
@@ -194,7 +194,7 @@ pub use project::{
     export_project_3mf, export_project_settings, export_project_settings_with_catalog,
     export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
     export_saved_stl_project_from_project, export_sliced_3mf, export_stl,
-    export_stls_arranged_with_source_paths,
+    export_stls_arranged_from_imported, export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
     import_three_mf, is_saved_project_input, load_project, paint_summary, paint_summary_json,

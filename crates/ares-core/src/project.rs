@@ -67,7 +67,8 @@ pub use export::{
 };
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project,
-    export_saved_stl_project_from_project, export_stl, export_stls_arranged_with_source_paths,
+    export_saved_stl_project_from_project, export_stl, export_stls_arranged_from_imported,
+    export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
     is_saved_project_input, saved_project_is_empty,

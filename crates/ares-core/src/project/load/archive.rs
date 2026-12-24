@@ -35,7 +35,7 @@ pub(in crate::project) fn read_cli_geometry(
     }
     let mut model = read_archive(input, strategy, filename, None)
         .map_err(|error| match error {
-            SliceError::UnsupportedProjectFeature(_) => error,
+            SliceError::UnsupportedProjectFeature(_) | SliceError::FileListInvalidOrder => error,
             _ => SliceError::model_read(error),
         })?
         .model;
@@ -79,12 +79,16 @@ fn read_archive(
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph = graph::load(&mut archive, &paths, root, &relationships, None)
         .map_err(|_| model_failure())?;
-    if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
-        return Err(if strategy.contains(LoadStrategy::LOAD_CONFIG) {
-            SliceError::UnsupportedProjectFeature("saved 3MF among positional inputs".into())
-        } else {
-            SliceError::FileListInvalidOrder
-        });
+    let bbl_second = request.is_none()
+        && !strategy.contains(LoadStrategy::LOAD_CONFIG)
+        && super::is_bbl_family_metadata(&graph.root().document.metadata);
+    if request.is_none()
+        && strategy.contains(LoadStrategy::LOAD_CONFIG)
+        && super::is_bbl_family_metadata(&graph.root().document.metadata)
+    {
+        return Err(SliceError::UnsupportedProjectFeature(
+            "saved 3MF among positional inputs".into(),
+        ));
     }
     let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
@@ -157,6 +161,12 @@ fn read_archive(
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
+        if bbl_second {
+            if objects.is_empty() {
+                return Err(SliceError::EmptyInput);
+            }
+            return Err(SliceError::FileListInvalidOrder);
+        }
         let model = Project::from_stl_objects(filename, objects);
         return Ok(ThreeMfImport { model, info });
     };
