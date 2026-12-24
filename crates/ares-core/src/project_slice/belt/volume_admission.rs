@@ -71,7 +71,7 @@ pub(super) fn admits_volumes(
                         && admits_distinct_parts(source, object)
                         && object.object.enforce_support_layers.0 == 0
                         && object.object.raft_layers.0 == 0
-                        && !super::brim::enabled(settings, &object.object)
+                        && !super::brim::has_belt_brim(settings, &object.object)
                         && !settings.printer.remaining.enable_belt_purge_tower.0
                 }
             });
@@ -244,7 +244,7 @@ fn admits_two_part_filaments(
         && !printer.enable_belt_purge_tower.0
         && !object.object.belt_purge_tower_object.0
         && !object.object.enable_support.0
-        && !super::brim::enabled(settings, &object.object)
+        && !super::brim::has_belt_brim(settings, &object.object)
         && (volumes.len() == 2 || has_seam_helper)
         && model_parts(source).count() == 2
         && !source.is_mm_painted(resolved.logical_filament_count)

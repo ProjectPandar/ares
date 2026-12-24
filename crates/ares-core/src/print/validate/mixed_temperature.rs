@@ -1,6 +1,7 @@
 //! Print.cpp:1743–1794,1839–1947,2226–2237: applied nozzle compatibility.
 mod material;
 
+use crate::ValidationWarning;
 use crate::{
     ProcessPrintSequence, Project, ProjectSettings, SliceError,
     project::effective_config::{
@@ -9,7 +10,8 @@ use crate::{
     },
 };
 
-const INCOMPATIBLE: &str = "Selected nozzle temperatures are incompatible. Each filament's nozzle temperature must fall within the recommended nozzle temperature range of the other filaments. Otherwise, nozzle clogging or printer damage may occur. If you still want to print, you can enable the option in Preferences / Control / Slicing / Remove mixed temperature restriction.";
+const INCOMPATIBLE: &str = "Selected nozzle temperatures are incompatible. Each filament's nozzle temperature must fall within the recommended nozzle temperature range of the other filaments. Otherwise, nozzle clogging or printer damage may occur.";
+const INCOMPATIBLE_HINT: &str = "If you still want to print, you can enable the option in Preferences / Control / Slicing / Remove mixed temperature restriction.";
 const INVALID_RANGE: &str = "Invalid recommended nozzle temperature range. The lower bound must be lower than the upper bound.";
 
 pub(super) fn validate(
@@ -17,12 +19,12 @@ pub(super) fn validate(
     resolved: &BoundedResolvedProjectConfig,
     plate: u32,
     allow_mix_temp: bool,
-) -> Result<(), SliceError> {
+) -> Result<Option<ValidationWarning>, SliceError> {
     let settings = &resolved.views.full;
     if settings.project.print.nozzle_diameter.0.len() >= 2
         || resolved.usage.supported_used_filaments.len() < 2
     {
-        return Ok(());
+        return Ok(None);
     }
     let objects = resolved
         .objects
@@ -33,7 +35,7 @@ pub(super) fn validate(
     // Print::extruders() excludes layer-slider ToolChanges unless requested.
     let usage = collect_usage(&objects, settings, filament_count, &[]);
     if usage.supported_used_filaments.len() < 2 {
-        return Ok(());
+        return Ok(None);
     }
 
     let compatibility = if settings.process.print.print_sequence == ProcessPrintSequence::ByObject {
@@ -70,13 +72,21 @@ pub(super) fn validate(
         check(settings, &usage.supported_used_filaments)
     };
     let message = match compatibility {
-        Ok(()) => return Ok(()),
-        Err(CompatibilityError::Incompatible) if allow_mix_temp => return Ok(()),
-        Err(CompatibilityError::Incompatible) => INCOMPATIBLE,
-        Err(CompatibilityError::InvalidRange) => INVALID_RANGE,
+        Ok(()) => return Ok(None),
+        Err(CompatibilityError::Incompatible) if allow_mix_temp => {
+            return Ok(Some(ValidationWarning::from_check(
+                INCOMPATIBLE,
+                None,
+                None,
+            )));
+        }
+        Err(CompatibilityError::Incompatible) => {
+            format!("{INCOMPATIBLE} {INCOMPATIBLE_HINT}")
+        }
+        Err(CompatibilityError::InvalidRange) => INVALID_RANGE.to_owned(),
     };
     Err(SliceError::FilamentsDifferentTemperature {
-        message: message.to_owned(),
+        message,
         plate_index: plate,
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,

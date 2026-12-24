@@ -51,6 +51,12 @@ mod nil_flow_ratio;
 #[path = "sweep_parity/warning_order.rs"]
 mod warning_order;
 
+#[path = "sweep_parity/validate_warnings.rs"]
+mod validate_warnings;
+
+#[path = "sweep_parity/object_belt_brim.rs"]
+mod object_belt_brim;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",

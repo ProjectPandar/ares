@@ -2,8 +2,9 @@
 //! applied height/width bounds, extruder addressing, then bed compatibility.
 mod adaptive_pa;
 mod bed_filament;
-mod belt_brim;
+mod belt_warnings;
 pub(crate) mod compacted_tower;
+mod errors;
 mod estimated_tower;
 mod extrusion_width;
 mod extrusions;
@@ -12,11 +13,17 @@ mod imex;
 mod layered_clearance;
 mod layered_exclusion;
 mod layered_wrapping;
+mod misc_warnings;
 mod mixed_temperature;
 mod mixed_tower_filament;
+mod motion_warning;
 mod sequential_clearance;
+mod support_warnings;
 mod tower;
 
+pub(super) use errors::{
+    into_validate_message, spiral_material_error, validation_error, validation_error_link,
+};
 pub(crate) use identity::project_is_bbl;
 
 use std::sync::OnceLock;
@@ -92,7 +99,6 @@ pub(crate) fn validate_applied_project(
     selected_printer: Option<&str>,
     allow_mix_temp: bool,
 ) -> Result<Vec<ValidationWarning>, SliceError> {
-    let mut warnings = Vec::new();
     // Print.cpp:1990-1991: no print objects means validate returns before the checks.
     if resolved
         .objects
@@ -101,6 +107,7 @@ pub(crate) fn validate_applied_project(
     {
         return Ok(Vec::new());
     }
+    let mut warnings = Vec::new();
     let result: Result<(), SliceError> = (|| {
         let settings = &resolved.views.full;
         let into_validate =
@@ -128,11 +135,19 @@ pub(crate) fn validate_applied_project(
                 reason.link,
             ));
         }
-        // Print.cpp:2145-2200: belt admission and brim warnings.
+        // Print.cpp:2145-2210: belt admission and belt brim warnings.
         crate::project_slice::validate_belt_printer(project, resolved)?;
-        warnings.extend(belt_brim::warnings(project, resolved));
+        warnings.extend(belt_warnings::warnings(project, resolved));
+        // Print.cpp:2217-2224: gradient mixed filament without mixed color sublayer.
+        if let Some(warning) = misc_warnings::gradient_warning(project, resolved) {
+            warnings.push(warning);
+        }
         // Print.cpp:2226-2236: multi-filament nozzle temperatures.
-        mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
+        if let Some(warning) =
+            mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?
+        {
+            warnings.push(warning);
+        }
         // Print.cpp:2238-2276: by-object clearance, or layered clearance + compacted tower.
         sequential_clearance::validate(project, resolved, plate_number, bbl)?;
         let scale =
@@ -166,6 +181,9 @@ pub(crate) fn validate_applied_project(
         if let Some(estimate) = compacted_estimate {
             compacted_tower::validate(project, resolved, plate_number, scale, estimate)?;
         }
+        // Print.cpp:2278-2322: belt purge tower and precise Z / clumping warnings.
+        warnings.extend(misc_warnings::belt_purge_warnings(project, resolved));
+        warnings.extend(misc_warnings::precise_z_clump_warnings(resolved));
         // Print.cpp:2324-2348: spiral-vase admission.
         validate_spiral_copies(project, resolved, plate_number)?;
         // Print.cpp:2365-2439: print height and Organic variable layers.
@@ -174,6 +192,8 @@ pub(crate) fn validate_applied_project(
         mixed_tower_filament::validate(project, resolved, plate_number)?;
         // Print.cpp:2453-2561: tower/belt-purge checks and warnings.
         tower::validate(project, resolved, plate_number, &mut warnings)?;
+        // Print.cpp:2629-2665: support base-pattern and enforcer warnings.
+        warnings.extend(support_warnings::warnings(project, resolved)?);
         // Print.cpp:2583-2720: nozzle-dependent widths.
         extrusion_width::applied(project, resolved, bbl, plate_number).map_err(into_validate)?;
         // Print.cpp:2723-2777: layer-change G92 E0 templates.
@@ -186,7 +206,16 @@ pub(crate) fn validate_applied_project(
             plate_number,
         )
         .map_err(|(kind, message)| validation_error(settings, kind, message, plate_number))?;
+        if let Some(warning) = misc_warnings::precise_wall_warning(settings) {
+            warnings.push(warning);
+        }
         if let Some(warning) = adaptive_pa::warnings(resolved) {
+            warnings.push(warning);
+        }
+        if let Some(warning) = motion_warning::warning(resolved) {
+            warnings.push(warning);
+        }
+        if let Some(warning) = misc_warnings::shrinkage_warning(resolved) {
             warnings.push(warning);
         }
         Ok(())
@@ -253,59 +282,6 @@ pub(crate) fn validate_spiral_copies(
         return Err(spiral_material_error(settings, plate_number));
     }
     Ok(())
-}
-
-const SPIRAL_MATERIAL_ERROR: &str =
-    "Spiral (vase) mode does not work when an object contains more than one material.";
-
-fn spiral_material_error(settings: &ProjectSettings, plate_number: u32) -> SliceError {
-    validation_error_link(
-        settings,
-        PrintValidationKind::Generic,
-        SPIRAL_MATERIAL_ERROR.to_owned(),
-        plate_number,
-        Some(WarningLink::option("spiral_mode")),
-    )
-}
-
-fn into_validate_message(
-    error: SliceError,
-    settings: &ProjectSettings,
-    plate_index: u32,
-) -> SliceError {
-    match error {
-        SliceError::InvalidInput(message) => {
-            validation_error(settings, PrintValidationKind::Generic, message, plate_index)
-        }
-        other => other,
-    }
-}
-
-pub(super) fn validation_error(
-    settings: &ProjectSettings,
-    kind: PrintValidationKind,
-    message: String,
-    plate_index: u32,
-) -> SliceError {
-    validation_error_link(settings, kind, message, plate_index, None)
-}
-
-pub(super) fn validation_error_link(
-    settings: &ProjectSettings,
-    kind: PrintValidationKind,
-    message: String,
-    plate_index: u32,
-    link: Option<WarningLink>,
-) -> SliceError {
-    SliceError::Validate {
-        kind,
-        message,
-        plate_index,
-        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-        wall_loops: settings.process.region.wall_loops.0,
-        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
-        validation: Box::new(crate::ValidationData::new(link)),
-    }
 }
 
 const MISSING_RESET: &str = "Relative extruder addressing requires resetting the extruder position at each layer to prevent loss of floating point accuracy. Add \"G92 E0\" to layer_gcode.";
