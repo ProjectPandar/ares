@@ -1,48 +1,131 @@
 //! The object menu's "Drop" (`Plater::drop_selection`,
-//! `Plater.cpp:10936-10939` → `Selection::drop`, `Selection.cpp:575-595`).
+//! `Plater.cpp:10936-10939` → `Selection::drop`, `Selection.cpp:575-595`) in
+//! instance and volume mode, followed by `GLCanvas3D::do_move`'s Auto-Drop
+//! grounding (`GLCanvas3D.cpp:5674-5777`).
 
-use super::PlaterSession;
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::plate_list::InstanceKey;
 use super::selection;
-use crate::{Point3d, SliceError};
-
-/// `SINKING_Z_THRESHOLD` (`Model.hpp:1967`, a `float`): the menu item is
-/// enabled only when `|min_z|` exceeds it (`Selection.cpp:570-573`).
-const SINKING_Z_THRESHOLD: f64 = 0.001;
+use super::{CoordinateType, PlaterSession};
+use crate::SliceError;
 
 impl PlaterSession {
-    /// Drops one object onto its plate: every instance shifts by
-    /// `(0, 0, -min_z)`, where `min_z` is the lowest instance minimum over
-    /// the object (`ModelObject::get_instance_min_z`, `Model.cpp:2491-2527`).
-    /// Already on the bed is a no-op (the `can_drop` predicate). Unlike the
-    /// gizmo follow-ups there is no `auto_drop` gate (`Selection::drop`
-    /// itself has none), so a sinking object is lifted by the same vector.
-    pub fn drop_object(&mut self, object: usize) -> Result<(), SliceError> {
-        let instances = self
-            .project
-            .objects()
-            .get(object)
-            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?
-            .instances()
-            .len();
-        if instances == 0 {
-            return Err(SliceError::InvalidInput(format!(
-                "object {object} has no instances"
-            )));
+    /// Drops the selected `(object, instance)` keys in instance mode
+    /// (`Selection::drop`, `Selection.cpp:553-595`): `min_z` is the lowest
+    /// `instance_min_z` over the selected instances only; one shared
+    /// `(0, 0, -min_z)` translates them through `translate_instances_in`
+    /// (`Selection::translate` + `synchronize_unselected_instances(NONE)`),
+    /// and `do_move` grounds every Auto-Drop instance in the scene.
+    pub fn drop_instances(&mut self, instances: &[(usize, usize)]) -> Result<(), SliceError> {
+        if instances.is_empty() {
+            return Err(SliceError::InvalidInput("no objects selected".to_string()));
         }
-        let min_z = (0..instances)
-            .map(|instance| selection::instance_min_z(&self.project, (object, instance)))
-            .fold(f64::MAX, f64::min);
-        if min_z.abs() <= SINKING_Z_THRESHOLD {
+        let selected = self.selected(instances)?;
+        let min_z = drop_min_z_instances(&self.project, &selected);
+        if min_z.abs() < -selection::SINKING_Z_THRESHOLD {
             return Ok(());
         }
-        for instance in 0..instances {
-            let transform = self.project.objects()[object].instances()[instance].transform();
-            self.project.set_instance_transform(
-                object,
-                instance,
-                transform.pretranslated(Point3d::new(0.0, 0.0, -min_z)),
-            );
+        self.translate_instances_in(instances, [0.0, 0.0, -min_z], CoordinateType::World)
+    }
+
+    /// `Selection::can_drop` (`Selection.cpp:570-573`) for instance-mode keys.
+    pub fn can_drop_instances(&self, instances: &[(usize, usize)]) -> Result<bool, SliceError> {
+        if instances.is_empty() {
+            return Ok(false);
         }
+        let selected = self.selected(instances)?;
+        let min_z = drop_min_z_instances(&self.project, &selected);
+        Ok(min_z.abs() > -selection::SINKING_Z_THRESHOLD)
+    }
+
+    /// Drops selected volumes (`Selection::drop` volume mode, `Selection.cpp:556-557, 575-595`):
+    /// `min_z` is the selection bounding-box minimum Z; every selected volume shifts by
+    /// `(0, 0, -min_z)` through the parts-align volume translation, then `do_move`'s
+    /// scene-wide Auto-Drop loop grounds every instance whose object has Auto-Drop on.
+    pub fn drop_parts(&mut self, parts: &[(usize, usize, usize)]) -> Result<(), SliceError> {
+        if parts.is_empty() {
+            return Err(SliceError::InvalidInput("no volumes selected".to_string()));
+        }
+        let selected = self.selected_parts(parts)?;
+        let min_z = drop_min_z_parts(&self.project, &selected);
+        if min_z.abs() < -selection::SINKING_Z_THRESHOLD {
+            return Ok(());
+        }
+        let mut by_key: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
+        for &(object, instance, volume) in &selected {
+            by_key.entry((object, instance)).or_default().push(volume);
+        }
+        let mut objects = BTreeSet::new();
+        for ((object, instance), volumes) in &by_key {
+            self.translate_volumes((*object, *instance), volumes, [0.0, 0.0, -min_z])?;
+            objects.insert(*object);
+        }
+        for object in objects {
+            self.finish_parts_edit(object);
+        }
+        self.drop_after_alignment();
         Ok(())
     }
+
+    /// `Selection::can_drop` (`Selection.cpp:570-573`) for volume-mode triples.
+    pub fn can_drop_parts(&self, parts: &[(usize, usize, usize)]) -> Result<bool, SliceError> {
+        if parts.is_empty() {
+            return Ok(false);
+        }
+        let selected = self.selected_parts(parts)?;
+        let min_z = drop_min_z_parts(&self.project, &selected);
+        Ok(min_z.abs() > -selection::SINKING_Z_THRESHOLD)
+    }
+
+    fn selected_parts(
+        &self,
+        parts: &[(usize, usize, usize)],
+    ) -> Result<Vec<(usize, usize, usize)>, SliceError> {
+        let mut selected = Vec::new();
+        for &(object, instance, volume) in parts {
+            self.check(object, instance)?;
+            if self.project.objects()[object]
+                .volumes()
+                .get(volume)
+                .is_none()
+            {
+                return Err(SliceError::InvalidInput(format!(
+                    "there is no volume {volume} of object {object}"
+                )));
+            }
+            if !selected.contains(&(object, instance, volume)) {
+                selected.push((object, instance, volume));
+            }
+        }
+        Ok(selected)
+    }
+}
+
+/// `Selection::get_drop_min_z` (`Selection.cpp:553-568`) in instance mode.
+fn drop_min_z_instances(project: &crate::Project, selected: &BTreeSet<InstanceKey>) -> f64 {
+    selected
+        .iter()
+        .map(|&key| selection::instance_min_z(project, key))
+        .fold(f64::MAX, f64::min)
+}
+
+/// `Selection::get_drop_min_z` (`Selection.cpp:553-568`) in volume mode.
+fn drop_min_z_parts(project: &crate::Project, selected: &[(usize, usize, usize)]) -> f64 {
+    selected
+        .iter()
+        .map(|&(object, instance, volume)| volume_min_z(project, (object, instance), volume))
+        .fold(f64::MAX, f64::min)
+}
+
+fn volume_min_z(project: &crate::Project, key: (usize, usize), volume: usize) -> f64 {
+    let item = &project.objects()[key.0];
+    let matrix =
+        selection::instance_transform(project, key).then(item.volumes()[volume].transform());
+    item.volumes()[volume]
+        .mesh()
+        .vertices()
+        .iter()
+        .map(|vertex| matrix.transform_point(*vertex).z)
+        .fold(f64::INFINITY, f64::min)
 }

@@ -1,0 +1,13 @@
+import type { SlicingStatus } from "./types.js";
+import type { SliceFailure } from "./toolpaths.js";
+import type { WorkerRequest } from "./protocol.js";
+
+/** A request before the client assigns its `id`. */
+export type RequestBody = WorkerRequest extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;
+
+export type WorkerResponse =
+  | { id: number; status: SlicingStatus }
+  | { id: number; ok: true; value: unknown }
+  | { id: number; ok: false; error: string; failure?: SliceFailure }
+  // The module trapped: every open and later request fails with this text.
+  | { crash: string };

@@ -7,7 +7,7 @@ import { oraclePath } from "./oracleEnv";
 
 export type DropReceipt = {
   source_pin: string;
-  mode: "control" | "drop";
+  mode: "control" | "drop" | "drop-multi" | "drop-instance" | "drop-one" | "drop-part";
   ok: boolean;
   drop?: {
     before: { min: number[] };
@@ -37,7 +37,13 @@ export function dropProbeForLane(lane: "official" | "seeded") {
   );
 }
 
-export function runDropProbe(probe: string, lane: "official" | "seeded", fixture: string, info: TestInfo) {
+export function runDropProbe(
+  probe: string,
+  lane: "official" | "seeded",
+  fixture: string,
+  info: TestInfo,
+  mode: "drop" | "drop-multi" | "drop-instance" | "drop-one" | "drop-part" = "drop",
+) {
   const share = join(dirname(realpathSync(probe)), "..", "share", "drop-actions");
   const resources = join(share, "resources");
   expect(existsSync(resources), `Drop probe resources at ${resources}`).toBe(true);
@@ -51,7 +57,7 @@ export function runDropProbe(probe: string, lane: "official" | "seeded", fixture
   const manifest = join(cwd, "result.json");
   const cpu = process.env.ORCA_REPLAY_CPU;
   if (!cpu || !/^\d+$/.test(cpu)) throw new Error(`ORCA_REPLAY_CPU=${cpu ?? "(unset)"} must name the probe CPU`);
-  const run = spawnSync("taskset", ["-c", cpu, probe, "drop", fixture, resources, data, project, gcode, manifest], {
+  const run = spawnSync("taskset", ["-c", cpu, probe, mode, fixture, resources, data, project, gcode, manifest], {
     cwd,
     env: { ...process.env, ORCA_REPLAY_SEED: "0", LC_ALL: "C", TZ: "UTC" },
     encoding: "utf8",
@@ -61,7 +67,7 @@ export function runDropProbe(probe: string, lane: "official" | "seeded", fixture
   expect(run.error).toBeUndefined();
   expect(run.status, `Native drop stderr: ${run.stderr}`).toBe(0);
   const receipt = JSON.parse(readFileSync(manifest, "utf8")) as DropReceipt;
-  expect(receipt).toMatchObject({ source_pin: sourcePin, mode: "drop", ok: true });
+  expect(receipt).toMatchObject({ source_pin: sourcePin, mode, ok: true });
   expect(receipt.slices).toHaveLength(1);
   expect(receipt.drop?.can_drop).toBe(true);
   return { receipt, gcode };

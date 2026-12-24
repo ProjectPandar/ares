@@ -1,6 +1,7 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
+import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
 import type {
@@ -30,6 +31,7 @@ type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
+export type { DropEdit } from "./dropProtocol.js";
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -66,7 +68,7 @@ export type PlaterEdit =
   | { op: "centerObjects"; objects: readonly number[] }
   | PlaterAlignEdit
   | { op: "fillBedWithCopies" | "fillBedWithInstances"; object: number; instance: number; settings: ArrangeSettings }
-  | { op: "dropObject"; object: number }
+  | DropEdit
   | { op: "togglePrintable"; object: number; instance: number | undefined }
   | { op: "setPrintable"; objects: readonly number[]; value: boolean }
   | { op: "toggleAutoDrop"; objects: readonly number[] }
@@ -329,6 +331,8 @@ export type WorkerRequest =
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | { id: number; kind: "platerPlateFilamentGrouping"; sessionId: number; index: number }
   | { id: number; kind: "platerShowsFlushOptions"; sessionId: number; object: number }
+  | { id: number; kind: "platerCanDropObjects"; sessionId: number; selection: readonly InstanceKey[] }
+  | { id: number; kind: "platerCanDropParts"; sessionId: number; parts: readonly [number, number, number][] }
   | {
       id: number;
       kind: "platerSetPlateFilamentGrouping";
@@ -387,12 +391,4 @@ export type WorkerRequest =
       cachedColors?: boolean;
     };
 
-/** A request before the client assigns its `id`. */
-export type RequestBody = WorkerRequest extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;
-
-export type WorkerResponse =
-  | { id: number; status: SlicingStatus }
-  | { id: number; ok: true; value: unknown }
-  | { id: number; ok: false; error: string; failure?: SliceFailure }
-  // The module trapped: every open and later request fails with this text.
-  | { crash: string };
+export type { RequestBody, WorkerResponse } from "./workerMessages.js";

@@ -26,6 +26,8 @@ mod delete_instance;
 mod delete_instance_import;
 #[path = "plater_delete_object.rs"]
 mod delete_object;
+#[path = "plater_drop.rs"]
+mod drop;
 #[path = "plater_fill_bed.rs"]
 mod fill_bed;
 #[path = "plater_instances.rs"]

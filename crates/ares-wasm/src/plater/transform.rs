@@ -23,6 +23,36 @@ struct LayOnFacePlaneJson {
     area: f32,
 }
 
+fn instance_triples(values: &[u32]) -> Result<Vec<(usize, usize, usize)>, JsValue> {
+    if !values.len().is_multiple_of(3) {
+        return Err(js_error(format!(
+            "expected flat (object, instance, volume) triples, got {} values",
+            values.len()
+        )));
+    }
+    Ok(values
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&[object, instance, volume]| (object as usize, instance as usize, volume as usize))
+        .collect())
+}
+
+fn instance_pairs(values: &[u32]) -> Result<Vec<(usize, usize)>, JsValue> {
+    if !values.len().is_multiple_of(2) {
+        return Err(js_error(format!(
+            "expected flat (object, instance) pairs, got {} values",
+            values.len()
+        )));
+    }
+    Ok(values
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[object, instance]| (object as usize, instance as usize))
+        .collect())
+}
+
 fn vector(values: &[f64]) -> Result<[f64; 3], JsValue> {
     values
         .try_into()
@@ -223,10 +253,38 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// The object menu's "Drop" (`Plater::drop_selection`, `Plater.cpp:10936-10939`).
-    #[wasm_bindgen(js_name = dropObject)]
-    pub fn drop_object(&mut self, object: usize) -> Result<(), JsValue> {
-        self.session.drop_object(object).map_err(js_error)
+    /// The object/multi-selection "Drop" (`Selection::drop` instance mode,
+    /// `Selection.cpp:553-595`): `selection` is flat `(object, instance)` pairs.
+    #[wasm_bindgen(js_name = dropObjects)]
+    pub fn drop_objects(&mut self, selection: Vec<u32>) -> Result<(), JsValue> {
+        self.session
+            .drop_instances(&instance_pairs(&selection)?)
+            .map_err(js_error)
+    }
+
+    /// The part/multi-volume "Drop" (`Selection::drop` volume mode,
+    /// `Selection.cpp:556-557, 575-595`): `parts` is flat `(object, instance, volume)` triples.
+    #[wasm_bindgen(js_name = dropParts)]
+    pub fn drop_parts(&mut self, parts: Vec<u32>) -> Result<(), JsValue> {
+        self.session
+            .drop_parts(&instance_triples(&parts)?)
+            .map_err(js_error)
+    }
+
+    /// `Selection::can_drop` (`Selection.cpp:570-573`) for flat `(object, instance)` pairs.
+    #[wasm_bindgen(js_name = canDropObjects)]
+    pub fn can_drop_objects(&self, selection: Vec<u32>) -> Result<bool, JsValue> {
+        self.session
+            .can_drop_instances(&instance_pairs(&selection)?)
+            .map_err(js_error)
+    }
+
+    /// `Selection::can_drop` (`Selection.cpp:570-573`) for flat `(object, instance, volume)` triples.
+    #[wasm_bindgen(js_name = canDropParts)]
+    pub fn can_drop_parts(&self, parts: Vec<u32>) -> Result<bool, JsValue> {
+        self.session
+            .can_drop_parts(&instance_triples(&parts)?)
+            .map_err(js_error)
     }
 
     /// The object menu's "Printable" check item toggle

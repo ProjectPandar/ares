@@ -124,8 +124,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.fillBedWithCopies(edit.object, edit.instance, JSON.stringify(edit.settings));
     case "fillBedWithInstances":
       return session.fillBedWithInstances(edit.object, edit.instance, JSON.stringify(edit.settings));
-    case "dropObject":
-      return session.dropObject(edit.object);
+    case "dropObjects":
+      return session.dropObjects(Uint32Array.from(edit.selection.flat()));
+    case "dropParts":
+      return session.dropParts(Uint32Array.from(edit.parts.flat()));
     case "togglePrintable":
       return session.togglePrintable(edit.object, edit.instance);
     case "setPrintable":

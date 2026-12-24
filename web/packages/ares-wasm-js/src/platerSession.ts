@@ -186,7 +186,14 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     this.edit({ op: "fillBedWithCopies", object, instance, settings });
   fillBedWithInstances = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>
     this.edit({ op: "fillBedWithInstances", object, instance, settings });
-  dropObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "dropObject", object });
+  dropObjects = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "dropObjects", selection });
+  canDropObjects = async (selection: readonly InstanceKey[]): Promise<boolean> =>
+    (await this.request({ kind: "platerCanDropObjects", sessionId: this.sessionId, selection })) as boolean;
+  canDropParts = async (parts: readonly [number, number, number][]): Promise<boolean> =>
+    (await this.request({ kind: "platerCanDropParts", sessionId: this.sessionId, parts })) as boolean;
+  dropParts = (parts: readonly [number, number, number][]): Promise<PlaterLayout> =>
+    this.edit({ op: "dropParts", parts });
   togglePrintable = (object: number, instance: number | undefined): Promise<PlaterLayout> =>
     this.edit({ op: "togglePrintable", object, instance });
   setPrintable = (objects: readonly number[], value: boolean): Promise<PlaterLayout> =>

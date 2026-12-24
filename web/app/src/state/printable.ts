@@ -40,6 +40,6 @@ export async function toggleAutoDrop(objects: readonly number[]) {
 /** The multi-selection menu's "Auto Drop" setter (`Selection::set_auto_drop`, `Selection.cpp:658-685`): no grounding. */
 export async function setAutoDrop(objects: readonly number[], value: boolean) {
   const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
+  takeSnapshot(value ? "Set Selection Auto-Drop Enabled" : "Set Selection Auto-Drop Disabled");
   applyLayout(await plater!.setAutoDrop(objects, value), currentPlate);
 }

@@ -47,30 +47,34 @@ part menu (`:1873`) and the selection menus (`:2225`, `:2251`). It enters
 
 ## Rust destination
 
-`PlaterSession::drop_object(object)` drops one object in instance mode:
+`PlaterSession::drop_instances(instances)` drops the selected
+`(object, instance)` keys in instance mode:
 
 - `min_z` is the minimum `instance_min_z` (`plater/selection.rs`, the
-  `get_instance_min_z` counterpart) over every instance of the object.
+  `get_instance_min_z` counterpart) over the selected instances only.
 - When `|min_z| <= 0.001` the action is a no-op, matching the `can_drop`
-  enable predicate; the web menu item is enabled for a selected object and
-  the exact check lives in core.
-- Otherwise every instance offset shifts by `(0, 0, -min_z)`, preserving
-  the object's relative placement. There is no `auto_drop` gate and no
-  plate-membership requirement beyond the object existing: a sinking
-  object is lifted by the same vector.
+  enable predicate; the exact check lives in core.
+- Otherwise the selected instances shift by the shared `(0, 0, -min_z)`
+  through `translate_instances_in`, which also runs
+  `synchronize_unselected_instances(NONE)` so the other instances of a
+  selected object copy the selected instance's new Z
+  (`Selection.cpp:3085-3088`), and then `do_move`'s Auto-Drop grounding
+  over every instance in the scene.
 
-The WASM `PlaterSession` binding adds a `dropObject` method beside the
-Center binding. The worker protocol carries the action, the public
-TypeScript declaration exposes it, and the web object menu's Drop item
-calls it through the session state layer, which refreshes the scene from
-the returned layout like the other instance edits.
+The WASM `PlaterSession` bindings expose `dropObjects(selection)` and
+`dropParts(parts)`; the worker protocol carries both, the public
+TypeScript declaration exposes them, and the web object/instance, part and
+multi-selection menus call them through the session state layer, which
+refreshes the scene from the returned layout like the other instance edits.
 
 ## Oracle and tests
 
 The standalone oracle is `tools/chain-probe/drop.cpp`. It loads a 3MF
-through `Model::read_from_archive`, applies the displacement above to the
-first object, stores the result with `store_bbs_3mf`, reloads it, and
-slices the whole model through `Print`. The fixture is the tracked split fixture with its
+through `Model::read_from_archive`, applies the `drop`, `drop-multi`,
+`drop-instance`, `drop-one` or `drop-part` mode (shared selection minimum Z,
+instance sibling Z synchronization, then `do_move`'s scene-wide Auto-Drop
+grounding), stores the result with `store_bbs_3mf`, reloads it, and slices
+the whole model through `Print`. The fixture is the tracked split fixture with its
 build-item instance translation lifted from z=6 to z=26 — the state the
 GUI saves after Auto Drop is unchecked and the Object Manipulation Z
 position is set to 26 (mesh z −6..6, so the object floats at bed
@@ -79,10 +83,45 @@ web session, assert the lifted object refuses to slice, drop the object,
 and compare the instance matrix and the whole G-code against the probe in
 both official and seeded lanes.
 
+## Selection-level Drop (chain 4)
+
+`Selection::drop` operates on the whole selection, and `GLCanvas3D::do_move`
+then re-grounds every moved instance whose object has Auto-Drop on:
+
+- **Instance mode** (`Selection.cpp:555-568`): `min_z` is the minimum
+  `ModelObject::get_instance_min_z` over every selected instance. One shared
+  `(0, 0, -min_z)` moves every selected instance (`Model.cpp:1923-1935`),
+  then `synchronize_unselected_instances(NONE)` copies the selected
+  instance's Z to its sibling instances (`Selection.cpp:3085-3088`). An
+  instance row passes only its `(object, instance)` key; an object row
+  expands to every instance of that object.
+- **Volume mode** (`Selection.cpp:556-557`): `min_z` is the minimum Z of the
+  selected volumes' bounding box; every selected volume shifts by
+  `(0, 0, -min_z)` through its instance's inverse linear transform
+  (`Selection.cpp:1323`, `transform_volume_relative`). Volume edits mark
+  the object in `split_objects` and notify all its instances.
+- **`do_move` grounding** (`GLCanvas3D.cpp:5674-5688, 5762-5777`): after
+  either mode, the loop runs over every instance in the scene, not only the
+  moved selection. Each instance whose object has `auto_drop` on and whose
+  `instance_min_z` is above the threshold is grounded. Instance mode reuses
+  `translate_instances_in` (`selection::translate_selection`) and volume
+  mode reuses the parts-align volume translation plus
+  `drop_after_alignment`.
+- `can_drop_instances` / `can_drop_parts` expose `Selection::can_drop`
+  (`Selection.cpp:570-573`) to the WASM/protocol/web layer; all three
+  menus disable Drop until the current selection's predicate is true, so a
+  grounded target no longer takes a snapshot and creates an empty undo step.
+- Core exposes `drop_instances(instances)` and `drop_parts(parts)`;
+  WASM/protocol/web expose `dropObjects(selection)`, `dropParts(parts)`,
+  `canDropObjects(selection)` and `canDropParts(parts)`. The menu item is
+  in the object menu (`GUI_Factories.cpp:1763`), the part menu (`:1873`),
+  and the multi-selection menus for objects (`:2225`) and volumes
+  (`:2251`). Both modes take the `"Move object"` snapshot
+  (`Selection.cpp:580`).
+- The center action also ends in `do_move` (`Selection.cpp:539-551`), so
+  `center_on_plate` runs the same scene-wide Auto-Drop grounding.
+
 ## Deferred scope
 
-- Volume-mode drop of a partially selected instance
-  (`Selection.cpp:556-557` bounding-box-min path).
-- Multi-object selections (selection-level `min_z` across objects).
-- The Align/Distribute submenu and multi-object Center.
-- GUI snapshots, selection and notification work around the action.
+- The Align/Distribute submenu and multi-object Center for volume selections.
+- GUI selection/canvas notification details beyond the session notifications.

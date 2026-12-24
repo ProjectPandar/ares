@@ -23,7 +23,6 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
-  type SceneData,
   slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
@@ -31,13 +30,13 @@ import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
-import type { Scene } from "./types.js";
 import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
+import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
@@ -60,14 +59,6 @@ let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
 
-/** G-code and libvgcode toolpaths of a processed slice; its vertices stay loaded for `viewRange`. */
-function sceneResult(data: SceneData): [Scene, Transferable[]] {
-  const positions = data.takePositions();
-  const indices = data.takeIndices();
-  const scene: Scene = { ...JSON.parse(data.metadata), positions, indices };
-  data.free();
-  return [scene, [positions.buffer, indices.buffer]];
-}
 
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
@@ -325,6 +316,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentGrouping(request.index)), []];
     case "platerShowsFlushOptions":
       return [sessions.get(request.sessionId)!.showsFlushOptions(request.object), []];
+    case "platerCanDropObjects":
+      return [sessions.get(request.sessionId)!.canDropObjects(Uint32Array.from(request.selection.flat())), []];
+    case "platerCanDropParts":
+      return [sessions.get(request.sessionId)!.canDropParts(Uint32Array.from(request.parts.flat())), []];
     case "platerSetPlateFilamentGrouping": {
       const { sessionId, index, mode, maps } = request;
       const changed = sessions.get(sessionId)!.setPlateFilamentGrouping(index, mode, maps && Int32Array.from(maps));
