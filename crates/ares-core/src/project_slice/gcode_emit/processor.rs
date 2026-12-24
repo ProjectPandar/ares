@@ -345,6 +345,7 @@ fn complete_result(
     crate::StreamedGCode {
         bytes_written,
         warnings: Vec::new(),
+        validation_warnings: Vec::new(),
         result: processor_result,
         print_statistics,
         archive: None,
