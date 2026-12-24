@@ -4,6 +4,21 @@ use crate::CliFailure;
 #[cfg(target_os = "linux")]
 use crate::args::DirectSliceArgs;
 
+/// Detect all-STL and single-OBJ positional inputs once for the export route.
+pub(super) fn input_extensions(inputs: &[PathBuf]) -> (bool, bool) {
+    let all_stl = inputs.iter().all(|path| {
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+    });
+    let obj = inputs.len() == 1
+        && inputs[0]
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("obj"));
+    (all_stl, obj)
+}
+
 /// Read positional inputs in Native order: for multiple inputs, admit the
 /// leading one before reading the next, then reject a later BBL project.
 pub(super) fn read_models_ordered<'a>(

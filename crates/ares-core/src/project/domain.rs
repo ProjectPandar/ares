@@ -34,6 +34,7 @@ pub(crate) use shared_mesh::materialize_meshes;
 mod import_scope;
 mod instance;
 pub(crate) use instance::InstancePvs;
+pub use instance::ProjectInstance;
 mod instance_copies;
 mod instance_split;
 mod model_snapshot;
@@ -213,6 +214,10 @@ impl Project {
     pub(crate) fn documents(&self) -> &ProjectDocuments {
         &self.documents
     }
+
+    pub(crate) fn documents_mut(&mut self) -> &mut ProjectDocuments {
+        &mut self.documents
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -379,19 +384,4 @@ impl ProjectVolume {
         self.mesh_preparation.component = component;
         self.mesh_preparation.key = key;
     }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProjectInstance {
-    object_id: u32,
-    instance_id: u32,
-    /// Loaded plate identity or the ObjectBase ID allocated by a fresh model import.
-    label: instance::InstanceLabel,
-    printable: bool,
-    auto_drop: bool,
-    transform: Transform3d,
-    assemble: Option<Box<(Transform3d, [f64; 3])>>,
-    /// `ModelInstance::print_volume_state` (`Model.hpp:1430`), `Inside` until the CLI's
-    /// `update_print_volume_state` stores it (`Model.hpp:1564`).
-    print_volume_state: InstancePvs,
 }
