@@ -62,7 +62,7 @@ pub fn parse_thumbnail_definitions(
         .and_then(GCodeThumbnailFormat::from_str)
         .unwrap_or(GCodeThumbnailFormat::Png);
     thumbnails
-        .split(',')
+        .split_terminator(',')
         .map(|entry| parse_thumbnail_entry(entry, default_format))
         .collect()
 }
@@ -112,8 +112,56 @@ fn parse_thumbnail_entry(
 }
 
 fn parse_dimension(value: &str) -> Result<f64, ThumbnailParseError> {
-    let value = value
-        .trim()
+    // Thumbnails.cpp:546-594 streams a double: the numeric prefix is read
+    // and any trailing text after it is ignored.
+    let bytes = value.as_bytes();
+    let mut start = 0;
+    while bytes.get(start).is_some_and(u8::is_ascii_whitespace) {
+        start += 1;
+    }
+    let mut end = start;
+    if bytes
+        .get(end)
+        .is_some_and(|byte| matches!(byte, b'+' | b'-'))
+    {
+        end += 1;
+    }
+    let integer_start = end;
+    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        end += 1;
+    }
+    let mut has_digit = end != integer_start;
+    if bytes.get(end) == Some(&b'.') {
+        end += 1;
+        let fraction_start = end;
+        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+        }
+        has_digit |= end != fraction_start;
+    }
+    if !has_digit {
+        return Err(ThumbnailParseError::InvalidValue);
+    }
+    if bytes
+        .get(end)
+        .is_some_and(|byte| matches!(byte, b'e' | b'E'))
+    {
+        end += 1;
+        if bytes
+            .get(end)
+            .is_some_and(|byte| matches!(byte, b'+' | b'-'))
+        {
+            end += 1;
+        }
+        let exponent_start = end;
+        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+        }
+        if end == exponent_start {
+            return Err(ThumbnailParseError::InvalidValue);
+        }
+    }
+    let value = value[start..end]
         .parse::<f64>()
         .map_err(|_| ThumbnailParseError::InvalidValue)?;
     if value.is_finite() && value > 0.0 && value < 1000.0 {

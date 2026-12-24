@@ -29,6 +29,7 @@ pub(crate) fn is_empty_saved_project(input: &[u8], filename: &str) -> bool {
 
 pub(super) fn saved_project(
     input: &[u8],
+    filename: &str,
     unit: Option<StlUnit>,
     repair: bool,
     presets: Option<&crate::LoadSettingsRequest<'_>>,
@@ -41,7 +42,7 @@ pub(super) fn saved_project(
     saved_export(
         input,
         presets,
-        "",
+        filename,
         SavedStlExportOptions {
             repair,
             ..SavedStlExportOptions::default()
@@ -55,7 +56,7 @@ pub(crate) fn saved_export(
     input_path: &str,
     options: SavedStlExportOptions,
 ) -> Result<Vec<Mesh>, SliceError> {
-    let project = load_project(input, presets)?;
+    let project = load_project(input, presets, input_path)?;
     saved_export_from_project(project, input_path, options)
 }
 
@@ -95,12 +96,13 @@ pub(crate) fn saved_export_from_project(
 fn load_project(
     input: &[u8],
     presets: Option<&crate::LoadSettingsRequest<'_>>,
+    filename: &str,
 ) -> Result<crate::Project, SliceError> {
     if let Some(presets) = presets {
         // Preset replacement translates instances to the new bed before export.
         let mut archive =
             ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
-        let loaded = crate::project::LoadedProfileProject::open_for_export(&mut archive)?;
+        let loaded = crate::project::LoadedProfileProject::open_for_export(&mut archive, filename)?;
         if loaded.project().objects().is_empty() {
             return Err(invalid(EMPTY_MESSAGE));
         }
@@ -112,7 +114,7 @@ fn load_project(
         )
         .map(|(project, _)| project)
     } else {
-        crate::load_project(input)
+        crate::project::load_project_named(input, filename)
     }
 }
 

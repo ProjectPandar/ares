@@ -121,6 +121,7 @@ pub(crate) fn slice_source_to_sink(
             }
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
+                    filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),
@@ -157,6 +158,7 @@ fn slice_source_inner(
             }
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
+                    filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),

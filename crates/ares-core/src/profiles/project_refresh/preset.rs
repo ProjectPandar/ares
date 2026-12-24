@@ -226,8 +226,8 @@ pub(super) fn normalize_authored_thumbnails(
     }
     authored
         .normalize_scalar_arrays()
-        .and_then(|()| authored.normalize_loaded_composites())
         .map_err(SliceError::InvalidInput)?;
+    authored.normalize_loaded_composites();
     raw.insert(
         "thumbnails".to_owned(),
         authored.get("thumbnails").unwrap().clone(),

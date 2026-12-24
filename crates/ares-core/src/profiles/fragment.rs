@@ -125,6 +125,24 @@ impl ProfileFragment {
         if cli_overlay.is_some() {
             input.retain(|key, _| super::catalog::applies_loaded_option(parsed.preset.kind, key));
         }
+        if let Some(crate::project::raw_settings::RawConfigValue::Text(thumbnails)) =
+            input.get("thumbnails")
+        {
+            let format = match input
+                .get("thumbnails_format")
+                .or_else(|| defaults.get("thumbnails_format"))
+            {
+                Some(crate::project::raw_settings::RawConfigValue::Text(format)) => {
+                    Some(format.as_str())
+                }
+                _ => None,
+            };
+            if crate::parse_thumbnail_definitions(thumbnails, format).is_err() {
+                return Err(SliceError::InvalidPresetFile(
+                    crate::PresetFileFailure::NoMessage,
+                ));
+            }
+        }
         let input = crate::project::raw_settings::RawConfigValue::Object(input);
         // Config.cpp's preset loader uses the same typed legacy normalization as
         // project loading, before parent/child overlay; keep absence as absence.

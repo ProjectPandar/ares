@@ -127,11 +127,9 @@ pub(crate) fn project_for_3mf_export(
 pub(super) fn retained_config(
     (input, embedded_raw): (&[u8], Option<&ProjectSettingsRaw>),
     request: &LoadSettingsRequest<'_>,
-    names: &LoadedPresetNames,
 ) -> Result<Option<ProjectSettingsRaw>, SliceError> {
     if InputFormat::detect(input) != InputFormat::ThreeMf
         || !request.filaments.iter().all(|file| file.json.is_empty())
-        || (names.machine.is_none() && names.process.is_none())
     {
         return Ok(None);
     }

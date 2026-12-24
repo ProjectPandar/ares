@@ -6,11 +6,11 @@ use crate::{
     slice_plates::{self, PlateOptions},
 };
 use ares_core::{
-    CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, ProcessedGCode,
-    SliceError, SlicedPlate, UpwardMachineInput,
+    CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, SliceError,
+    SlicedPlate, UpwardMachineInput,
 };
+use context::DirectOutcome;
 use std::cell::RefCell;
-
 mod context;
 mod errors;
 mod guards;
@@ -117,11 +117,18 @@ pub(super) async fn run(
         );
     }
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
+    let input_filename = input
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
     let mut project = match preloaded_project {
         Some(project) => project,
-        None => {
-            CliPresetProject::open_3mf(bytes_arc.clone(), args.allow_newer_file).map_err(map_err)?
-        }
+        None => CliPresetProject::open_3mf_named(
+            bytes_arc.clone(),
+            args.allow_newer_file,
+            input_filename,
+        )
+        .map_err(map_err)?,
     };
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
     if files == (None, None)
@@ -225,11 +232,6 @@ pub(super) async fn run(
     let prepare = || prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
     let filename = std::cell::OnceCell::new();
     let open = |path: &mut _| open_plate(path, filename.get(), &mut diagnostics.borrow_mut());
-    enum DirectOutcome<'a> {
-        Buffered(ProcessedGCode),
-        Streamed(ares_core::StreamedGCode, PlateSink<'a>),
-        ReportOnly,
-    }
     let mut sliced_plate = SlicedPlate::default();
     let mut upward_machines = Vec::new();
     let timer = time_limit::start(args.mstpp.last().copied().unwrap_or_default());

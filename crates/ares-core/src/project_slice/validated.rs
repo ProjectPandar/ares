@@ -150,6 +150,7 @@ pub async fn slice_project_plate_validated_with_catalog(
     let input = super::ProjectInput::Bytes(input.as_ref());
     slice_source(
         ProjectSource {
+            filename: "",
             loaded: None,
             input,
             plate,
@@ -227,6 +228,7 @@ pub async fn slice_project_plate_processed_validated_with_custom_gcodes(
     let input = super::ProjectInput::Bytes(input.as_ref());
     slice_source_with_custom_gcodes(
         ProjectSource {
+            filename: "",
             loaded: None,
             input,
             plate,
@@ -356,6 +358,7 @@ fn slice_project_plate_with_archive_loaded(
     request.overrides.validate_cli_config()?;
     slice_source_with_archive(
         ProjectSource {
+            filename: "",
             loaded,
             input,
             plate: request.plate,

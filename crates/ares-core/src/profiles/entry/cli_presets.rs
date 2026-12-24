@@ -45,11 +45,35 @@ impl CliPresetProject {
         input: impl Into<Arc<Vec<u8>>>,
         allow_newer_file: bool,
     ) -> Result<Self, SliceError> {
+        Self::open_3mf_named(input, allow_newer_file, "")
+    }
+
+    pub fn open_3mf_named(
+        input: impl Into<Arc<Vec<u8>>>,
+        allow_newer_file: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
         let input = input.into();
-        let loaded = LoadedProfileProject::open(input.as_slice(), !allow_newer_file)?;
+        let loaded =
+            LoadedProfileProject::open_named(input.as_slice(), !allow_newer_file, filename)?;
         Ok(Self {
             input,
             loaded: Some(Box::new(loaded)),
+        })
+    }
+
+    pub fn open_named(
+        input: impl Into<Arc<Vec<u8>>>,
+        allow_newer_file: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
+        let input = input.into();
+        if InputFormat::detect(input.as_slice()) == InputFormat::ThreeMf {
+            return Self::open_3mf_named(input, allow_newer_file, filename);
+        }
+        Ok(Self {
+            input,
+            loaded: None,
         })
     }
 

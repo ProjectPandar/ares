@@ -17,11 +17,7 @@ pub(super) fn slice_selection(
     output: &Path,
 ) -> Result<u32, (CliFailure, Option<i32>)> {
     if args.selection.is_some() && args.datadir.is_some() {
-        if args.selection != Some(0)
-            || !selects_single_stl(args)
-            || args.load_settings.is_none()
-            || args.load_filaments.is_none()
-        {
+        if args.selection != Some(0) || !selects_single_stl(args) {
             return Err((
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
