@@ -250,12 +250,55 @@ fn insert_runtime_placeholders(
         .objects()
         .first()
         .map_or_else(String::new, |object| object.name().to_owned());
-    let input_filename = model_name
-        .rsplit_once('.')
-        .map_or(model_name.as_str(), |(stem, _)| stem)
-        .to_owned();
     config.insert("model_name", Value::String(model_name));
-    config.insert("input_filename_base", Value::String(input_filename));
+    // `PrintBase::update_object_placeholders`, called for the G-code parser
+    // at `GCode.cpp:3588`: last printable instance's scale per object, and
+    // the first non-empty printable object's filename.
+    let mut num_objects = 0_i64;
+    let mut num_instances = 0_i64;
+    let mut scales = Vec::new();
+    let mut first_object_name = None;
+    let mut input_file = None;
+    for object in traversal.project.objects() {
+        let mut printable = None;
+        for instance in object
+            .instances()
+            .iter()
+            .filter(|instance| instance.is_printable())
+        {
+            num_instances += 1;
+            printable = Some(instance);
+        }
+        let Some(instance) = printable else { continue };
+        num_objects += 1;
+        if first_object_name.is_none() {
+            first_object_name = Some(object.name().to_owned());
+        }
+        if input_file.as_deref().is_none_or(str::is_empty) {
+            let name = object.name();
+            input_file = Some(if name.is_empty() {
+                object.source_model_path().to_owned()
+            } else {
+                name.to_owned()
+            });
+        }
+        let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
+            .map(|value| super::motion::format::ostream_with_precision(value * 100.0, 17));
+        scales.push(Value::String(format!("x:{x}% y:{y}% z:{z}%")));
+    }
+    config.insert("num_objects", Value::Integer(num_objects));
+    config.insert("num_instances", Value::Integer(num_instances));
+    config.insert("scale", Value::List(scales));
+    config.insert(
+        "first_object_name",
+        Value::String(first_object_name.unwrap_or_default()),
+    );
+    if let Some(input_file) = input_file.filter(|name| !name.is_empty()) {
+        let file = input_file.rsplit('/').next().unwrap_or_default();
+        let base = file.rsplit_once('.').map_or(file, |(base, _)| base);
+        config.insert("input_filename", Value::String(format!("{base}.gcode")));
+        config.insert("input_filename_base", Value::String(base.to_owned()));
+    }
     config.insert("zhop", Value::number(0.0));
     cut_retraction::insert(config, &traversal.resolved.views.runtime_gcode);
     refresh_filament_aliases(config, 0);
