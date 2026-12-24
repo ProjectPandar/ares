@@ -1,33 +1,15 @@
 //! `Print.cpp:2177-2210`: belt-brim warnings, emitted in object order.
 
 use crate::{
-    BeltRotationAxis, ProcessBrimType, Project,
+    ObjectRef, ProcessBrimType, Project, ValidationWarning,
     project::effective_config::types::BoundedResolvedProjectConfig,
+    project_slice::belt::brim::{
+        BELT_BRIM_MAX_TILT_DEG, has_belt_brim, has_tilted_belt, wants_belt_brim,
+    },
 };
-use crate::{ObjectRef, ValidationWarning};
-
-fn has_tilted_belt(settings: &crate::ProjectSettings) -> bool {
-    let printer = &settings.printer.remaining;
-    let axis = printer.belt_slice_rotation;
-    let tilt = printer.belt_slice_rotation_angle.0.abs();
-    printer.belt_printer.0
-        && matches!(axis, BeltRotationAxis::X | BeltRotationAxis::Y)
-        && (1.0..=85.0).contains(&tilt)
-}
-
-fn wants_belt_brim(settings: &crate::ProjectSettings, object: &crate::ObjectOptions) -> bool {
-    object.brim_type != ProcessBrimType::NoBrim
-        && if object.brim_type == ProcessBrimType::InnerOnly {
-            object.brim_width.0 > 0.0
-        } else {
-            object.brim_width.0 > 0.0
-                || settings.process.object.leading_brim_length.0 > 0.0
-                || settings.process.object.extra_brim_width.0 > 0.0
-        }
-}
 
 fn tilt_warning(tilt: f64, source: &crate::ProjectObject) -> Option<ValidationWarning> {
-    let (text, key) = if tilt > 85.0 {
+    let (text, key) = if tilt > BELT_BRIM_MAX_TILT_DEG {
         (
             "The belt is too steep for a brim, so no brim will be generated.",
             "brim_width",
@@ -102,15 +84,8 @@ pub(super) fn warnings(
                 out.push(warning);
             }
         }
-        let has_belt_brim = tilted
-            && print_objects().any(|(object, _)| {
-                let options = &object.object;
-                !options.belt_purge_tower_object.0
-                    && options.brim_type != ProcessBrimType::NoBrim
-                    && options.raft_layers.0 <= 0
-                    && wants_belt_brim(settings, options)
-            });
-        if has_belt_brim && print_objects().count() > 1 {
+        let has_brim = print_objects().any(|(object, _)| has_belt_brim(settings, &object.object));
+        if has_brim && print_objects().count() > 1 {
             out.push(ValidationWarning::from_check(
                 "Leading brim length extends ahead of each object along the belt, and Arrange does not reserve that space. Leave room between objects.",
                 Some("leading_brim_length"),

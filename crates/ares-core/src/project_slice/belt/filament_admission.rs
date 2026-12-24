@@ -81,7 +81,7 @@ pub(super) fn admits_independent_heads(
             || options.enable_support.0
             || options.enforce_support_layers.0 != 0
             || options.raft_layers.0 != 0
-            || super::brim::enabled(settings, options)
+            || super::brim::has_belt_brim(settings, options)
             || !source.layer_config_ranges().is_empty()
             || !source.layer_height_profile().is_empty()
             || source.volumes().iter().any(|part| {

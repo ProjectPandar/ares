@@ -23,53 +23,29 @@ fn is_tree(kind: ProcessSupportType) -> bool {
     )
 }
 
-fn push_repeated(
-    out: &mut Vec<ValidationWarning>,
-    copies: usize,
-    text: &'static str,
-    key: &'static str,
-) {
-    for _ in 0..copies {
-        out.push(ValidationWarning::from_check(text, Some(key), None));
-    }
-}
-
-fn non_tree_warnings(options: &crate::ObjectOptions, copies: usize) -> Vec<ValidationWarning> {
-    let message = match options.support_base_pattern {
-        ProcessSupportBasePattern::Lightning => Some(LIGHTNING_FALLBACK),
-        ProcessSupportBasePattern::Hollow => Some(HOLLOW_FALLBACK),
-        _ => None,
-    };
-    let mut out = Vec::new();
-    if let Some(message) = message {
-        for _ in 0..copies {
-            out.push(ValidationWarning::from_check(
-                message,
-                Some("support_base_pattern"),
-                None,
-            ));
-        }
-    }
-    out
-}
-
-fn support_material_warnings(
-    options: &crate::ObjectOptions,
-    copies: usize,
-) -> Vec<ValidationWarning> {
-    let mut out = Vec::new();
+fn support_messages(options: &crate::ObjectOptions) -> Vec<(&'static str, &'static str)> {
     let has_support = options.enable_support.0 || options.enforce_support_layers.0 > 0;
     if !has_support && options.raft_layers.0 <= 0 {
-        return out;
+        return Vec::new();
     }
+    let mut messages = Vec::new();
     if !is_tree(options.support_type) {
-        return non_tree_warnings(options, copies);
+        match options.support_base_pattern {
+            ProcessSupportBasePattern::Lightning => {
+                messages.push((LIGHTNING_FALLBACK, "support_base_pattern"));
+            }
+            ProcessSupportBasePattern::Hollow => {
+                messages.push((HOLLOW_FALLBACK, "support_base_pattern"));
+            }
+            _ => {}
+        }
+        return messages;
     }
     if !matches!(
         options.support_style,
         ProcessSupportStyle::Organic | ProcessSupportStyle::Default
     ) {
-        return out;
+        return messages;
     }
     if options.tree_support_wall_count.0 > 1
         && !matches!(
@@ -77,21 +53,27 @@ fn support_material_warnings(
             ProcessSupportBasePattern::Default | ProcessSupportBasePattern::Hollow
         )
     {
-        push_repeated(&mut out, copies, ORGANIC_TWO_WALLS, "support_base_pattern");
+        messages.push((ORGANIC_TWO_WALLS, "support_base_pattern"));
     }
     if options.support_base_pattern == ProcessSupportBasePattern::Lightning {
-        push_repeated(&mut out, copies, LIGHTNING_FALLBACK, "support_base_pattern");
+        messages.push((LIGHTNING_FALLBACK, "support_base_pattern"));
     }
-    out
+    messages
 }
 
-fn has_enforcer(source: &crate::ProjectObject) -> bool {
-    source.volumes().iter().any(|volume| {
-        volume.volume_type() == ProjectVolumeType::SupportEnforcer
-            || (volume.volume_type() == ProjectVolumeType::ModelPart
-                && !volume.mesh().supported_facets.mapping.is_empty()
-                && strict_facets(volume.mesh(), 1).is_ok_and(|facets| !facets.triangles.is_empty()))
-    })
+fn has_enforcer(source: &crate::ProjectObject) -> Result<bool, SliceError> {
+    for volume in source.volumes() {
+        if volume.volume_type() == ProjectVolumeType::SupportEnforcer {
+            return Ok(true);
+        }
+        if volume.volume_type() == ProjectVolumeType::ModelPart
+            && !volume.mesh().supported_facets.mapping.is_empty()
+            && !strict_facets(volume.mesh(), 1)?.triangles.is_empty()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(super) fn warnings(
@@ -105,13 +87,19 @@ pub(super) fn warnings(
         .filter(|object| !object.print_objects.is_empty())
     {
         let source = &project.objects()[object.source_object_index];
-        let copies = object.print_objects.len();
-        out.extend(support_material_warnings(&object.object, copies));
-        if object.object.enable_support.0 || object.object.enforce_support_layers.0 > 0 {
-            continue;
-        }
-        if has_enforcer(source) {
-            for _ in 0..copies {
+        let messages = support_messages(&object.object);
+        let has_support =
+            object.object.enable_support.0 || object.object.enforce_support_layers.0 > 0;
+        let enforcer = if has_support {
+            false
+        } else {
+            has_enforcer(source)?
+        };
+        for _ in 0..object.print_objects.len() {
+            for &(text, key) in &messages {
+                out.push(ValidationWarning::from_check(text, Some(key), None));
+            }
+            if enforcer {
                 out.push(ValidationWarning::from_check(
                     SUPPORT_ENFORCERS,
                     None,

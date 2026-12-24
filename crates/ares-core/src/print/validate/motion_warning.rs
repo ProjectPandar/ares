@@ -19,55 +19,58 @@ fn abs_or_percent(value: FloatOrPercent, ratio: f64) -> f64 {
     }
 }
 
-fn accel(options: &ProcessObjectSourceOptions, key: &str) -> f64 {
+fn jerk_values(options: &ProcessObjectSourceOptions) -> [(&'static str, f64); 7] {
+    [
+        ("default_jerk", options.default_jerk.get_at(0)),
+        ("outer_wall_jerk", options.outer_wall_jerk.get_at(0)),
+        ("inner_wall_jerk", options.inner_wall_jerk.get_at(0)),
+        ("infill_jerk", options.infill_jerk.get_at(0)),
+        ("top_surface_jerk", options.top_surface_jerk.get_at(0)),
+        ("initial_layer_jerk", options.initial_layer_jerk.get_at(0)),
+        ("travel_jerk", options.travel_jerk.get_at(0)),
+    ]
+}
+
+fn acceleration_values(options: &ProcessObjectSourceOptions) -> [(&'static str, f64); 9] {
     let default = options.default_acceleration.get_at(0);
-    match key {
-        "default_acceleration" => default,
-        "inner_wall_acceleration" => options.inner_wall_acceleration.get_at(0),
-        "outer_wall_acceleration" => options.outer_wall_acceleration.get_at(0),
-        "bridge_acceleration" => abs_or_percent(
-            options.bridge_acceleration.get_at(0),
+    [
+        ("default_acceleration", default),
+        (
+            "inner_wall_acceleration",
+            options.inner_wall_acceleration.get_at(0),
+        ),
+        (
+            "outer_wall_acceleration",
             options.outer_wall_acceleration.get_at(0),
         ),
-        "initial_layer_acceleration" => options.initial_layer_acceleration.get_at(0),
-        "sparse_infill_acceleration" => {
-            abs_or_percent(options.sparse_infill_acceleration.get_at(0), default)
-        }
-        "internal_solid_infill_acceleration" => abs_or_percent(
-            options.internal_solid_infill_acceleration.get_at(0),
-            default,
+        (
+            "bridge_acceleration",
+            abs_or_percent(
+                options.bridge_acceleration.get_at(0),
+                options.outer_wall_acceleration.get_at(0),
+            ),
         ),
-        "top_surface_acceleration" => options.top_surface_acceleration.get_at(0),
-        "travel_acceleration" => options.travel_acceleration.get_at(0),
-        _ => unreachable!(),
-    }
-}
-
-fn jerk(options: &ProcessObjectSourceOptions, key: &str) -> f64 {
-    match key {
-        "default_jerk" => options.default_jerk.get_at(0),
-        "outer_wall_jerk" => options.outer_wall_jerk.get_at(0),
-        "inner_wall_jerk" => options.inner_wall_jerk.get_at(0),
-        "infill_jerk" => options.infill_jerk.get_at(0),
-        "top_surface_jerk" => options.top_surface_jerk.get_at(0),
-        "initial_layer_jerk" => options.initial_layer_jerk.get_at(0),
-        "travel_jerk" => options.travel_jerk.get_at(0),
-        _ => unreachable!(),
-    }
-}
-
-fn exceeded_jerk(options: &ProcessObjectSourceOptions, max_jerk: f64) -> Option<&'static str> {
-    [
-        "default_jerk",
-        "outer_wall_jerk",
-        "inner_wall_jerk",
-        "infill_jerk",
-        "top_surface_jerk",
-        "initial_layer_jerk",
-        "travel_jerk",
+        (
+            "initial_layer_acceleration",
+            options.initial_layer_acceleration.get_at(0),
+        ),
+        (
+            "sparse_infill_acceleration",
+            abs_or_percent(options.sparse_infill_acceleration.get_at(0), default),
+        ),
+        (
+            "internal_solid_infill_acceleration",
+            abs_or_percent(
+                options.internal_solid_infill_acceleration.get_at(0),
+                default,
+            ),
+        ),
+        (
+            "top_surface_acceleration",
+            options.top_surface_acceleration.get_at(0),
+        ),
+        ("travel_acceleration", options.travel_acceleration.get_at(0)),
     ]
-    .into_iter()
-    .find(|&name| jerk(options, name) > max_jerk)
 }
 
 pub(super) fn warning(resolved: &BoundedResolvedProjectConfig) -> Option<ValidationWarning> {
@@ -84,24 +87,19 @@ pub(super) fn warning(resolved: &BoundedResolvedProjectConfig) -> Option<Validat
     let ignore_jerk = flavor == GCodeFlavor::MarlinFirmware && max_junction_deviation > 0.0;
     let mut text = None;
     let mut key = None;
-    let mut warning_key = None;
     if !ignore_jerk {
-        if options.default_jerk.get_at(0) == 1.0
-            || options.outer_wall_jerk.get_at(0) == 1.0
-            || options.inner_wall_jerk.get_at(0) == 1.0
-        {
+        let low_jerk = [
+            ("outer_wall_jerk", options.outer_wall_jerk.get_at(0)),
+            ("inner_wall_jerk", options.inner_wall_jerk.get_at(0)),
+            ("default_jerk", options.default_jerk.get_at(0)),
+        ]
+        .into_iter()
+        .find(|&(_, value)| value == 1.0);
+        if let Some((name, _)) = low_jerk {
             text = Some(JERK_LOW);
-            let jerk_key = if options.outer_wall_jerk.get_at(0) == 1.0 {
-                "outer_wall_jerk"
-            } else if options.inner_wall_jerk.get_at(0) == 1.0 {
-                "inner_wall_jerk"
-            } else {
-                "default_jerk"
-            };
-            key = Some(jerk_key);
-            warning_key = Some(jerk_key);
+            key = Some(name);
         }
-        if warning_key.is_none() && options.default_jerk.get_at(0) > 0.0 {
+        if !matches!(text, Some(JERK_LOW | JERK_MAX)) && options.default_jerk.get_at(0) > 0.0 {
             let max_jerk = settings
                 .printer
                 .machine
@@ -118,14 +116,16 @@ pub(super) fn warning(resolved: &BoundedResolvedProjectConfig) -> Option<Validat
                         .first()
                         .map_or(0.0, |value| value.0),
                 );
-            if let Some(name) = exceeded_jerk(options, max_jerk) {
+            if let Some((name, _)) = jerk_values(options)
+                .into_iter()
+                .find(|&(_, value)| value > max_jerk)
+            {
                 text = Some(JERK_MAX);
                 key = Some(name);
-                warning_key = Some(name);
             }
         }
     }
-    if warning_key.is_none()
+    if !matches!(text, Some(JERK_LOW | JERK_MAX))
         && flavor == GCodeFlavor::MarlinFirmware
         && options.default_junction_deviation.get_at(0) > max_junction_deviation
     {
@@ -139,41 +139,23 @@ pub(super) fn warning(resolved: &BoundedResolvedProjectConfig) -> Option<Validat
         .0
         .first()
         .map_or(0.0, |value| value.0);
-    if warning_key.is_none() && options.default_acceleration.get_at(0) > 0.0 && max_accel > 0.0 {
+    if !matches!(text, Some(JERK_LOW | JERK_MAX))
+        && options.default_acceleration.get_at(0) > 0.0
+        && max_accel > 0.0
+    {
         let support_travel = matches!(
             flavor,
             GCodeFlavor::Repetier | GCodeFlavor::MarlinFirmware | GCodeFlavor::RepRapFirmware
         );
-        let keys: &[&str] = if support_travel {
-            &[
-                "default_acceleration",
-                "inner_wall_acceleration",
-                "outer_wall_acceleration",
-                "bridge_acceleration",
-                "initial_layer_acceleration",
-                "sparse_infill_acceleration",
-                "internal_solid_infill_acceleration",
-                "top_surface_acceleration",
-            ]
+        let accelerations = acceleration_values(options);
+        let checked = if support_travel {
+            &accelerations[..8]
         } else {
-            &[
-                "default_acceleration",
-                "inner_wall_acceleration",
-                "outer_wall_acceleration",
-                "bridge_acceleration",
-                "initial_layer_acceleration",
-                "sparse_infill_acceleration",
-                "internal_solid_infill_acceleration",
-                "top_surface_acceleration",
-                "travel_acceleration",
-            ]
+            &accelerations[..]
         };
-        for &name in keys {
-            if accel(options, name) > max_accel {
-                text = Some(ACCEL_MAX);
-                key = Some(name);
-                break;
-            }
+        if let Some((name, _)) = checked.iter().find(|&&(_, value)| value > max_accel) {
+            text = Some(ACCEL_MAX);
+            key = Some(*name);
         }
         if support_travel {
             let max_travel = settings
