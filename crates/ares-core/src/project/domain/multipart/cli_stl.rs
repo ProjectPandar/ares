@@ -90,7 +90,16 @@ impl CliModel {
             }
             return Ok(Self::Saved(Box::new(project)));
         }
-        let mut model = crate::project::load::read_cli_geometry(input, name, first)?;
+        if first {
+            let (mut project, _) =
+                crate::project::load_project_for_profiles(input).map_err(SliceError::model_read)?;
+            project.ensure_import_objects_on_bed();
+            if let Some(plate) = selection.filter(|&plate| plate > 0) {
+                project.prepare_import_scope(Some(plate));
+            }
+            return Ok(Self::Saved(Box::new(project)));
+        }
+        let mut model = crate::project::load::read_cli_geometry(input, name, false)?;
         for object in &mut model.objects {
             object.source_model_path = name.to_owned();
         }
@@ -253,7 +262,10 @@ impl Project {
         project.merged_saved_first = true;
         let (width, depth) = crate::project::plate_dimensions(project.settings());
         let height = project.settings().printer.remaining.printable_height.0 as i32;
-        project.merged_saved_plate_size = Some([width, depth, height]);
+        project.merged_saved_plate_size = project
+            .documents()
+            .bbl_family_3mf
+            .then_some([width, depth, height]);
         // `Model::add_object` clones saved objects without carrying per-plate custom G-code.
         project.plates_custom_gcodes.clear();
         let count = models.len() as u32 + 1;

@@ -268,15 +268,16 @@ pub(crate) fn with_load_settings_source<T>(
         overrides,
     };
     let overlay = stl_slice && !uptodate && overrides.is_empty();
+    let format = input.format();
     let (composed, load_names) =
-        compose_project_load_settings((bytes, embedded_raw), &request, overlay)?;
+        compose_project_load_settings((format, bytes, embedded_raw), &request, overlay)?;
     // A retained system catalog can supply missing options without --uptodate.
     let refresh = refresh.map(|refresh| refresh.with_cli_uptodate(uptodate));
     let catalog = catalog_json
         .map(crate::profiles::project_selection::loaded_catalog)
         .transpose()?;
     // STEP keeps its existing validation policy.
-    let step_input = crate::InputFormat::detect(bytes) == crate::InputFormat::Step;
+    let step_input = format == crate::InputFormat::Step;
     body(ProjectSource {
         loaded: None,
         input,

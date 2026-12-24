@@ -78,14 +78,20 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         .iter()
         .any(|model| matches!(model, CliModel::Stl(stl) if stl.cli_skip_fresh_stl));
     let all_stl = models.iter().all(|model| matches!(model, CliModel::Stl(_)));
-    let cli_bbl_3mf = matches!(models.as_slice(), [CliModel::Saved(_)]);
+    let saved_first = matches!(models.first(), Some(CliModel::Saved(_)));
     let project;
+    let mut cli_bbl_3mf = false;
+    let mut embedded_raw: Option<&crate::project::raw_settings::ProjectSettingsRaw> = None;
     let input = if let [CliModel::Obj(volume)] = models.as_slice() {
         ProjectInput::ImportedObj(volume)
     } else {
         project = Project::from_cli_models(models);
-        if project.documents().bbl_family_3mf {
+        if saved_first {
+            cli_bbl_3mf = project.documents().bbl_family_3mf;
+            embedded_raw = Some(&project.documents().project_settings_raw);
             ProjectInput::SavedModel(&project, cli_bbl_3mf)
+        } else if project.documents().bbl_family_3mf {
+            ProjectInput::SavedModel(&project, false)
         } else {
             ProjectInput::Model(&project)
         }
@@ -125,23 +131,28 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             ProjectPresetRefresh::catalog_retained_merged_handle(catalog)
         }
     });
-    let (prechecked, upward) =
-        with_load_settings_source((input, &[], None), request, retained, all_stl, |source| {
+    let (prechecked, upward) = with_load_settings_source(
+        (input, &[], embedded_raw),
+        request,
+        retained,
+        all_stl,
+        |source| {
             precheck(
                 source,
                 (selection, single_input, ensure_on_bed, skip_fresh_stl),
                 &mut context,
                 (&mut plate, &mut print_settings),
             )
-        })
-        .map_err(|error| {
-            StlPlateFailure::before_process(
-                error,
-                plate,
-                print_settings,
-                report_target.upward_machines.clone(),
-            )
-        })?;
+        },
+    )
+    .map_err(|error| {
+        StlPlateFailure::before_process(
+            error,
+            plate,
+            print_settings,
+            report_target.upward_machines.clone(),
+        )
+    })?;
     Ok(prechecked
         .into_iter()
         .scan(false, move |failed, (plate, state)| {

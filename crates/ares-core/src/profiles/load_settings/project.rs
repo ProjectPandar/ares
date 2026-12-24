@@ -44,8 +44,11 @@ pub(crate) fn project_for_3mf_export(
             },
         )
     } else {
-        let (composed, names) =
-            super::compose_project_load_settings((input, embedded_raw.as_ref()), request, false)?;
+        let (composed, names) = super::compose_project_load_settings(
+            (InputFormat::detect(input), input, embedded_raw.as_ref()),
+            request,
+            false,
+        )?;
         (Some(composed), names)
     };
     // Plain tagged saved route: complement-fill machine/process/filaments
@@ -125,11 +128,11 @@ pub(crate) fn project_for_3mf_export(
 }
 
 pub(super) fn retained_config(
-    (input, embedded_raw): (&[u8], Option<&ProjectSettingsRaw>),
+    (format, input, embedded_raw): (InputFormat, &[u8], Option<&ProjectSettingsRaw>),
     request: &LoadSettingsRequest<'_>,
     names: &LoadedPresetNames,
 ) -> Result<Option<ProjectSettingsRaw>, SliceError> {
-    if InputFormat::detect(input) != InputFormat::ThreeMf
+    if format != InputFormat::ThreeMf
         || !request.filaments.iter().all(|file| file.json.is_empty())
         || (names.machine.is_none() && names.process.is_none())
     {

@@ -64,7 +64,11 @@ pub(crate) fn prepare(
         )));
     }
     if let Some(grown) = prepare_palette(settings, raw)? {
-        rebuild_matrix(settings, raw, context, overrides, grown)?;
+        let keep_saved_matrix = raw.contains_key("flush_volumes_matrix")
+            && context.current_nozzle_count != settings.project.print.nozzle_diameter.0.len();
+        if !keep_saved_matrix {
+            rebuild_matrix(settings, raw, context, overrides, grown)?;
+        }
     }
     Ok(())
 }

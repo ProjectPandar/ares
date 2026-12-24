@@ -60,6 +60,24 @@ pub(crate) enum ProjectInput<'a> {
 }
 
 impl ProjectInput<'_> {
+    pub(crate) fn format(&self) -> crate::InputFormat {
+        match self {
+            Self::Bytes(bytes)
+            | Self::ReplacementCliBytes { bytes, .. }
+            | Self::SavedCliBytes { bytes, .. } => crate::InputFormat::detect(bytes),
+            Self::Assembly(assembly) => assembly
+                .archive()
+                .map_or(crate::InputFormat::Unknown, |file| {
+                    crate::InputFormat::detect(file.bytes)
+                }),
+            Self::SavedModel(..) | Self::ImportedThreeMf(..) => crate::InputFormat::ThreeMf,
+            Self::Model(_)
+            | Self::ImportedStl(_)
+            | Self::ImportedObj(_)
+            | Self::OptionStl { .. } => crate::InputFormat::Unknown,
+        }
+    }
+
     pub(crate) fn duplicate_count(self) -> u32 {
         let repetitions = self.repetitions();
         if repetitions <= 1 {

@@ -97,7 +97,11 @@ impl CliPresetProject {
                 .as_deref()
                 .and_then(LoadedProfileProject::embedded_raw);
             crate::profiles::load_settings::compose_project_load_settings(
-                (input.as_slice(), embedded_raw),
+                (
+                    crate::InputFormat::detect(input.as_slice()),
+                    input.as_slice(),
+                    embedded_raw,
+                ),
                 request,
                 false,
             )?

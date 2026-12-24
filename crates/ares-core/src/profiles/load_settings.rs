@@ -181,7 +181,7 @@ pub fn validate_stl_export_presets(request: &LoadSettingsRequest<'_>) -> Result<
 }
 
 pub(crate) fn compose_project_load_settings(
-    (input, embedded_raw): (&[u8], Option<&ProjectSettingsRaw>),
+    (format, input, embedded_raw): (InputFormat, &[u8], Option<&ProjectSettingsRaw>),
     request: &LoadSettingsRequest<'_>,
     stl_slice_overlay: bool,
 ) -> Result<
@@ -194,9 +194,9 @@ pub(crate) fn compose_project_load_settings(
     let catalog = loaded_catalog(request)?;
     // Binary STL can be Unknown to the signature probe; the profile loader
     // sends every non-3MF input through STL parsing before adjudication.
-    let direct_stl = InputFormat::detect(input) != InputFormat::ThreeMf;
+    let direct_stl = format != InputFormat::ThreeMf;
     let mut names = load_settings_preset_names(request, &catalog, direct_stl)?;
-    names.embedded = project::retained_config((input, embedded_raw), request, &names)?;
+    names.embedded = project::retained_config((format, input, embedded_raw), request, &names)?;
     let sparse = direct_stl && request.filaments.iter().any(|file| file.label.is_empty());
     let (mut composed, loaded_indices, filament_different) = compose_with_project(
         request,
@@ -205,7 +205,7 @@ pub(crate) fn compose_project_load_settings(
         (direct_stl, sparse, stl_slice_overlay),
     )?;
     names.filament_different = filament_different;
-    if !direct_stl {
+    if format == InputFormat::ThreeMf {
         project::decode_filament_string_vectors(&mut composed.filament_raws)?;
     }
     if loaded_indices.iter().copied().ne(0..loaded_indices.len()) {
