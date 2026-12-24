@@ -19,6 +19,7 @@ const TYPE_G4: u32 = 1 << 10;
 const TYPE_G92: u32 = 1 << 11;
 const TYPE_G2: u32 = 1 << 12;
 const TYPE_G3: u32 = 1 << 13;
+const TYPE_FAN_MARKER: u32 = 1 << 14;
 
 #[derive(Clone, Copy)]
 pub(super) struct Config {
