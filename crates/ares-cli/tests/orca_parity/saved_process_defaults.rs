@@ -95,8 +95,60 @@ fn saved_project_process_preset_completes_defaults_and_refreshes_retained_filame
             json!(["compatible_printers;enable_prime_tower", "", ""]);
         settings["enable_prime_tower"] = json!("0");
     });
-    compare_process_route("process-export", &input, &["--export-3mf", "out/o.3mf"]);
-    compare_process_route("process-slice", &input, &["--slice", "1"]);
+    let process = ["--load-settings", "../process.json"];
+    compare_process_route(
+        "process-export",
+        &input,
+        &[&process[..], &["--export-3mf", "o.3mf"]].concat(),
+    );
+    compare_process_route(
+        "process-slice",
+        &input,
+        &[&process[..], &["--slice", "1"]].concat(),
+    );
+}
+
+#[test]
+fn uptodate_export_drops_compatible_printers_from_process_column() {
+    compare_uptodate_columns("export", &["--uptodate", "--export-3mf", "o.3mf"]);
+}
+
+#[test]
+fn uptodate_slice_drops_compatible_printers_from_process_column() {
+    compare_uptodate_columns("slice", &["--uptodate", "--slice", "1"]);
+}
+
+/// `--uptodate` without a new process drops `compatible_printers` from the
+/// process column and moves the last key into its place
+/// (`OrcaSlicer.cpp:3348-3365`).
+fn compare_uptodate_columns(route: &str, args: &[&str]) {
+    for (label, column, process) in [
+        ("first", "compatible_printers;enable_prime_tower", None),
+        (
+            "swapped",
+            "brim_width;compatible_printers;enable_prime_tower;wall_loops",
+            None,
+        ),
+        (
+            "last",
+            "wall_loops;enable_prime_tower;compatible_printers",
+            None,
+        ),
+        ("only", "compatible_printers", None),
+        (
+            "unnamed",
+            "compatible_printers;enable_prime_tower",
+            Some(""),
+        ),
+    ] {
+        let input = rewrite(CORE_ONE, |settings| {
+            settings["different_settings_to_system"] = json!([column, "", ""]);
+            if let Some(process) = process {
+                settings["print_settings_id"] = json!(process);
+            }
+        });
+        compare_process_route(&format!("uptodate-{route}-{label}"), &input, args);
+    }
 }
 
 fn compare_process_route(label: &str, input: &[u8], route: &[&str]) {
@@ -105,22 +157,13 @@ fn compare_process_route(label: &str, input: &[u8], route: &[&str]) {
     };
     let root = tempdir(&format!("loose-preset-export-{label}"));
     let input_path = root.join("input.3mf");
-    let process_path = root.join("process.json");
     fs::write(&input_path, input).unwrap();
-    fs::write(&process_path, PROCESS).unwrap();
-    let args = [
-        "--debug",
-        "0",
-        "--outputdir",
-        "out",
-        "--load-settings",
-        process_path.to_str().unwrap(),
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .chain(route.iter().map(|arg| (*arg).to_owned()))
-    .chain([input_path.to_string_lossy().into_owned()])
-    .collect::<Vec<_>>();
+    fs::write(root.join("process.json"), PROCESS).unwrap();
+    let args = ["--debug", "0", "--outputdir", "out"]
+        .into_iter()
+        .chain(route.iter().copied())
+        .chain([input_path.to_str().unwrap()])
+        .collect::<Vec<_>>();
     let run = |bin: &Path, engine: &str| -> PathBuf {
         let cwd = root.join(engine);
         fs::create_dir_all(cwd.join("out")).unwrap();
@@ -139,11 +182,13 @@ fn compare_process_route(label: &str, input: &[u8], route: &[&str]) {
     let native = run(runner.bin(), "native");
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
     let context = format!("{label}; {root:?}");
-    assert_eq!(
-        fs::read(native.join("exit")).unwrap(),
-        fs::read(ares.join("exit")).unwrap(),
-        "exit: {context}"
-    );
+    for engine in [&native, &ares] {
+        assert_eq!(
+            fs::read_to_string(engine.join("exit")).unwrap(),
+            "Some(0)\n",
+            "exit: {context}"
+        );
+    }
     for channel in ["stdout", "stderr"] {
         assert_eq!(
             fs::read(native.join(channel)).unwrap(),
