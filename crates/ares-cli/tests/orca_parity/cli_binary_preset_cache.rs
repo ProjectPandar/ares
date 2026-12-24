@@ -99,8 +99,8 @@ fn stage_datadir(root: &Path, cache_only: bool) -> PathBuf {
     let data = root.join("data");
     let system = data.join("system");
     fs::create_dir_all(&system).unwrap();
-    let job = PathBuf::from(std::env::var_os("ORCA_JOB_APPDIR").expect("ORCA_JOB_APPDIR"));
-    let cache_dir = job.join("resources/profiles");
+    let appdir = PathBuf::from(std::env::var_os("ORCA_APPDIR").expect("ORCA_APPDIR"));
+    let cache_dir = appdir.join("resources/profiles");
     for name in ["BBL.opc", "OrcaFilamentLibrary.opc"] {
         if cache_only {
             fs::copy(cache_dir.join(name), system.join(name)).unwrap();
