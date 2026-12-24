@@ -164,3 +164,13 @@ mod action_order;
 
 #[path = "cli_action_combinations.rs"]
 mod action_combinations;
+#[path = "cli_transform_assemble.rs"]
+mod transform_assemble;
+#[path = "cli_transform_combinations.rs"]
+mod transform_combinations;
+#[path = "cli_transform_convert_unit.rs"]
+mod transform_convert_unit;
+#[path = "cli_transform_fixtures.rs"]
+mod transform_fixtures;
+#[path = "cli_transform_invalid_floats.rs"]
+mod transform_invalid_floats;

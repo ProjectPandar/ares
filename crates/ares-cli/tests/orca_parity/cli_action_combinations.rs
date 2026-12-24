@@ -1,9 +1,11 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_action_combinations/compare.rs"]
+pub(crate) mod compare;
 #[path = "cli_action_combinations/pipe.rs"]
 mod pipe;
 #[path = "cli_action_combinations/rework.rs"]
-mod rework;
+pub(crate) mod rework;
 #[path = "cli_action_combinations/same_names.rs"]
 mod same_names;
 
