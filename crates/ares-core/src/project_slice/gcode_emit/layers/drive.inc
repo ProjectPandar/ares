@@ -372,7 +372,7 @@
                         object_skirt_done: &mut object_skirt_done,
                         spiral: &mut spiral,
                         layer_z,
-                        layer_height,
+                        single_object_layer: entries.len() == 1,
                         layer_output_start,
                     },
                 )?;

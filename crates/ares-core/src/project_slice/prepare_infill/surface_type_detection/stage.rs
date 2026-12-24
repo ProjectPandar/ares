@@ -94,7 +94,10 @@ fn stage_object(
         .nozzle_diameters(&classic.resolved.applied_filament_map);
     let (compensated, _) = input_object.as_parts();
     let (post_region, _) = compensated.as_parts();
-    let (plan, _, _) = post_region.as_parts();
+    let (plan, _, regions) = post_region.as_parts();
+    // `PrintObject.cpp:1952`: the vase bottom ends at region 0's setting in every region.
+    let bottom_shell_layers = usize::try_from(regions[0].options.bottom_shell_layers.0)
+        .expect("normalized bottom_shell_layers is non-negative");
     let layer_count = input_object
         .records
         .iter()
@@ -106,8 +109,6 @@ fn stage_object(
         match (&object.records[index], &input_object.records[index]) {
             (Some(output), Some(input)) => {
                 let region = input_object.region_options(input);
-                let bottom_shell_layers = usize::try_from(region.bottom_shell_layers.0)
-                    .expect("normalized bottom_shell_layers is non-negative");
                 let top_expansion = TopExpansion::new(
                     region,
                     (input.ext_perimeter_flow, input.perimeter_flow),

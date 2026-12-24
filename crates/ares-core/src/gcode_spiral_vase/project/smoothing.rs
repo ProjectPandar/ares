@@ -2,7 +2,7 @@ use super::{Movement, format_axis, format_e, set_word, word_value};
 use crate::{
     Point2,
     gcode_spiral_vase::{
-        distance, distance_f32, geometry::project_point_to_segment, nearest_point_on_polyline,
+        distance_f32, geometry::project_point_to_segment, nearest_point_on_polyline,
     },
 };
 
@@ -181,8 +181,10 @@ pub(super) struct SmoothRequest<'a> {
     pub(super) movement: Movement,
     pub(super) progress: f64,
     pub(super) previous_layer: &'a PreviousLayerIndex,
-    pub(super) maximum_distance: f64,
-    pub(super) minimum_segment_length: f64,
+    pub(super) maximum_distance: f32,
+    pub(super) minimum_segment_length: f32,
+    pub(super) xyz_digits: usize,
+    pub(super) e_digits: usize,
 }
 
 pub(super) fn smooth_line(
@@ -197,6 +199,8 @@ pub(super) fn smooth_line(
         previous_layer,
         maximum_distance,
         minimum_segment_length,
+        xyz_digits,
+        e_digits,
     } = request;
     let original = Point2::new(movement.target_x, movement.target_y);
     current_layer.push(original);
@@ -207,27 +211,26 @@ pub(super) fn smooth_line(
         *last_emitted = Some(original);
         return Some(normal);
     };
-    if f64::from(distance_f32(nearest, original_f)) >= maximum_distance {
+    if distance_f32(nearest, original_f) >= maximum_distance {
         *last_emitted = Some(original);
         return Some(normal);
     }
     let factor = progress as f32;
-    let target = Point2::new(
-        f64::from(nearest[0] * (1.0 - factor) + original_f[0] * factor),
-        f64::from(nearest[1] * (1.0 - factor) + original_f[1] * factor),
-    );
-    let adjusted_length = distance(last_emitted.unwrap_or(original), target);
+    let target_f = [
+        nearest[0] * (1.0 - factor) + original_f[0] * factor,
+        nearest[1] * (1.0 - factor) + original_f[1] * factor,
+    ];
+    let target = Point2::new(f64::from(target_f[0]), f64::from(target_f[1]));
+    let last = last_emitted.unwrap_or(original);
+    let adjusted_length = distance_f32([last.x() as f32, last.y() as f32], target_f);
     if adjusted_length < minimum_segment_length {
         return None;
     }
-    normal = set_word(&normal, 'X', format_axis(target.x()));
-    normal = set_word(&normal, 'Y', format_axis(target.y()));
+    normal = set_word(&normal, 'X', format_axis(target.x(), xyz_digits));
+    normal = set_word(&normal, 'Y', format_axis(target.y(), xyz_digits));
     if let Some(e) = word_value(&normal, 'E') {
-        normal = set_word(
-            &normal,
-            'E',
-            format_e(e * adjusted_length / movement.xy_distance),
-        );
+        let scaled = e as f32 * adjusted_length / movement.xy_distance as f32;
+        normal = set_word(&normal, 'E', format_e(f64::from(scaled), e_digits));
     }
     *last_emitted = Some(target);
     Some(normal)
