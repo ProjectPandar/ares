@@ -11,7 +11,12 @@ impl Project {
     /// auto-drop true).
     pub(crate) fn clipboard_object(&self, source: usize, instances: &[usize]) -> ProjectObject {
         let source_object = &self.objects[source];
+        let options = self.object_options(source);
         let mut copied = source_object.clone();
+        copied.config_edits = options
+            .into_iter()
+            .map(|(key, value)| (key, Some(value)))
+            .collect();
         copied.module.clear();
         copied.cut_identity = None;
         copied.backup_id = None;
