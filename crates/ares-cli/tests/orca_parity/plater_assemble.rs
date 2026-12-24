@@ -1,0 +1,45 @@
+//! Assemble (`ObjectList::merge(true)`, `docs/architecture/web-plate-assemble.md`).
+//! Native slices the saved project and Ares slices the same file.
+
+use ares_core::{Clipboard, ConfigOverrides, PlaterSession};
+
+use super::{assert_oracle_like_native, load};
+
+const TWO_OBJECTS: &str = "tests/parity/planar-cut/align-front-two-objects.3mf";
+const TWO_INSTANCE: &str = "tests/parity/planar-cut/clone-two-instance.3mf";
+
+fn offset(session: &PlaterSession, object: usize, instance: usize) -> [f64; 3] {
+    let matrix = session
+        .instance_transform(object, instance)
+        .unwrap()
+        .to_column_major();
+    [matrix[12], matrix[13], matrix[14]]
+}
+
+fn assert_saved_like_native(label: &str, session: &PlaterSession, plate: u32) {
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let reloaded = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &reloaded, saved, plate);
+}
+
+#[test]
+fn assembling_two_objects_slices_like_native_on_the_saved_project() {
+    let mut session = load(TWO_OBJECTS);
+    session.assemble(&[0, 1], &[]).unwrap();
+    assert_eq!(session.project().objects().len(), 1);
+    assert_eq!(session.project().objects()[0].name(), "Assembly");
+    assert_eq!(offset(&session, 0, 0), [140.0, 65.0, 6.0]);
+    let _ = Clipboard::default();
+    assert_saved_like_native("assemble-two-objects", &session, 1);
+}
+
+#[test]
+fn assembling_one_instance_slices_like_native_on_the_saved_project() {
+    let mut session = load(TWO_INSTANCE);
+    session.assemble(&[], &[(0, 1)]).unwrap();
+    assert_eq!(session.project().objects().len(), 2);
+    assert_eq!(session.project().objects()[0].instances().len(), 1);
+    assert_eq!(session.project().objects()[1].name(), "Assembly");
+    assert_eq!(offset(&session, 1, 0), [200.0, 80.0, 6.0]);
+    assert_saved_like_native("assemble-one-instance", &session, 1);
+}
