@@ -97,6 +97,8 @@ fn native_saf_parser_edges_match() {
     let underflow = parse("1e-999,1");
     let subnormal = parse("1e-310,1");
     let nbsp = parse("\u{00a0}0,0");
+    let empty_second = parse("1,,3");
+    let factors = "Small Area Flow Compensation: Flow compensation factors must strictly increase with extrusion length\n";
     let cases = [
         (
             "parse-beats-length",
@@ -232,6 +234,24 @@ fn native_saf_parser_edges_match() {
             0,
             "",
             "",
+        ),
+        (
+            "empty-second-field",
+            json!(["0,0", "1,,3", "5,1"]),
+            "1",
+            failure.as_slice(),
+            156,
+            "run found error, return -100, exit...\n",
+            empty_second.as_str(),
+        ),
+        (
+            "vtab-second-field",
+            json!(["0,0", "5,\u{000b}1", "17,1"]),
+            "1",
+            failure.as_slice(),
+            156,
+            "run found error, return -100, exit...\n",
+            factors,
         ),
     ];
     for (name, model, enabled, files, code, stdout, stderr) in cases {
