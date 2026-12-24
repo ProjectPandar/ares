@@ -10,6 +10,7 @@ use regex::Regex;
 use serde_json::Value;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+use crate::case_support::export_3mf_model_settings::object_record_permutation;
 pub(crate) use crate::native_environment;
 
 pub fn repo() -> PathBuf {
@@ -217,7 +218,7 @@ pub fn compare_archive(root: &Path, native: &Path, ares: &Path) {
     );
     for (name, bytes) in &expected {
         let other = &actual[name];
-        if bytes != other {
+        if bytes != other && !object_record_permutation(name, bytes, other) {
             if let (Ok(a), Ok(b)) = (
                 serde_json::from_slice::<Value>(bytes),
                 serde_json::from_slice::<Value>(other),
