@@ -201,6 +201,9 @@ pub(super) fn append_configured(
                 reorder_thick_polylines(&mut polylines);
             }
         }
+        if polylines.is_empty() {
+            continue;
+        }
         let materialized_role = match params.extrusion_role {
             crate::ExtrusionRole::TopSolidInfill => MaterializedRole::TopSolidInfill,
             crate::ExtrusionRole::BottomSurface => MaterializedRole::BottomSurface,

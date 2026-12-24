@@ -137,7 +137,7 @@ impl Project {
             vec![volume],
             vec![instance],
         );
-        Self::new(
+        let mut project = Self::new(
             vec![ProjectModel::new(filename, vec![1])],
             vec![object],
             vec![PlateMetadata::new(1, vec![[1, 0, label_id]])],
@@ -164,6 +164,10 @@ impl Project {
                 preset_selection: None,
                 config_composer: crate::project::domain::ConfigComposer::CliRun,
             },
-        )
+        );
+        if let Some(slot) = placement.filament_slot.filter(|slot| slot.0 > 0) {
+            project.cli_used_filaments.insert(slot.0);
+        }
+        project
     }
 }

@@ -23,6 +23,7 @@ pub(in crate::project_slice) struct PostClassicPreludePrintObject {
 
 #[derive(Clone, Debug)]
 pub(in crate::project_slice) struct ClassicPreludeRecord {
+    pub(in crate::project_slice) spiral_mode: bool,
     pub(in crate::project_slice) perimeter_width: Coord,
     pub(in crate::project_slice) perimeter_spacing: Coord,
     pub(in crate::project_slice) external_width: Coord,

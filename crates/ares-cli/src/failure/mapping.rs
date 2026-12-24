@@ -170,7 +170,9 @@ pub(crate) fn slice_error_to_failure_staged(
             depth,
             height,
         ),
-        SliceError::NoSuitableObjects(_) | SliceError::EmptyVolumeBeforeApply => {
+        SliceError::NoSuitableObjects(_)
+        | SliceError::EmptySelectedPlate
+        | SliceError::EmptyVolumeBeforeApply => {
             volume_failure(-50, SliceError::EMPTY_PLATE_REASON.to_owned())
         }
         SliceError::PartlyOutside(_) => volume_failure(-52, error.to_string()),

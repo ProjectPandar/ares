@@ -179,6 +179,14 @@ pub(super) fn ground_object(object: &mut super::ProjectObject) {
     }
 }
 
+impl super::ProjectObject {
+    pub(in crate::project) fn ensure_on_bed(&mut self) {
+        if self.instances.iter().all(|instance| instance.auto_drop) {
+            ground_object(self);
+        }
+    }
+}
+
 impl ProjectObject {
     pub(super) fn rotate_volumes_and_recenter(&mut self, delta: [f64; 3]) {
         rotate_volumes_and_recenter(&mut self.volumes, delta);

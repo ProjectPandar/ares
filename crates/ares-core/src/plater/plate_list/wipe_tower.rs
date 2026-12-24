@@ -86,6 +86,18 @@ impl Towers<'_> {
         self.footprint_for_extruders(index, extruders, use_global_objects)
     }
 
+    /// Fresh CLI models have no plate instances before arrange (`OrcaSlicer.cpp:5729-5812`);
+    /// only the explicit used count fills the extruder list.
+    pub(in crate::plater) fn footprint_from_count(
+        &self,
+        index: usize,
+        plate_extruder_size: usize,
+        use_global_objects: bool,
+    ) -> Result<Footprint, SliceError> {
+        let extruders = (1..=plate_extruder_size as i32).collect();
+        self.footprint_for_extruders(index, extruders, use_global_objects)
+    }
+
     pub(in crate::plater) fn footprint_for_extruders(
         &self,
         index: usize,
@@ -249,9 +261,28 @@ impl Towers<'_> {
         use_global_objects: bool,
         relocation: Option<&mut Relocation>,
     ) -> Result<(ArrangePolygon, [f64; 2], Footprint), SliceError> {
+        let footprint = self.footprint(index, plate_extruder_size, use_global_objects)?;
+        self.polygon_with_footprint(index, plate_index, footprint, relocation)
+    }
+
+    pub(in crate::plater) fn polygon_from_count(
+        &self,
+        index: usize,
+        plate_extruder_size: usize,
+    ) -> Result<(ArrangePolygon, [f64; 2], Footprint), SliceError> {
+        let footprint = self.footprint_from_count(index, plate_extruder_size, true)?;
+        self.polygon_with_footprint(index, index, footprint, None)
+    }
+
+    fn polygon_with_footprint(
+        &self,
+        index: usize,
+        plate_index: usize,
+        footprint: Footprint,
+        relocation: Option<&mut Relocation>,
+    ) -> Result<(ArrangePolygon, [f64; 2], Footprint), SliceError> {
         let mut x = get_at(self.positions.0, plate_index) as f32;
         let mut y = get_at(self.positions.1, plate_index) as f32;
-        let footprint = self.footprint(index, plate_extruder_size, use_global_objects)?;
         let (plate_width, plate_depth) = self.plates.size;
         let (w, depth) = (footprint.width as f32, footprint.depth as f32);
         let mut brim = footprint.brim_width as f32;

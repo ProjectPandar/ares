@@ -145,7 +145,7 @@ impl ProjectSpiralVaseRunState {
             let target_z = f64::from(base_z as f32 + progress as f32 * layer_height as f32);
             normal = set_word(&normal, 'Z', format_z(target_z));
             if let Some(previous_layer) = previous_index.as_ref() {
-                normal = match smooth_line(
+                normal = smooth_line(
                     SmoothRequest {
                         normal,
                         movement,
@@ -156,10 +156,8 @@ impl ProjectSpiralVaseRunState {
                     },
                     &mut last_emitted,
                     &mut current_layer,
-                ) {
-                    Some(normal) => normal,
-                    None => continue,
-                };
+                )
+                .unwrap_or_default();
             }
             push_line(&mut transformed, &normal);
         }

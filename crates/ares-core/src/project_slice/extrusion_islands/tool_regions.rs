@@ -2,9 +2,40 @@
 
 use crate::ExtrusionRole;
 use crate::project_slice::{
-    fill_entities::{FillExtrusionEntity, LayerFillEntities},
+    fill_entities::{FillExtrusionCollection, FillExtrusionEntity, LayerFillEntities},
     perimeters::classic::{entity_collections::ExtrusionEntity, gap_extrusion::GapFillEntity},
 };
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::project_slice) struct FillCollectionUsage {
+    pub(in crate::project_slice) role: ExtrusionRole,
+    pub(in crate::project_slice) has_infill: bool,
+    pub(in crate::project_slice) has_solid_infill: bool,
+}
+
+pub(in crate::project_slice) fn fill_collection_usage(
+    collection: &FillExtrusionCollection,
+) -> FillCollectionUsage {
+    let mut role = ExtrusionRole::None;
+    let mut has_infill = false;
+    let mut has_solid_infill = false;
+    for entity in &collection.entities {
+        let next = fill_role(entity);
+        has_infill |= next.is_infill();
+        has_solid_infill |= next.is_solid_infill();
+        role = match (role, next) {
+            (_, ExtrusionRole::GapFill) => role,
+            (ExtrusionRole::None, _) => next,
+            _ if role == next => role,
+            _ => ExtrusionRole::Mixed,
+        };
+    }
+    FillCollectionUsage {
+        role,
+        has_infill,
+        has_solid_infill,
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::project_slice) struct RegionToolUsage {
@@ -29,6 +60,23 @@ impl RegionToolUsage {
             self.infill = true;
         }
     }
+
+    fn record_collection(&mut self, usage: FillCollectionUsage) {
+        if !usage.has_infill {
+            self.outer_wall_fill = true;
+        } else if !usage.has_solid_infill {
+            self.infill = true;
+        } else if matches!(
+            usage.role,
+            ExtrusionRole::TopSolidInfill | ExtrusionRole::Ironing
+        ) {
+            self.top = true;
+        } else if usage.role == ExtrusionRole::BottomSurface {
+            self.bottom = true;
+        } else {
+            self.internal_solid = true;
+        }
+    }
 }
 
 pub(in crate::project_slice) fn wall_role(entity: &ExtrusionEntity) -> ExtrusionRole {
@@ -50,6 +98,13 @@ pub(in crate::project_slice) fn wall_role(entity: &ExtrusionEntity) -> Extrusion
     }
 }
 
+pub(in crate::project_slice) fn is_inner_wall(entity: &ExtrusionEntity) -> bool {
+    match entity.inset_idx() {
+        ..0 => wall_role(entity) == ExtrusionRole::Perimeter,
+        inset => inset > 0,
+    }
+}
+
 pub(super) fn collect(layer: &LayerFillEntities) -> Vec<RegionToolUsage> {
     let mut regions = layer
         .perimeter_ranges
@@ -59,18 +114,16 @@ pub(super) fn collect(layer: &LayerFillEntities) -> Vec<RegionToolUsage> {
             inner_wall: layer.perimeters[range.clone()]
                 .iter()
                 .flat_map(|collection| &collection.entities)
-                .any(|entity| match entity.inset_idx() {
-                    ..0 => wall_role(entity) == ExtrusionRole::Perimeter,
-                    inset => inset > 0,
-                }),
+                .any(is_inner_wall),
             ..RegionToolUsage::default()
         })
         .collect::<Vec<_>>();
     for (region, range) in &layer.collection_ranges {
         for collection in &layer.collections[range.clone()] {
-            if let Some(first) = collection.entities.first() {
-                regions[*region].record(fill_role(first));
+            if collection.entities.is_empty() {
+                continue;
             }
+            regions[*region].record_collection(fill_collection_usage(collection));
         }
     }
     // `Fill.cpp:1528–1537` wraps each thin fill independently.

@@ -3,7 +3,9 @@
 
 mod tool_regions;
 mod volume;
-pub(in crate::project_slice) use tool_regions::{RegionToolUsage, fill_role, gap_role, wall_role};
+pub(in crate::project_slice) use tool_regions::{
+    RegionToolUsage, fill_collection_usage, fill_role, gap_role, is_inner_wall, wall_role,
+};
 
 use crate::{
     geometry::{Coord, CoordinateScale, ExPolygon, Point, fixed_gcc_sort_by},

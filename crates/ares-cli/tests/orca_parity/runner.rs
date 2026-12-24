@@ -141,6 +141,28 @@ mod stock_exhaust_placement;
 #[path = "runner/stock_exhaust_pwm_vector.rs"]
 mod stock_exhaust_pwm_vector;
 
+#[path = "runner/sweep_cli_support.rs"]
+mod sweep_cli_support;
+
+#[path = "runner/sweep_spiral_vase_narrow.rs"]
+mod sweep_spiral_vase_narrow;
+
+#[path = "runner/sweep_tool_filament.rs"]
+mod sweep_tool_filament;
+
+#[path = "runner/sweep_stl_loaded_filament_ids.rs"]
+mod sweep_stl_loaded_filament_ids;
+#[path = "runner/sweep_stl_loaded_filament_ids_edges.rs"]
+mod sweep_stl_loaded_filament_ids_edges;
+#[path = "runner/sweep_stl_loaded_filament_ids_import.rs"]
+mod sweep_stl_loaded_filament_ids_import;
+
+#[path = "runner/sweep_filament_dev_options.rs"]
+mod sweep_filament_dev_options;
+
+#[path = "runner/two_loaded_filament_arrange.rs"]
+mod two_loaded_filament_arrange;
+
 #[path = "runner/mesh_edge_pairing.rs"]
 mod mesh_edge_pairing;
 #[path = "runner/mesh_odd_order_admission.rs"]
