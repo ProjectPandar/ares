@@ -47,6 +47,7 @@ import {
   type ScenePlate,
   type SceneVolume,
   type SliceResult,
+  type SlicingWarning,
   type Toolpaths,
   VERTEX_VALUES,
   type ViewRange,
@@ -157,6 +158,7 @@ export const checks = [
         gcode: Uint8Array<ArrayBuffer>;
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+        warnings: SlicingWarning[];
       }
     >
   >(),

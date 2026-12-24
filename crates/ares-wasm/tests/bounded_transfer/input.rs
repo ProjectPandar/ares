@@ -45,6 +45,7 @@ pub fn input(large: bool) -> ProcessedGCode {
     ProcessedGCode {
         gcode: Vec::new(),
         warnings: Vec::new(),
+        validation_warnings: Vec::new(),
         result: GCodeProcessorResult {
             moves,
             extruder_colors: vec!["#FF0000".into(), "#00FF00".into()],

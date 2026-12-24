@@ -280,6 +280,7 @@ async function slicePlates(indices: number[]) {
     const current = useApp.getState();
     return (
       current.file !== file ||
+      current.overrides !== overrides ||
       stlSessionOpened() !== opened ||
       (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft))
     );

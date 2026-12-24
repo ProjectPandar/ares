@@ -165,6 +165,8 @@ pub struct StreamedGCode {
     pub bytes_written: usize,
     /// PrintObject step warnings from the slice, not GCodeProcessor data.
     pub warnings: Vec<crate::PrintWarning>,
+    /// `Print::validate` warnings from the slice, in report order.
+    pub validation_warnings: Vec<String>,
     pub result: crate::GCodeProcessorResult,
     /// `Print::print_statistics()` after export.
     pub print_statistics: crate::PrintStatistics,
@@ -176,6 +178,7 @@ impl StreamedGCode {
         crate::ProcessedGCode {
             gcode,
             warnings: self.warnings,
+            validation_warnings: self.validation_warnings,
             result: self.result,
             print_statistics: self.print_statistics,
             archive: self.archive,

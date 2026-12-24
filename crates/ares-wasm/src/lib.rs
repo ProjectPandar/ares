@@ -18,6 +18,7 @@ mod resident_project;
 mod role_times;
 mod scene;
 mod status;
+mod warnings;
 
 pub use colors::{option_colors, role_colors, view_types};
 pub use direct_project::{

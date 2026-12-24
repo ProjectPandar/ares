@@ -143,7 +143,11 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "sliceStl": {
       replaceViewer();
-      const result: SliceResult = { gcode: owned(await slice_stl(request.input, request.options)), toolpaths: null };
+      const result: SliceResult = {
+        gcode: owned(await slice_stl(request.input, request.options)),
+        toolpaths: null,
+        warnings: [],
+      };
       return [result, [result.gcode.buffer]];
     }
     case "exportPlateSlicedFile": {

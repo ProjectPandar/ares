@@ -9,6 +9,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct SliceOutput {
     gcode: Vec<u8>,
+    warnings: String,
     moves: ChunkedMoves,
     pub(crate) vertices: VertexBuffers,
     print_statistics: Option<PrintEstimatedStatistics>,
@@ -53,6 +54,12 @@ impl SliceOutput {
         self.path_conflict
             .as_ref()
             .map(|conflict| serde_json::to_string(conflict).expect("PathConflict serializes"))
+    }
+
+    /// Core slicing and validation warnings as JSON.
+    #[wasm_bindgen(getter, js_name = warnings)]
+    pub fn warnings(&self) -> String {
+        self.warnings.clone()
     }
 
     /// Legend estimation footer inputs as JSON (`GCodeViewer.cpp:4547-4644`).

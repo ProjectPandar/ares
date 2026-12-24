@@ -17,6 +17,7 @@ import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
+import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
 import { StepMeshDialog } from "./StepMeshDialog";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
@@ -126,6 +127,7 @@ export function Shell() {
         {pathname === "/devices" && <DevicesPage />}
         <div className="notifications">
           <LoadWarning />
+          <SliceWarnings />
           <SliceConflictNotice />
         </div>
         {dragging && (
