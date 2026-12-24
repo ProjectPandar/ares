@@ -74,3 +74,69 @@ fn export_stl_repair_snap_tie_ring_12_matches_native() {
     let (vertices, faces) = tie_ring();
     compare_synthetic_covered("SnapTieRing12.stl", &vertices, &faces);
 }
+
+/// Several vertices share a point, and an earlier pair moved one of them. The
+/// next pair starts from the vertex whose border edge has the lowest number.
+#[test]
+fn export_stl_repair_snap_moves_from_the_first_border_vertex_matches_native() {
+    let vertices = vec![
+        [-4.0, 0.0, 4.0],
+        [-3.99922, -0.0004723953, 3.9991984],
+        [0.0, 0.0, 8.0],
+        [4.0, -4.0, 0.0],
+        [8.0, 0.0, 0.0],
+        [4.0, 0.0, 4.0],
+        [4.0, 4.0, 0.0],
+        [3.9981227, 4.0, -0.0014419033],
+        [0.0, 8.0, 0.0],
+        [0.0, 4.0, -4.0],
+        [4.0, 0.0, -4.0],
+        [0.0, 0.0, -8.0],
+        [0.0, -8.0, 0.0],
+        [0.0, -4.0, -4.0],
+        [-3.999519, -0.0005510642, 3.9988697],
+        [-8.0, 0.0, 0.0],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [9, 10, 11],
+        [6, 10, 9],
+        [4, 3, 10],
+        [3, 12, 13],
+        [10, 13, 11],
+        [3, 13, 10],
+        [14, 0, 15],
+        [7, 9, 8],
+    ];
+    compare_synthetic_covered("SnapFirstVertex.stl", &vertices, &triangles);
+}
+
+/// The search for the nearest edge and the split of that edge must round the
+/// projected point the same way.
+#[test]
+fn export_stl_repair_snap_splits_an_edge_where_the_search_found_it_matches_native() {
+    let vertices = vec![
+        [1.0, 1.0, 2.0],
+        [2.0, 2.0, 0.0],
+        [1.0, 2.0, 0.0],
+        [0.0, 2.0, 0.0],
+        [2.0, 1.0, 1.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 1.0, 2.0],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [3, 0, 2],
+        [3, 4, 0],
+        [5, 3, 0],
+        [1, 5, 2],
+        [2, 5, 4],
+        [2, 4, 3],
+        [0, 6, 5],
+        [6, 0, 3],
+        [6, 3, 5],
+    ];
+    compare_synthetic_covered("SnapSplitPoint.stl", &vertices, &triangles);
+}
