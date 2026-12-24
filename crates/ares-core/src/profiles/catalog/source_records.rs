@@ -130,6 +130,7 @@ impl LoadedPresetSources {
                 instantiation: raw.instantiation,
                 includes: raw.includes,
                 preserve_default_thumbnails: false,
+                source_label: String::new(),
                 fields,
             };
             parsed.push((collection_name.as_str(), kind, document, identity));

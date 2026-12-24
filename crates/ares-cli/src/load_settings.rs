@@ -75,6 +75,8 @@ pub(super) async fn slice(
             ));
         }
         Err(error) => {
+            let mut log = crate::diagnostics::DiagnosticLog::standard();
+            crate::preset_sources::log_preset_option_failure(&error, Some(&mut log));
             crate::failure::slicing::check(args, &sliced_plate, &sliced_plate.upward_machines)?;
             #[cfg(target_os = "linux")]
             let flow_spacing = matches!(&error, ares_core::SliceError::FlowSpacing(_));

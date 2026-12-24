@@ -12,6 +12,8 @@ use std::{
 };
 
 mod app_config;
+mod log;
+pub(crate) use log::log_preset_option_failure;
 mod bundles;
 mod export;
 mod mtl;

@@ -304,6 +304,7 @@ fn settings_export_failure(
         SliceError::PresetAdmission(_)
         | SliceError::ProcessNotCompatible
         | SliceError::InvalidValuesInProject(_)
+        | SliceError::InvalidPresetFile(_)
         | SliceError::FilamentSupportCount { .. }
         | SliceError::FilamentSupportPaletteMismatch { .. }
         | SliceError::UnsupportedPresetSource { .. } => {
@@ -351,14 +352,18 @@ fn export_explicit(
     } else {
         None
     };
-    project
-        .export_settings_with_load_settings(
-            &load_request,
-            request.enable_timelapse,
-            request.overrides,
-            refresh.as_ref().map(|presets| (presets, false)),
-        )
-        .map_err(|error| settings_export_failure(error, request, log))
+    match project.export_settings_with_load_settings(
+        &load_request,
+        request.enable_timelapse,
+        request.overrides,
+        refresh.as_ref().map(|presets| (presets, false)),
+    ) {
+        Ok(json) => Ok(json),
+        Err(error) => {
+            crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
+            Err(settings_export_failure(error, request, log))
+        }
+    }
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {

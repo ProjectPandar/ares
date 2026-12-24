@@ -1,25 +1,11 @@
-use std::fmt;
-
+pub(crate) use super::super::super::decode::LexicalError;
 use super::super::super::{
     FloatOrPercent, Nullable, OrcaBool, OrcaBools, OrcaFloat, OrcaFloats, OrcaInt, OrcaInts,
     OrcaPercents, OrcaString, OrcaStrings, Percent, Point2d, Point2dGroups, Point2dList,
     decode::{FloatPrefixError, cxx_float_prefix_c_locale},
 };
-use super::{OptionValueKind, decode_scalar_string, deserialize_scalar, deserialize_sequence};
-
-pub(crate) enum LexicalError {
-    ScalarOverflow,
-    Invalid(String),
-}
-
-impl fmt::Display for LexicalError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::ScalarOverflow => "Orca scalar numeric prefix overflows",
-            Self::Invalid(message) => message,
-        })
-    }
-}
+use super::super::OptionValueKind;
+use super::{decode_scalar_string, deserialize_scalar, deserialize_sequence};
 
 fn validate_float_prefix(value: &str, message: &str) -> Result<(), LexicalError> {
     cxx_float_prefix_c_locale(value)

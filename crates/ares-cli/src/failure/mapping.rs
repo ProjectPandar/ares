@@ -381,7 +381,8 @@ pub(crate) fn slice_error_to_failure_staged(
             output,
             match failure {
                 ares_core::PresetFileFailure::Message(message) => format!("{message}\n"),
-                ares_core::PresetFileFailure::NoMessage => String::new(),
+                ares_core::PresetFileFailure::NoMessage
+                | ares_core::PresetFileFailure::PresetOption(_) => String::new(),
                 ares_core::PresetFileFailure::NoNewline(message) => message.clone(),
             },
         ),

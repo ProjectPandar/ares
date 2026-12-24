@@ -285,7 +285,7 @@ fn compose_with_project(
                     ));
                 }
                 machine = Some(document.name.clone());
-                catalog.push_import_with_identity(document, file.source_identity)?;
+                catalog.push_import_with_identity(document, file.source_identity, file.label)?;
             }
             "process" => {
                 if process.is_some() {
@@ -297,7 +297,7 @@ fn compose_with_project(
                     ));
                 }
                 process = Some(document.name.clone());
-                catalog.push_import_with_identity(document, file.source_identity)?;
+                catalog.push_import_with_identity(document, file.source_identity, file.label)?;
             }
             // A filament-typed file inside `--load-settings` validates but
             // merges nothing in the upstream loop (`:2025-2106` has no
@@ -334,7 +334,12 @@ fn compose_with_project(
                 .transpose()?
                 .unwrap_or_default(),
         );
-        filament_slots.push(catalog.push_filament_slot(document, slot, file.source_identity)?);
+        filament_slots.push(catalog.push_filament_slot(
+            document,
+            slot,
+            file.source_identity,
+            file.label,
+        )?);
         loaded_indices.push(slot);
     }
     let overlay = stl_slice_overlay && flattened && machine.is_some() && process.is_some();

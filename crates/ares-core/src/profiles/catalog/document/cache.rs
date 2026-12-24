@@ -276,6 +276,7 @@ pub(in crate::profiles) fn decode(
                 instantiation: None,
                 includes: Vec::new(),
                 preserve_default_thumbnails: false,
+                source_label: String::new(),
                 fields,
             },
         );

@@ -70,8 +70,10 @@ pub(crate) use config_types::{
 pub(crate) use validation::slot_is_mixed;
 mod arc_fitting;
 pub use arc_fitting::ArcFittingMode;
+pub(crate) use decode::INTEGER_NIL_SENTINEL;
 pub use decode::{
-    cxx_stof, decode_config_value, decode_config_value_by_key, scalar_float_prefix,
+    LexicalError, cli_int_vector_element, cxx_stof, decode_config_value,
+    decode_config_value_by_key, nil_sentinel_serialization_error, scalar_float_prefix,
     scalar_int_prefix,
 };
 use defaults::*;
