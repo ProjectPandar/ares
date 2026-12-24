@@ -41,6 +41,9 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) belt_bands: Option<super::BeltBands>,
     pub(in crate::project_slice::gcode_emit) belt_piece: Option<(bool, usize)>,
     pub(in crate::project_slice::gcode_emit) belt_travel_width: f64,
+    pub(in crate::project_slice::gcode_emit) belt_travel_is_brim: bool,
+    pub(in crate::project_slice::gcode_emit) belt_apron: bool,
+    pub(in crate::project_slice::gcode_emit) belt_brim_emit: bool,
     pub(in crate::project_slice::gcode_emit) belt_fan_layers: usize,
     pub(in crate::project_slice::gcode_emit) belt_in_fan_band: bool,
     pub(in crate::project_slice::gcode_emit) emitted_brim_instances:
