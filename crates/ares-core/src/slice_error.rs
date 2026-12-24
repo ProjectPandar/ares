@@ -218,6 +218,12 @@ pub enum SliceError {
     },
     /// A byte-only slicedata payload failed parsing or target validation.
     SliceData(crate::project_slice::SliceDataError),
+    /// A slice error after validation, carrying the validation warnings already
+    /// reported (`Plater.cpp:11519-11521,22931-22932`).
+    WithValidation {
+        error: Box<SliceError>,
+        validation: Box<ValidationData>,
+    },
     ToolpathOutsidePrintableArea {
         error_code: u16,
         gcode: Vec<u8>,
@@ -351,6 +357,7 @@ impl fmt::Display for SliceError {
                 write!(f, "unsupported model format .{format}: {reason}")
             }
             Self::SliceData(error) => write!(f, "slicedata load failed: {error}"),
+            Self::WithValidation { error, .. } => error.fmt(f),
             Self::ToolpathOutsidePrintableArea { .. } => f.write_str("Found G-code in unprintable area of multi-extruder printers after slicing. Please make sure the 3mf file can be successfully sliced in the latest Orca Slicer."),
         }
     }

@@ -11,6 +11,7 @@ pub(crate) fn slice_error_to_failure(
     output: &Path,
     #[cfg(target_os = "linux")] selected_plate_index: u32,
 ) -> CliFailure {
+    let error = error.into_inner();
     if let SliceError::ToolpathOutsidePrintableArea { gcode, .. } = &error
         && let Err(error) = fs::write(output, gcode)
     {
@@ -43,6 +44,7 @@ pub(crate) fn slice_error_to_failure_staged(
     output: &Path,
     #[cfg(target_os = "linux")] selected_plate_index: u32,
 ) -> CliFailure {
+    let error = error.into_inner();
     let family = family::for_output(output);
     // OrcaSlicer.cpp:6572,6618 records the active plate on either refusal.
     let volume_failure = |code, reason: String| {
@@ -57,6 +59,7 @@ pub(crate) fn slice_error_to_failure_staged(
         )
     };
     match error {
+        SliceError::WithValidation { .. } => unreachable!("into_inner removed validation wrapper"),
         SliceError::AssemblyArrangeFailed => family::assembly_arrange_failed(output, error),
         SliceError::FileVersionNotSupported => family(
             -24,

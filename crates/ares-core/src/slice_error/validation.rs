@@ -28,6 +28,7 @@ impl SliceError {
             | Self::SequentialPrintCollision { validation, .. }
             | Self::FilamentsDifferentTemperature { validation, .. }
             | Self::LayeredPrintCollision { validation, .. } => &validation.warnings,
+            Self::WithValidation { validation, .. } => &validation.warnings,
             _ => &[],
         }
     }
@@ -39,19 +40,56 @@ impl SliceError {
             | Self::SequentialPrintCollision { validation, .. }
             | Self::FilamentsDifferentTemperature { validation, .. }
             | Self::LayeredPrintCollision { validation, .. } => validation.link.as_ref(),
+            Self::WithValidation { error, validation } => {
+                validation.link.as_ref().or_else(|| error.warning_link())
+            }
             _ => None,
+        }
+    }
+
+    /// Borrows the wrapped error after removing any validation wrapper.
+    pub fn inner(&self) -> &Self {
+        match self {
+            Self::WithValidation { error, .. } => error.inner(),
+            other => other,
+        }
+    }
+
+    /// Returns the wrapped error after removing any validation wrapper.
+    pub fn into_inner(self) -> Self {
+        match self {
+            Self::WithValidation { error, .. } => error.into_inner(),
+            other => other,
         }
     }
 
     /// Attaches warnings accumulated before this validation error.
     pub fn with_validation_warnings(mut self, warnings: Vec<ValidationWarning>) -> Self {
-        match &mut self {
-            Self::Validate { validation, .. }
-            | Self::SequentialPrintCollision { validation, .. }
-            | Self::FilamentsDifferentTemperature { validation, .. }
-            | Self::LayeredPrintCollision { validation, .. } => validation.warnings = warnings,
-            _ => {}
+        if warnings.is_empty() {
+            return self;
         }
-        self
+        if matches!(
+            self,
+            Self::Validate { .. }
+                | Self::SequentialPrintCollision { .. }
+                | Self::FilamentsDifferentTemperature { .. }
+                | Self::LayeredPrintCollision { .. }
+        ) {
+            match &mut self {
+                Self::Validate { validation, .. }
+                | Self::SequentialPrintCollision { validation, .. }
+                | Self::FilamentsDifferentTemperature { validation, .. }
+                | Self::LayeredPrintCollision { validation, .. } => validation.warnings = warnings,
+                _ => {}
+            }
+            return self;
+        }
+        Self::WithValidation {
+            error: Box::new(self),
+            validation: Box::new(ValidationData {
+                link: None,
+                warnings,
+            }),
+        }
     }
 }
