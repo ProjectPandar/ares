@@ -129,7 +129,7 @@ pub(crate) fn write(
     let settings = project_settings::write_secure(raw)?;
     write_package(
         &objects,
-        settings,
+        (settings, &[]),
         None,
         (
             &project.documents().model_metadata,
