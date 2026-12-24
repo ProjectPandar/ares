@@ -152,6 +152,8 @@ mod sweep_tool_filament;
 
 #[path = "runner/sweep_stl_loaded_filament_ids.rs"]
 mod sweep_stl_loaded_filament_ids;
+#[path = "runner/sweep_stl_loaded_filament_ids_edges.rs"]
+mod sweep_stl_loaded_filament_ids_edges;
 
 #[path = "runner/sweep_filament_dev_options.rs"]
 mod sweep_filament_dev_options;
