@@ -20,6 +20,8 @@ mod hybrid;
 mod hybrid_failure;
 #[path = "filament_group_h2c_auto_flush/inventory_failure.rs"]
 mod inventory_failure;
+#[path = "filament_group_h2c_auto_flush/layered_placeholders.rs"]
+mod layered_placeholders;
 #[path = "filament_group_h2c_auto_flush/match_mode.rs"]
 mod match_mode;
 #[path = "filament_group_h2c_auto_flush/mixed_slot.rs"]
