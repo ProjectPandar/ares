@@ -9,6 +9,7 @@ import { shownTab } from "./shownTab";
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/plate-assemble/", import.meta.url));
 const TWO_OBJECTS = "tests/parity/planar-cut/align-front-two-objects.3mf";
+const ORDER = "tests/parity/planar-cut/assemble-order.3mf";
 const ctrl = "ControlOrMeta";
 const rows = (page: Page) => page.getByTestId("object-list").getByRole("treeitem");
 
@@ -68,4 +69,37 @@ test("Assemble merges the selected objects into one multipart Assembly object an
   await expect.poll(() => translations(page)).toEqual([[[80, 50, 6]], [[200, 80, 6]]]);
   await page.keyboard.press(`${ctrl}+y`);
   await expect.poll(() => translations(page)).toEqual([[[140, 65, 6]]]);
+});
+
+test("Assemble takes the lower row first but the first list object wins settings and part order", async ({ page }) => {
+  test.setTimeout(240_000);
+  await load(page, ORDER);
+  await expect(rows(page)).toHaveCount(3); // Plate 1 and its two objects
+  await rows(page).nth(2).click();
+  await rows(page)
+    .nth(1)
+    .click({ modifiers: ["Control"] });
+  await rows(page).nth(2).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Assemble", exact: true }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect.poll(() => translations(page)).toEqual([[[140, 65, 6]]]);
+  const saved = await (async () => {
+    await page.getByRole("button", { name: "File", exact: true }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
+    ]);
+    const path = `${artifacts}order.3mf`;
+    await download.saveAs(path);
+    return path;
+  })();
+  const settings = strFromU8(unzipSync(readFileSync(saved))["Metadata/model_settings.config"]);
+  expect(settings).toContain('<metadata key="wall_loops" value="3"/>');
+  expect(settings).not.toContain('<metadata key="wall_loops" value="5"/>');
+  const upper = settings.indexOf('<metadata key="name" value="upper-part"/>');
+  const lower = settings.indexOf('<metadata key="name" value="lower-part"/>');
+  expect(upper).toBeGreaterThanOrEqual(0);
+  expect(lower).toBeGreaterThan(upper);
 });
