@@ -101,3 +101,29 @@ fn exported_project_settings_normalize_resolution() {
     compare_output(&root, &native, &ares, &[]);
     compare_archive(&root, &native.3.join("x.3mf"), &ares.3.join("x.3mf"));
 }
+
+#[test]
+fn sliced_export_propagates_recentered_placement() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("w35-sliced-recenter-placement-");
+    let input = repo().join("tests/parity/scan-unretract-comment/stock-control.3mf");
+    let mut args = vec![
+        "--slice".to_owned(),
+        "1".to_owned(),
+        "--outputdir".to_owned(),
+        "out".to_owned(),
+        "--export-3mf".to_owned(),
+        "x.3mf".to_owned(),
+    ];
+    args.extend(preset_args("all"));
+    let native = run(&root, "native", &args, &input);
+    let ares = run(&root, "ares", &args, &input);
+    compare_output(&root, &native, &ares, &["out/plate_1.gcode"]);
+    compare_archive(
+        &root,
+        &native.3.join("out/x.3mf"),
+        &ares.3.join("out/x.3mf"),
+    );
+}
