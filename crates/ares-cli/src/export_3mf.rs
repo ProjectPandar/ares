@@ -12,12 +12,17 @@ mod archive;
 mod model;
 mod options;
 mod plain;
+mod preflight;
 mod progress;
 mod saved;
 mod stl;
 
 use model::version_report;
 use options::unsupported_option;
+use preflight::read_models_ordered;
+#[cfg(target_os = "linux")]
+use preflight::write_success_report;
+
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
@@ -110,6 +115,20 @@ pub(super) async fn run_direct(
         (args.enable_timelapse, "--enable-timelapse"),
         (args.export_statistics, "--export-statistics"),
     ];
+    let version_report = version_report(args);
+    let input_paths = args.inputs.clone();
+    let models = read_models_ordered(
+        &input_paths,
+        (
+            args.allow_newer_file,
+            stl,
+            sliced,
+            plain_input,
+            admission.is_open(),
+        ),
+        (&output, &version_report),
+    )?;
+    let technology = crate::failure::technology_without_presets(args, &output);
     options::reject_unsupported(&output, &unsupported)?;
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !arranged_stl {
@@ -117,10 +136,6 @@ pub(super) async fn run_direct(
             "3MF export requires exactly one input model".to_owned(),
         ));
     }
-    let technology = crate::failure::technology_without_presets(args, &output);
-    let input_paths = args.inputs.clone();
-    let models = model::read_models(&input_paths, &output)?;
-    let version_report = version_report(args);
     if let [(input, filename)] = models.as_slice()
         && !sliced
         && Path::new(filename)
@@ -316,14 +331,14 @@ pub(super) async fn run_direct(
                     .filament_support_palette_mismatch(support_count, palette_count);
                 slice_failure(err, &output, 0)
             }
-            SliceError::PresetAdmission(_) | SliceError::FileVersionNotSupported => {
-                crate::failure::slice_error_to_failure(
-                    err,
-                    &version_report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            }
+            SliceError::PresetAdmission(_)
+            | SliceError::FileVersionNotSupported
+            | SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
+                err,
+                &version_report,
+                #[cfg(target_os = "linux")]
+                0,
+            ),
             SliceError::InvalidInput(detail)
                 if detail == "unsupported 3MF export option --orient"
                     || detail == "unsupported 3MF export option --arrange" =>
@@ -350,44 +365,13 @@ pub(super) async fn run_direct(
         );
     }
     #[cfg(target_os = "linux")]
-    if (stl && !arranged_stl) || plain_input {
-        if let Some(selection) = args.selection {
-            crate::result_json::Success {
-                strict_mode: args.strict_enabled(),
-                output: &version_report,
-                plate: 1,
-                plate_index: selection as u32,
-                sliced_plate,
-                upward_machines: &upward_report,
-                downward_machines: &[],
-            }
-            .write_with_plate(!stl_unsliced, warnings.take());
-        } else {
-            crate::result_json::write_action_result(
-                &version_report,
-                (0, "Success."),
-                (0, args.strict_enabled()),
-                &upward_report,
-                &warnings.take(),
-            );
-        }
-    } else if let Some(selection) = args.selection {
-        crate::result_json::write_plate_batch(
-            &version_report,
-            (selection as u32, args.strict_enabled()),
-            warnings.take(),
-            (&upward_report, &[]),
-            &completed,
-        );
-    } else {
-        crate::result_json::write_action_result(
-            &version_report,
-            (0, "Success."),
-            (0, args.strict_enabled()),
-            &upward_report,
-            &warnings.take(),
-        );
-    }
+    write_success_report(
+        args,
+        &version_report,
+        warnings,
+        (stl, stl_unsliced, arranged_stl, plain_input),
+        (&upward_report, sliced_plate, &completed),
+    );
     pipe.finish_project();
     Ok(())
 }

@@ -9,6 +9,7 @@ use crate::{
     preset_sources::as_load_settings_files,
 };
 
+mod inputs;
 mod routes;
 mod validate;
 pub(super) use routes::run_direct_with_report;
@@ -92,30 +93,12 @@ fn export(
 ) -> Result<(), CliFailure> {
     let report_path = args.outputdir.join("result.stl");
     let failure = |kind, detail| stl_failure(&report_path, kind, detail);
-    let files = args
-        .inputs
-        .iter()
-        .map(|path| {
-            let bytes = fs::read(path).map_err(|err| match err.kind() {
-                std::io::ErrorKind::NotFound => CliFailure::missing_input(
-                    path,
-                    #[cfg(target_os = "linux")]
-                    &report_path,
-                ),
-                _ => failure(StlExportFailure::Input, err.to_string()),
-            })?;
-            let filename = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or_else(|| {
-                    failure(
-                        StlExportFailure::Unsupported,
-                        "invalid source filename".to_owned(),
-                    )
-                })?;
-            Ok((bytes, filename))
-        })
-        .collect::<Result<Vec<_>, CliFailure>>()?;
+    let files = inputs::read_inputs(
+        args.inputs,
+        &report_path,
+        args.allow_newer_file,
+        admission.is_open(),
+    )?;
     args.technology?;
     let saved_any = files
         .iter()
@@ -287,6 +270,31 @@ fn export(
             SliceError::UnsupportedProjectFeature(reason) => failure(
                 StlExportFailure::Unsupported,
                 format!("unsupported {reason}"),
+            ),
+            SliceError::ModelRead(_) if args.inputs.len() == 1 => CliFailure::invalid_model_input(
+                &args.inputs[0],
+                #[cfg(target_os = "linux")]
+                &report_path,
+            ),
+            SliceError::InvalidInput(detail)
+                if args.inputs.len() == 1
+                    && matches!(
+                        crate::input_extension(&args.inputs[0]).as_deref(),
+                        Some("stl" | "3mf")
+                    )
+                    && detail.starts_with("invalid project model XML:") =>
+            {
+                CliFailure::invalid_model_input(
+                    &args.inputs[0],
+                    #[cfg(target_os = "linux")]
+                    &report_path,
+                )
+            }
+            SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
+                err,
+                &report_path,
+                #[cfg(target_os = "linux")]
+                0,
             ),
             _ => failure(StlExportFailure::Input, err.to_string()),
         }

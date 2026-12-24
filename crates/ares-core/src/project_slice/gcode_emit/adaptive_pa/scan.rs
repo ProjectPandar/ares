@@ -2,7 +2,7 @@
 
 pub(super) fn feedrate(line: &str) -> Option<f64> {
     let value = line.strip_prefix("G1 F")?;
-    super::number::parse(value).map(|value| value / 60.0)
+    crate::stod::parse(value).map(|value| value / 60.0)
 }
 
 pub(super) fn move_feedrate(line: &str) -> Option<f64> {
@@ -20,7 +20,7 @@ pub(super) fn move_feedrate(line: &str) -> Option<f64> {
     if !value.as_bytes().first()?.is_ascii_digit() {
         return None;
     }
-    super::number::parse(value)
+    crate::stod::parse(value)
         .map(|value| value / 60.0)
         .filter(|value| *value > 0.0)
 }

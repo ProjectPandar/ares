@@ -1,11 +1,26 @@
-use crate::SliceError;
-
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SmallAreaInfillFlowCompensation {
     model: Option<PchipModel>,
     bottom_supported: bool,
     internal_supported: bool,
     top_supported: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SmallAreaFlowError {
+    Native(String),
+    NonFiniteLength,
+}
+
+impl SmallAreaFlowError {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Native(message) => message.clone(),
+            Self::NonFiniteLength => {
+                "Small Area Flow Compensation: Non-finite extrusion length cannot be interpolated deterministically".to_owned()
+            }
+        }
+    }
 }
 
 impl SmallAreaInfillFlowCompensation {
@@ -23,7 +38,7 @@ impl SmallAreaInfillFlowCompensation {
         bottom_supported: bool,
         internal_supported: bool,
         top_supported: bool,
-    ) -> Result<Self, SliceError> {
+    ) -> Result<Self, SmallAreaFlowError> {
         Ok(Self {
             model: Some(PchipModel::new(parse_points(entries)?)),
             bottom_supported,
@@ -60,89 +75,102 @@ impl Default for SmallAreaInfillFlowCompensation {
     }
 }
 
-fn parse_points(entries: Vec<String>) -> Result<Vec<(f64, f64)>, SliceError> {
+fn parse_points(entries: Vec<String>) -> Result<Vec<(f64, f64)>, SmallAreaFlowError> {
     let mut points = Vec::new();
-    for entry in entries {
-        let entry = entry.trim();
-        if entry.is_empty() {
+    for line in entries {
+        let Some((first, rest)) = line.split_once(',') else {
+            let first = trim_c_space(&line);
+            if first.is_empty() {
+                continue;
+            }
+            crate::stod::parse_stod(first).ok_or_else(|| parse_error(&line))?;
+            continue;
+        };
+        let first = trim_c_space(first);
+        if first.is_empty() {
             continue;
         }
-        let mut fields = entry.split(',').map(str::trim);
-        let Some(length) = fields.next() else {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model entries must be length,factor"
-                    .to_owned(),
-            ));
-        };
-        let Some(factor) = fields.next() else {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model entries must be length,factor"
-                    .to_owned(),
-            ));
-        };
-        if fields.next().is_some() {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model entries must be length,factor"
-                    .to_owned(),
-            ));
+        let length = crate::stod::parse_stod(first).ok_or_else(|| parse_error(&line))?;
+        if rest.is_empty() {
+            continue;
         }
-        let length = length.parse::<f64>().map_err(|_| {
-            SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model contains invalid length".to_owned(),
-            )
-        })?;
-        let factor = factor.parse::<f64>().map_err(|_| {
-            SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model contains invalid factor".to_owned(),
-            )
-        })?;
-        if !length.is_finite() || !factor.is_finite() {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model values must be finite".to_owned(),
-            ));
-        }
+        let second = rest.split_once(',').map_or(rest, |(second, _)| second);
+        let factor = crate::stod::parse_stod(second).ok_or_else(|| parse_error(&line))?;
         points.push((length, factor));
     }
     validate_points(&points)?;
+    if points.iter().any(|(length, _)| length.is_nan()) {
+        return Err(SmallAreaFlowError::NonFiniteLength);
+    }
     Ok(points)
 }
 
-fn validate_points(points: &[(f64, f64)]) -> Result<(), SliceError> {
-    if points.len() < 2 {
-        return Err(SliceError::InvalidInput(
-            "small_area_infill_flow_compensation_model needs at least two points".to_owned(),
-        ));
-    }
-    if points[0].0 != 0.0 {
-        return Err(SliceError::InvalidInput(
-            "small_area_infill_flow_compensation_model first small-area extrusion length must be 0"
+fn parse_error(line: &str) -> SmallAreaFlowError {
+    SmallAreaFlowError::Native(format!(
+        "Small Area Flow Compensation: Error parsing data point in small area infill compensation model: {line}\n"
+    ))
+}
+
+fn nearly_equal(a: f64, b: f64) -> bool {
+    a.next_down() <= b && a.next_up() >= b
+}
+
+fn validate_points(points: &[(f64, f64)]) -> Result<(), SmallAreaFlowError> {
+    if let Some((first, _)) = points.first()
+        && !nearly_equal(*first, 0.0)
+    {
+        return Err(SmallAreaFlowError::Native(
+            "Small Area Flow Compensation: First extrusion length for small area infill compensation model must be 0"
                 .to_owned(),
         ));
     }
     for window in points.windows(2) {
-        if window[1].0 == 0.0 {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model only allows the first small-area extrusion length to be 0"
+        if nearly_equal(window[1].0, 0.0) {
+            return Err(SmallAreaFlowError::Native(
+                "Small Area Flow Compensation: Only the first extrusion length for small area infill compensation model can be 0"
                     .to_owned(),
             ));
         }
         if window[1].0 <= window[0].0 {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model lengths must increase".to_owned(),
-            ));
-        }
-        if window[1].1 <= window[0].1 {
-            return Err(SliceError::InvalidInput(
-                "small_area_infill_flow_compensation_model flow factors must increase".to_owned(),
+            return Err(SmallAreaFlowError::Native(
+                "Small Area Flow Compensation: Extrusion lengths for subsequent points must be increasing"
+                    .to_owned(),
             ));
         }
     }
-    if points.last().map(|point| point.1) != Some(1.0) {
-        return Err(SliceError::InvalidInput(
-            "small_area_infill_flow_compensation_model final flow factor must be 1.0".to_owned(),
+    for window in points.windows(2) {
+        if window[1].1 <= window[0].1 {
+            return Err(SmallAreaFlowError::Native(
+                "Small Area Flow Compensation: Flow compensation factors must strictly increase with extrusion length"
+                    .to_owned(),
+            ));
+        }
+    }
+    if let Some((_, factor)) = points.last()
+        && !nearly_equal(*factor, 1.0)
+    {
+        return Err(SmallAreaFlowError::Native(
+            "Small Area Flow Compensation: Final compensation factor for small area infill flow compensation model must be 1.0"
+                .to_owned(),
+        ));
+    }
+    if points.len() < 2 {
+        return Err(SmallAreaFlowError::Native(
+            "Input vectors must have the same size and contain at least two points.".to_owned(),
         ));
     }
     Ok(())
+}
+
+fn is_c_space(character: char) -> bool {
+    matches!(
+        character,
+        ' ' | '\t' | '\n' | '\r' | '\u{000b}' | '\u{000c}'
+    )
+}
+
+fn trim_c_space(text: &str) -> &str {
+    text.trim_matches(is_c_space)
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -312,23 +312,19 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
     request.system_catalog = request
         .system_catalog
         .filter(|_| is_bbl && refresh.is_none());
-    let input = if request.system_catalog.is_some() {
-        super::ProjectInput::SavedCliBytes {
-            bytes: input,
-            placement: context
-                .cli_placement()
-                .filter(|_| loaded.project().plates().len() == 1),
-            arrange: context.cli_arrange,
-            allow_rotations: context.cli_arrange_rotations,
-            allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
-            align_to_y_axis: context.cli_align_to_y_axis,
-            transforms: context.cli_saved_transforms,
-            ensure_on_bed: false,
-            skip_objects: context.cli_skip_objects,
-            repetitions: context.cli_repetitions,
-        }
-    } else {
-        super::ProjectInput::Bytes(input)
+    let input = super::ProjectInput::SavedCliBytes {
+        bytes: input,
+        placement: context
+            .cli_placement()
+            .filter(|_| loaded.project().plates().len() == 1),
+        arrange: context.cli_arrange,
+        allow_rotations: context.cli_arrange_rotations,
+        allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
+        align_to_y_axis: context.cli_align_to_y_axis,
+        transforms: context.cli_saved_transforms,
+        ensure_on_bed: false,
+        skip_objects: context.cli_skip_objects,
+        repetitions: context.cli_repetitions,
     };
     let source = ArchiveSource::Saved {
         config,

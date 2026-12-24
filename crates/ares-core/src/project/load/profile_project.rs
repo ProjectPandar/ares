@@ -184,14 +184,20 @@ impl LoadedProfileProject {
     pub(crate) fn into_profile_project(
         self,
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+        self.into_unretained_project(&crate::ConfigOverrides::empty())
+    }
+
+    pub(crate) fn into_unretained_project(
+        self,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         let Self {
             mut project,
             sparse_settings,
             preparation,
             ..
         } = self;
-        let (raw, settings) =
-            settings::resolve(sparse_settings, &crate::ConfigOverrides::empty(), None)?;
+        let (raw, settings) = settings::resolve(sparse_settings, overrides, None)?;
         project.set_embedded_settings(raw, settings);
         Ok((project, preparation))
     }

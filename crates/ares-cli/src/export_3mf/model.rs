@@ -28,13 +28,6 @@ pub(super) fn read_model<'a>(
     Ok((input, filename))
 }
 
-pub(super) fn read_models<'a>(
-    paths: &'a [PathBuf],
-    output: &Path,
-) -> Result<Vec<(Vec<u8>, &'a str)>, CliFailure> {
-    paths.iter().map(|path| read_model(path, output)).collect()
-}
-
 pub(super) fn version_report(args: &crate::args::DirectSliceArgs) -> PathBuf {
     args.outputdir
         .as_deref()

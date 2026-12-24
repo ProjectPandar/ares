@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Serializer, ser::PrettyFormatter};
 
 use super::{
-    load::load_project_with_preparation,
+    load::load_project_for_profiles,
     raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 use crate::{
@@ -35,8 +35,7 @@ fn export_saved_settings(
     input: &[u8],
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
-    let overrides = ConfigOverrides::default();
-    let (project, preparation) = load_project_with_preparation(input, &overrides)?;
+    let (project, preparation) = load_project_for_profiles(input)?;
     export_loaded_project_settings(project, preparation, catalog)
 }
 
@@ -47,9 +46,13 @@ pub(crate) fn export_loaded_project_settings(
 ) -> Result<Vec<u8>, SliceError> {
     let overrides = ConfigOverrides::default();
     let filament_count = project.cli_filament_count();
-    // OrcaSlicer.cpp:1894 creates upward_compatible_machine only for a BBL-family 3MF.
-    let upward = project.documents().bbl_family_3mf;
-    project.initialize_cli_loaded_project_config(filament_count, upward);
+    // OrcaSlicer.cpp:1894 creates upward_compatible_machine only for a BBL-family 3MF;
+    // non-BBL saved input keeps the plain slice's sparse config and two preset columns.
+    if project.documents().bbl_family_3mf {
+        project.initialize_cli_loaded_project_config(filament_count, true);
+    } else {
+        project.initialize_non_bbl_saved_cli_project_config();
+    }
     let documents = project.documents();
     let raw = if documents.bbl_family_3mf
         && let Some(catalog) = catalog

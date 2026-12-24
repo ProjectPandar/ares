@@ -19,7 +19,11 @@ impl CliPresetProject {
                 catalog,
             );
         };
-        let (project, preparation) = loaded.into_direct_project(overrides)?;
+        let (project, preparation) = if loaded.is_bbl_family_3mf() {
+            loaded.into_direct_project(overrides)?
+        } else {
+            loaded.into_unretained_project(overrides)?
+        };
         export_loaded_project_settings(project, preparation, Some(catalog))
     }
 
@@ -80,7 +84,7 @@ impl CliPresetProject {
             settings: composed.profile.settings(),
             profile_raw: &composed.raw,
             filament_raws: &composed.filament_raws,
-            validate_post_process: true,
+            validate_post_process: false,
             enable_timelapse,
             load_names: Some(&names),
             retained_refresh: None,

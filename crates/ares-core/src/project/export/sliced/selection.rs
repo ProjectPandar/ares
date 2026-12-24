@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use super::super::package::EffectivePlate;
-use super::object_ids::{print_object_id_for_plates, validate_saved_objects};
+use super::object_ids::{
+    arrange_object_id_offset, print_object_id_for_plates, validate_saved_objects,
+};
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
     PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SliceError, Sliced, SlicedPlate,
@@ -105,12 +107,13 @@ impl CliSavedSlicedProject<'_> {
             .iter()
             .map(|object| object.instances().len() as u32)
             .sum();
+        let is_bbl = self.loaded.is_bbl_family_3mf();
         let mut first_id = print_object_id_for_plates(
             full.objects().len() as u32,
             volumes,
             instances,
             plate_count as u32,
-        );
+        ) + arrange_object_id_offset(is_bbl, context.cli_arrange);
         let mesh_resources = MeshResources::for_selection(&scoped);
         // bbs_3mf.cpp:6689,6711,6716 write the stored members of the exported
         // (import-scoped) objects, in the order of the single-plate export.
@@ -148,7 +151,6 @@ impl CliSavedSlicedProject<'_> {
             .custom_gcodes
             .then(|| custom_gcodes::write(full))
             .flatten();
-        let is_bbl = self.loaded.is_bbl_family_3mf();
         let refresh = refresh
             .filter(|_| is_bbl)
             .map(|presets| ProjectPresetRefresh::native(presets, false));
