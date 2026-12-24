@@ -6,6 +6,7 @@ pub fn export_arranged_sliced_3mf(
     mut plates: Vec<crate::SlicedStlPlate>,
     catalog: Option<&PresetCatalogHandle>,
     model_metadata: &[(String, String)],
+    min_save: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let mut archives = Vec::with_capacity(plates.len());
     let mut model: Option<SavedModel> = None;
@@ -102,14 +103,14 @@ pub fn export_arranged_sliced_3mf(
     let loaded_metadata = &model.metadata;
     write_package(
         &model.objects,
-        archives[0].1.project_settings.clone(),
+        (archives[0].1.project_settings.clone(), &[]),
         Some(Sliced {
             members: sliced,
             plate_count: None,
             custom_gcodes: None,
             cover_targets: Default::default(),
             model_metadata: model_metadata.to_vec(),
-            skip_model: false,
+            skip_model: min_save,
             mesh_resources: None,
             plate_settings: Vec::new(),
         }),
@@ -125,6 +126,6 @@ pub fn export_arranged_sliced_3mf(
             Vec::new(),
             model.cut_information,
         ),
-        (None, false),
+        (None, min_save),
     )
 }
