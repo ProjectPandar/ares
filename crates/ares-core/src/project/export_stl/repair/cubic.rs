@@ -1,8 +1,6 @@
 //! CGAL 6.2 Triangulate_hole_polyline.h:1190–1271, unrestricted search.
 
-use std::collections::HashMap;
-
-use super::{Face, cdt2, cross, dot, minus, quad};
+use super::{Face, cdt2, cross, dot, minus, quad, remesh::mesh::Mesh};
 
 type Point = [f64; 3];
 
@@ -14,14 +12,12 @@ struct Patch {
 }
 
 pub(super) fn fill(
-    vertices: &[[f64; 3]],
-    faces: &[Face],
     ring: &[usize],
     points: &[Point],
+    border: &[Point],
     existing: &[(usize, usize)],
 ) -> Option<Vec<Face>> {
-    let border = opposite_points(vertices, faces, ring)?;
-    let best = solve(points, &border, existing);
+    let best = solve(points, border, existing);
     cdt2::trace(ring, |i, k| best[i][k]?.apex)
 }
 
@@ -118,29 +114,12 @@ fn best_patch(
 }
 
 /// Q[i] is the opposite point on the mesh side of the edge from P[i]
-/// to P[i+1] (Triangulate_hole_polygon_mesh.h:128–139).
-pub(super) fn opposite_points(
-    vertices: &[[f64; 3]],
-    faces: &[Face],
-    ring: &[usize],
-) -> Option<Vec<Point>> {
-    let mut edges: HashMap<_, _> = ring
-        .iter()
-        .enumerate()
-        .map(|(i, &v)| ((ring[(i + 1) % ring.len()], v), i))
-        .collect();
-    let mut points = vec![[0.0; 3]; ring.len()];
-    for &[a, b, c] in faces {
-        for (from, to, other) in [(a, b, c), (b, c, a), (c, a, b)] {
-            if let Some(i) = edges.remove(&(from, to)) {
-                points[i] = vertices[other];
-            }
-        }
-        if edges.is_empty() {
-            return Some(points);
-        }
-    }
-    None
+/// to P[i+1] (Triangulate_hole_polygon_mesh.h:128-133).
+pub(super) fn opposite_points(mesh: &Mesh, cycle: &[usize]) -> Vec<Point> {
+    let sides = cycle[1..].iter().chain(&cycle[..1]);
+    sides
+        .map(|&h| mesh.point(mesh.target(mesh.next(h ^ 1))))
+        .collect()
 }
 
 /// Kernel/function_objects.h:1021–1082 and the normal-angle conversion

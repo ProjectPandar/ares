@@ -9,7 +9,7 @@ mod predicates;
 mod search;
 mod spatial;
 
-use super::{Face, Failure, SliceError, cubic, quad};
+use super::{Face, Failure, SliceError};
 
 type LambdaMap = std::collections::HashMap<(u32, u32), u32>;
 
@@ -21,19 +21,13 @@ type LambdaMap = std::collections::HashMap<(u32, u32), u32>;
 const ASCENDING_CELL_LIMIT: usize = 104_652;
 
 pub(super) fn hole_patch(
-    vertices: &[[f64; 3]],
-    faces: &[Face],
     ring: &[usize],
+    points: &[[f64; 3]],
+    third_points: &[[f64; 3]],
+    existing: &[(usize, usize)],
 ) -> Result<Option<Vec<Face>>, Failure> {
-    let points: Vec<[f64; 3]> = ring.iter().map(|&v| vertices[v]).collect();
-    let existing = quad::existing_edges(faces, ring);
-    let Some(q) = cubic::opposite_points(vertices, faces, ring) else {
-        return Ok(None);
-    };
-    let Some(lambda) = search_lambda(&points, Some(&q), &existing)? else {
-        return Ok(None);
-    };
-    Ok(graph::trace(ring, &lambda))
+    let lambda = search_lambda(points, Some(third_points), existing)?;
+    Ok(lambda.and_then(|lambda| graph::trace(ring, &lambda)))
 }
 
 /// `Triangulate_hole_polyline` DT3 search over explicit points and third

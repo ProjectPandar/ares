@@ -2,35 +2,29 @@
 
 use std::collections::HashMap;
 
-use super::{Face, self_intersection::exact_distance::exact_collinear_f64};
+use super::{remesh::mesh::Mesh, self_intersection::exact_distance::exact_collinear_f64};
 
-/// Existing mesh edges between non-consecutive loop positions,
-/// as sorted position pairs (`Triangulate_hole_polygon_mesh.h`).
-pub(super) fn existing_edges(faces: &[Face], ring: &[usize]) -> Vec<(usize, usize)> {
-    let position: HashMap<usize, usize> = ring
+/// Mesh edges between loop positions that are not neighbors, as sorted
+/// position pairs (`Triangulate_hole_polygon_mesh.h:146-176`).
+pub(super) fn existing_edges(mesh: &Mesh, cycle: &[usize]) -> Vec<(usize, usize)> {
+    let position: HashMap<usize, usize> = cycle
         .iter()
         .enumerate()
-        .map(|(index, &vertex)| (vertex, index))
+        .map(|(index, &h)| (mesh.target(h), index))
         .collect();
-    let wrapped = |i: usize, j: usize| {
-        i + 1 == j
-            || j + 1 == i
-            || (i == 0 && j == ring.len() - 1)
-            || (j == 0 && i == ring.len() - 1)
-    };
-    let mut existing: Vec<(usize, usize)> = Vec::new();
-    for &[a, b, c] in faces {
-        for (from, to) in [(a, b), (b, c), (c, a)] {
-            if let (Some(&i), Some(&j)) = (position.get(&from), position.get(&to))
-                && i != j
-                && !wrapped(i, j)
+    let last = cycle.len() - 1;
+    let mut existing = Vec::new();
+    for (i, &h) in cycle.iter().enumerate() {
+        for side in mesh.around_target(h) {
+            if let Some(&j) = position.get(&mesh.source(side))
+                && i + 1 < j
+                && (i, j) != (0, last)
             {
-                existing.push((i.min(j), i.max(j)));
+                existing.push((i, j));
             }
         }
     }
     existing.sort_unstable();
-    existing.dedup();
     existing
 }
 

@@ -23,16 +23,13 @@ pub(super) fn fill_holes(mesh: &mut Mesh, tolerance: f64) -> Result<(), Failure>
             Border::new(&mesh.points, ring, tolerance)
         })
         .collect();
-    let live = mesh.live_faces().into_iter();
-    let mut faces: Vec<Face> = live.map(|f| mesh.face_vertices(f)).collect();
     let mut done = vec![false; borders.len()];
     for members in groups(&mesh.points, &borders, tolerance) {
-        match region(&mesh.points, &faces, &borders, &members) {
+        match region(mesh, &borders, &members) {
             Region::Patch(patch) => {
                 for face in &patch {
                     mesh.add_face(face);
                 }
-                faces.extend(patch);
                 for index in members {
                     done[index] = true;
                 }
@@ -49,18 +46,16 @@ pub(super) fn fill_holes(mesh: &mut Mesh, tolerance: f64) -> Result<(), Failure>
         return Err(Failure::NoVolume);
     }
     left.try_for_each(|(border, cycle)| {
-        if let Some(patch) = cdt2::hole_patch(&mesh.points, &faces, &border.ring)? {
-            mesh.fill_hole(&cycle, &patch);
-            faces.extend(patch);
-        } else {
-            faces.extend(centroid_fan(mesh, &border.ring));
+        match cdt2::hole_patch(mesh, &cycle, &border.ring)? {
+            Some(patch) => mesh.fill_hole(&cycle, &patch),
+            None => centroid_fan(mesh, &border.ring),
         }
         Ok(())
     })
 }
 
 /// Last-resort fan around the loop centroid (`MeshRepair.cpp:751-759`).
-fn centroid_fan(mesh: &mut Mesh, ring: &[usize]) -> Vec<Face> {
+fn centroid_fan(mesh: &mut Mesh, ring: &[usize]) {
     let count = ring.len();
     let mut sum = [0.0; 3];
     for &index in ring[count - 1..].iter().chain(&ring[..count - 1]) {
@@ -71,13 +66,9 @@ fn centroid_fan(mesh: &mut Mesh, ring: &[usize]) -> Vec<Face> {
     }
     let center = mesh.add_vertex();
     mesh.set_point(center, sum.map(|value| value / count as f64));
-    (0..count)
-        .map(|k| {
-            let face = [ring[(k + count - 1) % count], ring[k], center];
-            mesh.add_face(&face);
-            face
-        })
-        .collect()
+    for k in 0..count {
+        mesh.add_face(&[ring[(k + count - 1) % count], ring[k], center]);
+    }
 }
 
 fn bounds(vertices: &[Vertex], indices: impl Iterator<Item = usize>) -> (Point, Point) {
@@ -190,7 +181,7 @@ enum Region {
 
 /// Build and validate the complete region before mutating the soup.
 /// A failed group leaves all its borders available for single-hole fill.
-fn region(vertices: &[Vertex], faces: &[Face], borders: &[Border], members: &[usize]) -> Region {
+fn region(mesh: &Mesh, borders: &[Border], members: &[usize]) -> Region {
     let Some((normal, _)) = borders[members[0]].plane else {
         return Region::Rejected;
     };
@@ -213,7 +204,7 @@ fn region(vertices: &[Vertex], faces: &[Face], borders: &[Border], members: &[us
     let projected: Vec<_> = index
         .iter()
         .map(|&i| {
-            let p = vertices[i];
+            let p = mesh.point(i);
             [dot(p, e1), dot(p, e2)]
         })
         .collect();
@@ -230,10 +221,10 @@ fn region(vertices: &[Vertex], faces: &[Face], borders: &[Border], members: &[us
     {
         return Region::Rejected;
     }
-    let existing: HashSet<_> = faces.iter().flat_map(edges).collect();
+    let exists = |(a, b)| !mesh.is_border(mesh.find_halfedge(a, b));
     if let Some(index) = patch
         .iter()
-        .position(|face| edges(face).into_iter().any(|edge| existing.contains(&edge)))
+        .position(|face| edges(face).into_iter().any(exists))
     {
         // Observed with NDEBUG: add_face creates new edges whose opposite
         // halfedges stay null_face; remove_face only marks the added faces

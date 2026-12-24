@@ -3,15 +3,15 @@
 use std::collections::HashMap;
 
 use super::cdt::Projected;
-use super::{Face, Failure, cdt, cross, cubic, dot, minus, quad};
+use super::{Face, Failure, cdt, cross, cubic, dot, dt3, minus, quad, remesh::mesh::Mesh};
 
 pub(super) fn hole_patch(
-    vertices: &[[f64; 3]],
-    faces: &[Face],
+    mesh: &Mesh,
+    cycle: &[usize],
     ring: &[usize],
 ) -> Result<Option<Vec<Face>>, Failure> {
-    let points: Vec<_> = ring.iter().map(|&v| vertices[v]).collect();
-    let existing = quad::existing_edges(faces, ring);
+    let points: Vec<_> = ring.iter().map(|&v| mesh.point(v)).collect();
+    let existing = quad::existing_edges(mesh, cycle);
     let valid = |&[i, j, k]: &Face| quad::triangle_valid_sorted(&points, &existing, (i, j, k));
     if let Some(patch) = projected_patch(&points).filter(|patch| patch.iter().all(valid)) {
         let mut apex: HashMap<_, _> = patch.into_iter().map(|[i, j, k]| ((i, k), j)).collect();
@@ -21,16 +21,14 @@ pub(super) fn hole_patch(
             return Ok(Some(faces));
         }
     }
+    let opposite = cubic::opposite_points(mesh, cycle);
     if ring.len() > 100 {
-        if let Some(patch) = super::dt3::hole_patch(vertices, faces, ring)? {
-            return Ok(Some(patch));
+        let patch = dt3::hole_patch(ring, &points, &opposite, &existing)?;
+        if patch.is_some() || ring.len() > 200 {
+            return Ok(patch);
         }
-        if ring.len() <= 200 {
-            return Ok(cubic::fill(vertices, faces, ring, &points, &existing));
-        }
-        return Ok(None);
     }
-    Ok(cubic::fill(vertices, faces, ring, &points, &existing))
+    Ok(cubic::fill(ring, &points, &opposite, &existing))
 }
 
 fn projected_patch(points: &[[f64; 3]]) -> Option<Vec<Face>> {
