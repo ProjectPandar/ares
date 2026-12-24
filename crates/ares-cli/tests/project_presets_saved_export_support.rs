@@ -161,6 +161,14 @@ fn rewrite_unmarked(root: &Path, name: &str, source: &Path, standalone: bool) ->
     out
 }
 
+pub fn archive_project_settings(path: &Path) -> Value {
+    let mut archive = ZipArchive::new(Cursor::new(fs::read(path).unwrap())).unwrap();
+    let mut member = archive.by_name("Metadata/project_settings.config").unwrap();
+    let mut data = Vec::new();
+    member.read_to_end(&mut data).unwrap();
+    serde_json::from_slice(&data).unwrap()
+}
+
 pub fn compare_settings_json(root: &Path, native: &Path, ares: &Path) {
     assert_eq!(
         native.exists(),
@@ -276,4 +284,63 @@ pub fn bbl_presets(printer: &str, filaments: usize) -> Vec<String> {
             .collect::<Vec<_>>()
             .join(";"),
     ]
+}
+
+#[test]
+fn saved_project_variant_values_preserved_without_filament_presets() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("w35-saved-variants-no-filament-");
+    let marked = repo().join("tests/parity/bbl-type1-tower/two-categories.3mf");
+    let unmarked = unmarked_bbl_project(&root, "unmarked-variants.3mf", &marked);
+    let process = repo()
+        .join("target/resources/profiles/BBL/process/0.20mm Standard @BBL X1C.json")
+        .display()
+        .to_string();
+    for (name, input, preset) in [
+        ("none", &marked, None),
+        ("process", &unmarked, Some(process)),
+    ] {
+        for action in ["set", "e3", "sl3"] {
+            let mut args: Vec<String> = match action {
+                "set" => vec!["--export-settings".into(), "s.json".into()],
+                "e3" => vec!["--export-3mf".into(), "x.3mf".into()],
+                _ => vec![
+                    "--slice".into(),
+                    "1".into(),
+                    "--outputdir".into(),
+                    "out".into(),
+                    "--export-3mf".into(),
+                    "x.3mf".into(),
+                ],
+            };
+            if let Some(preset) = &preset {
+                args.extend(["--load-settings".into(), preset.clone()]);
+            }
+            let native = run(&root, "native", &args, input);
+            let ares = run(&root, "ares", &args, input);
+            let label = format!("{root:?} {name}-{action}");
+            assert_eq!(ares.0, native.0, "exit {label}");
+            assert_eq!(ares.1, native.1, "stdout {label}");
+            assert_eq!(ares.2, native.2, "stderr {label}");
+            match action {
+                "set" => compare_settings_json(
+                    Path::new(&label),
+                    &native.3.join("s.json"),
+                    &ares.3.join("s.json"),
+                ),
+                "e3" => assert_eq!(
+                    archive_project_settings(&native.3.join("x.3mf")),
+                    archive_project_settings(&ares.3.join("x.3mf")),
+                    "project settings {label}"
+                ),
+                _ => assert_eq!(
+                    archive_project_settings(&native.3.join("out/x.3mf")),
+                    archive_project_settings(&ares.3.join("out/x.3mf")),
+                    "project settings {label}"
+                ),
+            }
+        }
+    }
 }
