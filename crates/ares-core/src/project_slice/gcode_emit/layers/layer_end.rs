@@ -19,6 +19,7 @@ pub(super) fn emit(
     }: LayerTimelapse,
     timelapse_context: timelapse::Context<'_>,
 ) -> Result<(), SliceError> {
+    state.layer_end_emitted = true;
     // `GCode.cpp:8193`: publish the inline insert before the layer-end tail.
     state.has_insert_timelapse_gcode |= state.farthest_point.inserted_this_layer;
     append_farthest_fallback(output, state, timelapse_context)?;
@@ -34,6 +35,27 @@ pub(super) fn emit(
         state,
         timelapse_inserted,
         traditional_timelapse,
+        timelapse_context,
+    )
+}
+
+/// Emit the layer-end tail when no object/support/raft entry already did.
+pub(super) fn emit_if_missing(
+    output: &mut Vec<u8>,
+    state: &mut motion::EmitState,
+    traditional_timelapse: bool,
+    timelapse_context: timelapse::Context<'_>,
+) -> Result<(), SliceError> {
+    if state.layer_end_emitted {
+        return Ok(());
+    }
+    emit(
+        output,
+        state,
+        LayerTimelapse {
+            timelapse_inserted: false,
+            traditional_timelapse,
+        },
         timelapse_context,
     )
 }

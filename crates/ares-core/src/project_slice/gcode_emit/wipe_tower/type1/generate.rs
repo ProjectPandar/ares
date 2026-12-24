@@ -63,7 +63,7 @@ impl Generator<'_> {
     // WipeTower.cpp:5036–5042: look up contact status by the tool's block.
     fn has_contact_block(&self, tool: usize) -> bool {
         self.plan.blocks.iter().any(|block| {
-            block.category == self.plan.categories[tool]
+            block.category == self.plan.filament_categories[tool]
                 && block.layer_types[self.index] == LayerType::Contact
         })
     }

@@ -207,7 +207,7 @@ pub(super) fn apply_post_filters(
         (Some(mover), false) => {
             let mut rebuilt = Vec::with_capacity(output.len());
             rebuilt.extend_from_slice(&output[..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut rebuilt);
+            fan_chunks.process_into(mover, &output, &mut rebuilt);
             rebuilt.extend_from_slice(&output[fan_chunks.end..]);
             output = rebuilt;
         }
@@ -226,7 +226,7 @@ pub(super) fn apply_post_filters(
         (Some(mover), true) => {
             let mut fan_layers = Vec::with_capacity(fan_chunks.end - filtered_layers_start);
             fan_layers.extend_from_slice(&output[filtered_layers_start..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, state.tags.layer_change(), &mut fan_layers);
+            fan_chunks.process_into(mover, &output, &mut fan_layers);
             let mut rebuilt = Vec::with_capacity(output.len());
             rebuilt.extend_from_slice(&output[..filtered_layers_start]);
             adaptive_pa::process_into(&fan_layers, traversal, state, &mut rebuilt);

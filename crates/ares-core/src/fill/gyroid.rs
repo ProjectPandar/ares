@@ -92,16 +92,6 @@ pub(crate) fn fill_component(
             .ok_or(ClipperError::CoordinateOutOfRange)?,
     );
     let mut polylines = if params.gyroid_optimized {
-        let maximum = Point::new(
-            maximum
-                .x()
-                .checked_add(shift)
-                .ok_or(ClipperError::CoordinateOutOfRange)?,
-            maximum
-                .y()
-                .checked_add(shift)
-                .ok_or(ClipperError::CoordinateOutOfRange)?,
-        );
         // `gyroid_optimized` (FillGyroid.cpp:314-333): marching-squares on the
         // gyroid implicit field. `omega` shortens the vertical wavelength for
         // buckling resistance; XY period stays at baseline.
@@ -120,7 +110,16 @@ pub(crate) fn fill_component(
         let density_factor =
             (f64::from(params.density) * DENSITY_ADJUST / f64::from(params.multiline)).max(0.001);
         let period = 2.0_f32 * std::f32::consts::PI * params.spacing as f32 / density_factor as f32;
-        let bb = BoundingBox::new(origin, maximum);
+        let cell = scale
+            .checked_scale(0.4)
+            .ok_or(ClipperError::CoordinateOutOfRange)?;
+        let mut bb = BoundingBox::new(minimum, maximum)
+            .inflated((params.spacing * f64::from(params.multiline) / scale.factor()) as i64)
+            .inflated(cell);
+        bb.merge_point(Point::new(
+            bb.min().x().div_euclid(cell) * cell,
+            bb.min().y().div_euclid(cell) * cell,
+        ));
         // `GyroidField(bb, this->z, period, omega)` — `this->z` is the mm
         // height (FillGyroid.cpp:332); only the XY raster is scale-domain, the
         // Z frequency arg stays millimetres.

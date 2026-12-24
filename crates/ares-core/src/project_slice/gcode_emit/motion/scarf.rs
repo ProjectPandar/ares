@@ -43,6 +43,7 @@ pub(super) fn build(
 ) -> Option<Loop> {
     let first = original.first()?;
     if layer_index == 0
+        || options.belt_printer
         || options.scarf.seam_slope_type == ProcessSeamScarfType::None
         || options.scarf.steps == 0
         || (options.scarf.seam_slope_type == ProcessSeamScarfType::External

@@ -262,6 +262,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// timelapse insert (`GCode.cpp:5289-5297`, ported at the toolchange
     /// boundary) and the per-layer interlude.
     pub(in crate::project_slice::gcode_emit) has_insert_timelapse_gcode: bool,
+    /// Whether this layer chunk already emitted its layer-end tail
+    /// (`GCode.cpp:5527-5546`, `process_layer` end), including layers with no
+    /// object/support entries.
+    pub(in crate::project_slice::gcode_emit) layer_end_emitted: bool,
     /// `ToolOrdering::most_used_extruder` (`ToolOrdering.cpp:955-981`),
     /// resolved once from the layer tool ordering.
     pub(in crate::project_slice::gcode_emit) most_used_extruder: usize,
@@ -276,6 +280,11 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
 }
 
 impl EmitState {
+    pub(in crate::project_slice::gcode_emit) fn reset_layer_timelapse(&mut self) {
+        self.has_insert_timelapse_gcode = false;
+        self.layer_end_emitted = false;
+    }
+
     pub(in crate::project_slice::gcode_emit) fn record_template_failure(
         &mut self,
         name: &str,

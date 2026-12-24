@@ -315,7 +315,7 @@ impl ShortPathSpeeds {
             ExtrusionRole::SupportMaterialInterface => self.interface,
             _ => return None,
         };
-        if self.length_limit == 0.0 || length() > self.length_limit {
+        if length() > self.length_limit {
             return None;
         }
         (speed > 0.0).then_some(speed)

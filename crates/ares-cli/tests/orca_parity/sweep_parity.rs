@@ -48,6 +48,8 @@ mod b6_archive_empty_footprint;
 #[path = "sweep_parity/nil_flow_ratio.rs"]
 mod nil_flow_ratio;
 
+#[path = "sweep_parity/c2_gyroid_grid.rs"]
+mod c2_gyroid_grid;
 #[path = "sweep_parity/warning_order.rs"]
 mod warning_order;
 
@@ -56,6 +58,51 @@ mod validate_warnings;
 
 #[path = "sweep_parity/object_belt_brim.rs"]
 mod object_belt_brim;
+#[path = "sweep_parity/c3_lockedzag_symmetric.rs"]
+mod c3_lockedzag_symmetric;
+
+#[path = "sweep_parity/c4_gap_fill_loop.rs"]
+mod c4_gap_fill_loop;
+
+#[path = "sweep_parity/c5_support_crossing.rs"]
+mod c5_support_crossing;
+
+#[path = "sweep_parity/c6_belt_scarf.rs"]
+mod c6_belt_scarf;
+
+#[path = "sweep_parity/c1_tower_fit_flush.rs"]
+mod c1_tower_fit_flush;
+
+#[path = "sweep_parity/c7_adhesiveness_category.rs"]
+mod c7_adhesiveness_category;
+
+#[path = "sweep_parity/c8_zaa_seam.rs"]
+mod c8_zaa_seam;
+
+#[path = "sweep_parity/c9_first_layer_center.rs"]
+mod c9_first_layer_center;
+
+#[path = "sweep_parity/c10_fan_support_layer.rs"]
+mod c10_fan_support_layer;
+
+#[path = "sweep_parity/c11_toolchanges_tower.rs"]
+mod c11_toolchanges_tower;
+
+#[path = "sweep_parity/c12_exhaust_fan_comment.rs"]
+mod c12_exhaust_fan_comment;
+
+#[path = "sweep_parity/s028_empty_layer_timelapse.rs"]
+mod s028_empty_layer_timelapse;
+
+#[path = "sweep_parity/s336_overhang_wall_tool.rs"]
+mod s336_overhang_wall_tool;
+
+#[path = "sweep_parity/s519_support_zero_length_speed.rs"]
+mod s519_support_zero_length_speed;
+
+#[path = "sweep_parity/s062_zaa_wipe_arc.rs"]
+mod s062_zaa_wipe_arc;
+
 
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",

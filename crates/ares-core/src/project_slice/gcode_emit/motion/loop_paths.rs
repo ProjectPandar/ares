@@ -4,7 +4,10 @@ mod small_perimeter;
 pub(super) mod wipe_inward;
 use inward::{ccw_angle, loop_is_counter_clockwise, path_length};
 
-use super::{EmitState, LayerGeometry};
+use super::{
+    EmitState, LayerGeometry,
+    features::{PathProperties, ZProfile},
+};
 use crate::project_slice::perimeters::classic::{
     chained_loops::ExtrusionLoopRole,
     materialize::{ExtrusionPath, ExtrusionRole, Point3, ZKind},
@@ -273,11 +276,27 @@ fn append_wipe_before_external(
     if touching <= 1 {
         return Ok(());
     }
+    let contoured = first.z_kind.is_some();
+    let fake_points = [
+        Point3 {
+            x: point.x(),
+            y: point.y(),
+            z: 0,
+        },
+        Point3 {
+            x: current.x,
+            y: current.y,
+            z: 0,
+        },
+    ];
     super::path::emit_force_no_extrusion(
         output,
         [(point.x(), point.y()), (current.x, current.y)].into_iter(),
-        super::features::PathProperties {
-            explicit_z: None,
+        PathProperties {
+            explicit_z: contoured.then_some(ZProfile {
+                points: &fake_points,
+                kind: ZKind::Contoured,
+            }),
             mm3_per_mm: 0.0,
             width: first.width,
             height: first.height,
@@ -298,7 +317,8 @@ fn clipped_loop_end(
     geometry: LayerGeometry<'_>,
 ) -> Point3 {
     for path in paths.iter().rev() {
-        for segment in path.polyline.points.windows(2).rev() {
+        let points = &path.polyline.points;
+        for (index, segment) in points.windows(2).enumerate().rev() {
             let dx = geometry.scale.unscale(segment[1].x - segment[0].x);
             let dy = geometry.scale.unscale(segment[1].y - segment[0].y);
             let length = if path.z_kind.is_some() {
@@ -307,18 +327,54 @@ fn clipped_loop_end(
             } else {
                 dx.hypot(dy)
             };
-            if length > distance {
-                let ratio = distance / length;
-                return Point3 {
-                    x: (segment[1].x as f64 + (segment[0].x - segment[1].x) as f64 * ratio) as i64,
-                    y: (segment[1].y as f64 + (segment[0].y - segment[1].y) as f64 * ratio) as i64,
-                    z: (segment[1].z as f64 + (segment[0].z - segment[1].z) as f64 * ratio) as i64,
-                };
+            if length <= distance {
+                distance -= length;
+                continue;
             }
-            distance -= length;
+            let ratio = distance / length;
+            let endpoint = Point3 {
+                x: (segment[1].x as f64 + (segment[0].x - segment[1].x) as f64 * ratio) as i64,
+                y: (segment[1].y as f64 + (segment[0].y - segment[1].y) as f64 * ratio) as i64,
+                z: (segment[1].z as f64 + (segment[0].z - segment[1].z) as f64 * ratio) as i64,
+            };
+            if path.polyline.fitting.is_empty() {
+                return endpoint;
+            }
+            return clip_fitting_endpoint(path, index, endpoint, geometry);
         }
     }
     paths[0].polyline.points[0]
+}
+
+/// `Polyline3::clip_end` (`Polyline.cpp:692-732`) clips the fitting result
+/// too; an arc ending the tail moves the last point onto the arc circle.
+fn clip_fitting_endpoint(
+    path: &ExtrusionPath,
+    index: usize,
+    endpoint: Point3,
+    geometry: LayerGeometry<'_>,
+) -> Point3 {
+    let mut local_points = path.polyline.points[..=index]
+        .iter()
+        .map(|point| {
+            (
+                geometry.scale.unscale(point.x),
+                geometry.scale.unscale(point.y),
+            )
+        })
+        .collect::<Vec<_>>();
+    local_points.push((
+        geometry.scale.unscale(endpoint.x),
+        geometry.scale.unscale(endpoint.y),
+    ));
+    let mut fitting = path.polyline.fitting.clone();
+    super::arc::clip_fitting_end(&mut local_points, &mut fitting, geometry.scale);
+    let (x, y) = *local_points.last().expect("clipped path has an endpoint");
+    Point3 {
+        x: (x / geometry.scale.factor()).round() as i64,
+        y: (y / geometry.scale.factor()).round() as i64,
+        z: endpoint.z,
+    }
 }
 
 /// Distance from a scaled point to a scaled segment

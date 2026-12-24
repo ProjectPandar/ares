@@ -81,7 +81,7 @@
         slicer.set_status(80, format_args!("Generating G-code: layer {status_layer}"), 0);
         slicer.check_canceled()?;
         if tool_ordering.tools_for_layer(group_z).is_empty() {
-            cooling.empty_layer(output, cooling_layer_index, group_end == merged.len());
+            cooling_result::empty_layer(&mut cooling, &mut fan_chunks, output, cooling_layer_index, group_end == merged.len());
             continue;
         }
         // GCode.cpp:4559-4594 selects the first object layer in source order,
@@ -240,7 +240,7 @@
                 output, state, (timelapse_context, &instances), &layer_tools.extruders,
             )?;
             state.feedrate.check(traversal)?;
-            cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);
+            cooling_result::finish_layer(&mut cooling, &mut fan_chunks, output, layer_output_start, cooling_buffer_flush);
             previous_layer_z = layer_z;
             chunk_index += 1;
             state.adaptive_pa_layer = chunk_index;
@@ -386,10 +386,9 @@
             (timelapse_context, &instances),
             (&mut entry_builder, chunk_perimeter_spacing),
         )?;
-        // An empty final visit can bypass the per-entry tail.
-        layer_end::append_farthest_fallback(output, state, timelapse_context)?;
+        layer_end::emit_if_missing(output, state, timelapse_gate.traditional_timelapse, timelapse_context)?;
         state.feedrate.check(traversal)?;
-        cooling.finish_layer(output, layer_output_start, cooling_buffer_flush);
+        cooling_result::finish_layer(&mut cooling, &mut fan_chunks, output, layer_output_start, cooling_buffer_flush);
         if state.wipe_tower.is_some() {
             final_chunk = Some((tool_ordering, final_entry, chunk_slices, chunk_perimeter_spacing));
         }

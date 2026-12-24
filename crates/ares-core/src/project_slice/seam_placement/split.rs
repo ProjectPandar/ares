@@ -68,12 +68,16 @@ pub(super) fn closest_projection(
     let mut best_non_overhang = None::<(Projection, f64)>;
     for (path_index, path) in paths.iter().enumerate() {
         let mut path_best = None::<(Projection, f64)>;
+        let mut path_best_distance_3d = f64::INFINITY;
         for (segment_index, segment) in path.polyline.points.windows(2).enumerate() {
-            let a = (segment[0].x, segment[0].y);
-            let b = (segment[1].x, segment[1].y);
-            let (x, y) = project_onto_segment(a, b, target);
+            let a = segment[0];
+            let b = segment[1];
+            let (x, y) = project_onto_segment((a.x, a.y), (b.x, b.y), target);
             let distance = squared_distance((x, y), target);
-            if path_best.as_ref().is_none_or(|(_, best)| distance < *best) {
+            let z = project_onto_segment_z(a, b, (x, y));
+            let distance_3d = distance + (z as f64) * (z as f64);
+            if distance_3d < path_best_distance_3d {
+                path_best_distance_3d = distance_3d;
                 path_best = Some((
                     Projection {
                         path: path_index,
@@ -124,6 +128,27 @@ pub(super) fn project_onto_segment(a: (i64, i64), b: (i64, i64), target: (i64, i
         (theta * a.0 as f64 + (1.0 - theta) * b.0 as f64) as i64,
         (theta * a.1 as f64 + (1.0 - theta) * b.1 as f64) as i64,
     )
+}
+
+/// `Point3::projection_onto(Line3)` (`Point.cpp:336-350`): project in 2D,
+/// then interpolate Z by the 2D projection distance over the 3D line length.
+fn project_onto_segment_z(
+    a: crate::project_slice::perimeters::classic::materialize::Point3,
+    b: crate::project_slice::perimeters::classic::materialize::Point3,
+    projected: (i64, i64),
+) -> i64 {
+    let dx = (b.x - a.x) as f64;
+    let dy = (b.y - a.y) as f64;
+    let dz = (b.z - a.z) as f64;
+    let line_length = dx.mul_add(dx, dy.mul_add(dy, dz * dz)).sqrt();
+    if line_length < 1e-4 {
+        return a.z;
+    }
+    let from_a_x = (projected.0 - a.x) as f64;
+    let from_a_y = (projected.1 - a.y) as f64;
+    let distance_from_a = from_a_x.mul_add(from_a_x, from_a_y * from_a_y).sqrt();
+    let t = (distance_from_a / line_length).clamp(0.0, 1.0);
+    (a.z as f64 + t * (b.z - a.z) as f64) as i64
 }
 
 pub(super) fn squared_distance(left: (i64, i64), right: (i64, i64)) -> f64 {

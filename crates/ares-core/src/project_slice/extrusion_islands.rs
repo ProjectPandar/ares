@@ -5,6 +5,7 @@ mod tool_regions;
 mod volume;
 pub(in crate::project_slice) use tool_regions::{
     RegionToolUsage, fill_collection_usage, fill_role, gap_role, is_inner_wall, wall_role,
+
 };
 
 use crate::{

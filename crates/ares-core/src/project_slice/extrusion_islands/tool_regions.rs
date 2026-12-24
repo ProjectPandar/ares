@@ -102,6 +102,7 @@ pub(in crate::project_slice) fn is_inner_wall(entity: &ExtrusionEntity) -> bool 
     match entity.inset_idx() {
         ..0 => wall_role(entity) == ExtrusionRole::Perimeter,
         inset => inset > 0,
+
     }
 }
 

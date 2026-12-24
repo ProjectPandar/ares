@@ -253,9 +253,6 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
                 merged.merge_point(bbox.max());
             }
         }
-        let Some(mut local) = local else {
-            continue;
-        };
         // Print.cpp:3197–3221, Brim.cpp:963–984: the default uses only the
         // first copy; the defined flat-brim box uses all copies and support.
         let has_brim = flat_plate
@@ -273,13 +270,21 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
             );
         if has_brim {
             for &point in &support_spacing[index] {
-                local.merge_point(point);
+                match &mut local {
+                    Some(bounds) => bounds.merge_point(point),
+                    None => local = BoundingBox::from_points(std::iter::once(point)),
+                }
             }
+        }
+        if !has_brim && local.is_none() {
+            continue;
         }
         let count = if has_brim { copies.len() } else { 1 };
         let points = copies.iter().take(count).flat_map(|copy| {
-            [local.min(), local.max()]
-                .map(|point| Point::new(point.x() + copy.shift.x(), point.y() + copy.shift.y()))
+            local.into_iter().flat_map(|local| {
+                [local.min(), local.max()]
+                    .map(|point| Point::new(point.x() + copy.shift.x(), point.y() + copy.shift.y()))
+            })
         });
         let brim = brim_areas[index].filter(|_| has_brim);
         if let Some(bbox) = BoundingBox::from_points(

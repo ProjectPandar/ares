@@ -195,6 +195,10 @@ impl ChainEntity for FillExtrusionPath {
 }
 
 impl ChainEntity for FillExtrusionEntity {
+    fn is_loop(&self) -> bool {
+        matches!(self, Self::VariableWidth(GapFillEntity::Loop(_)))
+    }
+
     fn first_point(&self) -> Point {
         match self {
             Self::Path(path) | Self::Oriented(path) => path.first_point(),
@@ -260,6 +264,10 @@ impl GapFillEntity {
 }
 
 impl ChainEntity for GapFillEntity {
+    fn is_loop(&self) -> bool {
+        matches!(self, Self::Loop(_))
+    }
+
     fn first_point(&self) -> Point {
         GapFillEntity::first_point(self)
     }
