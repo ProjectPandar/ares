@@ -5,6 +5,7 @@ mod cut_information;
 mod domain;
 pub(crate) use domain::ConfigComposer;
 pub(crate) use domain::assembly;
+pub(crate) use domain::split::SplitPreview;
 pub(crate) mod amf;
 pub(crate) mod drc;
 pub(crate) mod effective_config;

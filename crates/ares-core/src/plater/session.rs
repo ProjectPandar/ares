@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
 use super::{CoordinateType, PositionEdit, coordinates, eigen, selection};
+use crate::project::SplitPreview;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
 
@@ -52,6 +53,9 @@ pub struct PlaterSession {
     /// parts align/distribute); slicing reloads the input, so `edits` must carry
     /// these objects whole.
     pub(super) split_objects: Vec<u32>,
+    /// Components computed by the split-to-objects prompt query, reused by the
+    /// split that follows when the source object is unchanged.
+    pub(super) split_preview: Option<SplitPreview>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -197,6 +201,7 @@ impl PlaterSession {
             current_plate: 0,
             loaded_instances,
             split_objects: Vec::new(),
+            split_preview: None,
         }
     }
 
