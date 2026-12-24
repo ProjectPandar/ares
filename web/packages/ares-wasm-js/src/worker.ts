@@ -34,6 +34,7 @@ import type { SliceResult } from "./toolpaths.js";
 import type { Scene } from "./types.js";
 import { catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
+import { errorMessage, failureOf } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
@@ -353,7 +354,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       try {
         return [JSON.parse(decodeConfigValuesJson(JSON.stringify(request.entries))), []];
       } catch (error) {
-        throw new Error(String(error), { cause: error });
+        throw new Error(errorMessage(error), { cause: error });
       }
     case "encodeConfigValues": {
       for (const [key, value] of request.entries) {
@@ -362,7 +363,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       try {
         return [JSON.parse(encodeConfigValuesJson(JSON.stringify(request.entries))), []];
       } catch (error) {
-        throw new Error(String(error), { cause: error });
+        throw new Error(errorMessage(error), { cause: error });
       }
     }
     case "viewRange":
@@ -387,7 +388,13 @@ self.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
     transfer = buffers;
   } catch (error) {
     if (trapped(error)) return;
-    response = { id: request.id, ok: false, error: String(error) };
+    const failure = failureOf(error);
+    response = {
+      id: request.id,
+      ok: false,
+      error: errorMessage(error),
+      ...(failure === undefined ? {} : { failure }),
+    };
   }
   self.postMessage(response, transfer);
 };

@@ -17,6 +17,8 @@ import type {
   Scene,
   SelectablePrinter,
   SlicingStatus,
+  SlicingWarning,
+  WarningTarget,
   StlFile,
   StlImportOptions,
 } from "@ares-slicer/wasm";
@@ -39,13 +41,26 @@ export type SliceState =
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
   | { status: "slicing"; startedAt: number; progress?: SlicingStatus }
   | ({ status: "done"; elapsedMs: number } & SliceResult)
-  | { status: "error"; error: string };
+  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget };
 
 export type SlicedPlate = Extract<SliceState, { status: "done" }>;
+export type SliceErrorState = Extract<SliceState, { status: "error" }>;
+
+export interface OptionJump {
+  optionKey: string;
+  scope: "process" | "printer" | "filament";
+  objectId?: number;
+  instanceId?: number;
+  token: number;
+}
 
 /** A config or model change invalidates every plate's slice result; a running slice finishes. */
-export function invalidatedSlices(slice: SliceState): { slice: SliceState; plateSlices: Record<number, SlicedPlate> } {
-  return { slice: slice.status === "slicing" ? slice : { status: "idle" }, plateSlices: {} };
+export function invalidatedSlices(slice: SliceState): {
+  slice: SliceState;
+  plateSlices: Record<number, SlicedPlate>;
+  plateErrors: Record<number, SliceErrorState>;
+} {
+  return { slice: slice.status === "slicing" ? slice : { status: "idle" }, plateSlices: {}, plateErrors: {} };
 }
 
 /** Layer slider thumb: 0 lower, 1 upper (IMSlider `ssLower` / `ssHigher`). */
@@ -124,6 +139,8 @@ export interface AppState {
   orientError?: string;
   /** The latest slice of each plate by index (`PartPlate::m_gcode_result`); `slice` shows the current one. */
   plateSlices: Record<number, SlicedPlate>;
+  plateErrors: Record<number, SliceErrorState>;
+  optionJump: OptionJump | null;
   /** Each plate's thumbnail (`PartPlate::thumbnail_data`) as a data URL, while there are several plates. */
   plateThumbnails: readonly string[];
   /**
@@ -233,6 +250,8 @@ export const useApp = create<AppState>(() => ({
   arranging: false,
   orienting: false,
   plateSlices: {},
+  plateErrors: {},
+  optionJump: null,
   plateThumbnails: [],
   plateGrouping: null,
   typedSettings: null,

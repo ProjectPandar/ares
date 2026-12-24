@@ -1,8 +1,9 @@
 import type { ProjectSettings } from "@ares-slicer/wasm";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { importedNames, presetSliceBlocker, selectProcess } from "../state/presets";
 import { type CompatibleState, useApp } from "../state/store";
+import { clearOptionJump } from "../state/warningLinks";
 import { tabValues } from "../state/typedSettings";
 import { ModeSwitch } from "./ModeSwitch";
 import { ObjectSupportSettings, useProcessObject } from "./ObjectSupportSettings";
@@ -32,8 +33,17 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
   const compatible = useApp((state) => state.compatible);
   const typed = useApp((state) => state.typedSettings);
   const object = useProcessObject();
-  const [objectScope, setObjectScope] = useState(false);
-  const editingObject = objectScope && !!object;
+  const optionJump = useApp((state) => state.optionJump);
+  const file = useApp((state) => state.file);
+  const [objectScope, setObjectScope] = useState<{ file: typeof file; editing: boolean }>({
+    file,
+    editing: false,
+  });
+  useEffect(() => {
+    if (!optionJump || optionJump.scope !== "process") return;
+    queueMicrotask(() => setObjectScope({ file, editing: optionJump.objectId !== undefined }));
+  }, [file, optionJump]);
+  const editingObject = objectScope.file === file && objectScope.editing && !!object;
   const process =
     firstString(settings?.process, "print_settings_id") ?? firstString(settings?.project, "print_settings_id");
   return (
@@ -47,7 +57,10 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
             className="link-button"
             aria-label="Object process settings"
             aria-pressed={editingObject}
-            onClick={() => setObjectScope(!objectScope)}
+            onClick={() => {
+              clearOptionJump();
+              setObjectScope({ file, editing: !editingObject });
+            }}
           >
             Objects
           </button>

@@ -54,6 +54,7 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(None)),
     };
     // PrintApply.cpp:1956–1959 separates belt copies for the Print.cpp:2304–2309 count.
     let marked_count = objects

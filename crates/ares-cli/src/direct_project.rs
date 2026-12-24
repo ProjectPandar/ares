@@ -203,7 +203,8 @@ pub(super) async fn run(
         &mut args.diagnostics,
         crate::diagnostics::DiagnosticLog::silent(),
     ));
-    let mut log_validation_warning = |warning: &str| {
+    let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
+        let warning = &warning.message;
         #[cfg(target_os = "linux")]
         pipe.collect_selected_advisory(warning);
         diagnostics

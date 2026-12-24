@@ -1,6 +1,6 @@
 //! `Print.cpp:2441-2451`: the prime-tower filament must not be a mixed slot.
 use crate::{
-    PrintValidationKind, Project, SliceError,
+    PrintValidationKind, Project, SliceError, WarningLink,
     project::{
         effective_config::{types::BoundedResolvedProjectConfig, usage::has_wipe_tower},
         raw_settings::RawConfigValue,
@@ -42,5 +42,8 @@ pub(super) fn validate(
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(Some(WarningLink::option(
+            "wipe_tower_filament",
+        )))),
     })
 }

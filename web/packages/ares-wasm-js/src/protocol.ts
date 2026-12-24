@@ -16,6 +16,7 @@ import type {
   ScaleEdit,
   SlicingStatus,
 } from "./types.js";
+import type { SliceFailure } from "./toolpaths.js";
 
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
@@ -369,6 +370,6 @@ export type RequestBody = WorkerRequest extends infer R ? (R extends unknown ? O
 export type WorkerResponse =
   | { id: number; status: SlicingStatus }
   | { id: number; ok: true; value: unknown }
-  | { id: number; ok: false; error: string }
+  | { id: number; ok: false; error: string; failure?: SliceFailure }
   // The module trapped: every open and later request fails with this text.
   | { crash: string };

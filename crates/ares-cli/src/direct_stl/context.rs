@@ -15,16 +15,16 @@ impl ValidationWarnings {
     pub(super) fn callback<'a>(
         &'a self,
         pipe: &'a crate::progress_pipe::ProgressPipe,
-    ) -> impl FnMut(&str) + 'a {
+    ) -> impl FnMut(&ares_core::ValidationWarning) + 'a {
         move |warning| {
-            pipe.collect_selected_advisory(warning);
-            self.record(warning);
+            pipe.collect_selected_advisory(&warning.message);
+            self.record(&warning.message);
         }
     }
 
     #[cfg(not(target_os = "linux"))]
-    pub(super) fn callback<'a>(&'a self) -> impl FnMut(&str) + 'a {
-        move |warning| self.record(warning)
+    pub(super) fn callback<'a>(&'a self) -> impl FnMut(&ares_core::ValidationWarning) + 'a {
+        move |warning| self.record(&warning.message)
     }
 
     fn record(&self, warning: &str) {

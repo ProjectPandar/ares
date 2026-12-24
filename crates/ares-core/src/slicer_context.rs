@@ -58,8 +58,8 @@ pub struct SlicerContext<'a> {
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     pending_export_warnings: Vec<crate::PrintWarning>,
-    validation_warnings: Vec<String>,
-    validation_warning: Option<&'a mut dyn FnMut(&str)>,
+    validation_warnings: Vec<crate::ValidationWarning>,
+    validation_warning: Option<&'a mut dyn FnMut(&crate::ValidationWarning)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
     pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
@@ -256,7 +256,7 @@ impl<'a> SlicerContext<'a> {
             .map(|callback| callback as &mut dyn FnMut(&SlicingStatus<'_>));
         let validation_warning = self
             .validation_warning
-            .map(|callback| callback as &mut dyn FnMut(&str));
+            .map(|callback| callback as &mut dyn FnMut(&crate::ValidationWarning));
         SlicerContext {
             status,
             validation_warning,

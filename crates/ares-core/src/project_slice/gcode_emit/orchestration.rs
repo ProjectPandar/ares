@@ -147,6 +147,7 @@ pub(in crate::project_slice) fn emit_to_sink(
             level: WarningLevel::NonCritical,
             message_type: SlicingNotificationType::SlicingPreciseSeamWarning,
             message,
+            link: None,
         });
     }
     let sliced_layer_count = schedule.layer_count();

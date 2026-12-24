@@ -17,14 +17,14 @@ pub(super) fn validate(
     context: &super::layered_clearance::Context<'_>,
     object_hulls: &[Polygon],
     warning: &mut String,
-) -> Result<(), SliceError> {
+) -> Result<Option<(f32, f32)>, SliceError> {
     let project = context.project;
     let resolved = context.resolved;
     let plate_number = context.plate_number;
     let scale = context.scale;
     let settings = &resolved.views.full;
     if !has_tower(settings) {
-        return Ok(());
+        return Ok(None);
     }
     let config = DynamicPrintConfig::new(settings)?;
     let slots = extruders(project, resolved, &config, true);
@@ -132,6 +132,7 @@ pub(super) fn validate(
             settings,
             plate_number,
             "Prime tower is too close to an exclusion area, and collisions will be caused.\n",
+            None,
         ));
     }
     if let Some(area) = &wrapping
@@ -141,6 +142,7 @@ pub(super) fn validate(
             settings,
             plate_number,
             "Prime tower is too close to the clumping detection area, and collisions will be caused.\n",
+            None,
         ));
     }
     if intersects(&exclusion, &estimated)? {
@@ -167,6 +169,7 @@ pub(super) fn validate(
             settings,
             plate_number,
             "Prime tower is partially outside the printable area, and it cannot be printed.\n",
+            None,
         ));
     }
     if !difference_polygons_paths(&estimated, &printable)
@@ -177,10 +180,7 @@ pub(super) fn validate(
             "Prime tower is partially outside the printable area, and it cannot be printed.\n",
         );
     }
-    if let Some(estimate) = compacted_estimate {
-        super::compacted_tower::validate(project, resolved, plate_number, scale, estimate)?;
-    }
-    Ok(())
+    Ok(compacted_estimate)
 }
 
 fn translate(polygon: &Polygon, shift: Point) -> Polygon {

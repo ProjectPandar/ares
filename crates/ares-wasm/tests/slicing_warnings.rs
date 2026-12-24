@@ -42,6 +42,28 @@ fn slice_warnings(fixture: &str) -> Vec<Value> {
     warnings
 }
 
+/// Scene identity of `fixture`'s object named `name` (or its only object).
+fn scene_object(fixture: &str, name: Option<&str>) -> (u32, String) {
+    let input = std::fs::read(repo().join(fixture)).unwrap();
+    let scene = ares_wasm::scene_from_bytes(&input).unwrap();
+    let metadata: Value = serde_json::from_str(&scene.metadata()).unwrap();
+    let objects = metadata["objects"].as_array().unwrap();
+    let object = match name {
+        Some(name) => objects
+            .iter()
+            .find(|object| object["name"] == name)
+            .unwrap(),
+        None => {
+            assert_eq!(objects.len(), 1);
+            &objects[0]
+        }
+    };
+    (
+        object["id"].as_u64().unwrap() as u32,
+        object["name"].as_str().unwrap().to_owned(),
+    )
+}
+
 fn allowed_cpu() -> Option<String> {
     if let Ok(cpu) = std::env::var("ORCA_REPLAY_CPU") {
         return Some(cpu);
@@ -145,12 +167,21 @@ fn cantilever_slicing_warnings_match_native() {
             .starts_with("The object has empty layers between ")
     );
     assert!(native.validation.is_empty());
+    let (object_id, object_name) = scene_object(
+        "tests/parity/ordered-slicing-warnings/cantilever-with-gap.3mf",
+        Some("cantilever-with-gap"),
+    );
+    assert_eq!(object_name, "cantilever-with-gap");
     let expected = vec![
         json!({
             "kind": "slicing",
             "level": "non_critical",
             "messageType": "needSupportOn",
             "message": native.non_critical[0],
+            "target": {
+                "objectId": object_id,
+                "objectName": object_name,
+            },
         }),
         json!({
             "kind": "slicing",
@@ -176,12 +207,54 @@ fn belt_brim_validation_warning_matches_native() {
     assert!(native.plate_warning.is_empty());
     assert_eq!(native.validation.len(), 1);
     assert!(native.validation[0].starts_with("Belt printers support outer and inner brim only."));
+    let (object_id, object_name) = scene_object(
+        "tests/parity/belt-brim-fallback/auto-brim-on-first-plate.3mf",
+        Some("cube-plate-1.stl"),
+    );
     let expected = vec![json!({
         "kind": "validation",
         "message": native.validation[0],
+        "target": {
+            "objectId": object_id,
+            "objectName": object_name,
+            "optionKey": "brim_type",
+        },
     })];
     assert_eq!(
         slice_warnings("tests/parity/belt-brim-fallback/auto-brim-on-first-plate.3mf"),
         expected
     );
+}
+
+#[test]
+fn adaptive_pa_validation_warning_carries_option_link() {
+    let fixture = "tests/parity/belt-brim-fallback/auto-brim-adaptive-pa.3mf";
+    let Some(native) = native_warnings(fixture) else {
+        return;
+    };
+    assert!(native.non_critical.is_empty());
+    assert!(native.plate_warning.is_empty());
+    assert_eq!(native.validation.len(), 2);
+    assert!(native.validation[0].starts_with("Belt printers support outer and inner brim only."));
+    assert!(native.validation[1].starts_with("Adaptive pressure advance is enabled"));
+    let (object_id, object_name) = scene_object(fixture, Some("cube-plate-1.stl"));
+    let expected = vec![
+        json!({
+            "kind": "validation",
+            "message": native.validation[0],
+            "target": {
+                "objectId": object_id,
+                "objectName": object_name,
+                "optionKey": "brim_type",
+            },
+        }),
+        json!({
+            "kind": "validation",
+            "message": native.validation[1],
+            "target": {
+                "optionKey": "adaptive_pressure_advance_model",
+            },
+        }),
+    ];
+    assert_eq!(slice_warnings(fixture), expected);
 }
