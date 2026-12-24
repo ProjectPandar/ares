@@ -19,6 +19,8 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     let position_before_toolchange = motion::capture_toolchange_position(state);
     let output_start = output.len();
     let metadata = result.type1.as_ref().expect("Type1 result metadata");
+    let outgoing_lift_mode = motion::auto_lift_type(state.options.z_hop_type);
+    state.outgoing_lift_mode = Some(outgoing_lift_mode);
     let tool = new_tool.expect("Type1 final purge is not emitted");
     let tower = state.wipe_tower.as_ref().unwrap();
     let angle = if result.priming { 0.0 } else { tower.angle };
@@ -289,5 +291,6 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     if let Some(before) = position_before_toolchange.as_ref() {
         motion::synchronize_toolchange_position(state, before, &output[output_start..]);
     }
+    state.outgoing_lift_mode = None;
     Ok(())
 }
