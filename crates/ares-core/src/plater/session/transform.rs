@@ -153,7 +153,10 @@ impl PlaterSession {
             .notify_instance_update(&Model(&mut self.project), key);
     }
 
-    fn selected(&self, instances: &[(usize, usize)]) -> Result<BTreeSet<InstanceKey>, SliceError> {
+    pub(in crate::plater) fn selected(
+        &self,
+        instances: &[(usize, usize)],
+    ) -> Result<BTreeSet<InstanceKey>, SliceError> {
         instances
             .iter()
             .map(|&(object, instance)| {

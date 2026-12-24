@@ -286,7 +286,7 @@ impl PlaterSession {
         Ok(selected)
     }
 
-    fn translate_volumes(
+    pub(in crate::plater) fn translate_volumes(
         &mut self,
         (object, instance): (usize, usize),
         volumes: &[usize],
@@ -303,7 +303,7 @@ impl PlaterSession {
     /// volumes are shared by every copy of the object in the model, all
     /// instances are notified to the plate list (`GLCanvas3D.cpp:5724-5731`),
     /// and session slicing carries the edited object from `PlaterEdits`.
-    fn finish_parts_edit(&mut self, object: usize) {
+    pub(in crate::plater) fn finish_parts_edit(&mut self, object: usize) {
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
