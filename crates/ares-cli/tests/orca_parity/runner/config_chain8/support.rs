@@ -112,7 +112,7 @@ fn compare(label: &str, root: &Path, native: &Outcome, ares: &Outcome) {
     assert_eq!(ares.gcode, native.gcode, "{label}: gcode {root:?}");
 }
 
-pub(super) fn check_project(
+pub(crate) fn check_project(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
@@ -122,7 +122,7 @@ pub(super) fn check_project(
     check_project_fixture(runner, root, label, (FIXTURE, edits), route);
 }
 
-pub(super) fn check_project_fixture(
+pub(crate) fn check_project_fixture(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
@@ -188,7 +188,7 @@ pub(super) fn check_project_fixture_config(
     );
 }
 
-pub(super) fn refuse_project(
+pub(crate) fn refuse_project(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
@@ -198,7 +198,7 @@ pub(super) fn refuse_project(
     refuse_project_code(runner, root, label, fixture, (route, 1, expected));
 }
 
-pub(super) fn refuse_project_code(
+pub(crate) fn refuse_project_code(
     _runner: &OrcaRunner,
     root: &Path,
     label: &str,
@@ -220,7 +220,7 @@ pub(super) fn refuse_project_code(
     );
 }
 
-pub(super) fn check_project_export_key(
+pub(crate) fn check_project_export_key(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
@@ -303,7 +303,7 @@ pub(super) fn check_direct_stl_process(
     compare(label, root, &native_out, &ares_out);
 }
 
-pub(super) fn fixture_root(label: &str) -> PathBuf {
+pub(crate) fn fixture_root(label: &str) -> PathBuf {
     tempfile::Builder::new()
         .prefix(&format!("config-chain8-{label}-"))
         .tempdir_in(crate::artifacts::root_from_env().unwrap())

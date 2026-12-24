@@ -190,6 +190,8 @@ mod normal_support_plate_tilt;
 #[cfg(test)]
 #[path = "nozzle_volume_templates.rs"]
 mod nozzle_volume_templates;
+#[path = "numeric_vector_edges.rs"]
+mod numeric_vector_edges;
 #[cfg(test)]
 #[path = "object_layer_height_ranges.rs"]
 mod object_layer_height_ranges;
