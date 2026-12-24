@@ -77,6 +77,8 @@ mod multi_second_routes;
 mod obj_export_routes;
 #[path = "option_matrix.rs"]
 mod option_matrix;
+#[path = "option_rows.rs"]
+mod option_rows;
 #[path = "plain_multi_routes.rs"]
 mod plain_multi_routes;
 #[path = "plain_multi_support.rs"]
