@@ -46,6 +46,24 @@ fn far_no_brim_control() {
 }
 
 #[test]
+fn reversed_object_ids_uncombined_match_native() {
+    check(
+        "ids-rev-uncombined",
+        include_bytes!("../../../../tests/parity/ordered-brim-owner/ids-rev.3mf"),
+        "13c27f2bf1118cd07552ae9a65dae04cce145c36899cb0b57cb9bb4f9a2fc570",
+    );
+}
+
+#[test]
+fn by_object_uncombined_matches_native() {
+    check(
+        "seq2-by-object",
+        include_bytes!("../../../../tests/parity/ordered-brim-owner/seq2.3mf"),
+        "9f009eceef14b7484465bde6be3db1d458ea90f858dae686183771fae62bcfae",
+    );
+}
+
+#[test]
 fn middle_no_brim_control() {
     check(
         "middle-no-brim",
@@ -60,7 +78,7 @@ fn check(label: &str, project: &[u8], expected_sha: &str) {
             "ordered-brim-owner",
             &[
                 "Brim.cpp:36-45,573-581::append_and_translate",
-                "Brim.cpp:662-713,836-875,964-974",
+                "Brim.cpp:84,662-713,836-875,952-974",
                 "GCode.cpp:4490-4537::generate_object_brim",
             ],
         ),
