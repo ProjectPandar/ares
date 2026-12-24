@@ -55,16 +55,16 @@ pub(super) fn write_plates(
     let mut out =
         String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<custom_gcodes_per_layer>\n");
     // bbs_3mf.cpp:9079–9127 includes the effective script for each event.
+    let raw_script = |key: &str| {
+        settings
+            .and_then(|settings| settings.get(key))
+            .and_then(crate::project::raw_settings::RawConfigValue::token)
+    };
+    let pause = raw_script("machine_pause_gcode");
+    let template = raw_script("template_custom_gcode");
     for (index, info) in plates {
         writeln!(out, "<plate>\n<plate_info id=\"{}\"/>", index + 1).unwrap();
         for item in &info.gcodes {
-            let raw_script = |key: &str| {
-                settings
-                    .and_then(|settings| settings.get(key))
-                    .and_then(crate::project::raw_settings::RawConfigValue::token)
-            };
-            let pause = raw_script("machine_pause_gcode");
-            let template = raw_script("template_custom_gcode");
             let gcode = match item.kind {
                 CustomGCodeType::PausePrint => pause.as_deref().unwrap_or(fallback_pause),
                 CustomGCodeType::Template => template.as_deref().unwrap_or(fallback_template),
