@@ -196,3 +196,6 @@ mod version_identity;
 mod plater_assemble_bounds;
 #[path = "plater_unique_ids.rs"]
 mod plater_unique_ids;
+
+#[path = "plater_drop.rs"]
+mod plater_drop;
