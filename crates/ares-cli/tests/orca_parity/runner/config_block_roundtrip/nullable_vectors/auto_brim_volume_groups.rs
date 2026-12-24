@@ -80,3 +80,24 @@ fn raft_suppresses_the_auto_brim() {
     let project = project(Shape::Touching, 0.5, update);
     compare("raft", &project, false);
 }
+
+#[test]
+fn first_layer_corner_gap_merges_the_volume_group() {
+    let update = auto_brim(json!({"elefant_foot_compensation": "0"}));
+    let project = project(Shape::GapFirst, 0.5, update);
+    compare("gap-first", &project, false);
+}
+
+#[test]
+fn upper_layer_corner_gap_merges_the_volume_group() {
+    let update = auto_brim(json!({"elefant_foot_compensation": "0"}));
+    let project = project(Shape::GapUpper, 0.5, update);
+    compare("gap-upper", &project, false);
+}
+
+#[test]
+fn part_inside_hole_keeps_the_brim_clear_of_the_ring() {
+    let update = auto_brim(json!({"elefant_foot_compensation": "0"}));
+    let project = project(Shape::Hole, 0.5, update);
+    compare("hole", &project, true);
+}

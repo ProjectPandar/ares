@@ -30,6 +30,12 @@ pub(crate) enum Shape {
     Touching,
     /// The same tapered part, far enough away to stay a separate volume group on every layer.
     Separate,
+    /// A corner gap of 0.1 mm on the first layer, 0.2 mm above it.
+    GapFirst,
+    /// A corner gap of 0.2 mm on the first layer, 0.1 mm above it.
+    GapUpper,
+    /// The second part sits inside a hole of the first.
+    Hole,
 }
 
 impl Shape {
@@ -39,7 +45,13 @@ impl Shape {
             Shape::Overhang | Shape::Stepped => Some(["0.5", "0.5"]),
             Shape::Touching | Shape::Separate => Some(["1", "1"]),
             Shape::Ridge => Some(["0.6", "3"]),
-            Shape::Cubes(_) | Shape::Spread | Shape::Painted | Shape::Joined => None,
+            Shape::Cubes(_)
+            | Shape::Spread
+            | Shape::Painted
+            | Shape::Joined
+            | Shape::GapFirst
+            | Shape::GapUpper
+            | Shape::Hole => None,
         }
     }
 
@@ -50,6 +62,7 @@ impl Shape {
             Shape::Stepped => Some(["1", "10"]),
             Shape::Touching => Some(["0.5", "7.5"]),
             Shape::Separate => Some(["0.5", "25"]),
+            Shape::GapFirst | Shape::GapUpper | Shape::Hole => Some(["1", "0"]),
             _ => None,
         }
     }
@@ -71,7 +84,13 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
         Shape::Cubes(cubes) => cubes,
         Shape::Spread | Shape::Painted => &[1, 3],
         Shape::Overhang | Shape::Ridge => &[3],
-        Shape::Joined | Shape::Stepped | Shape::Touching | Shape::Separate => &[1],
+        Shape::Joined
+        | Shape::Stepped
+        | Shape::Touching
+        | Shape::Separate
+        | Shape::GapFirst
+        | Shape::GapUpper
+        | Shape::Hole => &[1],
     };
     let kept = |id: &str| cubes.contains(&(id.parse::<u32>().unwrap() / 2));
     rewrite_archive(&project, |name, text| match name {
@@ -107,7 +126,35 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
                 kept,
             ))
         }
+        "3D/Objects/cube-1.stl_1.model" if matches!(shape, Shape::Hole) => Some(ring_mesh_xml(1)),
         "3D/Objects/cube-3.stl_3.model" => {
+            match shape {
+                Shape::GapFirst => {
+                    return Some(combine_mesh_xml(
+                        5,
+                        &[
+                            box_mesh(5.0999995, 6.0999995, 5.0999995, 7.0999995, -5.0, -4.0),
+                            box_mesh(5.2, 6.2, 5.2, 7.2, -4.0, 5.0),
+                        ],
+                    ));
+                }
+                Shape::GapUpper => {
+                    return Some(combine_mesh_xml(
+                        5,
+                        &[
+                            box_mesh(5.2, 6.2, 5.2, 7.2, -5.0, -4.0),
+                            box_mesh(5.0999995, 6.0999995, 5.0999995, 7.0999995, -4.0, 5.0),
+                        ],
+                    ));
+                }
+                Shape::Hole => {
+                    return Some(combine_mesh_xml(
+                        5,
+                        &[box_mesh(-0.5, 0.5, -1.0, 1.0, -5.0, 5.0)],
+                    ));
+                }
+                _ => {}
+            }
             if matches!(shape, Shape::Painted) {
                 assert_eq!(text.matches("<triangle ").count(), 12);
                 return Some(text.replacen("<triangle ", "<triangle paint_fuzzy_skin=\"4\" ", 5));
@@ -131,6 +178,114 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
         }
         _ => None,
     })
+}
+
+type Mesh = (Vec<[f64; 3]>, Vec<[usize; 3]>);
+
+fn box_mesh(x0: f64, x1: f64, y0: f64, y1: f64, z0: f64, z1: f64) -> Mesh {
+    let vertices = vec![
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x0, y1, z0],
+        [x1, y1, z0],
+        [x0, y0, z1],
+        [x1, y0, z1],
+        [x0, y1, z1],
+        [x1, y1, z1],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [2, 1, 3],
+        [4, 5, 6],
+        [6, 5, 7],
+        [0, 1, 4],
+        [1, 5, 4],
+        [2, 3, 6],
+        [3, 7, 6],
+        [0, 2, 4],
+        [2, 6, 4],
+        [1, 3, 5],
+        [3, 7, 5],
+    ];
+    (vertices, triangles)
+}
+
+fn ring_mesh() -> Mesh {
+    let points = [
+        [-5.0, -5.0],
+        [5.0, -5.0],
+        [5.0, 5.0],
+        [-5.0, 5.0],
+        [-2.0, -3.0],
+        [2.0, -3.0],
+        [2.0, 3.0],
+        [-2.0, 3.0],
+    ];
+    let mut vertices = Vec::with_capacity(16);
+    for z in [-5.0, 5.0] {
+        vertices.extend(points.iter().map(|&[x, y]| [x, y, z]));
+    }
+    let mut triangles = Vec::new();
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        triangles.push([i, j, 8 + i]);
+        triangles.push([j, 8 + j, 8 + i]);
+    }
+    for i in 4..8 {
+        let j = 4 + (i - 4 + 1) % 4;
+        triangles.push([i, 8 + i, j]);
+        triangles.push([j, 8 + i, 8 + j]);
+    }
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        triangles.push([8 + i, 8 + j, 12 + i]);
+        triangles.push([8 + j, 12 + j, 12 + i]);
+        triangles.push([i, j, 4 + i]);
+        triangles.push([j, 4 + j, 4 + i]);
+    }
+    (vertices, triangles)
+}
+
+fn combine_mesh_xml(object_id: u32, meshes: &[Mesh]) -> String {
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for (mesh_vertices, mesh_triangles) in meshes {
+        let offset = vertices.len();
+        vertices.extend(mesh_vertices.iter().copied());
+        triangles.extend(
+            mesh_triangles
+                .iter()
+                .map(|&[a, b, c]| [a + offset, b + offset, c + offset]),
+        );
+    }
+    mesh_xml(object_id, &vertices, &triangles)
+}
+
+fn ring_mesh_xml(object_id: u32) -> String {
+    let (vertices, triangles) = ring_mesh();
+    mesh_xml(object_id, &vertices, &triangles)
+}
+
+fn mesh_xml(object_id: u32, vertices: &[[f64; 3]], triangles: &[[usize; 3]]) -> String {
+    let mut text = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+         <model xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" \
+         xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\" \
+         unit=\"millimeter\" xml:lang=\"en-US\" requiredextensions=\"p\">\n\
+         <metadata name=\"BambuStudio:3mfVersion\">1</metadata>\n\
+         <resources>\n\
+         <object id=\"{object_id}\" p:UUID=\"00030000-81cb-4c03-9d28-80fed5dfa1dc\" type=\"model\">\n\
+         <mesh>\n<vertices>\n"
+    );
+    for [x, y, z] in vertices {
+        text.push_str(&format!("<vertex x=\"{x}\" y=\"{y}\" z=\"{z}\" />\n"));
+    }
+    text.push_str("</vertices>\n<triangles>\n");
+    for [a, b, c] in triangles {
+        text.push_str(&format!("<triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\" />\n"));
+    }
+    text.push_str("</triangles>\n</mesh>\n</object>\n</resources>\n<build />\n</model>\n");
+    text
 }
 
 /// Drops each `open ID ... close` block whose object ID is not kept.
