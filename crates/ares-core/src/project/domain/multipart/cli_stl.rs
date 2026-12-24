@@ -106,6 +106,33 @@ impl CliModel {
         Ok(Self::Plain(model.objects))
     }
 
+    pub fn print_info_text(&self, filename: &str) -> Result<String, SliceError> {
+        let mut text = String::new();
+        match self {
+            Self::Saved(project) => {
+                for object in project.objects() {
+                    text.push_str(&object.print_info_for_source(filename)?);
+                }
+            }
+            Self::Plain(objects) | Self::Amf(objects) => {
+                for object in objects {
+                    text.push_str(&object.print_info_for_source(filename)?);
+                }
+            }
+            Self::Stl(stl) => text.push_str(&stl.print_info_text()?),
+            Self::Obj(volume) | Self::Drc(volume) => {
+                let object = mesh_object(
+                    volume.as_ref().clone(),
+                    volume.on_bed_transform(),
+                    true,
+                    true,
+                );
+                text.push_str(&object.print_info_for_source(filename)?);
+            }
+        }
+        Ok(text)
+    }
+
     fn append(self, objects: &mut Vec<ProjectObject>) {
         match self {
             Self::Stl(model) => append_stl(*model, objects),

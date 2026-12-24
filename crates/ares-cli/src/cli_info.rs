@@ -126,7 +126,7 @@ fn info_text(
     let input_paths = args.inputs.clone();
     let mut loaded = None;
     let mut text = String::new();
-    for (model, input_path) in models.into_iter().zip(input_paths.iter()).rev() {
+    for (model, input_path) in models.into_iter().zip(input_paths.iter()) {
         let filename = input_path
             .file_name()
             .and_then(|name| name.to_str())
@@ -138,33 +138,12 @@ fn info_text(
                 &report,
             )
         };
-        match model {
-            ares_core::CliModel::Saved(project) => {
-                for object in project.objects() {
-                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
-                }
-            }
-            ares_core::CliModel::Plain(objects) => {
-                for object in &objects {
-                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
-                }
-            }
-            ares_core::CliModel::Stl(stl) => {
-                if has_presets && loaded.is_none() {
-                    let presets = ExportPresets::load_stl(args, &report)?;
-                    presets.validate(&report)?;
-                    loaded = Some((presets, args.print_overrides.clone()));
-                }
-                text.push_str(&stl.print_info_text().map_err(info_error)?);
-            }
-            _ => {
-                return Err(CliFailure::invalid_parameters(
-                    #[cfg(target_os = "linux")]
-                    &report,
-                    "--info requires STL or 3MF input\n".to_owned(),
-                ));
-            }
+        if has_presets && loaded.is_none() && matches!(model, ares_core::CliModel::Stl(_)) {
+            let presets = ExportPresets::load_stl(args, &report)?;
+            presets.validate(&report)?;
+            loaded = Some((presets, args.print_overrides.clone()));
         }
+        text.push_str(&model.print_info_text(filename).map_err(info_error)?);
     }
     if has_presets && loaded.is_none() {
         ExportPresets::load(
