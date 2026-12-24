@@ -13,6 +13,7 @@ mod previews;
 mod profile_project;
 mod settings;
 mod volume_metadata;
+pub(crate) use embedded_presets::is_member;
 pub(crate) use profile_project::LoadedProfileProject;
 pub(crate) use settings::{materialize_embedded, normalize_embedded};
 
@@ -185,7 +186,9 @@ fn load_project_from_archive(
     )
     .map_err(model_read)?;
 
-    let project_presets = embedded_presets::load(archive, &archive_paths)?;
+    let generator_version = embedded_presets::generator_version(&graph);
+    let project_presets =
+        embedded_presets::load(archive, &archive_paths, generator_version.as_deref())?;
     let model_settings = model_settings::load(archive)?.unwrap_or_default();
     previews::validate_plate_previews(&model_settings)?;
     let slice_info: SliceInfo = read_optional(archive, SLICE_INFO_PATH)?

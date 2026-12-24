@@ -260,6 +260,9 @@ pub(super) fn sliced_archive(
     ) {
         erase_private_print_host_fields(&mut facts.project_settings);
     }
+    // OrcaSlicer.cpp:4226: `m_print_config.normalize_fdm()` runs before
+    // slicing and the exported project settings are that normalized config.
+    crate::options::project_fdm_normalization::normalize_fdm(&mut facts.project_settings);
     let print_sequence_by_object = facts
         .project_settings
         .get("print_sequence")

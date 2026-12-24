@@ -50,7 +50,7 @@ impl CliSavedSlicedProject<'_> {
     pub(super) fn export_selection(
         mut self,
         filename: &str,
-        selection: i32,
+        (selection, min_save): (i32, bool),
         (catalog, refresh, upward): (
             Option<&PresetCatalogHandle>,
             Option<&NativeRefreshPresets>,
@@ -110,6 +110,10 @@ impl CliSavedSlicedProject<'_> {
             .map(|object| object.instances().len() as u32)
             .sum();
         let is_bbl = self.loaded.is_bbl_family_3mf();
+        // `OrcaSlicer.cpp:5620-5622` (arrange branch) default-constructs
+        // `Model original_model`; its `Model` (`Model.hpp:1704`) and
+        // `ModelWipeTower` (`Model.hpp:1753`) ObjectBase allocations shift
+        // the following `PrintObject` IDs by two.
         let mut first_id = print_object_id_for_plates(
             full.objects().len() as u32,
             volumes,
@@ -221,10 +225,11 @@ impl CliSavedSlicedProject<'_> {
                     archive,
                     (id, first_id),
                     (
-                        true,
-                        sliced_paths.iter().any(|path| {
-                            super::super::saved_assets::is_saved_sliced_member(path, id)
-                        }),
+                        !min_save,
+                        !min_save
+                            && sliced_paths.iter().any(|path| {
+                                super::super::saved_assets::is_saved_sliced_member(path, id)
+                            }),
                         catalog,
                         EffectivePlate::find(&plate_settings, id),
                     ),
@@ -260,7 +265,7 @@ impl CliSavedSlicedProject<'_> {
                 custom_gcodes,
                 cover_targets,
                 model_metadata,
-                skip_model: false,
+                skip_model: min_save,
                 mesh_resources,
                 plate_settings,
             }),

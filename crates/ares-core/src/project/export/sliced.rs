@@ -47,6 +47,7 @@ fn write_sliced_3mf_package(
         model_metadata,
         plate_settings,
         custom_gcodes,
+        plate_count,
     }: PackageOptions<'_>,
     extras: SavedArchiveExtras,
 ) -> Result<Vec<u8>, SliceError> {
@@ -92,7 +93,7 @@ fn write_sliced_3mf_package(
         settings,
         Some(Sliced {
             members: vec![sliced],
-            plate_count: None,
+            plate_count,
             custom_gcodes: custom_gcodes.filter(|_| extras.custom_gcodes),
             cover_targets: [
                 model
@@ -239,13 +240,12 @@ impl<'a> CliSavedSlicedProject<'a> {
         ),
         publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
     ) -> Result<Vec<u8>, CliPlateFailure> {
-        if !min_save
-            && replacement.is_none()
-            && (selection != 1 || self.loaded.project().plates().len() > 1)
+        if (selection != 1 || self.loaded.project().plates().len() > 1)
+            && !(replacement.is_some() && selection == 1)
         {
             return self.export_selection(
                 filename,
-                selection,
+                (selection, min_save),
                 (system_catalog, refresh, upward),
                 (context, completed, overrides, &publish),
             );
@@ -325,19 +325,22 @@ impl<'a> CliSavedSlicedProject<'a> {
         stored_members.extend(crate::project::brim_ear_points::write(
             loaded.project().objects(),
         ));
-        let options = PackageOptions {
+        let (custom_gcode_plates, fallback_pause, fallback_template) =
+            custom_gcodes::archive_inputs(loaded.project());
+        let mut options = PackageOptions {
             min_save,
             full_saved_cli_slice,
             preserve_saved_plate_metadata,
             model_metadata: context.model_metadata().to_vec(),
             catalog: system_catalog,
             mesh_resources: full_saved_cli_slice
-                .then(|| MeshResources::for_project(loaded.project(), false))
+                .then(|| MeshResources::for_selection(loaded.project()))
                 .flatten(),
             arranged: context.cli_arrange.forced(),
             stored_members,
             plate_settings: EffectivePlate::for_project(loaded.project(), overrides),
-            custom_gcodes: custom_gcodes::write(loaded.project()),
+            custom_gcodes: None,
+            plate_count: Some(loaded.project().plates().len()),
         };
         let oriented_project =
             oriented_export_project(loaded.project(), context.cli_orient, Some(1))?;
@@ -377,7 +380,13 @@ impl<'a> CliSavedSlicedProject<'a> {
                 "sliced export requires a saved 3MF or a captured STL model",
             ));
         }
-        let (model, extras) = saved_model?;
+        options.custom_gcodes = custom_gcodes::write_for_archive(
+            &custom_gcode_plates,
+            (&fallback_pause, &fallback_template),
+            processed.archive.as_ref(),
+        );
+        let (mut model, extras) = saved_model?;
+        member::apply_archive_transforms(&mut model, processed.archive.as_ref());
         if let Some(gcode) = gcode {
             processed.gcode = gcode.to_vec();
         }

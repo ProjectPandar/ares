@@ -160,7 +160,11 @@ pub(crate) fn load(
     }
     let positions = data.positions;
     super::indexed_winding::flip_if_negative(&positions, &mut triangles, |index| index as usize);
-    let volume = ProjectVolume::indexed_model_part(positions, triangles, filename, 0);
+    let mut volume = ProjectVolume::indexed_model_part(positions, triangles, filename, 0);
+    // `Model.cpp:2793-2808`: the import centering shift is recorded in
+    // `source.mesh_offset`, independent of later volume/object transforms.
+    let matrix = volume.transform().to_column_major();
+    volume.source_provenance.offset = [Some(matrix[12]), Some(matrix[13]), Some(matrix[14])];
     Ok(LoadedObj { volume, info })
 }
 

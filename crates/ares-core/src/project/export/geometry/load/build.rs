@@ -54,6 +54,9 @@ pub(crate) struct PlainBuildInputs<'a> {
 
 fn source_offset(volume: &crate::ProjectVolume, obj_offsets: bool) -> [f64; 3] {
     if obj_offsets {
+        if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
+            return [x, y, z];
+        }
         let matrix = volume.transform().to_column_major();
         [matrix[12], matrix[13], matrix[14]]
     } else {

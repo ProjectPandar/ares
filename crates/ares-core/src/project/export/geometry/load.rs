@@ -1,12 +1,10 @@
-use super::plain_labels::{
-    PlainLoad, arranged_plates, filename_stem, fresh_volumes, identify_labels,
-};
+use super::plain_labels::{PlainLoad, arranged_plates, filename_stem, identify_labels};
 use super::*;
 
 mod build;
+pub(super) use build::FinishPlainLoad;
 pub(super) use build::finish_plain_load;
 pub(crate) use build::plain_loaded_object;
-pub(super) use build::{FinishPlainLoad, PlainBuildInputs, build_plain_load};
 
 pub(crate) struct PlainEmbedded {
     pub settings: Option<crate::project::raw_settings::ProjectSettingsRaw>,
@@ -257,38 +255,20 @@ fn obj(
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
     let model = crate::CliModel::obj(input, filename)?;
-    let mut project = crate::Project::from_cli_models(vec![model]);
-    project = compose_plain(project, filename, presets, overrides)?;
-    if options.repair {
-        project.repair_volumes()?;
-    }
-    if options.orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
-    }
-    let arrange_enabled = !options.arrange_disabled;
-    let (project, orders) = if arrange_enabled {
-        crate::plater::arrange_cli_plain_project_with_order(
-            project,
-            options.allow_rotations,
-            options.align_to_y_axis,
-        )?
-    } else {
-        (project, std::collections::BTreeMap::new())
-    };
-    let fresh = fresh_volumes(project.objects(), 0);
-    build_plain_load(
+    let project = crate::Project::from_cli_models(vec![model]);
+    finish_plain_load(FinishPlainLoad {
         project,
-        PlainBuildInputs {
-            filename,
-            ground: true,
-            fresh,
-            embedded: None,
-            arrange_enabled,
-            orders,
-            obj_offsets: true,
-            source_origins: None,
-        },
-    )
+        filename,
+        options,
+        presets,
+        overrides,
+        embedded: None,
+        ground: true,
+        fresh: None,
+        copy_count: 0,
+        obj_offsets: true,
+        source_origins: None,
+    })
 }
 
 fn plain(

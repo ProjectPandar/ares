@@ -94,7 +94,8 @@ fn read_archive(
     let project_presets = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
-        super::embedded_presets::load(&mut archive, &paths)?
+        let generator_version = super::embedded_presets::generator_version(&graph);
+        super::embedded_presets::load(&mut archive, &paths, generator_version.as_deref())?
     } else {
         Vec::new()
     };

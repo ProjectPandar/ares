@@ -24,29 +24,17 @@ pub(super) fn export(
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
     };
-    if !project.has_single_saved_plate() {
-        if args.selection == Some(0) && (args.min_save || args.load_settings.is_some()) {
-            return Err(super::unsupported_option(version_report, "--slice"));
-        }
-        if args.outputdir.is_some() && args.selection != Some(1) {
-            return Err(super::unsupported_option(version_report, "--outputdir"));
-        }
-        if args.load_filaments.is_some() {
-            return Err(super::unsupported_option(
-                version_report,
-                "--load-filaments",
-            ));
-        }
-    }
     let selected = args.selection == Some(1)
         && !args.min_save
         && !args.uptodate
         && presets.settings.is_empty()
         && presets.filaments.is_empty();
-    if args.selection == Some(1) {
-        project.check_selected_import(1).map_err(|error| {
-            CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
-        })?;
+    if let Some(plate) = args.selection.filter(|&plate| plate > 0) {
+        project
+            .check_selected_import(plate as u32)
+            .map_err(|error| {
+                CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
+            })?;
     }
     if args.repair == Some(true)
         && let Err(error) = project.repair_volumes()
@@ -331,7 +319,19 @@ pub(super) fn export(
     };
     let error = *error;
     if !matches!(error, SliceError::TriangleCountExceedsLimit { .. }) {
-        return Ok(Err(error));
+        diagnostics.project_slice_error(None, plate, &error);
+        let failure = crate::failure::slice_error_to_failure(
+            error,
+            version_report,
+            #[cfg(target_os = "linux")]
+            plate,
+        )
+        .with_upward_report(std::mem::take(upward_report));
+        #[cfg(target_os = "linux")]
+        let failure = failure.with_plate_metadata(plate, &report);
+        #[cfg(target_os = "linux")]
+        let failure = failure.with_plate_batch(plate, *report, std::mem::take(completed));
+        return Err(failure);
     }
     diagnostics.project_slice_error(None, plate, &error);
     let failure = crate::failure::slicing::all_plates_failure(

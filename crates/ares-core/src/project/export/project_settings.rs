@@ -211,22 +211,41 @@ pub(super) fn saved_settings(
 pub(super) fn write_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
 ) -> Result<Vec<u8>, SliceError> {
+    write_config(raw, "project_settings", BAMBU_VERSION, true)
+}
+
+/// `ConfigBase::save_to_json` for a parsed project-embedded preset
+/// (`bbs_3mf.cpp:8208-8245`): only keys present in the parsed config, with
+/// the parsed preset name and version.
+pub(crate) fn write_preset_config(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+    name: &str,
+    version: &str,
+) -> Result<Vec<u8>, SliceError> {
+    write_config(raw, name, version, false)
+}
+
+fn write_config(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+    name: &str,
+    version: &str,
+    fill_defaults: bool,
+) -> Result<Vec<u8>, SliceError> {
     let mut output = BTreeMap::new();
     for def in option_definitions() {
         let value = match raw.get(def.key) {
             Some(value) => applied(def.key, def.kind, value.clone())?,
-            None if def.full_config_default && full_print_config_default(def.key) => {
+            None if fill_defaults
+                && def.full_config_default
+                && full_print_config_default(def.key) =>
+            {
                 from_token(def.kind, def.default_wire_value)?
             }
             None => continue,
         };
         output.insert(def.key, value);
     }
-    for (key, value) in [
-        ("from", "project"),
-        ("name", "project_settings"),
-        ("version", BAMBU_VERSION),
-    ] {
+    for (key, value) in [("from", "project"), ("name", name), ("version", version)] {
         output.insert(key, Value::String(value.to_owned()));
     }
     let mut bytes = Vec::new();

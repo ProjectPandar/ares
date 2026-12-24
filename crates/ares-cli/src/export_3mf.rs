@@ -127,6 +127,12 @@ pub(super) async fn run_direct(
     if args.convert_unit && !stl && !(saved_input && matches!(args.selection, Some(0 | 1))) {
         return Err(unsupported_option(&output, "--convert-unit"));
     }
+    if sliced && !stl && !saved_input && !plain_3mf && !plain_multi {
+        return Err(failed(
+            "sliced 3MF export supports only 3MF and STL inputs; OBJ slicing is deferred"
+                .to_owned(),
+        ));
+    }
     let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);
     let unsliced_project_route = !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced);
     let orient_saved = args.orient == Some(1) && unsliced_project_route;

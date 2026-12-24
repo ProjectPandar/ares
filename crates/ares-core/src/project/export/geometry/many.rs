@@ -36,20 +36,7 @@ pub(crate) fn load_many_with_presets(
     } = first;
     let mut spans = vec![(first_count, copy_count)];
     let mut last_bbl_family = bbl_family;
-    let mut input_keys: Vec<Vec<Vec<i32>>> = Vec::new();
-    input_keys.push(
-        first_project
-            .objects()
-            .iter()
-            .map(|object| {
-                object
-                    .volumes()
-                    .iter()
-                    .map(|volume| volume.mesh_sharing_key_value())
-                    .collect()
-            })
-            .collect(),
-    );
+    let mut input_keys: Vec<Vec<Vec<i32>>> = vec![object_sharing_keys(first_project.objects())];
     let mut models = Vec::with_capacity(inputs.len());
     models.push(crate::CliModel::Plain(first_project.objects().to_vec()));
     for (input, filename) in &inputs[1..] {
@@ -62,20 +49,7 @@ pub(crate) fn load_many_with_presets(
         }
         last_bbl_family = prepared.bbl_family;
         spans.push((prepared.project.objects().len(), prepared.copy_count));
-        input_keys.push(
-            prepared
-                .project
-                .objects()
-                .iter()
-                .map(|object| {
-                    object
-                        .volumes()
-                        .iter()
-                        .map(|volume| volume.mesh_sharing_key_value())
-                        .collect()
-                })
-                .collect(),
-        );
+        input_keys.push(object_sharing_keys(prepared.project.objects()));
         origins.extend(
             (0..prepared.project.objects().len())
                 .map(|index| ((*filename).to_owned(), index as i32)),
@@ -111,6 +85,19 @@ pub(crate) fn load_many_with_presets(
         obj_offsets: false,
         source_origins: Some(&origins),
     })
+}
+
+fn object_sharing_keys(objects: &[crate::ProjectObject]) -> Vec<Vec<i32>> {
+    objects
+        .iter()
+        .map(|object| {
+            object
+                .volumes()
+                .iter()
+                .map(|volume| volume.mesh_sharing_key_value())
+                .collect()
+        })
+        .collect()
 }
 
 fn remap_sharing_key(
