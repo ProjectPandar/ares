@@ -2,7 +2,7 @@ use ares_core::{
     LoadSettingsRequest, NativeRefreshPresets, PresetCatalogHandle, UpwardMachineSource,
 };
 
-use crate::{failure::CliFailure, settings_export::SavedExport};
+use crate::{diagnostics::DiagnosticLog, failure::CliFailure, settings_export::SavedExport};
 
 use super::{RefreshInputs, load, replacement_mask};
 
@@ -10,6 +10,7 @@ pub(crate) fn load_for_explicit_saved(
     request: &SavedExport<'_>,
     source: Option<&UpwardMachineSource>,
     presets: &LoadSettingsRequest<'_>,
+    log: Option<&mut DiagnosticLog>,
 ) -> Result<Option<NativeRefreshPresets>, CliFailure> {
     let Some(source) = source else {
         return Ok(None);
@@ -22,7 +23,7 @@ pub(crate) fn load_for_explicit_saved(
         #[cfg(target_os = "linux")]
         output: request.report,
     };
-    load(&inputs, source, &replacement_mask(presets.filaments)).map(Some)
+    load(&inputs, source, &replacement_mask(presets.filaments), log).map(Some)
 }
 
 /// The plain saved route complement-fills machine/process from the installed
@@ -32,8 +33,31 @@ pub(crate) fn load_for_saved_export(
     args: &SavedExport<'_>,
     source: Option<&UpwardMachineSource>,
     presets: &LoadSettingsRequest<'_>,
+    log: Option<&mut DiagnosticLog>,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
     if !args.uptodate && !args.actions.skip_modified_gcodes {
+        if !presets.filaments.is_empty() {
+            // OrcaSlicer.cpp:2789-2814 refreshes the unloaded BBL filament
+            // slots even without --uptodate when explicit filaments replace
+            // some slots; the resolver miss keeps the project slot.
+            let Some(source) = source else {
+                return Ok((None, None));
+            };
+            let resources = crate::installed_resources::resolve(None)?;
+            let catalog = crate::project_presets::load_system_catalog(
+                &resources,
+                args.datadir,
+                Some(source),
+            )?;
+            return Ok((
+                Some(NativeRefreshPresets {
+                    system_catalog: Some(catalog),
+                    replaced_filaments: replacement_mask(presets.filaments),
+                    ..Default::default()
+                }),
+                None,
+            ));
+        }
         let catalog = if presets.settings.is_empty() && presets.filaments.is_empty() {
             let resources = crate::installed_resources::resolve(None)?;
             Some(crate::project_presets::load_system_catalog(
@@ -60,6 +84,22 @@ pub(crate) fn load_for_saved_export(
         #[cfg(target_os = "linux")]
         output: args.report,
     };
-    let refresh = load(&inputs, source, &replacement_mask(filaments))?;
+    let refresh = load(&inputs, source, &replacement_mask(filaments), log)?;
     Ok((Some(refresh), None))
+}
+
+pub(crate) fn load_for_explicit_export(
+    bbl: bool,
+    request: &SavedExport<'_>,
+    source: Option<&UpwardMachineSource>,
+    presets: &LoadSettingsRequest<'_>,
+    log: Option<&mut DiagnosticLog>,
+) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
+    if bbl && !request.uptodate && presets.filaments.is_empty() {
+        return Ok((
+            load_for_explicit_saved(request, source, presets, log)?,
+            None,
+        ));
+    }
+    load_for_saved_export(request, source, presets, log)
 }
