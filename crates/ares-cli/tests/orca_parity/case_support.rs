@@ -24,6 +24,9 @@ mod cli_bbl_old_wrapping;
 #[path = "cli_compatible_expression_group.rs"]
 pub(crate) mod cli_compatible_expression_group;
 #[cfg(target_os = "linux")]
+#[path = "cli_convert_unit_inputs.rs"]
+mod cli_convert_unit_inputs;
+#[cfg(target_os = "linux")]
 #[path = "cli_filament_map_inventory.rs"]
 mod cli_filament_map_inventory;
 #[cfg(target_os = "linux")]
