@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use super::super::keys;
-use super::{dev_key, is_vector, replace_variants, vector};
+use super::variant::{replace_variants, vector};
+use super::{dev_key, is_vector};
 use crate::{
     SliceError,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
@@ -84,7 +85,10 @@ pub(super) fn apply(
                     "filament preset has an empty {key} vector"
                 )));
             }
-            let old = result.get(key).map(vector).unwrap_or_default();
+            let old = match result.get(key) {
+                Some(value) => vector(value),
+                None => vector(&keys::definition_default(key)?.unwrap()),
+            };
             let restored = if kept { restore } else { &[] };
             let merged = replace_variants(
                 old,
