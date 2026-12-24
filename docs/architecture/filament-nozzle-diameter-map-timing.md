@@ -2,7 +2,7 @@
 
 ## Upstream boundary
 
-Pinned OrcaSlicer revision: `345efec64c7b95a05ce5cf96df0dde66a158835c`.
+Pinned OrcaSlicer revision: `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
 
 `src/libslic3r/PrintConfig.cpp:148-155`, `nozzle_diameter_for_filament(config, filament_id, is_bbl_printer)`:
 
