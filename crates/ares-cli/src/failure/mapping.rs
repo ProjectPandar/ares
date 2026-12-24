@@ -355,6 +355,7 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::HubAms(_) => crate::hub_ams::admission_error(output, -2, error.to_string()),
         SliceError::EmptyInput
         | SliceError::InvalidInput(_)
+        | SliceError::LoadedFilamentsExceedProject { .. }
         | SliceError::StlRepairCycle
         | SliceError::NonFiniteStlGeometry
         | SliceError::GcodePathConflict(_)

@@ -17,6 +17,12 @@ pub enum SliceError {
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),
+    /// Loaded filament files target more slots than the project embeds;
+    /// Native indexes past its per-variant arrays (ARD-0123).
+    LoadedFilamentsExceedProject {
+        loaded: usize,
+        embedded: usize,
+    },
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
@@ -243,6 +249,10 @@ impl fmt::Display for SliceError {
                 "Invalid parameters: no face of any object contains the requested point",
             ),
             Self::InvalidInput(message) => f.write_str(message),
+            Self::LoadedFilamentsExceedProject { loaded, embedded } => write!(
+                f,
+                "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {embedded} files or add the filament to the project first"
+            ),
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
             ),
