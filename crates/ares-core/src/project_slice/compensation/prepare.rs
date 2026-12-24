@@ -16,9 +16,10 @@ pub(in crate::project_slice) fn apply_project_compensation(
     resolved_objects: &[ResolvedProjectObject],
     initial_layer_width: FloatOrPercent,
     nozzle_diameters: NozzleDiameters<'_>,
-    (scale, painting, context): (
+    (scale, painting, resolution_mm, context): (
         CoordinateScale,
         impl Iterator<Item = bool>,
+        f64,
         &mut crate::SlicerContext<'_>,
     ),
 ) -> Result<Vec<PostCompensationPrintObject>, SliceError> {
@@ -100,6 +101,7 @@ pub(in crate::project_slice) fn apply_project_compensation(
                     nozzle_diameters.by_extruder,
                     scale,
                     closing_epsilon,
+                    resolution_mm,
                     context,
                 ),
             )

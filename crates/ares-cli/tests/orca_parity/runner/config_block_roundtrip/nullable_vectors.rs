@@ -1,3 +1,5 @@
+#[path = "nullable_vectors/auto_brim_volume_groups.rs"]
+mod auto_brim_volume_groups;
 #[path = "nullable_vectors/bridge_fan_requests.rs"]
 mod bridge_fan_requests;
 #[path = "nullable_vectors/defaults_nil.rs"]

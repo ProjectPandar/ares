@@ -294,7 +294,10 @@ fn nearest_vertex_distance(polygon: &Polygon, point: Point) -> f64 {
 
 /// `ExPolygon.cpp::overlaps`: contour intersection plus containment.
 /// An area intersection is not equivalent for touching boundaries.
-pub(super) fn overlaps(left: &[ExPolygon], right: &[ExPolygon]) -> Result<bool, ClipperError> {
+pub(in crate::project_slice) fn overlaps(
+    left: &[ExPolygon],
+    right: &[ExPolygon],
+) -> Result<bool, ClipperError> {
     if left.is_empty() || right.is_empty() {
         return Ok(false);
     }
