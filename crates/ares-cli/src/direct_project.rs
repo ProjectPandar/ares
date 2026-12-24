@@ -15,6 +15,7 @@ mod context;
 mod errors;
 mod guards;
 mod presets;
+mod repetitions;
 mod replacement;
 mod slicedata;
 mod time_limit;
@@ -179,6 +180,10 @@ pub(super) async fn run(
         files,
         #[cfg(target_os = "linux")]
         &output,
+    )?;
+    repetitions::admit_non_bbl(
+        (project.is_bbl_family_3mf(), args.repetitions, selection),
+        (&output, &mut args.diagnostics),
     )?;
     let context = context
         .with_cli_manual_filament_check()
@@ -374,22 +379,13 @@ pub(super) async fn run(
         diagnostics.borrow().debug_level() >= 4,
     )?;
     #[cfg(target_os = "linux")]
-    {
-        let success = crate::result_json::Success {
-            strict_mode: args.strict_enabled(),
-            output: &output,
-            plate,
-            plate_index: plate,
-            sliced_plate,
-            upward_machines: &upward_machines,
-            downward_machines: &downward_machines,
-        };
-        if report_only {
-            success.write_report_only(warnings.take());
-        } else {
-            success.write(warnings.take());
-        }
-    }
+    context::write_success(
+        args,
+        &output,
+        (plate, sliced_plate),
+        (&upward_machines, &downward_machines),
+        (warnings, report_only),
+    );
     #[cfg(target_os = "linux")]
     pipe.finish_project();
     Ok(())
