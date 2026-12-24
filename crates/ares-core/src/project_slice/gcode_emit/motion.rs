@@ -71,7 +71,7 @@ pub(in crate::project_slice::gcode_emit) use toolchange_position::{
     capture_toolchange_position, synchronize_toolchange_position,
 };
 pub(in crate::project_slice::gcode_emit) use writer_state::{
-    apply_writer_state, refresh_writer_state,
+    apply_writer_state, first_layer_hull_placeholder, refresh_writer_state,
 };
 
 use crate::{
