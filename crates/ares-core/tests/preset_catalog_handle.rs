@@ -163,7 +163,7 @@ fn one_shot_catalog_rejects_a_vendor_with_a_missing_parent() {
     assert!(matches!(
         filter_compatible_presets(&catalog.to_string(), "AcmeM1", None),
         Err(ares_core::SliceError::InvalidPresetFile(message))
-            if message.contains("fdm_filament_common")
+            if message.text().contains("fdm_filament_common")
     ));
 }
 
@@ -216,7 +216,7 @@ fn incremental_catalog_rejects_a_forward_machine_parent() {
     assert!(matches!(
         handle.add_vendor(vendor.to_string().as_bytes()),
         Err(ares_core::SliceError::InvalidPresetFile(message))
-            if message.contains("fdm_acme_common")
+            if message.text().contains("fdm_acme_common")
     ));
     handle
         .add_vendor(acme_vendor().to_string().as_bytes())

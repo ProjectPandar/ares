@@ -80,6 +80,7 @@ pub(crate) fn load_many_with_presets(
         overrides,
         embedded,
         ground: !last_bbl_family,
+        published: false,
         fresh: Some(fresh),
         copy_count: 0,
         obj_offsets: false,

@@ -67,6 +67,7 @@ pub(super) fn load_project_source(
         .as_deref()
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .map(crate::project::embedded_mixed_metadata);
+    let filename = source.filename;
     let (mut project, mut preparation) = source.input.load(
         source.overrides,
         source.refresh,
@@ -75,6 +76,7 @@ pub(super) fn load_project_source(
             source.validate_post_process,
             source.skip_modified_gcodes,
             source.loaded,
+            filename,
         ),
     )?;
     if let Some(custom_gcodes) = source.custom_gcodes {

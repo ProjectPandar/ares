@@ -12,6 +12,9 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+#[path = "cli_malformed_setting_file/thumbnails.rs"]
+mod thumbnails;
+
 fn stock(model: &str) -> String {
     path(&format!(
         "tests/parity/adaptive-cubic-bodies/{model}-stock.3mf"
@@ -68,17 +71,8 @@ fn compare(case: &str, args: &[&str], input: &str, (file, log): (&str, bool)) {
         .map(OsString::from)
         .collect();
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
-    let native = run(runner.bin(), &root, "native", &argv);
-    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    compare_invalid_preset(&root, runner.bin(), &argv);
     let native_cwd = root.join("native/cwd");
-    let ares_cwd = root.join("ares/cwd");
-
-    assert_eq!(native.status.code(), Some(251), "{root:?}");
-    assert_eq!(
-        native.stdout, b"run found error, return -5, exit...\n",
-        "{root:?}"
-    );
-    assert_eq!(native.stderr, b"", "{root:?}");
     let native_inventory = inventory(&native_cwd);
     if log {
         assert_eq!(
@@ -96,23 +90,36 @@ fn compare(case: &str, args: &[&str], input: &str, (file, log): (&str, bool)) {
     } else {
         assert_eq!(native_inventory, ["out/", "out/result.json"], "{root:?}");
     }
+}
+
+/// Both engines refuse `argv` with `CLI_CONFIG_FILE_ERROR` and leave the same output, files and log.
+fn compare_invalid_preset(root: &Path, native_bin: &Path, argv: &[OsString]) {
+    let native = run(native_bin, root, "native", argv);
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", argv);
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+
+    assert_eq!(native.status.code(), Some(251), "{root:?}");
+    assert_eq!(
+        native.stdout, b"run found error, return -5, exit...\n",
+        "{root:?}"
+    );
+    assert_eq!(native.stderr, b"", "{root:?}");
 
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stdout, native.stdout, "{root:?}");
     assert_eq!(ares.stderr, native.stderr, "{root:?}");
-    assert_eq!(inventory(&ares_cwd), native_inventory, "{root:?}");
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
     assert!(
         result_comparison_bytes(&fs::read(ares_cwd.join("out/result.json")).unwrap())
             == result_comparison_bytes(&fs::read(native_cwd.join("out/result.json")).unwrap()),
         "complete report differs: {root:?}"
     );
-    if log {
-        assert_eq!(
-            fs::read(ares_cwd.join("00000.log")).unwrap(),
-            fs::read(native_cwd.join("00000.log")).unwrap(),
-            "{root:?}"
-        );
-    }
+    assert_eq!(
+        fs::read(ares_cwd.join("00000.log")).ok(),
+        fs::read(native_cwd.join("00000.log")).ok(),
+        "{root:?}"
+    );
 }
 
 #[test]

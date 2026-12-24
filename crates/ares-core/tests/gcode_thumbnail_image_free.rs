@@ -36,8 +36,8 @@ async fn image_free_public_project_exports_preserve_complete_streams_and_load_er
         ("empty", project::ENDER3, "", false),
         ("bbl-png", project::BBL, "32x24/PNG", false),
         ("bbl-btt", project::BBL, "32x24/BTT_TFT", false),
-        ("invalid", project::ENDER3, "bad, 1000x24/WRONG", true),
-        ("bbl-invalid", project::BBL, "bad, 1000x24/WRONG", true),
+        ("invalid", project::ENDER3, "bad, 1000x24/WRONG", false),
+        ("bbl-invalid", project::BBL, "bad, 1000x24/WRONG", false),
     ];
     let mut receipts = Vec::new();
     for (name, fixture, definitions, expected_error) in cases {
