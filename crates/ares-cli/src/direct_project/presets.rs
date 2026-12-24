@@ -111,11 +111,16 @@ fn select_upward_report(
     })
 }
 
+pub(super) fn take_diagnostics(args: &mut DirectSliceArgs) -> DiagnosticLog {
+    std::mem::replace(&mut args.diagnostics, DiagnosticLog::silent())
+}
+
 pub(super) fn load<'a>(
     project: &mut CliPresetProject,
     args: &DirectSliceArgs,
     files: (Option<&'a [String]>, Option<&'a [String]>),
     #[cfg(target_os = "linux")] output: &Path,
+    log: Option<&mut DiagnosticLog>,
 ) -> Result<ProjectPresets<'a>, CliFailure> {
     Ok(match files {
         (None, None) => {
@@ -136,6 +141,7 @@ pub(super) fn load<'a>(
                                 output,
                             },
                             source,
+                            log,
                         )
                     })
                     .transpose()?

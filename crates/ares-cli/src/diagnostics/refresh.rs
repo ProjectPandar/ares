@@ -1,0 +1,41 @@
+//! Retained refresh-file diagnostics (`OrcaSlicer.cpp:2559-2615,2697-2730`).
+
+use super::DiagnosticLog;
+
+impl DiagnosticLog {
+    pub(crate) fn refresh_wrong_name(&mut self, kind: &str, file: &str, current: &str) {
+        self.error(format_args!(
+            "wrong {kind} config file {file} loaded, current {kind} config name {current} "
+        ));
+    }
+
+    pub(crate) fn refresh_wrong_filament_name(&mut self, file: &str, current: &str, index: usize) {
+        self.error(format_args!(
+            "wrong filament config file {file} loaded, current filament config name {current}, index {index}"
+        ));
+    }
+
+    pub(crate) fn refresh_invalid_settings_type(&mut self, kind: &str, file: &str) {
+        self.error(format_args!(
+            "found invalid config type {kind} from config {file} "
+        ));
+    }
+
+    pub(crate) fn refresh_unknown_filament_type(&mut self, kind: &str, file: &str) {
+        self.error(format_args!(
+            "run: unknown config type {kind} of file {file} in load-filaments"
+        ));
+    }
+
+    pub(crate) fn refresh_filament_failure(&mut self, file: &str, index: usize) {
+        self.error(format_args!(
+            "load uptodate_filaments {file} fail, index {index}!"
+        ));
+    }
+
+    pub(crate) fn refresh_filament_count(&mut self, actual: usize, expected: usize) {
+        self.error(format_args!(
+            "uptodate_filaments size {actual} not equal to filament_count {expected} "
+        ));
+    }
+}
