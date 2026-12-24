@@ -187,3 +187,74 @@ fn h2d_layered_timelapse_and_wrapping_heads_match_native() {
     assert!(values(&native, "TL", "cur").len() > 1);
     assert!(values(&native, "WR", "cur").len() > 1);
 }
+
+#[test]
+fn h2c_layered_first_non_support_filaments_match_native() {
+    let updates = json!({ "filament_is_support": ["0", "0", "0", "1"] });
+    let project = cubes(updates, [1.0, 1.0, 1.0, 0.5]);
+    compare_layered("h2c-layered-first-non-support-", &project);
+}
+
+const THREE_OBJECT_POOL: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/by-object-first-layer-order/three-object-pool.3mf"
+));
+
+/// Prints filament 1, then filament 2, then both by object. The second
+/// filament starts on one head and moves to the other for the last object.
+fn sequential_objects(updates: Value) -> Vec<u8> {
+    let source = super::super::input::settings_variant(FOUR_PLA_PROJECT, &settings(updates));
+    let mut source = zip::ZipArchive::new(Cursor::new(source)).unwrap();
+    let mut pool = zip::ZipArchive::new(Cursor::new(THREE_OBJECT_POOL)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let is_model = |name: &str| name.starts_with("3D/") || name == "Metadata/model_settings.config";
+    for index in 0..source.len() {
+        let member = source.by_index(index).unwrap();
+        if !is_model(member.name()) {
+            output.raw_copy_file(member).unwrap();
+        }
+    }
+    for index in 0..pool.len() {
+        let mut member = pool.by_index(index).unwrap();
+        let name = member.name().to_owned();
+        if !is_model(&name) {
+            continue;
+        }
+        let mut text = String::new();
+        member.read_to_string(&mut text).unwrap();
+        if name == "3D/3dmodel.model" {
+            for (from, to) in [
+                ("60 60 0\"", "230 120 0\""),
+                ("128 128 0\"", "60 60 0\""),
+                ("200 128 1.5\"", "60 190 1.5\""),
+            ] {
+                assert_eq!(text.matches(from).count(), 1);
+                text = text.replace(from, to);
+            }
+            let items = text
+                .lines()
+                .filter(|line| line.trim_start().starts_with("<item "))
+                .collect::<Vec<_>>();
+            let reversed = items.iter().rev().copied().collect::<Vec<_>>();
+            text = text.replace(&items.join("\n"), &reversed.join("\n"));
+        } else if name == "Metadata/model_settings.config" {
+            let object = text.find("<object id=\"6\"").unwrap();
+            let part = object + text[object..].find("<part ").unwrap();
+            let filament = "\"extruder\" value=\"1\"";
+            let at = part + text[part..].find(filament).unwrap();
+            text.replace_range(at..at + filament.len(), "\"extruder\" value=\"2\"");
+        }
+        output
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        output.write_all(text.as_bytes()).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
+
+#[test]
+fn h2c_layered_first_filaments_of_each_object_match_native() {
+    let project = sequential_objects(json!({ "print_sequence": "by object" }));
+    let native = compare_layered("h2c-layered-first-filaments-by-object-", &project);
+    assert_eq!(values(&native, "FILE", "ff"), ["0,1"]);
+}
