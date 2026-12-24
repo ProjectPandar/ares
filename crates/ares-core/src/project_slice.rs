@@ -34,6 +34,7 @@ pub(crate) mod extruders;
 mod extrusion_coverage;
 mod extrusion_islands;
 mod fill_entities;
+mod fit_tower;
 pub use fill_entities::{GeneratedInfill, GeneratedIroning, InfillPath};
 pub(crate) mod gcode_emit;
 mod group_fills;

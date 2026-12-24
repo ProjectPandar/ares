@@ -53,20 +53,10 @@ pub(super) struct LoadedSlice {
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
 ) -> Result<LoadedSlice, SliceError> {
-    let direct_geometry = match source.input {
-        ProjectInput::ImportedStl(_) | ProjectInput::ImportedObj(_) | ProjectInput::Model(_) => {
-            true
-        }
-        ProjectInput::Bytes(bytes) => {
-            crate::InputFormat::detect(bytes) != crate::InputFormat::ThreeMf
-        }
-        _ => false,
-    };
-    let fit_tower = !(direct_geometry
-        && source
-            .profile
-            .as_ref()
-            .is_some_and(|profile| profile.placement == crate::profiles::Placement::None));
+    let fit_tower = super::fit_tower::should_fit_tower(
+        &source,
+        source.profile.as_ref().map(|profile| profile.placement),
+    );
     let saved = placement::saved_project(&source);
     let old_bed = saved.map(crate::project::LoadedProfileProject::capture_cli_bed);
     let old_clearance = saved

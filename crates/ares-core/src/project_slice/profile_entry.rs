@@ -254,17 +254,7 @@ pub(super) fn load_profile_slice(
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
-    let direct_geometry = matches!(
-        project.input,
-        super::ProjectInput::ImportedStl(_)
-            | super::ProjectInput::ImportedObj(_)
-            | super::ProjectInput::Model(_)
-    ) || matches!(
-        project.input,
-        super::ProjectInput::Bytes(bytes)
-            if crate::InputFormat::detect(bytes) != crate::InputFormat::ThreeMf
-    );
-    let fit_tower = !(direct_geometry && profile.placement == Placement::None);
+    let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
     let (mut loaded, mut preparation, placed_without_rotations) = load_and_place_with_preparation(
         project,
         profile,
