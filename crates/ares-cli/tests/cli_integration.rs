@@ -49,10 +49,6 @@ mod plugin_attachment;
 mod plugin_reload;
 #[path = "processor_output_isolation.rs"]
 mod processor_output_isolation;
-#[path = "project_filament_refresh.rs"]
-mod project_filament_refresh;
-#[path = "project_preset_selection.rs"]
-mod project_preset_selection;
 #[path = "reproducible_output.rs"]
 mod reproducible_output;
 #[path = "skirt_gcode.rs"]

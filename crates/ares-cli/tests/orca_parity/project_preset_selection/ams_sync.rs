@@ -89,7 +89,7 @@ fn compare(label: &str, catalog: &Value, fixture: &Value) -> Result<(), String> 
 #[test]
 fn browser_binding_requests_match_the_native_slot_state() {
     let fixture: Value = serde_json::from_str(include_str!(
-        "../../../../web/e2e/ams-sync-page/fixture.json"
+        "../../../../../web/e2e/ams-sync-page/fixture.json"
     ))
     .unwrap();
     let mut checks = Checks::default();
