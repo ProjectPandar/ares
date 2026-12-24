@@ -299,6 +299,9 @@ mod several_inputs_matrix;
 #[path = "several_inputs_saved_first.rs"]
 mod several_inputs_saved_first;
 #[cfg(test)]
+#[path = "several_inputs_settings.rs"]
+mod several_inputs_settings;
+#[cfg(test)]
 #[path = "short_curled_entity.rs"]
 mod short_curled_entity;
 #[path = "simple_rotation_list.rs"]
