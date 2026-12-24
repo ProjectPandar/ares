@@ -255,7 +255,7 @@ fn export(
         if is_preset_stage_error(&err) {
             return preset_stage_failure(err, &mut *args.diagnostics, &report_path);
         }
-        match err {
+        match &err {
             SliceError::ModelRead(_)
                 if args.inputs.len() == 1
                     && args.inputs[0]
@@ -293,11 +293,14 @@ fn export(
             }
             SliceError::PostProcessNotSupported | SliceError::InvalidValuesInProject(_) => {
                 crate::failure::slice_error_to_failure(
-                    err,
+                    err.clone(),
                     &report_path,
                     #[cfg(target_os = "linux")]
                     0,
                 )
+            }
+            SliceError::StlRepairOrderDependentHole => {
+                failure(StlExportFailure::Unsupported, err.to_string())
             }
             _ => failure(StlExportFailure::Input, err.to_string()),
         }
