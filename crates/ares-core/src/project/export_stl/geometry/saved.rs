@@ -100,7 +100,6 @@ fn load_project(
         if loaded.project().objects().is_empty() {
             return Err(invalid(EMPTY_MESSAGE));
         }
-        loaded.validate_post_process()?;
         crate::profiles::project_for_3mf_export(
             (input, presets, &crate::ConfigOverrides::default()),
             Box::new(loaded),

@@ -35,6 +35,7 @@ mod slice_error;
 mod slicer_context;
 mod step;
 mod stl;
+mod stod;
 
 pub use cad::CadImportOptions;
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
@@ -177,6 +178,7 @@ pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,
     slice_with_profiles_validated,
 };
+pub use project::is_bbl_family_3mf_input;
 pub use project::{
     AmfLoadError, CliModel, CliSavedSlicedProject, CliUnsliced3mf, ConfigSubstitution,
     CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata,

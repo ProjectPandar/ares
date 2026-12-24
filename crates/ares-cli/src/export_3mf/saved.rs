@@ -82,9 +82,6 @@ pub(super) fn export(
             CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
         })?;
     }
-    if let Err(error) = project.check_post_process() {
-        return Ok(Err(error));
-    }
     if args.repair == Some(true)
         && let Err(error) = project.repair_volumes()
     {
@@ -183,6 +180,7 @@ pub(super) fn export(
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
     let context = SlicerContext::new(0)
+        .with_normative_check(false)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)

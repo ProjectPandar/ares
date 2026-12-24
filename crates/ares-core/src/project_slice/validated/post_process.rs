@@ -3,7 +3,7 @@ use crate::{Project, SliceError};
 /// Reject a nonempty `post_process` array in the embedded 3MF config
 /// before preset overlay (`OrcaSlicer.cpp:1800-1809`).
 pub(crate) fn validate_post_process(project: &Project) -> Result<(), SliceError> {
-    if project.documents().embedded_post_process_nonempty {
+    if project.documents().embedded_post_process_nonempty && project.documents().bbl_family_3mf {
         return Err(SliceError::PostProcessNotSupported);
     }
     Ok(())

@@ -17,6 +17,10 @@ impl Admission {
         Self { project: None }
     }
 
+    pub(super) fn is_open(&self) -> bool {
+        self.project.is_some()
+    }
+
     pub(super) fn take(&mut self) -> Option<CliPresetProject> {
         self.project.take()
     }
