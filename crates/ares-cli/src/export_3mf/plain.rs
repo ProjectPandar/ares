@@ -35,7 +35,7 @@ pub(super) fn export(
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let mut project = match preloaded {
         Some(project) => project,
-        None => match CliPresetProject::open(bytes, args.allow_newer_file) {
+        None => match CliPresetProject::open_3mf_named(bytes, args.allow_newer_file, filename) {
             Ok(project) => project,
             Err(error) => return Ok(Err(error)),
         },

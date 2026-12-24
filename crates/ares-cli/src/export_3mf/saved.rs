@@ -54,10 +54,11 @@ pub(super) fn export(
         &super::progress::Progress,
     ),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let mut project = match CliSavedSlicedProject::admit(input, args.allow_newer_file) {
-        Ok(project) => project,
-        Err(error) => return Ok(Err(error)),
-    };
+    let mut project =
+        match CliSavedSlicedProject::admit_named(input, args.allow_newer_file, filename) {
+            Ok(project) => project,
+            Err(error) => return Ok(Err(error)),
+        };
     if !project.has_single_saved_plate() {
         if args.selection == Some(0) && (args.min_save || args.load_settings.is_some()) {
             return Err(super::unsupported_option(version_report, "--slice"));

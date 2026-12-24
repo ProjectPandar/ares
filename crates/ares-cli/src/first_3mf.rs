@@ -291,7 +291,11 @@ pub(super) fn admit(
         }
         Err(_) => return Ok(Admission::none()),
     };
-    let project = match CliPresetProject::open_3mf(bytes, allow_newer_file) {
+    let project = match CliPresetProject::open_3mf_named(
+        bytes,
+        allow_newer_file,
+        first.to_str().unwrap_or_default(),
+    ) {
         Ok(project) => project,
         Err(error) => {
             let path = report.unwrap_or_else(|| Path::new("result.json"));

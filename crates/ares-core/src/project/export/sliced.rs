@@ -157,7 +157,7 @@ pub async fn export_saved_sliced_3mf_with_gcode(
     context: SlicerContext<'_>,
     gcode: Option<&[u8]>,
 ) -> Result<Vec<u8>, SliceError> {
-    CliSavedSlicedProject::open(input, false, SavedArchiveConfig::Secure)?.export_inner(
+    CliSavedSlicedProject::open(input, false, SavedArchiveConfig::Secure, "")?.export_inner(
         filename,
         min_save,
         (None, None, None, None),
@@ -185,6 +185,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         input: &'a [u8],
         check_version: bool,
         archive_config: SavedArchiveConfig,
+        filename: &str,
     ) -> Result<Self, SliceError> {
         if input.is_empty() {
             return Err(SliceError::model_read(SliceError::EmptyInput));
@@ -201,6 +202,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             &mut archive,
             check_version,
             connection_fields,
+            filename,
         )?;
         Ok(Self {
             input,

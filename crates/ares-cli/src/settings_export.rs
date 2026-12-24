@@ -214,7 +214,12 @@ fn export_json(
         Some(project) => project,
         None => {
             let project = fs::read(request.input)?;
-            CliPresetProject::open_3mf(project, request.allow_newer_file).map_err(|error| {
+            CliPresetProject::open_3mf_named(
+                project,
+                request.allow_newer_file,
+                request.input.to_str().unwrap_or_default(),
+            )
+            .map_err(|error| {
                 if matches!(
                     error,
                     SliceError::FileVersionNotSupported | SliceError::ModelRead(_)

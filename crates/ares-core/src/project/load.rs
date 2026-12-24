@@ -108,6 +108,7 @@ pub(crate) fn load_project_with_preparation(
         overrides,
         Some(RetainedConnectionFields::Reset),
         (false, false),
+        "",
     )?;
     Ok((loaded.project, loaded.preparation))
 }
@@ -120,6 +121,7 @@ pub(crate) fn load_project_for_profiles(
         &crate::ConfigOverrides::default(),
         None,
         (false, false),
+        "",
     )?;
     Ok((loaded.project, loaded.preparation))
 }
@@ -129,6 +131,7 @@ fn load_project_raw(
     overrides: &crate::ConfigOverrides,
     retained_defaults: Option<RetainedConnectionFields>,
     cli_flags: (bool, bool),
+    filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (cli_import, _) = cli_flags;
     let mut archive = if input.is_empty() {
@@ -137,7 +140,13 @@ fn load_project_raw(
         ProjectArchive::open(input, ArchiveLimits::PROJECT)
     }
     .map_err(|error| import_error(error, cli_import))?;
-    load_project_from_archive(&mut archive, overrides, retained_defaults, cli_flags)
+    load_project_from_archive(
+        &mut archive,
+        overrides,
+        retained_defaults,
+        cli_flags,
+        filename,
+    )
 }
 
 fn import_error(error: SliceError, cli_import: bool) -> SliceError {
@@ -153,6 +162,7 @@ fn load_project_from_archive(
     overrides: &crate::ConfigOverrides,
     retained_defaults: Option<RetainedConnectionFields>,
     (capture_cli_metadata, check_version): (bool, bool),
+    filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (prefetched_rels, prefetched_root) = if check_version {
         profile_project::prefetch_and_check_version(archive)?
@@ -184,13 +194,13 @@ fn load_project_from_archive(
     )
     .map_err(model_read)?;
 
-    let model_settings = model_settings::load(archive)?.unwrap_or_default();
+    let mut model_settings = model_settings::load(archive)?.unwrap_or_default();
     previews::validate_plate_previews(&model_settings)?;
     let slice_info: SliceInfo = read_optional(archive, SLICE_INFO_PATH)?
         .map(|bytes| deserialize_xml(&bytes, XmlRole::SliceInfo))
         .transpose()?
         .unwrap_or_default();
-    let metadata = metadata::index(&model_settings)?;
+    let mut metadata = metadata::index(&model_settings)?;
     let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
         .map(|bytes| {
             FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))
@@ -264,7 +274,7 @@ fn load_project_from_archive(
     let (project_settings_raw, settings) =
         settings::resolve(project_settings_raw, overrides, retained_defaults)?;
 
-    let (models, mut objects) =
+    let (mut models, mut objects) =
         assemble::project_domain(&graph, &metadata, &model_settings, saved_filament_limit)?;
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
@@ -274,6 +284,39 @@ fn load_project_from_archive(
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
     super::brim_ear_points::load(archive, &archive_paths, &mut objects)?;
     let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;
+    let published = graph
+        .root()
+        .document
+        .metadata
+        .iter()
+        .any(|entry| entry.name == "orca_published" && entry.value == "1");
+    if !filename.is_empty() && !root_is_bbl_family && !published {
+        let build_object_ids: Vec<u32> = graph
+            .root()
+            .document
+            .build
+            .items
+            .iter()
+            .map(|item| item.object_id)
+            .collect();
+        let xml_names = graph
+            .models
+            .iter()
+            .flat_map(|model| &model.document.resources.objects)
+            .map(|object| (object.id, object.name.clone()))
+            .collect();
+        if super::domain::split_objects(
+            &mut models,
+            &mut objects,
+            filename,
+            &build_object_ids,
+            &xml_names,
+            Some(&mut model_settings),
+        ) > 0
+        {
+            metadata = metadata::index(&model_settings)?;
+        }
+    }
     // bbs_3mf.cpp:1539-1551: OrcaSlicer metadata takes precedence over Application.
     let preset_file_version = graph
         .models

@@ -23,7 +23,12 @@ pub(super) fn admit(
     };
     let mut admitted = match preloaded {
         Some(project) => project,
-        None => CliPresetProject::open(input, args.allow_newer_file).map_err(map_err)?,
+        None => CliPresetProject::open_3mf_named(
+            input,
+            args.allow_newer_file,
+            args.input.to_str().unwrap_or_default(),
+        )
+        .map_err(map_err)?,
     };
     admitted.check_post_process(context).map_err(map_err)?;
     if args.repair {

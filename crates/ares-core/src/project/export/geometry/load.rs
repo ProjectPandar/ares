@@ -1,6 +1,4 @@
-use super::plain_labels::{
-    PlainLoad, arranged_plates, filename_stem, fresh_volumes, identify_labels,
-};
+use super::plain_labels::{PlainLoad, arranged_plates, fresh_volumes};
 use super::*;
 
 pub(crate) struct PlainEmbedded {
@@ -220,24 +218,21 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
         .project_settings_raw
         .embedded_parse_error()
         .map(str::to_owned);
-    // Split multi-instance objects (`bbs_3mf.cpp:2140-2185`) before
-    // conversion and arrangement.
     let copy_count = if ground
         && project
             .objects()
             .iter()
             .any(|object| object.instances().len() > 1)
     {
-        let mut roots: Vec<_> = project.objects().iter().collect();
-        roots.sort_by_key(|object| object.id());
-        let labels = identify_labels(&doc, &roots, ground);
+        let build_object_ids: Vec<u32> =
+            doc.build.items.iter().map(|item| item.object_id).collect();
         let xml_names = doc
             .resources
             .objects
             .iter()
             .map(|object| (object.id, object.name.clone()))
             .collect();
-        project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels)
+        project.split_loaded_objects(filename, &build_object_ids, &xml_names)
     } else {
         0
     };

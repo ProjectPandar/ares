@@ -34,6 +34,7 @@ mod instance;
 pub(crate) use instance::InstancePvs;
 mod instance_copies;
 mod instance_split;
+pub(crate) use instance_split::split_objects;
 mod model_snapshot;
 pub(crate) use model_snapshot::ModelSnapshot;
 mod object;

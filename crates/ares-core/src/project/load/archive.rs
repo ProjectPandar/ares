@@ -111,13 +111,13 @@ fn read_archive(
         .flatten()
         .collect::<BTreeMap<_, _>>();
     let info = identity.info(strategy, config_loaded);
-    let model_settings = if identity.origin != ThreeMfOrigin::Prusa {
+    let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
         super::model_settings::load(&mut archive)?.unwrap_or_default()
     } else {
         ModelSettings::default()
     };
-    let metadata = metadata::index(&model_settings)?;
-    let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
+    let mut metadata = metadata::index(&model_settings)?;
+    let (mut models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
         assemble::prusa_domain(
             &graph,
             &mut archive,
@@ -160,6 +160,40 @@ fn read_archive(
     crate::project::layer_config_ranges::load(&mut archive, &paths, &mut objects)?;
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
+    let published = graph
+        .root()
+        .document
+        .metadata
+        .iter()
+        .any(|entry| entry.name == "orca_published" && entry.value == "1");
+    let bbl_family = super::is_bbl_family_metadata(&graph.root().document.metadata);
+    let build_object_ids: Vec<u32> = graph
+        .root()
+        .document
+        .build
+        .items
+        .iter()
+        .map(|item| item.object_id)
+        .collect();
+    let xml_names = graph
+        .models
+        .iter()
+        .flat_map(|model| &model.document.resources.objects)
+        .map(|object| (object.id, object.name.clone()))
+        .collect();
+    if !bbl_family
+        && !published
+        && crate::project::domain::split_objects(
+            &mut models,
+            &mut objects,
+            filename,
+            &build_object_ids,
+            &xml_names,
+            Some(&mut model_settings),
+        ) > 0
+    {
+        metadata = metadata::index(&model_settings)?;
+    }
     let Some(request) = request else {
         if bbl_second {
             if objects.is_empty() {
