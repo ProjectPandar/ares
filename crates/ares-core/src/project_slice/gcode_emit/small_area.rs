@@ -14,6 +14,7 @@ pub(super) fn from_traversal(
     // GCode.cpp:2548-2549 constructs the global model; the current region
     // gate is evaluated separately at the segment emission boundary.
     SmallAreaInfillFlowCompensation::parse(model.clone(), true, true, true)
+        .map_err(|error| super::slicing_error(traversal, error.message()))
 }
 
 #[derive(Clone, Copy, Debug, Default)]
