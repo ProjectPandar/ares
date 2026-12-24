@@ -27,6 +27,7 @@ pub(super) struct SavedExport<'a> {
     pub uptodate_filaments: Option<&'a str>,
     pub enable_timelapse: bool,
     pub overrides: &'a ConfigOverrides,
+    pub cli_bbl_3mf: bool,
 }
 
 pub(super) type Pending = Option<(PathBuf, Result<Vec<u8>, CliFailure>)>;
@@ -55,6 +56,7 @@ pub(super) fn saved_export<'a>(
         uptodate_filaments: args.uptodate_filaments.as_deref(),
         enable_timelapse: args.enable_timelapse,
         overrides,
+        cli_bbl_3mf: true,
     }
 }
 
@@ -76,6 +78,7 @@ fn saved_export_from_plates<'a>(
         uptodate_filaments: args.uptodate_filaments,
         enable_timelapse: args.enable_timelapse,
         overrides,
+        cli_bbl_3mf: true,
     }
 }
 
@@ -176,6 +179,7 @@ pub(super) fn run(
         uptodate_filaments: args.uptodate_filaments.as_deref(),
         enable_timelapse: args.enable_timelapse,
         overrides,
+        cli_bbl_3mf: args.inputs.len() == 1,
     };
     let preloaded = admission.take();
     let (json, upward) = export_json(
@@ -268,8 +272,11 @@ fn export_json(
             loaded_sources: None,
             overrides: request.overrides,
         };
-        let (refresh, catalog) =
-            crate::native_refresh::load_for_saved_export(request, source, &presets)?;
+        let (refresh, catalog) = if request.cli_bbl_3mf {
+            crate::native_refresh::load_for_saved_export(request, source, &presets)?
+        } else {
+            (None, None)
+        };
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         }
@@ -307,28 +314,35 @@ fn export_explicit(
     )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
-    project
-        .export_settings_with_load_settings(
+    let exported = if request.cli_bbl_3mf {
+        project.export_settings_with_load_settings(
             &files.request(&settings, &filaments, request.overrides),
             request.enable_timelapse,
             request.overrides,
         )
-        .map_err(|error| match error {
-            SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
-                if matches!(error, SliceError::ProcessNotCompatible)
-                    && let Some(log) = log
-                {
-                    log.process_not_compatible();
-                }
-                slice_error_to_failure(
-                    error,
-                    request.report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
+    } else {
+        project.export_settings_with_load_settings_after_saved(
+            &files.request(&settings, &filaments, request.overrides),
+            request.enable_timelapse,
+            request.overrides,
+        )
+    };
+    exported.map_err(|error| match error {
+        SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
+            if matches!(error, SliceError::ProcessNotCompatible)
+                && let Some(log) = log
+            {
+                log.process_not_compatible();
             }
-            other => io::Error::other(other).into(),
-        })
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        }
+        other => io::Error::other(other).into(),
+    })
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {

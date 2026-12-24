@@ -86,6 +86,28 @@ impl CliPresetProject {
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
     ) -> Result<Vec<u8>, SliceError> {
+        self.export_settings_with_load_settings_for_cli(request, enable_timelapse, overrides, true)
+    }
+
+    /// Saved project first with later non-3MF inputs: the final positional
+    /// input clears `is_bbl_3mf`, so the BBL-only prime-tower and recenter
+    /// steps stay off (`OrcaSlicer.cpp:1740,4426`).
+    pub fn export_settings_with_load_settings_after_saved(
+        self,
+        request: &LoadSettingsRequest<'_>,
+        enable_timelapse: bool,
+        overrides: &ConfigOverrides,
+    ) -> Result<Vec<u8>, SliceError> {
+        self.export_settings_with_load_settings_for_cli(request, enable_timelapse, overrides, false)
+    }
+
+    fn export_settings_with_load_settings_for_cli(
+        self,
+        request: &LoadSettingsRequest<'_>,
+        enable_timelapse: bool,
+        overrides: &ConfigOverrides,
+        cli_bbl_3mf: bool,
+    ) -> Result<Vec<u8>, SliceError> {
         if !self.is_bbl_family_3mf() {
             return Err(SliceError::InvalidInput(
                 "expected a BBL-family 3MF".to_owned(),
@@ -116,13 +138,27 @@ impl CliPresetProject {
             retained_refresh: None,
             full_fff_config: None,
         };
-        let (project, preparation) = Project::from_3mf_with_profiles(
-            (input.as_slice(), loaded),
-            profile,
-            overrides,
-            (None, &crate::plater::NO_EDITS),
-            None,
-        )?;
+        let (project, preparation) = if cli_bbl_3mf {
+            Project::from_3mf_with_profiles(
+                (input.as_slice(), loaded),
+                profile,
+                overrides,
+                (None, &crate::plater::NO_EDITS),
+                None,
+            )?
+        } else {
+            let (project, preparation) = match loaded {
+                Some(loaded) => loaded.into_profile_project()?,
+                None => crate::project::load_project_for_profiles(input.as_slice())?,
+            };
+            Project::with_3mf_profiles(
+                (project, preparation),
+                profile,
+                overrides,
+                (None, &crate::plater::NO_EDITS),
+                (None, None, false),
+            )?
+        };
         // Config.cpp's preset deserializer binds vector-valued preset tokens
         // as vectors before ConfigBase::save_to_json calls vserialize().
         let mut raw = project.documents().project_settings_raw.clone();

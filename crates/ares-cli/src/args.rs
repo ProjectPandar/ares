@@ -172,8 +172,8 @@ pub(crate) struct DirectSliceArgs {
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) skip_objects: Vec<i32>,
     /// One signed object count per STL input for direct slicing.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
-        conflicts_with_all = ["export_3mf", "export_settings"])]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true,
+        conflicts_with_all = ["export_3mf"])]
     pub(crate) clone_objects: Vec<i32>,
     /// Data directory for slicing and export preset lookup.
     #[arg(long, allow_hyphen_values = true, value_parser = OsStringValueParser::new().map(PathBuf::from))]
@@ -185,7 +185,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true, value_name = "3MF")]
     pub(crate) export_3mf: Option<PathBuf>,
     /// Export positional STLs as binary STLs without slicing.
-    #[arg(long, conflicts_with_all = ["export_settings", "export_stls"])]
+    #[arg(long, conflicts_with_all = ["export_stls"])]
     pub(crate) export_stl: bool,
     /// Directory to export per-plate slicing cache data after the G-code is written.
     #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]

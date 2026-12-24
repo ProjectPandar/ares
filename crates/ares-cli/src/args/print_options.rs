@@ -173,11 +173,17 @@ fn enum_keys(definition: &OptionDefinition, metadata: &OptionMetadata) -> &'stat
 }
 
 fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
+    let first_is_3mf = args
+        .inputs
+        .first()
+        .and_then(|input| crate::input_extension(input))
+        .as_deref()
+        == Some("3mf");
     let saved_project = matches!(
         args.inputs.as_slice(),
         [input] if crate::input_extension(input).as_deref() == Some("3mf")
     );
-    saved_project
+    (saved_project
         && ((args.selection.is_some_and(|plate| plate >= 0) && args.outputdir.is_some())
             || (args.selection.is_some_and(|plate| plate > 0)
                 && !args.uptodate
@@ -185,7 +191,8 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
                 && !args.convert_unit
                 && args.mtcpp.is_none())
             || args.export_3mf.is_some()
-            || args.export_settings.is_some())
+            || args.export_settings.is_some()))
+        || (first_is_3mf && args.inputs.len() > 1 && args.export_settings.is_some())
 }
 
 /// `OrcaSlicer.cpp:1355,4246-4262`: with STL input `--printer-technology` only seeds the

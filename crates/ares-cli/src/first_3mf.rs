@@ -173,6 +173,17 @@ pub(super) fn admit_direct(
             }
         };
         let model = load_input_model(path, &bytes, index == 0, selection, &report)?;
+        if model.is_none() {
+            return Err(CliFailure::invalid_model_input(
+                path,
+                #[cfg(target_os = "linux")]
+                &report,
+            )
+            .with_stderr(format!(
+                "{}: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.\n",
+                path.display()
+            )));
+        }
         let filename = path
             .file_name()
             .and_then(|name| name.to_str())

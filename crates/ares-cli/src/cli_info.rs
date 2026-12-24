@@ -175,6 +175,18 @@ pub(super) fn run_export_stl_with_info(
         print_info_only(args, admission)?;
         args.info = false;
     }
+    if let Some(destination) = args.export_settings.clone() {
+        let input = args.inputs[0].clone();
+        let overrides = crate::preset_sources::take_cli_config_overrides(args)?;
+        let mut warnings = crate::PositionalWarnings::default();
+        crate::settings_export::run(
+            (&input, &destination),
+            args,
+            &overrides,
+            &mut warnings,
+            admission,
+        )?;
+    }
     crate::export_stl::run_direct(args, admission)
 }
 
