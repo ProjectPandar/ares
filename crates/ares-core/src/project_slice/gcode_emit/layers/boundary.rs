@@ -354,14 +354,7 @@ pub(super) fn append<'a>(
     if first_layer {
         let command = crate::gcode_junction_deviation::junction_deviation_command(
             state.options.gcode_flavor,
-            traversal
-                .resolved
-                .views
-                .full
-                .process
-                .object
-                .default_junction_deviation
-                .get_at(state.options.nozzle_config_index),
+            state.options.default_junction_deviation,
             traversal
                 .resolved
                 .views

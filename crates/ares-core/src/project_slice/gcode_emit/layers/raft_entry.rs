@@ -75,9 +75,9 @@ pub(super) fn emit(
                 reversal,
             },
             first_layer,
-            |_, _, current_seam_gap: &mut crate::FloatOrPercent| {
+            |_, state: &mut motion::EmitState| {
+                state.reset_region(traversal);
                 let region = &traversal.resolved.views.full.process.region;
-                *current_seam_gap = region.seam_gap;
                 (
                     region.sparse_infill_density.0,
                     region.is_infill_first.0,
