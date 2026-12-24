@@ -111,20 +111,21 @@ pub(super) fn insert(
     );
     if contact {
         for (key, temperatures) in [
-            ("temperature", &filament.print.nozzle_temperature.0),
+            ("temperature", &filament.print.nozzle_temperature),
             (
                 "first_layer_temperature",
-                &filament.print.nozzle_temperature_initial_layer.0,
+                &filament.print.nozzle_temperature_initial_layer,
             ),
         ] {
-            let mut values = temperatures
-                .iter()
-                .map(|t| Value::Integer(i64::from(t.0)))
-                .collect::<Vec<_>>();
-            if let Some(value) = values.get_mut(tool) {
-                *value = Value::Integer(i64::from(temperature));
-            }
-            config.insert(key, Value::List(values));
+            let filaments = filament.gcode.filament_type.0.len();
+            config.insert(
+                key,
+                tool_transition::temperature::with_interface(
+                    temperatures,
+                    filaments,
+                    (tool, temperature),
+                ),
+            );
         }
     }
     config.insert(
