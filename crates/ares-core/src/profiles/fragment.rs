@@ -99,6 +99,8 @@ impl ProfileFragment {
                     | crate::project::raw_settings::RawConfigValue::List(_)
             )
         });
+        crate::options::json_deserialize::decode_document_scalar_strings(&mut values)
+            .map_err(SliceError::InvalidInput)?;
         // OrcaSlicer.cpp::load_config_file loads into an empty DynamicPrintConfig;
         // collection defaults belong to resolved presets, not flattened files.
         Self::from_catalog_values(values, BTreeMap::new(), false, None).map(|(profile, _)| profile)
