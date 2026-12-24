@@ -327,7 +327,7 @@ fn compose_with_project(
     }
     let overlay = stl_slice_overlay && flattened && machine.is_some() && process.is_some();
     let selection = match embedded {
-        Some(config) => ProfileSelection::for_project_without_filaments(process, machine, config)?,
+        Some(_) => ProfileSelection::for_project_without_filaments(process, machine)?,
         None if direct_stl && request.filaments.is_empty() => {
             ProfileSelection::for_cli_stl_without_filaments(process, machine)
         }
