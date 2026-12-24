@@ -18,7 +18,6 @@ pub(super) const MITER_LIMIT: f64 = 2.0;
 /// grid over them, and per-contour cumulative distances.
 #[derive(Clone)]
 pub(super) struct Boundary {
-    pub(super) scaled_spacing: f32,
     pub(super) contours: Vec<Vec<Point>>,
     pub(super) grid: EdgeGrid,
     pub(super) contour_lengths: Vec<Vec<f64>>,
@@ -125,7 +124,6 @@ impl Boundary {
             .map(|contour| cumulative_distances(contour))
             .collect();
         Ok(BuildResult::Ready(Boundary {
-            scaled_spacing,
             contours,
             grid,
             contour_lengths,
@@ -251,7 +249,6 @@ impl Boundary {
             .map(|contour| cumulative_distances(contour))
             .collect();
         Ok(BuildResult::Ready(Boundary {
-            scaled_spacing,
             contours,
             grid,
             contour_lengths,

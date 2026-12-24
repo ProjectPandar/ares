@@ -111,14 +111,18 @@ pub(super) fn route(
     let normal_support_below = geometry
         .support_islands
         .and_then(|layer| layer.normal_support_below);
-    // An internal SupportLayer route bypasses the object safe zone (OrcaSlicer 2.5.0 :1271–1274).
-    if (use_external || normal_support_below.is_none())
-        && (boundary.safe_zone.is_empty()
-            || boundary
-                .safe_zone
-                .iter()
-                .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon)))
-    {
+    let is_support_layer = normal_support_below.is_some();
+    // AvoidCrossingPerimeters.cpp:1255-1275: support layers always take the
+    // internal route; non-support layers route only when outside the safe zone;
+    // the external planner is entered without the safe-zone gate.
+    let route_internal = !use_external
+        && (is_support_layer
+            || (!boundary.safe_zone.is_empty()
+                && !boundary
+                    .safe_zone
+                    .iter()
+                    .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon))));
+    if !route_internal && !use_external {
         return Ok(Vec::new());
     }
     if boundary
@@ -195,10 +199,19 @@ pub(super) fn route(
     } else {
         boundary.internal.as_ref().expect("built above")
     };
-    let (mut path, _intersections) = router::avoid_perimeters(boundary, scaled_start, scaled_end)
-        .map_err(|error| {
-        SliceError::InvalidInput(format!("avoid-crossing routing: {error:?}"))
-    })?;
+    let router_spacing = geometry
+        .support_islands
+        .and_then(|layer| layer.scaled_default_perimeter_spacing)
+        .or_else(|| {
+            scale
+                .checked_scale(f64::from(geometry.avoid_crossing.perimeter_spacing))
+                .map(|spacing| spacing as f32)
+        })
+        .unwrap_or(0.0);
+    let (mut path, _intersections) =
+        router::avoid_perimeters(boundary, scaled_start, scaled_end, router_spacing).map_err(
+            |error| SliceError::InvalidInput(format!("avoid-crossing routing: {error:?}")),
+        )?;
     // Upstream restores the original endpoints before measuring and
     // emitting (`result_pl.points.front() = start`, `back() = end` at
     // `AvoidCrossingPerimeters.cpp:1261-1262` and `:1278-1279`).
