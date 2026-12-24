@@ -258,3 +258,59 @@ fn h2c_layered_first_filaments_of_each_object_match_native() {
     let native = compare_layered("h2c-layered-first-filaments-by-object-", &project);
     assert_eq!(values(&native, "FILE", "ff"), ["0,1"]);
 }
+
+#[test]
+fn generic_two_heads_tower_interface_temperature_matches_native() {
+    let updates = json!({
+        "printer_model": "Generic Two Head",
+        "extruder_max_nozzle_count": ["1", "1"],
+        "enable_prime_tower": "1",
+    });
+    let project = cubes(updates, SHORT_LAST_TWO);
+    let native = compare_static("generic-two-heads-interface-temperature-", &project);
+    assert!(values(&native, "CF", "nt").len() > 1);
+    assert!(values(&native, "FS", "nt").len() > 1);
+}
+
+const SINGLE_HEAD_TOWER: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/by-object-filament-header/ordinary-by-layer-tower.3mf"
+));
+
+/// The project saves one temperature for its three filaments.
+#[test]
+fn single_head_tower_interface_temperature_matches_native() {
+    let updates = json!({
+        "enable_tower_interface_features": "1",
+        "change_filament_gcode": probe("CF", ""),
+        "filament_start_gcode": vec![probe("FS", ""); 3],
+    });
+    let project =
+        super::super::input::settings_variant(SINGLE_HEAD_TOWER, updates.as_object().unwrap());
+    let native = compare_static("single-head-interface-temperature-", &project);
+    assert!(values(&native, "CF", "nt").len() > 1);
+    assert!(values(&native, "FS", "nt").len() > 1);
+}
+
+const SINGLE_HEAD_CONTACT_TOWER: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/parity/mixed-filament-runtime/parts-type2-tower.3mf"
+));
+
+#[test]
+fn single_head_tower_interface_temperature_on_type1_matches_native() {
+    let updates = json!({
+        "wipe_tower_type": "type1",
+        "prime_tower_skip_points": "0",
+        "enable_tower_interface_features": "1",
+        "filament_adhesiveness_category": ["0", "100", "0"],
+        "change_filament_gcode": probe("CF", ""),
+    });
+    let project = super::super::input::settings_variant(
+        SINGLE_HEAD_CONTACT_TOWER,
+        updates.as_object().unwrap(),
+    );
+    let native = compare_static("single-head-type1-interface-temperature-", &project);
+    assert!(values(&native, "CF", "t").len() > 1);
+    assert!(values(&native, "CF", "ft").len() > 1);
+}
