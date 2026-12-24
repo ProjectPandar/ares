@@ -65,6 +65,12 @@ mod c5_support_crossing;
 #[path = "sweep_parity/c6_belt_scarf.rs"]
 mod c6_belt_scarf;
 
+#[path = "sweep_parity/a_by_layer_brim_travel.rs"]
+mod a_by_layer_brim_travel;
+
+#[path = "sweep_parity/a_raft_crossing_travel.rs"]
+mod a_raft_crossing_travel;
+
 #[path = "sweep_parity/c1_tower_fit_flush.rs"]
 mod c1_tower_fit_flush;
 
