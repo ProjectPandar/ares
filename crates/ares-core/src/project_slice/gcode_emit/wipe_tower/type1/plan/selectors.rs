@@ -119,7 +119,7 @@ impl Plan {
         if !self.needs_ramming(change.old, change.new, layer) {
             return;
         }
-        let source = self.categories[change.old];
+        let source = self.filament_categories[change.old];
         order.add(source, 0.0);
         let depth = depths.entry(source).or_default();
         depth.ramming = true;

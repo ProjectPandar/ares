@@ -55,8 +55,21 @@ pub(super) fn append(
     };
     for expolygon in fill.expolygons {
         let base = base.with_bounding_box(body_bounds.for_surface(&expolygon, object_bounds)?);
+        let symmetric_y_axis = params.symmetric_infill_y_axis.then(|| {
+            (base
+                .extended_object_min_x
+                .expect("consistent lockedzag bounds")
+                + base
+                    .extended_object_max_x
+                    .expect("consistent lockedzag bounds"))
+                / 2
+        });
+        let mut mirrored = expolygon.clone();
+        if let Some(axis) = symmetric_y_axis {
+            mirrored.symmetric_y(axis);
+        }
         let pairs = locked_zag::fill_surface_locked_zag(
-            &expolygon,
+            &mirrored,
             &base,
             &lock_param,
             locked_zag::LockedZagDepths {
@@ -71,7 +84,15 @@ pub(super) fn append(
                 sub.density = density;
                 sub.horiz_move = horiz_move;
                 sub.locked_zag = locked_zag;
-                fill_rectilinear_surface(exp, sub, scale).map(|out| out.polylines)
+                let mut generated = fill_rectilinear_surface(exp, sub, scale)?;
+                if let Some(axis) = symmetric_y_axis {
+                    generated
+                        .polylines
+                        .iter_mut()
+                        .flat_map(|polyline| polyline.points_mut())
+                        .for_each(|point| *point = point.symmetric_y(axis));
+                }
+                Ok(generated.polylines)
             },
         )
         .map_err(geometry_error)?;

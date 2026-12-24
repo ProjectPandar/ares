@@ -130,7 +130,7 @@ pub(super) fn defer_layer_change_lift(state: &mut EmitState) {
 }
 
 pub(super) fn end_layer_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState) {
-    if state.options.retract_when_changing_layer && state.positioned {
+    if state.options.retract_when_changing_layer {
         if state.traditional_timelapse && !state.has_insert_timelapse_gcode {
             // Traditional timelapse prints (i3 structure or multi-nozzle)
             // retract immediately at the layer end (`GCode.cpp:5527-5546`

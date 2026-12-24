@@ -57,6 +57,7 @@ pub(super) struct Plan {
     printable_height: NullableFloats,
     last_change_layer: Vec<Option<usize>>,
     pub(super) categories: Vec<i32>,
+    pub(super) filament_categories: Vec<i32>,
     ramming: Vec<super::filament::Ramming>,
     pub(super) area: f32,
 
@@ -123,6 +124,14 @@ impl Plan {
             printable_height: settings.printer.remaining.extruder_printable_height.clone(),
             last_change_layer: vec![None; settings.project.print.nozzle_diameter.0.len()],
             categories: (0..count)
+                .map(|i| {
+                    g.filament_adhesiveness_category
+                        .0
+                        .get(i)
+                        .map_or(0, |value| value.0)
+                })
+                .collect(),
+            filament_categories: (0..count)
                 .map(|i| at(&g.filament_adhesiveness_category.0, i).0)
                 .collect(),
             ramming: (0..count)
@@ -219,7 +228,7 @@ impl Plan {
             let layer = &self.layers[layer_idx];
             for change in &layer.changes {
                 self.record_nozzle_depth(change, layer_idx, (&mut depths, &mut order));
-                let target = self.categories[change.new];
+                let target = self.filament_categories[change.new];
                 order.add(target, 0.0);
                 depths.entry(target).or_default().layer += change.depth - change.nozzle_depth;
             }
@@ -311,13 +320,13 @@ impl Plan {
 
     pub(super) fn purge_gap(&self, tool: usize) -> f32 {
         self.category_gaps
-            .get(&self.categories[tool])
+            .get(&self.filament_categories[tool])
             .map_or(self.perimeter, |gap| gap.wipe)
     }
 
     pub(super) fn nozzle_gap(&self, tool: usize, fallback: f32) -> f32 {
         self.category_gaps
-            .get(&self.categories[tool])
+            .get(&self.filament_categories[tool])
             .map_or(fallback, |gap| gap.nozzle)
     }
 }
