@@ -252,6 +252,7 @@ fn load_project_from_archive(
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &project_settings_raw,
         overrides,
+        root_is_bbl_family,
     )?;
     let sparse_settings = if capture_cli_metadata {
         project_settings_raw.clone()

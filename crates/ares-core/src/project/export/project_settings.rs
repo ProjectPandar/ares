@@ -113,8 +113,7 @@ pub(super) fn unsliced_stl_settings(
         if !overrides.contains_key("filament_map") {
             raw.remove("filament_map");
         }
-        let context =
-            flush_matrix::PreparationContext::capture(&ProjectSettingsRaw::default(), overrides)?;
+        let context = flush_matrix::PreparationContext::without_saved_project(overrides);
         flush_matrix::rebuild_matrix(&mut settings, &raw, &context, overrides, grown)?;
         let matrix = settings
             .project

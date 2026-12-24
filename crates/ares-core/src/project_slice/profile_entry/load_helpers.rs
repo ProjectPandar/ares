@@ -65,6 +65,7 @@ pub(crate) fn saved_model(
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &model.documents().project_settings_raw,
         source.overrides,
+        model.documents().bbl_family_3mf,
     )?;
     crate::Project::with_3mf_profiles(
         (model.copy_for_slice(), preparation),
