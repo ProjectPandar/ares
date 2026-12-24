@@ -11,9 +11,7 @@ use super::super::plate_selection::{compute_colum_count, plate_origin_at};
 use super::{
     Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
 };
-use crate::project::{
-    CliPlatePlacement, effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue,
-};
+use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
 use crate::{
     Point2d, SliceError,
     plater::{cli_recenter_bounds, cli_shrink_tower_bounds},
@@ -56,6 +54,10 @@ impl SavedCliBed {
         plate: Option<u32>,
         enable_timelapse: bool,
     ) -> Result<Project, SliceError> {
+        if project.cli_plate_data_src_present {
+            project.prepare_import_scope(plate);
+            project = reload_on_saved_bed(project, self.size);
+        }
         let printer = &project.settings().printer.remaining;
         let area = &printer.printable_area.0;
         let Some([width, depth]) = rectangle_span(area) else {
@@ -66,12 +68,7 @@ impl SavedCliBed {
             depth as i32,
             printer.printable_height.0 as i32,
         ];
-        let mut old = self.size;
-        for (saved, current) in old.iter_mut().zip(dimensions) {
-            if *saved == 0 {
-                *saved = current;
-            }
-        }
+        let old = saved_or_current(self.size, dimensions);
         if old.into_iter().any(|extent| extent <= 0) {
             return Ok(project);
         }
@@ -121,6 +118,23 @@ impl SavedCliBed {
         }
         Ok(project)
     }
+}
+
+/// `OrcaSlicer.cpp:4377-4382`: an extent missing from the saved project is the current one.
+fn saved_or_current(saved: [i32; 3], current: [i32; 3]) -> [i32; 3] {
+    std::array::from_fn(|axis| match saved[axis] {
+        0 => current[axis],
+        extent => extent,
+    })
+}
+
+/// `OrcaSlicer.cpp:4453,4701`: `load_from_3mf_structure` rebuilds the plate membership on the
+/// grid of the saved bed, before `translate_models`.
+pub(crate) fn reload_on_saved_bed(project: Project, saved: [i32; 3]) -> Project {
+    let (width, depth) = crate::project::plate_dimensions(project.settings());
+    let height = project.settings().printer.remaining.printable_height.0 as i32;
+    let [width, depth, height] = saved_or_current(saved, [width, depth, height]);
+    crate::plater::reload_plate_membership_with_grid(project, (width, depth), height)
 }
 
 struct ChangedBed {
@@ -181,10 +195,6 @@ fn recenter_shrunk_bed(
     exclusion: [f64; 2],
     enable_timelapse: bool,
 ) -> Result<Project, SliceError> {
-    // `PartPlateList::load_from_3mf_structure` reloads membership under the
-    // refreshed shape before `check_plate_wipe_tower` and `translate_models`.
-    let project =
-        crate::plater::reload_plate_membership_with_grid(project, (old[0], old[1]), old[2]);
     let object_bounds: Vec<_> = project
         .plates
         .iter()
@@ -247,10 +257,6 @@ fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: 
 fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) {
     let center = larger_bed_offset(old, new);
     let count = project.plates.len();
-    if count == 1 {
-        translate_plate(project, center);
-        return;
-    }
     let cols = compute_colum_count(count);
     // `translate_models`: the world shift includes the change in grid origin.
     let offsets = (0..count).map(|index| {
@@ -332,8 +338,7 @@ fn shift_stored_plate_anchors(
 }
 
 fn translate_plate(project: &mut Project, offset: [f64; 2]) {
-    project.cli_plate_placement = CliPlatePlacement::Translated;
-    project.translate_all_instances(offset);
+    translate_saved_plates(project, std::iter::once(offset));
     let print = &mut project.settings.project.print;
     let defaults = [
         print.wipe_tower_x.0.first().map_or(0.0, |value| value.0),

@@ -51,6 +51,31 @@ pub(crate) fn cli_loaded_input<'a>(
     }
 }
 
+pub(crate) fn embedded_model(
+    model: &crate::Project,
+    selected: crate::project::SelectedProfile<'_>,
+    source: &crate::project_slice::ProjectSource<'_>,
+    upward_report: Option<&mut Vec<String>>,
+) -> Result<
+    (
+        crate::Project,
+        crate::options::flush_matrix::PreparationContext,
+    ),
+    crate::SliceError,
+> {
+    let preparation = crate::options::flush_matrix::PreparationContext::capture(
+        &model.documents().project_settings_raw,
+        source.overrides,
+    )?;
+    crate::Project::with_3mf_profiles(
+        (model.copy_for_slice(), preparation),
+        selected,
+        source.overrides,
+        (source.plate, source.edits),
+        (upward_report, None, model.documents().bbl_family_3mf),
+    )
+}
+
 pub(crate) fn saved_model(
     model: &crate::Project,
     selected: crate::project::SelectedProfile<'_>,
@@ -261,6 +286,19 @@ pub(super) fn arrange_profile_loaded(
                 (preparation, project.overrides),
             )
         }
+        // OrcaSlicer.cpp:5688-5727: `--slice 0` packs every plate of the saved project.
+        crate::project_slice::ProjectInput::ReplacementCliBytes {
+            allow_rotations: saved_rotations,
+            ..
+        } if arrange_project && project.plate.is_none_or(|plate| plate == 0) => Ok((
+            crate::plater::arrange_cli_saved_project(
+                loaded,
+                saved_rotations,
+                None,
+                Some((preparation, project.overrides)),
+            )?,
+            !saved_rotations,
+        )),
         crate::project_slice::ProjectInput::ReplacementCliBytes {
             allow_rotations: plain_rotations,
             align_to_y_axis: plain_align,

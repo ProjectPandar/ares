@@ -22,6 +22,9 @@ impl Project {
         let mut project = self.copy_stl_model();
         project.settings = settings;
         project.documents.project_settings_raw = raw;
+        if project.cli_plate_data_src_present {
+            project = crate::plater::reload_slice_plate_membership(project);
+        }
         Ok((project, preparation))
     }
 

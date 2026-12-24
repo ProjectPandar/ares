@@ -148,6 +148,16 @@ pub(super) fn load_project_source(
     if source.skip_modified_gcodes {
         project.remove_custom_plate_gcodes();
     }
+    if matches!(source.input, ProjectInput::SavedCliBytes { .. })
+        && project.cli_plate_data_src_present
+        && !source.refresh.is_some_and(|refresh| refresh.is_native())
+    {
+        project.prepare_import_scope(source.plate);
+        project = match &old_bed {
+            Some(bed) => bed.reload_membership(project),
+            None => crate::plater::reload_slice_plate_membership(project),
+        };
+    }
     // CLI::run translates once before transforms and any forced arrangement.
     let change = old_bed.and_then(|bed| bed.change(&project));
     let old_clearance = old_clearance.filter(|_| change.is_none());

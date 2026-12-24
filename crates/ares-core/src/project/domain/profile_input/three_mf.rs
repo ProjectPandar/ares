@@ -286,11 +286,10 @@ impl Project {
         project.documents.project_settings_raw = merged;
         project.apply_legacy_bbl_wrapping_disable();
         project.documents.project_presets = project_presets;
-        if project.merged_saved_first {
-            project = crate::plater::reload_slice_plate_membership(project);
-        }
         if let Some(bed) = saved_bed {
             project = bed.recenter(project, plate, profile.enable_timelapse)?;
+        } else if project.merged_saved_first || project.cli_plate_data_src_present {
+            project = crate::plater::reload_slice_plate_membership(project);
         }
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
         let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;

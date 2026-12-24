@@ -50,6 +50,15 @@ impl super::Project {
     pub(crate) fn replace_plate_instances(&mut self, index: usize, instances: Vec<[u32; 3]>) {
         self.plates[index].instances = instances;
     }
+
+    pub(crate) fn set_cli_embedded_raw(
+        &mut self,
+        raw: ProjectSettingsRaw,
+        substitutions: Vec<crate::ConfigSubstitution>,
+    ) {
+        self.documents.project_settings_raw = raw;
+        self.documents.config_substitutions = substitutions;
+    }
 }
 
 #[derive(Debug)]

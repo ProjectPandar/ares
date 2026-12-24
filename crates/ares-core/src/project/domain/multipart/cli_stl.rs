@@ -268,14 +268,26 @@ impl Project {
             return Self::merge_saved_project(*project, models);
         }
         let cli_used_filaments = cli_used_filaments(&models);
-        let plain_plate_count = models
-            .iter()
-            .filter_map(|model| match model {
-                CliModel::Plain(project, _) => Some(project.plates.len()),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0);
+        let embedded = match models.first() {
+            Some(CliModel::Plain(project, _))
+                if !project.documents().project_settings_raw.as_map().is_empty() =>
+            {
+                Some((
+                    project.documents().project_settings_raw.clone(),
+                    project.documents().config_substitutions.clone(),
+                ))
+            }
+            _ => None,
+        };
+        let last_plain = models.iter().rev().find_map(|model| match model {
+            CliModel::Plain(project, _) => Some(project.as_ref()),
+            _ => None,
+        });
+        let plate_data_src_present =
+            last_plain.is_some_and(|project| project.cli_plate_data_src_present);
+        let plate_count = last_plain
+            .filter(|project| project.cli_plate_data_src_present)
+            .map_or(1, |project| project.plates.len());
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -349,10 +361,14 @@ impl Project {
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
         project.initialize_plate(instances);
-        for id in 2..=plain_plate_count as u32 {
+        for id in 2..=plate_count as u32 {
             project.plates.push(PlateMetadata::new(id, Vec::new()));
         }
         project.cli_used_filaments = cli_used_filaments;
+        project.cli_plate_data_src_present = plate_data_src_present;
+        if let Some((raw, substitutions)) = embedded {
+            project.set_cli_embedded_raw(raw, substitutions);
+        }
         project
     }
 }

@@ -18,8 +18,7 @@ pub(super) fn translate_saved_plates(
             plate
                 .instances()
                 .iter()
-                .copied()
-                .map(move |identity| (identity, shift))
+                .map(move |&[object, instance, _]| ((object, instance), shift))
         })
         .collect();
     let instances = project.objects.iter_mut().flat_map(|object| {
@@ -29,11 +28,7 @@ pub(super) fn translate_saved_plates(
             .chain(&mut object.import_instances)
     });
     for instance in instances {
-        let Some(label) = instance.saved_identify_id() else {
-            continue;
-        };
-        let identity = [instance.object_id(), instance.instance_id(), label];
-        if let Some(&shift) = offsets.get(&identity) {
+        if let Some(&shift) = offsets.get(&(instance.object_id(), instance.instance_id())) {
             instance.transform = instance.transform.pretranslated(shift);
         }
     }

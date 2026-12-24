@@ -84,11 +84,11 @@ impl Project {
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
         let contains = |instance: &&super::ProjectInstance| {
-            instance.saved_identify_id().is_some_and(|label| {
-                plate
-                    .instances()
-                    .contains(&[instance.object_id(), instance.instance_id(), label])
-            })
+            let key = (instance.object_id(), instance.instance_id());
+            plate
+                .instances()
+                .iter()
+                .any(|&[object, instance, _]| (object, instance) == key)
         };
         for object in &self.objects {
             if selected
@@ -106,26 +106,6 @@ impl Project {
             }
         }
         min[0].is_finite().then_some((min, max))
-    }
-
-    /// `PartPlate::translate_all_instance` (`OrcaSlicer.cpp:4037`): shift
-    /// every instance offset by the shrink_to_new_bed plate re-centering
-    /// delta.
-    pub(crate) fn translate_all_instances(&mut self, shift: [f64; 2]) {
-        if shift.iter().all(|value| value.abs() < EPSILON) {
-            return;
-        }
-        for object in &mut self.objects {
-            for instance in object
-                .instances
-                .iter_mut()
-                .chain(&mut object.import_instances)
-            {
-                instance.transform = instance
-                    .transform
-                    .pretranslated(Point3d::new(shift[0], shift[1], 0.0));
-            }
-        }
     }
 
     /// `OrcaSlicer.cpp:4382-4392`: per object, instance 0's world bounding box

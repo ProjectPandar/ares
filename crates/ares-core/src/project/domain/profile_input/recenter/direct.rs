@@ -56,18 +56,17 @@ pub(crate) struct BedChange {
 }
 
 impl SavedBed {
+    pub(crate) fn reload_membership(&self, project: Project) -> Project {
+        super::reload_on_saved_bed(project, self.size)
+    }
+
     /// OrcaSlicer.cpp:4372–4382,4414–4443,5329–5341. The same decision
     /// suppresses automatic arrangement for changed sequential clearances.
     pub(crate) fn change(self, project: &Project) -> Option<BedChange> {
         let printer = &project.settings().printer.remaining;
         let (width, depth) = plate_dimensions(project.settings());
         let new = [width, depth, printer.printable_height.0 as i32];
-        let mut old = self.size;
-        for (saved, current) in old.iter_mut().zip(new) {
-            if *saved == 0 {
-                *saved = current;
-            }
-        }
+        let old = super::saved_or_current(self.size, new);
         if old.into_iter().any(|extent| extent <= 0) {
             return None;
         }

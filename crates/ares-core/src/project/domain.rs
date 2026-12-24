@@ -49,6 +49,7 @@ pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
 mod mesh_keys;
+mod precise_seam;
 mod preset_refresh;
 mod print_info;
 mod profile_input;
@@ -65,6 +66,7 @@ use crate::{ProjectSettings, options::RegionOptionOverrides};
 pub use documents::PlateMetadata;
 pub(crate) use documents::{ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind};
 pub use object::{ProjectModel, ProjectObject};
+pub use precise_seam::PreciseSeamType;
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
 pub use wipe_tower_positions::pad_wipe_tower_positions;
@@ -107,6 +109,8 @@ pub struct Project {
     next_volume_id: u32,
     /// `OrcaSlicer.cpp:1674,1936`: positive `--load-filament-ids` of non-BBL inputs.
     pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
+    /// `plate_data_src`: the last 3MF read had `<plate>` entries (`OrcaSlicer.cpp:4699`).
+    pub(crate) cli_plate_data_src_present: bool,
 }
 
 impl Project {
@@ -145,6 +149,7 @@ impl Project {
             next_object_id,
             next_volume_id,
             cli_used_filaments: Default::default(),
+            cli_plate_data_src_present: false,
         }
     }
 
@@ -237,44 +242,6 @@ pub enum ProjectVolumeType {
     ParameterModifier,
     SupportEnforcer,
     SupportBlocker,
-}
-
-// Model.cpp:2924-2935 type strings; stored on the volume beside its
-// ParameterModifier type (bbs_3mf.cpp:8343-8347 writes the base type
-// as the subtype and the seam type as metadata).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PreciseSeamType {
-    Center,
-    Left,
-    Right,
-    Enforced,
-    Blocked,
-    Neutral,
-}
-
-impl PreciseSeamType {
-    pub(crate) fn from_wire(value: &str) -> Option<Self> {
-        Some(match value {
-            "precise_seam_center" => Self::Center,
-            "precise_seam_left" => Self::Left,
-            "precise_seam_right" => Self::Right,
-            "precise_seam_enforced" => Self::Enforced,
-            "precise_seam_blocked" => Self::Blocked,
-            "precise_seam_neutral" => Self::Neutral,
-            _ => return None,
-        })
-    }
-
-    pub(crate) fn wire(self) -> &'static str {
-        match self {
-            Self::Center => "precise_seam_center",
-            Self::Left => "precise_seam_left",
-            Self::Right => "precise_seam_right",
-            Self::Enforced => "precise_seam_enforced",
-            Self::Blocked => "precise_seam_blocked",
-            Self::Neutral => "precise_seam_neutral",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

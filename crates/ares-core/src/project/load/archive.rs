@@ -191,6 +191,8 @@ fn read_archive(
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
         let mut model = Project::from_stl_objects(filename, objects);
+        model.cli_plate_data_src_present = !metadata.plates.is_empty();
+        model.set_cli_embedded_raw(loaded_raw, config_substitutions);
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);
         }
@@ -266,6 +268,7 @@ fn read_archive(
         project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
+    model.cli_plate_data_src_present = !model.plates().is_empty();
     model.unsupported_cut_information = unsupported_cut_information;
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
     Ok(ThreeMfImport { model, info })

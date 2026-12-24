@@ -81,6 +81,11 @@ pub(super) fn load_with_profile_preparation(
         super::ProjectInput::SavedModel(model, cli_bbl_3mf) => {
             load_helpers::saved_model(model, selected, project, upward_report, cli_bbl_3mf)
         }
+        super::ProjectInput::Model(model)
+            if !model.documents().project_settings_raw.as_map().is_empty() =>
+        {
+            load_helpers::embedded_model(model, selected, project, upward_report)
+        }
         super::ProjectInput::Model(model) => model
             .with_stl_profiles(selected, project.overrides)
             .map(|(mut loaded, preparation)| {
