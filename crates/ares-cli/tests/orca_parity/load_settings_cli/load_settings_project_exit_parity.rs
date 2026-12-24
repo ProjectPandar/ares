@@ -3,9 +3,12 @@
 //! default-process resolution, and flush-matrix preparation.
 #![cfg(target_os = "linux")]
 
+use std::path::Path;
+
 use super::load_settings_project_exit_parity_support::{
-    args_for, artifact_root, check, fixture, native_environment, presets,
+    args_for, artifact_root, check, fixture, native_environment, presets, rewrite_project_settings,
 };
+use super::project_preset_support::{compare_settings_json, run};
 
 #[test]
 fn machine_and_process_without_filaments_keep_project() {
@@ -170,4 +173,83 @@ fn machine_switch_missing_file_result_keeps_upward_list() {
             (name, action, &presets(prefix, "mach", 1), input, false),
         );
     }
+}
+
+#[test]
+fn flush_matrix_rebuild_matches_native_with_loaded_settings() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("flush-rebuild-");
+    let two = fixture("interface-shells/two-region-prism.3mf");
+    let cat = fixture("bbl-type1-tower/two-categories.3mf");
+    check(
+        &root,
+        ("cat-h2d-all", "set", &presets("h2d", "all", 1), &cat, true),
+    );
+    check(
+        &root,
+        ("cat-h2d-mp", "set", &presets("h2d", "mp", 1), &cat, true),
+    );
+    check(
+        &root,
+        ("res0-h2d-mp", "set", &presets("h2d", "mp", 1), &two, true),
+    );
+    check(
+        &root,
+        (
+            "cat-h2d-all",
+            "slice",
+            &presets("h2d", "all", 1),
+            &cat,
+            true,
+        ),
+    );
+    check(
+        &root,
+        ("res0-h2d-mp", "up", &presets("h2d", "mp", 1), &two, true),
+    );
+}
+
+#[test]
+fn project_variant_short_values_follow_native_resize() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("filament-variant-defaults-");
+    let cat = fixture("bbl-type1-tower/two-categories.3mf");
+    let short = rewrite_project_settings(&root, "short-variant.3mf", &cat, |settings| {
+        settings.insert(
+            "filament_max_volumetric_speed".to_owned(),
+            serde_json::json!(["21"]),
+        );
+    });
+    let mut filament: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(fixture("direct-stl-process-compatibility/filament.json")).unwrap(),
+    )
+    .unwrap();
+    filament
+        .as_object_mut()
+        .unwrap()
+        .remove("filament_max_volumetric_speed");
+    let filament_path = root.join("no-variant-key.json");
+    std::fs::write(&filament_path, serde_json::to_vec(&filament).unwrap()).unwrap();
+    let filament = filament_path.display().to_string();
+    let args = vec![
+        "--export-settings".to_owned(),
+        "s.json".to_owned(),
+        "--load-filaments".to_owned(),
+        filament,
+    ];
+    let native = run(&root, "native", &args, &short);
+    let ares = run(&root, "ares", &args, &short);
+    let label = format!("{root:?} variant-short-missing-load");
+    assert_eq!(ares.0, native.0, "exit {label}");
+    assert_eq!(ares.1, native.1, "stdout {label}");
+    assert_eq!(ares.2, native.2, "stderr {label}");
+    compare_settings_json(
+        Path::new(&label),
+        &native.3.join("s.json"),
+        &ares.3.join("s.json"),
+    );
 }
