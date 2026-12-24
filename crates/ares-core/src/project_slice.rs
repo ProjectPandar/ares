@@ -231,6 +231,7 @@ fn slice_plate_to_sink(
         &mut crate::SlicerContext<'_>,
     ) -> Result<perimeters::layer_region::PreparedPostPerimeters, SliceError>,
 ) -> Result<crate::StreamedGCode, SliceError> {
+    context.take_validation_warnings();
     // Fresh-process equivalence for the `~`/`^` rotate_template joints
     // (`Fill.cpp:199-200`).
     group_fills::reset_rand_state();

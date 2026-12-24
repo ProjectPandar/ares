@@ -293,10 +293,27 @@ export interface PathConflict {
   bottomZMm: number;
 }
 
+export type SlicingWarning =
+  | { kind: "validation"; message: string }
+  | {
+      kind: "slicing";
+      level: "non_critical" | "critical";
+      messageType:
+        | "default"
+        | "needSupportOn"
+        | "emptyGcodeLayers"
+        | "gcodeOverlap"
+        | "exclusionVolumeToolpath"
+        | "preciseSeamWarning";
+      message: string;
+    };
+
 export interface SliceResult {
   gcode: Uint8Array<ArrayBuffer>;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */
   toolpaths: Toolpaths | null;
   /** The non-fatal conflict found during path preparation, if any. */
   pathConflict?: PathConflict;
+  /** Core slicing and validation warnings for this plate, in report order. */
+  warnings: SlicingWarning[];
 }

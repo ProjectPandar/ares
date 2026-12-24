@@ -50,6 +50,7 @@ fn actual_speed_view_types_expose_processor_values_and_ranges() {
     };
     let mut output = SliceOutput::from_processed(ProcessedGCode {
         warnings: Vec::new(),
+        validation_warnings: Vec::new(),
         gcode: Vec::new(),
         result: GCodeProcessorResult {
             moves: vec![

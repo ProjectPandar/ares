@@ -118,7 +118,6 @@ pub(in crate::project_slice) fn build(
         loaded: None,
     };
     let inputs = perimeters::finish_post_perimeter_inputs(compensated)?;
-    context.report_validation_warnings(&inputs.validation_warnings);
     let input = inputs.objects.into_iter().next().ok_or_else(|| {
         SliceError::InvalidInput("loaded plate has no perimeter input".to_owned())
     })?;
