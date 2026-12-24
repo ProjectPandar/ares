@@ -24,6 +24,7 @@ ares-plugin-host = { path = "../ares-plugin-host" }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 tokio = { workspace = true }
 tempfile = { workspace = true }
+zip = { workspace = true }
 
 [features]
 # Exports panicProbe(), which the plater session's sliceWithProfilesProcessed calls first: the
