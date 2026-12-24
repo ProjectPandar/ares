@@ -56,44 +56,54 @@ pub(super) struct MachineSwitch {
 pub(super) fn machine_switch(
     embedded_raw: &ProjectSettingsRaw,
     settings: &ProjectSettings,
-    bbl_family_3mf: bool,
-    cli_bbl_3mf: bool,
-) -> Option<MachineSwitch> {
-    let loaded_machine = settings.project.preset.printer_settings_id.0.as_str();
-    if !bbl_family_3mf
-        || loaded_machine.is_empty()
-        || !settings.project.preset.print_settings_id.0.is_empty()
-    {
-        return None;
+    profile_raw: &ProjectSettingsRaw,
+    load_names: Option<&crate::project_slice::compatibility::LoadedPresetNames>,
+    (bbl_family_3mf, cli_bbl_3mf): (bool, bool),
+) -> Result<Option<MachineSwitch>, SliceError> {
+    if !bbl_family_3mf {
+        return Ok(None);
+    }
+    let loaded_process = load_names.map_or(
+        !settings.project.preset.print_settings_id.0.is_empty(),
+        |names| names.process.is_some(),
+    );
+    if loaded_process {
+        return Ok(None);
     }
     let embedded_printer = embedded_raw
         .get("printer_settings_id")
         .and_then(|value| value.element(0))
         .and_then(|value| match value {
-            crate::project::raw_settings::RawConfigValue::Text(text) => Some(text),
+            crate::project::raw_settings::RawConfigValue::Text(text) => Some(text.as_str()),
             _ => None,
-        })?;
-    if embedded_printer.is_empty() || embedded_printer == loaded_machine {
-        return None;
+        })
+        .unwrap_or_default();
+    if embedded_printer.is_empty() {
+        return Ok(None);
     }
-    let embedded_compatible = embedded_raw
-        .get("print_compatible_printers")
-        .is_some_and(|value| {
-            (0..value.len()).any(|index| {
-                matches!(
-                    value.element(index),
-                    Some(crate::project::raw_settings::RawConfigValue::Text(name))
-                        if name == loaded_machine
-                )
-            })
-        });
-    if embedded_compatible {
-        return None;
+    let (loaded_machine, system_name) = match load_names.and_then(|names| names.machine.as_ref()) {
+        Some(machine) => (machine.name.as_str(), machine.system_name()),
+        None => {
+            let name = settings.project.preset.printer_settings_id.0.as_str();
+            (name, name)
+        }
+    };
+    if loaded_machine.is_empty() || loaded_machine == embedded_printer {
+        return Ok(None);
     }
-    Some(MachineSwitch {
-        system_name: loaded_machine.to_owned(),
+    // `OrcaSlicer.cpp:2941`: the embedded process must be compatible with the
+    // loaded machine via `is_compatible_with_printer`, not just by name.
+    if crate::project_slice::compatibility::retained_process_compatible(
+        embedded_raw,
+        profile_raw,
+        system_name,
+    )? {
+        return Ok(None);
+    }
+    Ok(Some(MachineSwitch {
+        system_name: system_name.to_owned(),
         rename_process: cli_bbl_3mf,
-    })
+    }))
 }
 
 /// The counts and machine-switch state the overlay needs beyond the
@@ -218,19 +228,13 @@ pub(super) fn merged_profile_raw(
         // `OrcaSlicer.cpp:2660-2702`: the bbl machine-switch renames the
         // retained embedded process preset with the `"(auto)"` suffix and
         // writes it into the config (`:2700-2702`).
-        let renamed = (0..embedded_count)
-            .map(|index| name_slot(embedded_raw, "print_settings_id", None, index))
-            .map(|slot| match slot {
-                RawConfigValue::Text(name) if !name.is_empty() => {
-                    RawConfigValue::Text(format!("{name}(auto)"))
-                }
-                other => other,
-            })
-            .collect::<Vec<_>>();
-        if !renamed.is_empty() {
+        let renamed = name_slot(embedded_raw, "print_settings_id", None, 0);
+        if let RawConfigValue::Text(name) = renamed
+            && !name.is_empty()
+        {
             inserts.push((
                 "print_settings_id".to_owned(),
-                RawConfigValue::List(renamed),
+                RawConfigValue::Text(format!("{name}(auto)")),
             ));
         }
     }
