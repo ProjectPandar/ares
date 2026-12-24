@@ -119,11 +119,11 @@ impl SkeletalTrapezoidation<'_> {
         edge_length: i64,
         search: TransitionEndSearch,
     ) -> bool {
-        let rest = search.end_rest
+        let rest = (search.end_rest
             - (search.start_rest - search.end_rest) * (search.end_position - edge_length) as f64
-                / (search.start_position - search.end_position) as f64;
-        assert!(rest >= search.start_rest.min(search.end_rest));
-        assert!(rest <= search.start_rest.max(search.end_rest));
+                / (search.start_position - search.end_position) as f64) as f32;
+        assert!(f64::from(rest) >= search.start_rest.min(search.end_rest));
+        assert!(f64::from(rest) <= search.start_rest.max(search.end_rest));
 
         let central_edge_count = self.central_outgoing_edge_count(edge);
         let going_up = search.end_rest > search.start_rest;
@@ -159,7 +159,7 @@ impl SkeletalTrapezoidation<'_> {
                 TransitionEndSearch {
                     start_position: 0,
                     end_position: search.end_position - edge_length,
-                    start_rest: rest,
+                    start_rest: f64::from(rest),
                     ..search
                 },
             );
@@ -167,7 +167,7 @@ impl SkeletalTrapezoidation<'_> {
         }
         if search.end_rest <= search.start_rest || (has_recursed && !is_only_going_down) {
             let to = self.graph.edge(edge).to.unwrap();
-            self.graph.node_mut(to).data.transition_ratio = rest as f32;
+            self.graph.node_mut(to).data.transition_ratio = rest;
             self.graph.node_mut(to).data.bead_count = i64::from(search.lower_bead_count);
         }
         is_only_going_down
