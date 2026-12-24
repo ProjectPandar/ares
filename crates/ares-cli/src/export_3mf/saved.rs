@@ -263,6 +263,7 @@ pub(super) fn export(
             error,
             SliceError::GcodePathConflict(_)
                 | SliceError::NoSuitableObjects(_)
+                | SliceError::EmptySelectedPlate
                 | SliceError::EmptyVolumeBeforeApply
                 | SliceError::PartlyOutside(_)
                 | SliceError::NozzleManualAdmission

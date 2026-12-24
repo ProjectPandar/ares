@@ -129,7 +129,8 @@ impl<'a> CliUnsliced3mf<'a> {
                 project.repair_volumes()?;
             }
             let preview_policy = PreviewPolicy::unsliced(orient, arrange.0);
-            let (project, saved_plates) = orient::apply(project, orient, arrange)?;
+            let (project, saved_plates) =
+                orient::apply(project, orient, arrange, (&preparation, overrides))?;
             return export_saved(
                 archive,
                 self.filename,

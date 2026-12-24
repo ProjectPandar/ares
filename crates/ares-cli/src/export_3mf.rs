@@ -287,6 +287,7 @@ pub(super) async fn run_direct(
             SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
             | SliceError::EmptyVolumeBeforeApply
             | SliceError::NoSuitableObjects(_)
+            | SliceError::EmptySelectedPlate
                 if sliced && ((stl && !stl_selected) || saved_zero) =>
             {
                 slice_failure(err, &output, u32::from(!stl))

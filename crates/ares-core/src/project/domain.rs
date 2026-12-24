@@ -97,6 +97,8 @@ pub struct Project {
     pub(in crate::project) curr_plate_index: i32,
     next_object_id: u32,
     next_volume_id: u32,
+    /// `OrcaSlicer.cpp:1674,1936`: positive `--load-filament-ids` of non-BBL inputs.
+    pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
 }
 
 impl Project {
@@ -132,7 +134,13 @@ impl Project {
             curr_plate_index: 0,
             next_object_id,
             next_volume_id,
+            cli_used_filaments: Default::default(),
         }
+    }
+
+    /// `OrcaSlicer.cpp:1674,1936`: filaments selected by `--load-filament-ids`.
+    pub(crate) fn cli_used_filaments(&self) -> &std::collections::BTreeSet<i32> {
+        &self.cli_used_filaments
     }
 
     pub fn models(&self) -> &[ProjectModel] {
@@ -147,6 +155,10 @@ impl Project {
 
     pub(crate) fn initialize_plate(&mut self, instances: Vec<[u32; 3]>) {
         self.plates = vec![PlateMetadata::new(1, instances)];
+    }
+
+    pub(crate) fn replace_plates(&mut self, plates: Vec<PlateMetadata>) {
+        self.plates = plates;
     }
 
     pub(super) fn set_embedded_settings(

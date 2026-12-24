@@ -188,12 +188,16 @@ impl<'a> Assembly<'a> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let object = object(1, "Assembly".to_owned(), volumes, Default::default());
+        let mut project = model(
+            vec![object],
+            vec![PlateMetadata::new(1, vec![identity(1)])],
+            Vec::new(),
+        );
+        project
+            .cli_used_filaments
+            .extend(filament_ids.iter().copied().filter(|&id| id > 0));
         Ok(Self {
-            source: AssemblySource::Model(Box::new(model(
-                vec![object],
-                vec![PlateMetadata::new(1, vec![identity(1)])],
-                Vec::new(),
-            ))),
+            source: AssemblySource::Model(Box::new(project)),
             arrange_options: AssemblyArrangeOptions::default(),
             obj_colours: Vec::new(),
         })

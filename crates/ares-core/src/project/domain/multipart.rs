@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{SliceError, StlFile, StlImportOptions};
 
+mod cli_saved;
 mod cli_stl;
 pub use cli_stl::CliModel;
 
@@ -168,13 +169,17 @@ impl Project {
     }
 
     pub(crate) fn copy_stl_model(&self) -> Self {
-        Self::new(
+        let mut project = Self::new(
             self.models.clone(),
             self.objects.clone(),
             self.plates.clone(),
             self.settings.clone(),
             self.documents.clone_shallow(),
-        )
+        );
+        project
+            .cli_used_filaments
+            .clone_from(&self.cli_used_filaments);
+        project
     }
 
     pub(crate) fn place_stl_files(&mut self, options: StlImportOptions) {

@@ -13,6 +13,20 @@ use crate::{ConfigOverrides, Project, ProjectSettings, SliceError};
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
 
+/// The CLI tower config from the batch flush-matrix preparation; one builder is shared by the
+/// slice-time fit and the CLI arranger.
+pub(in crate::plater) fn prepared_tower_config(
+    project: &Project,
+    preparation: Option<(&PreparationContext, &ConfigOverrides)>,
+) -> Result<DynamicPrintConfig, SliceError> {
+    let prepared = preparation
+        .map(|(context, overrides)| {
+            crate::project::effective_config::phases::prepared_source(project, context, overrides)
+        })
+        .transpose()?;
+    tower_config(project, prepared.as_ref())
+}
+
 /// `project` with the tower of the plate a slice of `plate` prints fitted to that plate. Ares
 /// slices one plate per call, so only that plate's entry is fitted.
 pub(crate) fn fit_slice_wipe_tower(
@@ -24,15 +38,7 @@ pub(crate) fn fit_slice_wipe_tower(
     if settings.printer.remaining.belt_printer.0 || !settings.process.print.enable_prime_tower.0 {
         return Ok(project);
     }
-    let config = match preparation {
-        Some((context, overrides)) => {
-            let prepared = crate::project::effective_config::phases::prepared_source(
-                &project, context, overrides,
-            )?;
-            tower_config(&project, Some(&prepared))?
-        }
-        None => tower_config(&project, None)?,
-    };
+    let config = prepared_tower_config(&project, preparation)?;
     let plate = plate.unwrap_or_else(|| project.first_plate_id());
     // `select_plate` reports a plate the project does not have.
     let Some(index) = project.plates().iter().position(|p| p.id() == plate) else {
@@ -109,7 +115,7 @@ fn has_cli_recenter_inputs(project: &Project) -> bool {
     raw.contains_key("wipe_tower_x") && raw.contains_key("wipe_tower_y")
 }
 
-fn tower_config(
+pub(in crate::plater) fn tower_config(
     project: &Project,
     prepared: Option<&ProjectSettings>,
 ) -> Result<DynamicPrintConfig, SliceError> {

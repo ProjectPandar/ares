@@ -52,6 +52,7 @@ impl Project {
             curr_plate_index: self.curr_plate_index,
             next_object_id: self.next_object_id,
             next_volume_id: self.next_volume_id,
+            cli_used_filaments: self.cli_used_filaments.clone(),
         }
     }
 

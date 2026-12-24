@@ -64,15 +64,6 @@ impl ObjectIdCounter {
         self.0 += 1;
     }
 
-    pub(super) fn cli_stl_read() -> (Self, u32) {
-        let mut read = Self::model_read();
-        read.add_object();
-        read.add_volume();
-        let first_instance = read.add_instance();
-        read.0 += 1; // Read return constructs a wipe tower.
-        (read, first_instance)
-    }
-
     pub(super) fn cli_merge(
         count: u32,
         objects: &[super::ProjectObject],
@@ -99,6 +90,16 @@ impl ObjectIdCounter {
         let backup = first_archive.is_some_and(|i| i < capacity / 2);
         // The merged Model owns an ID and wipe tower (OrcaSlicer.cpp:4040–4055).
         Self(ids.0 + copied + 2 * u32::from(backup) + 2)
+    }
+
+    pub(super) fn instance_label(&mut self, instance: &super::ProjectInstance, first: bool) -> u32 {
+        if first {
+            return self.add_instance();
+        }
+        instance
+            .saved_identify_id()
+            .filter(|&id| id != 0)
+            .unwrap_or_else(|| self.add_instance())
     }
 
     pub(super) fn add_object_volumes(&mut self, count: usize) {

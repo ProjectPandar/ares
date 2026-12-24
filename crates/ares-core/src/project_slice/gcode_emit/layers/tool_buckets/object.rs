@@ -4,7 +4,7 @@ use crate::project_slice::gcode_emit::tool_ordering::{LayerTools, wiping::Collec
 use std::collections::BTreeMap;
 
 use crate::project_slice::{
-    extrusion_islands::{fill_role, gap_role, wall_role},
+    extrusion_islands::{fill_collection_usage, fill_role, gap_role, is_inner_wall},
     island_print_order::{IslandPrintEntity, OrderedExtrusionIsland, OrderedExtrusionLayer},
     perimeters::classic::entity_collections::ExtrusionEntityCollection,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -153,28 +153,22 @@ fn split_walls(
     options: &RegionOptions,
     select_tool: impl Fn(i32) -> usize,
 ) -> [Option<(usize, ExtrusionEntityCollection)>; 2] {
-    let role =
-        collection
-            .entities
-            .iter()
-            .map(wall_role)
-            .fold(ExtrusionRole::None, |current, next| {
-                if current == ExtrusionRole::None || current == next {
-                    next
-                } else {
-                    ExtrusionRole::Mixed
-                }
-            });
+    let inner_count = collection
+        .entities
+        .iter()
+        .filter(|entity| is_inner_wall(entity))
+        .count();
     if options.outer_wall_filament_id == options.inner_wall_filament_id
-        || role != ExtrusionRole::Mixed
+        || inner_count == 0
+        || inner_count == collection.entities.len()
     {
-        return [
-            Some((
-                select_tool(filament(role, false, false, options)),
-                collection,
-            )),
-            None,
-        ];
+        let all_inner = !collection.entities.is_empty() && inner_count == collection.entities.len();
+        let id = if all_inner {
+            options.inner_wall_filament_id.0
+        } else {
+            options.outer_wall_filament_id.0
+        };
+        return [Some((select_tool(id), collection)), None];
     }
     let mut outer = ExtrusionEntityCollection {
         entities: Vec::new(),
@@ -185,12 +179,10 @@ fn split_walls(
         source_order: collection.source_order,
     };
     for entity in collection.entities {
-        match wall_role(&entity) {
-            ExtrusionRole::ExternalPerimeter | ExtrusionRole::OverhangPerimeter => {
-                outer.entities.push(entity)
-            }
-            ExtrusionRole::Perimeter => inner.entities.push(entity),
-            _ => {}
+        if is_inner_wall(&entity) {
+            inner.entities.push(entity);
+        } else {
+            outer.entities.push(entity);
         }
     }
     [
@@ -254,20 +246,8 @@ fn entity_kind(entity: &IslandPrintEntity) -> (ExtrusionRole, bool, bool) {
     let role = match entity {
         IslandPrintEntity::Fill(entity) => fill_role(entity),
         IslandPrintEntity::FillCollection(collection) => {
-            return collection.entities.iter().map(fill_role).fold(
-                (ExtrusionRole::None, false, false),
-                |(current, infill, solid), role| {
-                    (
-                        if current == ExtrusionRole::None || current == role {
-                            role
-                        } else {
-                            ExtrusionRole::Mixed
-                        },
-                        infill || role.is_infill(),
-                        solid || role.is_solid_infill(),
-                    )
-                },
-            );
+            let usage = fill_collection_usage(collection);
+            return (usage.role, usage.has_infill, usage.has_solid_infill);
         }
         IslandPrintEntity::Thin(entity) => gap_role(entity),
         IslandPrintEntity::Perimeter(_) => unreachable!("wall dispatch uses collection roles"),

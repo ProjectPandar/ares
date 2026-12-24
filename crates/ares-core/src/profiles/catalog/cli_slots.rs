@@ -32,6 +32,7 @@ pub(super) fn merge_dense_variants(
         self_index.extend(std::iter::repeat_n(OrcaInt((slot + 1) as i32), kept.len()));
     }
     raw.extend_raw(&merged);
+    crate::profiles::set_filament_dev_options(raw, filaments.iter().map(Some), None)?;
     raw.insert(
         SELF_INDEX.to_owned(),
         RawConfigValue::List(
@@ -180,6 +181,11 @@ pub(super) fn merge_sparse(
         }
         cardinality[slot] = variants;
     }
+    let mut configs = vec![None; count];
+    for (&slot, source) in loaded.iter().zip(filament_raws) {
+        configs[slot] = Some(source);
+    }
+    crate::profiles::set_filament_dev_options(raw, configs.into_iter(), None)?;
     if let Some(RawConfigValue::List(dense)) = raw.get("inherits_group") {
         let mut grouped = vec![RawConfigValue::Text(String::new()); count + 2];
         grouped[0] = dense[0].clone();

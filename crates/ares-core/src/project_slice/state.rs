@@ -173,9 +173,12 @@ pub(super) fn load_project_source(
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,
         source.input,
-        source.plate,
-        source.refresh.is_some(),
-        old_clearance,
+        (
+            source.plate,
+            source.refresh.is_some(),
+            old_clearance,
+            Some((&preparation, source.overrides)),
+        ),
     )?;
     if let ProjectInput::SavedCliBytes {
         ensure_on_bed: true,

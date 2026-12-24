@@ -251,7 +251,7 @@ pub struct WarningLink {
   warnings leave `None`. CLI `rejects_cli_export` and existing output stay
   unchanged.
 - Validation runner: `validate_applied_project` accumulates warnings in the
-  order W29 defines and returns `Result<Vec<ValidationWarning>, SliceError>`.
+  order the checks define and returns `Result<Vec<ValidationWarning>, SliceError>`.
   Every `Err` path carries the warnings already accumulated before it via
   `SliceError::with_validation_warnings` (Native's `warn()` pushes
   immediately); do not reorder checks. The four validation error variants

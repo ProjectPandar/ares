@@ -27,6 +27,7 @@ pub(in crate::project) fn read_cli_geometry(
     input: &[u8],
     filename: &str,
     first: bool,
+    selection: Option<u32>,
 ) -> Result<Project, SliceError> {
     // OrcaSlicer.cpp:1742–1759 loads config only for a 3MF in the first position.
     let mut strategy = LoadStrategy::LOAD_MODEL | LoadStrategy::ADD_DEFAULT_INSTANCES;
@@ -39,8 +40,30 @@ pub(in crate::project) fn read_cli_geometry(
             _ => SliceError::model_read(error),
         })?
         .model;
+    if let Some(metadata) = selection
+        .filter(|&plate| plate > 0)
+        .filter(|&plate| plate as usize <= model.plates().len())
+        .and_then(|plate| {
+            model
+                .plates()
+                .iter()
+                .find(|metadata| metadata.id() == plate)
+        })
+    {
+        let on_plate: BTreeSet<u32> = metadata
+            .instances()
+            .iter()
+            .map(|instance| instance[0])
+            .collect();
+        for index in (0..model.objects().len()).rev() {
+            let object = &model.objects()[index];
+            if !on_plate.contains(&object.id()) || object.volumes().is_empty() {
+                model.delete_object(index);
+            }
+        }
+    }
     if model.objects().is_empty() {
-        return Err(SliceError::model_read(SliceError::EmptyInput));
+        return Err(SliceError::EmptySelectedPlate);
     }
     model.add_default_instances();
     model.ensure_import_objects_on_bed();
@@ -79,13 +102,6 @@ fn read_archive(
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph = graph::load(&mut archive, &paths, root, &relationships, None)
         .map_err(|_| model_failure())?;
-    if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
-        return Err(if strategy.contains(LoadStrategy::LOAD_CONFIG) {
-            SliceError::UnsupportedProjectFeature("saved 3MF among positional inputs".into())
-        } else {
-            SliceError::FileListInvalidOrder
-        });
-    }
     let detector = !paths.contains(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?);
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
@@ -157,7 +173,10 @@ fn read_archive(
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
-        let model = Project::from_stl_objects(filename, objects);
+        let mut model = Project::from_stl_objects(filename, objects);
+        if !metadata.plates.is_empty() {
+            model.replace_plates(metadata.plates);
+        }
         return Ok(ThreeMfImport { model, info });
     };
     let mut raw = match info.effective_strategy {
