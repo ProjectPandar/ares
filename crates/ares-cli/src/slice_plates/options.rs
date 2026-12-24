@@ -42,17 +42,11 @@ pub(crate) struct PlateOptions<'a> {
     pub strict: bool,
     pub export_statistics: bool,
     pub time_limit: i32,
-    pub export_settings: Option<&'a Path>,
-    pub export_before_slice: bool,
-    pub enable_timelapse: bool,
     pub export_slicedata: Option<&'a Path>,
     pub load_slicedata: Option<&'a Path>,
-    pub slicedata_conflict_after_slice: bool,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
-    #[cfg(target_os = "linux")]
-    pub pipe: crate::progress_pipe::ProgressPipe,
 }
 
 impl PlateOptions<'_> {
@@ -94,25 +88,17 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             strict: false,
             export_statistics: false,
             time_limit: 0,
-            export_settings: None,
-            export_before_slice: false,
-            enable_timelapse: false,
             export_slicedata: args.slice_export_slicedata(),
             load_slicedata: args.slice_load_slicedata(),
-            slicedata_conflict_after_slice: args.slicedata_conflict()
-                == Some(crate::args::ConflictTiming::AfterSlice),
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),
-            #[cfg(target_os = "linux")]
-            pipe: Default::default(),
         }
     }
 }
 
 pub(super) struct SliceLog<'a, 'd> {
     pub(super) diagnostics: &'a RefCell<Option<&'d mut DiagnosticLog>>,
-    #[cfg(target_os = "linux")]
     pub(super) pipe: &'a crate::progress_pipe::ProgressPipe,
     pub(super) directory: Option<&'a Path>,
 }
@@ -121,7 +107,6 @@ impl SliceLog<'_, '_> {
     pub(super) fn validation_warning(&self) -> impl FnMut(&ares_core::ValidationWarning) + '_ {
         move |warning| {
             let warning = &warning.message;
-            #[cfg(target_os = "linux")]
             self.pipe.collect_selected_advisory(warning);
             if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
                 log.warning(format_args!("got warnings: {warning}"));

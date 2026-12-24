@@ -11,7 +11,7 @@ mod options;
 mod publication;
 mod time_limit;
 use crate::{
-    failure::CliFailure,
+    failure::{CliFailure, slicedata::SliceOutcome},
     native_refresh,
     preset_sources::{as_load_settings_files, sources_for_slice},
 };
@@ -27,7 +27,8 @@ pub(super) fn run(
         &mut crate::PositionalWarnings,
         &std::cell::RefCell<Option<Result<String, String>>>,
     ),
-) -> Result<(), CliFailure> {
+    pipe: &crate::progress_pipe::ProgressPipe,
+) -> Result<SliceOutcome, CliFailure> {
     let directory = args.directory;
     let result_path = directory.unwrap_or(Path::new(".")).join("plate_1.gcode");
     let debug_level = args.diagnostics.as_ref().map_or(0, |log| log.debug_level());
@@ -43,8 +44,6 @@ pub(super) fn run(
         .transpose()?;
     let technology = admitted.printer_technology(overrides);
     let (settings_files, filament_files) = args.read(&result_path, technology, Some(warnings))?;
-    #[cfg(target_os = "linux")]
-    let pipe = std::mem::take(&mut args.pipe);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let loaded_sources;
@@ -156,15 +155,13 @@ pub(super) fn run(
         selection.saturating_sub(1).max(0),
     )?;
     let targets = downward::load((&args, &result_path, &admitted), (&source, upward_input))?;
-    let pending_export = crate::settings_export::prepare_plates(&args, &result_path, overrides)?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
     let (mut publish_failure, mut time_limit_failure, mut warning_prefix_len) = (None, false, 0);
     let diagnostics = RefCell::new(args.diagnostics);
     let log = options::SliceLog {
         diagnostics: &diagnostics,
-        #[cfg(target_os = "linux")]
-        pipe: &pipe,
+        pipe,
         directory,
     };
     let mut log_validation_warning = log.validation_warning();
@@ -193,16 +190,11 @@ pub(super) fn run(
         .with_gcode_diagnostic(&log_gcode)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_validation_warning(&mut log_validation_warning);
-    #[cfg(target_os = "linux")]
-    pipe.loading_finished();
-    #[cfg(target_os = "linux")]
     let mut progress = pipe.prepare_slice();
-    #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
     let prepare_parent = || options::prepare_parent(directory, &diagnostics);
     let make_sink = |plate, _count, _report: &ares_core::SlicedPlate| {
-        #[cfg(target_os = "linux")]
         pipe.select_saved_plate(plate, _count);
         Ok(match directory {
             Some(directory) => crate::gcode_file_sink::PlateSink::File(
@@ -266,7 +258,6 @@ pub(super) fn run(
         let root = args.export_slicedata;
         let call = (root, plate, &*result_path, report, debug_level >= 4);
         crate::slice_cache::export_plate(call, &mut publish_failure)?;
-        #[cfg(target_os = "linux")]
         pipe.plate_finished();
         completed.push((plate, report.clone()));
         time_limit::publish(time_limit::PublishState {
@@ -379,13 +370,10 @@ pub(super) fn run(
         };
         return Err(failure);
     }
-    crate::settings_export::finish(pending_export)?;
-    publication::finish(
-        (args.slicedata_conflict_after_slice, args.strict, selection),
+    Ok(publication::finish(
+        (args.strict, selection),
         &result_path,
         warnings,
         (&upward_report, &downward_report, completed),
-        #[cfg(target_os = "linux")]
-        &pipe,
-    )
+    ))
 }

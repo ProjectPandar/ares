@@ -359,7 +359,7 @@ mod exit;
 mod mapping;
 mod preset_stages;
 mod report;
-mod slicedata;
+pub(crate) mod slicedata;
 pub(crate) mod slicing;
 mod technology;
 pub(super) use mapping::{

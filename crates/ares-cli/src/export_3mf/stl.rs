@@ -13,10 +13,12 @@ pub(super) fn import_models(
     convert: bool,
     transforms: &[CliSavedProjectTransform],
     obj: bool,
+    (clones, filament_ids): (&[i32], &[i32]),
 ) -> Result<Vec<ImportedStl>, ares_core::SliceError> {
     let mut models: Vec<ImportedStl> = inputs
         .into_iter()
-        .map(|(bytes, name)| {
+        .enumerate()
+        .map(|(index, (bytes, name))| {
             let mut model = if obj {
                 ImportedStl::from_obj(&bytes, name)?
             } else {
@@ -27,7 +29,14 @@ pub(super) fn import_models(
             if convert && let Some(unit) = model.infer_unit() {
                 model.convert_to_millimeters(unit);
             }
-            Ok(model.with_cli_source_offset(source_offset))
+            let mut model = model.with_cli_source_offset(source_offset);
+            if let Some(slot) = filament_ids.get(index).copied().filter(|&id| id > 0) {
+                model = model.with_cli_filament_slot(Some(slot));
+            }
+            if let Some(count) = clones.get(index).copied().filter(|&count| count > 1) {
+                model = model.with_cli_clone_count(count as u16);
+            }
+            Ok(model)
         })
         .collect::<Result<_, ares_core::SliceError>>()?;
     crate::direct_stl::ground::apply_ordered(&mut models, transforms)?;
@@ -77,7 +86,8 @@ pub(super) async fn export_stl(
             total: models.len(),
         }));
     }
-    if selection.is_none_or(|plate| plate > 1) && models.len() > 1 {
+    let expand = models.len() != 1 || models[0].cli_clone_count() > 1;
+    if selection.is_none_or(|plate| plate > 1) && expand {
         return Ok(
             ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
                 &models,

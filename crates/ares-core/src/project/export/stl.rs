@@ -111,6 +111,100 @@ pub fn validate_stl_preset_stages(
     })
 }
 
+/// Export CLI STL models with placement, Auto Orient and arrangement options.
+pub fn export_imported_stl_models_3mf_with_arrange_options(
+    models: &[ImportedStl],
+    filename: &str,
+    (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
+    (placement, orient, uptodate): (Placement, bool, bool),
+    arrange: (bool, Option<bool>, bool, Option<bool>),
+) -> Result<Vec<u8>, SliceError> {
+    if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
+        return Err(invalid(
+            "export requires a source filename without a directory",
+        ));
+    }
+    let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
+    let request = LoadSettingsSliceRequest {
+        filename,
+        catalog_json: None,
+        loaded_sources: presets.loaded_sources,
+        uptodate,
+        settings: presets.settings,
+        filaments: presets.filaments,
+        plate: None,
+        overrides,
+        placement,
+        orient,
+        sliced_plate: &mut Default::default(),
+    };
+    let merged = crate::Project::from_cli_stl_models(models.to_vec());
+    with_load_settings_source(
+        (ProjectInput::Model(&merged), &[], None),
+        request,
+        None,
+        false,
+        |source| {
+            let profile = source.profile.expect("loaded settings profile");
+            let project = load_and_place_with_arrange_options(&source, profile, arrange)?;
+            let project = if placement == Placement::Arrange {
+                crate::plater::arrange_cli_stl_with_options(
+                    project,
+                    crate::project::assembly::AssemblyArrangeOptions {
+                        allow_rotations: arrange.0,
+                        align_to_y_axis: arrange.1,
+                        avoid_extrusion_cali_region: arrange.2,
+                        allow_multicolor_oneplate: arrange.3,
+                    },
+                )?
+                .0
+            } else {
+                project
+            };
+            if has_presets {
+                crate::project_slice::run_preset_stages(
+                    &project,
+                    profile,
+                    source.overrides,
+                    source.input.has_embedded_3mf(),
+                )?;
+            }
+            project
+                .settings()
+                .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+            let model = placed_stl_model(&project, None, placement != Placement::Center)?;
+            let raw = unsliced_stl_settings(&project, uptodate, source.overrides)?;
+            let settings = write_project_settings_raw(&raw)?;
+            let saved_plates: Vec<SavedPlate> = if placement == Placement::None {
+                Vec::new()
+            } else {
+                let mut plate = SavedPlate::plain(Vec::new());
+                assign_geometric(&project, std::slice::from_mut(&mut plate));
+                vec![plate]
+            };
+            let loaded_metadata = BTreeMap::new();
+            write_package(
+                &model.objects,
+                (settings, &[]),
+                None,
+                (
+                    &loaded_metadata,
+                    saved_plates,
+                    None,
+                    Vec::new(),
+                    Vec::new(),
+                    None,
+                    None,
+                    None,
+                    Vec::new(),
+                    model.cut_information,
+                ),
+                (None, false),
+            )
+        },
+    )
+}
+
 /// Export an STL with the CLI's placement, Auto Orient and arrangement options.
 pub fn export_imported_stl_3mf_with_arrange_options(
     model: &ImportedStl,

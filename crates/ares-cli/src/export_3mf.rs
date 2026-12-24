@@ -14,7 +14,6 @@ mod model;
 mod options;
 mod plain;
 mod preflight;
-mod progress;
 mod route;
 mod saved;
 mod stl;
@@ -28,8 +27,8 @@ pub(super) async fn run_direct(
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
+    pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
-    let pipe = progress::start(args);
     let output = archive::destination(output, args.outputdir.as_deref());
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let route::Route {
@@ -56,6 +55,12 @@ pub(super) async fn run_direct(
         return Err(unsupported_option(&output, "--export-statistics"));
     }
     let failed = |detail| CliFailure::project_export(&output, false, detail);
+    if !args.skip_objects.is_empty() {
+        return Err(unsupported_option(&output, "--skip-objects"));
+    }
+    if !args.clone_objects.is_empty() {
+        return Err(unsupported_option(&output, "--clone-objects"));
+    }
     if args.inputs.len() != 1 && !multi {
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
@@ -161,7 +166,6 @@ pub(super) async fn run_direct(
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
     let archive = if plain_3mf && sliced && !plain_range_unsliced {
-        crate::slice_order::before_slice(args, &version_report)?;
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
         plain::export(
@@ -172,9 +176,6 @@ pub(super) async fn run_direct(
             &version_report,
         )?
     } else if stl {
-        if sliced {
-            crate::slice_order::before_slice(args, &version_report)?;
-        }
         let catalog = if sliced && !stl_selected {
             let resources = crate::installed_resources::resolve(None)?;
             crate::project_presets::sliced_export_catalog(&resources, None, None)?
@@ -198,6 +199,7 @@ pub(super) async fn run_direct(
             args.convert_unit,
             args.saved_transform.ordered(),
             obj_input,
+            (&args.clone_objects, &args.load_filament_ids),
         ) {
             Ok(imported) => {
                 technology?;
@@ -264,8 +266,6 @@ pub(super) async fn run_direct(
             (refresh.as_ref(), catalog.as_ref()),
             None,
         );
-        let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
-        crate::settings_export::finish(pending)?;
         project.export_with_refresh_and_overrides(
             (presets, &overrides),
             refresh.as_ref(),
@@ -297,7 +297,7 @@ pub(super) async fn run_direct(
                     completed: &mut completed,
                 },
                 &overrides,
-                &pipe,
+                pipe,
             ),
         )?
     }
@@ -321,26 +321,6 @@ pub(super) async fn run_direct(
             },
         )
     })?;
-    if sliced && !unsliced_export {
-        let (plate, last_report) = completed.last().map_or_else(
-            || {
-                (
-                    args.selection.unwrap_or(1).max(1) as u32,
-                    sliced_plate.clone(),
-                )
-            },
-            |(id, report)| (*id, report.clone()),
-        );
-        crate::slice_order::after_slice(args, &version_report, plate, &last_report, &mut completed)
-            .map_err(|failure| {
-                failure
-                    .with_upward_report(std::mem::take(&mut upward_report))
-                    .with_downward_report(std::mem::take(&mut downward_report))
-            })?;
-    }
-    if !sliced || stl || plain_input {
-        pipe.loading_finished();
-    }
     pipe.export_milestones();
     if !archive::publish(&output, &archive, &mut args.diagnostics) {
         if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
@@ -369,6 +349,5 @@ pub(super) async fn run_direct(
             completed: &completed,
         },
     );
-    pipe.finish_project();
     Ok(())
 }

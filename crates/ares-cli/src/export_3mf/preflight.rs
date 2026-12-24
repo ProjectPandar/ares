@@ -68,16 +68,26 @@ pub(super) fn write_success_report(
     } = reports;
     if (stl && !arranged_stl) || plain_input {
         if let Some(selection) = args.selection {
-            crate::result_json::Success {
-                strict_mode: args.strict_enabled(),
-                output: version_report,
-                plate: 1,
-                plate_index: selection as u32,
-                sliced_plate,
-                upward_machines: upward_report,
-                downward_machines: downward_report,
+            if !completed.is_empty() {
+                crate::result_json::write_plate_batch(
+                    version_report,
+                    (selection as u32, args.strict_enabled()),
+                    warnings.take(),
+                    (upward_report, downward_report),
+                    completed,
+                );
+            } else {
+                crate::result_json::Success {
+                    strict_mode: args.strict_enabled(),
+                    output: version_report,
+                    plate: 1,
+                    plate_index: selection as u32,
+                    sliced_plate,
+                    upward_machines: upward_report,
+                    downward_machines: downward_report,
+                }
+                .write_with_plate(!unsliced_export, warnings.take());
             }
-            .write_with_plate(!unsliced_export, warnings.take());
         } else {
             crate::result_json::write_action_result(
                 version_report,

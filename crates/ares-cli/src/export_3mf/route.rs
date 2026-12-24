@@ -27,7 +27,7 @@ impl Route {
         let stl = all_stl || (obj_input && matches!(args.selection, Some(0 | 1)));
         let sliced = args.selection.is_some();
         let single_stl = stl && args.inputs.len() == 1;
-        let stl_multi_slice = stl && args.inputs.len() > 1 && args.selection == Some(1);
+        let stl_multi_slice = stl && args.inputs.len() > 1 && matches!(args.selection, Some(0 | 1));
         let stl_unsliced = stl && args.selection.is_some_and(|plate| plate > 1);
         let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
         let stl_selected = stl_unsliced || stl_invalid;
