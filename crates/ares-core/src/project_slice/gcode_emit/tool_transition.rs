@@ -60,7 +60,7 @@ pub(super) fn before_change(
         .len()
         == 2;
     let current_is_photo_head =
-        state.extruder_selected && state.extruders.active_physical() == state.most_used_extruder;
+        state.extruder_selected && state.print_wide_head() == state.most_used_extruder;
     let is_case_b = photo.enabled && !photo.farthest_is_photo_head;
     let should_insert = if dual_nozzle {
         current_is_photo_head != is_case_b
