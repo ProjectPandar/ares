@@ -57,7 +57,3 @@ path = "tests/gcode_moves_oracle.rs"
 [[test]]
 name = "stock_project_whole_file"
 path = "tests/stock_project_whole_file.rs"
-
-[[test]]
-name = "project_presets_saved_export"
-path = "tests/project_presets_saved_export.rs"

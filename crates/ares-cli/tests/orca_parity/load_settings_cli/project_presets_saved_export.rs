@@ -1,13 +1,10 @@
 use std::path::Path;
 
-use project_presets_saved_export_support::{
+use super::project_preset_support::{
     artifact_root, bbl_presets, compare_archive, compare_gcode, compare_output,
     compare_settings_json, fixture, native_environment, preset_args, presets, repo, run,
     unmarked_bbl_project, unmarked_project,
 };
-
-#[path = "project_presets_saved_export_support.rs"]
-mod project_presets_saved_export_support;
 
 #[test]
 fn toolchange_retraction_matches_native_with_loaded_presets() {

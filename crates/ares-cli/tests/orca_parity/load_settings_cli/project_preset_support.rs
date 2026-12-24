@@ -10,8 +10,7 @@ use regex::Regex;
 use serde_json::Value;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-#[path = "../../../tests/support/native_environment.rs"]
-pub mod native_environment;
+pub(crate) use crate::native_environment;
 
 pub fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
