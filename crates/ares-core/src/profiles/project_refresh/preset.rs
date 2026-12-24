@@ -51,9 +51,7 @@ pub(super) fn refresh(
     let names = strings(project, "filament_settings_id");
     let inherited = SystemNames::from_raw(project)?;
     let columns = "different_settings_to_system";
-    let dirty = strings(project, columns);
-    let mut dirty_out = dirty.clone();
-    let mut dirty_changed = false;
+    let mut dirty = strings(project, columns);
     // Replacement bookkeeping must not turn a keep-project refresh into an opt-in refresh.
     let has_dirty = |keys: &[String]| keys.iter().any(|entry| !entry.is_empty());
     let refresh_unlisted = uptodate
@@ -70,6 +68,10 @@ pub(super) fn refresh(
         }
         RefreshScope::Filaments(loaded) => loaded.map(|loaded| &loaded.settings.project.preset),
     };
+    let mut dirty_changed = uptodate
+        && supplied.is_none_or(|p| p.print_settings_id.0.is_empty())
+        && drop_compatible_printers(&mut dirty)?;
+    let mut dirty_out = dirty.clone();
     for (kind, identity_key, slot, replaced) in [
         (
             ProfileKind::Machine,
@@ -257,6 +259,22 @@ pub(in crate::profiles) fn strings(raw: &ProjectSettingsRaw, key: &str) -> Vec<S
         RawConfigValue::Text(text) => vec![text.clone()],
         _ => Vec::new(),
     }
+}
+
+/// `OrcaSlicer.cpp:3348-3365`: a refreshed process takes its printer list from
+/// the system preset; the last key moves into the dropped entry's place.
+fn drop_compatible_printers(dirty: &mut [String]) -> Result<bool, SliceError> {
+    let Some(column) = dirty.first_mut() else {
+        return Ok(false);
+    };
+    let mut keys =
+        crate::options::unescape_strings_cstyle(column).map_err(SliceError::InvalidInput)?;
+    let Some(index) = keys.iter().position(|key| key == "compatible_printers") else {
+        return Ok(false);
+    };
+    keys.swap_remove(index);
+    *column = dirty_columns::encode(keys)?;
+    Ok(true)
 }
 
 pub(super) fn authored_dirty_keys(
