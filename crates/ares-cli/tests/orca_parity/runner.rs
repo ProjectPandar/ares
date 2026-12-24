@@ -152,6 +152,10 @@ mod sweep_tool_filament;
 
 #[path = "runner/sweep_last_digit_differences.rs"]
 mod sweep_last_digit_differences;
+#[path = "runner/sweep_plain_plate_membership.rs"]
+mod sweep_plain_plate_membership;
+#[path = "runner/sweep_saved_plate_membership.rs"]
+mod sweep_saved_plate_membership;
 #[path = "runner/sweep_stl_loaded_filament_ids.rs"]
 mod sweep_stl_loaded_filament_ids;
 #[path = "runner/sweep_stl_loaded_filament_ids_edges.rs"]

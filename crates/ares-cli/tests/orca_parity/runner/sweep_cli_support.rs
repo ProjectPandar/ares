@@ -1,6 +1,6 @@
 #![cfg(target_os = "linux")]
 
-use std::{ffi::OsString, fs, path::Path};
+use std::{collections::BTreeSet, ffi::OsString, fs, path::Path};
 
 use super::OrcaRunner;
 use crate::{case_support::cli_run as run, golden, native_wall_clock::result_comparison_bytes};
@@ -41,9 +41,25 @@ pub(super) fn compare_cli(root: &Path, argv: &[OsString], runner: &OrcaRunner) {
         result_comparison_bytes(&native_report),
         "result report differs at {root:?}"
     );
-    let native_gcode = fs::read(native_cwd.join("out/plate_1.gcode")).unwrap();
-    let ares_gcode = fs::read(ares_cwd.join("out/plate_1.gcode")).unwrap();
-    assert!(!native_gcode.is_empty(), "empty Native G-code at {root:?}");
-    golden::compare_ordered_bytes_generator_only(&native_gcode, &ares_gcode)
-        .unwrap_or_else(|difference| panic!("G-code differs at {root:?}: {difference}"));
+    let [native_plates, ares_plates] = [&native_cwd, &ares_cwd].map(|cwd| gcode_files(cwd));
+    assert_eq!(ares_plates, native_plates, "plates differ at {root:?}");
+    for plate in native_plates {
+        let native_gcode = fs::read(native_cwd.join("out").join(&plate)).unwrap();
+        let ares_gcode = fs::read(ares_cwd.join("out").join(&plate)).unwrap();
+        assert!(!native_gcode.is_empty(), "empty Native G-code at {root:?}");
+        golden::compare_ordered_bytes_generator_only(&native_gcode, &ares_gcode)
+            .unwrap_or_else(|difference| panic!("{plate:?} differs at {root:?}: {difference}"));
+    }
+}
+
+fn gcode_files(cwd: &Path) -> BTreeSet<OsString> {
+    fs::read_dir(cwd.join("out"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| {
+            Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext == "gcode")
+        })
+        .collect()
 }
