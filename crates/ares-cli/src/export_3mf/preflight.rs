@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use crate::{CliFailure, args::DirectSliceArgs};
+use crate::CliFailure;
+#[cfg(target_os = "linux")]
+use crate::args::DirectSliceArgs;
 
 /// Read positional inputs in Native order: for multiple inputs, admit the
 /// leading one before reading the next, then reject a later BBL project.

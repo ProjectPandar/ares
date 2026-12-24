@@ -24,6 +24,8 @@ pub(super) fn read_input(
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(Arc<Vec<u8>>, Option<CliPresetProject>), crate::failure::CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = output;
     let (preloaded_bytes, preloaded_project) = admission.take_with_bytes();
     let bytes = match preloaded_bytes {
         Some(bytes) => bytes,

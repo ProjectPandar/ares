@@ -1,4 +1,6 @@
-use crate::{args, failure::CliFailure, result_json};
+#[cfg(target_os = "linux")]
+use crate::result_json;
+use crate::{args, failure::CliFailure};
 
 pub(super) fn run(
     args: &mut args::DirectSliceArgs,

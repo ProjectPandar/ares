@@ -19,7 +19,9 @@ mod stl;
 
 use model::version_report;
 use options::unsupported_option;
-use preflight::{read_models_ordered, write_success_report};
+use preflight::read_models_ordered;
+#[cfg(target_os = "linux")]
+use preflight::write_success_report;
 
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
@@ -362,6 +364,7 @@ pub(super) async fn run_direct(
             archive::failure(&output, &version_report, completed).with_upward_report(upward_report)
         );
     }
+    #[cfg(target_os = "linux")]
     write_success_report(
         args,
         &version_report,
