@@ -37,7 +37,7 @@ pub(super) fn validate(
         }
         let ratio: f64 = match value {
             Nullable::Value(OrcaFloat(value)) => *value,
-            Nullable::Nil => 1.0,
+            Nullable::Nil => f64::NAN,
         };
         if ratio > 0.0 {
             continue;
