@@ -242,9 +242,9 @@ fn compare_case(
     Ok(())
 }
 
-type Case<'a> = (String, Vec<String>, Vec<(String, &'a str)>);
+pub(super) type Case<'a> = (String, Vec<String>, Vec<(String, &'a str)>);
 
-fn run_cases(cases: &[Case<'_>]) {
+pub(super) fn run_cases(cases: &[Case<'_>]) {
     let Some(runner) = crate::runner::OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -275,6 +275,7 @@ fn run_cases(cases: &[Case<'_>]) {
         let mut paths = Vec::new();
         for (name, source) in inputs {
             let path = input_dir.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::copy(repo.join(source), &path).unwrap();
             paths.push(path.display().to_string());
         }

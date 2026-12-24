@@ -4,6 +4,8 @@
 mod pipe;
 #[path = "cli_action_combinations/rework.rs"]
 mod rework;
+#[path = "cli_action_combinations/same_names.rs"]
+mod same_names;
 
 use std::{
     collections::BTreeMap,
