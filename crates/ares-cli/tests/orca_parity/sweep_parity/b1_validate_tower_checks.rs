@@ -128,12 +128,34 @@ fn b1_s311_ooze_refuses_before_no_layers_like_native() {
 
 #[test]
 fn b1_tower_nozzle_filament_diameter_warning_matches_native() {
-    let Some(_runner) = OrcaRunner::from_env().unwrap() else {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let root = temp_root("sweep-b1-tower-diameter-");
-    let (machine, process, filament) = ecc();
-    let model = repo_root().join("tests/parity/stl-exact-repeated-corners/repeat-chain.stl");
+    let input = root.join("diameter.3mf");
+    let source =
+        include_bytes!("../../../../../tests/parity/mixed-filament-runtime/gradient-tower.3mf");
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(source)).unwrap();
+    let mut output = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut member = archive.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut member, &mut bytes).unwrap();
+        if member.name() == "Metadata/project_settings.config" {
+            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            value["filament_diameter"] = serde_json::json!(["1.75", "2.0", "1.75"]);
+            value["sparse_infill_filament_id"] = serde_json::json!("2");
+            bytes = serde_json::to_vec(&value).unwrap();
+        }
+        output
+            .start_file(
+                member.name(),
+                zip::write::SimpleFileOptions::default().compression_method(member.compression()),
+            )
+            .unwrap();
+        std::io::Write::write_all(&mut output, &bytes).unwrap();
+    }
+    std::fs::write(&input, output.finish().unwrap().into_inner()).unwrap();
     let argv = [
         "--slice".into(),
         "0".into(),
@@ -141,17 +163,10 @@ fn b1_tower_nozzle_filament_diameter_warning_matches_native() {
         "out".into(),
         "--debug".into(),
         "2".into(),
-        "--load-settings".into(),
-        format!("{machine};{process}").into(),
-        "--load-filaments".into(),
-        format!("{filament};{filament}").into(),
-        "--filament-diameter=1.75,2.0".into(),
-        "--enable-support=1".into(),
-        "--support-filament=2".into(),
-        model.into_os_string(),
+        input.into_os_string(),
     ]
     .map(OsString::from);
-    let native = crate::case_support::cli_no_check::run(_runner.bin(), &root, "native", &argv);
+    let native = crate::case_support::cli_no_check::run(runner.bin(), &root, "native", &argv);
     let ares = crate::case_support::cli_no_check::run(
         std::path::Path::new(env!("CARGO_BIN_EXE_ares")),
         &root,
@@ -179,17 +194,9 @@ fn b1_tower_nozzle_filament_diameter_warning_matches_native() {
         ),
         "{root:?}"
     );
-    let strip_dev_columns = |path: &std::path::Path| {
-        let gcode = super::normal_gcode(path);
-        let text = String::from_utf8(gcode).unwrap();
-        text.lines()
-            .filter(|line| !line.starts_with("; filament_dev_"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
     assert_eq!(
-        strip_dev_columns(&root.join("ares/cwd/out/plate_1.gcode")),
-        strip_dev_columns(&root.join("native/cwd/out/plate_1.gcode")),
+        super::normal_gcode(&root.join("ares/cwd/out/plate_1.gcode")),
+        super::normal_gcode(&root.join("native/cwd/out/plate_1.gcode")),
         "{root:?}"
     );
 }

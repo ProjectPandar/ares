@@ -20,6 +20,8 @@ fn b4_medial_axis_invalid_diagram_retries_like_native() {
         "0".into(),
         "--outputdir".into(),
         "out".into(),
+        "--debug".into(),
+        "0".into(),
         "--load-settings".into(),
         format!("{};{}", machine.display(), process.display()).into(),
         "--load-filaments".into(),

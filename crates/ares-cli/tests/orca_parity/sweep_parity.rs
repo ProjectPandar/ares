@@ -96,17 +96,7 @@ pub(super) fn compare_slice(
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stdout, native.stdout, "stdout differs at {root:?}");
     assert_eq!(ares.stderr, native.stderr, "stderr differs at {root:?}");
-    let output_inventory = |cwd: &Path| {
-        inventory(cwd)
-            .into_iter()
-            .filter(|path| path == "out/" || path.starts_with("out/"))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        output_inventory(&ares_cwd),
-        output_inventory(&native_cwd),
-        "{root:?}"
-    );
+    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
     let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
     let ares_report = fs::read(ares_cwd.join("out/result.json")).unwrap();
     assert_eq!(
