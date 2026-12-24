@@ -178,11 +178,10 @@ pub(super) fn route(
                 chunk_spacing: geometry.avoid_crossing.chunk_perimeter_spacing,
                 router_spacing,
                 frame_shift,
+                ends: [scaled_start, scaled_end],
+                scale,
+                max_detour,
             },
-            scale,
-            scaled_start,
-            scaled_end,
-            max_detour,
         )?
         else {
             return Ok(Vec::new());
@@ -192,8 +191,7 @@ pub(super) fn route(
         let internal = boundary.internal.as_ref().expect("built above");
         route_scaled(
             internal,
-            scaled_start,
-            scaled_end,
+            [scaled_start, scaled_end],
             router_spacing,
             scale,
             max_detour,
@@ -219,6 +217,9 @@ pub(in crate::project_slice::gcode_emit) struct ExternalPathInput<'a> {
     pub(in crate::project_slice::gcode_emit) chunk_spacing: f64,
     pub(in crate::project_slice::gcode_emit) router_spacing: f32,
     pub(in crate::project_slice::gcode_emit) frame_shift: Point,
+    pub(super) ends: [Point; 2],
+    pub(super) scale: crate::geometry::CoordinateScale,
+    pub(super) max_detour: FloatOrPercent,
 }
 
 /// Verbatim port of the `travel_to` detour cap
@@ -253,8 +254,7 @@ fn hypot_between(a: crate::geometry::Point, b: crate::geometry::Point) -> f64 {
 
 fn route_scaled(
     boundary: &boundary::Boundary,
-    start: Point,
-    end: Point,
+    [start, end]: [Point; 2],
     router_spacing: f32,
     scale: crate::geometry::CoordinateScale,
     max_detour: FloatOrPercent,
@@ -277,11 +277,9 @@ fn route_scaled(
 fn external_path(
     cache: &mut Option<boundary::Boundary>,
     input: ExternalPathInput<'_>,
-    scale: crate::geometry::CoordinateScale,
-    start: Point,
-    end: Point,
-    max_detour: FloatOrPercent,
 ) -> Result<Option<Vec<Point>>, SliceError> {
+    let [start, end] = input.ends;
+    let scale = input.scale;
     if cache
         .as_ref()
         .is_none_or(|b| !b.contains(start) || !b.contains(end))
@@ -307,11 +305,10 @@ fn external_path(
     };
     route_scaled(
         boundary,
-        start,
-        end,
+        [start, end],
         input.router_spacing,
         scale,
-        max_detour,
+        input.max_detour,
     )
     .map(Some)
 }
@@ -331,11 +328,10 @@ pub(in crate::project_slice::gcode_emit) fn route_origin_external(
             chunk_spacing: boundary.chunk_spacing,
             router_spacing: boundary.router_spacing,
             frame_shift,
+            ends: [start, end],
+            scale: boundary.scale,
+            max_detour,
         },
-        boundary.scale,
-        start,
-        end,
-        max_detour,
     )?
     .unwrap_or_else(|| vec![start, end]))
 }

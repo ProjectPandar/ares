@@ -91,10 +91,10 @@ fn layer_below_z(
         .checked_sub(1)
 }
 
-fn layers_at_print_z<'a>(
-    traversal: &'a PreparedPostClassicTraversal,
+fn layers_at_print_z(
+    traversal: &PreparedPostClassicTraversal,
     print_z: f64,
-) -> Vec<(usize, usize, &'a [ExPolygon])> {
+) -> Vec<(usize, usize, &[ExPolygon])> {
     let mut out = Vec::new();
     for object_index in 0..traversal.objects.len() {
         if let Some(index) = layer_at_z(traversal, object_index, print_z)
@@ -109,13 +109,13 @@ fn layers_at_print_z<'a>(
 pub(super) fn spacing(traversal: &PreparedPostClassicTraversal, print_z: f64) -> f64 {
     let mut spacing = 0.0f32;
     let mut count = 0usize;
-    for (object_index, index, layer_slices) in layers_at_print_z(traversal, print_z) {
+    for (object_index, index, _) in layers_at_print_z(traversal, print_z) {
         let object = &traversal.objects[object_index];
         let (sum, regions) = object.perimeter_spacing_sum_count(index);
         spacing += sum as f32;
         count += regions;
     }
-    let spacing = if count > 0 {
+    if count > 0 {
         f64::from(spacing / count as f32)
     } else {
         let diameters = &traversal
@@ -127,8 +127,7 @@ pub(super) fn spacing(traversal: &PreparedPostClassicTraversal, print_z: f64) ->
             .nozzle_diameter
             .0;
         diameters.iter().map(|d| d.0).sum::<f64>() / diameters.len().max(1) as f64
-    };
-    spacing
+    }
 }
 
 pub(super) fn boundary_slices(
