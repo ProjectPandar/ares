@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
 //! `OrcaSlicer.cpp:2161-2208`, `3227-3257`, `3588-3605`: filament and printer
 //! columns of `different_settings_to_system`, printer-switch key order, and
-//! the full-config connection defaults of `--export-settings`.
+//! the user printer preset connection keys of `--export-settings`.
 
 use std::{
     ffi::OsString,
@@ -279,7 +279,7 @@ fn printer_switch_appends_compatible_printers_after_process_keys() {
 }
 
 #[test]
-fn export_settings_includes_empty_connection_defaults() {
+fn export_settings_keeps_user_printer_connection_keys() {
     let case = Case::new("export-settings");
     let (settings, filaments) = case.files(true);
     case.export_settings(&settings, &filaments, STL);
