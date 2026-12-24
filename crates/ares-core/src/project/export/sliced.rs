@@ -7,14 +7,11 @@ use member::sliced_member;
 mod admit;
 mod records;
 mod repair;
-use super::{
-    EffectivePlate, MeshResources, SavedModel, Sliced, deferred, geometry, invalid, write_package,
-};
+use super::{EffectivePlate, MeshResources, Sliced, deferred, geometry, invalid, write_package};
 use crate::{
     CliPlateFailure, CliPlateFailureKind, CliUpwardMachine, ConfigOverrides, ConfigSubstitution,
     DirectProjectSliceRequest, GenerationMetadata, LoadSettingsRequest, NativeRefreshPresets,
-    PresetCatalogHandle, ProcessedGCode, SliceError, SlicedPlate, SlicerContext,
-    UpwardMachineSource,
+    PresetCatalogHandle, SliceError, SlicedPlate, SlicerContext, UpwardMachineSource,
     profiles::{ProjectPresetRefresh, RetainedConnectionFields},
     project_slice::SavedArchiveConfig,
 };
@@ -32,7 +29,7 @@ use object_ids::saved_print_object_id;
 
 mod options;
 mod package;
-use options::oriented_export_project;
+use options::{PackageOptions, oriented_export_project};
 use package::write_sliced_3mf_package;
 
 /// Single-open saved 3MF slice + export: opens the source archive once to validate

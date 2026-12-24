@@ -99,6 +99,11 @@ impl ImportedStl {
         Ok(Self::from_volume(volume, solid_volume))
     }
 
+    pub fn from_obj(input: &[u8], filename: &str) -> Result<Self, SliceError> {
+        let volume = crate::project::obj::read(input, filename).map_err(SliceError::model_read)?;
+        Ok(Self::from_volume(volume, None))
+    }
+
     /// Build from an already-parsed model, for callers that parse each
     /// STL once and feed both the export mesh and the orientation model.
     pub(crate) fn from_model(loaded: &crate::stl::LoadedStl, filename: &str) -> Self {
