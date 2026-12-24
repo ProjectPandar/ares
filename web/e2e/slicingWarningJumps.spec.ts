@@ -230,3 +230,33 @@ test("loading another project clears the old jump", async ({ page }) => {
   await expect(page.getByTestId("object-process-settings")).toHaveCount(0);
   await expect(page.locator('[data-option="brim_type"]')).toHaveCount(0);
 });
+test("a jump focuses once and typing in other fields keeps focus and text", async ({ page }) => {
+  test.setTimeout(300_000);
+  const expected = bothLanes(BELT, 1, false);
+  const text = expected.validation[0];
+  await open(page, BELT);
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  const link = warnings(page)
+    .filter({ hasText: text })
+    .getByRole("button", { name: "Jump to [cube-plate-1.stl] (brim_type)", exact: true });
+  await link.click();
+  const panel = page.getByTestId("object-process-settings");
+  const brim = panel.locator('[data-option="brim_type"]');
+  await expect(brim).toBeFocused();
+  await link.click();
+  await expect(brim).toBeFocused();
+  const layerHeight = panel.locator('[data-option="layer_height"]');
+  await layerHeight.click();
+  await layerHeight.fill("");
+  await layerHeight.pressSequentially("0.25");
+  await page.waitForTimeout(250);
+  await expect(layerHeight).toBeFocused();
+  await expect(layerHeight).toHaveValue("0.25");
+  const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
+  await positionX.click();
+  await positionX.fill("12.5");
+  await page.waitForTimeout(250);
+  await expect(positionX).toBeFocused();
+  await expect(positionX).toHaveValue("12.5");
+});
