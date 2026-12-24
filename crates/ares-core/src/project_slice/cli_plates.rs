@@ -334,14 +334,17 @@ fn prepare_plates(
     context: &SlicerContext<'_>,
     mut progress: impl FnMut(u32, Option<&SlicedPlate>),
 ) -> Result<Vec<(u32, state::AppliedPlate, SlicedPlate)>, SliceError> {
+    let fit_tower = loaded.fit_tower;
     let mut project = loaded.project;
     for &plate in &plates {
         progress(plate, None);
-        project = crate::plater::fit_slice_wipe_tower(
-            project,
-            Some(plate),
-            Some((&loaded.preparation, overrides)),
-        )?;
+        if fit_tower {
+            project = crate::plater::fit_slice_wipe_tower(
+                project,
+                Some(plate),
+                Some((&loaded.preparation, overrides)),
+            )?;
+        }
     }
     plates
         .into_iter()

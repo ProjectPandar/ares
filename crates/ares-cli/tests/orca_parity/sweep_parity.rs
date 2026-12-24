@@ -27,6 +27,30 @@ mod n2_auto_brim;
 #[path = "sweep_parity/b3_raft_empty_first.rs"]
 mod b3_raft_empty_first;
 
+#[path = "sweep_parity/validate_order.rs"]
+mod validate_order;
+
+#[path = "sweep_parity/b1_validate_tower_checks.rs"]
+mod b1_validate_tower_checks;
+
+#[path = "sweep_parity/b2_tower_fit.rs"]
+mod b2_tower_fit;
+
+#[path = "sweep_parity/b4_medial_axis_retry.rs"]
+mod b4_medial_axis_retry;
+
+#[path = "sweep_parity/b5_zaa_min_z.rs"]
+mod b5_zaa_min_z;
+
+#[path = "sweep_parity/b6_archive_empty_footprint.rs"]
+mod b6_archive_empty_footprint;
+
+#[path = "sweep_parity/nil_flow_ratio.rs"]
+mod nil_flow_ratio;
+
+#[path = "sweep_parity/warning_order.rs"]
+mod warning_order;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
@@ -87,6 +111,42 @@ pub(super) fn compare_slice(
         normal_gcode(&ares_cwd.join("out/plate_1.gcode")),
         normal_gcode(&native_cwd.join("out/plate_1.gcode")),
         "complete G-code differs at {root:?}"
+    );
+    (native, ares)
+}
+
+pub(super) fn compare_refusal(
+    runner: &OrcaRunner,
+    root: &Path,
+    argv: &[OsString],
+    code: i32,
+) -> (Output, Output) {
+    let native = run(runner.bin(), root, "native", argv);
+    let native_out = root.join("native/cwd/out");
+    assert_eq!(
+        native.status.code(),
+        Some(code),
+        "Native exit at {root:?}: {}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    assert_eq!(inventory(&native_out), ["result.json"], "{root:?}");
+    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), root, "ares", argv);
+    let ares_out = root.join("ares/cwd/out");
+    assert_eq!(
+        ares.status.code(),
+        Some(code),
+        "Ares exit at {root:?}: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    assert_eq!(ares.stdout, native.stdout, "stdout differs at {root:?}");
+    assert_eq!(ares.stderr, native.stderr, "stderr differs at {root:?}");
+    assert_eq!(inventory(&ares_out), ["result.json"], "{root:?}");
+    let native_report = fs::read(native_out.join("result.json")).unwrap();
+    let ares_report = fs::read(ares_out.join("result.json")).unwrap();
+    assert_eq!(
+        result_comparison_bytes(&ares_report),
+        result_comparison_bytes(&native_report),
+        "complete report differs at {root:?}"
     );
     (native, ares)
 }

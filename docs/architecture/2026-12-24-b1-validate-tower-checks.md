@@ -1,0 +1,5 @@
+# B1: Print::validate tower, extrusion and layer-height checks
+
+Upstream: `libslic3r/Print.cpp::Print::validate` (v2.5.0 `40ecc66f`): no-extrusions `:1993-1994`, filament flow ratio `:1996-2011`, wipe-tower/belt-purge block `:2441-2561`. The existing checks run in the `Print.cpp:1994-2806` order; `validate_applied_project` now calls IMEX, belt, temperature, clearance/tower, spiral, height, tower filament, widths, layer templates and bed in that order.
+
+Included: the blocking checks `:1993-1994`, `:1996-2011`, `:2471-2473`, `:2475-2476`, `:2511-2513`, `:2514-2515`, `:2522-2523`, `:2533-2558` and the `:2453-2466` warning, with upstream `EPSILON` comparisons and print-object granularity. Relative-E/ooze apply only when `has_wipe_tower`; equal-height/raft/equal-layering/variable-layer apply to `has_wipe_tower() || has_belt_purge_tower()`. All blocking diagnostics use the generic validation kind (`-51`, process exit 205) and exact upstream messages. Deferred: upstream `#if 0` tower blocks (`:2479-2503`, `:2517-2521`) and warning-only gaps outside these lines.

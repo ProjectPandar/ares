@@ -21,6 +21,7 @@ pub(crate) fn parse_numeric_vector(key: &str, value: &Value) -> Result<Vec<f64>,
                         SliceError::InvalidInput(format!("{key} must contain numbers"))
                     }),
                     Value::String(text) => parse_single_number(key, text),
+                    Value::Null => Ok(f64::NAN),
                     _ => Err(SliceError::InvalidInput(format!(
                         "{key} must contain only numeric values"
                     ))),
@@ -45,6 +46,9 @@ fn parse_numeric_text(key: &str, text: &str) -> Result<Vec<f64>, SliceError> {
 }
 
 fn parse_single_number(key: &str, text: &str) -> Result<f64, SliceError> {
+    if text.trim() == "nil" {
+        return Ok(f64::NAN);
+    }
     scalar_float_prefix(text)
         .and_then(|prefix| prefix.parse::<f64>().ok())
         .ok_or_else(|| SliceError::InvalidInput(format!("{key} must contain numbers")))

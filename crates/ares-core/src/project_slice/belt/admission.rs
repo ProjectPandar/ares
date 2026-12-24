@@ -180,11 +180,6 @@ pub fn admit(project: &Project, resolved: &BoundedResolvedProjectConfig) -> Resu
                 "Brim is not compatible with spiral vase mode on a belt printer. Disable one of them.",
             ));
         }
-        crate::print::validate::validate_spiral_copies(
-            project,
-            resolved,
-            project.first_plate_id(),
-        )?;
     }
     let two_slot_outer_brim = placements == 2
         && slots == 2
