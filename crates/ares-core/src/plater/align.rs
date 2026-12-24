@@ -20,8 +20,6 @@
 //! `distribute_objects_generic` (`:447-531`).
 
 use super::PlaterSession;
-use super::selection;
-use super::session::Model;
 use crate::SliceError;
 
 /// The extremum (`align_objects_generic`) displacement threshold
@@ -177,141 +175,7 @@ impl PlaterSession {
         parent: AlignParent,
     ) -> Result<(), SliceError> {
         let instances = self.selected_instances(objects)?;
-        let refusal = || {
-            SliceError::InvalidInput(
-                "aligning requires at least two selected instances".to_string(),
-            )
-        };
-        // The holding plate for plate mode (`get_parent_box` reads
-        // the first selected instance's plate, `:672-683`); `None`
-        // in selection mode and when the check below refuses.
-        let plate = match parent {
-            AlignParent::Selection => None,
-            AlignParent::Plate => {
-                if align_type.is_z() {
-                    return Err(refusal());
-                }
-                let first = self.plates.holding_plate(instances[0]);
-                match first {
-                    Some(held)
-                        if instances
-                            .iter()
-                            .all(|&key| self.plates.holding_plate(key) == Some(held)) =>
-                    {
-                        Some(held)
-                    }
-                    _ => return Err(refusal()),
-                }
-            }
-        };
-        let any_auto_drop = self.selected_auto_drop_on(&instances);
-        if (parent == AlignParent::Selection && instances.len() < 2)
-            || (align_type.is_z() && any_auto_drop)
-        {
-            return Err(refusal());
-        }
-        let boxes: Vec<_> = instances
-            .iter()
-            .map(|&key| selection::instance_bounding_box(&self.project, key))
-            .collect();
-        if boxes
-            .iter()
-            .any(|(min, max)| min.iter().zip(max).any(|(lo, hi)| lo > hi))
-        {
-            return Err(SliceError::InvalidInput(
-                "selected objects have no model-part volume".to_string(),
-            ));
-        }
-        let axis = align_type.axis();
-        let is_min = align_type.is_min();
-        let is_center = align_type.is_center();
-        let coordinates: Vec<f64> = boxes
-            .iter()
-            .map(|(min, max)| match align_type {
-                AlignType::XMin | AlignType::YMin | AlignType::ZMin => min[axis],
-                AlignType::XMax | AlignType::YMax | AlignType::ZMax => max[axis],
-                AlignType::XCenter | AlignType::YCenter | AlignType::ZCenter => {
-                    (min[axis] + max[axis]) * 0.5
-                }
-            })
-            .collect();
-        // The reference coordinate over a box: the selection
-        // extremum or union centre in selection mode (`:422-430`,
-        // `:211`), the parent box coordinate in plate mode
-        // (`get_current_coord` over `get_parent_box`, `:282-283`,
-        // `:143-144,174`).
-        let reference = if let Some(held) = plate {
-            let (mut lo, mut hi) = self.plates.plate_box(self.plates.plates[held].origin);
-            hi[2] = boxes.iter().map(|(_, max)| max[2]).fold(f64::MIN, f64::max);
-            for axis in 0..3 {
-                lo[axis] += 0.1;
-                hi[axis] -= 0.1;
-            }
-            match align_type {
-                AlignType::XMin | AlignType::YMin | AlignType::ZMin => lo[axis],
-                AlignType::XMax | AlignType::YMax | AlignType::ZMax => hi[axis],
-                AlignType::XCenter | AlignType::YCenter | AlignType::ZCenter => {
-                    (lo[axis] + hi[axis]) * 0.5
-                }
-            }
-        } else if is_center {
-            let lo = boxes
-                .iter()
-                .map(|(min, _)| min[axis])
-                .fold(f64::MAX, f64::min);
-            let hi = boxes
-                .iter()
-                .map(|(_, max)| max[axis])
-                .fold(f64::MIN, f64::max);
-            (lo + hi) * 0.5
-        } else if is_min {
-            coordinates.iter().copied().fold(f64::MAX, f64::min)
-        } else {
-            coordinates.iter().copied().fold(f64::MIN, f64::max)
-        };
-        // The union bbox coordinate on the axis (`big_bb`), the
-        // plate mode's current coordinate (`:317`, `:174`).
-        let union = if is_center {
-            let lo = boxes
-                .iter()
-                .map(|(min, _)| min[axis])
-                .fold(f64::MAX, f64::min);
-            let hi = boxes
-                .iter()
-                .map(|(_, max)| max[axis])
-                .fold(f64::MIN, f64::max);
-            (lo + hi) * 0.5
-        } else if is_min {
-            boxes
-                .iter()
-                .map(|(min, _)| min[axis])
-                .fold(f64::MAX, f64::min)
-        } else {
-            boxes
-                .iter()
-                .map(|(_, max)| max[axis])
-                .fold(f64::MIN, f64::max)
-        };
-        for (&key, &coordinate) in instances.iter().zip(&coordinates) {
-            // Plate mode shifts by the one shared displacement
-            // (`reference - union coordinate`, `:317-322`,
-            // `:174-178`); selection mode shifts per instance.
-            let shift = match plate {
-                Some(_) => reference - union,
-                None => reference - coordinate,
-            };
-            // The extremum path gates sub-threshold shifts
-            // (`align_objects_generic`, `:437-439`); `align_to_center`
-            // translates unconditionally (`:221-223`).
-            if is_center || shift.abs() > MIN_DISPLACEMENT {
-                let mut displacement = [0.0; 3];
-                displacement[axis] = shift;
-                selection::translate(&mut self.project, key, displacement);
-                self.plates
-                    .notify_instance_update(&Model(&mut self.project), key);
-            }
-        }
-        Ok(())
+        self.align_instances(&instances, align_type, parent, crate::CoordinateType::World)
     }
 
     /// Aligns a whole-object selection to the front, the `Y_MIN`
@@ -327,7 +191,7 @@ impl PlaterSession {
     /// from object metadata, else the legacy build item,
     /// `bbs_3mf.cpp:2263-2270`), read here the way export derives the
     /// object-wide carrier (the first instance's flag).
-    fn selected_auto_drop_on(&self, instances: &[(usize, usize)]) -> bool {
+    pub(super) fn selected_auto_drop_on(&self, instances: &[(usize, usize)]) -> bool {
         let mut objects: Vec<usize> = Vec::new();
         let mut any_auto_drop = false;
         for &(object, _) in instances {
@@ -351,4 +215,10 @@ pub use distribute::DistributeType;
 #[path = "align/parts.rs"]
 mod parts;
 
-pub use parts::{PartsAlign, PartsSelectionMode};
+pub use parts::{PartsAlign, PartsDistribute, PartsSelectionMode};
+
+#[path = "align/coordinates.rs"]
+mod coordinates;
+
+#[path = "align/frame.rs"]
+mod frame;

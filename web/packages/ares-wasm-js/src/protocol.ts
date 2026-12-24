@@ -20,10 +20,12 @@ import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
+import type { PlaterAlignEdit } from "./alignProtocol.js";
 
 type Vec3 = [number, number, number];
 
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
+export type { PlaterAlignEdit } from "./alignProtocol.js";
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -58,30 +60,7 @@ export type PlaterEdit =
   | { op: "splitToParts"; object: number; volume: number }
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
-  | {
-      op: "align";
-      alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
-      parent: "selection" | "plate";
-      objects: readonly number[];
-    }
-  | { op: "distribute"; distributeType: "x" | "y" | "z"; objects: readonly number[] }
-  | {
-      op: "alignParts";
-      object: number;
-      instance: number;
-      volumes: readonly number[];
-      mode: "instance" | "volume";
-      alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
-      parent: "selection" | "plate";
-    }
-  | {
-      op: "distributeParts";
-      object: number;
-      instance: number;
-      volumes: readonly number[];
-      mode: "instance" | "volume";
-      distributeType: "x" | "y" | "z";
-    }
+  | PlaterAlignEdit
   | { op: "fillBedWithCopies" | "fillBedWithInstances"; object: number; instance: number; settings: ArrangeSettings }
   | { op: "dropObject"; object: number }
   | { op: "togglePrintable"; object: number; instance: number | undefined }

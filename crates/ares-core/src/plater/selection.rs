@@ -227,24 +227,6 @@ pub(super) fn instance_min_z(project: &Project, key: InstanceKey) -> f64 {
     min_z + transform.as_matrix()[2][3]
 }
 
-/// `GLGizmoAlignment::volume_box_in_frame` (`GLGizmoAlignment.cpp:46-49`): the
-/// convex-hull bounding box of one volume equals the box of its mesh vertices
-/// under the instance and volume matrices.
-pub(super) fn volume_bounding_box(
-    project: &Project,
-    (object, instance): InstanceKey,
-    volume: usize,
-) -> BoundingBox {
-    let source = &project.objects()[object];
-    let matrix =
-        instance_transform(project, (object, instance)).then(source.volumes()[volume].transform());
-    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
-    for vertex in source.volumes()[volume].mesh().vertices() {
-        merge(&mut bbox, matrix.transform_point(*vertex));
-    }
-    bbox
-}
-
 /// `ModelObject::instance_bounding_box` (`Model.cpp:1607-1619`) and
 /// `instance_convex_hull_bounding_box` (`:1628-1638`); the hull's extreme
 /// points are mesh vertices, so both give this box.

@@ -197,7 +197,7 @@ test("Parts instance-mode align from the object menu matches core", async ({ pag
   }
 });
 
-test("Parts parent align from the Move panel matches core with Z disabled", async ({ page, browser }) => {
+test("Parts parent align from the Move panel matches core", async ({ page, browser }) => {
   test.setTimeout(180_000);
   const bytes = partsFixture();
   await splitToParts(page, bytes);
@@ -209,7 +209,7 @@ test("Parts parent align from the Move panel matches core with Z disabled", asyn
   await expect(reference).toHaveValue("plate");
   await expect(align.locator("option[value='selection']")).toHaveCount(0);
   await expect(align.getByRole("button", { name: "Align left-right center", exact: true })).toBeEnabled();
-  await expect(align.getByRole("button", { name: "Align top-bottom center", exact: true })).toBeDisabled();
+  await expect(align.getByRole("button", { name: "Align top-bottom center", exact: true })).toBeEnabled();
 
   await volumeRows(page)
     .nth(1)
@@ -218,9 +218,9 @@ test("Parts parent align from the Move panel matches core with Z disabled", asyn
   await expect(align.getByRole("button", { name: "Align top-bottom center", exact: true })).toBeEnabled();
   await reference.selectOption("plate");
   await expect(reference).toHaveValue("plate");
-  await expect(align.getByRole("button", { name: "Align top-bottom center", exact: true })).toBeDisabled();
-  await expect(align.getByRole("button", { name: "Align bottom", exact: true })).toBeDisabled();
-  await expect(align.getByRole("button", { name: "Align top", exact: true })).toBeDisabled();
+  await expect(align.getByRole("button", { name: "Align top-bottom center", exact: true })).toBeEnabled();
+  await expect(align.getByRole("button", { name: "Align bottom", exact: true })).toBeEnabled();
+  await expect(align.getByRole("button", { name: "Align top", exact: true })).toBeEnabled();
 
   const oracle = await browser.newPage();
   try {

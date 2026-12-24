@@ -55,14 +55,27 @@ const plater = {
     mode: "instance" | "volume",
     alignType: AlignTypeName,
     parent: "selection" | "plate" = "selection",
-  ) => session.alignParts(object, instance, volumes, mode, alignType, parent),
+    coordinates: "world" | "object" = "world",
+  ) => session.alignParts(object, instance, volumes, mode, alignType, parent, coordinates),
   distributeParts: (
     object: number,
     instance: number,
     volumes: number[],
     mode: "instance" | "volume",
     distributeType: DistributeTypeName,
-  ) => session.distributeParts(object, instance, volumes, mode, distributeType),
+    coordinates: "world" | "object" = "world",
+  ) => session.distributeParts(object, instance, volumes, mode, distributeType, coordinates),
+  alignInstances: (
+    instances: [number, number][],
+    alignType: AlignTypeName,
+    parent: "selection" | "plate",
+    coordinates: "world" | "object",
+  ) => session.alignInstances(instances, alignType, parent, coordinates),
+  distributeInstances: (
+    instances: [number, number][],
+    distributeType: DistributeTypeName,
+    coordinates: "world" | "object",
+  ) => session.distributeInstances(instances, distributeType, coordinates),
   fillBedWithCopies: async (object: number, instance: number, settings?: unknown) =>
     session.fillBedWithCopies(
       object,

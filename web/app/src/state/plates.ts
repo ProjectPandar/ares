@@ -206,14 +206,6 @@ async function alignObjects(
   applyLayout(await plater!.align(alignType, objects, parent), currentPlate);
 }
 
-/** The Move gizmo panel's plate-mode align items (`align_parent=true`): the whole selection shifts to the holding plate's box on the type's axis. */
-export async function alignToPlate(
-  alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY",
-  objects: readonly number[],
-) {
-  await alignObjects(alignType, objects, "plate");
-}
-
 /** The menu's "Align left" (-X): the smallest left over the selection. */
 export async function alignLeft(objects: readonly number[]) {
   await alignObjects("left", objects);

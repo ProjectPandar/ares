@@ -81,9 +81,22 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
     case "centerObjects":
       return session.centerObjects(Uint32Array.from(edit.objects));
     case "align":
-      return session.align(Uint32Array.from(edit.objects), alignTypeCode(edit.alignType), alignParentCode(edit.parent));
+      return "instances" in edit
+        ? session.alignInstances(
+            JSON.stringify(edit.instances),
+            alignTypeCode(edit.alignType),
+            alignParentCode(edit.parent),
+            edit.coordinates,
+          )
+        : session.align(Uint32Array.from(edit.objects), alignTypeCode(edit.alignType), alignParentCode(edit.parent));
     case "distribute":
-      return session.distribute(Uint32Array.from(edit.objects), distributeTypeCode(edit.distributeType));
+      return "instances" in edit
+        ? session.distributeInstances(
+            JSON.stringify(edit.instances),
+            distributeTypeCode(edit.distributeType),
+            edit.coordinates,
+          )
+        : session.distribute(Uint32Array.from(edit.objects), distributeTypeCode(edit.distributeType));
     case "alignParts":
       return session.alignParts(
         edit.object,
@@ -93,6 +106,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
           mode: partsModeCode(edit.mode),
           alignType: alignTypeCode(edit.alignType),
           parent: alignParentCode(edit.parent),
+          coordinates: edit.coordinates,
         }),
       );
     case "distributeParts":
@@ -103,6 +117,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
           volumes: edit.volumes,
           mode: partsModeCode(edit.mode),
           distributeType: distributeTypeCode(edit.distributeType),
+          coordinates: edit.coordinates,
         }),
       );
     case "fillBedWithCopies":

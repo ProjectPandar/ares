@@ -50,14 +50,56 @@ export function handleGizmoFrame(frame: HandleFrame, delta: THREE.Vector3): Gizm
   };
 }
 
+function orthogonalColumns(matrix: THREE.Matrix4) {
+  const e = matrix.elements;
+  const columns = [
+    [e[0], e[1], e[2]],
+    [e[4], e[5], e[6]],
+    [e[8], e[9], e[10]],
+  ] as const;
+  const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  return (
+    Math.abs(dot(columns[0], columns[1])) <= 1e-9 * Math.hypot(...columns[0]) * Math.hypot(...columns[1]) &&
+    Math.abs(dot(columns[0], columns[2])) <= 1e-9 * Math.hypot(...columns[0]) * Math.hypot(...columns[2]) &&
+    Math.abs(dot(columns[1], columns[2])) <= 1e-9 * Math.hypot(...columns[1]) * Math.hypot(...columns[2])
+  );
+}
+
 /**
  * The Object handle frame of `group` previewed at its current matrix: centre and size from
  * projecting every transformed volume vertex onto the cached `axes`, as
  * `Selection::get_bounding_box_in_current_reference_system` (`Selection.cpp:1159-1176`) does.
  * The pivot stays the drag cache's dragging centre (`Selection::setup_cache`), and the axes stay
- * the object's axes; projecting vertices also gives the right box for a skewed linear part.
+ * the object's axes. When both the base and previewed linear parts have orthogonal columns, the
+ * affine change `M = group.matrix * baseMatrix^-1` is diagonal in the frame axes plus a
+ * translation: centre is `M` applied to the cached centre (covering scale about the pivot and
+ * any move) and size is `|f| * frame.size`. A skewed linear part falls back to projecting the
+ * transformed vertices.
  */
-export function previewHandleFrame(group: THREE.Object3D, frame: HandleFrame): HandleFrame {
+export function previewHandleFrame(group: THREE.Object3D, frame: HandleFrame, baseMatrix: THREE.Matrix4): HandleFrame {
+  if (orthogonalColumns(group.matrix) && orthogonalColumns(baseMatrix)) {
+    const change = group.matrix.clone().multiply(baseMatrix.clone().invert());
+    const m = change.elements;
+    const factor: [number, number, number] = frame.axes.map((direction) => {
+      const { x, y, z } = direction;
+      const linear = new THREE.Vector3(
+        m[0] * x + m[4] * y + m[8] * z,
+        m[1] * x + m[5] * y + m[9] * z,
+        m[2] * x + m[6] * y + m[10] * z,
+      );
+      return direction.dot(linear);
+    }) as [number, number, number];
+    const center = frame.center.clone().applyMatrix4(change);
+    return {
+      ...frame,
+      center,
+      size: new THREE.Vector3(
+        Math.abs(factor[0]) * frame.size.x,
+        Math.abs(factor[1]) * frame.size.y,
+        Math.abs(factor[2]) * frame.size.z,
+      ),
+    };
+  }
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   const point = new THREE.Vector3();
