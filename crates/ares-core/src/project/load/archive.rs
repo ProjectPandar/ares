@@ -143,6 +143,9 @@ fn read_archive(
     } else {
         (Vec::new(), Vec::new())
     };
+    for object in &mut objects {
+        archive.input_file().clone_into(&mut object.input_file);
+    }
     if identity.origin != ThreeMfOrigin::Prusa {
         crate::project::domain::materialize_meshes(&mut objects);
         crate::project::domain::normalize_volume_offsets(&mut objects);

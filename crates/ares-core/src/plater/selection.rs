@@ -7,12 +7,12 @@ use super::eigen::{rotation_transform, scale_transform, translation_transform};
 use super::min_sphere;
 use super::plate_list::{BoundingBox, InstanceKey};
 use super::transformation::without_scaling_factor;
-use crate::{Point3d, Project, ProjectVolumeType, Transform3d};
+use crate::{Point3d, Project, ProjectVolume, ProjectVolumeType, Transform3d};
 
 mod sync;
 
-pub(super) use sync::ensure_not_below_bed;
 pub(super) use sync::{SyncRotationType, synchronize_unselected_instances};
+pub(super) use sync::{ensure_not_below_bed, ensure_on_bed};
 
 /// `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a `float`).
 pub(super) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
@@ -245,7 +245,7 @@ pub(super) fn instance_bounding_box(project: &Project, key: InstanceKey) -> Boun
     bbox
 }
 
-fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate::ProjectVolume> {
+fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &ProjectVolume> {
     project.objects()[object]
         .volumes()
         .iter()
@@ -275,32 +275,36 @@ pub(super) fn selection_bounding_box(project: &Project, key: InstanceKey) -> Bou
     let transform = instance_transform(project, key);
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in project.objects()[key.0].volumes() {
-        let mut local = ([f64::MAX; 3], [f64::MIN; 3]);
-        for vertex in volume.mesh().vertices() {
-            let vertex = [vertex.x as f32, vertex.y as f32, vertex.z as f32].map(f64::from);
-            merge(&mut local, Point3d::new(vertex[0], vertex[1], vertex[2]));
-        }
-        let world = transform.then(volume.transform());
-        for corner in 0..8 {
-            let point = Point3d::new(
-                if corner & 1 == 0 {
-                    local.0[0]
-                } else {
-                    local.1[0]
-                },
-                if corner & 2 == 0 {
-                    local.0[1]
-                } else {
-                    local.1[1]
-                },
-                if corner & 4 == 0 {
-                    local.0[2]
-                } else {
-                    local.1[2]
-                },
-            );
-            merge(&mut bbox, world.transform_point(point));
-        }
+        merge_transformed_box(&mut bbox, volume, transform.then(volume.transform()));
+    }
+    bbox
+}
+
+/// `mesh().bounding_box().transformed(matrix)`: the corners of the volume's own box.
+fn merge_transformed_box(bbox: &mut BoundingBox, volume: &ProjectVolume, matrix: Transform3d) {
+    let mut local = ([f64::MAX; 3], [f64::MIN; 3]);
+    for vertex in volume.mesh().vertices() {
+        let vertex = [vertex.x as f32, vertex.y as f32, vertex.z as f32].map(f64::from);
+        merge(&mut local, Point3d::new(vertex[0], vertex[1], vertex[2]));
+    }
+    for corner in 0..8 {
+        let [x, y, z] = std::array::from_fn(|axis| {
+            if corner & (1 << axis) == 0 {
+                local.0[axis]
+            } else {
+                local.1[axis]
+            }
+        });
+        merge(bbox, matrix.transform_point(Point3d::new(x, y, z)));
+    }
+}
+
+/// `total_bb` of `Selection::paste_volumes_from_clipboard` (`Selection.cpp:3264`): every part's box
+/// through its own matrix, not the box of the transformed mesh.
+pub(super) fn parts_bounding_box(volumes: &[ProjectVolume]) -> BoundingBox {
+    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+    for volume in volumes {
+        merge_transformed_box(&mut bbox, volume, volume.transform());
     }
     bbox
 }

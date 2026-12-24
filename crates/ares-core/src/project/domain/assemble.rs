@@ -229,6 +229,7 @@ impl Project {
             volumes,
             vec![instance],
         );
+        assembly.input_file.clear();
         assembly.config_edits = merged.config_edits;
         assembly.layer_config_ranges = merged.layer_ranges;
         assembly.brim_points = brim_points;

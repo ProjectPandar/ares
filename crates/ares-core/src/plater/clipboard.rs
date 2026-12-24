@@ -6,14 +6,23 @@ use std::collections::BTreeMap;
 use super::{ArrangeScope, PlaterSession, clipboard_placement};
 use crate::{ArrangeSettings, ProjectObject, SliceError};
 
-fn refused(what: String) -> SliceError {
+pub(super) fn refused(what: String) -> SliceError {
     SliceError::InvalidInput(what)
 }
 
+/// `Selection::EMode` stored by `m_clipboard.set_mode(m_mode)`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum ClipboardMode {
+    #[default]
+    Instance,
+    Volume,
+}
+
 /// The selection clipboard (`Selection::m_clipboard`, `GUI/Selection.hpp:113-140`): owned
-/// whole-object snapshots taken by a copy.
+/// object snapshots taken by a copy, with the selection mode that decides paste.
 #[derive(Clone, Debug, Default)]
 pub struct Clipboard {
+    pub(super) mode: ClipboardMode,
     pub(super) objects: Vec<ProjectObject>,
 }
 
@@ -53,6 +62,7 @@ impl PlaterSession {
         clipboard: &mut Clipboard,
     ) -> Result<(), SliceError> {
         let selected = self.selected_instance_groups(selection)?;
+        clipboard.mode = ClipboardMode::Instance;
         clipboard.objects = selected
             .into_iter()
             .map(|(object, instances)| self.project.clipboard_object(object, &instances))
@@ -92,6 +102,9 @@ impl PlaterSession {
     pub fn paste_objects(&mut self, clipboard: &Clipboard) -> Result<(), SliceError> {
         if clipboard.objects.is_empty() {
             return Err(refused("the clipboard is empty".to_owned()));
+        }
+        if clipboard.mode == ClipboardMode::Volume {
+            return Err(refused("the clipboard holds parts".to_owned()));
         }
         clipboard_placement::paste_objects(self, &clipboard.objects)
     }

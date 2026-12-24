@@ -93,7 +93,7 @@ impl Project {
     }
 }
 
-fn with_offset(transform: Transform3d, offset: [f64; 3]) -> Transform3d {
+pub(super) fn with_offset(transform: Transform3d, offset: [f64; 3]) -> Transform3d {
     let mut rows = *transform.as_matrix();
     rows[0][3] = offset[0];
     rows[1][3] = offset[1];

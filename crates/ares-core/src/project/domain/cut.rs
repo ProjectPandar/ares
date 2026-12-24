@@ -257,6 +257,7 @@ impl ProjectObject {
             ProjectInstance::new([object_id, 0, label], selected.printable, true, transform);
         Self {
             id: object_id,
+            input_file: String::new(),
             backup_id: None,
             cut_identity: None,
             multi_groove: false,
