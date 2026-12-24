@@ -32,7 +32,7 @@ impl PlaterSession {
             let (mut project, _) =
                 session
                     .source()
-                    .load(overrides, None, None, (false, false, None))?;
+                    .load(overrides, None, None, (false, false, None, ""))?;
             project.apply_plater_edits(&session.edits());
             project.replay_slot_options(&session.slot_changes)?;
             Ok(project)

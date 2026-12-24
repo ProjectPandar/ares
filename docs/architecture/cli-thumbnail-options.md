@@ -1,0 +1,43 @@
+# Embedded thumbnail validation without a CLI callback
+
+## Scope
+
+`--slice` without a thumbnail callback keeps an embedded invalid `thumbnails`
+string unchanged instead of rejecting the project, while a loaded preset file
+with that invalid composite is still refused as an invalid preset file.
+
+## Upstream contract (v2.5.0)
+
+- `PrintConfig.cpp:10046-10073` (`handle_legacy_composite`) validates
+  `thumbnails` with `make_and_check_thumbnail_list`, normalizes a valid list,
+  and throws `BadOptionValueException` for an invalid one.
+- `Config.cpp:1151-1167` loads the whole dictionary before the composite
+  conversion; a thrown composite error leaves the parsed keys in the config
+  (the raw thumbnail string) and reports the load reason.
+- `OrcaSlicer.cpp:7188-7201` calls `export_gcode` with a null thumbnail
+  callback, so `GCode.cpp:4319-4334` never validates or emits thumbnails for
+  the CLI; the raw string is serialized in the config block unchanged.
+- `Preset.cpp:1883-1889` rejects a preset file whose `load_from_json` returns
+  a reason, ending as `CLI_CONFIG_FILE_ERROR` (251, `result.json`, empty
+  stderr) without a message.
+
+## Ares destination
+
+- `crates/ares-core/src/options/project_deserialize.rs`: keep the raw
+  thumbnails when the composite conversion fails on project loads; keep the
+  error for preset loading.
+- `crates/ares-core/src/profiles/fragment.rs`: map an invalid preset
+  thumbnail composite to `InvalidPresetFile` with empty stderr.
+- `crates/ares-cli/src/failure/mapping.rs`: preserve an empty invalid-preset
+  message as empty stderr.
+
+## Deferred
+
+- Rendering or emitting thumbnails when a caller supplies images or enables
+  rendering.
+
+## Verification
+
+Native-backed tests compare complete G-code for invalid and valid embedded
+thumbnails, and exit code, stderr, output inventory and `result.json` for an
+invalid loaded machine preset in both lanes.

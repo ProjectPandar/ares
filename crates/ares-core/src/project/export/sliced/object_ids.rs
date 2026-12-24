@@ -16,10 +16,15 @@ pub(super) fn saved_print_object_id(
     plate_members: bool,
 ) -> Result<u32, &'static str> {
     let (volumes, instances) = validate_saved_objects(project, plate_members)?;
+    let split_extra: u32 = project
+        .objects()
+        .iter()
+        .map(crate::project::ProjectObject::split_allocation_extra)
+        .sum();
     Ok(print_object_id_for_plates(
         project.objects().len() as u32,
         volumes,
-        instances,
+        instances + split_extra,
         project.plates().len() as u32,
     ))
 }
@@ -91,4 +96,10 @@ pub(super) fn print_object_id_for_plates(
     let slice_copy = model; // Default construct before copying IDs (OrcaSlicer.cpp:6466–6470).
     let print_object = 1; // Print::apply (PrintApply.cpp:1977).
     input + model_moves + initial_list + plate_preparation + slice_copy + print_object
+}
+
+// `OrcaSlicer.cpp:5619-5627`: the arrange branch default-constructs
+// `Model original_model`, allocating Model and ModelWipeTower ObjectBase IDs.
+pub(super) fn arranged_plate_object_offset(arranged: bool) -> u32 {
+    if arranged { 2 } else { 0 }
 }

@@ -92,6 +92,10 @@ pub fn is_saved_project_input(input: &[u8], filename: &str) -> bool {
 }
 
 /// Whether the saved-project input contains an empty model.
+pub fn saved_project_is_bbl_family(input: &[u8]) -> bool {
+    crate::project::load::is_bbl_family_archive(input).unwrap_or(false)
+}
+
 pub fn saved_project_is_empty(input: &[u8], filename: &str) -> bool {
     geometry::is_empty_saved_project(input, filename)
 }

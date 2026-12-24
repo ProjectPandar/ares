@@ -55,6 +55,10 @@ impl LoadedPresetSources {
         Ok(())
     }
 
+    pub fn mark_source_manifest(&mut self, identity: &SourceIdentity) {
+        self.catalog.mark_source_manifest(identity);
+    }
+
     /// `Preset.cpp:2032–2115`: resolve one directory against previously loaded collections.
     pub fn add_user_collection(
         &mut self,
@@ -297,6 +301,9 @@ impl LoadedPresetSources {
 
     pub(in crate::profiles) fn populate(&self, target: &mut Catalog) -> Result<(), SliceError> {
         target.source_records.extend(self.loaded.iter().cloned());
+        target
+            .manifest_sources
+            .extend(self.catalog.manifest_sources.iter().cloned());
         for (position, identity) in &self.bindings {
             let record = &self.catalog.records[*position];
             let mut document = record.document.clone();

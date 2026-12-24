@@ -32,6 +32,7 @@ pub async fn slice_plater_plate(
     let input = session.source();
     slice_source(
         ProjectSource {
+            filename: "",
             loaded: None,
             input,
             plate: slice.plate,
