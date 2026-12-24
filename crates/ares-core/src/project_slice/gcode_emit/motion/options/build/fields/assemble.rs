@@ -2,8 +2,7 @@
 
 use super::super::super::MotionOptions;
 use super::super::super::helpers::{
-    absolute, acceleration, first_float, machine_acceleration_limit, rounded_acceleration,
-    use_mach_limits,
+    absolute, first_float, machine_acceleration_limit, rounded_acceleration, use_mach_limits,
 };
 use super::super::super::nullable_float_at;
 use super::super::context::Prelude;
@@ -18,21 +17,13 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     let Prelude {
         full,
         gcode,
-        object,
         filament,
         filament_diameter,
         travel_speed,
         nozzle_index,
-        travel_acceleration,
-        outer_wall_acceleration,
-        default_acceleration,
         ..
     } = prelude;
     let physical_index = crate::options::mapped_extruder_id(full, filament);
-    let travel_jerk = object.map_or(
-        full.process.object.travel_jerk.get_at(nozzle_index),
-        |value| value.object.travel_jerk.get_at(nozzle_index),
-    );
     let use_mach_limits = use_mach_limits(full.printer.gcode.gcode_flavor);
     let mut options = MotionOptions {
         high_precision_gcode: full.process.gcode.high_precision_gcode.0,
@@ -48,10 +39,6 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .or_else(|| gcode.filament_density.0.first())
             .map_or(0.0, |value| value.0),
         filament_flow_ratio: nullable_float_at(&gcode.filament_flow_ratio, filament, 1.0),
-        set_other_flow_ratios: object
-            .map_or(full.process.object.set_other_flow_ratios.0, |value| {
-                value.object.set_other_flow_ratios.0
-            }),
         max_volumetric_speed: gcode
             .filament_max_volumetric_speed
             .0
@@ -88,28 +75,6 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             full.printer.machine.max_resonance_avoidance_speed.0,
         )),
         slow_down_layers: full.process.print.slow_down_layers.0.max(0) as u32,
-        raft_layers: full.process.object.raft_layers.0.max(0) as u32,
-        support_speed: object.map_or(
-            full.process.object.support_speed.get_at(nozzle_index),
-            |value| value.object.support_speed.get_at(nozzle_index),
-        ),
-        support_flow_ratio: object.map_or(full.process.object.support_flow_ratio.0, |value| {
-            value.object.support_flow_ratio.0
-        }),
-        support_interface_flow_ratio: object.map_or(
-            full.process.object.support_interface_flow_ratio.0,
-            |value| value.object.support_interface_flow_ratio.0,
-        ),
-        support_type: object.map_or(full.process.object.support_type, |value| {
-            value.object.support_type
-        }),
-        support_interface_speed: object.map_or(
-            full.process
-                .object
-                .support_interface_speed
-                .get_at(nozzle_index),
-            |value| value.object.support_interface_speed.get_at(nozzle_index),
-        ),
         enable_overhang_bridge_fan: full
             .filament
             .print
@@ -159,91 +124,6 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .get(filament)
             .or_else(|| full.filament.print.ironing_fan_speed.0.first())
             .and_then(|value| (value.0 >= 0).then_some(value.0 as u8)),
-        initial_layer_acceleration: acceleration(
-            object.map(|value| &value.object),
-            full.process
-                .object
-                .initial_layer_acceleration
-                .get_at(nozzle_index),
-            |value| value.initial_layer_acceleration.get_at(nozzle_index),
-        ),
-        default_acceleration,
-        outer_wall_acceleration,
-        inner_wall_acceleration: acceleration(
-            object.map(|value| &value.object),
-            full.process
-                .object
-                .inner_wall_acceleration
-                .get_at(nozzle_index),
-            |value| value.inner_wall_acceleration.get_at(nozzle_index),
-        ),
-        bridge_acceleration: absolute(
-            object
-                .map_or(&full.process.object.bridge_acceleration, |value| {
-                    &value.object.bridge_acceleration
-                })
-                .get_at(nozzle_index),
-            outer_wall_acceleration,
-        ),
-        sparse_infill_acceleration: absolute(
-            object
-                .map_or(&full.process.object.sparse_infill_acceleration, |value| {
-                    &value.object.sparse_infill_acceleration
-                })
-                .get_at(nozzle_index),
-            default_acceleration,
-        ),
-        internal_solid_infill_acceleration: absolute(
-            object
-                .map_or(
-                    &full.process.object.internal_solid_infill_acceleration,
-                    |value| &value.object.internal_solid_infill_acceleration,
-                )
-                .get_at(nozzle_index),
-            default_acceleration,
-        ),
-        top_surface_acceleration: acceleration(
-            object.map(|value| &value.object),
-            full.process
-                .object
-                .top_surface_acceleration
-                .get_at(nozzle_index),
-            |value| value.top_surface_acceleration.get_at(nozzle_index),
-        ),
-        initial_layer_travel_acceleration: absolute(
-            gcode.initial_layer_travel_acceleration.get_at(nozzle_index),
-            travel_acceleration,
-        ),
-        travel_acceleration,
-        default_jerk: object.map_or(
-            full.process.object.default_jerk.get_at(nozzle_index),
-            |value| value.object.default_jerk.get_at(nozzle_index),
-        ),
-        outer_wall_jerk: object.map_or(
-            full.process.object.outer_wall_jerk.get_at(nozzle_index),
-            |value| value.object.outer_wall_jerk.get_at(nozzle_index),
-        ),
-        inner_wall_jerk: object.map_or(
-            full.process.object.inner_wall_jerk.get_at(nozzle_index),
-            |value| value.object.inner_wall_jerk.get_at(nozzle_index),
-        ),
-        top_surface_jerk: object.map_or(
-            full.process.object.top_surface_jerk.get_at(nozzle_index),
-            |value| value.object.top_surface_jerk.get_at(nozzle_index),
-        ),
-        infill_jerk: object.map_or(
-            full.process.object.infill_jerk.get_at(nozzle_index),
-            |value| value.object.infill_jerk.get_at(nozzle_index),
-        ),
-        initial_layer_jerk: object.map_or(
-            full.process.object.initial_layer_jerk.get_at(nozzle_index),
-            |value| value.object.initial_layer_jerk.get_at(nozzle_index),
-        ),
-        initial_layer_travel_jerk: absolute(
-            gcode.initial_layer_travel_jerk.get_at(nozzle_index),
-            travel_jerk,
-        ),
-        travel_jerk,
         max_jerk_x: if use_mach_limits {
             first_float(&full.printer.machine.machine_max_jerk_x).round()
         } else {
@@ -283,7 +163,6 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         retract_before_wipe: wipe_tail.retract_before_wipe,
         retract_after_wipe: wipe_tail.retract_after_wipe,
         nozzle_diameter: wipe_tail.nozzle_diameter,
-        seam_position: full.process.object.seam_position,
         reduce_crossing_wall: full.process.print.reduce_crossing_wall.0,
         crossing_boundary_inset: crossing::boundary_inset(traversal),
         max_travel_detour_distance: full.process.print.max_travel_detour_distance,
@@ -293,17 +172,15 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         arc_fitting_tolerance: full.process.print.resolution.0,
         ..Default::default()
     };
+    super::object::apply(&mut options, full, gcode, None, nozzle_index);
     super::retraction::apply(&mut options, &prelude, &traversal.resolved.views.runtime);
-    // `GCode.cpp:6136/6163` — the same `region::apply` the emit loop
-    // runs per phase populates every region-scoped field (speeds,
-    // flow, patterns, wipe knobs, seam_gap, scarf) from the initially
-    // resolved region (or `full.process.region` when `region` is
-    // `None`); `nozzle_diameter` was set by `wipe::tail`.
+    // `GCode.cpp:3564,6136,6163`: initial region state is the print's
+    // default region config; `nozzle_diameter` was set by `wipe::tail`.
     let nozzle = options.nozzle_diameter;
     super::super::region::apply(
         &mut options,
         &prelude.full.process.region,
-        prelude.region,
+        None,
         prelude.wipe_travel_speed,
         nozzle,
     );

@@ -95,7 +95,7 @@ impl<'a> Chunk<'a> {
         let origin = state.origin;
         for &(object, filament, band) in &self.aprons {
             if tool == filament {
-                state.apply_object_config(&context.traversal.print_object_config(object).0.object);
+                state.apply_object_config(context.traversal, object);
                 emit(
                     output,
                     state,
@@ -177,7 +177,7 @@ pub(super) fn emit_coincident(
     band: &Band,
     (shift, index, geometry): (Point, [usize; 2], &EntryGeometry<'_>),
 ) -> Result<(), SliceError> {
-    state.apply_object_config(&context.traversal.print_object_config(index[0]).0.object);
+    state.apply_object_config(context.traversal, index[0]);
     emit(
         output,
         state,
