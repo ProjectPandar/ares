@@ -161,3 +161,6 @@ fn slicedata_export_all_plates_stops_at_failing_plate_like_native() {
 
 #[path = "cli_action_order.rs"]
 mod action_order;
+
+#[path = "cli_action_combinations.rs"]
+mod action_combinations;
