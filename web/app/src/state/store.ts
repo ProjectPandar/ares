@@ -162,6 +162,10 @@ export interface AppState {
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
+  /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
+  splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
+  /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
+  splitMessage: string | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -250,6 +254,8 @@ export const useApp = create<AppState>(() => ({
   overrides: {},
   processDraft: {},
   confirmProcessDiscard: null,
+  splitAutoDropPrompt: null,
+  splitMessage: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),
