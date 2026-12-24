@@ -165,6 +165,8 @@ fn compare(
     );
 }
 
+#[path = "multi_filament/belt_lift_travel.rs"]
+mod belt_lift_travel;
 #[path = "multi_filament/independent_heads.rs"]
 mod independent_heads;
 #[cfg(target_os = "linux")]
