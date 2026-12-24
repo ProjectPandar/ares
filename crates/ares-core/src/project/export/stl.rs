@@ -122,7 +122,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
         presets,
         modes,
         arrange,
-        min_save,
+        (min_save, &[]),
     )
 }
 
@@ -133,7 +133,7 @@ pub fn export_imported_stl_models_3mf(
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (placement, orient, uptodate): (Placement, bool, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
-    min_save: bool,
+    (min_save, model_metadata): (bool, &[(String, String)]),
 ) -> Result<Vec<u8>, SliceError> {
     let single = models.len() == 1;
     let filename = models.first().map_or("", |model| model.volume().name());
@@ -199,12 +199,14 @@ pub fn export_imported_stl_models_3mf(
             assign_geometric(&project, std::slice::from_mut(&mut plate));
             vec![plate]
         };
+        let loaded_metadata: BTreeMap<String, String> = model_metadata.iter().cloned().collect();
         write_package(
             &model.objects,
             settings,
+            model_metadata,
             None,
             (
-                &BTreeMap::new(),
+                &loaded_metadata,
                 saved_plates,
                 None,
                 Vec::new(),

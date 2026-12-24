@@ -79,7 +79,7 @@ pub(super) async fn export_stl(
                 arrange.avoid_extrusion_cali_region,
                 arrange.allow_multicolor_oneplate,
             ),
-            min_save,
+            (min_save, model_metadata),
         );
     }
     let [model] = models.as_slice() else {
@@ -92,8 +92,16 @@ pub(super) async fn export_stl(
                 &mut SlicedPlate::default(),
                 overrides,
             ),
-            (None, 0),
+            (
+                None,
+                // Negative selection returned above as InvalidPlateSelection.
+                selection.unwrap_or(0) as u32,
+            ),
             SlicerContext::new(0)
+                .with_cli_arrange_mode(arrange.core_mode())
+                .with_cli_arrange_rotations(arrange.allow_rotations)
+                .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
+                .with_cli_align_to_y_axis(arrange.align_to_y_axis)
                 .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
             false,
         )
@@ -106,7 +114,10 @@ pub(super) async fn export_stl(
             }
             completed.push((plate.id, plate.report.clone()));
         }
-        return ares_core::export_arranged_sliced_3mf(plates, catalog, model_metadata);
+        if let Some(plate) = plates.first() {
+            *sliced_plate = plate.report.clone();
+        }
+        return ares_core::export_arranged_sliced_3mf(plates, catalog, model_metadata, min_save);
     };
     if selection.is_none_or(|plate| plate > 1) {
         return ares_core::export_imported_stl_3mf_with_arrange_options(
@@ -134,6 +145,9 @@ pub(super) async fn export_stl(
         GenerationMetadata::default(),
         SlicerContext::new(0)
             .with_cli_arrange_mode(arrange.core_mode())
+            .with_cli_arrange_rotations(arrange.allow_rotations)
+            .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
+            .with_cli_align_to_y_axis(arrange.align_to_y_axis)
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
     )
     .await?;

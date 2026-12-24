@@ -186,6 +186,10 @@ impl Project {
     pub(crate) fn documents(&self) -> &ProjectDocuments {
         &self.documents
     }
+
+    pub(crate) fn documents_mut(&mut self) -> &mut ProjectDocuments {
+        &mut self.documents
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

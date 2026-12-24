@@ -18,6 +18,7 @@ pub(super) fn slice(
         Option<&mut SlicedPlate>,
     ),
     metadata: GenerationMetadata,
+    overrides: &ConfigOverrides,
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     let embedded = loaded.embedded_raw().cloned();
@@ -32,7 +33,7 @@ pub(super) fn slice(
             settings: presets.settings,
             filaments: presets.filaments,
             plate: Some(1),
-            overrides: &ConfigOverrides::empty(),
+            overrides,
             placement: Placement::None,
             orient,
             sliced_plate: plate.unwrap_or(&mut SlicedPlate::default()),

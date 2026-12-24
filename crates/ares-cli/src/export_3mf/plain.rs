@@ -43,9 +43,6 @@ pub(super) fn export(
     if !project.is_plain_3mf() || ares_core::is_saved_project_input(project.input(), filename) {
         return Err(super::unsupported_option(report, "--slice"));
     }
-    if args.load_settings.is_some() && args.load_filaments.is_none() {
-        return Err(super::unsupported_option(report, "--load-settings"));
-    }
     if args.repair == Some(true)
         && let Err(error) = project.repair_volumes()
     {

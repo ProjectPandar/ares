@@ -259,6 +259,7 @@ impl CliSavedSlicedProject<'_> {
         write_package(
             &model.objects,
             settings,
+            &[],
             Some(Sliced {
                 members,
                 plate_count: Some(plate_count),
