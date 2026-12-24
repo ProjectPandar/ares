@@ -3,6 +3,8 @@
 //! `spatial_sort.h:55-75`) and libstdc++ `nth_element` (`stl_algo.h:1829-1960`).
 use std::collections::HashMap;
 
+use super::super::select;
+
 type Point = [f64; 3];
 
 struct Rand48 {
@@ -51,158 +53,6 @@ impl Cmp<'_> {
     }
 }
 
-fn move_median_to_first(a: &mut [u32], first: usize, end: usize, cmp: &Cmp) {
-    let result = first;
-    let x = first + 1;
-    let mid = first + (end - first) / 2;
-    let last = end - 1;
-    let comp = |i: usize, j: usize, a: &[u32]| cmp.lt(a[i], a[j]);
-    if comp(x, mid, a) {
-        if comp(mid, last, a) {
-            a.swap(result, mid);
-        } else if comp(x, last, a) {
-            a.swap(result, last);
-        } else {
-            a.swap(result, x);
-        }
-    } else if comp(x, last, a) {
-        a.swap(result, x);
-    } else if comp(mid, last, a) {
-        a.swap(result, last);
-    } else {
-        a.swap(result, mid);
-    }
-}
-
-fn unguarded_partition(
-    a: &mut [u32],
-    mut first: usize,
-    mut last: usize,
-    pivot: usize,
-    cmp: &Cmp,
-) -> usize {
-    loop {
-        while cmp.lt(a[first], a[pivot]) {
-            first += 1;
-        }
-        last -= 1;
-        while cmp.lt(a[pivot], a[last]) {
-            last -= 1;
-        }
-        if first >= last {
-            return first;
-        }
-        a.swap(first, last);
-        first += 1;
-    }
-}
-
-fn partition_pivot(a: &mut [u32], first: usize, last: usize, cmp: &Cmp) -> usize {
-    move_median_to_first(a, first, last, cmp);
-    unguarded_partition(a, first + 1, last, first, cmp)
-}
-
-fn unguarded_linear_insert(a: &mut [u32], mut last: usize, cmp: &Cmp) {
-    let val = a[last];
-    while last > 0 && cmp.lt(val, a[last - 1]) {
-        a[last] = a[last - 1];
-        last -= 1;
-    }
-    a[last] = val;
-}
-
-fn insertion_sort(a: &mut [u32], first: usize, last: usize, cmp: &Cmp) {
-    for i in first + 1..last {
-        if cmp.lt(a[i], a[first]) {
-            let val = a[i];
-            a.copy_within(first..i, first + 1);
-            a[first] = val;
-        } else {
-            unguarded_linear_insert(a, i, cmp);
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct HeapRange {
-    first: usize,
-    len: usize,
-}
-
-fn adjust_heap(a: &mut [u32], range: HeapRange, hole: usize, value: u32, cmp: &Cmp) {
-    let (first, len) = (range.first, range.len);
-    let mut hole = hole;
-    let top = hole;
-    let mut child = hole;
-    while child < (len - 1) / 2 {
-        child = 2 * (child + 1);
-        if cmp.lt(a[first + child], a[first + child - 1]) {
-            child -= 1;
-        }
-        a[first + hole] = a[first + child];
-        hole = child;
-    }
-    if len.is_multiple_of(2) && child == (len - 2) / 2 {
-        child = 2 * (child + 1);
-        a[first + hole] = a[first + child - 1];
-        hole = child - 1;
-    }
-    let mut parent = if hole > 0 { (hole - 1) / 2 } else { 0 };
-    while hole > top && cmp.lt(a[first + parent], value) {
-        a[first + hole] = a[first + parent];
-        hole = parent;
-        parent = if hole > 0 { (hole - 1) / 2 } else { 0 };
-    }
-    a[first + hole] = value;
-}
-
-fn heap_select(a: &mut [u32], first: usize, middle: usize, last: usize, cmp: &Cmp) {
-    let len = middle - first;
-    let range = HeapRange { first, len };
-    if len >= 2 {
-        let mut parent = (len - 2) / 2;
-        loop {
-            let value = a[first + parent];
-            adjust_heap(a, range, parent, value, cmp);
-            if parent == 0 {
-                break;
-            }
-            parent -= 1;
-        }
-    }
-    for i in middle..last {
-        if cmp.lt(a[i], a[first]) {
-            let value = a[i];
-            a[i] = a[first];
-            adjust_heap(a, range, 0, value, cmp);
-        }
-    }
-}
-
-fn nth_element(a: &mut [u32], nth: usize, cmp: &Cmp) {
-    let mut first = 0usize;
-    let mut last = a.len();
-    if first == last || nth == last {
-        return;
-    }
-    let mut depth = 2 * (usize::BITS - (last - first).leading_zeros() - 1);
-    while last - first > 3 {
-        if depth == 0 {
-            heap_select(a, first, nth + 1, last, cmp);
-            a.swap(first, nth);
-            return;
-        }
-        depth -= 1;
-        let cut = partition_pivot(a, first, last, cmp);
-        if cut <= nth {
-            first = cut;
-        } else {
-            last = cut;
-        }
-    }
-    insertion_sort(a, first, last, cmp);
-}
-
 #[derive(Clone, Copy)]
 struct Hilbert {
     x: usize,
@@ -225,7 +75,7 @@ fn hilbert_sort(a: &mut [u32], begin: usize, end: usize, pts: &[Point], h: Hilbe
         }
         let mid = first + (last - first) / 2;
         let c = cmp(axis, up);
-        nth_element(&mut a[first..last], mid - first, &c);
+        select::nth_element(&mut a[first..last], mid - first, &|i, j| c.lt(i, j));
         mid
     };
     let m4 = split(a, begin, end, x, upx);

@@ -3,6 +3,7 @@ use std::collections::{HashMap, hash_map::Entry};
 
 use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
 
+mod aabb_tree;
 mod cdt;
 mod cdt2;
 mod cracks;
@@ -15,6 +16,7 @@ mod orient;
 mod planar;
 mod quad;
 mod remesh;
+mod select;
 mod self_intersection;
 mod shells;
 mod soup;
