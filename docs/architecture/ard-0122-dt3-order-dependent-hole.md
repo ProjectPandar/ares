@@ -99,3 +99,29 @@ almost duplicates) are 0/25,000 against CGAL 6.2.1; before the fix they were
 4,462, 4,609, 4,845 and 24,026. Closed models built with loops from the
 13,916 mismatching kind 0-2 cases as holes produced no differing old/new
 output or refusal, so the integration test is kept as it is.
+
+
+## Candidate graph memory and observed refusals
+
+`fill_by_extra_triangles` materializes the base Delaunay edge map plus one
+entry per missing border edge and third vertex, which is quadratic in the
+hole length. Ares stores only the base edge map and the missing border
+edges, and generates the same sorted candidate set on demand from the base
+map and the two incident missing edges per endpoint. This preserves the
+patch bytes (a wavy ring hole of 5,000 vertices: 9.85 s / 95 MB, sha256
+`f31ffeccfc435da4`, equal to Native; 2,500 vertices: 1.47 s / 94 MB;
+10,000 vertices: 20.2 s / 90 MB; 20,000 vertices under
+`ulimit -v 16000000`: 89.4 s / 117 MB, versus timeout at 100 s / 21 GB before
+the change). Native on the same 20,000-vertex ring finishes in about 9
+minutes and grows past 60 GB (39,692 faces); Ares now refuses holes whose
+peak Delaunay cell allocation exceeds 104,652 cells by name (see ARD-0126).
+The 10,000-vertex ring matches Native after the border snapping fix
+(ARD-0127).
+
+Observed Ares refusals (`SliceError::StlRepairOrderDependentHole`) on the
+random box/torus/sphere generators: 14 of 300 models in one batch and 18 of
+300 in another; one model from a fresh 1,000-model batch whose exact
+projection makes two minimum hole outcomes tie; and 44 of 600 models in a
+later box/torus/sphere/two-shape batch. Whether each tie comes from slot
+order inside one block or from addresses of different blocks is the subject
+of the cell-order probe.
