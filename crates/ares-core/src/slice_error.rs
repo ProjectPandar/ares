@@ -182,6 +182,13 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+    /// Bed exclusion polygons cover the whole printable bed (`Model.cpp:3263`).
+    BedExcludeCoversBed {
+        plate_index: u32,
+        layer_height: f64,
+        wall_loops: i32,
+        sparse_infill_density: f64,
+    },
     /// The motion writer cannot encode a non-finite feedrate.
     NonFiniteFeedrate {
         plate_index: u32,
@@ -256,7 +263,5 @@ pub enum SliceError {
         sparse_infill_density: f64,
     },
 }
-
-use support::write_empty_first_layers;
 
 impl std::error::Error for SliceError {}
