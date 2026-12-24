@@ -265,7 +265,7 @@ impl Project {
                 .for_each(|object| labels.add_object_volumes(object.volumes.len()));
             labels
         } else {
-            ObjectIdCounter::cli_merge(count, &objects, clones, first_archive)
+            ObjectIdCounter::cli_merge(count, objects.iter().map(Into::into), clones, first_archive)
         };
         let mut instances = Vec::with_capacity(objects.len());
         let mut volume_id = 0;

@@ -37,7 +37,8 @@ impl Project {
         // The saved project is the first positional archive (`OrcaSlicer.cpp:1724-1768`);
         // its loaded objects keep their archive roles while appended fresh models
         // receive merged model identifiers.
-        let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
+        let mut labels =
+            ObjectIdCounter::cli_merge(count, objects.iter().map(Into::into), clones, Some(0));
         labels.add_import_skips(project.import_skipped_ids);
         let saved_count = saved_object_ids.len();
         let mut new_identities = Vec::with_capacity(objects.len());

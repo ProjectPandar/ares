@@ -9,7 +9,7 @@ use crate::{
     MtlLookup, OrcaInt, ProjectVolume,
     options::{ObjectOptionOverrides, RegionOptionOverrides, deserialize_object_model_field},
     project::{
-        domain::Point3d,
+        domain::{Point3d, object_id::ObjectIdCounter},
         layer_config_ranges::{LayerConfigRange, collect_decoded_ranges},
         obj::{self, colour},
     },
@@ -20,6 +20,7 @@ pub(crate) struct AppendTargets<'a> {
     pub(crate) volume_id: &'a mut u32,
     pub(crate) all_colours: &'a mut Vec<[f32; 4]>,
     pub(crate) rng: &'a mut colour::Rng,
+    pub(crate) labels: &'a mut ObjectIdCounter,
 }
 
 pub(crate) fn append_plate_objects(
@@ -34,6 +35,7 @@ pub(crate) fn append_plate_objects(
         volume_id,
         all_colours,
         rng,
+        labels,
     } = targets;
     let mut used_filaments = BTreeSet::new();
     let mut groups = BTreeMap::new();
@@ -66,8 +68,17 @@ pub(crate) fn append_plate_objects(
             None
         };
         let mut source = match &loaded {
-            Some(loaded) => loaded.volume.clone(),
-            None => read_stl(file, stem, *volume_id)?,
+            Some(loaded) => {
+                // OrcaSlicer.cpp:923-951 reads an OBJ into a model of its own.
+                labels.add_model();
+                labels.add_object_volumes(1);
+                labels.add_mesh_clone();
+                loaded.volume.clone()
+            }
+            None => {
+                labels.add_object_volumes(1);
+                read_stl(file, stem, *volume_id)?
+            }
         };
         let (colored_extruder, skip_filament) = match loaded {
             Some(loaded) => apply_obj_colours(
@@ -88,6 +99,9 @@ pub(crate) fn append_plate_objects(
         )?;
         let ranges = decode_height_ranges(&entry.height_ranges)?;
         for copy in 0..entry.count as usize {
+            if copy != 0 {
+                labels.add_mesh_clone();
+            }
             let mut volume = source.clone();
             volume.id = *volume_id;
             let [x, y, z] = entry.translation(copy);
@@ -128,11 +142,15 @@ pub(crate) fn append_plate_objects(
             }
             let name = if group > 0 {
                 groups.insert(group, objects.len());
+                labels.add_object();
                 format!("assemble_{group}")
             } else {
+                labels.add_mesh_clone();
                 volume.name.clone()
             };
-            let mut object = object(objects.len() as u32 + 1, name, vec![volume], settings);
+            // The caller labels the instance once every object is added.
+            let identity = [objects.len() as u32 + 1, 0, 0];
+            let mut object = object(identity, name, vec![volume], settings);
             if group <= 0 {
                 object.set_layer_config_ranges(ranges.clone());
             }

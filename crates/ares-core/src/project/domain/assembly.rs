@@ -1,14 +1,15 @@
 //! Model volume copying and fixed plate construction (`OrcaSlicer.cpp:732-760,823-1097,4911-4936`).
 mod list;
+mod project;
 
 use std::collections::HashMap;
 
 use super::{
-    PlateMetadata, Point3d, Project, ProjectDocuments, ProjectInstance, ProjectModel,
-    ProjectObject, ProjectVolume, Transform3d, multipart::stl_volume, plate_selection,
+    PlateMetadata, Project, ProjectDocuments, ProjectInstance, ProjectModel, ProjectObject,
+    ProjectVolume, Transform3d, multipart::stl_volume, object_id::ObjectIdCounter,
 };
 use crate::{
-    MtlLookup, OrcaInt, SliceError,
+    MtlLookup, OrcaInt,
     options::{ObjectOptionOverrides, RegionOptionOverrides},
     project::obj,
 };
@@ -187,10 +188,12 @@ impl<'a> Assembly<'a> {
                 Ok(volume)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let object = object(1, "Assembly".to_owned(), volumes, Default::default());
+        let label = ObjectIdCounter::assembled_meshes(files.len() as u32).assembled_instance();
+        let identity = [1, 0, label];
+        let object = object(identity, "Assembly".to_owned(), volumes, Default::default());
         let mut project = model(
             vec![object],
-            vec![PlateMetadata::new(1, vec![identity(1)])],
+            vec![PlateMetadata::new(1, vec![identity])],
             Vec::new(),
         );
         project
@@ -221,7 +224,9 @@ impl<'a> Assembly<'a> {
             .map(|file| (file.path, *file))
             .collect::<HashMap<_, _>>();
         let mut objects: Vec<ProjectObject> = Vec::new();
-        let mut plate_models = Vec::new();
+        // The outer model and `temp_model` (`OrcaSlicer.cpp:828,2013`).
+        let mut labels = ObjectIdCounter::model_read();
+        let mut plates = Vec::new();
         let mut names = Vec::new();
         let mut volume_id = 0;
         let mut obj_colours = Vec::new();
@@ -235,19 +240,32 @@ impl<'a> Assembly<'a> {
                 volume_id: &mut volume_id,
                 all_colours: &mut obj_colours,
                 rng: &mut rng,
+                labels: &mut labels,
             };
             let filament_count =
                 list::append_plate_objects(targets, &files, plate, plate_index, resolver)?;
             filament_counts.push(filament_count);
-            let instances = objects[start..]
-                .iter()
-                .map(|object| identity(object.id()))
-                .collect();
-            let mut metadata = PlateMetadata::new(plate_index as u32 + 1, instances);
-            metadata.assembly_settings = assembly_settings;
-            plate_models.push(metadata);
+            plates.push((start..objects.len(), assembly_settings));
             names.push(plate.plate_name.clone());
         }
+        // `add_default_instances` follows the last object (`OrcaSlicer.cpp:2038`).
+        for object in &mut objects {
+            let identity = [object.id, 0, labels.add_instance()];
+            object.instances = vec![object.instances[0].copy_with_identity(identity)];
+            object.import_instances.clone_from(&object.instances);
+        }
+        let plate_models = (1..)
+            .zip(plates)
+            .map(|(id, (range, assembly_settings))| {
+                let instances = objects[range]
+                    .iter()
+                    .map(|object| [object.id, 0, object.instances[0].labeled_id()])
+                    .collect();
+                let mut metadata = PlateMetadata::new(id, instances);
+                metadata.assembly_settings = assembly_settings;
+                metadata
+            })
+            .collect();
         let model = Box::new(model(objects, plate_models, names));
         Ok(Self {
             source: AssemblySource::List(
@@ -278,27 +296,23 @@ fn set_volume_extruder(volume: &mut ProjectVolume, filament: i32) {
 }
 
 fn object(
-    id: u32,
+    identity: [u32; 3],
     name: String,
     volumes: Vec<ProjectVolume>,
     (overrides, region): (ObjectOptionOverrides, RegionOptionOverrides),
 ) -> ProjectObject {
     ProjectObject::new(
         name.clone(),
-        id,
+        identity[0],
         (name, String::new(), overrides, region),
         volumes,
         vec![ProjectInstance::new(
-            identity(id),
+            identity,
             true,
             true,
             Transform3d::IDENTITY,
         )],
     )
-}
-
-fn identity(id: u32) -> [u32; 3] {
-    [id, 0, id]
 }
 
 fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<String>) -> Project {
@@ -347,52 +361,4 @@ fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<Str
             config_composer: crate::project::domain::ConfigComposer::CliRun,
         },
     )
-}
-
-impl Project {
-    pub(crate) fn assemble_loaded_archive(&mut self) -> Result<(), SliceError> {
-        let mut volumes = Vec::new();
-        for source in std::mem::take(&mut self.objects) {
-            let extruder = source.region_overrides.extruder.map_or(0, |value| value.0);
-            for mut volume in source.volumes {
-                volume.id = volumes.len() as u32;
-                volume.mesh_preparation.key = volume.id as i32;
-                set_volume_extruder(&mut volume, extruder);
-                volumes.push(volume);
-            }
-        }
-        if volumes.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "--assemble needs at least one input model".into(),
-            ));
-        }
-        self.objects
-            .push(object(1, "Assembly".into(), volumes, Default::default()));
-        self.models = vec![ProjectModel::new(String::new(), vec![1])];
-        self.initialize_plate(vec![identity(1)]);
-        self.documents.model_settings.plates.clear();
-        self.documents.plate_documents.clear();
-        self.documents.has_painted_layer_height_profile = false;
-        self.plates_custom_gcodes.clear();
-        Ok(())
-    }
-
-    pub(crate) fn place_fixed_assembly_plates(&mut self, arranged: &[usize]) {
-        let (cols, dimensions) = (
-            plate_selection::compute_colum_count(self.plates.len()),
-            plate_selection::plate_dimensions(&self.settings),
-        );
-        for (index, plate) in self.plates.iter().enumerate() {
-            if arranged.contains(&index) {
-                continue;
-            }
-            let (x, y) = plate_selection::plate_origin_at(index, cols, dimensions);
-            for &[id, _, _] in plate.instances() {
-                let object = &mut self.objects[id as usize - 1];
-                object.instances[0].transform =
-                    Transform3d::IDENTITY.pretranslated(Point3d::new(x, y, 0.0));
-                object.import_instances.clone_from(&object.instances);
-            }
-        }
-    }
 }

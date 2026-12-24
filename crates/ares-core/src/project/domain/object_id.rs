@@ -38,6 +38,25 @@ pub(super) fn initial_ids(
     (next_object_id, next_volume_id)
 }
 
+/// `Print` with its `Model` and that model's wipe tower.
+const PRINT: u32 = 3;
+
+/// The volumes and instances that an object constructed.
+#[derive(Clone, Copy)]
+pub(super) struct ObjectShape {
+    volumes: usize,
+    instances: usize,
+}
+
+impl From<&ProjectObject> for ObjectShape {
+    fn from(object: &ProjectObject) -> Self {
+        Self {
+            volumes: object.volumes.len(),
+            instances: object.instances.len(),
+        }
+    }
+}
+
 pub(crate) struct ObjectIdCounter(u32);
 
 impl ObjectIdCounter {
@@ -66,15 +85,14 @@ impl ObjectIdCounter {
 
     pub(super) fn cli_merge(
         count: u32,
-        objects: &[super::ProjectObject],
+        objects: impl IntoIterator<Item = ObjectShape>,
         clones: u32,
         first_archive: Option<u32>,
     ) -> Self {
         // Each read return and vector insertion constructs a wipe tower.
         let mut ids = Self((Self::model_read().0 + 2) * count);
         for object in objects {
-            ids.add_object_volumes(object.volumes.len());
-            ids.0 += object.instances.len() as u32;
+            ids.add_loaded_object(object);
         }
         // Each pre-merge clone also gets a layer height profile (Model.cpp:1346–1354).
         ids.0 += clones;
@@ -90,6 +108,75 @@ impl ObjectIdCounter {
         let backup = first_archive.is_some_and(|i| i < capacity / 2);
         // The merged Model owns an ID and wipe tower (OrcaSlicer.cpp:4040–4055).
         Self(ids.0 + copied + 2 * u32::from(backup) + 2)
+    }
+
+    /// Mesh files loaded for `--assemble`; two or more are merged into one model first
+    /// (`OrcaSlicer.cpp:4038-4056`).
+    pub(super) fn assembled_meshes(count: u32) -> Self {
+        let mesh = ObjectShape {
+            volumes: 1,
+            instances: 1,
+        };
+        if count == 1 {
+            return Self::loaded_model([mesh]);
+        }
+        let meshes = std::iter::repeat_n(mesh, count as usize);
+        let mut ids = Self::cli_merge(count, meshes.clone(), 0, None);
+        for object in meshes {
+            ids.add_loaded_object(object);
+            ids.add_layer_height_profile();
+        }
+        // The merged model's vector insertion, and the model with its wipe tower in the backup
+        // manager that the first discarded model starts (`Model.cpp:231-237`).
+        Self(ids.0 + 1 + 2)
+    }
+
+    /// The archive loaded for `--assemble`, with a plate and its print for each saved plate
+    /// (`PartPlate.cpp:8546-8550`).
+    pub(super) fn assembled_archive(project: &super::Project) -> Self {
+        let mut ids = Self::loaded_model(project.objects.iter().map(ObjectShape::from));
+        ids.add_import_skips(project.import_skipped_ids);
+        if project.cli_plate_data_src_present {
+            ids.0 += (1 + PRINT) * project.plates.len() as u32;
+        }
+        ids
+    }
+
+    fn loaded_model(objects: impl IntoIterator<Item = ObjectShape>) -> Self {
+        let mut ids = Self::model_read();
+        for object in objects {
+            ids.add_loaded_object(object);
+        }
+        // The read return and the vector insertion each construct a wipe tower.
+        Self(ids.0 + 2)
+    }
+
+    /// The instance that `--assemble` adds before it copies the volumes, which keep their IDs.
+    pub(super) fn assembled_instance(mut self) -> u32 {
+        // The plate list, its unprintable plate, and the first plate with its print
+        // (`OrcaSlicer.cpp:4348`, `PartPlate.cpp:5966-5994`).
+        self.0 += 3 + PRINT;
+        // The assembled model and its wipe tower (`OrcaSlicer.cpp:4922-4926`).
+        self.0 += 2;
+        self.add_object();
+        self.add_instance()
+    }
+
+    /// A model of its own, such as the one that reads an OBJ of an assemble list.
+    pub(super) fn add_model(&mut self) {
+        self.0 += 2;
+    }
+
+    /// `Model::add_object(const ModelObject&)` of an object without instances; a clone also
+    /// renews the layer height profile a second time (`Model.cpp:1346-1354`).
+    pub(super) fn add_mesh_clone(&mut self) {
+        self.add_object_volumes(1);
+        self.add_layer_height_profile();
+    }
+
+    fn add_loaded_object(&mut self, object: ObjectShape) {
+        self.add_object_volumes(object.volumes);
+        self.0 += object.instances as u32;
     }
 
     pub(super) fn instance_label(&mut self, instance: &super::ProjectInstance, first: bool) -> u32 {
