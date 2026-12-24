@@ -30,7 +30,8 @@ pub(super) fn validate(
     project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     plate: u32,
-) -> Result<Vec<String>, SliceError> {
+    warnings: &mut Vec<String>,
+) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
     let objects: Vec<usize> = resolved
         .objects
@@ -40,7 +41,7 @@ pub(super) fn validate(
         .map(|(index, _)| index)
         .collect();
     if objects.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let filament_count = settings.filament.gcode.filament_diameter.0.len();
     let wipe_tower = has_wipe_tower(settings, filament_count);
@@ -53,9 +54,8 @@ pub(super) fn validate(
             .iter()
             .any(|object| object.object.belt_purge_tower_object.0);
     if !wipe_tower && !purge_tower {
-        return Ok(Vec::new());
+        return Ok(());
     }
-    let mut warnings = Vec::new();
     let extruders = &resolved.usage.supported_used_filaments;
     if let Some(&first_slot) = extruders.first() {
         let nozzles = &settings.project.print.nozzle_diameter.0;
@@ -115,7 +115,7 @@ pub(super) fn validate(
             validate_variable_layer_height(settings, plate, &profiles, tallest)?;
         }
     }
-    Ok(warnings)
+    Ok(())
 }
 
 fn validate_object_layering(

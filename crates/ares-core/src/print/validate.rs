@@ -128,8 +128,10 @@ pub(crate) fn validate_applied_project(
             plate_number,
         ));
     }
-    // Print.cpp:2145-2200: belt admission.
+    let mut warnings: Vec<String> = Vec::new();
+    // Print.cpp:2145-2200: belt admission and belt brim warnings.
     crate::project_slice::validate_belt_printer(project, resolved)?;
+    warnings.extend(belt_brim_warnings(resolved).into_iter().map(str::to_owned));
     // Print.cpp:2226-2236: multi-filament nozzle temperatures.
     mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
     // Print.cpp:2238-2276: by-object clearance, or layered clearance + compacted tower.
@@ -151,15 +153,17 @@ pub(crate) fn validate_applied_project(
     if layered_clearance::applies(resolved) {
         estimated_tower::validate(&layered, &layered_hulls, &mut layered_warning)?;
     }
+    if !layered_warning.is_empty() {
+        warnings.push(layered_warning);
+    }
     // Print.cpp:2324-2348: spiral-vase admission.
     validate_spiral_copies(project, resolved, plate_number)?;
     // Print.cpp:2365-2439: print height and Organic variable layers.
     crate::project_slice::validate_layer_heights(project, resolved, plate_number)?;
     // Print.cpp:2441-2451: mixed wipe-tower filament.
     mixed_tower_filament::validate(project, resolved, plate_number)?;
-    let mut warnings: Vec<String> = Vec::new();
     // Print.cpp:2453-2561: tower/belt-purge checks and warnings.
-    warnings.extend(tower::validate(project, resolved, plate_number)?);
+    tower::validate(project, resolved, plate_number, &mut warnings)?;
     // Print.cpp:2583-2720: nozzle-dependent widths.
     extrusion_width::applied(resolved, bbl).map_err(into_validate)?;
     // Print.cpp:2723-2777: layer-change G92 E0 templates.
@@ -172,15 +176,9 @@ pub(crate) fn validate_applied_project(
         plate_number,
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
-    warnings.extend(belt_brim_warnings(resolved).into_iter().map(str::to_owned));
-    if !layered_warning.is_empty() {
-        warnings.push(layered_warning);
+    if let Some(warning) = adaptive_pa::warnings(resolved) {
+        warnings.push(warning.to_owned());
     }
-    warnings.extend(
-        adaptive_pa::warnings(resolved)
-            .into_iter()
-            .map(str::to_owned),
-    );
     Ok(warnings)
 }
 
