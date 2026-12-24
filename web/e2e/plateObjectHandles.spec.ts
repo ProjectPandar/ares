@@ -314,15 +314,7 @@ async function dragHandleWithFrame(page: Page, handle: "x" | "y" | "z" | "unifor
   return { preview, frame };
 }
 
-/** During an Object Scale X drag the handles follow the box, and the release keeps them there. */
-async function expectScaleHandlesFollow(page: Page, name: string) {
-  await coordinates(page).selectOption("object");
-  await expect.poll(() => coordinates(page).inputValue()).toBe("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
-  await gizmoButton(page, "Scale").click();
-  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
-  const rest = (await shownGizmo(page))!;
-  const { preview, frame } = await dragHandleWithFrame(page, "x", 0.5);
+async function expectHandlesStay(page: Page, name: string, rest: GizmoProbe, preview: number[], frame: GizmoProbe) {
   expect(
     Math.hypot(frame.x[0] - rest.x[0], frame.x[1] - rest.x[1]),
     `${name}: x handle moves during drag`,
@@ -333,9 +325,21 @@ async function expectScaleHandlesFollow(page: Page, name: string) {
   for (const key of ["center", "x", "y", "z", "uniform"] as const) {
     const a = settled[key]!;
     const b = frame[key]!;
-    expect(Math.abs(a[0] - b[0]), `:  x after release`).toBeLessThanOrEqual(1);
-    expect(Math.abs(a[1] - b[1]), `:  y after release`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a[0] - b[0]), `${name}: ${key} x after release`).toBeLessThanOrEqual(1);
+    expect(Math.abs(a[1] - b[1]), `${name}: ${key} y after release`).toBeLessThanOrEqual(1);
   }
+}
+
+/** During an Object Scale X drag the handles follow the box, and the release keeps them there. */
+async function expectScaleHandlesFollow(page: Page, name: string) {
+  await coordinates(page).selectOption("object");
+  await expect.poll(() => coordinates(page).inputValue()).toBe("object");
+  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await gizmoButton(page, "Scale").click();
+  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
+  const rest = (await shownGizmo(page))!;
+  const { preview, frame } = await dragHandleWithFrame(page, "x", 0.5);
+  await expectHandlesStay(page, name, rest, preview, frame);
 }
 
 test("Object Scale handles follow the turned cube during a drag and stay there after release", async ({ page }) => {
@@ -363,4 +367,26 @@ test("Object Scale handles follow a copy whose offset is not its box centre duri
   // About the bounding-sphere centre, the asymmetric prism's offset moves away from its box centre.
   await setField(page, "Rotate (relative)", "Z", "90");
   await expectScaleHandlesFollow(page, "off-centre prism");
+});
+
+test("Object Scale handles follow a body drag during the drag and stay there after release", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dir = `${artifacts}preview-body/`;
+  await openProject(page, dir, CUBE, "cube.3mf");
+  await setField(page, "Rotate (relative)", "Z", "45");
+  await coordinates(page).selectOption("object");
+  await expect.poll(() => coordinates(page).inputValue()).toBe("object");
+  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await gizmoButton(page, "Scale").click();
+  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
+  const rest = (await shownGizmo(page))!;
+  const box = (await canvas(page).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y, { steps: 10 });
+  const preview = JSON.parse((await canvas(page).getAttribute("data-drag-matrix"))!) as number[];
+  const frame = (await shownGizmo(page))!;
+  await page.mouse.up();
+  await expectHandlesStay(page, "body drag", rest, preview, frame);
 });

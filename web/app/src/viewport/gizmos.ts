@@ -180,7 +180,7 @@ export class Gizmos {
     let publishedCenter: THREE.Vector3;
     if (cached) {
       if (this.mode === "scale") {
-        handle = previewHandleFrame(group, cached.frame);
+        handle = previewHandleFrame(group, cached.frame, cached.matrix);
         frame = {
           center: handle.center,
           half: handle.size.clone().multiplyScalar(0.5),
