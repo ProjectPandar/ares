@@ -1,8 +1,4 @@
-use std::{
-    fs, io,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, io::Write, path::Path};
 
 use ares_core::{CliPresetProject, ConfigOverrides, LoadSettingsRequest, SliceError};
 
@@ -11,7 +7,6 @@ use crate::{
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     preset_sources::{ExportPresets, as_load_settings_files},
-    slice_plates::PlateOptions,
 };
 
 pub(crate) struct SavedExport<'a> {
@@ -28,8 +23,6 @@ pub(crate) struct SavedExport<'a> {
     pub enable_timelapse: bool,
     pub overrides: &'a ConfigOverrides,
 }
-
-pub(super) type Pending = Option<(PathBuf, Result<Vec<u8>, CliFailure>)>;
 
 pub(crate) fn saved_export<'a>(
     args: &'a DirectSliceArgs,
@@ -58,70 +51,6 @@ pub(crate) fn saved_export<'a>(
     }
 }
 
-fn saved_export_from_plates<'a>(
-    args: &'a PlateOptions<'a>,
-    report: &'a Path,
-    overrides: &'a ConfigOverrides,
-) -> SavedExport<'a> {
-    SavedExport {
-        input: args.input,
-        report,
-        allow_newer_file: args.allow_newer_file,
-        load_settings: args.load_settings.clone(),
-        load_filaments: args.load_filaments.clone(),
-        datadir: args.datadir,
-        actions: args.actions,
-        uptodate: args.uptodate,
-        uptodate_settings: args.uptodate_settings,
-        uptodate_filaments: args.uptodate_filaments,
-        enable_timelapse: args.enable_timelapse,
-        overrides,
-    }
-}
-
-pub(super) fn prepare(
-    args: &DirectSliceArgs,
-    report: &Path,
-    overrides: &ConfigOverrides,
-) -> Result<Pending, CliFailure> {
-    let Some(destination) = args.export_settings.as_deref() else {
-        return Ok(None);
-    };
-    let request = saved_export(args, report, overrides);
-    let document = export_json(&request, None, None, false, None).map(|(json, _)| json);
-    if args.actions.before_slice(Action::ExportSettings) {
-        write(destination, &document?)?;
-        Ok(None)
-    } else {
-        Ok(Some((destination.to_owned(), document)))
-    }
-}
-
-pub(super) fn prepare_plates(
-    args: &PlateOptions<'_>,
-    report: &Path,
-    overrides: &ConfigOverrides,
-) -> Result<Pending, CliFailure> {
-    let Some(destination) = args.export_settings else {
-        return Ok(None);
-    };
-    let request = saved_export_from_plates(args, report, overrides);
-    let document = export_json(&request, None, None, false, None).map(|(json, _)| json);
-    if args.export_before_slice {
-        write(destination, &document?)?;
-        Ok(None)
-    } else {
-        Ok(Some((destination.to_owned(), document)))
-    }
-}
-
-pub(super) fn finish(pending: Pending) -> Result<(), CliFailure> {
-    if let Some((destination, document)) = pending {
-        write(&destination, &document?)?;
-    }
-    Ok(())
-}
-
 pub(super) fn reject_export_stdout_conflicts(
     args: &DirectSliceArgs,
     _output: &Path,
@@ -146,16 +75,20 @@ pub(super) fn run(
     (input, destination): (&Path, &Path),
     args: &mut DirectSliceArgs,
     overrides: &ConfigOverrides,
-    warnings: &mut crate::PositionalWarnings,
+    (warnings, write_report, _pipe): (
+        &mut crate::PositionalWarnings,
+        bool,
+        &crate::progress_pipe::ProgressPipe,
+    ),
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
-    #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
     let report = args
         .outputdir
         .as_deref()
         .unwrap_or_else(|| Path::new("."))
         .join("result.json");
+    #[cfg(not(target_os = "linux"))]
+    let _ = write_report;
     let request = SavedExport {
         input,
         report: &report,
@@ -184,21 +117,19 @@ pub(super) fn run(
         true,
         preloaded,
     )?;
-    #[cfg(target_os = "linux")]
-    pipe.loading_finished();
     write(destination, &json)?;
     #[cfg(target_os = "linux")]
-    crate::result_json::write_action_result(
-        &report,
-        (0, "Success."),
-        (0, args.strict_enabled()),
-        &upward,
-        &warnings.take(),
-    );
+    if write_report {
+        crate::result_json::write_action_result(
+            &report,
+            (0, "Success."),
+            (0, args.strict_enabled()),
+            &upward,
+            &warnings.take(),
+        );
+    }
     #[cfg(not(target_os = "linux"))]
     let _ = upward;
-    #[cfg(target_os = "linux")]
-    pipe.finish_project();
     Ok(())
 }
 

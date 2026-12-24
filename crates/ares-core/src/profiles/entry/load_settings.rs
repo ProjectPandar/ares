@@ -64,6 +64,37 @@ pub fn export_stl_settings(
     )
 }
 
+/// Export settings for CLI STL models after placement/composition (`--export-settings`).
+pub fn export_cli_stl_settings(
+    models: Vec<crate::CliModel>,
+    filename: &str,
+    presets: LoadSettingsRequest<'_>,
+    (placement, orient, arrange): (Placement, bool, (bool, Option<bool>)),
+) -> Result<Vec<u8>, SliceError> {
+    let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
+    let request = LoadSettingsSliceRequest {
+        filename,
+        catalog_json: None,
+        loaded_sources: presets.loaded_sources,
+        uptodate: false,
+        settings: presets.settings,
+        filaments: presets.filaments,
+        plate: None,
+        overrides: presets.overrides,
+        placement,
+        orient,
+        sliced_plate: &mut Default::default(),
+    };
+    let project = crate::Project::from_cli_models(models);
+    with_load_settings_source(
+        (ProjectInput::Model(&project), &[], None),
+        request,
+        None,
+        false,
+        |source| compose::export_cli_stl_settings_project(&source, has_presets, arrange),
+    )
+}
+
 /// Slices through the project Print lifecycle with the loaded preset
 /// files composed by the same single merge as the profile entry
 /// (`OrcaSlicer.cpp:1953-3495`).

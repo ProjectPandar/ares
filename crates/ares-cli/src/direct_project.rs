@@ -1,6 +1,6 @@
 use crate::{
-    args::{Action, ConflictTiming, DirectSliceArgs},
-    failure::{CliFailure, slice_error_to_failure},
+    args::DirectSliceArgs,
+    failure::{CliFailure, slice_error_to_failure, slicedata::SliceOutcome},
     gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
     native_refresh::RefreshInputs,
     preset_sources::{apply_default_filament, take_cli_config_overrides},
@@ -25,13 +25,11 @@ pub(super) async fn run(
     args: &mut DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    let export_before_slice = args.actions.before_slice(Action::ExportSettings);
+    pipe: &crate::progress_pipe::ProgressPipe,
+) -> Result<SliceOutcome, CliFailure> {
     crate::data_dir::ensure(args.datadir.as_deref());
     let selection = guards::selection(args);
     let selected_plate = u32::try_from(selection).unwrap_or(0);
-    #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
     let overrides = take_cli_config_overrides(args)?;
     let directory = args.outputdir.as_deref();
     let statistics = args.export_statistics;
@@ -53,10 +51,6 @@ pub(super) async fn run(
         &output,
     )?;
     let input = &args.inputs[0];
-    crate::slice_order::before_slice(args, &output)?;
-    if args.actions.help_between_info_and_slice() {
-        crate::args::print_help();
-    }
     let context = context::base(args)
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
@@ -64,8 +58,6 @@ pub(super) async fn run(
         let mut diagnostics = context::take_diagnostics(&mut args.diagnostics);
         let no_check = args.slice_no_check();
         let export_slicedata = args.slice_export_slicedata();
-        let slicedata_conflict_after_slice =
-            args.slicedata_conflict() == Some(ConflictTiming::AfterSlice);
         let output_name = RefCell::new(None);
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let context = with_output(context, (input_file, &output), &output_name);
@@ -90,17 +82,11 @@ pub(super) async fn run(
                 no_check,
                 strict: args.strict_enabled(),
                 export_statistics: statistics,
-                export_settings: args.export_settings.as_deref(),
-                export_before_slice,
-                enable_timelapse: args.enable_timelapse,
                 export_slicedata,
                 load_slicedata: args.slice_load_slicedata(),
-                slicedata_conflict_after_slice,
                 diagnostics: Some(&mut diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
-                #[cfg(target_os = "linux")]
-                pipe,
             },
             (selection, bytes_arc.clone(), preloaded_project),
             &overrides,
@@ -116,6 +102,7 @@ pub(super) async fn run(
                 warnings,
                 &output_name,
             ),
+            pipe,
         );
     }
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
@@ -148,10 +135,6 @@ pub(super) async fn run(
         .apply_uptodate_compatible_printers((args.uptodate, args.load_settings.is_some()))
         .map_err(map_err)?;
     warnings.record(input, &output, project.substitutions());
-    // OrcaSlicer.cpp:4904 emits "Loading files finished" before the plate
-    // selection is validated at OrcaSlicer.cpp:5291-5299.
-    #[cfg(target_os = "linux")]
-    pipe.loading_finished();
     let refresh = (
         args.uptodate,
         RefreshInputs {
@@ -209,7 +192,6 @@ pub(super) async fn run(
         &output,
         plate as i32 - 1,
     )?;
-    let pending = crate::settings_export::prepare(args, &output, &overrides)?;
     let diagnostics = RefCell::new(context::take_diagnostics(&mut args.diagnostics));
     let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
         let warning = &warning.message;
@@ -229,9 +211,7 @@ pub(super) async fn run(
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning);
-    #[cfg(target_os = "linux")]
     let mut progress = pipe.begin_selected_project(&project, plate);
-    #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     let filename = RefCell::new(None);
     let open = |path: &mut _| {
@@ -366,7 +346,6 @@ pub(super) async fn run(
         plate,
         &sliced_plate,
     )?;
-    crate::settings_export::finish(pending)?;
     crate::slice_cache::export(
         args.slice_export_slicedata(),
         plate,
@@ -374,17 +353,30 @@ pub(super) async fn run(
         &sliced_plate,
         diagnostics.borrow().debug_level() >= 4,
     )?;
-    let mut completed = Vec::new();
-    crate::slice_order::after_slice(args, &output, plate, &sliced_plate, &mut completed)?;
     #[cfg(target_os = "linux")]
-    context::write_success(
-        args,
-        &output,
-        (plate, sliced_plate),
-        (&upward_machines, &downward_machines),
-        (warnings, report_only),
-    );
+    let outcome_warnings = warnings.take();
     #[cfg(target_os = "linux")]
-    pipe.finish_project();
-    Ok(())
+    {
+        let success = crate::result_json::Success {
+            strict_mode: args.strict_enabled(),
+            output: &output,
+            plate,
+            plate_index: plate,
+            sliced_plate: sliced_plate.clone(),
+            upward_machines: &upward_machines,
+            downward_machines: &downward_machines,
+        };
+        if report_only {
+            success.write_report_only(outcome_warnings.clone());
+        } else {
+            success.write(outcome_warnings.clone());
+        }
+    }
+    Ok(SliceOutcome::new(
+        vec![(plate, sliced_plate)],
+        #[cfg(target_os = "linux")]
+        outcome_warnings,
+        upward_machines,
+        downward_machines,
+    ))
 }

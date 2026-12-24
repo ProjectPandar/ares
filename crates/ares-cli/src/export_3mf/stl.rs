@@ -89,9 +89,15 @@ pub(super) fn apply_object_options(
         .map(|(index, model)| {
             let clones =
                 clone_objects::count((&args.clone_objects, index), &mut args.diagnostics, report)?;
+            let slot = args
+                .load_filament_ids
+                .get(index)
+                .copied()
+                .filter(|&id| id > 0);
             Ok(model
                 .with_cli_ensure_on_bed(ensure_on_bed)
                 .with_cli_skip_fresh_stl(skip)
+                .with_cli_filament_slot(slot)
                 .with_cli_clone_count(clones))
         })
         .collect()
