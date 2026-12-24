@@ -36,6 +36,7 @@ pub(crate) use error::js_error;
 mod fill_bed;
 mod save;
 mod snapshot;
+mod split;
 mod step;
 mod stl_files;
 mod transform;
@@ -191,20 +192,6 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = deleteObject)]
     pub fn delete_object(&mut self, object: usize) -> Result<(), JsValue> {
         self.session.delete_object(object).map_err(js_error)
-    }
-
-    /// Splits one object into its disconnected model components.
-    #[wasm_bindgen(js_name = splitToObjects)]
-    pub fn split_to_objects(&mut self, object: usize) -> Result<(), JsValue> {
-        self.session.split_to_objects(object).map_err(js_error)
-    }
-
-    /// Splits one model-part volume into disconnected parts in its owning object.
-    #[wasm_bindgen(js_name = splitToParts)]
-    pub fn split_to_parts(&mut self, object: usize, volume: usize) -> Result<(), JsValue> {
-        self.session
-            .split_to_parts(object, volume)
-            .map_err(js_error)
     }
 
     /// The Edit menu's "Delete All" (`Plater::priv::delete_all_objects_from_model`): every object
