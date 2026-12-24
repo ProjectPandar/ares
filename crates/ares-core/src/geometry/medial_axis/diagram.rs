@@ -13,7 +13,7 @@ pub(crate) fn build(lines: &[Line]) -> Result<Diagram, MedialAxisError> {
     }
     let diagram = voronoi::build(lines).map_err(|_| MedialAxisError::ConstructionFailed)?;
     if !diagram.is_valid() {
-        return Err(MedialAxisError::ConstructionFailed);
+        return Err(MedialAxisError::InvalidDiagram);
     }
     validate_topology(&diagram, lines)?;
     Ok(diagram)

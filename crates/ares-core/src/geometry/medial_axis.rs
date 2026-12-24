@@ -13,6 +13,7 @@ use validate::{EdgeData, ValidationLimits};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum MedialAxisError {
     ConstructionFailed,
+    InvalidDiagram,
 }
 
 pub(crate) fn medial_axis(
@@ -28,7 +29,7 @@ pub(crate) fn medial_axis(
     let epsilon = scaled_epsilon(scale);
     let vd = match diagram::build(&lines) {
         Ok(vd) => vd,
-        Err(_) => {
+        Err(MedialAxisError::InvalidDiagram) => {
             // MedialAxis.cpp:469-475: a second attempt closes thin lines and holes
             // with 2 * SCALED_EPSILON before rebuilding the Voronoi diagram.
             let closing = (2.0 * epsilon) as f32;
@@ -40,8 +41,9 @@ pub(crate) fn medial_axis(
             )
             .map_err(|_| MedialAxisError::ConstructionFailed)?;
             lines = closed.iter().flat_map(ExPolygon::lines).collect();
-            diagram::build(&lines)?
+            diagram::build(&lines).map_err(|_| MedialAxisError::ConstructionFailed)?
         }
+        Err(error) => return Err(error),
     };
     let annotations = annotate::annotate(&vd, &lines)?;
     let mut edge_data = vec![EdgeData::default(); vd.num_edges() / 2];
