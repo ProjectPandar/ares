@@ -72,6 +72,8 @@ mod concentric_sparse_gap_zero;
 mod concentric_top_forced_order;
 #[path = "concentric_top_order.rs"]
 mod concentric_top_order;
+#[path = "config_chain8.rs"]
+mod config_chain8;
 #[cfg(test)]
 #[path = "content_cache_tests.rs"]
 mod content_cache_tests;
