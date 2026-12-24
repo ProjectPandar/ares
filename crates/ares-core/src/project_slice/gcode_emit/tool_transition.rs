@@ -317,6 +317,11 @@ fn append_filament(
     if start {
         placeholders::refresh_filament_aliases(&mut config, filament);
         config.insert("current_extruder", value::Value::Integer(filament as i64));
+        // GCode.cpp:11409-11414 updates the hotend before `filament_start_gcode`.
+        config.insert(
+            "current_hotend",
+            value::Value::Integer(i64::from(state.current_hotend)),
+        );
         // GCode.cpp:11412-11413: logical filament and its physical
         // extruder for the filament-start render.
         config.insert(
