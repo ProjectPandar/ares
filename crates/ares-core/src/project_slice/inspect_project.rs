@@ -137,6 +137,7 @@ pub fn load_cli_inspect_project_with_options(
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &project.documents().project_settings_raw,
         overrides,
+        project.documents().bbl_family_3mf,
     )?;
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
     let auto =

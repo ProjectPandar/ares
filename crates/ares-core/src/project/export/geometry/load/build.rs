@@ -255,6 +255,7 @@ pub(in crate::project::export) fn finish_plain_load(
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
             &project.documents().project_settings_raw,
             &overrides,
+            project.documents().bbl_family_3mf,
         )?;
         crate::plater::arrange_cli_plain_project_with_order(
             project,

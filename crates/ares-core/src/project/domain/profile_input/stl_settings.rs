@@ -11,10 +11,8 @@ pub(in crate::project::domain) fn compose(
     ),
     SliceError,
 > {
-    let mut preparation = crate::options::flush_matrix::PreparationContext::capture(
-        &ProjectSettingsRaw::default(),
-        overrides,
-    )?;
+    let mut preparation =
+        crate::options::flush_matrix::PreparationContext::without_saved_project(overrides);
     // STL --load-settings is not the BBL 3MF filament-mapping branch
     // (OrcaSlicer.cpp:2275–2277); apply user edits to the composed profile.
     // CLI preset identities are injected after loading settings

@@ -88,6 +88,7 @@ pub(crate) fn saved_export_from_project(
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
             &project.documents().project_settings_raw,
             &overrides,
+            project.documents().bbl_family_3mf,
         )?;
         project = crate::plater::arrange_cli_saved_project(
             project,

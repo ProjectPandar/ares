@@ -63,8 +63,11 @@ impl Project {
         &self,
         overrides: &ConfigOverrides,
     ) -> Result<(Self, PreparationContext), SliceError> {
-        let preparation =
-            PreparationContext::capture(&self.documents.project_settings_raw, overrides)?;
+        let preparation = PreparationContext::capture(
+            &self.documents.project_settings_raw,
+            overrides,
+            self.documents.bbl_family_3mf,
+        )?;
         let mut project = self.copy_for_slice();
         if !overrides.is_empty() {
             let raw = &mut project.documents.project_settings_raw;
