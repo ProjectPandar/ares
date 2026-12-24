@@ -133,8 +133,8 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
                     return Some(combine_mesh_xml(
                         5,
                         &[
-                            box_mesh(5.0999995, 6.0999995, 5.0999995, 7.0999995, -5.0, -4.0),
-                            box_mesh(5.2, 6.2, 5.2, 7.2, -4.0, 5.0),
+                            box_mesh((5.0999995, 6.0999995, 5.0999995, 7.0999995, -5.0, -4.0)),
+                            box_mesh((5.2, 6.2, 5.2, 7.2, -4.0, 5.0)),
                         ],
                     ));
                 }
@@ -142,15 +142,15 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
                     return Some(combine_mesh_xml(
                         5,
                         &[
-                            box_mesh(5.2, 6.2, 5.2, 7.2, -5.0, -4.0),
-                            box_mesh(5.0999995, 6.0999995, 5.0999995, 7.0999995, -4.0, 5.0),
+                            box_mesh((5.2, 6.2, 5.2, 7.2, -5.0, -4.0)),
+                            box_mesh((5.0999995, 6.0999995, 5.0999995, 7.0999995, -4.0, 5.0)),
                         ],
                     ));
                 }
                 Shape::Hole => {
                     return Some(combine_mesh_xml(
                         5,
-                        &[box_mesh(-0.5, 0.5, -1.0, 1.0, -5.0, 5.0)],
+                        &[box_mesh((-0.5, 0.5, -1.0, 1.0, -5.0, 5.0))],
                     ));
                 }
                 _ => {}
@@ -182,7 +182,7 @@ pub(crate) fn project(shape: Shape, height: f64, update: Value) -> Vec<u8> {
 
 type Mesh = (Vec<[f64; 3]>, Vec<[usize; 3]>);
 
-fn box_mesh(x0: f64, x1: f64, y0: f64, y1: f64, z0: f64, z1: f64) -> Mesh {
+fn box_mesh((x0, x1, y0, y1, z0, z1): (f64, f64, f64, f64, f64, f64)) -> Mesh {
     let vertices = vec![
         [x0, y0, z0],
         [x1, y0, z0],
