@@ -1,11 +1,11 @@
 import type { ConfigOptionDef, OptionMap, OptionValue } from "@ares-slicer/wasm";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { useApp, type ViewMode } from "../state/store";
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
-import { optionPage } from "../state/warningLinks";
+import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
   values: OptionMap;
@@ -153,6 +153,7 @@ export function SettingsPages({
   empty,
   switcher,
   focusKey,
+  focusToken,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -161,6 +162,8 @@ export function SettingsPages({
   switcher?: ReactNode;
   /** Warning-link option to select and focus. */
   focusKey?: string;
+  /** Warning-link click token: each jump acts once. */
+  focusToken?: number;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -176,20 +179,34 @@ export function SettingsPages({
     [defs, pages, mode, focusKey],
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
-  const targetPage = focusKey ? optionPage(shown, focusKey) : undefined;
+  const appliedTitle = useRef<number | undefined>(undefined);
+  const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!targetPage || title === targetPage.title) return;
-    queueMicrotask(() => setTitle(targetPage.title));
-  }, [targetPage, title]);
+    if (focusToken === undefined || appliedTitle.current === focusToken) return;
+    const target = focusKey ? optionPage(shown, focusKey) : undefined;
+    if (!target) return;
+    appliedTitle.current = focusToken;
+    if (title !== target.title) queueMicrotask(() => setTitle(target.title));
+  }, [focusToken, focusKey, shown, title]);
   useEffect(() => {
-    if (!focusKey || (targetPage && title !== targetPage.title)) return;
+    if (focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
+    const target = optionPage(shown, focusKey);
+    if (target && title !== target.title) return;
+    let inner = 0;
     const frame = requestAnimationFrame(() => {
-      const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
-      field?.scrollIntoView({ block: "center" });
-      field?.focus();
+      inner = requestAnimationFrame(() => {
+        const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
+        if (!field) return;
+        field.scrollIntoView({ block: "center" });
+        field.focus();
+        appliedFocus.current = focusToken;
+      });
     });
-    return () => cancelAnimationFrame(frame);
-  }, [focusKey, title, targetPage]);
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(inner);
+    };
+  }, [focusToken, focusKey, title, shown]);
   return (
     <>
       <div className="process-tabs" role="tablist">
@@ -199,7 +216,10 @@ export function SettingsPages({
             role="tab"
             aria-selected={page === current}
             className={page === current ? "process-tab active" : "process-tab"}
-            onClick={() => setTitle(page.title)}
+            onClick={() => {
+              setTitle(page.title);
+              if (focusToken !== undefined) clearOptionJump(focusToken);
+            }}
           >
             {page.title}
           </button>

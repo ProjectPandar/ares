@@ -155,16 +155,18 @@ pub async fn slice_with_profiles_processed_bytes(
         overrides: &overrides,
         placement: options.placement(),
     });
+    let (collected, mut collect) = crate::warnings::ValidationCollector::new();
     ares_core::slice_with_profiles_processed_validated(
         input,
         request,
         ares_core::GenerationMetadata::default(),
         SlicerContext::new(options.seed)
             .with_gui_path_conflict_check()
-            .with_render_thumbnails(options.render_thumbnails),
+            .with_render_thumbnails(options.render_thumbnails)
+            .with_validation_warning(&mut collect),
     )
     .await
-    .map_err(SliceFailure::from_error)
+    .map_err(|error| collected.failure(error))
 }
 
 #[wasm_bindgen(js_name = profileSettings)]

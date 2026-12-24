@@ -42,11 +42,13 @@ export function SettingsDialog({
   tab,
   settings,
   focusKey,
+  focusToken,
   onClose,
 }: {
   tab: SettingsTab;
   settings: ProjectSettings | null;
   focusKey?: string;
+  focusToken?: number;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -143,6 +145,7 @@ export function SettingsDialog({
             pages={printer && values ? printerPages(values) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
             context={values && { values, slot: printer ? undefined : tab.slot }}
             focusKey={focusKey}
+            focusToken={focusToken}
           />
         </div>
       </div>

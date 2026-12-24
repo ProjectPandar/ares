@@ -20,6 +20,13 @@ function scopeOf(optionKey: string): OptionJump["scope"] {
   return "process";
 }
 
+/** Clears a consumed jump when it is still the current one. */
+export function clearOptionJump(token?: number) {
+  const current = useApp.getState().optionJump;
+  if (!current || (token !== undefined && current.token !== token)) return;
+  useApp.setState({ optionJump: null });
+}
+
 /** Native `Jump to [object] (option_key)` link text (`Plater.cpp:11315-11318`). */
 export function warningLinkText(target: WarningTarget): string | null {
   if (!target.objectName && !target.optionKey) return null;
@@ -46,7 +53,10 @@ export function jumpToWarning(target: WarningTarget, resolveOptionScope = false)
       chooseFilamentTarget({ object: object.id, ...(instance >= 0 ? { instance } : {}) }, "select");
     }
   }
-  if (!target.optionKey) return;
+  if (!target.optionKey) {
+    clearOptionJump();
+    return;
+  }
   const scope = resolveOptionScope ? scopeOf(target.optionKey) : "process";
   const selected = useApp.getState().scene?.objects.find(({ id }) => id === target.objectId);
   useApp.setState({

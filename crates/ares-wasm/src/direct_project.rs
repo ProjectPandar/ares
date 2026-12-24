@@ -17,6 +17,7 @@ pub async fn slice_project_plate_with_catalog(
         .map(PresetCatalogHandle::from_json)
         .transpose()
         .map_err(crate::slice_error_js)?;
+    let (collected, mut collect) = crate::warnings::ValidationCollector::new();
     ares_core::slice_project_plate_validated_with_catalog(
         input,
         ares_core::DirectProjectSliceRequest {
@@ -25,10 +26,10 @@ pub async fn slice_project_plate_with_catalog(
             system_catalog: catalog.as_ref(),
         },
         GenerationMetadata::default(),
-        SlicerContext::new(0),
+        SlicerContext::new(0).with_validation_warning(&mut collect),
     )
     .await
-    .map_err(crate::slice_failure_js)
+    .map_err(|error| collected.failure(error).js_value())
 }
 
 #[wasm_bindgen(js_name = sliceProjectPlateProcessedWithCatalog)]
@@ -56,12 +57,16 @@ pub fn slice_project_plate_processed_with_catalog_handle(
     overrides_json: Option<String>,
     catalog: &PresetCatalog,
 ) -> Result<SliceOutput, JsValue> {
+    let (collected, mut collect) = crate::warnings::ValidationCollector::new();
     crate::poll_ready(slice_project_plate_processed_with_handle(
         &input,
         plate,
         overrides_json.as_deref(),
         Some(&catalog.handle),
-        SlicerContext::new(0),
+        (
+            SlicerContext::new(0).with_validation_warning(&mut collect),
+            &collected,
+        ),
     ))
     .map_err(SliceFailure::from)
     .and_then(|res| res)
@@ -96,12 +101,16 @@ pub async fn slice_project_plate_processed_with_catalog_failure_bytes(
         .map(PresetCatalogHandle::from_json)
         .transpose()
         .map_err(SliceFailure::from)?;
+    let (collected, mut collect) = crate::warnings::ValidationCollector::new();
     slice_project_plate_processed_with_handle(
         &input,
         plate,
         overrides_json,
         catalog.as_ref(),
-        SlicerContext::new(0),
+        (
+            SlicerContext::new(0).with_validation_warning(&mut collect),
+            &collected,
+        ),
     )
     .await
 }
@@ -173,12 +182,18 @@ fn slice_with_plugin(
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<SliceOutput, JsValue> {
     let mut session = ares_core::plugin::PluginSliceSession::new(vec![plugin.0]);
+    let (collected, mut collect) = crate::warnings::ValidationCollector::new();
     crate::poll_ready(slice_project_plate_processed_with_handle(
         input,
         plate,
         overrides_json,
         catalog,
-        SlicerContext::new(0).with_plugin_session(&mut session),
+        (
+            SlicerContext::new(0)
+                .with_plugin_session(&mut session)
+                .with_validation_warning(&mut collect),
+            &collected,
+        ),
     ))
     .map_err(SliceFailure::from)
     .and_then(|result| result)
@@ -190,7 +205,7 @@ async fn slice_project_plate_processed_with_handle(
     plate: Option<u32>,
     overrides_json: Option<&str>,
     catalog: Option<&PresetCatalogHandle>,
-    context: SlicerContext<'_>,
+    (context, collected): (SlicerContext<'_>, &crate::warnings::ValidationCollector),
 ) -> Result<SliceOutput, SliceFailure> {
     let overrides = parse_overrides(overrides_json).map_err(SliceFailure::from)?;
     let (output, custom_gcodes) =
@@ -205,6 +220,6 @@ async fn slice_project_plate_processed_with_handle(
             context,
         )
         .await
-        .map_err(SliceFailure::from_error)?;
+        .map_err(|error| collected.failure(error))?;
     Ok(SliceOutput::from_processed(output).with_custom_gcodes(&custom_gcodes))
 }

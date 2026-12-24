@@ -271,8 +271,7 @@ impl PlaterSession {
         self.session.arrange_settings_key().to_owned()
     }
 
-    /// Slices plate `plate` (1-based; the first when omitted) with the project's presets and
-    /// `overridesJson` edits, as `sliceProjectPlateProcessed` slices a loaded project.
+    /// Slices plate `plate` (1-based; the first when omitted) with the project's presets and `overridesJson` edits, as `sliceProjectPlateProcessed` slices a loaded project.
     /// `onStatus(percent, text)` receives each slicing status (`PrintBase::set_status`).
     #[wasm_bindgen(js_name = sliceProcessed)]
     pub async fn slice_processed(
@@ -283,6 +282,7 @@ impl PlaterSession {
     ) -> Result<SliceOutput, JsValue> {
         let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
         let mut report = on_status.as_ref().map(crate::status::report_to);
+        let (collected, mut collect) = crate::warnings::ValidationCollector::new();
         let output = ares_core::slice_plater_plate(
             &self.session,
             PlaterSlice {
@@ -291,15 +291,16 @@ impl PlaterSession {
                 validate_print: true,
             },
             GenerationMetadata::default(),
-            crate::status::context(0, report.as_mut()).with_gui_path_conflict_check(),
+            crate::status::context(0, report.as_mut())
+                .with_gui_path_conflict_check()
+                .with_validation_warning(&mut collect),
         )
         .await
-        .map_err(crate::slice_failure_js)?;
+        .map_err(|error| collected.failure(error).js_value())?;
         Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
     }
 
-    /// Slices a plate with selected presets; `options.plate` selects the plate.
-    /// `onStatus(percent, text)` receives each slicing status.
+    /// Slices a plate with selected presets; `options.plate` selects the plate. `onStatus(percent, text)` receives each slicing status.
     #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
     pub async fn slice_with_profiles_processed(
         &self,
@@ -321,6 +322,7 @@ impl PlaterSession {
             overrides: &overrides,
             placement: options.placement(),
         });
+        let (collected, mut collect) = crate::warnings::ValidationCollector::new();
         let output = ares_core::slice_plater_with_profiles(
             &self.session,
             request,
@@ -328,10 +330,11 @@ impl PlaterSession {
             GenerationMetadata::default(),
             crate::status::context(options.seed, report.as_mut())
                 .with_gui_path_conflict_check()
-                .with_render_thumbnails(options.render_thumbnails),
+                .with_render_thumbnails(options.render_thumbnails)
+                .with_validation_warning(&mut collect),
         )
         .await
-        .map_err(crate::slice_failure_js)?;
+        .map_err(|error| collected.failure(error).js_value())?;
         Ok(SliceOutput::from_processed(output)
             .with_custom_gcodes(&self.custom_gcodes(options.plate)))
     }

@@ -111,8 +111,9 @@ pub(super) struct SliceLog<'a, 'd> {
 }
 
 impl SliceLog<'_, '_> {
-    pub(super) fn validation_warning(&self) -> impl FnMut(&str) + '_ {
+    pub(super) fn validation_warning(&self) -> impl FnMut(&ares_core::ValidationWarning) + '_ {
         move |warning| {
+            let warning = &warning.message;
             #[cfg(target_os = "linux")]
             self.pipe.collect_selected_advisory(warning);
             if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {

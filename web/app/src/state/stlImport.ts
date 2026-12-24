@@ -35,6 +35,7 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
+      optionJump: null,
       overrides: {},
       slice: { status: "idle" },
       loadWarning: undefined,

@@ -1,5 +1,5 @@
 import type { OptionMap, OptionValue, PlaterLayout, ProjectSettings } from "@ares-slicer/wasm";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { applyLayout } from "../state/plates";
 import { type PresetSelection, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
@@ -51,14 +51,29 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
   const [pending, setPending] = useState(false);
   const jumpKey =
     optionJump?.scope === "process" && optionJump.objectId === object?.id ? optionJump.optionKey : undefined;
+  const jumpToken =
+    optionJump?.scope === "process" && optionJump.objectId === object?.id ? optionJump.token : undefined;
+  const appliedJump = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!jumpKey || !optionJump) return;
-    const field = document.querySelector(
-      `[data-testid="object-process-settings"] [data-option="${CSS.escape(jumpKey)}"]`,
-    ) as HTMLElement | null;
-    field?.scrollIntoView({ block: "center" });
-    field?.focus();
-  }, [jumpKey, optionJump]);
+    if (!jumpKey || jumpToken === undefined || appliedJump.current === jumpToken) return;
+    const focus = () => {
+      const field = document.querySelector(
+        `[data-testid="object-process-settings"] [data-option="${CSS.escape(jumpKey)}"]`,
+      ) as HTMLElement | null;
+      if (!field) return;
+      field.scrollIntoView({ block: "center" });
+      field.focus();
+      appliedJump.current = jumpToken;
+    };
+    let frame = requestAnimationFrame(focus);
+    const sidebar = document.querySelector('[data-testid="sidebar"]');
+    const observer = sidebar ? new MutationObserver(() => (frame = requestAnimationFrame(focus))) : null;
+    if (observer && sidebar) observer.observe(sidebar, { childList: true, subtree: true, attributes: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [jumpKey, jumpToken]);
   if (!object) return null;
   const global = (key: string) => overrides[key] ?? values?.[key];
   const options = object.options ?? {};

@@ -156,6 +156,7 @@ export async function importFile(file: File, strategy = 30) {
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
+      optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
       loadWarning,
@@ -211,6 +212,7 @@ export async function newProject() {
     selectedObject: null,
     selectedInstance: null,
     filamentSelection: [],
+    optionJump: null,
     slice: { status: "idle" },
     loadError: undefined,
     saveError: undefined,
@@ -238,6 +240,7 @@ export function selectObject(id: number | null) {
     selectedObject: id,
     selectedInstance: null,
     filamentSelection: id === null ? [] : [{ object: id }],
+    optionJump: null,
   });
 }
 

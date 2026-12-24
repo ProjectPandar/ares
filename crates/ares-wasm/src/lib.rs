@@ -135,10 +135,6 @@ fn slice_error_js(error: SliceError) -> JsValue {
     JsValue::from_str(&error.to_string())
 }
 
-pub(crate) fn slice_failure_js(error: SliceError) -> JsValue {
-    SliceFailure::from_error(error).js_value()
-}
-
 /// `{key: string|string[]}` → validated `ConfigOverrides` (M854; absent or
 /// `undefined` means no overrides).
 fn parse_overrides(overrides_json: Option<&str>) -> Result<ares_core::ConfigOverrides, String> {

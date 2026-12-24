@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{cell::RefCell, fmt, rc::Rc};
 
 use ares_core::{
     ObjectRef, PrintWarning, SliceError, SlicingNotificationType, ValidationWarning, WarningLevel,
@@ -17,10 +17,22 @@ pub struct SliceFailure {
 
 impl SliceFailure {
     pub fn from_error(error: SliceError) -> Self {
+        Self::from_error_and_warnings(error, Vec::new())
+    }
+
+    pub(crate) fn from_error_and_warnings(
+        error: SliceError,
+        collected: Vec<ValidationWarning>,
+    ) -> Self {
+        let warnings = if error.validation_warnings().is_empty() {
+            collected
+        } else {
+            error.validation_warnings().to_vec()
+        };
         Self {
             message: error.to_string(),
             target: error.warning_link().cloned(),
-            warnings: error.validation_warnings().to_vec(),
+            warnings,
         }
     }
 
@@ -84,6 +96,25 @@ impl fmt::Display for SliceFailure {
 }
 
 impl std::error::Error for SliceFailure {}
+
+/// Collects validation advisories through `SlicerContext::with_validation_warning`
+/// so a later slice failure can keep them in its `SliceFailure`.
+pub(crate) struct ValidationCollector(Rc<RefCell<Vec<ValidationWarning>>>);
+
+impl ValidationCollector {
+    pub(crate) fn new() -> (Self, impl FnMut(&ValidationWarning) + 'static) {
+        let collected = Rc::new(RefCell::new(Vec::new()));
+        let callback = {
+            let collected = Rc::clone(&collected);
+            move |warning: &ValidationWarning| collected.borrow_mut().push(warning.clone())
+        };
+        (Self(collected), callback)
+    }
+
+    pub(crate) fn failure(&self, error: SliceError) -> SliceFailure {
+        SliceFailure::from_error_and_warnings(error, self.0.borrow().clone())
+    }
+}
 
 /// Serializes the core warnings for `SliceResult.warnings` without changing their order.
 pub(crate) fn json(warnings: &[PrintWarning], validation_warnings: &[ValidationWarning]) -> String {

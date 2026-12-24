@@ -225,29 +225,6 @@ pub async fn slice_project_plate_processed_with_catalog(
 fn slice_plate_to_sink(
     generation: (GenerationMetadata, bool),
     (context, sink): (&mut crate::SlicerContext<'_>, &mut dyn crate::GCodeSink),
-    outputs: (
-        Option<&mut SlicedPlate>,
-        Option<&mut Vec<crate::gcode_processor::CustomGCodeItem>>,
-    ),
-    archive: Option<ArchiveSource>,
-    prepare: impl FnOnce(
-        Option<&mut SlicedPlate>,
-        &mut crate::SlicerContext<'_>,
-    ) -> Result<perimeters::layer_region::PreparedPostPerimeters, SliceError>,
-) -> Result<crate::StreamedGCode, SliceError> {
-    let result = slice_plate_to_sink_inner(generation, (context, sink), outputs, archive, prepare);
-    match result {
-        Ok(output) => Ok(output),
-        Err(error) => {
-            let warnings = context.take_validation_warnings();
-            Err(error.with_validation_warnings(warnings))
-        }
-    }
-}
-
-fn slice_plate_to_sink_inner(
-    generation: (GenerationMetadata, bool),
-    (context, sink): (&mut crate::SlicerContext<'_>, &mut dyn crate::GCodeSink),
     (mut sliced_plate, plate_custom_gcodes): (
         Option<&mut SlicedPlate>,
         Option<&mut Vec<crate::gcode_processor::CustomGCodeItem>>,

@@ -324,7 +324,7 @@ pub(crate) fn path_conflict(
     plate_index: u32,
     #[cfg(target_os = "linux")] plate: &SlicedPlate,
 ) -> Option<CliFailure> {
-    let SliceError::GcodePathConflict([first, second]) = error.inner() else {
+    let SliceError::GcodePathConflict([first, second]) = error else {
         return None;
     };
     // Print.cpp:3963 and OrcaSlicer.cpp:7136 write to the error log, not stderr.
