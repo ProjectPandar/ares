@@ -1,4 +1,11 @@
-use std::path::Path;
+use std::{
+    fs,
+    io::{Cursor, Read, Write},
+    path::{Path, PathBuf},
+};
+
+use serde_json::Value;
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 pub(super) use super::project_preset_support::{
     artifact_root, compare_settings_json, native_environment, repo, run,
@@ -186,4 +193,33 @@ pub(super) fn presets(prefix: &str, mode: &str, count: usize) -> Vec<String> {
         _ => unreachable!(),
     }
     args
+}
+
+pub fn rewrite_project_settings(
+    root: &Path,
+    name: &str,
+    source: &Path,
+    edit: impl FnOnce(&mut serde_json::Map<String, Value>),
+) -> PathBuf {
+    let out = root.join(name);
+    let mut edit = Some(edit);
+    let mut source = ZipArchive::new(Cursor::new(fs::read(source).unwrap())).unwrap();
+    let mut writer = ZipWriter::new(fs::File::create(&out).unwrap());
+    for index in 0..source.len() {
+        let mut member = source.by_index(index).unwrap();
+        let member_name = member.name().to_string();
+        let mut data = Vec::new();
+        member.read_to_end(&mut data).unwrap();
+        if member_name == "Metadata/project_settings.config" {
+            let mut value: Value = serde_json::from_slice(&data).unwrap();
+            edit.take().unwrap()(value.as_object_mut().unwrap());
+            data = serde_json::to_vec(&value).unwrap();
+        }
+        writer
+            .start_file(member_name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&data).unwrap();
+    }
+    writer.finish().unwrap();
+    out
 }
