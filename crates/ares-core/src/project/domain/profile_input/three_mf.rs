@@ -259,9 +259,11 @@ impl Project {
         // (`OrcaSlicer.cpp:4250-4259`); a composed preset's bundle nils
         // stay absent and inherit at slice time.
         merged.complete_filament_variant_defaults(false)?;
-        merged.normalize_preset_filament_config(
-            crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
-        )?;
+        if !merged.load_interrupted() {
+            merged.normalize_preset_filament_config(
+                crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
+            )?;
+        }
         // The typed build mirrors upstream's fully parsed `m_print_config`:
         // CLI bed classification reads `printable_area` and `printable_height`
         // from the parsed config (`OrcaSlicer.cpp:4350–4354,4371–4382`),
@@ -282,6 +284,7 @@ impl Project {
         // OrcaSlicer.cpp:1640 chooses importer membership before placement.
         project.prepare_import_scope(plate);
         project.settings = resolved;
+        merged.carry_load_interruption(&project.documents.project_settings_raw);
         project.documents.project_settings_raw = merged;
         project.apply_legacy_bbl_wrapping_disable();
         project.documents.project_presets = project_presets;
@@ -291,9 +294,7 @@ impl Project {
         if cli_bbl_3mf {
             project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
         }
-        // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
-        let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;
-        project.initialize_cli_loaded_project_config(filament_count, upward);
+        project.initialize_cli_loaded_project_config(filament_count);
         Ok((project, preparation))
     }
 }

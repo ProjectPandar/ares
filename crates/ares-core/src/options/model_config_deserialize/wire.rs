@@ -1,15 +1,11 @@
-use std::{collections::BTreeMap, fmt, iter::Peekable, str::Chars};
+use std::{collections::BTreeMap, iter::Peekable, str::Chars};
 
 use serde::de::{
     DeserializeOwned,
     value::{Error as ValueError, SeqDeserializer, StrDeserializer},
 };
 
-use super::super::{
-    FloatOrPercent, Nullable, OrcaBool, OrcaBools, OrcaFloat, OrcaFloats, OrcaInt, OrcaInts,
-    OrcaPercents, OrcaString, OrcaStrings, Percent, Point2d, Point2dGroups, Point2dList,
-    decode::{FloatPrefixError, cxx_float_prefix_c_locale, trim_c_locale_whitespace},
-};
+use super::super::decode::{FloatPrefixError, cxx_float_prefix_c_locale, trim_c_locale_whitespace};
 use super::OptionValueKind;
 use crate::project::raw_settings::RawConfigValue;
 
@@ -109,29 +105,36 @@ pub fn decode_numeric_vector(
     }
     value
         .split_terminator(',')
-        .map(|element| {
-            let element = trim_c_locale_whitespace(element);
-            if element == "nil" {
-                return nullable
-                    .then(|| element.to_owned())
-                    .ok_or_else(|| "nil value for non-nullable vector".to_owned());
-            }
-            if element.is_empty() {
-                return Err("empty numeric vector element".to_owned());
-            }
-            let number = match cxx_float_prefix_c_locale(element) {
-                // Config.hpp:951–954: a nonempty failed extraction stores
-                // num_get's zero result; only empty fields are rejected above.
-                (number, Err(FloatPrefixError::Malformed)) => number,
-                (number, _) => number,
-            };
-            let mut normalized = number.to_string();
-            if percent {
-                normalized.push('%');
-            }
-            Ok(normalized)
-        })
+        .map(|element| decode_numeric_vector_element(element, percent, nullable))
         .collect()
+}
+
+/// One `ConfigOptionFloatsTempl` element (`Config.hpp:932-958`).
+pub(crate) fn decode_numeric_vector_element(
+    element: &str,
+    percent: bool,
+    nullable: bool,
+) -> Result<String, String> {
+    let element = trim_c_locale_whitespace(element);
+    if element == "nil" {
+        return nullable
+            .then(|| element.to_owned())
+            .ok_or_else(|| "nil value for non-nullable vector".to_owned());
+    }
+    if element.is_empty() {
+        return Err("empty numeric vector element".to_owned());
+    }
+    let number = match cxx_float_prefix_c_locale(element) {
+        // Config.hpp:951–954: a nonempty failed extraction stores
+        // num_get's zero result; only empty fields are checked by the caller.
+        (number, Err(FloatPrefixError::Malformed)) => number,
+        (number, _) => number,
+    };
+    let mut normalized = number.to_string();
+    if percent {
+        normalized.push('%');
+    }
+    Ok(normalized)
 }
 
 pub(crate) fn saturate_vector_element(element: &str) -> Option<String> {
@@ -166,22 +169,6 @@ fn split_groups(value: &str) -> Vec<String> {
 pub(crate) fn decode_document_scalar_strings(
     fields: &mut BTreeMap<String, RawConfigValue>,
 ) -> Result<(), String> {
-    decode_document_scalars(fields, false)
-}
-
-/// Decode as above and also reject scalar numbers `set_deserialize` refuses,
-/// naming the first bad key in document order. The typed preset loader reports
-/// those itself.
-pub(crate) fn validate_document_scalars(
-    fields: &mut BTreeMap<String, RawConfigValue>,
-) -> Result<(), String> {
-    decode_document_scalars(fields, true)
-}
-
-fn decode_document_scalars(
-    fields: &mut BTreeMap<String, RawConfigValue>,
-    numbers: bool,
-) -> Result<(), String> {
     for (key, value) in fields {
         let RawConfigValue::Text(text) = value else {
             continue;
@@ -195,27 +182,10 @@ fn decode_document_scalars(
         let Some(definition) = crate::options::registry::option_definition(&target_key) else {
             continue;
         };
-        match definition.kind {
-            OptionValueKind::String => {
-                *text = decode_scalar_string(&target_text).map_err(|_| {
-                    format!("Invalid value provided for parameter {key}: {target_text}")
-                })?;
-            }
-            OptionValueKind::Float
-            | OptionValueKind::FloatOrPercent
-            | OptionValueKind::Percent
-            | OptionValueKind::Int
-                if numbers =>
-            {
-                crate::options::json_deserialize::validate_scalar_number(
-                    definition.kind,
-                    &target_text,
-                )
-                .map_err(|_| {
-                    format!("Invalid value provided for parameter {key}: {target_text}")
-                })?;
-            }
-            _ => {}
+        if definition.kind == OptionValueKind::String {
+            *text = decode_scalar_string(&target_text).map_err(|_| {
+                format!("Invalid value provided for parameter {key}: {target_text}")
+            })?;
         }
     }
     Ok(())
@@ -239,10 +209,16 @@ pub(crate) fn decode_scalar_string(value: &str) -> Result<String, String> {
 }
 
 pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
-    if value.is_empty() {
-        return Ok(Vec::new());
-    }
+    let (output, error) = decode_string_vector_prefix(value);
+    error.map_or(Ok(output), Err)
+}
 
+/// `unescape_strings_cstyle` pushes each completed string before a later
+/// malformed token returns false; return that prefix with the error.
+pub(crate) fn decode_string_vector_prefix(value: &str) -> (Vec<String>, Option<String>) {
+    if value.is_empty() {
+        return (Vec::new(), None);
+    }
     let mut input = value.chars().peekable();
     let mut output = Vec::new();
     loop {
@@ -250,11 +226,14 @@ pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
             input.next();
         }
         let Some(&first) = input.peek() else {
-            return Ok(output);
+            return (output, None);
         };
         let item = if first == '"' {
             input.next();
-            read_quoted_string(&mut input)?
+            match read_quoted_string(&mut input) {
+                Ok(item) => item,
+                Err(error) => return (output, Some(error)),
+            }
         } else {
             read_unquoted_string(&mut input)
         };
@@ -266,13 +245,18 @@ pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
             }
         }
         match input.next() {
-            None => return Ok(output),
+            None => return (output, None),
             Some(';') if input.peek().is_none() => {
                 output.push(String::new());
-                return Ok(output);
+                return (output, None);
             }
             Some(';') => {}
-            Some(_) => return Err("expected semicolon after quoted Orca string".to_owned()),
+            Some(_) => {
+                return (
+                    output,
+                    Some("expected semicolon after quoted Orca string".to_owned()),
+                );
+            }
         }
     }
 }
@@ -330,68 +314,5 @@ where
         .map_err(|error| error.to_string())
 }
 
-pub(crate) enum LexicalError {
-    ScalarOverflow,
-    Invalid(String),
-}
-
-impl fmt::Display for LexicalError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::ScalarOverflow => "Orca scalar numeric prefix overflows",
-            Self::Invalid(message) => message,
-        })
-    }
-}
-
-fn validate_float_prefix(value: &str, message: &str) -> Result<(), LexicalError> {
-    cxx_float_prefix_c_locale(value)
-        .1
-        .map_err(|error| match error {
-            FloatPrefixError::Overflow => LexicalError::ScalarOverflow,
-            FloatPrefixError::Malformed => LexicalError::Invalid(message.to_owned()),
-        })
-}
-
-pub(crate) fn validate_lexical(kind: OptionValueKind, value: &str) -> Result<(), LexicalError> {
-    match kind {
-        OptionValueKind::Float => return validate_float_prefix(value, "invalid Orca float"),
-        OptionValueKind::FloatOrPercent => {
-            return validate_float_prefix(value, "invalid Orca float or percentage");
-        }
-        OptionValueKind::Percent => {
-            return validate_float_prefix(value, "invalid Orca percentage");
-        }
-        OptionValueKind::Percents => deserialize_sequence::<OrcaPercents>(kind, value),
-        OptionValueKind::PercentsNullable => {
-            deserialize_sequence::<Vec<Nullable<Percent>>>(kind, value)
-        }
-        OptionValueKind::Int => deserialize_scalar::<OrcaInt>(value),
-        OptionValueKind::Bool => deserialize_scalar::<OrcaBool>(value),
-        OptionValueKind::Bools => deserialize_sequence::<OrcaBools>(kind, value),
-        OptionValueKind::BoolsNullable => {
-            deserialize_sequence::<Vec<Nullable<OrcaBool>>>(kind, value)
-        }
-        OptionValueKind::Enum => Ok(()),
-        OptionValueKind::Enums => Ok(()),
-        OptionValueKind::EnumsNullable => Ok(()),
-        OptionValueKind::Floats => deserialize_sequence::<OrcaFloats>(kind, value),
-        OptionValueKind::FloatsOrPercents => {
-            deserialize_sequence::<Vec<FloatOrPercent>>(kind, value)
-        }
-        OptionValueKind::FloatsNullable => {
-            deserialize_sequence::<Vec<Nullable<OrcaFloat>>>(kind, value)
-        }
-        OptionValueKind::IntsNullable => {
-            deserialize_sequence::<Vec<Nullable<OrcaInt>>>(kind, value)
-        }
-        OptionValueKind::Ints => deserialize_sequence::<OrcaInts>(kind, value),
-        OptionValueKind::Strings => deserialize_sequence::<OrcaStrings>(kind, value),
-        OptionValueKind::String => decode_scalar_string(value)
-            .and_then(|decoded| deserialize_scalar::<OrcaString>(&decoded)),
-        OptionValueKind::Point => deserialize_scalar::<Point2d>(value),
-        OptionValueKind::Points => deserialize_sequence::<Point2dList>(kind, value),
-        OptionValueKind::PointsGroups => deserialize_sequence::<Point2dGroups>(kind, value),
-    }
-    .map_err(LexicalError::Invalid)
-}
+mod lexical;
+pub(crate) use lexical::{LexicalError, validate_lexical};

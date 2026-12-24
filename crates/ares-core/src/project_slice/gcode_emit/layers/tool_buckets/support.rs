@@ -46,16 +46,16 @@ pub(in crate::project_slice::gcode_emit::layers) fn selectors(
             .filament_soluble
             .0
             .get(id)
-            .unwrap_or(&runtime.filament_soluble.0[0])
-            .0
+            .or_else(|| runtime.filament_soluble.0.first())
+            .is_some_and(|value| value.0)
     };
     let support = |id: usize| {
         runtime
             .filament_is_support
             .0
             .get(id)
-            .unwrap_or(&runtime.filament_is_support.0[0])
-            .0
+            .or_else(|| runtime.filament_is_support.0.first())
+            .is_some_and(|value| value.0)
     };
     let mut dontcare = tools[0];
     if base_dontcare && !interface_dontcare {

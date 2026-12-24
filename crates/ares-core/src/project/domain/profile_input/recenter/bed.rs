@@ -53,6 +53,9 @@ impl SavedCliBed {
         plate: Option<u32>,
         enable_timelapse: bool,
     ) -> Result<Project, SliceError> {
+        crate::project::load::supply_wipe_tower_defaults(
+            &mut project.documents.project_settings_raw,
+        );
         let (width, depth) = crate::project::plate_dimensions(project.settings());
         let dimensions = [
             width,

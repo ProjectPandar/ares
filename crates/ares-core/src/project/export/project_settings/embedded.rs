@@ -62,12 +62,10 @@ pub(in crate::project::export) fn write_embedded(
         materialized.resize_refreshed_self_index(count);
     }
     complete_print_compatible_printers(&mut materialized, &typed);
-    if bbl_family && !materialized.contains_key("upward_compatible_machine") {
-        materialized.insert_strings(
-            "upward_compatible_machine",
-            &typed.printer.remaining.upward_compatible_machine.0,
-        );
+    if bbl_family {
+        crate::project::load::initialize_bbl_family_defaults(&mut materialized);
     }
     normalize_export_settings(&mut materialized);
+    crate::project::load::supply_wipe_tower_defaults(&mut materialized);
     write_raw(&materialized)
 }

@@ -92,7 +92,7 @@ pub(super) fn append_header(
 fn format_values(values: &[crate::OrcaFloat]) -> String {
     values
         .iter()
-        .map(|value| value.0.to_string())
+        .map(|value| crate::options::format_number(value.0))
         .collect::<Vec<_>>()
         .join(",")
 }

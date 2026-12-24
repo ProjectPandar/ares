@@ -78,7 +78,7 @@ fn record_filament_type(types: &[String], supports: &[crate::OrcaBool], id: usiz
     // that is never registered (only "filament_ids" is, at
     // PrintConfig.cpp:3640), so no loaded config reaches it.
     let Some(raw) = types.get(id).or_else(|| types.first()) else {
-        return String::new();
+        return "PLA".to_owned();
     };
     let is_support = supports
         .get(id)
