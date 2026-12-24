@@ -1,3 +1,47 @@
+use crate::{Project, SliceError};
+
+use super::{Preparation, ProjectSliceState, apply_plate};
+
+pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
+    (project, fit_tower): (Project, bool),
+    (plate, selected_printer): (Option<u32>, Option<&str>),
+    validation: PlateValidation,
+    preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
+    (cancel, reuse_shared, slicedata_load): (
+        &crate::CancelToken,
+        bool,
+        Option<&crate::SliceDataLoad>,
+    ),
+) -> Result<ProjectSliceState, SliceError> {
+    cancel.check()?;
+    let mut project = crate::plater::initialize_slice_plates(project);
+    if !project
+        .documents()
+        .project_settings_raw
+        .contains_key("flush_volumes_matrix")
+        && project
+            .documents()
+            .project_settings_raw
+            .contains_key("filament_colour")
+        && let Some((context, overrides)) = preparation
+    {
+        project.prepare_cli_flush_matrix(context, overrides)?;
+    }
+    let project = if fit_tower {
+        crate::plater::fit_slice_wipe_tower(project, plate, preparation)?
+    } else {
+        project
+    };
+    apply_plate(
+        project.select_plate(plate)?,
+        (selected_printer, slicedata_load),
+        validation,
+        preparation,
+        |_| {},
+    )?
+    .prepare(cancel, reuse_shared)
+}
+
 #[derive(Default)]
 pub(in crate::project_slice) struct PlateValidation {
     pub(in crate::project_slice) print: bool,

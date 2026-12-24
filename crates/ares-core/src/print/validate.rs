@@ -5,6 +5,7 @@ mod bed_filament;
 pub(crate) mod compacted_tower;
 mod estimated_tower;
 mod extrusion_width;
+mod extrusions;
 mod identity;
 mod imex;
 mod layered_clearance;
@@ -13,6 +14,7 @@ mod layered_wrapping;
 mod mixed_temperature;
 mod mixed_tower_filament;
 mod sequential_clearance;
+mod tower;
 
 pub(crate) use identity::project_is_bbl;
 
@@ -36,7 +38,9 @@ use crate::{
 /// density widen to f64 like upstream's ConfigOptionFloat/Percent reads.
 pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(), SliceError> {
     let into_validate = |error: SliceError| into_validate_message(error, settings);
-    let usage = extrusion_width::flat(settings, bbl_printer).map_err(into_validate)?;
+    let usage = extrusion_width::flat_usage(settings);
+    extrusions::validate(settings, &usage.supported_used_filaments, 1)?;
+    extrusion_width::flat_validate(settings, &usage, bbl_printer).map_err(into_validate)?;
     validate_layer_templates(settings, bbl_printer).map_err(into_validate)?;
     bed_filament::validate(settings, bbl_printer, &usage.supported_used_filaments, 1)
         .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
@@ -104,12 +108,42 @@ pub(crate) fn validate_applied_project(
 ) -> Result<Vec<String>, SliceError> {
     let settings = &resolved.views.full;
     let into_validate = |error: SliceError| into_validate_message(error, settings);
-    mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
+    // Print.cpp:1990-1991: no print objects means validate returns before the checks.
+    if resolved
+        .objects
+        .iter()
+        .all(|object| object.print_objects.is_empty())
+    {
+        return Ok(Vec::new());
+    }
+    // Print.cpp:1993-2011: used extruders and filament flow ratios.
+    extrusions::validate(
+        settings,
+        &resolved.usage.supported_used_filaments,
+        plate_number as usize,
+    )?;
     let bbl = project_is_bbl(
         settings,
         &project.documents().project_settings_raw,
         selected_printer,
     )?;
+    // Print.cpp:2021-2142: IMEX before belt and filament temperatures.
+    if let Some(message) = imex::block_reason(resolved, &project.documents().project_settings_raw) {
+        return Err(validation_error(
+            settings,
+            PrintValidationKind::Generic,
+            message,
+            plate_number,
+        ));
+    }
+    let mut warnings: Vec<String> = Vec::new();
+    // Print.cpp:2145-2200: belt admission and belt brim warnings.
+    crate::project_slice::validate_belt_printer(project, resolved)?;
+    warnings.extend(belt_brim_warnings(resolved).into_iter().map(str::to_owned));
+    // Print.cpp:2226-2236: multi-filament nozzle temperatures.
+    mixed_temperature::validate(project, resolved, plate_number, allow_mix_temp)?;
+    // Print.cpp:2238-2276: by-object clearance, or layered clearance + compacted tower.
+    sequential_clearance::validate(project, resolved, plate_number, bbl)?;
     let scale = CoordinateScale::from_printable_area(&settings.printer.remaining.printable_area);
     let layered = layered_clearance::Context {
         project,
@@ -124,23 +158,25 @@ pub(crate) fn validate_applied_project(
     } else {
         Vec::new()
     };
-    // Belt admission runs the same check after checking for active brim.
-    if !settings.printer.remaining.belt_printer.0 {
-        validate_spiral_copies(project, resolved, plate_number)?;
+    if layered_clearance::applies(resolved) {
+        estimated_tower::validate(&layered, &layered_hulls, &mut layered_warning)?;
     }
-    sequential_clearance::validate(project, resolved, plate_number, bbl)?;
+    if !layered_warning.is_empty() {
+        warnings.push(layered_warning);
+    }
+    // Print.cpp:2324-2348: spiral-vase admission.
+    validate_spiral_copies(project, resolved, plate_number)?;
+    // Print.cpp:2365-2439: print height and Organic variable layers.
     crate::project_slice::validate_layer_heights(project, resolved, plate_number)?;
-    extrusion_width::applied(resolved, bbl).map_err(into_validate)?;
-    if let Some(message) = imex::block_reason(resolved, &project.documents().project_settings_raw) {
-        return Err(validation_error(
-            settings,
-            PrintValidationKind::Generic,
-            message,
-            plate_number,
-        ));
-    }
-    validate_layer_templates(settings, bbl).map_err(into_validate)?;
+    // Print.cpp:2441-2451: mixed wipe-tower filament.
     mixed_tower_filament::validate(project, resolved, plate_number)?;
+    // Print.cpp:2453-2561: tower/belt-purge checks and warnings.
+    tower::validate(project, resolved, plate_number, &mut warnings)?;
+    // Print.cpp:2583-2720: nozzle-dependent widths.
+    extrusion_width::applied(resolved, bbl).map_err(into_validate)?;
+    // Print.cpp:2723-2777: layer-change G92 E0 templates.
+    validate_layer_templates(settings, bbl).map_err(into_validate)?;
+    // Print.cpp:2779-2806: current-bed compatibility.
     bed_filament::validate(
         settings,
         bbl,
@@ -148,21 +184,9 @@ pub(crate) fn validate_applied_project(
         plate_number,
     )
     .map_err(|(kind, message)| validation_error(settings, kind, message, 1))?;
-    if layered_clearance::applies(resolved) {
-        estimated_tower::validate(&layered, &layered_hulls, &mut layered_warning)?;
+    if let Some(warning) = adaptive_pa::warnings(resolved) {
+        warnings.push(warning.to_owned());
     }
-    let mut warnings: Vec<String> = belt_brim_warnings(resolved)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-    if !layered_warning.is_empty() {
-        warnings.push(layered_warning);
-    }
-    warnings.extend(
-        adaptive_pa::warnings(resolved)
-            .into_iter()
-            .map(str::to_owned),
-    );
     Ok(warnings)
 }
 

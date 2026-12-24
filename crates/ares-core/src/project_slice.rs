@@ -9,7 +9,10 @@ pub(in crate::project_slice) const CONSTRAINED_TEST_STACK_SIZE: usize = 256 * 10
 mod archive_plate;
 mod belt;
 pub(crate) use belt::kinematics::MachineFrameTransform;
-mod bounds;
+
+mod validation;
+pub(crate) use validation::{tower_slicing_parameters, validate_belt_printer};
+pub(crate) mod bounds;
 mod capabilities;
 mod closing;
 pub(crate) mod compatibility;
@@ -31,6 +34,7 @@ pub(crate) mod extruders;
 mod extrusion_coverage;
 mod extrusion_islands;
 mod fill_entities;
+mod fit_tower;
 pub use fill_entities::{GeneratedInfill, GeneratedIroning, InfillPath};
 pub(crate) mod gcode_emit;
 mod group_fills;
@@ -40,7 +44,7 @@ mod largest_contours;
 mod layers;
 mod load_stages;
 mod looped_intersections;
-mod parameters;
+pub(crate) mod parameters;
 mod path_simplification;
 mod perimeter_plugin;
 mod raft;

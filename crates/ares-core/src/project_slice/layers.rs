@@ -215,7 +215,10 @@ pub(super) fn planned_layers_with_zaa(
             require_finite(height)?;
             require_finite(print_z)?;
             require_finite(slice_z)?;
-            if slice_z < pair.lo || slice_z > pair.hi {
+            let is_approx = |value: f64, test: f64| (value - test).abs() < 1e-4;
+            if (slice_z < pair.lo && !is_approx(slice_z, pair.lo))
+                || (slice_z > pair.hi && !is_approx(slice_z, pair.hi))
+            {
                 return Err(invalid("Bad min Z value"));
             }
             Ok(PlannedLayer {

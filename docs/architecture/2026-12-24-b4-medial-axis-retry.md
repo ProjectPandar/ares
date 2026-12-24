@@ -1,0 +1,3 @@
+# B4: medial axis invalid Voronoi retry
+
+Upstream: `libslic3r/Geometry/MedialAxis.cpp:461-477` (`MedialAxis::build`). When the first Voronoi diagram is invalid, upstream replaces lines with `to_lines(closing_ex({m_expolygon}, float(2. * SCALED_EPSILON)))`, rebuilds, and logs `MedialAxis - Invalid Voronoi diagram even after morphological closing.` if still invalid. Upstream continues with the invalid diagram; Ares keeps its typed `MedialAxisError::ConstructionFailed` refusal on a second invalid diagram and retries only after the first invalid diagram, with closing distance `2 * scaled_epsilon(scale)` and miter join. Destination: `geometry/medial_axis.rs::medial_axis` + `geometry/medial_axis/diagram.rs`.

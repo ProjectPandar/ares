@@ -4,6 +4,40 @@ use ares_core::SlicerContext;
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
+pub(super) struct ValidationWarnings(std::cell::RefCell<Vec<String>>);
+
+impl ValidationWarnings {
+    pub(super) fn new() -> Self {
+        Self(Default::default())
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn callback<'a>(
+        &'a self,
+        pipe: &'a crate::progress_pipe::ProgressPipe,
+    ) -> impl FnMut(&str) + 'a {
+        move |warning| {
+            pipe.collect_selected_advisory(warning);
+            self.record(warning);
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn callback<'a>(&'a self) -> impl FnMut(&str) + 'a {
+        move |warning| self.record(warning)
+    }
+
+    fn record(&self, warning: &str) {
+        self.0.borrow_mut().push(warning.to_owned());
+    }
+
+    pub(super) fn flush(&self, diagnostics: &mut crate::diagnostics::DiagnosticLog) {
+        for warning in self.0.borrow_mut().drain(..) {
+            diagnostics.warning(format_args!("got warnings: {warning}"));
+        }
+    }
+}
+
 pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
     SlicerContext::new(0)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())

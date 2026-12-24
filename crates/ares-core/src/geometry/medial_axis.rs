@@ -3,7 +3,9 @@ pub(crate) mod chaining;
 pub(crate) mod diagram;
 pub(crate) mod validate;
 
-use crate::geometry::{CoordinateScale, ExPolygon, Line, Point, ThickPolyline};
+use crate::geometry::{
+    CoordinateScale, ExPolygon, JoinType, Line, Point, ThickPolyline, closing_ex,
+};
 
 use annotate::VertexCategory;
 use validate::{EdgeData, ValidationLimits};
@@ -11,6 +13,7 @@ use validate::{EdgeData, ValidationLimits};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum MedialAxisError {
     ConstructionFailed,
+    InvalidDiagram,
 }
 
 pub(crate) fn medial_axis(
@@ -19,13 +22,30 @@ pub(crate) fn medial_axis(
     max_width: f64,
     scale: CoordinateScale,
 ) -> Result<Vec<ThickPolyline>, MedialAxisError> {
-    let lines = expolygon.lines();
+    let mut lines = expolygon.lines();
     if lines.is_empty() {
         return Ok(Vec::new());
     }
-    let vd = diagram::build(&lines)?;
-    let annotations = annotate::annotate(&vd, &lines)?;
     let epsilon = scaled_epsilon(scale);
+    let vd = match diagram::build(&lines) {
+        Ok(vd) => vd,
+        Err(MedialAxisError::InvalidDiagram) => {
+            // MedialAxis.cpp:469-475: a second attempt closes thin lines and holes
+            // with 2 * SCALED_EPSILON before rebuilding the Voronoi diagram.
+            let closing = (2.0 * epsilon) as f32;
+            let closed = closing_ex(
+                std::slice::from_ref(expolygon),
+                closing,
+                JoinType::Miter,
+                3.0,
+            )
+            .map_err(|_| MedialAxisError::ConstructionFailed)?;
+            lines = closed.iter().flat_map(ExPolygon::lines).collect();
+            diagram::build(&lines).map_err(|_| MedialAxisError::ConstructionFailed)?
+        }
+        Err(error) => return Err(error),
+    };
+    let annotations = annotate::annotate(&vd, &lines)?;
     let mut edge_data = vec![EdgeData::default(); vd.num_edges() / 2];
     for index in (0..vd.num_edges()).step_by(2) {
         let edge = diagram::edge_index(&vd, index);
