@@ -44,9 +44,6 @@ pub(crate) fn fit_slice_wipe_tower(
 pub(crate) fn cli_recenter_bounds(
     project: Project,
 ) -> Result<(Project, Option<BoundingBox>), SliceError> {
-    if !has_cli_recenter_inputs(&project) {
-        return Ok((project, None));
-    }
     let belt_printer = project.settings().printer.remaining.belt_printer.0;
     let session = PlaterSession::with_project(Vec::new(), project);
     let instance_count: usize = session
@@ -95,11 +92,6 @@ pub(crate) fn cli_shrink_tower_bounds(
 }
 
 /// Shrink placement uses stored anchors even on belts, which omit the footprint.
-fn has_cli_recenter_inputs(project: &Project) -> bool {
-    let raw = &project.documents().project_settings_raw;
-    raw.contains_key("wipe_tower_x") && raw.contains_key("wipe_tower_y")
-}
-
 fn tower_config(project: &Project) -> Result<DynamicPrintConfig, SliceError> {
     let mut config = DynamicPrintConfig::new(project.settings())?;
     let raw = &project.documents().project_settings_raw;

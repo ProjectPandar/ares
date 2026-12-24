@@ -88,6 +88,7 @@ pub(crate) fn export_prepared_settings(
     if !raw.contains_key("flush_volumes_matrix") {
         prepare_flush(project, &mut raw, preparation, overrides, filament_count)?;
     }
+    crate::project::export::complete_print_compatible_printers(&mut raw, project.settings());
     export_loaded_settings(raw, filament_count)
 }
 

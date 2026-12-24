@@ -334,10 +334,16 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
         ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
         ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
     ] {
-        if raw.contains_key(key)
-            && let Some(position) = positions.first_mut()
-        {
+        if let Some(position) = positions.first_mut() {
             position.0 += delta;
+            if !raw.contains_key(key) {
+                raw.insert(
+                    key.to_owned(),
+                    crate::project::raw_settings::RawConfigValue::List(vec![
+                        crate::project::raw_settings::RawConfigValue::Text(position.0.to_string()),
+                    ]),
+                );
+            }
         }
     }
 }

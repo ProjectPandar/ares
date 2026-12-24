@@ -212,7 +212,7 @@ fn load_project_from_archive(
     let embedded = read_project_settings(archive)?;
     let project_settings_present = embedded.is_some();
     let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
-    let embedded_raw =
+    let mut embedded_raw =
         (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
@@ -247,7 +247,7 @@ fn load_project_from_archive(
         &project_settings_raw,
         overrides,
     )?;
-    let sparse_settings = if capture_cli_metadata {
+    let mut sparse_settings = if capture_cli_metadata {
         project_settings_raw.clone()
     } else {
         ProjectSettingsRaw::default()
@@ -313,6 +313,16 @@ fn load_project_from_archive(
         },
     );
     project.apply_legacy_bbl_wrapping_disable();
+    if capture_cli_metadata
+        && project.documents().bbl_family_3mf
+        && let Some(bed) = project.capture_cli_refresh_bed()
+    {
+        project = bed.recenter(project, None, false)?;
+        if embedded_raw.is_some() {
+            embedded_raw = Some(project.documents().project_settings_raw.clone());
+            sparse_settings = project.documents().project_settings_raw.clone();
+        }
+    }
     project.plates_custom_gcodes = plates_custom_gcodes;
     project.unsupported_cut_information = unsupported_cut_information;
     Ok(profile_project::LoadedProjectData {

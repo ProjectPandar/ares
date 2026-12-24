@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use ares_core::{CliPresetProject, SlicerContext};
+use ares_core::{CliPresetProject, SliceError, SlicerContext};
 
 use crate::failure::{CliFailure, mixed_filament_load_failure, slice_error_to_failure};
 
@@ -88,11 +88,37 @@ pub(super) fn admit(
     {
         return Ok(Admission::none());
     }
-    let Ok(bytes) = std::fs::read(first) else {
-        return Ok(Admission::none());
+    let bytes = match std::fs::read(first) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let failure = CliFailure::missing_input(
+                first,
+                #[cfg(target_os = "linux")]
+                report.unwrap_or_else(|| Path::new("result.json")),
+            );
+            return report_failure(failure, report);
+        }
+        Err(_) => return Ok(Admission::none()),
     };
-    let Ok(project) = CliPresetProject::open_3mf(bytes, allow_newer_file) else {
-        return Ok(Admission::none());
+    let project = match CliPresetProject::open_3mf(bytes, allow_newer_file) {
+        Ok(project) => project,
+        Err(error) => {
+            let path = report.unwrap_or_else(|| Path::new("result.json"));
+            let failure = match error {
+                SliceError::ModelRead(_) => CliFailure::invalid_model_input(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                ),
+                error => slice_error_to_failure(
+                    error,
+                    path,
+                    #[cfg(target_os = "linux")]
+                    0,
+                ),
+            };
+            return report_failure(failure, report);
+        }
     };
     let context = SlicerContext::new(0).with_normative_check(normative_check);
     if let Err(error) = project.check_post_process(&context) {
@@ -126,6 +152,10 @@ fn refuse(
             0,
         ),
     };
+    report_failure(failure, report)
+}
+
+fn report_failure(failure: CliFailure, report: Option<&Path>) -> Result<Admission, CliFailure> {
     match report {
         Some(_) => Err(failure),
         None => failure.report_without_result(),
