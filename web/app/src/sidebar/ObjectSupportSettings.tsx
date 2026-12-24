@@ -56,23 +56,49 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
   const appliedJump = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!jumpKey || jumpToken === undefined || appliedJump.current === jumpToken) return;
-    const focus = () => {
-      const field = document.querySelector(
+    let frame = 0;
+    let quiet = 0;
+    let observer: MutationObserver | null = null;
+    const field = () =>
+      document.querySelector(
         `[data-testid="object-process-settings"] [data-option="${CSS.escape(jumpKey)}"]`,
       ) as HTMLElement | null;
-      if (!field) return;
-      field.scrollIntoView({ block: "center" });
-      field.focus();
-      appliedJump.current = jumpToken;
-    };
-    let frame = requestAnimationFrame(focus);
-    const sidebar = document.querySelector('[data-testid="sidebar"]');
-    const observer = sidebar ? new MutationObserver(() => (frame = requestAnimationFrame(focus))) : null;
-    if (observer && sidebar) observer.observe(sidebar, { childList: true, subtree: true, attributes: true });
-    return () => {
+    const stop = () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
+    const tick = () => {
+      const target = field();
+      if (!target) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      if (appliedJump.current !== jumpToken) {
+        appliedJump.current = jumpToken;
+        target.scrollIntoView({ block: "center" });
+        target.focus();
+        quiet = 0;
+      } else if (document.activeElement === target) {
+        target.scrollIntoView({ block: "center" });
+      } else {
+        stop();
+        return;
+      }
+      if (++quiet > 4) {
+        stop();
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    const sidebar = document.querySelector('[data-testid="sidebar"]');
+    if (sidebar) {
+      observer = new MutationObserver(() => {
+        quiet = 0;
+      });
+      observer.observe(sidebar, { childList: true, subtree: true, attributes: true });
+    }
+    return stop;
   }, [jumpKey, jumpToken]);
   if (!object) return null;
   const global = (key: string) => overrides[key] ?? values?.[key];
