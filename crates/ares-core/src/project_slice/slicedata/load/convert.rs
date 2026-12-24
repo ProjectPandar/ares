@@ -209,6 +209,7 @@ fn classic_entity(entity: &SliceDataEntity) -> Result<ExtrusionEntity, SliceErro
                 .iter()
                 .map(classic_path)
                 .collect::<Result<Vec<_>, _>>()?,
+            inset_idx: -1,
         })),
         SliceDataEntity::Loop {
             loop_role: role,
