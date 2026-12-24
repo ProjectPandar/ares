@@ -50,10 +50,13 @@ reference.
   object's `auto_drop` false (`:3312`). The new volumes therefore carry the members' world
   placement.
 - **Placement normalization.** `new_object->ensure_on_bed()` grounds the merged object only when
-  its `auto_drop` stayed true (`libslic3r/Model.cpp:1896-1921`); then `center_around_origin()`
-  recenters the volumes on their model-part bounding box and translates the instance by the
-  box center plus the existing z offset (`:1883-1894`), leaving `origin_translation` zero. The
-  new instance's assemble transformation is set to that instance transformation. The resulting
+  its `auto_drop` stayed true, shifting every instance by `-min_z` of the **model-part**
+  volumes only (`libslic3r/Model.cpp:1896-1921` over `min_z()` at `:1632-1670`); then
+  `center_around_origin()` with its default `include_modifiers = true` (`Model.hpp:518`)
+  recenters on `full_raw_mesh_bounding_box()`, which includes **all** volumes including
+  modifiers (`Model.cpp:1751-1756`), and translates the instance by that all-volume box center
+  plus the existing z offset (`:1883-1894`), leaving `origin_translation` zero. The new
+  instance's assemble transformation is set to that instance transformation. The resulting
   object is appended, plates are notified for the new object and removals, and the selected
   sources are deleted (`GUI_ObjectList.cpp:3326-3353`).
 - **Fresh ids.** Object ids are global in Native (`ObjectBase::s_last_id`,
