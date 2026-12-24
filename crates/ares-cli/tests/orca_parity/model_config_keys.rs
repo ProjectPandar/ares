@@ -11,11 +11,32 @@ use crate::{OrcaRunner, artifacts, golden::compare_ordered_bytes_generator_only}
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const SINGLE: &[u8] = include_bytes!("../../../../tests/parity/planar-cut/clone-single.3mf");
+const TWO_PARTS: &[u8] =
+    include_bytes!("../../../../tests/parity/saved-part-options/multipart.3mf");
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const GCODE: &str = "Metadata/plate_1.gcode";
 
+fn metadata(entries: &[(&str, &str)]) -> String {
+    entries
+        .iter()
+        .map(|(key, value)| format!(r#"<metadata key="{key}" value="{value}"/>"#))
+        .collect()
+}
+
 fn fixture(entries: &[(&str, &str)]) -> Vec<u8> {
-    let mut source = ZipArchive::new(Cursor::new(SINGLE)).unwrap();
+    rewrite(SINGLE, |mut xml| {
+        let marker = r#"<metadata key="name" value="cut-prism.stl"/>"#;
+        let metadata = metadata(entries);
+        let first = xml.find(marker).unwrap();
+        xml.insert_str(first + marker.len(), &metadata);
+        let second = xml[first + marker.len()..].find(marker).unwrap() + first + marker.len();
+        xml.insert_str(second + marker.len(), &metadata);
+        xml
+    })
+}
+
+fn rewrite(archive: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
+    let mut source = ZipArchive::new(Cursor::new(archive)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..source.len() {
         let mut member = source.by_index(index).unwrap();
@@ -23,17 +44,7 @@ fn fixture(entries: &[(&str, &str)]) -> Vec<u8> {
         let mut bytes = Vec::new();
         member.read_to_end(&mut bytes).unwrap();
         if name == MODEL_SETTINGS {
-            let mut xml = String::from_utf8(bytes).unwrap();
-            let marker = r#"<metadata key="name" value="cut-prism.stl"/>"#;
-            let metadata: String = entries
-                .iter()
-                .map(|(key, value)| format!(r#"<metadata key="{key}" value="{value}"/>"#))
-                .collect();
-            let first = xml.find(marker).unwrap();
-            xml.insert_str(first + marker.len(), &metadata);
-            let second = xml[first + marker.len()..].find(marker).unwrap() + first + marker.len();
-            xml.insert_str(second + marker.len(), &metadata);
-            bytes = xml.into_bytes();
+            bytes = edit(String::from_utf8(bytes).unwrap()).into_bytes();
         }
         output
             .start_file(name, SimpleFileOptions::default())
@@ -107,4 +118,56 @@ fn unknown_object_and_part_keys_are_ignored_like_native() {
     let input = fixture(&[("unknown_key_x", "5")]);
     compare("unknown-export", &input, false);
     compare("unknown-slice-export", &input, true);
+}
+
+/// `bbs_3mf.cpp:2387-2388`: an object's only part loses its extruder, no other option.
+#[test]
+fn single_part_extruder_is_erased_while_an_unowned_key_stays_like_native() {
+    let part = r#"<part id="1" subtype="normal_part">"#;
+    let entries = metadata(&[("extruder", "3"), ("travel_speed", "120")]);
+    let input = rewrite(SINGLE, |xml| {
+        assert!(xml.contains(part));
+        xml.replace(part, &format!("{part}{entries}"))
+    });
+    compare("single-part-export", &input, false);
+    compare("single-part-slice-export", &input, true);
+}
+
+/// `bbs_3mf.cpp:2396-2399`: extruder 0 is erased, one above the filament count becomes 1.
+#[test]
+fn part_extruders_outside_the_filament_range_are_normalized_like_native() {
+    let input = rewrite(TWO_PARTS, |xml| {
+        let first = r#"<metadata key="name" value="base-box.stl"/>"#;
+        let second = r#"<metadata key="name" value="overlay-box.stl"/>
+      <metadata key="extruder" value="1"/>"#;
+        assert!(xml.contains(first) && xml.contains(second));
+        xml.replace(first, &format!("{first}{}", metadata(&[("extruder", "0")])))
+            .replace(second, &second.replace(r#"value="1""#, r#"value="9""#))
+    });
+    compare("part-extruders-export", &input, false);
+    compare("part-extruders-slice-export", &input, true);
+}
+
+/// Parts that share a mesh have the same id; each one keeps its own options.
+#[test]
+fn parts_with_a_shared_mesh_keep_their_own_keys_like_native() {
+    let input = rewrite(TWO_PARTS, |xml| {
+        let first = r#"<metadata key="name" value="base-box.stl"/>"#;
+        let second = r#"<metadata key="name" value="overlay-box.stl"/>"#;
+        let part = r#"<part id="2""#;
+        assert!([first, second, part].iter().all(|text| xml.contains(text)));
+        let own = metadata(&[
+            ("travel_speed", "120"),
+            ("top_shell_layers", "4"),
+            ("timelapse_type", "1"),
+        ]);
+        xml.replace(part, r#"<part id="1""#)
+            .replace(first, &format!("{first}{own}"))
+            .replace(
+                second,
+                &format!("{second}{}", metadata(&[("travel_speed", "80")])),
+            )
+    });
+    compare("shared-mesh-export", &input, false);
+    compare("shared-mesh-slice-export", &input, true);
 }
