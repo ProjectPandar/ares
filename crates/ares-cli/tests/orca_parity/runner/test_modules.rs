@@ -290,6 +290,9 @@ mod second_input_order;
 #[path = "separated_infills.rs"]
 mod separated_infills;
 #[cfg(test)]
+#[path = "several_inputs_group4.rs"]
+mod several_inputs_group4;
+#[cfg(test)]
 #[path = "several_inputs_info.rs"]
 mod several_inputs_info;
 #[cfg(test)]
