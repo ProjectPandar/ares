@@ -196,6 +196,17 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn preset_generic_error(&mut self, file: &str, reason: &str) {
+        // Config.cpp:1145-1165 logs the generic parse exception, then
+        // OrcaSlicer.cpp:2218 streams the failed load through the log.
+        self.error(format_args!(
+            "load_from_json: parse {file} got a generic exception, reason = {reason}"
+        ));
+        self.error(format_args!(
+            "operator():Can not load config from file {file}"
+        ));
+    }
+
     pub(crate) fn filament_printer_technology(&mut self, technology: u8, file: &str) {
         // OrcaSlicer.cpp:2441 streams the `unsigned char` enum as a raw byte.
         self.error(format_args!(

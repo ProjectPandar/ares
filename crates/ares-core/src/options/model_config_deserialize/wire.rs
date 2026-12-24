@@ -183,7 +183,7 @@ pub(crate) fn decode_document_scalar_strings(
             continue;
         }
         *text = decode_scalar_string(&target_text)
-            .map_err(|error| format!("invalid Orca option {key}: {error}"))?;
+            .map_err(|_| format!("Invalid value provided for parameter {key}: {target_text}"))?;
     }
     Ok(())
 }

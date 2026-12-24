@@ -141,8 +141,12 @@ pub(super) async fn run_direct(
     let mut upward_report = Vec::new();
     let unsliced_project = if !stl && !sliced {
         let (input, filename) = &models[0];
-        let project = ares_core::CliUnsliced3mf::admit(input, filename)
-            .map_err(|error| import_error(error, &args.inputs))?;
+        let project = ares_core::CliUnsliced3mf::admit_with_normative_check(
+            input,
+            filename,
+            args.project_actions.normative_check,
+        )
+        .map_err(|error| import_error(error, &args.inputs))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
         Some(project.with_volume_repair(args.repair == Some(true)))
     } else {

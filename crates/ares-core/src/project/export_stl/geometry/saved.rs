@@ -106,6 +106,7 @@ fn load_project(
             Box::new(loaded),
             None,
             None,
+            true,
         )
         .map(|(project, _)| project)
     } else {

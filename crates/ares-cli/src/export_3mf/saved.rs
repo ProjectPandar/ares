@@ -82,7 +82,9 @@ pub(super) fn export(
             CliFailure::empty_selected_import(&args.inputs[0], version_report, error)
         })?;
     }
-    if let Err(error) = project.check_post_process() {
+    if args.project_actions.normative_check
+        && let Err(error) = project.check_post_process()
+    {
         return Ok(Err(error));
     }
     if args.repair == Some(true)

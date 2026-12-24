@@ -25,10 +25,19 @@ pub struct CliUnsliced3mf<'a> {
     filename: &'a str,
     saved: Option<(ProjectArchive<'a>, Box<LoadedProfileProject>)>,
     repair: bool,
+    validate_post_process: bool,
 }
 
 impl<'a> CliUnsliced3mf<'a> {
     pub fn admit(input: &'a [u8], filename: &'a str) -> Result<Self, SliceError> {
+        Self::admit_with_normative_check(input, filename, true)
+    }
+
+    pub fn admit_with_normative_check(
+        input: &'a [u8],
+        filename: &'a str,
+        normative_check: bool,
+    ) -> Result<Self, SliceError> {
         if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
             return Err(invalid(
                 "export requires a source filename without a directory",
@@ -43,15 +52,18 @@ impl<'a> CliUnsliced3mf<'a> {
                 .any(|path| path.as_str() == "Metadata/model_settings.config")
             {
                 let loaded = LoadedProfileProject::open_for_export(&mut archive)?;
-                loaded.validate_post_process()?;
                 saved = Some((archive, Box::new(loaded)));
             }
+        }
+        if normative_check && let Some((_, loaded)) = saved.as_ref() {
+            loaded.validate_post_process()?;
         }
         Ok(Self {
             input,
             filename,
             saved,
             repair: false,
+            validate_post_process: normative_check,
         })
     }
 
@@ -125,6 +137,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 loaded,
                 retained,
                 catalog,
+                self.validate_post_process,
             )?;
             if self.repair {
                 project.repair_volumes()?;

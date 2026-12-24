@@ -205,7 +205,7 @@ pub(super) fn run(
 
 fn export_json(
     request: &SavedExport<'_>,
-    diagnostics: Option<&mut DiagnosticLog>,
+    mut diagnostics: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
     upward: bool,
     preloaded: Option<CliPresetProject>,
@@ -258,9 +258,12 @@ fn export_json(
     } else if !opened.is_bbl_family_3mf() {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
-        opened
-            .export_settings_with_catalog(&catalog, request.overrides)
-            .map_err(io::Error::other)?
+        match opened.export_settings_with_catalog(&catalog, request.overrides) {
+            Ok(json) => json,
+            Err(error) => {
+                return Err(settings_export_failure(error, request, diagnostics));
+            }
+        }
     } else {
         let presets = LoadSettingsRequest {
             settings: &[],
@@ -273,7 +276,7 @@ fn export_json(
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         }
-        if let Some(log) = diagnostics {
+        if let Some(log) = diagnostics.as_deref_mut() {
             log.project_vendors(
                 source,
                 (&[], &[], None),
@@ -281,16 +284,46 @@ fn export_json(
                 None,
             );
         }
-        opened
-            .export_settings_with_refresh(
-                (&presets, request.overrides),
-                refresh.as_ref(),
-                catalog.as_ref(),
-                (request.uptodate, request.actions.skip_modified_gcodes),
-            )
-            .map_err(io::Error::other)?
+        match opened.export_settings_with_refresh(
+            (&presets, request.overrides),
+            refresh.as_ref(),
+            catalog.as_ref(),
+            (
+                request.uptodate,
+                request.actions.skip_modified_gcodes,
+                request.actions.normative_check,
+            ),
+        ) {
+            Ok(json) => json,
+            Err(error) => {
+                return Err(settings_export_failure(error, request, diagnostics));
+            }
+        }
     };
     Ok((json, upward_report))
+}
+
+fn settings_export_failure(
+    error: SliceError,
+    request: &SavedExport<'_>,
+    log: Option<&mut DiagnosticLog>,
+) -> CliFailure {
+    match error {
+        SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
+            if matches!(error, SliceError::ProcessNotCompatible)
+                && let Some(log) = log
+            {
+                log.process_not_compatible();
+            }
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        }
+        other => io::Error::other(other).into(),
+    }
 }
 
 fn export_explicit(
@@ -307,28 +340,15 @@ fn export_explicit(
     )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
-    project
-        .export_settings_with_load_settings(
-            &files.request(&settings, &filaments, request.overrides),
-            request.enable_timelapse,
-            request.overrides,
-        )
-        .map_err(|error| match error {
-            SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
-                if matches!(error, SliceError::ProcessNotCompatible)
-                    && let Some(log) = log
-                {
-                    log.process_not_compatible();
-                }
-                slice_error_to_failure(
-                    error,
-                    request.report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-            }
-            other => io::Error::other(other).into(),
-        })
+    match project.export_settings_with_load_settings(
+        &files.request(&settings, &filaments, request.overrides),
+        request.enable_timelapse,
+        request.overrides,
+        request.actions.normative_check,
+    ) {
+        Ok(json) => Ok(json),
+        Err(error) => Err(settings_export_failure(error, request, log)),
+    }
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
