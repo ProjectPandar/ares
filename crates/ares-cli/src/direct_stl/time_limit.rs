@@ -3,12 +3,14 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::{
+    args::{Action, DirectSliceArgs},
+    diagnostics::DiagnosticLog,
+    failure::CliFailure,
+};
 use ares_core::SlicedPlate;
-use clap::ArgMatches;
 
-use crate::{args::DirectSliceArgs, diagnostics::DiagnosticLog, failure::CliFailure};
-
-pub(crate) fn resolve_actions(args: &mut DirectSliceArgs, matches: &ArgMatches) {
+pub(crate) fn resolve_actions(args: &mut DirectSliceArgs) {
     if !args.mstpp.is_empty()
         && !super::inputs::selects_single_stl(args)
         && !crate::args::saved_transform::supports_saved_slice(args)
@@ -19,18 +21,11 @@ pub(crate) fn resolve_actions(args: &mut DirectSliceArgs, matches: &ArgMatches) 
         )
         .exit();
     }
-    // Config.cpp:1865–1869, OrcaSlicer.cpp:6297,6394–6397: the first
-    // occurrence positions the action; the final scalar value is used.
-    let after_slice = |id| {
-        matches
-            .index_of(id)
-            .zip(matches.index_of("selection"))
-            .is_some_and(|(limit, slice)| limit > slice)
-    };
-    if after_slice("mtcpp") {
+    // OrcaSlicer.cpp:6297,6394–6397: limits apply only after their action.
+    if !args.actions.before_slice(Action::Mtcpp) {
         args.mtcpp = None;
     }
-    if after_slice("mstpp") {
+    if !args.actions.before_slice(Action::Mstpp) {
         args.mstpp.clear();
     }
 }

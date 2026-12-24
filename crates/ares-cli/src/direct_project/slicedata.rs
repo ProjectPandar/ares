@@ -17,7 +17,11 @@ pub(super) fn resolve(
     probe: ProbeArgs<'_, '_>,
 ) -> SliceDataLoad {
     let ProbeArgs { overrides, context } = probe;
-    let load = crate::slice_cache::load_payload(args.load_slicedata.as_deref());
+    let load = if let Some(directory) = args.slice_load_slicedata() {
+        crate::slice_cache::load_payload(Some(directory))
+    } else {
+        SliceDataLoad::new()
+    };
     if load.is_empty() {
         return load;
     }

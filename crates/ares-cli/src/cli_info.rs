@@ -61,7 +61,6 @@ fn export_settings_stdout_conflict(args: &DirectSliceArgs) -> Option<CliFailure>
 
 pub(super) async fn dispatch_none(
     mut direct: DirectSliceArgs,
-    order: (bool, bool),
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
@@ -112,9 +111,9 @@ pub(super) async fn dispatch_none(
     }
     match direct.export_3mf.clone().as_deref() {
         Some(output) => {
-            crate::export_3mf::run_direct(&mut direct, output, warnings, order.0, admission).await
+            crate::export_3mf::run_direct(&mut direct, output, warnings, admission).await
         }
-        None => crate::direct_stl::run(&mut direct, order.0, order.1, warnings, admission).await,
+        None => crate::direct_stl::run(&mut direct, warnings, admission).await,
     }
 }
 

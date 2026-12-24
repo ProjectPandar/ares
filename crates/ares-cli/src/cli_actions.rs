@@ -1,5 +1,5 @@
 use crate::{
-    args::{DirectSliceArgs, SliceArgs},
+    args::{Action, DirectSliceArgs, SliceArgs},
     diagnostics, direct_stl, export_stl,
     failure::CliFailure,
     hub_ams,
@@ -21,7 +21,7 @@ pub(super) async fn run_slice_command(
     if args.selection.is_none() {
         return export_stl::run(args, &mut diagnostics, true, admission);
     }
-    if args.export_stl_before_slice {
+    if args.actions.before_slice(Action::ExportStl) {
         export_stl::run(args, &mut diagnostics, false, admission)?;
         return run_slice(args, warnings, admission).await;
     }
@@ -31,14 +31,13 @@ pub(super) async fn run_slice_command(
 
 pub(super) async fn run_direct_export_stl_slice(
     direct: &mut DirectSliceArgs,
-    order: (bool, bool),
     warnings: &mut PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
-    if direct.export_stl_before_slice {
+    if direct.actions.before_slice(Action::ExportStl) {
         export_stl::run_direct_with_report(direct, false, admission)?;
-        return direct_stl::run(direct, order.0, order.1, warnings, admission).await;
+        return direct_stl::run(direct, warnings, admission).await;
     }
-    direct_stl::run(direct, order.0, order.1, warnings, admission).await?;
+    direct_stl::run(direct, warnings, admission).await?;
     export_stl::run_direct_with_report(direct, false, admission)
 }

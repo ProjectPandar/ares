@@ -1,9 +1,9 @@
 use clap::{ArgGroup, Parser};
 use std::path::{Path, PathBuf};
 
-use super::ProjectActionArgs;
 use super::action_bool;
 use super::booleans::native_bool;
+use super::{ActionOrder, ProjectActionArgs};
 
 #[derive(Parser)]
 #[command(group(
@@ -145,7 +145,7 @@ pub(crate) struct SliceArgs {
     #[arg(long)]
     pub(crate) export_slicedata: Option<PathBuf>,
     #[arg(skip)]
-    pub(crate) export_stl_before_slice: bool,
+    pub(crate) actions: ActionOrder,
     #[arg(skip)]
     pub(crate) print_overrides: ares_core::ConfigOverrides,
     #[arg(value_name = "INPUT")]
@@ -209,7 +209,7 @@ impl super::DirectSliceArgs {
             min_save: self.min_save.then_some(1),
             load_slicedata: self.load_slicedata,
             export_slicedata: self.export_slicedata,
-            export_stl_before_slice: self.export_stl_before_slice,
+            actions: self.actions,
             print_overrides: self.print_overrides,
             inputs: self.inputs,
         }

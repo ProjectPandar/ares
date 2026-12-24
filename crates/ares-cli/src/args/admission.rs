@@ -1,6 +1,4 @@
-use clap::{ArgMatches, parser::ValueSource};
-
-use super::DirectSliceArgs;
+use super::{Action, ConflictTiming, DirectSliceArgs, SliceArgs};
 
 impl DirectSliceArgs {
     pub(crate) fn strict_enabled(&self) -> bool {
@@ -15,37 +13,62 @@ impl DirectSliceArgs {
         self.inspect_mesh.is_some() || self.inspect_paint.is_some()
     }
 
-    pub(crate) fn action_present(&self, action: &str) -> bool {
-        self.action_order.contains(&action)
+    pub(crate) fn action_present(&self, action: Action) -> bool {
+        self.actions.contains(action)
     }
 
-    pub(crate) fn inspect_admission_conflict(&self) -> Option<(&'static str, &'static str)> {
-        let checker = if self.action_present("inspect_mesh") {
-            "inspect_mesh"
-        } else if self.action_present("inspect_paint") {
-            "inspect_paint"
+    pub(crate) fn no_check_enabled(&self) -> bool {
+        self.no_check == Some(true)
+    }
+
+    pub(crate) fn slice_no_check(&self) -> bool {
+        self.no_check_enabled() && self.actions.before_slice(Action::NoCheck)
+    }
+
+    pub(crate) fn slice_export_slicedata(&self) -> Option<&std::path::Path> {
+        self.actions
+            .before_slice(Action::ExportSlicedata)
+            .then_some(self.export_slicedata.as_deref())
+            .flatten()
+    }
+
+    pub(crate) fn slice_load_slicedata(&self) -> Option<&std::path::Path> {
+        self.actions
+            .before_slice(Action::LoadSlicedata)
+            .then_some(self.load_slicedata.as_deref())
+            .flatten()
+    }
+
+    pub(crate) fn slicedata_conflict(&self) -> Option<ConflictTiming> {
+        self.actions
+            .slicedata_conflict(self.repetitions.is_some_and(|count| count > 1))
+    }
+
+    pub(crate) fn inspect_admission_conflict(&self) -> Option<(String, String)> {
+        let checker = if self.action_present(Action::InspectMesh) {
+            Action::InspectMesh
+        } else if self.action_present(Action::InspectPaint) {
+            Action::InspectPaint
         } else {
             return None;
         };
-        self.action_order
-            .iter()
-            .copied()
+        self.actions
+            .ordered()
             .find(|action| {
-                let action = *action;
-                action != checker
+                *action != checker
                     && !matches!(
                         action,
-                        "uptodate"
-                            | "load_defaultfila"
-                            | "min_save"
-                            | "mtcpp"
-                            | "mstpp"
-                            | "no_check"
-                            | "normative_check"
-                            | "pipe"
+                        Action::Uptodate
+                            | Action::LoadDefaultFila
+                            | Action::MinSave
+                            | Action::Mtcpp
+                            | Action::Mstpp
+                            | Action::NoCheck
+                            | Action::NormativeCheck
+                            | Action::Pipe
                     )
             })
-            .map(|action| (checker, action))
+            .map(|action| (checker.flag(), action.flag()))
     }
 
     pub(crate) fn strict_only_route(&self) -> bool {
@@ -73,29 +96,30 @@ impl DirectSliceArgs {
             .join("result.json");
         #[cfg(not(target_os = "linux"))]
         let _ = &report;
-        if self.strict_enabled() && self.no_check {
+        if self.strict_enabled() && self.no_check_enabled() {
             return Some(crate::failure::CliFailure::strict_no_check(
                 #[cfg(target_os = "linux")]
                 &report,
             ));
         }
         if let Some((checker, action)) = self.inspect_admission_conflict() {
-            let checker = checker.replace('_', "-");
-            let action = action.replace('_', "-");
             return Some(crate::failure::CliFailure::invalid_parameters(
                 #[cfg(target_os = "linux")]
                 &report,
                 format!("--{checker} cannot be combined with --{action}\n"),
             ));
         }
-        let inspected =
-            if self.action_present("inspect_mesh") && !self.action_present("inspect_paint") {
-                Some("inspect-mesh")
-            } else if self.action_present("inspect_paint") && !self.action_present("inspect_mesh") {
-                Some("inspect-paint")
-            } else {
-                None
-            };
+        let inspected = if self.action_present(Action::InspectMesh)
+            && !self.action_present(Action::InspectPaint)
+        {
+            Some("inspect-mesh")
+        } else if self.action_present(Action::InspectPaint)
+            && !self.action_present(Action::InspectMesh)
+        {
+            Some("inspect-paint")
+        } else {
+            None
+        };
         if let Some(action) = inspected
             && self.inputs.is_empty()
             && self
@@ -123,39 +147,32 @@ impl DirectSliceArgs {
             && self.inspect_paint.is_none()
             && !self.info
     }
+}
 
-    pub(crate) fn action_order(matches: &ArgMatches) -> Vec<&'static str> {
-        const ACTIONS: [(&str, &str); 20] = [
-            ("export_3mf", "export_3mf"),
-            ("export_slicedata", "export_slicedata"),
-            ("load_slicedata", "load_slicedata"),
-            ("export_stl", "export_stl"),
-            ("export_stls", "export_stls"),
-            ("selection", "slice"),
-            ("help", "help"),
-            ("uptodate", "uptodate"),
-            ("load_defaultfila", "load_defaultfila"),
-            ("min_save", "min_save"),
-            ("mtcpp", "mtcpp"),
-            ("mstpp", "mstpp"),
-            ("no_check", "no_check"),
-            ("strict", "strict"),
-            ("normative_check", "normative_check"),
-            ("info", "info"),
-            ("inspect_mesh", "inspect_mesh"),
-            ("inspect_paint", "inspect_paint"),
-            ("export_settings", "export_settings"),
-            ("pipe", "pipe"),
-        ];
-        let mut present: Vec<(usize, &'static str)> = ACTIONS
-            .into_iter()
-            .filter_map(|(id, action)| {
-                (matches.value_source(id) == Some(ValueSource::CommandLine))
-                    .then(|| matches.index_of(id).map(|index| (index, action)))
-                    .flatten()
-            })
-            .collect();
-        present.sort_unstable_by_key(|(index, _)| *index);
-        present.into_iter().map(|(_, action)| action).collect()
+impl DirectSliceArgs {
+    pub(crate) fn reject_strict_no_check(
+        &self,
+        _output: &std::path::Path,
+    ) -> Result<(), crate::failure::CliFailure> {
+        if self.no_check_enabled() && self.strict_enabled() {
+            return Err(crate::failure::CliFailure::strict_no_check(
+                #[cfg(target_os = "linux")]
+                _output,
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl SliceArgs {
+    pub(crate) fn slice_export_slicedata(&self) -> Option<&std::path::Path> {
+        self.actions
+            .before_slice(Action::ExportSlicedata)
+            .then_some(self.export_slicedata.as_deref())
+            .flatten()
+    }
+
+    pub(crate) fn slicedata_conflict(&self) -> Option<ConflictTiming> {
+        self.actions.slicedata_conflict(false)
     }
 }

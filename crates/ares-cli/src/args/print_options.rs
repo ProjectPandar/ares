@@ -165,7 +165,7 @@ pub(super) fn command() -> Command {
             });
         }
     }
-    command
+    command.args_override_self(true)
 }
 
 fn enum_keys(definition: &OptionDefinition, metadata: &OptionMetadata) -> &'static [&'static str] {
