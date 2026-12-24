@@ -141,7 +141,6 @@ pub(in crate::plater) fn prepared_full_config(
 
 struct ArrangeRun<'a> {
     origin: ArrangeOrigin,
-    saved_project: bool,
     prepared_full: Option<&'a DynamicPrintConfig>,
 }
 
@@ -158,7 +157,6 @@ impl PlaterSession {
             settings,
             ArrangeRun {
                 origin: ArrangeOrigin::Gui,
-                saved_project: false,
                 prepared_full: None,
             },
         )
@@ -172,7 +170,6 @@ impl PlaterSession {
     ) -> Result<(), SliceError> {
         let ArrangeRun {
             origin,
-            saved_project,
             prepared_full,
         } = run;
         let current = match scope {
@@ -196,7 +193,6 @@ impl PlaterSession {
             }
         };
         let cli_global = matches!((scope, &origin), (ArrangeScope::All, ArrangeOrigin::Cli));
-        let cli_project = cli_global && saved_project;
         let cli_tower_loop = cli_global;
         let project_settings = self.project.settings();
         let plate_sequence =
@@ -331,6 +327,7 @@ impl PlaterSession {
         // `finalize` would create a plate on an emptied position list: refused before it changes
         // anything, with the print-sequence locks released.
         if current.is_none()
+            && matches!(origin, ArrangeOrigin::Gui)
             && prepared
                 .selected
                 .iter()
@@ -349,7 +346,8 @@ impl PlaterSession {
             &uncompatible,
             cli_global.then_some(&full),
         )?;
-        if !cli_project {
+        // `create_plate` places a default tower only for the plater (`PartPlate.cpp:6644-6647`).
+        if matches!(origin, ArrangeOrigin::Gui) {
             self.place_new_towers(&full, &mut positions, plates_before)?;
         }
         if !cli_tower_loop || cli_tower_updated {
