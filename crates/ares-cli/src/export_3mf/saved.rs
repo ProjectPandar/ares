@@ -8,40 +8,6 @@ use ares_core::{
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
 
-fn saved_input(args: &DirectSliceArgs) -> bool {
-    let [input] = args.inputs.as_slice() else {
-        return false;
-    };
-    input
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-        && args.orient.is_none()
-        && !args.arrange.requested()
-        && !args.uptodate
-}
-
-pub(super) fn admits_zero(args: &DirectSliceArgs) -> bool {
-    args.selection == Some(0) && saved_input(args)
-}
-
-pub(super) fn can_replace(args: &DirectSliceArgs) -> bool {
-    let selector = match args.selection {
-        Some(1) => !args.min_save,
-        Some(0) => true,
-        _ => false,
-    };
-    selector && saved_input(args)
-}
-
-pub(super) fn can_publish(args: &DirectSliceArgs) -> bool {
-    (can_replace(args) || matches!(args.selection, Some(plate) if !(0..=1).contains(&plate)))
-        && saved_input(args)
-        && args
-            .outputdir
-            .as_ref()
-            .is_some_and(|dir| !dir.as_os_str().is_empty())
-}
-
 pub(super) fn export(
     args: &mut DirectSliceArgs,
     (input, filename): (&[u8], &str),
@@ -186,7 +152,11 @@ pub(super) fn export(
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
+        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
+        .with_cli_orient(args.orient == Some(1))
+        .with_cli_saved_transforms(args.saved_transform.ordered())
+        .with_enable_timelapse(args.enable_timelapse)
         .with_model_metadata(&metadata)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default());
     #[cfg(target_os = "linux")]

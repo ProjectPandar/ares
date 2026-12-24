@@ -15,8 +15,8 @@ use crate::{
 };
 pub(super) use load_helpers::cli_loaded_input;
 pub(crate) use load_helpers::{
-    bed_center, center_profile_project, load_and_place, load_and_place_with_arrange_options,
-    validate_profile_source,
+    bed_center, center_profile_project, load_and_place, load_and_place_export_models,
+    load_and_place_with_arrange_options, validate_profile_source,
 };
 
 /// Loads the model with the selected profiles applied: `.3mf` inputs load
@@ -148,6 +148,9 @@ pub(super) fn load_with_profile_preparation(
     Ok((loaded, preparation))
 }
 
+type PlacementChoice = (bool, bool);
+type ArrangeChoice = (bool, Option<bool>, bool, Option<bool>);
+
 /// Loads with profiles and applies placement without slicing — the exact
 /// load+placement prefix of `prepare_profile_slice`.
 pub(crate) fn load_and_place_with_preparation(
@@ -156,9 +159,9 @@ pub(crate) fn load_and_place_with_preparation(
     upward_report: Option<&mut Vec<String>>,
     loaded: Option<Box<crate::project::LoadedProfileProject>>,
     (
-        orient_before_placement,
+        (orient_before_placement, arrange_model),
         (allow_rotations, align_to_y_axis, avoid_extrusion_cali_region, allow_multicolor_oneplate),
-    ): (bool, (bool, Option<bool>, bool, Option<bool>)),
+    ): (PlacementChoice, ArrangeChoice),
 ) -> Result<
     (
         Project,
@@ -178,10 +181,10 @@ pub(crate) fn load_and_place_with_preparation(
         loaded.center_instances_around_point(bed);
         loaded.drop_instances_to_ground();
     } else if profile.placement == Placement::Arrange
-        && matches!(
+        && (matches!(
             project.input,
             super::ProjectInput::ImportedStl(_) | super::ProjectInput::ImportedObj(_)
-        )
+        ) || (arrange_model && matches!(project.input, super::ProjectInput::Model(_))))
     {
         let (arranged, without_rotations) = crate::plater::arrange_cli_stl_with_options(
             loaded,
@@ -260,7 +263,7 @@ pub(super) fn load_profile_slice(
         profile,
         upward_report,
         imported,
-        (false, (false, None, false, None)),
+        ((project.orient, false), (false, None, false, None)),
     )?;
     // OrcaSlicer.cpp:1926,1978: a non-Bambu 3MF loaded by the CLI is grounded
     // at load; Model.cpp:1896-1921 semantics ride the shared helper.
@@ -307,9 +310,6 @@ pub(super) fn load_profile_slice(
     }
     if project.skip_modified_gcodes {
         loaded.remove_custom_plate_gcodes();
-    }
-    if project.orient {
-        crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
     if let super::ProjectInput::ReplacementCliBytes {
         arrange,

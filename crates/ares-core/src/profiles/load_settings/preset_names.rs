@@ -1,4 +1,4 @@
-use super::{LoadSettingsRequest, invalid, parse_file};
+use super::{LoadSettingsRequest, parse_file};
 use crate::{
     ProfileKind, SliceError,
     profiles::{
@@ -39,7 +39,7 @@ pub(super) fn load_settings_preset_names(
         match kind.as_str() {
             "machine" => {
                 if machine_seen {
-                    return Err(invalid(format!(
+                    return Err(SliceError::InvalidPresetFile(format!(
                         "duplicate machine config file: {}",
                         file.label
                     )));
@@ -64,7 +64,7 @@ pub(super) fn load_settings_preset_names(
             }
             "process" => {
                 if process_seen {
-                    return Err(invalid(format!(
+                    return Err(SliceError::InvalidPresetFile(format!(
                         "duplicate process config file: {}",
                         file.label
                     )));

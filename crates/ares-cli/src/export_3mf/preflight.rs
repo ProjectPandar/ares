@@ -43,7 +43,13 @@ pub(super) fn write_success_report(
     args: &DirectSliceArgs,
     version_report: &Path,
     warnings: &mut crate::PositionalWarnings,
-    (stl, stl_unsliced, arranged_stl, plain_input): (bool, bool, bool, bool),
+    (stl, _stl_unsliced, arranged_stl, plain_input, unsliced_export): (
+        bool,
+        bool,
+        bool,
+        bool,
+        bool,
+    ),
     (upward_report, sliced_plate, completed): (
         &[String],
         ares_core::SlicedPlate,
@@ -61,7 +67,7 @@ pub(super) fn write_success_report(
                 upward_machines: upward_report,
                 downward_machines: &[],
             }
-            .write_with_plate(!stl_unsliced, warnings.take());
+            .write_with_plate(!unsliced_export, warnings.take());
         } else {
             crate::result_json::write_action_result(
                 version_report,

@@ -63,13 +63,27 @@ pub(super) async fn export_stl(
             total: models.len(),
         });
     }
+    if selection.is_none_or(|plate| plate > 1) && models.len() > 1 {
+        return ares_core::export_imported_stl_models_3mf(
+            &models,
+            (presets, overrides),
+            (placement, orient, uptodate),
+            (
+                arrange.allow_rotations,
+                arrange.align_to_y_axis,
+                arrange.avoid_extrusion_cali_region,
+                arrange.allow_multicolor_oneplate,
+            ),
+            min_save,
+        );
+    }
     let [model] = models.as_slice() else {
         let plates = ares_core::slice_stl_models_with_load_settings(
             models,
             stl_slice_request(
                 filename,
                 presets,
-                placement,
+                (placement, orient),
                 &mut SlicedPlate::default(),
                 overrides,
             ),
@@ -100,11 +114,18 @@ pub(super) async fn export_stl(
                 arrange.avoid_extrusion_cali_region,
                 arrange.allow_multicolor_oneplate,
             ),
+            min_save,
         );
     }
     let processed = ares_core::slice_stl_with_load_settings_for_export(
         model,
-        stl_slice_request(filename, presets, placement, sliced_plate, overrides),
+        stl_slice_request(
+            filename,
+            presets,
+            (placement, orient),
+            sliced_plate,
+            overrides,
+        ),
         GenerationMetadata::default(),
         SlicerContext::new(0)
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
@@ -175,7 +196,7 @@ pub(super) fn retained_gcode_failure(
 fn stl_slice_request<'a>(
     filename: &'a str,
     presets: LoadSettingsRequest<'a>,
-    placement: ares_core::Placement,
+    (placement, orient): (ares_core::Placement, bool),
     sliced_plate: &'a mut SlicedPlate,
     overrides: &'a ConfigOverrides,
 ) -> LoadSettingsSliceRequest<'a> {
@@ -189,7 +210,7 @@ fn stl_slice_request<'a>(
         plate: None,
         overrides,
         placement,
-        orient: false,
+        orient,
         sliced_plate,
     }
 }

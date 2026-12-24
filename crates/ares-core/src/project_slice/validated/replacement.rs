@@ -21,6 +21,7 @@ pub(super) fn slice(
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     let embedded = loaded.embedded_raw().cloned();
+    let orient = context.cli_orient;
     with_load_settings_source(
         (ProjectInput::Bytes(input), input, embedded.as_ref()),
         LoadSettingsSliceRequest {
@@ -33,7 +34,7 @@ pub(super) fn slice(
             plate: Some(1),
             overrides: &ConfigOverrides::empty(),
             placement: Placement::None,
-            orient: false,
+            orient,
             sliced_plate: plate.unwrap_or(&mut SlicedPlate::default()),
         },
         refresh,

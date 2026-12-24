@@ -188,6 +188,7 @@ pub(super) fn facts(
     Ok(ArchivePlate {
         source,
         cli_plate_placement: traversal.project.cli_plate_placement,
+        project_presets: traversal.project.documents().project_presets.clone(),
         objects,
         plate_instances,
         layer_count: schedule.layer_count(),
@@ -268,6 +269,7 @@ pub(super) fn sliced_archive(
         objects: facts.objects,
         plate_instances: facts.plate_instances,
         cli_plate_placement: facts.cli_plate_placement,
+        project_presets: facts.project_presets,
         layer_count: facts.layer_count,
         filament_color: facts.filament_color,
         filament_type: facts.filament_type,

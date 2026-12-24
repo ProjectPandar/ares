@@ -61,7 +61,7 @@ impl Instance {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SavedModel {
     pub objects: Vec<Object>,
-    pub orca_version: Option<String>,
+    pub metadata: std::collections::BTreeMap<String, String>,
     pub thumbnails: Vec<Metadata>,
     pub(super) cut_information: Option<(String, Vec<u8>)>,
 }
@@ -191,6 +191,7 @@ fn cli_object_metadata() -> Vec<Metadata> {
 
 mod ground;
 pub(crate) use ground::{placed_plain_model, placed_stl_model};
+mod many;
 
 mod part;
 #[path = "saved.rs"]
@@ -211,4 +212,6 @@ pub(crate) mod load;
 mod plain_labels;
 mod plain_options;
 
-pub(crate) use {load::load, plain_options::PlainLoadOptions};
+pub(crate) use {
+    load::load_with_presets, many::load_many_with_presets, plain_options::PlainLoadOptions,
+};

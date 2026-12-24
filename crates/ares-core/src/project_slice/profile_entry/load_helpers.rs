@@ -87,8 +87,29 @@ pub(crate) fn load_and_place_with_arrange_options(
     profile: crate::project_slice::source::ProfileInput<'_>,
     arrange: (bool, Option<bool>, bool, Option<bool>),
 ) -> Result<crate::Project, crate::SliceError> {
-    super::load_and_place_with_preparation(project, profile, None, None, (project.orient, arrange))
-        .map(|(loaded, _, _)| loaded)
+    super::load_and_place_with_preparation(
+        project,
+        profile,
+        None,
+        None,
+        ((project.orient, false), arrange),
+    )
+    .map(|(loaded, _, _)| loaded)
+}
+
+pub(crate) fn load_and_place_export_models(
+    project: &crate::project_slice::ProjectSource<'_>,
+    profile: crate::project_slice::source::ProfileInput<'_>,
+    arrange: (bool, Option<bool>, bool, Option<bool>),
+) -> Result<crate::Project, crate::SliceError> {
+    super::load_and_place_with_preparation(
+        project,
+        profile,
+        None,
+        None,
+        ((project.orient, true), arrange),
+    )
+    .map(|(loaded, _, _)| loaded)
 }
 
 /// `BuildVolume::bed_center()` (`BuildVolume.hpp:83`): the printable-area

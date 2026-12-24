@@ -3,6 +3,7 @@ mod assemble;
 pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
 pub(super) use io::read_optional;
 mod colors;
+mod embedded_presets;
 mod graph;
 mod io;
 mod mesh_prepare;
@@ -184,6 +185,7 @@ fn load_project_from_archive(
     )
     .map_err(model_read)?;
 
+    let project_presets = embedded_presets::load(archive, &archive_paths)?;
     let model_settings = model_settings::load(archive)?.unwrap_or_default();
     previews::validate_plate_previews(&model_settings)?;
     let slice_info: SliceInfo = read_optional(archive, SLICE_INFO_PATH)?
@@ -310,6 +312,7 @@ fn load_project_from_archive(
             model_metadata: graph.model_info(&root_relationships),
             preset_selection: None,
             config_composer: crate::project::domain::ConfigComposer::CliRun,
+            project_presets,
         },
     );
     project.apply_legacy_bbl_wrapping_disable();

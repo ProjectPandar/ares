@@ -55,9 +55,14 @@ pub(in crate::project::export) fn drop_unreachable_splits(
     project: &Project,
     additional: Vec<PackagePath>,
 ) -> Result<Vec<PackagePath>, SliceError> {
+    // An object with no volumes keeps its own empty split file as a
+    // writer-produced member (`bbs_3mf.cpp:7360-7362`), not an imported
+    // component target; its loader record must not keep the member in the
+    // additional set where the unsliced gate refuses it.
     let reachable: BTreeSet<&str> = project
         .objects()
         .iter()
+        .filter(|object| !object.volumes().is_empty())
         .flat_map(|object| object.component_model_files().iter().map(String::as_str))
         .collect();
     let mut admitted = Vec::with_capacity(additional.len());
