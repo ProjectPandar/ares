@@ -150,6 +150,8 @@ mod sweep_spiral_vase_narrow;
 #[path = "runner/sweep_tool_filament.rs"]
 mod sweep_tool_filament;
 
+#[path = "runner/sweep_last_digit_differences.rs"]
+mod sweep_last_digit_differences;
 #[path = "runner/sweep_stl_loaded_filament_ids.rs"]
 mod sweep_stl_loaded_filament_ids;
 #[path = "runner/sweep_stl_loaded_filament_ids_edges.rs"]
