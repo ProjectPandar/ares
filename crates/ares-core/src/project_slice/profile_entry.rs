@@ -255,25 +255,40 @@ pub(super) fn load_profile_slice(
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
+    let orient_in_load = project.orient
+        && matches!(
+            project.input,
+            super::ProjectInput::ImportedStl(_) | super::ProjectInput::ImportedObj(_)
+        );
     let (mut loaded, mut preparation, placed_without_rotations) = load_and_place_with_preparation(
         project,
         profile,
         upward_report,
         imported,
-        (false, (false, None, false, None)),
+        (
+            orient_in_load,
+            (allow_rotations, align_to_y_axis, false, None),
+        ),
     )?;
-    // OrcaSlicer.cpp:1926,1978: a non-Bambu 3MF loaded by the CLI is grounded
-    // at load; Model.cpp:1896-1921 semantics ride the shared helper.
-    let plain_cli_load = matches!(
+    let plain_cli_input = matches!(
         project.input,
         super::ProjectInput::ReplacementCliBytes {
             plain_load: true,
             ..
         }
-    ) && !loaded.documents().bbl_family_3mf
-        && project.input.has_embedded_3mf();
-    if plain_cli_load {
+    ) && project.input.has_embedded_3mf();
+    let bbl_family = loaded.documents().bbl_family_3mf;
+    let plain_model = loaded.plates().is_empty();
+    // OrcaSlicer.cpp:1969-1978 grounds models loaded without a BBL project at
+    // load, before transforms.
+    let ground_cli_load = plain_cli_input && (!bbl_family || plain_model);
+    if ground_cli_load {
         loaded.ensure_import_objects_on_bed();
+    }
+    if let super::ProjectInput::ReplacementCliBytes { transforms, .. } = project.input
+        && !transforms.is_empty()
+    {
+        loaded.apply_cli_saved_transforms(project.plate, transforms)?;
     }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
@@ -308,63 +323,23 @@ pub(super) fn load_profile_slice(
     if project.skip_modified_gcodes {
         loaded.remove_custom_plate_gcodes();
     }
-    if project.orient {
+    if project.orient && !orient_in_load {
         crate::plater::apply_cli_orientation(&mut loaded, project.plate)?;
     }
-    if let super::ProjectInput::ReplacementCliBytes {
-        arrange,
-        allow_rotations,
-        ..
-    } = project.input
-        && !plain_cli_load
-        && (matches!(arrange, crate::CliArrangeMode::Force) || project.input.duplicate_count() > 0)
-        && let Some(plate) = project.plate.filter(|&plate| plate > 0)
-    {
-        loaded = crate::plater::arrange_cli_project_plate(
-            loaded,
-            plate,
-            (allow_rotations, None, None),
-            (
-                project.input.duplicate_count(),
-                project.input.skip_objects(),
-            ),
-        )?;
-    }
-    let (mut loaded, arranged_without_rotations) = match project.input {
-        super::ProjectInput::Assembly(assembly) => match &assembly.source {
-            crate::project::assembly::AssemblySource::List(_, placement) => (
-                crate::plater::place_cli_assembly_list(
-                    loaded,
-                    placement,
-                    assembly.arrange_options,
-                    (&preparation, project.overrides),
-                )?,
-                !placement.arranged.is_empty() && !assembly.arrange_options.allow_rotations,
-            ),
-            crate::project::assembly::AssemblySource::Model(_)
-                if profile.placement == Placement::Arrange =>
-            {
-                crate::plater::arrange_cli_assembly(loaded, assembly.arrange_options)?
-            }
-            _ => (loaded, false),
-        },
-        ProjectInput::SavedModel(..) if profile.placement == Placement::Arrange => (
-            crate::plater::arrange_cli_saved_project(loaded, allow_rotations, None)?,
-            false,
+    let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
+        loaded,
+        project,
+        &preparation,
+        profile.placement,
+        (
+            allow_rotations,
+            align_to_y_axis,
+            plain_cli_input,
+            bbl_family,
+            plain_model,
+            placed_without_rotations,
         ),
-        ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
-            crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
-        }
-        super::ProjectInput::ReplacementCliBytes {
-            arrange,
-            allow_rotations: plain_rotations,
-            align_to_y_axis: plain_align,
-            ..
-        } if plain_cli_load && !arrange.disabled() => {
-            crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)?
-        }
-        _ => (loaded, placed_without_rotations),
-    };
+    )?;
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
     if ensure_on_bed
         || matches!(project.input, super::ProjectInput::ImportedStl(stl) if stl.cli_ensure_on_bed)

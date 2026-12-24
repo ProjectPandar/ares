@@ -75,13 +75,6 @@ pub(super) async fn run(
                 String::new(),
             ));
         }
-        if args.convert_unit && !saved_slice {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "--convert-unit requires STL input",
-            )
-            .into());
-        }
         return crate::direct_project::run(args, export_before_slice, warnings, admission).await;
     }
     let selection = match inputs::slice_selection(args, &output) {

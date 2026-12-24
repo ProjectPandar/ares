@@ -180,7 +180,7 @@ fn info_text(
         }
         match extension.as_deref() {
             Some("3mf") => {
-                let opened = match preloaded_project {
+                let mut opened = match preloaded_project {
                     Some(project) => project,
                     None => ares_core::CliPresetProject::open_3mf(
                         input_arc.clone(),
@@ -197,6 +197,14 @@ fn info_text(
                     )
                 })?;
                 upward_report = crate::compatible_machine::export_upward(source, None)?;
+                let transforms = args.saved_transform.ordered();
+                if !transforms.is_empty() {
+                    opened
+                        .project_mut()
+                        .unwrap()
+                        .apply_cli_saved_transforms(None, transforms)
+                        .map_err(load_error)?;
+                }
                 for object in opened.project().unwrap().objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }

@@ -97,6 +97,12 @@ impl CliPresetProject {
         self.loaded.as_deref().map(LoadedProfileProject::project)
     }
 
+    pub fn project_mut(&mut self) -> Option<&mut Project> {
+        self.loaded
+            .as_deref_mut()
+            .map(LoadedProfileProject::project_mut)
+    }
+
     /// Validate a signed saved-project plate selector (`OrcaSlicer.cpp:5291-5299`):
     /// 0 selects all plates, 1..=plate count selects one plate.
     pub fn validate_plate_selection(&self, selection: i32) -> Result<u32, SliceError> {
@@ -277,6 +283,7 @@ impl CliPresetProject {
             allow_rotations: context.cli_arrange_rotations,
             align_to_y_axis: context.cli_align_to_y_axis,
             plain_load: true,
+            transforms: context.cli_saved_transforms(),
             skip_objects: context.cli_skip_objects,
             repetitions: context.cli_repetitions,
         };
