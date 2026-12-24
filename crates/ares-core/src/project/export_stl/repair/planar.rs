@@ -2,10 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::{
-    Face, Failure, OPEN_SHELL, Vertex, cdt, cdt2, cross, dot, find, surface::add_vertex, union,
-    unsupported,
-};
+use super::{Face, Failure, Vertex, cdt, cdt2, cross, dot, find, surface::add_vertex, union};
 
 type Point = [f64; 3];
 
@@ -48,12 +45,8 @@ pub(super) fn fill_holes(
         return Err(Failure::NoVolume);
     }
     left.try_for_each(|(border, _)| {
-        match cdt2::hole_patch(vertices, faces, &border.ring) {
+        match cdt2::hole_patch(vertices, faces, &border.ring)? {
             Some(patch) => faces.extend(patch),
-            // Above 100 edges MeshRepair.cpp:824-830 searches a 3D
-            // Delaunay triangulation whose choice varies between runs;
-            // keep refusing those holes instead of forcing a fan.
-            None if border.ring.len() > 100 => return Err(unsupported(OPEN_SHELL).into()),
             None => faces.extend(centroid_fan(vertices, free_vertices, &border.ring)),
         }
         Ok(())
