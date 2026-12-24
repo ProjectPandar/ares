@@ -255,9 +255,12 @@ pub(in crate::options) fn collect_range_errors(
         for element in &mut elements {
             element.percent |= percent && !element.nil;
         }
-        if elements.iter().any(|element| {
-            !(element.nil && metadata.nullable) && !is_value_valid(element.value, metadata)
-        }) {
+        // coInts nil elements carry `INT_NIL` (> max → reject, even when
+        // nullable); float nil elements carry `NaN` → nullable check.
+        if elements
+            .iter()
+            .any(|element| !is_value_valid(element.value, metadata))
+        {
             let min = metadata.min.unwrap_or(-(f32::MAX) as f64);
             let max = metadata.max.unwrap_or(f32::MAX as f64);
             let serialized = serialize_value(&elements);
