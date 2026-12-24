@@ -88,8 +88,8 @@ const plater = {
       instance,
       (settings as Parameters<PlaterSession["fillBedWithInstances"]>[2]) ?? (await session.arrangeSettings()).defaults,
     ),
-  splitToObjects: (object: number) =>
-    (session as unknown as { splitToObjects: (object: number) => Promise<unknown> }).splitToObjects(object),
+  splitToObjects: (object: number, keepZ = false) => session.splitToObjects(object, keepZ),
+  wouldSplitLeaveFloatingParts: (object: number) => session.wouldSplitLeaveFloatingParts(object),
   increaseInstances: (object: number, num = 1) => session.increaseInstances(object, num),
   setNumberOfCopies: (object: number, num: number) => session.setNumberOfCopies(object, num),
   splitToParts: (object: number, volume: number) =>
