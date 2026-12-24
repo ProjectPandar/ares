@@ -5,7 +5,9 @@
 
 use ares_core::{Clipboard, ConfigOverrides, PlaterSession};
 
+use super::super::plater_archive::{read_entry, rewrite_archive};
 use super::{assert_oracle_like_native, load};
+use crate::runner::repo_root;
 
 /// One 50 x 14 x 12 prism at (80, 50, 6) on a 270 x 270 bed.
 const SINGLE: &str = "tests/parity/planar-cut/clone-single.3mf";
@@ -124,4 +126,124 @@ fn pasting_on_the_second_plate_slices_that_plate_like_native() {
     assert_eq!(session.plates()[0].instances, vec![(0, 0)]);
     assert_eq!(session.plates()[1].instances, vec![(1, 0)]);
     assert_saved_like_native("copy-paste-plate-two", &session, 2);
+}
+
+const PARTS_TWO: &str = "tests/parity/planar-cut/clipboard-parts-two.3mf";
+const MODIFIER: &str = "tests/parity/planar-cut/split-nonmodel-modifier.3mf";
+
+/// The first object's solid pasted into the second one, which is turned, scaled and mirrored. The
+/// first gets a modifier, since a copy of an object's only part is a copy of the object.
+fn pasted_part() -> PlaterSession {
+    let mut session = load(PARTS_TWO);
+    let mut clipboard = Clipboard::default();
+    load(MODIFIER)
+        .copy_parts(&[(0, 0, 1)], &mut clipboard)
+        .unwrap();
+    session.paste_parts(0, 0, &clipboard).unwrap();
+    session.copy_parts(&[(0, 0, 0)], &mut clipboard).unwrap();
+    session.paste_parts(1, 0, &clipboard).unwrap();
+    session
+}
+
+/// Slices the live session and the reloaded file against Native on the saved file.
+fn assert_session_and_saved_like_native(label: &str, session: &PlaterSession) {
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_oracle_like_native(label, session, saved, 1);
+    assert_saved_like_native(label, session, 1);
+}
+
+/// Only the saved project: the pasted part is at y = -19/3, which the file keeps to 9 digits
+/// (`bbs_3mf.cpp:7151`), so the live session slices another number than Native reads.
+#[test]
+fn a_part_pasted_into_a_turned_scaled_mirrored_instance_slices_like_native() {
+    assert_saved_like_native("paste-part", &pasted_part(), 1);
+}
+
+#[test]
+fn an_object_with_its_first_part_deleted_slices_like_native() {
+    let mut session = pasted_part();
+    session.delete_volumes(&[(1, 0, 0)]).unwrap();
+    assert_eq!(session.project().objects()[1].volumes().len(), 1);
+    assert_session_and_saved_like_native("delete-part", &session);
+}
+
+const SECOND_COMPONENT: &str = r#"objectid="2" p:UUID="00010001-b206-40ff-9872-83e8017abed1" transform="1 0 0 0 1 0 0 0 1 10 0 0"/>"#;
+const SECOND_PART: &str = r#"<part id="2" subtype="modifier_part">
+      <metadata key="name" value="cut-prism.stl"/>
+      <metadata key="matrix" value="1 0 0 20 0 1 0 0 0 0 1 0 0 0 0 1"/>"#;
+const OBJECT_SETTINGS: &str = r#"<metadata key="extruder" value="1"/>"#;
+
+/// `split-nonmodel-modifier.3mf`, two equal meshes in one object, with every `from` replaced.
+fn edited(replacements: &[(&str, &str)]) -> Vec<u8> {
+    let input = std::fs::read(repo_root().join(MODIFIER)).unwrap();
+    let entries = ["3D/3dmodel.model", "Metadata/model_settings.config"];
+    for (from, _) in replacements {
+        assert!(
+            entries
+                .iter()
+                .any(|entry| read_entry(&input, entry).contains(from)),
+            "{from}"
+        );
+    }
+    rewrite_archive(&input, |name, text| {
+        entries.contains(&name).then(|| {
+            replacements
+                .iter()
+                .fold(text.to_owned(), |text, (from, to)| text.replace(from, to))
+        })
+    })
+}
+
+/// The lower of two solids has 5 walls, is turned by 90 degrees and ends 2 under the bed. Without
+/// the upper one it is the object: the 5 walls replace the object's 3, its matrix moves into the
+/// instance, and the object goes onto the bed. The oracle is that object written by hand: the
+/// instance is at (80 + 10, 50, 6 - 14) and rises by 14.
+#[test]
+fn the_last_part_with_its_settings_and_position_slices_like_native() {
+    let input = edited(&[
+        (
+            OBJECT_SETTINGS,
+            r#"<metadata key="extruder" value="1"/><metadata key="wall_loops" value="3"/>"#,
+        ),
+        (
+            SECOND_COMPONENT,
+            r#"objectid="2" p:UUID="00010001-b206-40ff-9872-83e8017abed1" transform="0 1 0 -1 0 0 0 0 1 10 0 -14"/>"#,
+        ),
+        (
+            SECOND_PART,
+            r#"<part id="2" subtype="normal_part">
+      <metadata key="name" value="cut-prism.stl"/>
+      <metadata key="matrix" value="0 -1 0 10 1 0 0 0 0 0 1 -14 0 0 0 1"/>
+      <metadata key="wall_loops" value="5"/>"#,
+        ),
+    ]);
+    let oracle = edited(&[
+        (
+            OBJECT_SETTINGS,
+            r#"<metadata key="extruder" value="1"/><metadata key="wall_loops" value="5"/>"#,
+        ),
+        (
+            r#"    <component p:path="/3D/Objects/cut-prism.stl_1.model" objectid="2" p:UUID="00010001-b206-40ff-9872-83e8017abed1" transform="1 0 0 0 1 0 0 0 1 10 0 0"/>
+"#,
+            "",
+        ),
+        (
+            r#"    <part id="2" subtype="modifier_part">
+      <metadata key="name" value="cut-prism.stl"/>
+      <metadata key="matrix" value="1 0 0 20 0 1 0 0 0 0 1 0 0 0 0 1"/>
+      <mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>
+    </part>
+"#,
+            "",
+        ),
+        (
+            r#"transform="1 0 0 0 1 0 0 0 1 80 50 6""#,
+            r#"transform="0 1 0 -1 0 0 0 0 1 90 50 6""#,
+        ),
+    ]);
+    let mut session = PlaterSession::load(input).unwrap();
+    assert_eq!(session.project().objects()[0].volumes().len(), 2);
+    session.delete_volumes(&[(0, 0, 0)]).unwrap();
+    assert_oracle_like_native("last-part", &session, oracle, 1);
+    assert_session_and_saved_like_native("last-part-saved", &session);
 }
