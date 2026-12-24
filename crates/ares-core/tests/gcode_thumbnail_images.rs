@@ -204,7 +204,7 @@ async fn empty_caller_images_preserve_complete_stream_without_new_validation() {
         project::ENDER3,
         "bad, 1000x24/UNKNOWN",
         Vec::new(),
-        Control::ExistingLoadError,
+        Control::CompleteStream,
     )
     .await;
 }
@@ -224,7 +224,7 @@ async fn bbl_supplied_images_preserve_complete_stream_and_original_load_errors()
         project::BBL,
         "bad, 1000x24/UNKNOWN",
         vec![samples::asymmetric()],
-        Control::ExistingLoadError,
+        Control::CompleteStream,
     )
     .await;
 }

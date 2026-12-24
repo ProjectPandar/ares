@@ -55,10 +55,15 @@ impl Catalog {
                         == Some("system")))
         });
         let Some(admitted) = matches.next() else {
+            let reason = if self.manifest_sources.contains(source_identity) {
+                PresetAdmissionReason::SourceNotInstantiated
+            } else {
+                PresetAdmissionReason::NotFound
+            };
             return Err(SliceError::PresetAdmission(PresetAdmissionError {
                 kind: kind_name(kind).to_owned(),
                 source: source.to_owned(),
-                reason: PresetAdmissionReason::NotFound,
+                reason,
             }));
         };
         if matches.next().is_some() {
@@ -120,6 +125,7 @@ impl Catalog {
             vendor_models: Vec::new(),
             installed_printers: None,
             direct_imports: false,
+            manifest_sources: Vec::new(),
         }
     }
 
@@ -128,6 +134,12 @@ impl Catalog {
     /// resolver bypass at `OrcaSlicer.cpp:2121-2123`).
     pub(in crate::profiles) fn enable_direct_imports(&mut self) {
         self.direct_imports = true;
+    }
+
+    pub(in crate::profiles) fn mark_source_manifest(&mut self, identity: &SourceIdentity) {
+        if !self.manifest_sources.contains(identity) {
+            self.manifest_sources.push(identity.clone());
+        }
     }
 
     /// `PresetBundle::import_json_presets` holding semantics: imports join

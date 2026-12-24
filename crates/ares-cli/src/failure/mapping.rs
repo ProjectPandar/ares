@@ -368,14 +368,19 @@ pub(crate) fn slice_error_to_failure_staged(
         | SliceError::Canceled
         | SliceError::SliceData(_)
         | SliceError::UnsupportedModelFormat { .. }
-        | SliceError::UnsupportedProjectFeature(_) => CliFailure::Legacy(Box::new(error)),
+        | SliceError::UnsupportedProjectFeature(_)
+        | SliceError::VendorVersionInvalid { .. } => CliFailure::Legacy(Box::new(error)),
         // OrcaSlicer.cpp:2216–2220 logs lexical preset rejection, without a stderr line.
         SliceError::PresetScalarOverflow(_) => CliFailure::invalid_preset_file(output),
         SliceError::PresetAdmission(reason) => CliFailure::preset_admission(output, reason),
-        SliceError::InvalidPresetFile(_) => CliFailure::config_file_error(
+        SliceError::InvalidPresetFile(failure) => CliFailure::config_file_error(
             #[cfg(target_os = "linux")]
             output,
-            format!("{error}\n"),
+            match failure {
+                ares_core::PresetFileFailure::Message(message) => format!("{message}\n"),
+                ares_core::PresetFileFailure::NoMessage => String::new(),
+                ares_core::PresetFileFailure::NoNewline(message) => message.clone(),
+            },
         ),
     }
 }

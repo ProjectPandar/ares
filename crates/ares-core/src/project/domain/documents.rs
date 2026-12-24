@@ -40,6 +40,10 @@ impl PlateMetadata {
     pub fn instances(&self) -> &[[u32; 3]] {
         &self.instances
     }
+
+    pub(crate) fn add_instance(&mut self, instance: [u32; 3]) {
+        self.instances.push(instance);
+    }
 }
 
 impl super::Project {
