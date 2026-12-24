@@ -1,8 +1,10 @@
 use super::super::{EmitState, LiftMode, arc};
 
 mod eager;
+mod mode;
 mod printable_area;
 mod spiral;
+pub(in crate::project_slice::gcode_emit) use mode::auto_lift_type;
 
 pub(in crate::project_slice::gcode_emit::motion) use eager::{
     append_eager, append_linear, append_spiral_vase,
