@@ -266,6 +266,7 @@ fn export_json(
             .map_err(io::Error::other)?
     } else {
         let presets = LoadSettingsRequest {
+            resources_root: None,
             settings: &[],
             filaments: &[],
             loaded_sources: None,
@@ -326,6 +327,7 @@ fn export_explicit(
         )
         .map_err(|error| match error {
             SliceError::PresetAdmission(_)
+            | SliceError::PresetFileNotFound { .. }
             | SliceError::ProcessNotCompatible
             | SliceError::FilamentSupportCount { .. }
             | SliceError::FilamentSupportPaletteMismatch { .. } => {

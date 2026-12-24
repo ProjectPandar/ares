@@ -11,6 +11,7 @@ pub(crate) fn is_preset_stage_error(error: &SliceError) -> bool {
     matches!(
         error,
         SliceError::ProcessNotCompatible
+            | SliceError::PresetFileNotFound { .. }
             | SliceError::FilamentSupportCount { .. }
             | SliceError::FilamentSupportPaletteMismatch { .. }
             | SliceError::InvalidPrinterTechnology

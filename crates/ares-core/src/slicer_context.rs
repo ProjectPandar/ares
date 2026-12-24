@@ -88,9 +88,20 @@ pub struct SlicerContext<'a> {
     skip_modified_gcodes: bool,
     allow_mix_temp: bool,
     model_metadata: &'a [(String, String)],
+    installed_resources: Option<String>,
 }
 
 impl<'a> SlicerContext<'a> {
+    #[must_use]
+    pub fn with_installed_resources(mut self, root: String) -> Self {
+        self.installed_resources = Some(root);
+        self
+    }
+
+    pub(crate) fn installed_resources(&self) -> Option<&str> {
+        self.installed_resources.as_deref()
+    }
+
     pub fn new(seed: u32) -> Self {
         Self {
             seed,
@@ -133,6 +144,7 @@ impl<'a> SlicerContext<'a> {
             skip_modified_gcodes: false,
             allow_mix_temp: false,
             model_metadata: &[],
+            installed_resources: None,
         }
     }
 

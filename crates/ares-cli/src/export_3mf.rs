@@ -325,6 +325,7 @@ pub(super) async fn run_direct(
                     .with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
+            SliceError::PresetFileNotFound { .. } => slice_failure(err, &output, 0),
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();
                 slice_failure(err, &output, 0)
@@ -342,6 +343,7 @@ pub(super) async fn run_direct(
                 slice_failure(err, &output, 0)
             }
             SliceError::PresetAdmission(_)
+            | SliceError::LoadedFilamentsExceedProject { .. }
             | SliceError::FileVersionNotSupported
             | SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
                 err,

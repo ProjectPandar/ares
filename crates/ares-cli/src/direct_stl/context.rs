@@ -39,7 +39,11 @@ impl ValidationWarnings {
 }
 
 pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
+    let resources_root = crate::installed_resources::resolve(None)
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
     SlicerContext::new(0)
+        .with_installed_resources(resources_root)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_no_check(args.no_check)
         .with_allow_mix_temp(args.allow_mix_temp)

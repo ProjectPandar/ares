@@ -341,4 +341,34 @@ impl CliFailure {
         }
         self
     }
+
+    pub(crate) fn missing_switch_process(
+        #[cfg(target_os = "linux")] output: &Path,
+        path: &str,
+    ) -> Self {
+        Self::Family(Box::new(FamilyFailure {
+            return_code: -3,
+            #[cfg(target_os = "linux")]
+            plate_index: 0,
+            #[cfg(target_os = "linux")]
+            layer_height: 0.0,
+            #[cfg(target_os = "linux")]
+            wall_loops: 0,
+            #[cfg(target_os = "linux")]
+            sparse_infill_density: 0.0,
+            #[cfg(target_os = "linux")]
+            error_string: "The input files to the slicer are not found.".to_owned(),
+            upward_machines: Vec::new(),
+            downward_machines: Vec::new(),
+            #[cfg(target_os = "linux")]
+            warnings: Vec::new(),
+            #[cfg(target_os = "linux")]
+            plate_warning: None,
+            #[cfg(target_os = "linux")]
+            completed: Vec::new(),
+            stderr: format!("operator(): can not find setting file: {path}\n"),
+            #[cfg(target_os = "linux")]
+            output: output.to_owned(),
+        }))
+    }
 }

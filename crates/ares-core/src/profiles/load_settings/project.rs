@@ -41,6 +41,7 @@ pub(crate) fn project_for_3mf_export(
                 direct_stl_machine: None,
                 filament_indices: Vec::new(),
                 filament_different: Vec::new(),
+                resources_root: None,
             },
         )
     } else {
@@ -104,23 +105,6 @@ pub(crate) fn project_for_3mf_export(
         (None, &crate::plater::NO_EDITS),
         None,
     )?;
-    if names.machine.is_some() && names.process.is_none() && project.documents().bbl_family_3mf {
-        let embedded = match names.embedded.or(embedded_raw) {
-            Some(config) => config,
-            None => read_embedded_project_settings(input)?,
-        };
-        let original = embedded
-            .get("print_settings_id")
-            .and_then(|value| value.element(0))
-            .and_then(RawConfigValue::token)
-            .unwrap_or_default();
-        if !original.is_empty() && project.settings().project.preset.print_settings_id.0 != original
-        {
-            return Err(invalid(
-                "unsupported 3MF export: machine-switch project-embedded preset".to_owned(),
-            ));
-        }
-    }
     Ok((project, preparation))
 }
 

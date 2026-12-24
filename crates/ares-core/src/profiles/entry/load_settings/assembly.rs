@@ -109,8 +109,12 @@ pub async fn slice_assembly(
         .map(|processed| processed.gcode);
     }
     let bytes = assembly.archive().map_or(&[][..], |file| file.bytes);
-    with_load_settings_source((input, bytes, None), request, None, false, |source| {
-        slice_source(source, metadata, false, context)
-    })
+    with_load_settings_source(
+        (input, bytes, None),
+        request,
+        (None, None),
+        false,
+        |source| slice_source(source, metadata, false, context),
+    )
     .map(|processed| processed.gcode)
 }

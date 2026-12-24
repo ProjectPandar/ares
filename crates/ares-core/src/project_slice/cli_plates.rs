@@ -308,9 +308,15 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         orient,
                         sliced_plate: &mut report,
                     },
-                    retained_refresh.map(|refresh| {
-                        crate::profiles::ProjectPresetRefresh::native(refresh, skip_modified_gcodes)
-                    }),
+                    (
+                        None,
+                        retained_refresh.map(|refresh| {
+                            crate::profiles::ProjectPresetRefresh::native(
+                                refresh,
+                                skip_modified_gcodes,
+                            )
+                        }),
+                    ),
                     false,
                     run,
                 )

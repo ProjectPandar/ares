@@ -13,7 +13,6 @@ use crate::{
 };
 
 pub(crate) mod arrange;
-
 pub(crate) mod clone_objects;
 mod context;
 mod export_settings;
@@ -249,6 +248,7 @@ pub(super) async fn run(
                 &single_input,
                 filename,
                 LoadSettingsRequest {
+                    resources_root: None,
                     loaded_sources: Some(&loaded_sources),
                     settings: &settings,
                     filaments: &filaments,

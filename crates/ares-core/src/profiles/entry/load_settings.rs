@@ -58,7 +58,7 @@ pub fn export_stl_settings(
     with_load_settings_source(
         (ProjectInput::ImportedStl(&model), &[], None),
         request,
-        None,
+        (None, None),
         false,
         |source| compose::export_stl_settings_project(&source, has_presets),
     )
@@ -101,6 +101,7 @@ pub(super) fn slice_load_settings_source(
     (metadata, record_moves): (GenerationMetadata, bool),
     context: SlicerContext<'_>,
 ) -> Result<crate::ProcessedGCode, SliceError> {
+    let resources_root = context.installed_resources().map(str::to_owned);
     let embedded_raw = loaded
         .as_deref()
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
@@ -136,8 +137,12 @@ pub(super) fn slice_load_settings_source(
             embedded_raw.as_ref(),
         ),
         request,
-        refresh
-            .map(|presets| ProjectPresetRefresh::native(presets, context.skip_modified_gcodes())),
+        (
+            resources_root.as_deref(),
+            refresh.map(|presets| {
+                ProjectPresetRefresh::native(presets, context.skip_modified_gcodes())
+            }),
+        ),
         true,
         |mut source| {
             if let Some(profile) = source.profile.as_mut() {
@@ -181,7 +186,7 @@ pub async fn slice_stl_with_load_settings_for_export(
     with_load_settings_source(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
-        None,
+        (None, None),
         false,
         |source| {
             slice_source_with_archive(
@@ -206,7 +211,7 @@ pub async fn slice_imported_stl_with_load_settings_processed(
     with_load_settings_source(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
-        None,
+        (None, None),
         true,
         |source| slice_source(source, metadata, record_moves, context),
     )
@@ -225,7 +230,7 @@ pub async fn slice_obj_with_load_settings_processed(
     with_load_settings_source(
         (ProjectInput::ImportedObj(&volume), &[], None),
         request,
-        None,
+        (None, None),
         false,
         |source| slice_source(source, metadata, record_moves, context),
     )
@@ -238,7 +243,7 @@ pub(crate) fn with_load_settings_source<T>(
         Option<&crate::project::raw_settings::ProjectSettingsRaw>,
     ),
     request: LoadSettingsSliceRequest<'_>,
-    refresh: Option<ProjectPresetRefresh<'_>>,
+    (resources_root, refresh): (Option<&str>, Option<ProjectPresetRefresh<'_>>),
     stl_slice: bool,
     body: impl FnOnce(ProjectSource<'_>) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
@@ -266,6 +271,7 @@ pub(crate) fn with_load_settings_source<T>(
         settings,
         filaments,
         overrides,
+        resources_root,
     };
     let overlay = stl_slice && !uptodate && overrides.is_empty();
     let (composed, load_names) =

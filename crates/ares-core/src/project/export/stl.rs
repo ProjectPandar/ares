@@ -140,7 +140,7 @@ pub fn export_imported_stl_3mf_with_arrange_options(
     with_load_settings_source(
         (ProjectInput::ImportedStl(model), &[], None),
         request,
-        None,
+        (None, None),
         false,
         |source| {
             let profile = source.profile.expect("loaded settings profile");
