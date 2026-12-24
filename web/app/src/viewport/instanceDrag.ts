@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { CoordinateType, InstanceFrame } from "@ares-slicer/wasm";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ConvexHull } from "three/addons/math/ConvexHull.js";
 import type { GizmoHit } from "./gizmos";
 import { objectScaleMatrix } from "./handleFrame";
 import { grabberAxes, scaleRatio } from "./scaleGizmo";
@@ -45,6 +46,7 @@ type Drag = DragHit & {
   matrix: THREE.Matrix4;
   center: THREE.Vector3;
   pivot: THREE.Vector3 | null;
+  hull: THREE.Vector3[] | null;
   last: THREE.Vector3;
   started: boolean;
   displacement: THREE.Vector3;
@@ -55,6 +57,56 @@ type Drag = DragHit & {
 const UP = new THREE.Vector3(0, 0, 1);
 /** `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`): Selection::ensure_not_below_bed raises a previewed instance. */
 const SINKING_MIN_Z_THRESHOLD = 0.05;
+
+/** Model-part convex hull vertices in the instance group's local frame. */
+function modelPartHull(group: THREE.Object3D): THREE.Vector3[] {
+  const points: THREE.Vector3[] = [];
+  const point = new THREE.Vector3();
+  const local = new THREE.Matrix4();
+  const toGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  group.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || node.userData.volumeType !== "ModelPart") return;
+    const positions = node.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+    if (!positions) return;
+    local.multiplyMatrices(toGroup, node.matrixWorld);
+    for (let index = 0; index < positions.count; index++) {
+      points.push(point.fromBufferAttribute(positions, index).applyMatrix4(local).clone());
+    }
+  });
+  if (points.length < 4) return points;
+  const hull = new ConvexHull().setFromPoints(points);
+  if (hull.faces.length === 0) return points;
+  const vertices = new Set<THREE.Vector3>();
+  for (const face of hull.faces) {
+    let edge = face.edge;
+    do {
+      vertices.add(edge.head().point);
+      edge = edge.next;
+    } while (edge !== face.edge);
+  }
+  return vertices.size === 0 ? points : [...vertices];
+}
+
+/** Exact world top of the drawn model-part meshes (`Selection::ensure_not_below_bed`). */
+function modelPartTop(group: THREE.Object3D, hull: () => THREE.Vector3[]): number {
+  const cheap = new THREE.Box3();
+  let hasParts = false;
+  group.traverse((node) => {
+    if (node instanceof THREE.Mesh && node.userData.volumeType === "ModelPart") {
+      hasParts = true;
+      cheap.expandByObject(node, false);
+    }
+  });
+  if (!hasParts) return Infinity;
+  if (cheap.min.z >= SINKING_MIN_Z_THRESHOLD) return cheap.max.z;
+  const e = group.matrixWorld.elements;
+  let maxZ = -Infinity;
+  for (const point of hull()) {
+    const z = e[2] * point.x + e[6] * point.y + e[10] * point.z + e[14];
+    if (z > maxZ) maxZ = z;
+  }
+  return maxZ;
+}
 
 /**
  * GLCanvas3D::on_mouse dragging (`m_mouse.drag`): a press on an instance starts a move on the
@@ -96,10 +148,12 @@ export function attachInstanceDrag(
       current.group.matrix.multiplyMatrices(total, current.matrix);
     }
     current.group.updateMatrixWorld(true);
-    const maxZ = new THREE.Box3().setFromObject(current.group).max.z;
-    if (maxZ < SINKING_MIN_Z_THRESHOLD) {
-      current.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
-      current.group.updateMatrixWorld(true);
+    if (!current.gizmo || current.gizmo.kind === "axis") {
+      const maxZ = modelPartTop(current.group, () => (current.hull ??= modelPartHull(current.group)));
+      if (maxZ < SINKING_MIN_Z_THRESHOLD) {
+        current.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
+        current.group.updateMatrixWorld(true);
+      }
     }
     canvas.dataset.dragMatrix = JSON.stringify(current.group.matrix.toArray());
     scene.previewed();
@@ -120,6 +174,7 @@ export function attachInstanceDrag(
         matrix: group.matrix.clone(),
         center,
         pivot: null,
+        hull: null,
         last,
         started: false,
         displacement: new THREE.Vector3(),

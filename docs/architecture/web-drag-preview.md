@@ -48,6 +48,14 @@ visibly slow.
     pivot. The angle is the one the pointer sweeps about the ring's centre.
   - Scale gizmo: the grabber's total ratio about the instance box centre, the core's
     `dragging_center` (`:2547`).
+  - Canvas drag and Move gizmo then apply `Selection::ensure_not_below_bed`: if the drawn
+    `ModelPart` meshes' top falls below `SINKING_MIN_Z_THRESHOLD`, the preview is raised by the
+    same offset. A cheap box check skips the exact bound when its `min.z` is already at the
+    threshold; otherwise the top comes from the model-part vertices with the previewed world
+    matrix, using convex-hull points built lazily on the first move that needs them and kept for
+    that drag. Modifier volumes do not count. Rotate and Scale show their matrix as it is:
+    `Selection::rotate` and `Selection::scale_and_translate` do not call
+    `ensure_not_below_bed`.
   - The open gizmo is placed on the previewed instance, so its handles follow the drag.
   - The previewed matrix is published as the canvas's `data-drag-matrix` while the drag lasts.
 - On `pointerup` (and `pointercancel`) a drag that moved commits once. The single
@@ -68,7 +76,8 @@ visibly slow.
 - **Rotate and scale:** the step-wise shell dropped onto the bed after every step, so a turn
   about X or Y and every scale differ from Orca. The new commit drops once on release, which is
   Orca's result. Rotations about one axis add up, and scale ratios multiply, so one call with the
-  total equals Orca's `m_cache`-relative transform.
+  total equals Orca's `m_cache`-relative transform. Neither preview nor commit applies the bed
+  limit, as `Selection::rotate` and `scale_and_translate` do not.
 
 ## Tests
 
@@ -103,6 +112,12 @@ it with the worker messages to `target/web-e2e/drag-preview/result.json`. The sa
 the per-step shell records the step-wise numbers for comparison (it fails there). Both are
 copied under the run's log directory.
 
+`dragFloorPreview.spec.ts` compares the previewed matrix with the committed matrix after the
+drag ends below the bed: a rotated non-box STL moved on the Move Z handle, a Rotate ring drag of
+a thin plate, a Scale drag of a thin plate, and a model whose modifier reaches above its model
+part. The move cases exercise the floor raise; the rotate and scale cases keep the thin plate
+where the commit does, with no raise; the last checks that modifiers do not change the bound.
+
 `firstFrame.spec.ts` drags the model at the canvas centre. While the pointer moves, each
 `GLCanvas3D::on_mouse` dragging branch sets `m_dirty = true` (`GLCanvas3D.cpp:5164-5222`) and
 draws at most once; the release calls `do_move(L("Move object"))` (`:5371-5372`), whose
@@ -117,8 +132,6 @@ commit has changed `data-instances` and the viewport has drawn it. The existing
 
 - `Selection::synchronize_unselected_instances` during a drag (`Selection.cpp:1435, 1469,
   1697`): sibling instances follow on release, not while dragging.
-- `Selection::ensure_not_below_bed` during a drag (`:1335, 1994, 3159`): the preview may dip
-  below the bed until the release drop.
 - The Rotate gizmo's placement. Orca centres the rings on the bounding sphere and sizes them by
   its radius (`GLGizmoRotate::init_data_from_selection`, `Gizmos/GLGizmoRotate.cpp:236-247`),
   and measures the pointer's angle about that centre. The web gizmo is centred on the box centre
