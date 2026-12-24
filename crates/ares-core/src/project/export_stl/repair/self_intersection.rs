@@ -150,10 +150,16 @@ pub(super) fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
 
 /// Sign of orient2d(a, b, p) on axes (u, v).
 pub(super) fn orient2d_sign(a: Point, b: Point, p: Point, u: usize, v: usize) -> i32 {
-    let value = f64::from(b[u] - a[u]) * f64::from(p[v] - a[v])
-        - f64::from(b[v] - a[v]) * f64::from(p[u] - a[u]);
-    let perm = f64::from(b[u] - a[u]).abs() * f64::from(p[v] - a[v]).abs()
-        + f64::from(b[v] - a[v]).abs() * f64::from(p[u] - a[u]).abs();
+    let (bua, bva) = (
+        f64::from(b[u]) - f64::from(a[u]),
+        f64::from(b[v]) - f64::from(a[v]),
+    );
+    let (pua, pva) = (
+        f64::from(p[u]) - f64::from(a[u]),
+        f64::from(p[v]) - f64::from(a[v]),
+    );
+    let value = bua * pva - bva * pua;
+    let perm = bua.abs() * pva.abs() + bva.abs() * pua.abs();
     if value.abs() > perm * f64::EPSILON * 65536.0 {
         return sign_of(value);
     }
