@@ -10,6 +10,7 @@ import type {
   CoordinateType,
   ArrangeSettingsModel,
   FilamentTarget,
+  VolumeKey,
   InstanceKey,
   FlushingVolumes,
   FlushingVolumesRoute,
@@ -213,6 +214,15 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   assemble = (objects: readonly number[], instances: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "assemble", objects, instances });
   pasteClipboard = (): Promise<PlaterLayout> => this.edit({ op: "pasteClipboard" });
+  copyParts = (selection: readonly VolumeKey[]): Promise<PlaterLayout> => this.edit({ op: "copyParts", selection });
+  cutParts = (selection: readonly VolumeKey[]): Promise<PlaterLayout> => this.edit({ op: "cutParts", selection });
+  deleteVolumes = (selection: readonly VolumeKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "deleteVolumes", selection });
+  removeParts = (selection: readonly VolumeKey[]): Promise<PlaterLayout> => this.edit({ op: "removeParts", selection });
+  pasteParts = (object: number, instance: number): Promise<PlaterLayout> =>
+    this.edit({ op: "pasteParts", object, instance });
+  layout = async (): Promise<PlaterLayout> =>
+    (await this.request({ kind: "platerLayout", sessionId: this.sessionId })) as PlaterLayout;
   cloneObjects = (
     selection: readonly InstanceKey[],
     count: number,
