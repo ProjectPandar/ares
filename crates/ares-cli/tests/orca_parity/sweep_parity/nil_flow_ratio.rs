@@ -79,6 +79,37 @@ fn nil_flow_ratio_first_filament_refuses_like_native() {
 }
 
 #[test]
+fn nil_flow_ratio_x1c_first_filament_refuses_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root("sweep-fix1-nil-x1c-first-");
+    let [machine, process]: [String; 2] = profiles(&[
+        "BBL/machine/Bambu Lab X1 Carbon 0.4 nozzle.json",
+        "BBL/process/0.20mm Standard @BBL X1C.json",
+    ])
+    .try_into()
+    .unwrap();
+    let [filament]: [String; 1] = profiles(&["BBL/filament/Bambu PLA Basic @BBL X1C.json"])
+        .try_into()
+        .unwrap();
+    let argv = [
+        "--slice".into(),
+        "0".into(),
+        "--outputdir".into(),
+        "out".into(),
+        "--load-settings".into(),
+        format!("{machine};{process}").into(),
+        "--load-filaments".into(),
+        format!("{filament};{filament}").into(),
+        "--filament-flow-ratio=nil,1".into(),
+        repo_root().join(MODEL).into_os_string(),
+    ]
+    .map(OsString::from);
+    super::compare_refusal(&runner, &root, &argv, 205);
+}
+
+#[test]
 fn nil_flow_ratio_second_used_filament_refuses_like_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
