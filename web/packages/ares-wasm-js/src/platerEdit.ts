@@ -1,9 +1,9 @@
 import type { PlaterEdit, WorkerRequest } from "./protocol.js";
-import type { PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
+import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
 import { dropPlateViewers } from "./workerViewer.js";
 
 /** Applies one `platerEdit` request to its session. */
-export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
+export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: PlaterClipboard) {
   switch (edit.op) {
     case "autoOrient":
       return session.autoOrient(edit.selectedObject, edit.currentPlate);
@@ -134,8 +134,21 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit) {
       return session.toggleAutoDrop(Uint32Array.from(edit.objects));
     case "setAutoDrop":
       return session.setAutoDrop(Uint32Array.from(edit.objects), edit.value);
-    case "cloneObject":
-      return session.cloneObject(edit.object, edit.count, edit.arrange, JSON.stringify(edit.settings));
+    case "copySelection":
+      return session.copySelection(Uint32Array.from(edit.selection.flat()), clipboard);
+    case "cutSelection":
+      return session.cutSelection(Uint32Array.from(edit.selection.flat()), clipboard);
+    case "deleteSelection":
+      return session.deleteSelection(Uint32Array.from(edit.selection.flat()));
+    case "pasteClipboard":
+      return session.pasteClipboard(clipboard);
+    case "cloneObjects":
+      return session.cloneObjects(
+        Uint32Array.from(edit.selection.flat()),
+        edit.count,
+        edit.arrange ? JSON.stringify(edit.settings) : undefined,
+        clipboard,
+      );
     case "deleteInstance":
       return session.deleteInstance(edit.object, edit.instance);
     case "deleteAllObjects":

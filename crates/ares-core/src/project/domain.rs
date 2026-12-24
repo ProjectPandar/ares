@@ -3,6 +3,7 @@ pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
 mod cli_transform;
+mod clipboard_object;
 mod clone_object;
 mod cut;
 mod import_slice;

@@ -10,6 +10,7 @@ import type {
   CoordinateType,
   ArrangeSettingsModel,
   FilamentTarget,
+  InstanceKey,
   FlushingVolumes,
   FlushingVolumesRoute,
   LayerHeightProfileEdit,
@@ -193,8 +194,19 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   toggleAutoDrop = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "toggleAutoDrop", objects });
   setAutoDrop = (objects: readonly number[], value: boolean): Promise<PlaterLayout> =>
     this.edit({ op: "setAutoDrop", objects, value });
-  cloneObject = (object: number, count: number, arrange: boolean, settings: ArrangeSettings): Promise<PlaterLayout> =>
-    this.edit({ op: "cloneObject", object, count, arrange, settings });
+  copySelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "copySelection", selection });
+  cutSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "cutSelection", selection });
+  deleteSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "deleteSelection", selection });
+  pasteClipboard = (): Promise<PlaterLayout> => this.edit({ op: "pasteClipboard" });
+  cloneObjects = (
+    selection: readonly InstanceKey[],
+    count: number,
+    arrange: boolean,
+    settings: ArrangeSettings,
+  ): Promise<PlaterLayout> => this.edit({ op: "cloneObjects", selection, count, arrange, settings });
 
   /** "Delete" of one instance (`Plater::remove_selected`); a lone instance deletes its object. */
   deleteInstance(object: number, instance: number): Promise<PlaterLayout> {

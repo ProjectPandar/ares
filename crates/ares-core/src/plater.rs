@@ -17,7 +17,9 @@ mod arrange_job;
 mod arrange_settings;
 mod cad;
 mod center;
-mod clone;
+mod clipboard;
+mod clipboard_grid;
+mod clipboard_placement;
 mod clone_sort;
 mod coordinates;
 mod current_plate;
@@ -93,6 +95,7 @@ pub(crate) use arrange_job::{
     arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
     arrange_cli_stl_with_options, place_cli_assembly_list,
 };
+pub use clipboard::Clipboard;
 pub use coordinates::{CoordinateType, InstanceFrame, PositionEdit};
 pub use edits::PlaterEdits;
 pub(crate) use initial_plate::{

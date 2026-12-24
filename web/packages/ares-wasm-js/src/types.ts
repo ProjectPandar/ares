@@ -35,6 +35,9 @@ export interface FilamentTarget {
   volume?: number;
 }
 
+/** One whole model instance: `Scene.objects[object].instances[instance]`. */
+export type InstanceKey = readonly [number, number];
+
 export type CutPlacementChoice = "keepOrientation" | "placeOnCut" | "flip";
 export type CutPlacement = {
   upper?: CutPlacementChoice;

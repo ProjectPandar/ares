@@ -269,28 +269,6 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// The object menu's "Clone" item (`Plater::clone_selection`,
-    /// `Plater.cpp:22529-22535`): `count` pasted copies of the object
-    /// at `object`, then the current plate's arrange when `arrange`
-    /// (the settings in use, as the arrange popup passes them).
-    #[wasm_bindgen(js_name = cloneObject)]
-    pub fn clone_object(
-        &mut self,
-        object: usize,
-        count: u32,
-        arrange: bool,
-        settings_json: &str,
-    ) -> Result<(), JsValue> {
-        let settings = if arrange {
-            Some(super::SettingsJson::parse(settings_json)?)
-        } else {
-            None
-        };
-        self.session
-            .clone_object((object, count, settings))
-            .map_err(js_error)
-    }
-
     /// The object menu's "Mirror" along `axis` (0 X, 1 Y, 2 Z) (`Plater::mirror`).
     pub fn mirror(&mut self, object: usize, instance: usize, axis: usize) -> Result<(), JsValue> {
         self.session

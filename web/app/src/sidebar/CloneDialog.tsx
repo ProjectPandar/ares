@@ -1,18 +1,19 @@
+import type { InstanceKey } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
-import { cloneObject } from "../state/plates";
+import { cloneObjects } from "../state/clipboard";
 
 /** The Clone dialog's count bounds (`CloneDialog.cpp:45`): the spin's 1 to 1000 copies. */
 const MAX_COPIES = 1000;
 
 /**
  * "Clone" (`Plater::clone_selection`, `Plater.cpp:22529-22535` →
- * `CloneDialog.cpp`): how many pasted copies of the object at
- * `object`, and whether the current plate arranges afterwards. The
- * arrange checkbox defaults on: app config seeds `auto_arrange` true
- * when unset (`AppConfig.cpp:512-513`).
+ * `CloneDialog.cpp`): how many pasted copies of the selected objects,
+ * and whether the current plate arranges afterwards. The arrange
+ * checkbox defaults on: app config seeds `auto_arrange` true when unset
+ * (`AppConfig.cpp:512-513`).
  */
-export function CloneDialog({ object, onClose }: { object: number; onClose: () => void }) {
+export function CloneDialog({ objects, onClose }: { objects: readonly InstanceKey[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState("1");
   const [arrange, setArrange] = useState(true);
@@ -47,7 +48,7 @@ export function CloneDialog({ object, onClose }: { object: number; onClose: () =
           className="button primary"
           disabled={!valid}
           onClick={() => {
-            void cloneObject(object, num, arrange);
+            void cloneObjects(objects, num, arrange);
             dialog.current!.close();
           }}
         >

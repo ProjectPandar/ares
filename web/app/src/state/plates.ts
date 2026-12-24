@@ -280,23 +280,6 @@ export async function dropObject(object: number) {
   applyLayout(await plater!.dropObject(object), currentPlate);
 }
 
-/**
- * The object menu's "Clone" (`Plater::clone_selection`,
- * `Plater.cpp:22529-22535`): `count` pasted copies of the object,
- * then the current plate's arrange when `arrangeAfter`, with the
- * arrange settings in use (their defaults before any are loaded).
- */
-export async function cloneObject(object: number, count: number, arrangeAfter: boolean) {
-  const { plater, currentPlate, arrange } = useApp.getState();
-  const settings = arrange?.settings ?? (await plater!.arrangeSettings()).defaults;
-  takeSnapshot();
-  const layout = await plater!.cloneObject(object, count, arrangeAfter, settings);
-  // The clones are new scene objects the held scene cannot name yet;
-  // refresh it so the layout application finds them and their geometry.
-  const refreshed = await plater!.scene();
-  applyLayout(layout, currentPlate, refreshed.objects, refreshed);
-}
-
 /** The Edit menu's "Delete All" (Plater::priv::delete_all_objects_from_model, Plater.cpp:10793-10822); the selection clears. */
 /** The plate menu's "Delete All" (Selection::remove_curr_plate, Selection.cpp:507-525) on plate `index`, made current first; the selection clears. */
 export async function deletePlateObjects(index: number) {

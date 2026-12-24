@@ -59,6 +59,10 @@ function blocked() {
   return !plater || arranging || slice.status === "slicing";
 }
 
+/** `Plater::can_undo` / `can_redo` for the Edit menu. */
+export const canUndo = () => !blocked() && active > 0;
+export const canRedo = () => !blocked() && active + 1 < snapshots.length;
+
 export async function undo() {
   if (blocked() || active === 0) return;
   if (active === snapshots.length) snapshots.push(capture());

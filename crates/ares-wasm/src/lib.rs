@@ -27,11 +27,12 @@ pub use direct_project::{
 };
 pub use moves::{SliceOutput, VertexBuffers, option_types};
 pub use plater::{
-    PlaterSession, PlaterSnapshot, choose_nozzle_count, create_plater_session_from_step,
-    create_plater_session_from_step_with_profiles, create_plater_session_from_stl_files,
-    create_plater_session_from_stl_files_with_profiles, create_plater_session_with_profiles,
-    import_three_mf, import_three_mf_with_catalog, printer_nozzle_count, printer_purge_mode,
-    process_extruder_switch, recalculate_flushing_volumes,
+    PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
+    create_plater_session_from_step, create_plater_session_from_step_with_profiles,
+    create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
+    create_plater_session_with_profiles, import_three_mf, import_three_mf_with_catalog,
+    printer_nozzle_count, printer_purge_mode, process_extruder_switch,
+    recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 

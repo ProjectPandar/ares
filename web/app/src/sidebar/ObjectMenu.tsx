@@ -67,8 +67,8 @@ export function ObjectMenu({
   onClose: () => void;
   /** Opens the "Set number of instances" dialog. */
   onCopies: () => void;
-  /** Opens the "Clone" dialog. */
-  onClone: () => void;
+  /** Opens the "Clone" dialog for the object at its scene index. */
+  onClone: (index: number) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const selected = useApp((state) => state.filamentSelection);
@@ -166,7 +166,7 @@ export function ObjectMenu({
               disabled={slicing || object < 0}
               onClick={() => {
                 onClose();
-                onClone();
+                onClone(object);
               }}
             >
               Clone

@@ -1,4 +1,5 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
+import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
@@ -24,6 +25,7 @@ import type { PlaterAlignEdit } from "./alignProtocol.js";
 
 type Vec3 = [number, number, number];
 
+export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
 
@@ -67,7 +69,7 @@ export type PlaterEdit =
   | { op: "setPrintable"; objects: readonly number[]; value: boolean }
   | { op: "toggleAutoDrop"; objects: readonly number[] }
   | { op: "setAutoDrop"; objects: readonly number[]; value: boolean }
-  | { op: "cloneObject"; object: number; count: number; arrange: boolean; settings: ArrangeSettings }
+  | ClipboardEdit
   | { op: "deleteInstance"; object: number; instance: number }
   | { op: "deleteAllObjects" }
   | { op: "deletePlateObjects" }

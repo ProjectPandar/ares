@@ -2,14 +2,14 @@ import type { Scene, SceneObject, ScenePlate, VolumeType } from "@ares-slicer/wa
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
-import { CloneDialog } from "./CloneDialog";
 import { CopiesDialog } from "./CopiesDialog";
 import { instanceEdits, ObjectMenu } from "./ObjectMenu";
 import { PlateMenu } from "./PlateMenu";
 import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
-import { changeInstances, deleteInstance, deleteObject, deletePlate, lockPlate, selectPlate } from "../state/plates";
+import { changeInstances, deletePlate, lockPlate, selectPlate } from "../state/plates";
+import { deleteSelection, objectInstanceKeys } from "../state/clipboard";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
@@ -41,7 +41,6 @@ function ObjectNode({
   const [expanded, setExpanded] = useState(false);
   const [menu, setMenu] = useState<{ at: [number, number]; instance?: number; volume?: number } | null>(null);
   const [copies, setCopies] = useState(false);
-  const [clone, setClone] = useState(false);
   const selection = useApp((state) => state.filamentSelection);
   const selectedRow = (target: { volume?: number; instance?: number } = {}) =>
     selection.some((item) => sameTarget(item, { object: object.id, ...target }));
@@ -94,13 +93,12 @@ function ObjectNode({
           position={menu.at}
           onClose={() => setMenu(null)}
           onCopies={() => setCopies(true)}
-          onClone={() => setClone(true)}
+          onClone={(cloneIndex) => useApp.setState({ cloneDialog: objectInstanceKeys(cloneIndex) })}
         />
       )}
       {copies && index >= 0 && (
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}
-      {clone && index >= 0 && <CloneDialog object={index} onClose={() => setClone(false)} />}
       {expanded &&
         parts.map((volume) => (
           <div
@@ -285,12 +283,12 @@ export function ObjectList() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!isShortcut(event) || cmdDown(event) || event.altKey) return;
-      const { scene: current, selectedObject, selectedInstance, slice } = useApp.getState();
+      const { scene: current, selectedObject, slice } = useApp.getState();
       const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
       if (index < 0 || slice.status === "slicing") return;
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
-        void (selectedInstance === null ? deleteObject(index) : deleteInstance(index, selectedInstance));
+        void deleteSelection();
         return;
       }
       if (event.key !== "+" && event.key !== "-") return;
