@@ -8,7 +8,7 @@ use ares_core::{
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    preset_sources::{as_load_settings_files, read_stl_preset_files},
+    preset_sources::as_load_settings_files,
     settings_export,
 };
 
@@ -213,7 +213,7 @@ pub(super) async fn run(
             }]
         }
     } else {
-        let (settings_files, filament_files) = read_stl_preset_files(args, &output)?;
+        let (settings_files, filament_files) = inputs::read_presets(args, &output, warnings)?;
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
         if args.load_defaultfila && !filaments.is_empty() {

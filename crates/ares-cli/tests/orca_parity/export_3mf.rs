@@ -93,6 +93,7 @@ mod retained_filaments;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/retained_refresh.rs"]
 mod retained_refresh;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_affine.rs"]
 mod saved_affine;
 #[cfg(target_os = "linux")]
@@ -109,7 +110,6 @@ mod saved_flush;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_fuzzy_painted.rs"]
 mod saved_fuzzy_painted;
-#[cfg(target_os = "linux")]
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_multi_object.rs"]
 mod saved_multi_object;

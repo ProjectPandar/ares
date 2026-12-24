@@ -1,3 +1,4 @@
+use super::super::deferred;
 use crate::SliceError;
 use crate::options::format_number;
 
@@ -27,8 +28,12 @@ pub(in crate::project::export) fn write_embedded(
         saved_count
     };
     let (mut materialized, typed) = crate::project::load::materialize_embedded(raw, overrides)?;
-    if typed.printer.remaining.printer_technology != crate::options::PrinterTechnology::Fff {
-        return Err(SliceError::InvalidPrinterTechnology);
+    // OrcaSlicer.cpp:4276–4284 validates before every export action.
+    typed.validate_loaded_config(&materialized, true)?;
+    if typed.printer.remaining.printer_technology != crate::options::PrinterTechnology::Fff
+        || typed.project.print.nozzle_diameter.0.len() > 1
+    {
+        return Err(deferred("expected a single-nozzle FFF machine"));
     }
     if !materialized.contains_key("flush_volumes_matrix") {
         materialized.insert_strings(
