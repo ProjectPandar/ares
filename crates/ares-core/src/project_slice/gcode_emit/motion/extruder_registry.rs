@@ -1,7 +1,10 @@
 //! `GCodeWriter::set_extruders` / `Extruder` private and shared counters.
 
 use super::extruder_state::ExtruderState;
-use crate::{OrcaFloats, options::GCodeOptions};
+use crate::{
+    OrcaFloats, options::GCodeOptions,
+    project_slice::gcode_emit::tool_ordering::layered_group::LayeredNozzleGroupResult,
+};
 
 #[derive(Clone, Copy, Default)]
 pub(in crate::project_slice::gcode_emit) struct PrivateState {
@@ -18,6 +21,16 @@ struct SharedAxis {
     position: f64,
     retracted: f64,
     retracted_flag: bool,
+}
+
+impl From<&ExtruderState> for SharedAxis {
+    fn from(active: &ExtruderState) -> Self {
+        Self {
+            position: active.e_position,
+            retracted: active.retracted_amount,
+            retracted_flag: active.retracted,
+        }
+    }
 }
 
 pub(in crate::project_slice::gcode_emit) struct ExtruderRegistry {
@@ -127,11 +140,38 @@ impl ExtruderRegistry {
             .unwrap_or(filament)
     }
 
-    /// `m_writer.filament()->extruder_id()` (`Extruder.cpp:21-27`): the
-    /// active filament's `filament_map` group minus one; a filament id
-    /// beyond the map falls back to 0.
+    /// `m_writer.filament()->extruder_id()` (`Extruder.cpp:39-46`): the
+    /// active filament's `filament_map` group minus one on this layer; a
+    /// filament id beyond the map falls back to 0.
     pub(in crate::project_slice::gcode_emit) fn active_physical(&self) -> usize {
         self.physical[self.active_id]
+    }
+
+    /// `GCode.cpp:10900-10918` installs the layer's `filament_map` in the
+    /// writer. The shared E position and retraction stay with their head
+    /// (`Extruder.cpp:48-130`), so a moved filament continues with the values
+    /// of its new head.
+    pub(in crate::project_slice::gcode_emit) fn install_layer_heads(
+        &mut self,
+        group: &LayeredNozzleGroupResult,
+        layer_id: i32,
+        active: &mut ExtruderState,
+        sharing: bool,
+    ) {
+        let old = self.active_physical();
+        for &id in &self.ids {
+            if let Some(nozzle) = group.nozzle_for_filament(id, layer_id) {
+                self.physical[id] = nozzle.extruder;
+            }
+        }
+        let new = self.active_physical();
+        if sharing && new != old {
+            self.shared[old] = SharedAxis::from(&*active);
+            let axis = self.shared[new];
+            active.e_position = axis.position;
+            active.retracted_amount = axis.retracted;
+            active.retracted = axis.retracted_flag;
+        }
     }
 
     pub(in crate::project_slice::gcode_emit) fn vector_size(&self) -> usize {
@@ -244,11 +284,7 @@ impl ExtruderRegistry {
         }
         self.private[self.active_id] = self.read(self.active_id, active, sharing);
         if sharing {
-            self.shared[self.physical[self.active_id]] = SharedAxis {
-                position: active.e_position,
-                retracted: active.retracted_amount,
-                retracted_flag: active.retracted,
-            };
+            self.shared[self.physical[self.active_id]] = SharedAxis::from(&*active);
         }
         let next = self.private[id];
         let axis = if sharing {
