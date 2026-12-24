@@ -9,6 +9,7 @@ mod clone_object;
 mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
+pub(crate) use instance_split::split_third_party_copies;
 mod documents;
 mod facet_paint;
 mod filament;
@@ -85,6 +86,7 @@ pub struct Project {
     import_scope: ImportScope,
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
+    pub(in crate::project) has_plate_records: bool,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
@@ -125,6 +127,7 @@ impl Project {
             documents,
             plate_view: false,
             cli_plate_placement: CliPlatePlacement::Unchanged,
+            has_plate_records: false,
             pending_bed_reduction: None,
             merged_saved_first: false,
             merged_saved_plate_size: None,

@@ -110,6 +110,7 @@ fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
 pub(crate) struct PreparedPlain {
     pub(crate) project: crate::Project,
     pub(crate) bbl_family: bool,
+    pub(crate) published: bool,
     pub(crate) copy_count: usize,
     pub(crate) embedded: Option<PlainEmbedded>,
     pub(crate) settings_parse_error: Option<String>,
@@ -157,6 +158,7 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     // leave resource objects unreferenced (`bbs_3mf.cpp:2140-2188`, `:3750-3755`,
     // `:4361-4392`); the loaded project supplies component expansion.
     let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
+    let published = crate::project::load::is_published_3mf_metadata(&doc.metadata);
     let ground = !bbl_family;
     for item in &doc.build.items {
         if !doc
@@ -219,6 +221,7 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     // Split multi-instance objects (`bbs_3mf.cpp:2140-2185`) before
     // conversion and arrangement.
     let copy_count = if ground
+        && !published
         && project
             .objects()
             .iter()
@@ -240,6 +243,7 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     Ok(PreparedPlain {
         project,
         bbl_family,
+        published,
         copy_count,
         embedded,
         settings_parse_error,
@@ -264,6 +268,7 @@ fn obj(
         overrides,
         embedded: None,
         ground: true,
+        published: false,
         fresh: None,
         copy_count: 0,
         obj_offsets: true,
@@ -281,6 +286,7 @@ fn plain(
     let PreparedPlain {
         project,
         bbl_family,
+        published,
         copy_count,
         embedded,
         ..
@@ -293,6 +299,7 @@ fn plain(
         overrides,
         embedded,
         ground: !bbl_family,
+        published,
         fresh: None,
         copy_count,
         obj_offsets: false,

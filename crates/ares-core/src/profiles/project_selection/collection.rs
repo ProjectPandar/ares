@@ -346,8 +346,7 @@ pub(super) fn load_config(
             // authored `thumbnails` entry takes the layer's own
             // `thumbnails_format`, or the PNG default when the layer carries
             // none (PrintConfig.cpp:10046-10074).
-            raw.normalize_loaded_composites()
-                .map_err(SliceError::InvalidInput)?;
+            raw.normalize_loaded_composites();
         }
         for (key, value) in raw.entries() {
             if config.0.contains_key(key) {

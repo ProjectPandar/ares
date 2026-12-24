@@ -130,6 +130,7 @@ pub(in crate::profiles) fn deserialize_includes<'de, D: serde::Deserializer<'de>
 }
 
 fn decode_explicit_vendor_index(
+    vendor: &str,
     fields: BTreeMap<String, Value>,
 ) -> Result<VendorIndex, crate::SliceError> {
     const SCALARS: [&str; 4] = ["version", "url", "description", "name"];
@@ -148,14 +149,15 @@ fn decode_explicit_vendor_index(
             continue;
         }
         let text = value.as_str().ok_or_else(|| {
-            crate::SliceError::InvalidPresetFile(format!(
+            crate::SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
                 "vendor index {spelling} must be a string"
-            ))
+            )))
         })?;
         if key == "version" && crate::project::preset_version::parse(text).is_none() {
-            return Err(crate::SliceError::InvalidPresetFile(format!(
-                "invalid vendor index version {text:?}"
-            )));
+            return Err(crate::SliceError::VendorVersionInvalid {
+                vendor: vendor.to_owned(),
+                version: text.to_owned(),
+            });
         }
         if key != "url" {
             canonical.insert(key.to_owned(), value);
@@ -242,13 +244,11 @@ impl VendorManifest {
 
     /// Parses an explicit vendor index JSON with optional root metadata.
     pub fn parse(id: impl Into<String>, index_json: &[u8]) -> Result<Self, crate::SliceError> {
+        let id = id.into();
         let fields = last_wins_object(crate::profiles::without_utf8_bom(index_json))
             .map_err(invalid_vendor_index)?;
-        let index = decode_explicit_vendor_index(fields)?;
-        Ok(Self {
-            id: id.into(),
-            index,
-        })
+        let index = decode_explicit_vendor_index(&id, fields)?;
+        Ok(Self { id, index })
     }
 
     pub fn id(&self) -> &str {

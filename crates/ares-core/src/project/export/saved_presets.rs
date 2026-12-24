@@ -44,7 +44,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 .paths()
                 .any(|path| path.as_str() == "Metadata/model_settings.config")
             {
-                let loaded = LoadedProfileProject::open_for_export(&mut archive)?;
+                let loaded = LoadedProfileProject::open_for_export(&mut archive, filename)?;
                 saved = Some((archive, Box::new(loaded)));
             }
         }

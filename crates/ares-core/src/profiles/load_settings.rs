@@ -135,18 +135,20 @@ fn parse_file(
     sources: Option<&LoadedPresetSources>,
 ) -> Result<(String, ProfileDocument), SliceError> {
     let (document, typed) = metadata::parse(file.json).map_err(|error| {
-        SliceError::InvalidPresetFile(format!(
+        SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
             "Loading setting file \"{}\" failed: {error}",
             file.label
-        ))
+        )))
     })?;
     if let Some(from) = document.fields.get("from").and_then(|value| value.token())
         && !matches!(from.as_str(), "system" | "User" | "user")
     {
-        return Err(invalid(format!(
-            "CLI::run:file {}'s from {from} unsupported",
-            file.label
-        )));
+        return Err(SliceError::InvalidPresetFile(
+            crate::PresetFileFailure::NoNewline(format!(
+                "operator():file {}'s from {from} unsupported",
+                file.label
+            )),
+        ));
     }
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";
@@ -163,9 +165,22 @@ fn parse_file(
             })?;
         return Ok((kind.to_owned(), document));
     }
-    // `ProfileKind::parse` rejects unknown `type` values with the
-    // catalog's own text; the load-settings loop's message differs only
-    // in phrasing (`:1999`), pinned by the error-parity controls.
+    if !matches!(document.kind.as_str(), "machine" | "process" | "filament") {
+        let message = if document.inherits.as_deref().is_none_or(str::is_empty) {
+            format!(
+                "operator(): unknown config type {} of file {} in load-settings",
+                document.kind, file.label
+            )
+        } else {
+            format!(
+                "operator(): can not resolve preset {}: Unsupported preset type: {}",
+                file.label, document.kind
+            )
+        };
+        return Err(SliceError::InvalidPresetFile(
+            crate::PresetFileFailure::Message(message),
+        ));
+    }
     Ok((document.kind.clone(), document))
 }
 
@@ -209,7 +224,7 @@ pub(crate) fn compose_project_load_settings(
     // sends every non-3MF input through STL parsing before adjudication.
     let direct_stl = InputFormat::detect(input) != InputFormat::ThreeMf;
     let mut names = load_settings_preset_names(request, &catalog, direct_stl)?;
-    names.embedded = project::retained_config((input, embedded_raw), request, &names)?;
+    names.embedded = project::retained_config((input, embedded_raw), request)?;
     let sparse = direct_stl && request.filaments.iter().any(|file| file.label.is_empty());
     let (mut composed, loaded_indices, filament_different) = compose_with_project(
         request,
@@ -257,20 +272,24 @@ fn compose_with_project(
         match kind.as_str() {
             "machine" => {
                 if machine.is_some() {
-                    return Err(SliceError::InvalidPresetFile(format!(
-                        "duplicate machine config file: {}",
-                        file.label
-                    )));
+                    return Err(SliceError::InvalidPresetFile(
+                        crate::PresetFileFailure::Message(format!(
+                            "duplicate machine config file: {}",
+                            file.label
+                        )),
+                    ));
                 }
                 machine = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity)?;
             }
             "process" => {
                 if process.is_some() {
-                    return Err(SliceError::InvalidPresetFile(format!(
-                        "duplicate process config file: {}",
-                        file.label
-                    )));
+                    return Err(SliceError::InvalidPresetFile(
+                        crate::PresetFileFailure::Message(format!(
+                            "duplicate process config file: {}",
+                            file.label
+                        )),
+                    ));
                 }
                 process = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity)?;

@@ -280,6 +280,7 @@ pub(crate) fn with_load_settings_source<T>(
     // STEP keeps its existing validation policy.
     let step_input = crate::InputFormat::detect(bytes) == crate::InputFormat::Step;
     body(ProjectSource {
+        filename,
         loaded: None,
         input,
         plate,
@@ -299,7 +300,6 @@ pub(crate) fn with_load_settings_source<T>(
                             skip_modified_gcodes: false,
                         },
                         policy: ProjectPresetPolicy::Cli { uptodate },
-                        filename,
                         placement,
                         opened: None,
                     })

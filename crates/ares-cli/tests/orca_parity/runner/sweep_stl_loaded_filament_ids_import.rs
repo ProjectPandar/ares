@@ -236,6 +236,86 @@ fn slice_one_empty_selected_plate_matches_native() {
     }
 }
 
+fn one_empty_plate_metadata(text: &str) -> String {
+    let mut result = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("<plate>") {
+        result.push_str(&rest[..start]);
+        let end = rest[start..].find("</plate>").unwrap() + start + "</plate>".len();
+        let mut block = rest[start..end].to_owned();
+        while let Some(ms) = block.find("<model_instance>") {
+            let me =
+                block[ms..].find("</model_instance>").unwrap() + ms + "</model_instance>".len();
+            block.replace_range(ms..me, "");
+        }
+        if block.contains("key=\"plater_id\" value=\"1\"") {
+            result.push_str(&block);
+        }
+        rest = &rest[end..];
+    }
+    result.push_str(rest);
+    result
+}
+
+fn one_empty_plate_archive(source: &[u8], plain: bool) -> Vec<u8> {
+    let bbl = super::profile_entry::plater_archive::rewrite_archive(source, |name, text| {
+        (name == "Metadata/model_settings.config").then(|| one_empty_plate_metadata(text))
+    });
+    if !plain {
+        return bbl;
+    }
+    super::profile_entry::plater_archive::rewrite_archive(&bbl, |name, text| {
+        (name == "3D/3dmodel.model").then(|| {
+            text.lines()
+                .filter(|line| {
+                    !line.contains("name=\"Application\"") && !line.contains("name=\"OrcaSlicer\"")
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+    })
+}
+
+#[test]
+fn one_empty_plate_record_obeys_plate_selection_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root("sweep-filament-id-one-empty-plate-");
+    let repo = super::repo_root();
+    let source = fs::read(repo.join("tests/parity/validation/print-bed-two-plates.3mf")).unwrap();
+    let bbl_path = root.join("one-plate-bbl.3mf");
+    fs::write(&bbl_path, one_empty_plate_archive(&source, false)).unwrap();
+    let plain_path = root.join("one-plate-plain.3mf");
+    fs::write(&plain_path, one_empty_plate_archive(&source, true)).unwrap();
+    let stl = repo.join("tests/parity/stl-loaded-filament-ids-tower/cube20.stl");
+    let (settings, filaments) = ender_profiles(&repo);
+    for (label, model) in [("bbl", bbl_path), ("plain", plain_path)] {
+        for (slice, expected) in [("1", Some(250)), ("0", (label == "bbl").then_some(252))] {
+            let case = root.join(format!("{label}-slice{slice}"));
+            fs::create_dir_all(&case).unwrap();
+            let argv = vec![
+                OsString::from("--outputdir"),
+                OsString::from("out"),
+                OsString::from("--slice"),
+                OsString::from(slice),
+                OsString::from("--load-settings"),
+                settings.clone(),
+                OsString::from("--load-filaments"),
+                filaments.clone().into(),
+                OsString::from("--arrange"),
+                OsString::from("1"),
+                stl.clone().into_os_string(),
+                model.clone().into_os_string(),
+            ];
+            match expected {
+                Some(code) => compare_rejection(&case, &argv, &runner, code),
+                None => compare_cli(&case, &argv, &runner),
+            }
+        }
+    }
+}
+
 #[test]
 fn x2d_zero_loaded_filament_id_obj_tower_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {

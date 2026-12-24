@@ -21,6 +21,7 @@ fn load_profile_project_with_preparation(
                 source.validate_post_process,
                 source.skip_modified_gcodes,
                 None,
+                source.filename,
             ),
         );
     }
