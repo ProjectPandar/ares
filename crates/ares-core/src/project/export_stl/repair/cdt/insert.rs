@@ -2,8 +2,7 @@
 //! (`Triangulation_2.h:1298-1510`, `Triangulation_data_structure_2.h:953-981`,
 //! `Constrained_Delaunay_triangulation_2.h:775-865`).
 
-use super::super::cdt2::{incircle_sign, orient_sign};
-use super::{CCW, CW, Cdt, Edge, INF};
+use super::{CCW, CW, Cdt, Edge, INF, Plane};
 
 enum Locate {
     Outside(usize),
@@ -12,12 +11,12 @@ enum Locate {
     Vertex,
 }
 
-impl Cdt<'_> {
+impl<P: Plane + ?Sized> Cdt<'_, P> {
     pub(super) fn seed(&mut self, third: usize) {
         // The finite triangle and its three neighbors after the
         // dimension increase (Triangulation_data_structure_2.h:1026).
         // Slots 2 and 5 are the initial free list.
-        let ccw = orient_sign(self.points, 0, 1, third) > 0;
+        let ccw = self.points.orient(0, 1, third) > 0;
         let mut faces = [[1, INF, third], [0, 1, third], [INF, 0, third], [1, 0, INF]];
         if !ccw {
             for face in &mut faces {
@@ -96,7 +95,7 @@ impl Cdt<'_> {
             let steps = self.locate_steps(c, prev, first)?;
             let next = steps.iter().copied().find(|&side| {
                 let (a, b) = edge_sides[side];
-                orient_sign(self.points, a, b, v) < 0
+                self.points.orient(a, b, v) < 0
             });
             if let Some(side) = next {
                 prev = c;
@@ -104,9 +103,9 @@ impl Cdt<'_> {
                 first = false;
                 continue;
             }
-            let o0 = orient_sign(self.points, face[0], face[1], v);
-            let o1 = orient_sign(self.points, face[1], face[2], v);
-            let o2 = orient_sign(self.points, face[2], face[0], v);
+            let o0 = self.points.orient(face[0], face[1], v);
+            let o1 = self.points.orient(face[1], face[2], v);
+            let o2 = self.points.orient(face[2], face[0], v);
             let zeros = usize::from(o0 == 0) + usize::from(o1 == 0) + usize::from(o2 == 0);
             return Some(match zeros {
                 0 => Locate::Face(c),
@@ -141,7 +140,7 @@ impl Cdt<'_> {
             let li = self.face(fc).iter().position(|&x| x == INF)?;
             let q = self.face(fc)[CCW[li]];
             let r = self.face(fc)[CW[li]];
-            if orient_sign(self.points, v, q, r) > 0 {
+            if self.points.orient(v, q, r) > 0 {
                 ccwlist.push(fc);
             } else {
                 break;
@@ -155,7 +154,7 @@ impl Cdt<'_> {
             let li = self.face(fc).iter().position(|&x| x == INF)?;
             let q = self.face(fc)[CCW[li]];
             let r = self.face(fc)[CW[li]];
-            if orient_sign(self.points, v, q, r) > 0 {
+            if self.points.orient(v, q, r) > 0 {
                 cwlist.push(fc);
             } else {
                 break;
@@ -189,13 +188,11 @@ impl Cdt<'_> {
         match self.locate(v)? {
             Locate::Outside(f) => self.insert_outside(f, v),
             Locate::Face(slot) => {
-                let signs =
-                    super::sides(self.face(slot)).map(|(a, b)| orient_sign(self.points, a, b, v));
+                let signs = super::sides(self.face(slot)).map(|(a, b)| self.points.orient(a, b, v));
                 self.insert_inside(slot, v, signs)
             }
             Locate::Edge(slot) => {
-                let signs =
-                    super::sides(self.face(slot)).map(|(a, b)| orient_sign(self.points, a, b, v));
+                let signs = super::sides(self.face(slot)).map(|(a, b)| self.points.orient(a, b, v));
                 self.insert_inside(slot, v, signs)
             }
             Locate::Vertex => None,
@@ -217,16 +214,16 @@ impl Cdt<'_> {
         let (a, b) = super::sides(face)[i];
         let c = face[i];
         let d = other[j];
-        let sign = incircle_sign(self.points, a, b, c, d);
+        let sign = self.points.incircle(a, b, c, d);
         sign > 0 || (sign == 0 && self.perturb(a, b, c, d))
     }
 
     // Triangulation_2.h:3604-3628. On a circle the largest point's
     // coefficient is positive exactly when it lies on the old diagonal.
     fn perturb(&self, a: usize, b: usize, c: usize, d: usize) -> bool {
-        let points = self.points;
-        let greater = |i, j| if points[i] > points[j] { i } else { j };
-        points[greater(a, b)] > points[greater(c, d)]
+        let above = |i, j| self.points.compare_xy(i, j).is_gt();
+        let greater = |i, j| if above(i, j) { i } else { j };
+        above(greater(a, b), greater(c, d))
     }
 
     fn non_recursive_propagating_flip(&mut self, f: usize, i: usize) {

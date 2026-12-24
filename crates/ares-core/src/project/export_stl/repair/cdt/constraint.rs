@@ -1,20 +1,11 @@
 //! Constraint insertion and hole retriangulation
 //! (`Constrained_triangulation_2.h:798-884,902-995,1412-1446,1581-1682`).
 
-use super::super::cdt2::orient_sign;
-use super::{CCW, CW, Cdt, Edge, FaceEdge, INF, Point, key, sides};
+use super::{CCW, CW, Cdt, Edge, FaceEdge, INF, Plane, key, sides};
 
 type CrossedFaces = (Vec<usize>, Vec<FaceEdge>, Vec<FaceEdge>, usize);
 
-fn between(p: Point, q: Point, r: Point) -> bool {
-    if p[0] == r[0] {
-        (p[1] < q[1] && q[1] < r[1]) || (p[1] > q[1] && q[1] > r[1])
-    } else {
-        (p[0] < q[0] && q[0] < r[0]) || (p[0] > q[0] && q[0] > r[0])
-    }
-}
-
-impl Cdt<'_> {
+impl<P: Plane + ?Sized> Cdt<'_, P> {
     fn initial_face(&self, va: usize, vb: usize) -> Option<usize> {
         let start = self.vface_of(va)?;
         let mut slot = start;
@@ -24,8 +15,8 @@ impl Cdt<'_> {
             let cw = face[CW[k]];
             let ccw = face[CCW[k]];
             if cw != INF
-                && orient_sign(self.points, va, vb, cw) > 0
-                && (ccw == INF || orient_sign(self.points, va, vb, ccw) <= 0)
+                && self.points.orient(va, vb, cw) > 0
+                && (ccw == INF || self.points.orient(va, vb, ccw) <= 0)
             {
                 return Some(slot);
             }
@@ -49,10 +40,7 @@ impl Cdt<'_> {
             if v != INF && v == vb {
                 return Some((vb, slot, side));
             }
-            if v != INF
-                && orient_sign(self.points, va, vb, v) == 0
-                && between(self.points[va], self.points[v], self.points[vb])
-            {
+            if v != INF && self.points.orient(va, vb, v) == 0 && self.points.between(va, v, vb) {
                 return Some((v, slot, side));
             }
             slot = self.neighbor(slot, CCW[i])?.0;
@@ -83,7 +71,7 @@ impl Cdt<'_> {
                 vi = vb;
                 break;
             }
-            let orient = orient_sign(self.points, va, vb, vertex);
+            let orient = self.points.orient(va, vb, vertex);
             if orient == 0 {
                 vi = vertex;
                 break;
@@ -146,7 +134,7 @@ impl Cdt<'_> {
             let v0 = first[CCW[ind1]];
             let v1 = first[CW[ind1]];
             let v2 = second[CW[ind2]];
-            if orient_sign(self.points, v0, v1, v2) < 0 {
+            if self.points.orient(v0, v1, v2) < 0 {
                 let new_face = self.create([v0, v2, v1]);
                 new_edges.push((new_face, 2));
                 self.set_vface(v0, new_face);

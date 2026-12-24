@@ -6,13 +6,14 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::Range;
 
 use super::Face;
-use super::cdt2::orient_sign;
 
 mod constraint;
 mod insert;
 mod legalize;
+mod plane;
 
-type Point = [f64; 2];
+pub(super) use plane::{Plane, Projected};
+
 type Edge = (usize, usize);
 type FaceEdge = (usize, usize);
 const INF: usize = usize::MAX;
@@ -27,8 +28,8 @@ fn key((a, b): Edge) -> Edge {
     (a.min(b), a.max(b))
 }
 
-struct Cdt<'a> {
-    points: &'a [Point],
+struct Cdt<'a, P: ?Sized> {
+    points: &'a P,
     faces: Vec<Option<Face>>,
     free: Vec<usize>,
     left: HashMap<Edge, FaceEdge>,
@@ -39,7 +40,10 @@ struct Cdt<'a> {
 /// Each loop's points precede its constraints (MeshRepair.cpp:705-719).
 /// For a single simple loop, odd nesting is precisely the complement
 /// of the unconstrained flood from infinity used by triangulate_hole.
-pub(super) fn triangulate(points: &[Point], rings: &[Range<usize>]) -> Option<Vec<Face>> {
+pub(super) fn triangulate<P: Plane + ?Sized>(
+    points: &P,
+    rings: &[Range<usize>],
+) -> Option<Vec<Face>> {
     let mut mesh = Cdt {
         points,
         faces: Vec::new(),
@@ -51,7 +55,7 @@ pub(super) fn triangulate(points: &[Point], rings: &[Range<usize>]) -> Option<Ve
     let start = rings
         .first()?
         .clone()
-        .find(|&v| orient_sign(points, 0, 1, v) != 0)?;
+        .find(|&v| points.orient(0, 1, v) != 0)?;
     mesh.seed(start);
     for ring in rings {
         for v in ring.clone() {
@@ -67,7 +71,7 @@ pub(super) fn triangulate(points: &[Point], rings: &[Range<usize>]) -> Option<Ve
     mesh.interior()
 }
 
-impl Cdt<'_> {
+impl<P: Plane + ?Sized> Cdt<'_, P> {
     fn face(&self, slot: usize) -> Face {
         self.faces[slot].expect("live triangulation face")
     }

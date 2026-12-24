@@ -2,56 +2,16 @@
 //! (`Constrained_Delaunay_triangulation_2.h:54-86,619-705,977-988`).
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::VecDeque;
 
-use super::{CCW, CW, Cdt, FaceEdge, Point, sides};
+use super::{CCW, CW, Cdt, FaceEdge, Plane, sides};
 
-#[derive(Clone, Copy)]
-struct OrderedEdge {
-    edge: FaceEdge,
-    first: Point,
-    second: Point,
-}
-
-fn compare_xy(a: Point, b: Point) -> Ordering {
-    a[0].partial_cmp(&b[0])
-        .expect("finite point")
-        .then(a[1].partial_cmp(&b[1]).expect("finite point"))
-}
-
-impl PartialEq for OrderedEdge {
-    fn eq(&self, other: &Self) -> bool {
-        compare_xy(self.first, other.first) == Ordering::Equal
-            && compare_xy(self.second, other.second) == Ordering::Equal
-    }
-}
-
-impl Eq for OrderedEdge {}
-
-impl PartialOrd for OrderedEdge {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for OrderedEdge {
-    fn cmp(&self, other: &Self) -> Ordering {
-        compare_xy(self.first, other.first).then(compare_xy(self.second, other.second))
-    }
-}
-
-impl Cdt<'_> {
-    fn ordered(&self, edge: FaceEdge) -> OrderedEdge {
-        let (first, second) = sides(self.face(edge.0))[edge.1];
-        OrderedEdge {
-            edge,
-            first: self.points[first],
-            second: self.points[second],
-        }
-    }
-
-    fn less_edge(&self, a: FaceEdge, b: FaceEdge) -> bool {
-        self.ordered(a) < self.ordered(b)
+impl<P: Plane + ?Sized> Cdt<'_, P> {
+    fn compare_edges(&self, a: FaceEdge, b: FaceEdge) -> Ordering {
+        let ends = |edge: FaceEdge| sides(self.face(edge.0))[edge.1];
+        let (a, b) = (ends(a), ends(b));
+        let compare = |i, j| self.points.compare_xy(i, j);
+        compare(a.0, b.0).then_with(|| compare(a.1, b.1))
     }
 
     fn mirror_edge(&self, edge: FaceEdge) -> FaceEdge {
@@ -59,38 +19,35 @@ impl Cdt<'_> {
             .expect("triangulation edge has a neighbor")
     }
 
-    fn erase_chosen(&self, set: &mut BTreeSet<OrderedEdge>, edge: FaceEdge) {
+    /// The smaller of both halfedges, and its place in the ordered set.
+    fn slot(&self, set: &VecDeque<FaceEdge>, edge: FaceEdge) -> (FaceEdge, Result<usize, usize>) {
         let mirror = self.mirror_edge(edge);
-        let chosen = if self.less_edge(edge, mirror) {
+        let chosen = if self.compare_edges(edge, mirror).is_lt() {
             edge
         } else {
             mirror
         };
-        set.remove(&self.ordered(chosen));
+        let place = set.binary_search_by(|&other| self.compare_edges(other, chosen));
+        (chosen, place)
     }
 
-    fn insert_if_flipable(&self, set: &mut BTreeSet<OrderedEdge>, edge: FaceEdge) {
+    fn insert_if_flipable(&self, set: &mut VecDeque<FaceEdge>, edge: FaceEdge) {
         if !self.is_flipable(edge.0, edge.1) {
             return;
         }
-        let mirror = self.mirror_edge(edge);
-        let chosen = if self.less_edge(edge, mirror) {
-            edge
-        } else {
-            mirror
-        };
-        set.insert(self.ordered(chosen));
+        if let (chosen, Err(place)) = self.slot(set, edge) {
+            set.insert(place, chosen);
+        }
     }
 
     /// Semantics of `Constrained_Delaunay_triangulation_2::propagating_flip`
     /// on the edges created by one constraint retriangulation.
     pub(super) fn propagating_flip_edges(&mut self, new_edges: &[FaceEdge]) {
-        let mut set = BTreeSet::new();
+        let mut set = VecDeque::new();
         for &edge in new_edges {
             self.insert_if_flipable(&mut set, edge);
         }
-        while let Some(min) = set.pop_first() {
-            let (face, side) = min.edge;
+        while let Some((face, side)) = set.pop_front() {
             let (neighbor, mirror) = self
                 .neighbor(face, side)
                 .expect("flipped edge has a neighbor");
@@ -101,7 +58,8 @@ impl Cdt<'_> {
                 (neighbor, CCW[mirror]),
             ];
             for edge in wings {
-                self.erase_chosen(&mut set, edge);
+                let (_, found) = self.slot(&set, edge);
+                found.ok().and_then(|place| set.remove(place));
             }
             let diagonal = sides(self.face(face))[side];
             let _ = self.flip(diagonal);

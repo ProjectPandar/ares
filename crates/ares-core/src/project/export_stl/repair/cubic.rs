@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Face, cdt2, cross, minus, quad};
+use super::{Face, cdt2, cross, dot, minus, quad};
 
 type Point = [f64; 3];
 
@@ -102,7 +102,7 @@ fn best_patch(
             angle = angle.max(bend(c, a, b, border[k]));
         }
         let normal = cross(minus(b, a), minus(c, a));
-        let area = (scalar(normal, normal) / 4.0).sqrt();
+        let area = (dot(normal, normal) / 4.0).sqrt();
         let weight = (
             left.weight.0.max(right.weight.0).max(angle),
             left.weight.1 + right.weight.1 + area,
@@ -143,18 +143,13 @@ pub(super) fn opposite_points(
     None
 }
 
-// Keep CGAL's order of operations for exact weight ties.
-fn scalar(a: Point, b: Point) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 /// Kernel/function_objects.h:1021–1082 and the normal-angle conversion
 /// in Triangulate_hole_polyline.h:275–299.
 pub(super) fn bend(a: Point, b: Point, c: Point, d: Point) -> f64 {
     let ab = minus(b, a);
     let abac = cross(ab, minus(c, a));
     let abad = cross(ab, minus(d, a));
-    let y = scalar(ab, ab).sqrt() * scalar(abac, abad);
-    let z = scalar(cross(ab, abac), abad);
+    let y = dot(ab, ab).sqrt() * dot(abac, abad);
+    let z = dot(cross(ab, abac), abad);
     180.0 - (z.atan2(y) * 180.0 / std::f64::consts::PI).abs()
 }

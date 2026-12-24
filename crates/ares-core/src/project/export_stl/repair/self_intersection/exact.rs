@@ -263,12 +263,10 @@ fn scaled_difference(p: [f64; 3], q: [f64; 3], common: i32) -> [Big; 3] {
     std::array::from_fn(|k| scaled_big(p[k], common).sub(&scaled_big(q[k], common)))
 }
 
-fn exact_det3(u: [Big; 3], v: [Big; 3], w: [Big; 3]) -> i32 {
-    let det = u[0]
-        .mul(&v[1].mul(&w[2]).sub(&v[2].mul(&w[1])))
+fn det3(u: &[Big; 3], v: &[Big; 3], w: &[Big; 3]) -> Big {
+    u[0].mul(&v[1].mul(&w[2]).sub(&v[2].mul(&w[1])))
         .sub(&u[1].mul(&v[0].mul(&w[2]).sub(&v[2].mul(&w[0]))))
-        .add(&u[2].mul(&v[0].mul(&w[1]).sub(&v[1].mul(&w[0]))));
-    det.signum()
+        .add(&u[2].mul(&v[0].mul(&w[1]).sub(&v[1].mul(&w[0]))))
 }
 
 fn common4(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
@@ -281,11 +279,12 @@ fn common4(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
 /// `det(b - a, c - a, d - a)`.
 pub(crate) fn exact_orient3d_f64_big(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
     let common = common4(a, b, c, d);
-    exact_det3(
-        scaled_difference(b, a, common),
-        scaled_difference(c, a, common),
-        scaled_difference(d, a, common),
+    det3(
+        &scaled_difference(b, a, common),
+        &scaled_difference(c, a, common),
+        &scaled_difference(d, a, common),
     )
+    .signum()
 }
 
 /// Exact orientation sign over f64 points and a direction vector:
@@ -297,9 +296,42 @@ pub(crate) fn exact_orient3d_dir_f64(
     direction: [f64; 3],
 ) -> i32 {
     let common = common4(a, b, c, direction);
-    exact_det3(
-        scaled_difference(b, a, common),
-        scaled_difference(c, a, common),
-        scaled_point(direction, common),
+    det3(
+        &scaled_difference(b, a, common),
+        &scaled_difference(c, a, common),
+        &scaled_point(direction, common),
     )
+    .signum()
+}
+
+fn dot(u: &[Big; 3], v: &[Big; 3]) -> Big {
+    u[0].mul(&v[0]).add(&u[1].mul(&v[1])).add(&u[2].mul(&v[2]))
+}
+
+/// Exact sign of `(a - b) . direction` over f64 points.
+pub(crate) fn exact_dot_dir_f64(a: [f64; 3], b: [f64; 3], direction: [f64; 3]) -> i32 {
+    let common = common4(a, b, direction, direction);
+    dot(
+        &scaled_difference(a, b, common),
+        &scaled_point(direction, common),
+    )
+    .signum()
+}
+
+/// Exact incircle sign of `a, b, c, d` seen along `normal`
+/// (`Projected_side_of_oriented_circle_with_normal_3`).
+pub(crate) fn exact_incircle_dir_f64(points: [[f64; 3]; 4], normal: [f64; 3]) -> i32 {
+    let [a, b, c, d] = points;
+    let common = common4(a, b, c, d);
+    let n = scaled_point(normal, common_nonzero_exponent(&normal));
+    let [p, q, r] = [a, b, c].map(|v| scaled_difference(v, d, common));
+    let term = |u: &[Big; 3], v: &[Big; 3], w: &[Big; 3]| {
+        let along = dot(u, &n);
+        let lift = dot(u, u).mul(&dot(&n, &n)).sub(&along.mul(&along));
+        lift.mul(&det3(v, w, &n))
+    };
+    term(&p, &q, &r)
+        .add(&term(&q, &r, &p))
+        .add(&term(&r, &p, &q))
+        .signum()
 }

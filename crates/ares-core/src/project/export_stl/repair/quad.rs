@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Face, cross, minus};
+use super::{Face, self_intersection::exact_distance::exact_collinear_f64};
 
 /// Existing mesh edges between non-consecutive loop positions,
 /// as sorted position pairs (`Triangulate_hole_polygon_mesh.h`).
@@ -42,8 +42,7 @@ pub(super) fn triangle_valid_sorted(
     existing: &[(usize, usize)],
     (v0, v1, v2): (usize, usize, usize),
 ) -> bool {
-    let normal = cross(minus(points[v1], points[v0]), minus(points[v2], points[v0]));
-    if normal == [0.0; 3] {
+    if exact_collinear_f64(points[v0], points[v1], points[v2]) {
         return false;
     }
     if v0 + 1 != v1 && existing.binary_search(&(v0, v1)).is_ok() {

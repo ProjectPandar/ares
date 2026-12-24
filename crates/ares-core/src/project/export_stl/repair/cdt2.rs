@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::self_intersection::exact::{exact_incircle_f64, exact_orient2d_f64};
+use super::cdt::Projected;
 use super::{Face, Failure, cdt, cross, cubic, dot, minus, quad};
 
 pub(super) fn hole_patch(
@@ -38,17 +38,8 @@ fn projected_patch(points: &[[f64; 3]]) -> Option<Vec<Face>> {
     if !planar(points, &normal) {
         return None;
     }
-    // Projection_traits_base_3.h:444-460. Positive rescaling to a
-    // common unit length retains the lexicographic perturbation order.
-    let [x, y, z] = normal;
-    let u = normalized(if z.abs() >= y.abs() {
-        [z, 0.0, -x]
-    } else {
-        [y, -x, 0.0]
-    })?;
-    let v = normalized(cross(normal, u))?;
-    let projected: Vec<_> = points.iter().map(|&p| [dot(p, u), dot(p, v)]).collect();
     let ring = 0..points.len();
+    let projected = Projected::new(points, normal);
     let mut patch = cdt::triangulate(&projected, std::slice::from_ref(&ring))?;
     for face in &mut patch {
         face.sort_unstable();
@@ -92,7 +83,11 @@ fn average_normal(points: &[[f64; 3]]) -> Option<[f64; 3]> {
     let mut count = 0usize;
     for i in 1..points.len() - 1 {
         let mut normal = cross(minus(points[i], points[0]), minus(points[i + 1], points[0]));
-        if normal == [0.0; 3] {
+        if super::self_intersection::exact_distance::exact_collinear_f64(
+            points[0],
+            points[i],
+            points[i + 1],
+        ) {
             continue;
         }
         let flip = normal[0] < 0.0
@@ -140,73 +135,16 @@ fn planar(points: &[[f64; 3]], average: &[f64; 3]) -> bool {
     if minors.iter().copied().fold(f64::NEG_INFINITY, f64::max) <= 0.0 {
         return false;
     }
-    let Some(normal) = normalized(*average) else {
-        return false;
-    };
+    let offset = -average[0] * centroid[0] - average[1] * centroid[1] - average[2] * centroid[2];
     let mean_sq = points
         .iter()
         .chain(std::iter::once(&points[0]))
-        .map(|p| dot(minus(*p, centroid), normal).powi(2))
+        .map(|&p| {
+            let along = (dot(*average, p) + offset) / dot(*average, *average);
+            let back = minus(p, minus(p, average.map(|value| along * value)));
+            dot(back, back)
+        })
         .sum::<f64>()
         / count;
     mean_sq <= (max_z - min_z).powi(2) / 16.0
-}
-
-/// Filtered orientation sign of projected points: the f64
-/// determinant when its permanent error bound proves it,
-/// otherwise the exact determinant over the same points.
-pub(super) fn orient_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize) -> i32 {
-    let (pa, pb, pc) = (points[a], points[b], points[c]);
-    let (ux, uy) = (pb[0] - pa[0], pb[1] - pa[1]);
-    let (vx, vy) = (pc[0] - pa[0], pc[1] - pa[1]);
-    let det = ux * vy - uy * vx;
-    let bound = 1e-12 * (ux.abs() * vy.abs() + uy.abs() * vx.abs() + det.abs());
-    certified(det, bound).unwrap_or_else(|| exact_orient2d_f64(pa, pb, pc))
-}
-
-/// Filtered incircle sign for point `d` against triangle
-/// `a, b, c` in projected coordinates (positive = inside when
-/// the triangle is counter-clockwise), exact on filter failure.
-pub(super) fn incircle_sign(points: &[[f64; 2]], a: usize, b: usize, c: usize, d: usize) -> i32 {
-    let rel = |index: usize| {
-        [
-            points[index][0] - points[d][0],
-            points[index][1] - points[d][1],
-        ]
-    };
-    let (pa, pb, pc) = (rel(a), rel(b), rel(c));
-    let lift = |p: [f64; 2]| p[0] * p[0] + p[1] * p[1];
-    let terms = [
-        lift(pa) * (pb[0] * pc[1] - pc[0] * pb[1]),
-        lift(pb) * (pc[0] * pa[1] - pa[0] * pc[1]),
-        lift(pc) * (pa[0] * pb[1] - pb[0] * pa[1]),
-    ];
-    let det = terms[0] + terms[1] + terms[2];
-    let permanent = |p: [f64; 2], q: [f64; 2]| (p[0] * q[1]).abs() + (p[1] * q[0]).abs();
-    let bound = 1e-12
-        * (lift(pa) * permanent(pb, pc)
-            + lift(pb) * permanent(pc, pa)
-            + lift(pc) * permanent(pa, pb));
-    certified(det, bound)
-        .unwrap_or_else(|| exact_incircle_f64(points[a], points[b], points[c], points[d]))
-}
-
-fn certified(det: f64, bound: f64) -> Option<i32> {
-    if det > bound {
-        Some(1)
-    } else if det < -bound {
-        Some(-1)
-    } else {
-        None
-    }
-}
-
-fn normalized(vector: [f64; 3]) -> Option<[f64; 3]> {
-    let length_sq = dot(vector, vector);
-    if length_sq > 0.0 {
-        let length = length_sq.sqrt();
-        Some(vector.map(|value| value / length))
-    } else {
-        None
-    }
 }
