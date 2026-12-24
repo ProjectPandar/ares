@@ -171,7 +171,7 @@ pub(super) fn emit(
             raft_index,
             labels,
             emit_labels,
-            traditional_interlude,
+            traditional_timelapse,
             timelapse_context,
             is_group_end,
         )?;

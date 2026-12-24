@@ -386,8 +386,7 @@
             (timelapse_context, &instances),
             (&mut entry_builder, chunk_perimeter_spacing),
         )?;
-        // An empty final visit can bypass the per-entry tail.
-        layer_end::append_farthest_fallback(output, state, timelapse_context)?;
+        layer_end::emit_if_missing(output, state, timelapse_gate.traditional_timelapse, timelapse_context)?;
         state.feedrate.check(traversal)?;
         cooling_result::finish_layer(&mut cooling, &mut fan_chunks, output, layer_output_start, cooling_buffer_flush);
         if state.wipe_tower.is_some() {
