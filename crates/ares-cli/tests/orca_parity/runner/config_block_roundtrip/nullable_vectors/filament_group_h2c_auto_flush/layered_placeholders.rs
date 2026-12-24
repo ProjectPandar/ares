@@ -40,7 +40,7 @@ fn settings(updates: Value) -> Map<String, Value> {
         "machine_start_gcode": probe("START", ""),
         "filament_start_gcode": vec![probe("FS", filament); FILAMENTS],
         "filament_end_gcode": vec![probe("FE", filament); FILAMENTS],
-        "change_filament_gcode": probe("CF", "n={layer_num} old={previous_extruder} new={next_extruder} nh={next_hotend} nn={next_nozzle_id} ov={old_extruder_variant} nv={new_extruder_variant} parked={new_extruder_retracted_length}"),
+        "change_filament_gcode": probe("CF", "n={layer_num} old={previous_extruder} new={next_extruder} nh={next_hotend} nn={next_nozzle_id} ov={old_extruder_variant} nv={new_extruder_variant} flush={first_flush_volume} parked={new_extruder_retracted_length}"),
         "before_layer_change_gcode": format!("G92 E0\n{}", probe("BLC", layer)),
         "layer_change_gcode": probe("LC", layer),
         "time_lapse_gcode": probe("TL", head),
@@ -157,4 +157,33 @@ fn h2c_layered_type1_tower_filament_end_nozzle_matches_native() {
     let project = cubes(json!({ "enable_prime_tower": "1" }), [1.0, 1.0, 1.0, 0.5]);
     let native = compare_layered("h2c-layered-type1-end-nozzle-", &project);
     assert!(values(&native, "FE", "noz").len() > 1);
+}
+
+const SHORT_LAST_TWO: [f64; FILAMENTS] = [1.0, 1.0, 0.3, 0.6];
+
+#[test]
+fn h2c_layered_shared_retraction_follows_the_moved_head() {
+    let project = cubes(json!({}), SHORT_LAST_TWO);
+    compare_layered("h2c-layered-shared-retraction-", &project);
+}
+
+#[test]
+fn h2c_layered_shared_retraction_on_a_tower_follows_the_moved_head() {
+    let project = cubes(json!({ "enable_prime_tower": "1" }), SHORT_LAST_TWO);
+    compare_layered("h2c-layered-tower-shared-retraction-", &project);
+}
+
+#[test]
+fn h2d_layered_timelapse_and_wrapping_heads_match_native() {
+    let updates = json!({
+        "printer_model": "Bambu Lab H2D",
+        "extruder_max_nozzle_count": ["1", "1"],
+        "timelapse_type": "0",
+        "farthest_point_timelapse": "0",
+        "enable_wrapping_detection": "1",
+    });
+    let project = cubes(updates, SHORT_LAST_TWO);
+    let native = compare_layered("h2d-layered-timelapse-wrapping-head-", &project);
+    assert!(values(&native, "TL", "cur").len() > 1);
+    assert!(values(&native, "WR", "cur").len() > 1);
 }
