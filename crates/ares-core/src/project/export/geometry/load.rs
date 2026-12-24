@@ -116,17 +116,6 @@ pub(crate) struct PreparedPlain {
 pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlain, SliceError> {
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
-    // Members with no live importer branch fall into the final-else
-    // skip (`bbs_3mf.cpp:2132-2134`); only sub-model parts under `3D/`
-    // stay refused here (external component targets are a separate
-    // slice, loaded through relationships upstream at `:1892`).
-    if let Some(part) = archive.paths().find(|path| {
-        path.as_str() != MODEL
-            && path.as_str().starts_with("3D/")
-            && path.as_str().to_ascii_lowercase().ends_with(".model")
-    }) {
-        return Err(deferred(&format!("archive member {}", part.as_str())));
-    }
     let relationships = archive
         .read(&PackagePath::entry(b"_rels/.rels")?)
         .map_err(SliceError::model_read)?;

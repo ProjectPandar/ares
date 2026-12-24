@@ -8,7 +8,6 @@ use ares_core::{
 
 pub(super) fn import_models(
     inputs: Vec<(Vec<u8>, &str)>,
-    convert: bool,
     transforms: &[CliSavedProjectTransform],
     (clones, filament_ids): (&[i32], &[i32]),
 ) -> Result<Vec<ImportedStl>, ares_core::SliceError> {
@@ -16,12 +15,9 @@ pub(super) fn import_models(
         .into_iter()
         .enumerate()
         .map(|(index, (bytes, name))| {
-            let mut model = ImportedStl::read(&bytes, name)
+            let model = ImportedStl::read(&bytes, name)
                 .map_err(|error| ares_core::SliceError::ModelRead(Box::new(error)))?;
             let source_offset = model.source_offset();
-            if convert && let Some(unit) = model.infer_unit() {
-                model.convert_to_millimeters(unit);
-            }
             let mut model = model.with_cli_source_offset(source_offset);
             if let Some(slot) = filament_ids.get(index).copied().filter(|&id| id > 0) {
                 model = model.with_cli_filament_slot(Some(slot));

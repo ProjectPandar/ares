@@ -62,6 +62,7 @@ fn add_groups(directions: &mut Vec<[f32; 3]>, facets: &[Facet], count: usize) {
             group.2 = facet.normal;
         }
     }
+    groups.reverse();
     groups.sort_by(|a, b| b.0.total_cmp(&a.0));
     directions.extend(groups.into_iter().take(count).map(|group| group.2));
 }

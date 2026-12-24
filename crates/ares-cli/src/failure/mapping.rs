@@ -353,6 +353,13 @@ pub(crate) fn slice_error_to_failure_staged(
             String::new(),
         ),
         SliceError::HubAms(_) => crate::hub_ams::admission_error(output, -2, error.to_string()),
+        SliceError::InvalidScaleRatio(_) | SliceError::InvalidRotationAngle(_) => {
+            CliFailure::invalid_parameters(
+                #[cfg(target_os = "linux")]
+                output,
+                String::new(),
+            )
+        }
         SliceError::EmptyInput
         | SliceError::InvalidInput(_)
         | SliceError::StlRepairCycle

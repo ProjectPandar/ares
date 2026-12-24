@@ -2,7 +2,6 @@ mod formats;
 mod mesh;
 mod saved;
 
-use super::super::StlUnit;
 use super::{Face, SliceError, Vertex, leaf_name, unsupported};
 use crate::its_volume::its_volume;
 use crate::project::PlainInstance;
@@ -11,13 +10,13 @@ use crate::project::export::geometry::load::{PreparedPlain, plain_loaded_object,
 pub(crate) use mesh::{FormatMesh, Mesh};
 
 pub(super) use saved::{
-    is_empty_saved_project, is_saved_project, saved_export, saved_export_from_project,
+    is_empty_saved_project, is_saved_project, saved_arranged_meshes, saved_export,
+    saved_export_from_project,
 };
 
 pub(super) fn load(
     input: &[u8],
     filename: &str,
-    unit: Option<StlUnit>,
     repair_saved_volumes: bool,
     presets: Option<&crate::LoadSettingsRequest<'_>>,
 ) -> Result<Vec<Mesh>, SliceError> {
@@ -25,28 +24,26 @@ pub(super) fn load(
     if extension
         .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"))
     {
-        return stl(input, filename, unit).map(|mesh| vec![mesh]);
+        return stl(input, filename).map(|mesh| vec![mesh]);
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
         if is_saved_project(input, filename) {
-            return saved::saved_project(input, unit, repair_saved_volumes, presets);
+            return saved::saved_project(input, repair_saved_volumes, presets);
         }
-        return plain(input, filename, unit);
+        return plain(input, filename);
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("obj")) {
-        return formats::load_obj(input, filename, unit);
+        return formats::load_obj(input, filename);
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("amf")) {
-        return formats::load_amf(input, filename, unit);
+        return formats::load_amf(input, filename);
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("drc")) {
-        return formats::load_drc(input, filename, unit);
+        return formats::load_drc(input, filename);
     }
-    Err(unsupported(if unit.is_some() {
-        "STL unit conversion requires STL, plain 3MF, OBJ, AMF, or DRC input"
-    } else {
-        "STL export expects STL, plain 3MF, OBJ, AMF, or DRC input"
-    }))
+    Err(unsupported(
+        "STL export expects STL, plain 3MF, OBJ, AMF, or DRC input",
+    ))
 }
 
 pub(super) fn set_source_path(meshes: &mut [Mesh], path: Option<&str>) {
@@ -54,36 +51,6 @@ pub(super) fn set_source_path(meshes: &mut [Mesh], path: Option<&str>) {
     for mesh in meshes.iter_mut().filter(|mesh| mesh.format.is_some()) {
         mesh.input_file = path.to_owned();
     }
-}
-
-pub(super) fn solid_volumes(input: &[u8], filename: &str) -> Result<Vec<f32>, SliceError> {
-    let is_format = filename.rsplit_once('.').is_some_and(|(_, ext)| {
-        ext.eq_ignore_ascii_case("obj")
-            || ext.eq_ignore_ascii_case("amf")
-            || ext.eq_ignore_ascii_case("drc")
-    });
-    if is_format {
-        return formats::solid_volumes(input, filename);
-    }
-    let is_3mf = filename
-        .rsplit_once('.')
-        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("3mf"));
-    if is_3mf {
-        if is_saved_project(input, filename) {
-            return Err(unsupported(
-                "saved STL export does not support unit conversion",
-            ));
-        }
-        let meshes = plain(input, filename, None)?;
-        return Ok(meshes
-            .iter()
-            .map(|mesh| its_volume(&mesh.vertices, mesh.faces.iter().copied()))
-            .collect());
-    }
-    // Unit conversion decides from the repaired its_volume stat
-    // (`TriangleMesh.cpp:224,1479`; `Model.cpp:978,1016`).
-    let loaded = load_stl_export_model(input, filename)?;
-    Ok(vec![loaded.volume])
 }
 
 /// Orientation scoring runs on the repaired mesh whatever its
@@ -101,6 +68,18 @@ pub(super) fn load_orient_model(
 /// the already-centered vertices with an identity volume
 /// (`from_plain_model` runs no second centering), and the instance
 /// is the loaded, grounded instance instead of the STL grounding default.
+pub(super) fn plain_cli_model(input: &[u8], filename: &str) -> Result<crate::CliModel, SliceError> {
+    let PreparedPlain {
+        mut project,
+        bbl_family,
+        ..
+    } = prepare_plain(input, filename)?;
+    if !bbl_family {
+        project.ensure_import_objects_on_bed();
+    }
+    Ok(crate::CliModel::Plain(project.objects().to_vec()))
+}
+
 pub(super) fn orientation_model(mesh: &Mesh) -> crate::ImportedStl {
     if let Some(format) = &mesh.format {
         return crate::ImportedStl::from_format(
@@ -134,9 +113,9 @@ fn mesh_model(mesh: &Mesh, shift: [f64; 3]) -> crate::Model {
     crate::Model::new(crate::InputFormat::ThreeMf, triangles)
 }
 
-fn stl(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Mesh, SliceError> {
+fn stl(input: &[u8], filename: &str) -> Result<Mesh, SliceError> {
     let loaded = load_stl_export_model(input, filename)?;
-    mesh_from_model(&loaded, filename, unit)
+    mesh_from_model(&loaded, filename)
 }
 
 fn load_stl_export_model(
@@ -158,7 +137,6 @@ fn load_stl_export_model(
 pub(super) fn mesh_from_model(
     loaded: &crate::stl::LoadedStl,
     filename: &str,
-    unit: Option<StlUnit>,
 ) -> Result<Mesh, SliceError> {
     if loaded.has_non_finite_vertex() {
         return Err(SliceError::NonFiniteStlGeometry);
@@ -169,20 +147,11 @@ pub(super) fn mesh_from_model(
         .iter()
         .map(|face| face.map(|index| index as usize))
         .collect();
-    let mut mesh = Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])?;
-    if let Some(unit) = unit {
-        let scale = unit.millimeter_scale();
-        for point in &mut mesh.vertices {
-            *point = point.map(|value| value * scale);
-        }
-        // ModelObject::scale_mesh_after_creation scales volume offsets, not instance offsets.
-        mesh.center = mesh.center.map(|value| value * f64::from(scale));
-        mesh.unit_converted = true;
-    }
+    let mesh = Mesh::imported(filename.to_owned(), vertices, faces, [0.0; 3])?;
     Ok(mesh)
 }
 
-fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh>, SliceError> {
+fn plain(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
     let PreparedPlain {
         project,
         bbl_family,
@@ -199,7 +168,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
             if !object.name().is_empty() && !leaf_name(object.name()) {
                 return Err(unsupported("STL export requires safe named 3MF objects"));
             }
-            let (vertices, faces, instances) = if let [volume] = loaded.volumes {
+            let (vertices, faces, instances, volume_transform) = if let [volume] = loaded.volumes {
                 let vertices = volume
                     .mesh()
                     .vertices()
@@ -216,12 +185,12 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
                     .instances
                     .iter()
                     .map(|instance| PlainInstance {
-                        transform: instance.transform.then(volume.transform()),
+                        transform: instance.transform,
                         printable: instance.printable,
                         auto_drop: instance.auto_drop,
                     })
                     .collect();
-                (vertices, faces, instances)
+                (vertices, faces, instances, Some(volume.transform()))
             } else {
                 let (vertices, faces) = multi_volume_geometry(loaded.volumes);
                 let instances = loaded
@@ -233,27 +202,18 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
                         auto_drop: instance.auto_drop,
                     })
                     .collect();
-                (vertices, faces, instances)
+                (vertices, faces, instances, None)
             };
-            let mut mesh =
-                Mesh::plain(object.name().to_owned(), vertices, faces, instances, ground)?;
+            let mut mesh = Mesh::plain(
+                object.name().to_owned(),
+                (vertices, faces),
+                instances,
+                volume_transform,
+                ground,
+            )?;
             mesh.input_file = filename.to_owned();
             if index == 0 {
                 mesh.settings_parse_error = settings_parse_error.clone();
-            }
-            if let Some(unit) = unit
-                && unit.scales_volume(its_volume(&mesh.vertices, mesh.faces.iter().copied()))
-            {
-                // convert_from_meters/imperial (Model.cpp:1003-1013/:1030-1041)
-                // scale only sub-threshold objects, after the load grounded
-                // them (OrcaSlicer.cpp:1978 before :4961-4972).
-                // scale_mesh_after_creation (Model.cpp:1991-1998) scales the
-                // geometry; the plain volume carries no offset to scale.
-                let scale = unit.millimeter_scale();
-                for point in &mut mesh.vertices {
-                    *point = point.map(|value| value * scale);
-                }
-                mesh.unit_converted = true;
             }
             Ok(mesh)
         })

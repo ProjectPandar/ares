@@ -114,6 +114,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .cloned();
     let run = |mut source_input: ProjectSource<'_>| {
+        source_input.transforms = context.cli_saved_transforms().to_vec();
         if let Some(profile) = source_input.profile.as_mut() {
             profile.enable_timelapse = context.enable_timelapse;
             profile.retained_refresh = profile
@@ -209,6 +210,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .validate_cli_config()
         .and_then(|()| match settings {
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
+                transforms: transforms.to_vec(),
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     placement,
@@ -220,7 +222,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     allow_rotations,
                     allow_multicolor_oneplate,
                     align_to_y_axis: None,
-                    transforms,
                     ensure_on_bed,
                     skip_objects,
                     repetitions,
@@ -234,6 +235,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
+                transforms: transforms.to_vec(),
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     placement: None,
@@ -241,7 +243,6 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     allow_rotations,
                     allow_multicolor_oneplate,
                     align_to_y_axis: None,
-                    transforms,
                     ensure_on_bed,
                     skip_objects,
                     repetitions,

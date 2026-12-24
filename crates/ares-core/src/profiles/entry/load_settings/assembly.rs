@@ -94,6 +94,7 @@ pub async fn slice_assembly(
                 cli: true,
                 cli_mixed_filament_checks: true,
                 orient: false,
+                transforms: context.cli_saved_transforms().to_vec(),
                 upward: None,
                 sliced_plate: Some(request.sliced_plate),
                 max_triangle_count: 0,

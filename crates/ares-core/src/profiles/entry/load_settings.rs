@@ -70,6 +70,7 @@ pub fn export_cli_stl_settings(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
     (placement, orient, arrange): (Placement, bool, (bool, Option<bool>)),
+    transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<u8>, SliceError> {
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
@@ -91,7 +92,10 @@ pub fn export_cli_stl_settings(
         request,
         None,
         false,
-        |source| compose::export_cli_stl_settings_project(&source, has_presets, arrange),
+        |mut source| {
+            source.transforms = transforms.to_vec();
+            compose::export_cli_stl_settings_project(&source, has_presets, arrange)
+        },
     )
 }
 
@@ -176,6 +180,7 @@ pub(super) fn slice_load_settings_source(
                     refresh.with_skip_modified_gcodes(context.skip_modified_gcodes())
                 });
             }
+            source.transforms = context.cli_saved_transforms().to_vec();
             slice_source(
                 ProjectSource { loaded, ..source },
                 metadata,
@@ -214,7 +219,8 @@ pub async fn slice_stl_with_load_settings_for_export(
         request,
         None,
         false,
-        |source| {
+        |mut source| {
+            source.transforms = context.cli_saved_transforms().to_vec();
             slice_source_with_archive(
                 source,
                 metadata,
@@ -239,7 +245,10 @@ pub async fn slice_imported_stl_with_load_settings_processed(
         request,
         None,
         true,
-        |source| slice_source(source, metadata, record_moves, context),
+        |mut source| {
+            source.transforms = context.cli_saved_transforms().to_vec();
+            slice_source(source, metadata, record_moves, context)
+        },
     )
 }
 
@@ -258,7 +267,10 @@ pub async fn slice_obj_with_load_settings_processed(
         request,
         None,
         false,
-        |source| slice_source(source, metadata, record_moves, context),
+        |mut source| {
+            source.transforms = context.cli_saved_transforms().to_vec();
+            slice_source(source, metadata, record_moves, context)
+        },
     )
 }
 
@@ -348,6 +360,7 @@ pub(crate) fn with_load_settings_source<T>(
         cli: true,
         cli_mixed_filament_checks: true,
         orient,
+        transforms: Vec::new(),
         upward: None,
         sliced_plate: Some(sliced_plate),
         max_triangle_count: 0,

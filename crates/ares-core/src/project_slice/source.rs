@@ -30,6 +30,7 @@ pub(crate) struct ProjectSource<'a> {
     pub(crate) validate_loaded_config: bool,
     pub(crate) skip_modified_gcodes: bool,
     pub(crate) orient: bool,
+    pub(crate) transforms: Vec<crate::CliSavedProjectTransform>,
     pub(crate) upward: Option<CliUpwardMachine<'a>>,
     /// The CLI's success report values, filled once the plate is set up.
     pub(crate) sliced_plate: Option<&'a mut SlicedPlate>,
@@ -375,6 +376,7 @@ impl<'a> From<&'a [u8]> for ProjectSource<'a> {
             validate_loaded_config: false,
             skip_modified_gcodes: false,
             orient: false,
+            transforms: Vec::new(),
             upward: None,
             sliced_plate: None,
             max_triangle_count: 0,

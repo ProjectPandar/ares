@@ -48,6 +48,7 @@ pub async fn slice_plater_plate(
             validate_loaded_config: false,
             skip_modified_gcodes: false,
             orient: false,
+            transforms: Vec::new(),
             upward: None,
             sliced_plate: None,
             max_triangle_count: 0,

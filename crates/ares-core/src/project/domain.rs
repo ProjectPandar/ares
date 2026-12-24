@@ -51,6 +51,7 @@ mod profile_input;
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
+pub use cli_transform::{CliTransformTarget, apply_cli_transforms};
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
@@ -255,6 +256,7 @@ pub struct ProjectVolume {
     source_transform: Transform3d,
     mesh_preparation: shared_mesh::MeshPreparation,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
+    source_mesh_offset: Option<[f32; 3]>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
@@ -285,6 +287,7 @@ impl ProjectVolume {
             id,
             mesh_preparation: shared_mesh::MeshPreparation::new(&mesh, transform, id as i32),
             stl_conversion: None,
+            source_mesh_offset: None,
             mesh,
             transform,
             name: metadata.0,
@@ -347,11 +350,18 @@ impl ProjectVolume {
     pub(crate) fn stl_source_offset(&self) -> [f32; 3] {
         self.stl_conversion.map_or_else(
             || {
+                if let Some(offset) = self.source_mesh_offset {
+                    return offset;
+                }
                 let m = self.transform.to_column_major();
                 [m[12] as f32, m[13] as f32, m[14] as f32]
             },
             |(_, offset)| offset,
         )
+    }
+
+    pub(crate) fn set_source_mesh_offset(&mut self, offset: [f32; 3]) {
+        self.source_mesh_offset = Some(offset);
     }
 
     pub fn source_transform(&self) -> Transform3d {

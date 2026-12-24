@@ -1,4 +1,3 @@
-use crate::project::StlUnit;
 use crate::{
     ImportedStl, LoadSettingsRequest, LoadSettingsSliceRequest, Placement, SliceError, SlicedPlate,
 };
@@ -6,12 +5,12 @@ use crate::{
 use super::helpers::{leaf_name, unsupported, write_binary};
 use super::{StlExport, geometry, repair_meshes};
 
-pub(super) struct ArrangedExportOptions {
-    pub(super) convert_unit: bool,
+pub(super) struct ArrangedExportOptions<'a> {
     pub(super) arrange: crate::CliArrangeMode,
     pub(super) orient: bool,
     pub(super) arrange_options: (bool, Option<bool>),
     pub(super) repair: bool,
+    pub(super) transforms: &'a [crate::CliSavedProjectTransform],
 }
 
 fn apply_cli_options(mut model: ImportedStl, slot: Option<i32>, clone_count: i32) -> ImportedStl {
@@ -28,38 +27,20 @@ pub(super) fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     input_paths: &[String],
     presets: LoadSettingsRequest<'a>,
-    options: ArrangedExportOptions,
+    options: ArrangedExportOptions<'a>,
     (clones, filament_ids): (&[i32], &[i32]),
 ) -> Result<Vec<StlExport>, SliceError> {
     let ArrangedExportOptions {
-        convert_unit,
         arrange,
         orient,
         arrange_options,
         repair,
+        transforms,
     } = options;
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
-    // OrcaSlicer.cpp:4040-4055 merges every model into one before
-    // dispatch, so the convert_unit transform at :4961-4972 decides
-    // the unit once over all objects (meters first, else inches).
-    let volumes = if convert_unit {
-        let mut volumes = Vec::with_capacity(inputs.len());
-        for (input, filename) in &inputs {
-            volumes.push(geometry::solid_volumes(input, filename)?);
-        }
-        Some(volumes)
-    } else {
-        None
-    };
-    // Upstream decides the mode over every object of the model
-    // (Model.cpp:978-1028): any object below the meter threshold
-    // is meters, else any below the inch threshold is imperial.
-    let merged_unit = volumes.as_ref().and_then(|volumes| {
-        StlUnit::infer_from_solid_volumes(&volumes.iter().flatten().copied().collect::<Vec<_>>())
-    });
     let mut objects = Vec::new();
     let mut mesh_slots = Vec::new();
-    let mut models = Vec::with_capacity(inputs.len());
+    let mut models: Vec<crate::CliModel> = Vec::with_capacity(inputs.len());
     for (index, (input, filename)) in inputs.iter().enumerate() {
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
@@ -78,51 +59,72 @@ pub(super) fn export_stls_arranged_inner<'a>(
                 "arranged STL export requires STL, 3MF, OBJ, AMF, or DRC input",
             ));
         }
-        let unit = match (convert_unit, merged_unit) {
-            (true, Some(unit))
-                if StlUnit::infer_from_solid_volumes(
-                    &volumes.as_ref().expect("collected above")[index],
-                ) == Some(unit) =>
-            {
-                Some(unit)
-            }
-            _ => None,
-        };
-        let mut input_objects = geometry::load(input, filename, unit, false, None)?;
         let input_path = input_paths
             .get(index)
             .cloned()
             .unwrap_or_else(|| (*filename).to_owned());
-        for mesh in &mut input_objects {
-            mesh.input_file.clone_from(&input_path);
-        }
-        if input_objects.iter().any(|mesh| mesh.from_saved_project) {
-            return Err(unsupported("saved STL export does not support arrangement"));
-        }
-        if repair {
-            repair_meshes(&mut input_objects)?;
-        }
         let slot = filament_ids.get(index).copied().filter(|&id| id > 0);
         let clone_count = usize::try_from(clones.get(index).copied().unwrap_or(1).max(1))
             .expect("positive clone count");
         let first_mesh = objects.len();
+        if geometry::is_saved_project(input, filename) {
+            let project = crate::load_project(input).map_err(SliceError::model_read)?;
+            let mut input_objects = geometry::saved_arranged_meshes(&project, &input_path)?;
+            if repair {
+                repair_meshes(&mut input_objects)?;
+            }
+            for offset in 0..input_objects.len() {
+                mesh_slots.extend(std::iter::repeat_n(first_mesh + offset, clone_count));
+            }
+            objects.extend(input_objects);
+            models.push(crate::CliModel::Saved(Box::new(project)));
+            continue;
+        }
+        let mut input_objects = geometry::load(input, filename, false, None)?;
+        for mesh in &mut input_objects {
+            mesh.input_file.clone_from(&input_path);
+        }
+        if repair {
+            repair_meshes(&mut input_objects)?;
+        }
         if is_stl {
             let mut model = ImportedStl::read(input, filename)?;
-            if let Some(unit) = unit {
-                model.convert_to_millimeters(unit);
-            }
             if repair {
                 let mesh = input_objects
                     .first()
                     .ok_or_else(|| unsupported("arranged STL export placement"))?;
                 model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
             }
-            models.push(apply_cli_options(model, slot, clone_count as i32));
+            models.push(crate::CliModel::Stl(Box::new(apply_cli_options(
+                model,
+                slot,
+                clone_count as i32,
+            ))));
             mesh_slots.extend(std::iter::repeat_n(first_mesh, clone_count));
+            objects.extend(input_objects);
+            continue;
+        }
+        let is_plain_3mf = extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
+        let multi_volume_plain = is_plain_3mf
+            && clone_count == 1
+            && slot.is_none()
+            && !repair
+            && input_objects
+                .iter()
+                .any(|mesh| mesh.format.is_none() && !mesh.plain_instances.is_empty());
+        if multi_volume_plain {
+            models.push(geometry::plain_cli_model(input, filename)?);
+            for offset in 0..input_objects.len() {
+                mesh_slots.extend(std::iter::repeat_n(first_mesh + offset, clone_count));
+            }
         } else {
             for (offset, mesh) in input_objects.iter().enumerate() {
                 let model = geometry::orientation_model(mesh);
-                models.push(apply_cli_options(model, slot, clone_count as i32));
+                models.push(crate::CliModel::Stl(Box::new(apply_cli_options(
+                    model,
+                    slot,
+                    clone_count as i32,
+                ))));
                 mesh_slots.extend(std::iter::repeat_n(first_mesh + offset, clone_count));
             }
         }
@@ -152,8 +154,12 @@ pub(super) fn export_stls_arranged_inner<'a>(
         orient,
         sliced_plate: &mut sliced_plate,
     };
-    let placements =
-        crate::project_slice::arranged_instance_placements(models, request, arrange_options)?;
+    let placements = crate::project_slice::arranged_instance_placements(
+        models,
+        request,
+        arrange_options,
+        transforms,
+    )?;
     let mut used = vec![false; objects.len()];
     let mut artifacts = Vec::with_capacity(placements.len());
     for (index, placement) in placements.into_iter().enumerate() {
@@ -163,36 +169,16 @@ pub(super) fn export_stls_arranged_inner<'a>(
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
         let first_use = !used[mesh_index];
         used[mesh_index] = true;
-        let mesh = &mut objects[mesh_index];
-        let mut vertices = Vec::new();
-        let mut faces = Vec::new();
-        for placed in &placement.instances {
-            let part = if orient
-                || mesh.unit_converted
-                || !mesh.plain_instances.is_empty()
-                || mesh.format.is_some()
-            {
-                // Orientation rotates volumes, not instances
-                // (`ModelObject::rotate`, `Model.cpp:1883-1894`): apply the
-                // loaded volume transform under the instance matrix.
-                mesh.oriented_vertices(placed.instance, placed.volume)
-            } else {
-                mesh.arranged_vertices(placed.instance)
-            };
-            let base = vertices.len();
-            vertices.extend(part);
-            faces.extend(mesh.faces.iter().map(|face| face.map(|index| index + base)));
-        }
         let mut filename = format!("obj_{}_{}", index + 1, placement.name);
         if !filename.ends_with(".stl") {
             filename.push_str(".stl");
         }
-        let bytes = write_binary(&vertices, &faces)?;
+        let bytes = write_binary(&placement.vertices, &placement.faces)?;
         artifacts.push(StlExport {
             filename,
             bytes,
             settings_parse_error: first_use
-                .then(|| mesh.settings_parse_error.take())
+                .then(|| objects[mesh_index].settings_parse_error.take())
                 .flatten(),
         });
     }

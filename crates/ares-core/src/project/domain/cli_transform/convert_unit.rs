@@ -7,18 +7,25 @@ const INCHES_VOLUME_THRESHOLD: f64 = 8.0;
 
 impl Project {
     pub(super) fn convert_cli_saved_units(&mut self) {
-        let volumes: Vec<f32> = self.objects.iter().map(object_solid_volume).collect();
+        // OrcaSlicer.cpp:4039-4055 merges every CLI input into one Model
+        // before :4955-4972 runs per model; convert_from_* then scales
+        // only sub-threshold objects (`only_small_volumes`, Model.cpp:1003-1041).
+        let objects: Vec<&ProjectObject> = self.objects.iter().collect();
+        let volumes: Vec<f32> = objects
+            .iter()
+            .map(|object| object_solid_volume(object))
+            .collect();
         let unit = if volumes
             .iter()
             .any(|volume| f64::from(*volume) < METERS_VOLUME_THRESHOLD)
         {
             StlUnit::Meters
-        } else if looks_like_imperial_units(&self.objects, &volumes) {
+        } else if looks_like_imperial_units(&objects, &volumes) {
             StlUnit::Inches
         } else {
             return;
         };
-        for (object, volume) in self.objects.iter_mut().zip(volumes) {
+        for (object, &volume) in self.objects.iter_mut().zip(&volumes) {
             if unit.scales_volume(volume) {
                 scale_object_after_creation(object, unit);
             }
@@ -36,14 +43,7 @@ fn object_solid_volume(object: &ProjectObject) -> f32 {
         if volume.volume_type() != ProjectVolumeType::ModelPart {
             continue;
         }
-        let vertices: Vec<[f32; 3]> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-            .collect();
-        let mesh_volume =
-            crate::its_volume::its_volume(&vertices, volume.mesh().triangles().iter().copied());
+        let mesh_volume = volume.mesh().stats_volume();
         let transform = match instance {
             Some(instance) => volume.transform().then(instance),
             None => volume.transform(),
@@ -54,7 +54,7 @@ fn object_solid_volume(object: &ProjectObject) -> f32 {
     total
 }
 
-fn looks_like_imperial_units(objects: &[ProjectObject], volumes: &[f32]) -> bool {
+fn looks_like_imperial_units(objects: &[&ProjectObject], volumes: &[f32]) -> bool {
     for (index, object) in objects.iter().enumerate() {
         if f64::from(volumes[index]) >= INCHES_VOLUME_THRESHOLD {
             continue;
@@ -77,8 +77,8 @@ fn looks_like_imperial_units(objects: &[ProjectObject], volumes: &[f32]) -> bool
 
 fn scale_object_after_creation(object: &mut ProjectObject, unit: StlUnit) {
     let factor = unit.millimeter_scale();
-    let single_volume = object.volumes.len() == 1;
     for volume in &mut object.volumes {
+        volume.mesh.scale_stats_volume(factor);
         for vertex in &mut Arc::make_mut(&mut volume.mesh.geometry).vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
@@ -86,19 +86,17 @@ fn scale_object_after_creation(object: &mut ProjectObject, unit: StlUnit) {
                 f64::from(vertex.z as f32 * factor),
             );
         }
-        if !single_volume {
-            let matrix = volume.transform.to_column_major();
-            let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
-            let scale = f64::from(factor);
-            volume.transform = volume
-                .transform
-                .without_translation()
-                .pretranslated(Point3d::new(
-                    offset.x * scale,
-                    offset.y * scale,
-                    offset.z * scale,
-                ));
-        }
+        let matrix = volume.transform.to_column_major();
+        let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
+        let scale = f64::from(factor);
+        volume.transform = volume
+            .transform
+            .without_translation()
+            .pretranslated(Point3d::new(
+                offset.x * scale,
+                offset.y * scale,
+                offset.z * scale,
+            ));
         match unit {
             StlUnit::Meters => volume.source_provenance.converted_from_meters = true,
             StlUnit::Inches => volume.source_provenance.converted_from_inches = true,

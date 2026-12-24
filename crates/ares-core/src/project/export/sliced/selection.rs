@@ -158,6 +158,7 @@ impl CliSavedSlicedProject<'_> {
         let mut settings = Vec::new();
         slice_saved_archive_plates(
             ProjectSource {
+                transforms: context.cli_saved_transforms().to_vec(),
                 loaded: Some(Box::new(self.loaded)),
                 input: ProjectInput::SavedCliBytes {
                     bytes: self.input,
@@ -166,7 +167,6 @@ impl CliSavedSlicedProject<'_> {
                     allow_rotations: false,
                     allow_multicolor_oneplate: None,
                     align_to_y_axis: None,
-                    transforms: &[],
                     ensure_on_bed: false,
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,

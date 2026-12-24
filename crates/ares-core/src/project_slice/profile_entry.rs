@@ -145,6 +145,19 @@ pub(super) fn load_with_profile_preparation(
     if profile.full_fff_config.is_some() {
         loaded.compose_as_full_fff_config();
     }
+    if matches!(
+        project.input,
+        super::ProjectInput::ReplacementCliBytes {
+            plain_load: true,
+            ..
+        } | super::ProjectInput::SavedCliBytes { .. }
+    ) && !loaded.documents().bbl_family_3mf
+    {
+        loaded.ensure_import_objects_on_bed();
+    }
+    if !project.transforms.is_empty() {
+        crate::apply_cli_transforms(&mut loaded, &project.transforms)?;
+    }
     Ok((loaded, preparation))
 }
 
@@ -272,9 +285,6 @@ pub(super) fn load_profile_slice(
         }
     ) && !loaded.documents().bbl_family_3mf
         && project.input.has_embedded_3mf();
-    if plain_cli_load {
-        loaded.ensure_import_objects_on_bed();
-    }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }

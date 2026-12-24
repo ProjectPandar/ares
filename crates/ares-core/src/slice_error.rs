@@ -17,6 +17,10 @@ pub enum SliceError {
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),
+    /// `OrcaSlicer.cpp:5142-5148`: scale ratio after the f32 narrowing is non-finite or <= 0.
+    InvalidScaleRatio(f32),
+    /// A rotation angle that overflows to a non-finite radian value.
+    InvalidRotationAngle(f64),
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
@@ -243,6 +247,8 @@ impl fmt::Display for SliceError {
                 "Invalid parameters: no face of any object contains the requested point",
             ),
             Self::InvalidInput(message) => f.write_str(message),
+            Self::InvalidScaleRatio(ratio) => write!(f, "invalid scale ratio {ratio}"),
+            Self::InvalidRotationAngle(degrees) => write!(f, "invalid rotation angle {degrees}"),
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
             ),

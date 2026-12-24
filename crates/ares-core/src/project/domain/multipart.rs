@@ -81,7 +81,7 @@ impl ProjectVolume {
                 Point3d::new(point[0], point[1], point[2])
             })
             .collect();
-        ProjectVolume::new(
+        let mut volume = ProjectVolume::new(
             source_model_path.to_owned(),
             id,
             ProjectMesh::new(vertices, triangles, Vec::new()),
@@ -92,7 +92,9 @@ impl ProjectVolume {
                 Default::default(),
                 Transform3d::IDENTITY,
             ),
-        )
+        );
+        volume.set_source_mesh_offset([center[0] as f32, center[1] as f32, center[2] as f32]);
+        volume
     }
 }
 

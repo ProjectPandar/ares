@@ -1,8 +1,8 @@
 //! Native CLI's apply and process passes for fresh positional models.
 
 use crate::{
-    CliModel, GenerationMetadata, ImportedStl, LoadSettingsSliceRequest, ProcessedGCode, Project,
-    ProjectInstance, ProjectObject, ProjectVolumeType, SliceError, SlicedPlate, SlicerContext,
+    CliModel, GenerationMetadata, LoadSettingsSliceRequest, ProcessedGCode, Project, ProjectObject,
+    ProjectVolumeType, SliceError, SlicedPlate, SlicerContext,
     profiles::{Placement, ProjectPresetRefresh, entry::load_settings::with_load_settings_source},
 };
 
@@ -188,6 +188,7 @@ fn precheck(
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<PrecheckResult, SliceError> {
+    source.transforms = context.cli_saved_transforms().to_vec();
     let profile = source.profile.expect("loaded settings supply a profile");
     let mut upward = Vec::new();
     let state::LoadedSlice {
@@ -269,20 +270,17 @@ fn precheck(
     Ok((states, upward))
 }
 
-/// One arranged direct-STL object: its name and ordered instance frames,
-/// each pairing the instance matrix with the model-part volume matrix
-/// (which carries CLI orientation, since orientation rotates volumes
-/// rather than instances).
+/// One arranged direct-STL object: its name and all instances' final
+/// geometry in plate coordinates, with each model-part volume matrix
+/// applied before its instance matrix.
 pub struct ArrangedInstancePlacement {
     pub source_index: usize,
     pub name: String,
-    pub instances: Vec<ArrangedInstanceTransform>,
+    pub vertices: Vec<[f32; 3]>,
+    pub faces: Vec<[usize; 3]>,
 }
 
-pub struct ArrangedInstanceTransform {
-    pub instance: [f64; 16],
-    pub volume: [f64; 16],
-}
+type PlacedGeometry = (Vec<[f32; 3]>, Vec<[usize; 3]>);
 
 /// Arranged instance matrices for direct STL models, in arranged plate
 /// order, paired with each object's model-part volume matrix. The
@@ -290,66 +288,93 @@ pub struct ArrangedInstanceTransform {
 /// (`OrcaSlicer.cpp:5964`, `:5978-5981`) ride in `arrange_options` as
 /// `(allow_rotations, align_to_y_axis)`.
 pub fn arranged_instance_placements(
-    models: Vec<ImportedStl>,
+    models: Vec<CliModel>,
     request: LoadSettingsSliceRequest<'_>,
     arrange_options: (bool, Option<bool>),
+    transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
-    let model = Project::from_cli_stl_models(models);
+    let cli_bbl_3mf = matches!(models.as_slice(), [CliModel::Saved(_)]);
+    let mut model = Project::from_cli_models(models);
+    crate::apply_cli_transforms(&mut model, transforms)?;
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
-    with_load_settings_source(
-        (ProjectInput::Model(&model), &[], None),
-        request,
-        None,
-        true,
-        |mut source| {
-            let profile = source.profile.expect("loaded settings supply a profile");
-            let loaded = profile_entry::load_profile_slice(
-                &mut source,
+    let input = if model.documents().bbl_family_3mf {
+        ProjectInput::SavedModel(&model, cli_bbl_3mf)
+    } else {
+        ProjectInput::Model(&model)
+    };
+    with_load_settings_source((input, &[], None), request, None, true, |mut source| {
+        let profile = source.profile.expect("loaded settings supply a profile");
+        let loaded = profile_entry::load_profile_slice(
+            &mut source,
+            profile,
+            None,
+            (arrange_options.0, arrange_options.1, false),
+        )?;
+        if has_presets {
+            crate::project_slice::run_preset_stages(
+                &loaded.project,
                 profile,
-                None,
-                (arrange_options.0, arrange_options.1, false),
+                source.overrides,
+                source.input.has_embedded_3mf(),
             )?;
-            if has_presets {
-                crate::project_slice::run_preset_stages(
-                    &loaded.project,
-                    profile,
-                    source.overrides,
-                    source.input.has_embedded_3mf(),
-                )?;
+        }
+        // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
+        let mut placements = Vec::new();
+        for object in loaded.project.objects() {
+            if object.instances().is_empty() {
+                continue;
             }
-            // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
-            let mut placements = Vec::new();
-            for object in loaded.project.objects() {
-                let mut instances = Vec::new();
-                for instance in object.instances() {
-                    instances.push(placed_instance(object, instance)?);
-                }
-                if !instances.is_empty() {
-                    placements.push(ArrangedInstancePlacement {
-                        source_index: object.id() as usize - 1,
-                        name: object.name().to_owned(),
-                        instances,
-                    });
-                }
-            }
-            Ok(placements)
-        },
-    )
+            let (vertices, faces) = placed_object_geometry(object)?;
+            placements.push(ArrangedInstancePlacement {
+                source_index: object.id() as usize - 1,
+                name: object.name().to_owned(),
+                vertices,
+                faces,
+            });
+        }
+        Ok(placements)
+    })
 }
 
-fn placed_instance(
-    object: &ProjectObject,
-    instance: &ProjectInstance,
-) -> Result<ArrangedInstanceTransform, SliceError> {
-    let volume = object
-        .volumes()
-        .iter()
-        .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-        .ok_or_else(|| {
-            SliceError::UnsupportedProjectFeature("arranged STL export placement".to_owned())
-        })?;
-    Ok(ArrangedInstanceTransform {
-        instance: instance.transform().to_column_major(),
-        volume: volume.transform().to_column_major(),
-    })
+fn placed_object_geometry(object: &ProjectObject) -> Result<PlacedGeometry, SliceError> {
+    let mut vertices = Vec::new();
+    let mut faces = Vec::new();
+    for instance in object.instances() {
+        let instance_matrix = instance.transform();
+        for volume in object
+            .volumes()
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        {
+            let volume_matrix = volume.transform();
+            let base = vertices.len();
+            vertices.extend(volume.mesh().vertices().iter().map(|point| {
+                let placed = volume_matrix.transform_point(*point);
+                let rounded = [placed.x as f32, placed.y as f32, placed.z as f32];
+                let transformed = instance_matrix.transform_point(crate::Point3d::new(
+                    f64::from(rounded[0]),
+                    f64::from(rounded[1]),
+                    f64::from(rounded[2]),
+                ));
+                [
+                    transformed.x as f32,
+                    transformed.y as f32,
+                    transformed.z as f32,
+                ]
+            }));
+            faces.extend(
+                volume
+                    .mesh()
+                    .triangles()
+                    .iter()
+                    .map(|triangle| triangle.map(|index| base + index as usize)),
+            );
+        }
+    }
+    if vertices.is_empty() || faces.is_empty() {
+        return Err(SliceError::UnsupportedProjectFeature(
+            "arranged STL export placement".to_owned(),
+        ));
+    }
+    Ok((vertices, faces))
 }

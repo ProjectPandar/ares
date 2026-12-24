@@ -35,6 +35,7 @@ pub struct ProjectMesh {
     pub(crate) mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) seam_facets: crate::project::facets_annotation::FacetsAnnotation,
+    pub(crate) stats_volume: Option<f32>,
 }
 
 impl ProjectVolume {
@@ -96,7 +97,28 @@ impl ProjectMesh {
             mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             seam_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
+            stats_volume: None,
         }
+    }
+
+    pub(crate) fn stats_volume(&self) -> f32 {
+        self.stats_volume.unwrap_or_else(|| {
+            let vertices: Vec<[f32; 3]> = self
+                .vertices()
+                .iter()
+                .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                .collect();
+            crate::its_volume::its_volume(&vertices, self.triangles().iter().copied())
+        })
+    }
+
+    pub(crate) fn scale_stats_volume(&mut self, factor: f32) {
+        let current = self.stats_volume();
+        self.stats_volume = Some(if current > 0.0 {
+            current * (factor * factor * factor)
+        } else {
+            current
+        });
     }
 
     pub fn vertices(&self) -> &[Point3d] {

@@ -22,6 +22,7 @@ pub(super) struct SavedExport<'a> {
     pub uptodate_filaments: Option<&'a str>,
     pub enable_timelapse: bool,
     pub overrides: &'a ConfigOverrides,
+    pub transforms: &'a [ares_core::CliSavedProjectTransform],
 }
 
 pub(super) fn saved_export<'a>(
@@ -48,6 +49,7 @@ pub(super) fn saved_export<'a>(
         uptodate_filaments: args.uptodate_filaments.as_deref(),
         enable_timelapse: args.enable_timelapse,
         overrides,
+        transforms: args.saved_transform.ordered(),
     }
 }
 
@@ -88,6 +90,7 @@ pub(super) fn run(
         uptodate_filaments: args.uptodate_filaments.as_deref(),
         enable_timelapse: args.enable_timelapse,
         overrides,
+        transforms: args.saved_transform.ordered(),
     };
     let preloaded = admission.take();
     let (json, upward) = export_json(
@@ -120,7 +123,7 @@ fn export_json(
     upward: bool,
     preloaded: Option<CliPresetProject>,
 ) -> Result<(Vec<u8>, Vec<String>), CliFailure> {
-    let opened = match preloaded {
+    let mut opened = match preloaded {
         Some(project) => project,
         None => {
             let project = fs::read(request.input)?;
@@ -142,6 +145,16 @@ fn export_json(
             })?
         }
     };
+    opened
+        .apply_cli_transforms(request.transforms)
+        .map_err(|error| {
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        })?;
     let explicit = request.load_settings.is_some() || request.load_filaments.is_some();
     let context = request
         .actions
