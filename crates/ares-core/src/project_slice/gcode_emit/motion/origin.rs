@@ -94,19 +94,19 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_changed_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) {
+) -> Result<(), SliceError> {
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     let straight = origin_straight_path(state);
     let distance = local_path_length_scaled(&straight) * state.scale_factor;
     begin_path_travel(output, state, "", distance);
-    travel_to_origin(output, state);
+    travel_to_origin(output, state)
 }
 
 pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     max_layer_z: f64,
-) {
+) -> Result<(), SliceError> {
     travel::transition_retract(output, state);
     tower::writer_z(output, state, max_layer_z + state.options.z_hop, "", false);
     begin_path_travel(output, state, "", f64::INFINITY);
@@ -118,17 +118,52 @@ pub(in crate::project_slice::gcode_emit) fn travel_to_same_tool_origin(
         state.lifted_amount = lift;
         state.lifted = true;
     }
-    travel_to_origin(output, state);
+    travel_to_origin(output, state)
 }
 
-fn origin_straight_path(state: &EmitState) -> [Point; 2] {
+fn origin_start(state: &EmitState) -> Point {
     let fallback = Point::new(state.last_scaled_position.0, state.last_scaled_position.1);
-    let start = if state.exclusion_volumes.is_some() {
+    if state.exclusion_volumes.is_some() {
         exclusion::travel_start_local(state, fallback)
     } else {
         fallback
+    }
+}
+
+fn route_origin(
+    state: &EmitState,
+    start: Point,
+    end: Point,
+    require_clear: bool,
+) -> Result<Option<Vec<Point>>, SliceError> {
+    let Some(boundary) = &state.origin_boundary else {
+        return Ok(None);
     };
-    [start, Point::new(0, 0)]
+    if !state.options.reduce_crossing_wall || (require_clear && !state.positioned) {
+        return Ok(None);
+    }
+    let scale = boundary.scale;
+    let origin_scaled = Point::new(
+        scale.checked_scale(state.origin.0).ok_or_else(|| {
+            SliceError::InvalidInput("avoid-crossing endpoint out of range".into())
+        })?,
+        scale.checked_scale(state.origin.1).ok_or_else(|| {
+            SliceError::InvalidInput("avoid-crossing endpoint out of range".into())
+        })?,
+    );
+    let frame_shift = Point::new(-origin_scaled.x(), -origin_scaled.y());
+    let path = super::route_origin_external(
+        start,
+        end,
+        boundary,
+        frame_shift,
+        state.options.max_travel_detour_distance,
+    )?;
+    Ok(Some(path))
+}
+
+fn origin_straight_path(state: &EmitState) -> Vec<Point> {
+    vec![origin_start(state), Point::new(0, 0)]
 }
 
 fn local_path_length_scaled(points: &[Point]) -> f64 {
@@ -147,9 +182,11 @@ fn origin_needs_retraction(points: &[Point], state: &EmitState) -> bool {
 }
 
 /// `GCodeWriter.cpp:980–1140`: consume the lift before choosing XY or XYZ.
-fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
+fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) -> Result<(), SliceError> {
     let nominal_z = state.layer_z;
-    let mut path = origin_straight_path(state).to_vec();
+    let start = origin_start(state);
+    let end = Point::new(0, 0);
+    let mut path = route_origin(state, start, end, true)?.unwrap_or_else(|| vec![start, end]);
     if state.exclusion_volumes.is_some()
         && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, false)
     {
@@ -161,8 +198,9 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
         travel::retract_for_origin_travel(output, state);
         let moved = state.last_scaled_position != last_before;
         if moved {
-            let start = Point::new(state.last_scaled_position.0, state.last_scaled_position.1);
-            path = vec![start, Point::new(0, 0)];
+            let new_start = origin_start(state);
+            path =
+                route_origin(state, new_start, end, false)?.unwrap_or_else(|| vec![new_start, end]);
             if state.exclusion_volumes.is_some()
                 && let Some(routed) = exclusion::route_travel(state, &path, nominal_z, true)
             {
@@ -177,15 +215,24 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
         state.wipe_path.clear();
     }
     append_object_start(output, state);
-
     let comment = if state.options.gcode_comments {
         " ; move to origin position for next object"
     } else {
         ""
     };
-    if path.len() > 2
-        && let Some(gcode) = exclusion::local_to_gcode_points(state, &path)
-    {
+    if path.len() > 2 {
+        let gcode = exclusion::local_to_gcode_points(state, &path).unwrap_or_else(|| {
+            path.iter()
+                .map(|&point| {
+                    (
+                        point.x() as f64 * state.scale_factor + state.origin.0
+                            - state.extruder_offset.0,
+                        point.y() as f64 * state.scale_factor + state.origin.1
+                            - state.extruder_offset.1,
+                    )
+                })
+                .collect()
+        });
         if let Some(&(x, y)) = gcode.get(1) {
             emit_origin_leg(output, state, x, y, (comment, nominal_z));
             state.layer_change_travel_pending = false;
@@ -212,6 +259,8 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
     state.last_scaled_position = (0, 0);
     state.last_position_defined = true;
     state.pending_start_position = None;
+    state.origin_boundary = None;
+    Ok(())
 }
 
 fn origin_feedrate(state: &EmitState, x: f64, y: f64, z: f64) -> f64 {

@@ -44,7 +44,7 @@ pub(super) fn emit(
         nearest_penalties: None,
         layer_slices: std::rc::Rc::clone(&raft_polygons),
         internal_surfaces: Vec::new(),
-        chunk_slices: raft_polygons,
+        chunk_slices: std::rc::Rc::from(Vec::<crate::geometry::ExPolygon>::new()),
         chunk_perimeter_spacing: 0.0,
     };
     let motion_geometry = geometry.view_raft(timelapse_context);

@@ -21,6 +21,7 @@ pub(in crate::project_slice::gcode_emit) struct Transition<'a> {
     /// `set_bed_temperature` refreshes it even when the custom G-code
     /// suppresses the write.
     pub(in crate::project_slice::gcode_emit) bed_cache: &'a mut i32,
+    pub(in crate::project_slice::gcode_emit) previous_boundary: Option<motion::OriginBoundary>,
 }
 
 /// `GCode.cpp:4664–4716`: write the between-object block and report whether
@@ -42,6 +43,7 @@ pub(in crate::project_slice::gcode_emit) fn emit(
     } = transition;
     // GCode.cpp:4664–4688: translate the outgoing wipe path before retracting.
     motion::set_origin(state, (origin[0], origin[1]));
+    state.origin_boundary = transition.previous_boundary.clone();
     let changed_tool = state.extruders.active_id() != initial_extruder;
     if changed_tool {
         tool_transition::set_extruder(
@@ -68,9 +70,9 @@ pub(in crate::project_slice::gcode_emit) fn emit(
                 by_object: true,
             },
         )?;
-        motion::travel_to_changed_tool_origin(output, state, max_layer_z);
+        motion::travel_to_changed_tool_origin(output, state, max_layer_z)?;
     } else {
-        motion::travel_to_same_tool_origin(output, state, max_layer_z);
+        motion::travel_to_same_tool_origin(output, state, max_layer_z)?;
     }
     state.x = state.offset.0;
     state.y = state.offset.1;

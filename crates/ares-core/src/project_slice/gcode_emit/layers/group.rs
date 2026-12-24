@@ -70,55 +70,75 @@ pub(super) fn spiral_last_layer(
     })
 }
 
-pub(super) fn geometry(
+fn layer_at_z(
     traversal: &PreparedPostClassicTraversal,
-    entries: &[LayerToPrint],
-) -> (Vec<ExPolygon>, f64) {
-    let mut slices = Vec::new();
-    let mut spacing = 0.0f32;
-    let mut count = 0;
-    for entry in entries {
-        if let Some(index) = entry.object_layer {
-            let object = &traversal.objects[entry.object_index];
-            // A coincident belt brim retains the physical layer even without a slice.
-            let Some(layer_slices) = object.slices(index) else {
-                continue;
-            };
-            slices.extend_from_slice(layer_slices);
-            if !layer_slices.is_empty() {
-                spacing += object
-                    .perimeter_spacing(index)
-                    .expect("object layer retains perimeter flow");
-                count += 1;
-            }
-        }
-    }
-    if count > 0 {
-        spacing /= count as f32;
-    }
-    (slices, f64::from(spacing))
+    object_index: usize,
+    print_z: f64,
+) -> Option<usize> {
+    let layers = traversal.objects[object_index].physical_layers();
+    let idx = layers.partition_point(|layer| layer.print_z < print_z - 1.0e-4);
+    (idx < layers.len() && (layers[idx].print_z - print_z).abs() <= 1.0e-4).then_some(idx)
 }
 
-/// The EXTERNAL boundary's slice input: every entry's slices at this print
-/// z, appended once per print instance and moved to that instance's
-/// placement (`get_boundary_external`, `AvoidCrossingPerimeters.cpp:1172-1177`).
-/// [`geometry`] stays object-local because brim/skirt/tower consume it;
-/// this one is in plate coordinates so the router sees every hole where the
-/// object actually sits.
+fn layer_below_z(
+    traversal: &PreparedPostClassicTraversal,
+    object_index: usize,
+    print_z: f64,
+) -> Option<usize> {
+    let layers = traversal.objects[object_index].physical_layers();
+    layers
+        .partition_point(|layer| layer.print_z < print_z + 1.0e-4)
+        .checked_sub(1)
+}
+
+fn layers_at_print_z(
+    traversal: &PreparedPostClassicTraversal,
+    print_z: f64,
+) -> Vec<(usize, usize, &[ExPolygon])> {
+    let mut out = Vec::new();
+    for object_index in 0..traversal.objects.len() {
+        if let Some(index) = layer_at_z(traversal, object_index, print_z)
+            && let Some(slices) = traversal.objects[object_index].slices(index)
+        {
+            out.push((object_index, index, slices));
+        }
+    }
+    out
+}
+
+pub(super) fn spacing(traversal: &PreparedPostClassicTraversal, print_z: f64) -> f64 {
+    let mut spacing = 0.0f32;
+    let mut count = 0usize;
+    for (object_index, index, _) in layers_at_print_z(traversal, print_z) {
+        let object = &traversal.objects[object_index];
+        let (sum, regions) = object.perimeter_spacing_sum_count(index);
+        spacing += sum as f32;
+        count += regions;
+    }
+    if count > 0 {
+        f64::from(spacing / count as f32)
+    } else {
+        let diameters = &traversal
+            .resolved
+            .views
+            .full
+            .project
+            .print
+            .nozzle_diameter
+            .0;
+        diameters.iter().map(|d| d.0).sum::<f64>() / diameters.len().max(1) as f64
+    }
+}
+
 pub(super) fn boundary_slices(
     traversal: &PreparedPostClassicTraversal,
     entries: &[LayerToPrint],
     instances: &[Vec<super::Instance>],
+    print_z: f64,
 ) -> Vec<ExPolygon> {
     let mut slices = Vec::new();
-    for entry in entries {
-        let Some(index) = entry.object_layer else {
-            continue;
-        };
-        let Some(layer_slices) = traversal.objects[entry.object_index].slices(index) else {
-            continue;
-        };
-        for instance in &instances[entry.object_index] {
+    let mut push_object = |object_index: usize, layer_slices: &[ExPolygon]| {
+        for instance in &instances[object_index] {
             let dx = instance.shift.x();
             let dy = instance.shift.y();
             let translate = |polygon: crate::geometry::Polygon| {
@@ -138,6 +158,47 @@ pub(super) fn boundary_slices(
                 )
             }));
         }
+    };
+    for (object_index, _, layer_slices) in layers_at_print_z(traversal, print_z) {
+        push_object(object_index, layer_slices);
+    }
+    let support_only = entries.iter().all(|entry| entry.object_layer.is_none())
+        && entries.iter().any(|entry| entry.support_layer.is_some());
+    if support_only {
+        for object_index in 0..traversal.objects.len() {
+            if let Some(index) = layer_below_z(traversal, object_index, print_z)
+                && let Some(layer_slices) = traversal.objects[object_index].slices(index)
+            {
+                push_object(object_index, layer_slices);
+            }
+        }
     }
     slices
+}
+
+pub(super) fn origin_boundary(
+    traversal: &PreparedPostClassicTraversal,
+    entries: &[LayerToPrint],
+    slices: &std::rc::Rc<[ExPolygon]>,
+    chunk_spacing: f64,
+) -> super::super::motion::OriginBoundary {
+    let layer_spacing = entries
+        .iter()
+        .find_map(|entry| {
+            entry.object_layer.map(|index| {
+                traversal.objects[entry.object_index]
+                    .perimeter_spacing(index)
+                    .unwrap_or_default()
+            })
+        })
+        .unwrap_or_default();
+    super::super::motion::OriginBoundary {
+        slices: std::rc::Rc::clone(slices),
+        chunk_spacing,
+        router_spacing: traversal
+            .scale
+            .checked_scale(f64::from(layer_spacing))
+            .map_or(0.0, |spacing| spacing as f32),
+        scale: traversal.scale,
+    }
 }
