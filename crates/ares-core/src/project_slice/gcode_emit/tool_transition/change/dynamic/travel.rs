@@ -38,10 +38,8 @@ pub(super) fn travel_points(traversal: &PreparedPostClassicTraversal) -> [(f64, 
         let mut kept: Vec<(f64, f64)> = Vec::with_capacity(intervals.len() + 1);
         for interval in intervals.drain(..) {
             if interval.1 >= scope.0 && interval.0 <= scope.1 {
-                merged = Some(match merged {
-                    Some((lo, hi)) => (lo.min(interval.0), hi.max(interval.1)),
-                    None => interval,
-                });
+                let (lo, hi) = merged.unwrap_or(scope);
+                merged = Some((lo.min(interval.0), hi.max(interval.1)));
             } else {
                 kept.push(interval);
             }
