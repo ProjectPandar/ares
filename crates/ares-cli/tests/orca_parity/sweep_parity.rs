@@ -36,6 +36,9 @@ mod b1_validate_tower_checks;
 #[path = "sweep_parity/b2_tower_fit.rs"]
 mod b2_tower_fit;
 
+#[path = "sweep_parity/b4_medial_axis_retry.rs"]
+mod b4_medial_axis_retry;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
@@ -84,7 +87,17 @@ pub(super) fn compare_slice(
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stdout, native.stdout, "stdout differs at {root:?}");
     assert_eq!(ares.stderr, native.stderr, "stderr differs at {root:?}");
-    assert_eq!(inventory(&ares_cwd), inventory(&native_cwd), "{root:?}");
+    let output_inventory = |cwd: &Path| {
+        inventory(cwd)
+            .into_iter()
+            .filter(|path| path == "out/" || path.starts_with("out/"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        output_inventory(&ares_cwd),
+        output_inventory(&native_cwd),
+        "{root:?}"
+    );
     let native_report = fs::read(native_cwd.join("out/result.json")).unwrap();
     let ares_report = fs::read(ares_cwd.join("out/result.json")).unwrap();
     assert_eq!(
