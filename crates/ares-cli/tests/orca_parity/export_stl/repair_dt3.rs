@@ -1,7 +1,7 @@
 //! DT3 hole filling: address-dependent spike loops are refused by name;
 //! a non-degenerate large hole matches Native's triangles and order.
 
-use ares_core::export_stl;
+use ares_core::{SliceError, export_stl};
 
 use super::repair_route::{compare_synthetic_covered, soup_stl};
 
@@ -31,7 +31,7 @@ fn spikes3d(n: usize) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
 fn assert_named_error(model: &str, n: usize) {
     let (vertices, faces) = spikes3d(n);
     let error = export_stl(&soup_stl(&vertices, &faces), model, true).unwrap_err();
-    assert_eq!(format!("{error:?}"), "StlRepairOrderDependentHole");
+    assert!(matches!(error, SliceError::StlRepairOrderDependentHole));
     assert_eq!(
         error.to_string(),
         "STL repair requires a hole triangulation independent of memory layout"
@@ -77,4 +77,31 @@ fn export_stl_repair_dt3_stable_hole_150_matches_native() {
 fn export_stl_repair_dt3_stable_hole_250_matches_native() {
     let (vertices, faces) = stable_hole(250);
     compare_synthetic_covered("Dt3Stable250.stl", &vertices, &faces);
+}
+
+/// Almost flat 150-edge hole with rounded-trigonometry offsets: the DT2
+/// filter bound must keep the CGAL circle sign on the cancelling rows.
+fn almost_flat_rounded_hole(n: usize) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let mut vertices = vec![[0.0, 0.0, 12.0]];
+    for i in 0..n {
+        let a = std::f64::consts::TAU * i as f64 / n as f64;
+        let r = 10.0;
+        let z = if i % 2 == 0 {
+            0.0
+        } else {
+            (r * (std::f64::consts::FRAC_PI_2).cos()) as f32
+        };
+        vertices.push([(r * a.cos()) as f32, (r * a.sin()) as f32, z]);
+    }
+    let mut faces = Vec::new();
+    for i in 0..n {
+        faces.push([0, 1 + (i + 1) % n, 1 + i]);
+    }
+    (vertices, faces)
+}
+
+#[test]
+fn export_stl_repair_dt3_almost_flat_rounded_150_matches_native() {
+    let (vertices, faces) = almost_flat_rounded_hole(150);
+    compare_synthetic_covered("Dt3AlmostFlatRounded150.stl", &vertices, &faces);
 }
