@@ -19,10 +19,6 @@ pub(super) fn invalid(reason: impl Into<String>) -> SliceError {
 pub(super) type Vertex = [f32; 3];
 pub(super) type Face = [usize; 3];
 
-pub(super) fn coordinate_key(vertex: Vertex) -> [u32; 3] {
-    vertex.map(|value| if value == 0.0 { 0 } else { value.to_bits() })
-}
-
 pub(super) fn minus<T: Copy + std::ops::Sub<Output = T>>(a: [T; 3], b: [T; 3]) -> [T; 3] {
     std::array::from_fn(|i| a[i] - b[i])
 }

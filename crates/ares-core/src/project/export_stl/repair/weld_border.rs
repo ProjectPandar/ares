@@ -112,7 +112,7 @@ fn analyze_topology(vertex_count: usize, faces: &[Face]) -> Topology {
 }
 
 fn distance_squared(a: Vertex, b: Vertex) -> f64 {
-    let delta = minus(a.map(f64::from), b.map(f64::from));
+    let delta = minus(a, b);
     dot(delta, delta)
 }
 
@@ -149,7 +149,7 @@ fn weld(
     let mut grid: HashMap<Cell, Vec<usize>> = HashMap::new();
     let mut parents: Vec<_> = (0..border.len()).collect();
     for (index, &v) in border.iter().enumerate() {
-        let cell = vertices[v].map(|x| (f64::from(x) / tolerance).floor() as i64);
+        let cell = vertices[v].map(|x| (x / tolerance).floor() as i64);
         for &other in neighbors(cell).filter_map(|n| grid.get(&n)).flatten() {
             let u = border[other];
             if distance_squared(vertices[u], vertices[v]) <= radius[u].min(radius[v]).powi(2) {

@@ -140,7 +140,7 @@ fn cast_ray(triangles: &[Triangle], p: Point, d: Point) -> Option<bool> {
 
 /// True only for CGAL `ON_BOUNDED_SIDE`; `ON_BOUNDARY` is not inside.
 pub(super) fn bounded_side(sample: [f64; 3], vertices: &[Vertex], faces: &[Face]) -> bool {
-    let points: Vec<Point> = vertices.iter().map(|point| point.map(f64::from)).collect();
+    let points: Vec<Point> = vertices.to_vec();
     let mut triangles = Vec::with_capacity(faces.len());
     let mut min_z = f64::INFINITY;
     let mut max_z = f64::NEG_INFINITY;

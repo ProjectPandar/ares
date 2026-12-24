@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::{Face, Point, orient2d_sign, orient3d_sign, projection_axes};
 
-type Box3 = ([f32; 3], [f32; 3]);
+type Box3 = ([f64; 3], [f64; 3]);
 
 fn face_box(vertices: &[Point], face: Face) -> Box3 {
     let [a, b, c] = face.map(|i| vertices[i]);
@@ -180,7 +180,7 @@ fn faces_intersect(vertices: &[Point], f: Face, g: Face) -> bool {
     triangles_intersect(t1, t2)
 }
 
-fn argmax3(span: [f32; 3]) -> usize {
+fn argmax3(span: [f64; 3]) -> usize {
     let mut best = 0usize;
     for (index, &value) in span.iter().enumerate().skip(1) {
         if value > span[best] {

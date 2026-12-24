@@ -16,18 +16,17 @@ struct Border {
 /// `tolerance` comes from the whole input soup, not from this unit.
 pub(super) fn fill_holes(
     vertices: &mut Vec<Vertex>,
-    points: &mut Vec<Point>,
     free_vertices: &mut Vec<usize>,
     faces: &mut Vec<Face>,
     (rings, tolerance): (Vec<Vec<usize>>, f64),
 ) -> Result<(), Failure> {
     let borders: Vec<_> = rings
         .into_iter()
-        .map(|r| Border::new(points, r, tolerance))
+        .map(|r| Border::new(vertices, r, tolerance))
         .collect();
     let mut done = vec![false; borders.len()];
-    for members in groups(points, &borders, tolerance) {
-        match region(points, faces, &borders, &members) {
+    for members in groups(vertices, &borders, tolerance) {
+        match region(vertices, faces, &borders, &members) {
             Region::Patch(patch) => {
                 faces.extend(patch);
                 for index in members {
@@ -45,9 +44,9 @@ pub(super) fn fill_holes(
         return Err(Failure::NoVolume);
     }
     left.try_for_each(|(border, _)| {
-        match cdt2::hole_patch(points, faces, &border.ring)? {
+        match cdt2::hole_patch(vertices, faces, &border.ring)? {
             Some(patch) => faces.extend(patch),
-            None => faces.extend(centroid_fan(vertices, points, free_vertices, &border.ring)),
+            None => faces.extend(centroid_fan(vertices, free_vertices, &border.ring)),
         }
         Ok(())
     })
@@ -56,25 +55,19 @@ pub(super) fn fill_holes(
 /// Last-resort fan around the loop centroid (`MeshRepair.cpp:751-759`).
 fn centroid_fan(
     vertices: &mut Vec<Vertex>,
-    points: &mut Vec<Point>,
     free_vertices: &mut Vec<usize>,
     ring: &[usize],
 ) -> Vec<Face> {
     let count = ring.len();
     let mut sum = [0.0; 3];
     for &index in ring[count - 1..].iter().chain(&ring[..count - 1]) {
-        let point = points[index];
+        let point = vertices[index];
         for axis in 0..3 {
             sum[axis] += point[axis];
         }
     }
     let center = sum.map(|value| value / count as f64);
-    let center_id = add_vertex(vertices, free_vertices, center.map(|value| value as f32));
-    if center_id == points.len() {
-        points.push(center);
-    } else {
-        points[center_id] = center;
-    }
+    let center_id = add_vertex(vertices, free_vertices, center);
     (0..count)
         .map(|k| {
             let previous = ring[(k + count - 1) % count];
@@ -83,11 +76,11 @@ fn centroid_fan(
         .collect()
 }
 
-fn bounds(points: &[Point], indices: impl Iterator<Item = usize>) -> (Point, Point) {
+fn bounds(vertices: &[Vertex], indices: impl Iterator<Item = usize>) -> (Point, Point) {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
     for index in indices {
-        for (i, x) in points[index].into_iter().enumerate() {
+        for (i, x) in vertices[index].into_iter().enumerate() {
             lo[i] = lo[i].min(x);
             hi[i] = hi[i].max(x);
         }
@@ -100,8 +93,8 @@ fn length(v: Point) -> f64 {
 }
 
 impl Border {
-    fn new(points: &[Point], ring: Vec<usize>, tolerance: f64) -> Self {
-        let (lo, hi) = bounds(points, ring.iter().copied());
+    fn new(vertices: &[Vertex], ring: Vec<usize>, tolerance: f64) -> Self {
+        let (lo, hi) = bounds(vertices, ring.iter().copied());
         let mut this = Self {
             ring,
             lo,
@@ -110,7 +103,7 @@ impl Border {
         };
         let mut newell = [0.0; 3];
         for (i, j) in this.edges() {
-            let n = cross(points[i], points[j]);
+            let n = cross(vertices[i], vertices[j]);
             for k in 0..3 {
                 newell[k] += n[k];
             }
@@ -118,8 +111,8 @@ impl Border {
         let len = length(newell);
         if len > 0.0 {
             let normal = newell.map(|x| x / len);
-            let offset = dot(points[this.ring[this.ring.len() - 1]], normal);
-            if this.on_plane(points, normal, offset, tolerance) {
+            let offset = dot(vertices[this.ring[this.ring.len() - 1]], normal);
+            if this.on_plane(vertices, normal, offset, tolerance) {
                 this.plane = Some((normal, offset));
             }
         }
@@ -142,19 +135,19 @@ impl Border {
             .zip(ring.iter().copied())
     }
 
-    fn on_plane(&self, points: &[Point], n: Point, offset: f64, tol: f64) -> bool {
+    fn on_plane(&self, vertices: &[Vertex], n: Point, offset: f64, tol: f64) -> bool {
         self.ring
             .iter()
-            .all(|&i| (dot(points[i], n) - offset).abs() <= tol)
+            .all(|&i| (dot(vertices[i], n) - offset).abs() <= tol)
     }
 
-    fn contains(&self, other: &Self, points: &[Point], tol: f64) -> bool {
+    fn contains(&self, other: &Self, vertices: &[Vertex], tol: f64) -> bool {
         let (Some((n, offset)), Some((m, _))) = (self.plane, other.plane) else {
             return false;
         };
         dot(n, m) <= -0.99
             && (0..3).all(|i| self.lo[i] - tol <= other.lo[i] && other.hi[i] <= self.hi[i] + tol)
-            && other.on_plane(points, n, offset, tol)
+            && other.on_plane(vertices, n, offset, tol)
     }
 
     fn extent(&self) -> f64 {
@@ -162,11 +155,11 @@ impl Border {
     }
 }
 
-fn groups(points: &[Point], borders: &[Border], tolerance: f64) -> Vec<Vec<usize>> {
+fn groups(vertices: &[Vertex], borders: &[Border], tolerance: f64) -> Vec<Vec<usize>> {
     let mut parents: Vec<_> = (0..borders.len()).collect();
     for (i, a) in borders.iter().enumerate() {
         for (j, b) in borders.iter().enumerate() {
-            if i != j && a.contains(b, points, tolerance) {
+            if i != j && a.contains(b, vertices, tolerance) {
                 union(&mut parents, i, j);
             }
         }
@@ -193,7 +186,7 @@ enum Region {
 
 /// Build and validate the complete region before mutating the soup.
 /// A failed group leaves all its borders available for single-hole fill.
-fn region(points: &[Point], faces: &[Face], borders: &[Border], members: &[usize]) -> Region {
+fn region(vertices: &[Vertex], faces: &[Face], borders: &[Border], members: &[usize]) -> Region {
     let Some((normal, _)) = borders[members[0]].plane else {
         return Region::Rejected;
     };
@@ -216,7 +209,7 @@ fn region(points: &[Point], faces: &[Face], borders: &[Border], members: &[usize
     let projected: Vec<_> = index
         .iter()
         .map(|&i| {
-            let p = points[i];
+            let p = vertices[i];
             [dot(p, e1), dot(p, e2)]
         })
         .collect();
