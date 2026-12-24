@@ -11,6 +11,7 @@ use crate::SceneData;
 use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
 
+mod assemble;
 mod clipboard;
 mod custom_gcodes;
 mod filament;

@@ -1,4 +1,5 @@
 mod archive_import;
+mod assemble;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
@@ -94,6 +95,8 @@ pub struct Project {
         std::collections::BTreeMap<i32, super::plate_custom_gcodes::CustomGCodeInfo>,
     /// `Model::curr_plate_index` (`Model.hpp:1562`): the selected plate's position.
     pub(in crate::project) curr_plate_index: i32,
+    next_object_id: u32,
+    next_volume_id: u32,
 }
 
 impl Project {
@@ -104,6 +107,8 @@ impl Project {
         settings: ProjectSettings,
         documents: ProjectDocuments,
     ) -> Self {
+        let (next_object_id, next_volume_id) =
+            object_id::initial_ids(&models, &objects, &documents);
         Self {
             models,
             objects,
@@ -125,6 +130,8 @@ impl Project {
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
             curr_plate_index: 0,
+            next_object_id,
+            next_volume_id,
         }
     }
 

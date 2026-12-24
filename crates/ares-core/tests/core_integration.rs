@@ -89,6 +89,8 @@ mod placement_scene;
 mod planar_cut_snap_mesh;
 #[path = "plateless_instances_hit_no_suitable_objects_gate.rs"]
 mod plateless_instances_hit_no_suitable_objects_gate;
+#[path = "plater_assemble.rs"]
+mod plater_assemble;
 #[path = "plater_copy_paste.rs"]
 mod plater_copy_paste;
 #[path = "plater_filament_device_vectors.rs"]
@@ -189,3 +191,8 @@ mod three_mf_import;
 mod vendor_nameless_include;
 #[path = "version_identity.rs"]
 mod version_identity;
+
+#[path = "plater_assemble_bounds.rs"]
+mod plater_assemble_bounds;
+#[path = "plater_unique_ids.rs"]
+mod plater_unique_ids;
