@@ -62,7 +62,7 @@ export type PlaterEdit =
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
-  | { op: "splitToObjects"; object: number }
+  | { op: "splitToObjects"; object: number; keepZ: boolean }
   | { op: "splitToParts"; object: number; volume: number }
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
@@ -332,6 +332,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerPlateFilamentGrouping"; sessionId: number; index: number }
   | { id: number; kind: "platerShowsFlushOptions"; sessionId: number; object: number }
   | { id: number; kind: "platerCanDropObjects"; sessionId: number; selection: readonly InstanceKey[] }
+  | { id: number; kind: "platerWouldSplitLeaveFloatingParts"; sessionId: number; object: number }
   | { id: number; kind: "platerCanDropParts"; sessionId: number; parts: readonly [number, number, number][] }
   | {
       id: number;

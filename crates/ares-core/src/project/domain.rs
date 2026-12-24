@@ -28,7 +28,7 @@ mod slot_colour;
 mod slot_options;
 mod slot_references;
 mod slot_view;
-mod split;
+pub(crate) mod split;
 pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::materialize_meshes;
 mod import_scope;
