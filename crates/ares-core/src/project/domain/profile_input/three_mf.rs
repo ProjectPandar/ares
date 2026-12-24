@@ -111,34 +111,25 @@ impl Project {
         } else {
             embedded_count
         };
-        let non_bbl_retained_filaments = load_names.is_some()
-            && !project.documents.bbl_family_3mf
-            && selected == 0
-            && project_embedded_count > 0;
         // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
-        // count stays zero and the CLI run continues.
-        let bare_cli_load = selected == 0
-            && load_names.is_some_and(|names| names.machine.is_none() && names.process.is_none());
-        if filament_count == 0 && !non_bbl_retained_filaments && !bare_cli_load {
-            return Err(SliceError::InvalidInput(
-                "project embeds no filament selection".to_owned(),
-            ));
-        }
+        // count stays zero and the CLI run continues. Loading more filaments
+        // than an embedded project saves reads past Native's per-variant tables
+        // (ARD-0123), so the CLI refuses with the typed error.
         if selected > filament_count {
-            return Err(SliceError::InvalidInput(format!(
-                "selection has {selected} filaments but the project embeds {embedded_count}"
-            )));
+            return Err(SliceError::LoadedFilamentsExceedProject {
+                loaded: selected,
+                embedded: filament_count,
+            });
         }
-
         let filament_indices =
             load_names.map_or(&[][..], |names| names.filament_indices.as_slice());
         if let Some(&last) = filament_indices.last()
             && last >= filament_count
         {
-            return Err(SliceError::InvalidInput(format!(
-                "selection targets filament slot {} but the project embeds {embedded_count}",
-                last + 1
-            )));
+            return Err(SliceError::LoadedFilamentsExceedProject {
+                loaded: last + 1,
+                embedded: filament_count,
+            });
         }
         let switch = machine_switch(
             &embedded_raw,
@@ -252,6 +243,8 @@ impl Project {
         // The plater keeps the key; the CLI creates it only for a BBL-family 3MF.
         let upward = full_fff_config.is_some() || project.documents.bbl_family_3mf;
         project.initialize_cli_loaded_project_config(filament_count, upward);
+        project.bind_cli_filament_count(filament_count);
+        preparation.bind_filament_count(filament_count);
         Ok((project, preparation))
     }
 }

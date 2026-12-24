@@ -117,6 +117,12 @@ pub(crate) fn slice_error_to_failure_staged(
             output,
             String::new(),
         ),
+        SliceError::PresetFileNotFound { path, upward } => CliFailure::missing_switch_process(
+            #[cfg(target_os = "linux")]
+            output,
+            &path,
+        )
+        .with_upward_report(upward),
         SliceError::InvalidPrinterTechnology => family(
             -7,
             #[cfg(target_os = "linux")]
@@ -355,6 +361,7 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::HubAms(_) => crate::hub_ams::admission_error(output, -2, error.to_string()),
         SliceError::EmptyInput
         | SliceError::InvalidInput(_)
+        | SliceError::LoadedFilamentsExceedProject { .. }
         | SliceError::StlRepairCycle
         | SliceError::NonFiniteStlGeometry
         | SliceError::GcodePathConflict(_)

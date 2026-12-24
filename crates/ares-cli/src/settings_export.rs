@@ -325,7 +325,10 @@ fn export_explicit(
             refresh.as_ref().map(|presets| (presets, false)),
         )
         .map_err(|error| match error {
-            SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
+            SliceError::PresetAdmission(_)
+            | SliceError::ProcessNotCompatible
+            | SliceError::FilamentSupportCount { .. }
+            | SliceError::FilamentSupportPaletteMismatch { .. } => {
                 if matches!(error, SliceError::ProcessNotCompatible)
                     && let Some(log) = log
                 {

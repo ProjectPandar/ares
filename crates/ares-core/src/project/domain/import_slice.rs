@@ -50,6 +50,7 @@ impl Project {
             plate_origin: self.plate_origin,
             plates_custom_gcodes: self.plates_custom_gcodes.clone(),
             curr_plate_index: self.curr_plate_index,
+            cli_filament_count: None,
         }
     }
 

@@ -94,9 +94,18 @@ pub struct Project {
         std::collections::BTreeMap<i32, super::plate_custom_gcodes::CustomGCodeInfo>,
     /// `Model::curr_plate_index` (`Model.hpp:1562`): the selected plate's position.
     pub(in crate::project) curr_plate_index: i32,
+    cli_filament_count: Option<usize>,
 }
 
 impl Project {
+    pub(crate) fn bind_cli_filament_count(&mut self, count: usize) {
+        self.cli_filament_count = Some(count);
+    }
+
+    pub(crate) fn cli_filament_count_override(&self) -> Option<usize> {
+        self.cli_filament_count
+    }
+
     pub(crate) fn new(
         models: Vec<ProjectModel>,
         objects: Vec<ProjectObject>,
@@ -125,6 +134,7 @@ impl Project {
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
             curr_plate_index: 0,
+            cli_filament_count: None,
         }
     }
 

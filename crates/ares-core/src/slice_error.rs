@@ -17,6 +17,12 @@ pub enum SliceError {
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),
+    /// Loaded filament files target more slots than the project embeds;
+    /// Native indexes past its per-variant arrays (ARD-0123).
+    LoadedFilamentsExceedProject {
+        loaded: usize,
+        embedded: usize,
+    },
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
@@ -40,6 +46,11 @@ pub enum SliceError {
     /// Model admission failed before any CLI action (`OrcaSlicer.cpp:1999–2002`).
     ModelRead(Box<SliceError>),
     PresetAdmission(PresetAdmissionError),
+    /// `CLI_FILE_NOTFOUND` (`-3`): a machine-switch default process file is absent.
+    PresetFileNotFound {
+        path: String,
+        upward: Vec<String>,
+    },
     /// `CLI_FILE_VERSION_NOT_SUPPORTED` (`Utils.hpp:67`): a BBL project
     /// whose effective major/minor version is newer than the CLI.
     FileVersionNotSupported,
@@ -243,6 +254,10 @@ impl fmt::Display for SliceError {
                 "Invalid parameters: no face of any object contains the requested point",
             ),
             Self::InvalidInput(message) => f.write_str(message),
+            Self::LoadedFilamentsExceedProject { loaded, embedded } => write!(
+                f,
+                "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {embedded} files or add the filament to the project first"
+            ),
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
             ),
@@ -260,6 +275,7 @@ impl fmt::Display for SliceError {
             Self::ModelRead(error) => fmt::Display::fmt(error, f),
             Self::PresetAdmission(error) => error.fmt(f),
             Self::InvalidPresetFile(message) => f.write_str(message),
+            Self::PresetFileNotFound { .. } => f.write_str("The input files to the slicer are not found."),
             Self::PresetScalarOverflow(key) => write!(f, "invalid Orca option {key}: numeric prefix overflows"),
             Self::FileVersionNotSupported => f.write_str(
                 "Unsupported 3MF version. Please make sure the 3MF file was created with the official version of Bambu Studio, not a beta version.",

@@ -107,7 +107,7 @@ pub(super) fn unsliced_stl_settings(
     }
 
     let mut settings = project.settings().clone();
-    if let Some(grown) = flush_matrix::prepare_palette(&mut settings, &raw)? {
+    if let Some(grown) = flush_matrix::prepare_palette(&mut settings, &raw, None)? {
         raw.insert_strings(
             "filament_colour",
             &settings.filament.gcode.filament_colour.0,
