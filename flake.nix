@@ -33,6 +33,7 @@
         targets = [
           "wasm32-unknown-unknown"
           "x86_64-pc-windows-msvc"
+          "aarch64-apple-darwin"
         ];
       };
 
