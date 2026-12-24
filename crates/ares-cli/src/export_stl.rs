@@ -171,11 +171,12 @@ fn export(
         None
     };
     let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
+        let marked = ares_core::saved_project_is_bbl_family(input);
         let options = ares_core::SavedStlExportOptions {
             convert_unit: args.convert_unit,
             repair: args.repair,
             orient: args.orient,
-            arrange: args.arrange.forced(),
+            arrange: args.arrange.forced() || (!args.arrange.disabled() && !marked),
             allow_rotations: args.arrange_options.0,
             allow_multicolor_oneplate: args.allow_multicolor_oneplate,
         };

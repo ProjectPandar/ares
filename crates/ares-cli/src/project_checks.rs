@@ -107,7 +107,7 @@ pub(crate) fn admit_leading_input(
     }
     let loaded = match extension.as_deref() {
         Some("3mf") if sliced => {
-            ares_core::CliSavedSlicedProject::admit(input, allow_newer_file).map(|_| ())
+            ares_core::CliSavedSlicedProject::admit(input, filename, allow_newer_file).map(|_| ())
         }
         Some("3mf") => ares_core::CliUnsliced3mf::admit(input, filename).map(|_| ()),
         Some("stl" | "oltp") => ares_core::ImportedStl::read(input, filename)

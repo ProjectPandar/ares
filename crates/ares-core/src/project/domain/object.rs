@@ -44,6 +44,7 @@ pub struct ProjectObject {
     pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
     /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
     pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
+    pub(in crate::project) split_allocation_extra: u32,
 }
 
 impl Project {
@@ -78,6 +79,7 @@ impl ProjectObject {
             instances,
             brim_points: Vec::new(),
             config_edits: Default::default(),
+            split_allocation_extra: 0,
         }
     }
 
@@ -163,5 +165,9 @@ impl ProjectObject {
 
     pub fn instances(&self) -> &[ProjectInstance] {
         &self.instances
+    }
+
+    pub(crate) fn split_allocation_extra(&self) -> u32 {
+        self.split_allocation_extra
     }
 }

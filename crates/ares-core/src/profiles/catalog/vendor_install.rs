@@ -116,10 +116,10 @@ impl Catalog {
             .or_else(|| self.library_position(kind, name))
             .map(Some)
             .ok_or_else(|| {
-                SliceError::InvalidPresetFile(format!(
+                SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
                     "{} ({}): Can not find inherits: {name}",
                     document.name, entry.sub_path
-                ))
+                )))
             })
     }
 }

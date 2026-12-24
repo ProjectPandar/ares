@@ -154,6 +154,6 @@ fn printers_do_not_resolve_vendor_parents_from_user_imports() {
     assert!(matches!(
         handle.add_vendor(vendor.to_string().as_bytes()),
         Err(ares_core::SliceError::InvalidPresetFile(message))
-            if message.contains("fdm_missing_base")
+            if message.text().contains("fdm_missing_base")
     ));
 }

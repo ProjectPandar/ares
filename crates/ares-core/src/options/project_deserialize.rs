@@ -26,6 +26,7 @@ impl<'de> Deserialize<'de> for ProjectSettingsBuilder {
     {
         deserializer.deserialize_map(ProjectSettingsVisitor {
             apply_thumbnail: true,
+            thumbnail_error_fatal: true,
             overrides: None,
         })
     }
@@ -43,7 +44,7 @@ pub(crate) fn deserialize_config_map<'de, D>(
 where
     D: Deserializer<'de>,
 {
-    deserialize_config_map_with_options(deserializer, false, None)
+    deserialize_config_map_with_options(deserializer, false, true, None)
 }
 
 pub(crate) fn deserialize_config_map_with_overrides<'de, D>(
@@ -53,7 +54,7 @@ pub(crate) fn deserialize_config_map_with_overrides<'de, D>(
 where
     D: Deserializer<'de>,
 {
-    deserialize_config_map_with_options(deserializer, false, Some(overrides))
+    deserialize_config_map_with_options(deserializer, false, true, Some(overrides))
 }
 
 pub(crate) fn deserialize_project_builder_with_overrides<'de, D>(
@@ -63,12 +64,13 @@ pub(crate) fn deserialize_project_builder_with_overrides<'de, D>(
 where
     D: Deserializer<'de>,
 {
-    deserialize_config_map_with_options(deserializer, true, Some(overrides))
+    deserialize_config_map_with_options(deserializer, true, false, Some(overrides))
 }
 
 fn deserialize_config_map_with_options<'de, D>(
     deserializer: D,
     apply_thumbnail: bool,
+    thumbnail_error_fatal: bool,
     overrides: Option<&ConfigOverrides>,
 ) -> Result<ProjectSettingsBuilder, String>
 where
@@ -77,6 +79,7 @@ where
     deserializer
         .deserialize_map(ProjectSettingsVisitor {
             apply_thumbnail,
+            thumbnail_error_fatal,
             overrides,
         })
         .map_err(|error| error.to_string())
@@ -84,6 +87,7 @@ where
 
 struct ProjectSettingsVisitor<'a> {
     apply_thumbnail: bool,
+    thumbnail_error_fatal: bool,
     overrides: Option<&'a ConfigOverrides>,
 }
 
@@ -121,7 +125,11 @@ impl<'de> Visitor<'de> for ProjectSettingsVisitor<'_> {
                 .overrides
                 .is_some_and(|overrides| overrides.contains_key("thumbnails"))
         {
-            builder.apply_thumbnail_composite::<A::Error>()?;
+            if self.thumbnail_error_fatal {
+                builder.apply_thumbnail_composite::<A::Error>()?;
+            } else {
+                let _ = builder.apply_thumbnail_composite::<A::Error>();
+            }
         }
         Ok(builder)
     }

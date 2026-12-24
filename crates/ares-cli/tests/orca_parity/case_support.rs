@@ -1,4 +1,6 @@
 //! Shared construction, outcome, inventory and smoke-option helpers for the parity suite.
+#[path = "case_support/extra.rs"]
+mod extra;
 
 use crate::{BTreeMap, Runner, Value};
 use case_helpers::ParityOutcome;
@@ -158,6 +160,10 @@ mod precise_seam_weak;
 
 #[path = "absolute_e_reset_comment.rs"]
 mod absolute_e_reset_comment;
+#[path = "cli_app_config.rs"]
+mod cli_app_config;
+#[path = "cli_app_config_walk.rs"]
+mod cli_app_config_walk;
 #[path = "cli_bed_filament.rs"]
 mod cli_bed_filament;
 #[path = "cli_convert_unit.rs"]
@@ -201,8 +207,7 @@ mod cli_loose_printer_switch;
 mod cli_mtcpp;
 #[path = "cli_no_check.rs"]
 mod cli_no_check;
-#[path = "cli_preset_parents.rs"]
-mod cli_preset_parents;
+mod remainder;
 #[path = "small_area_flow.rs"]
 mod small_area_flow;
 #[cfg(target_os = "linux")]
@@ -360,35 +365,14 @@ mod timelapse_picker_remainder;
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]
 mod timelapse_type2_tower_keepout;
-#[path = "traditional_timelapse_tower_layer.rs"]
-mod traditional_timelapse_tower_layer;
-#[path = "type1_compacted_exit.rs"]
-mod type1_compacted_exit;
 #[path = "type1_fast_purge_multiplier.rs"]
 mod type1_fast_purge_multiplier;
-#[path = "type1_plate_exit.rs"]
-mod type1_plate_exit;
 #[path = "type2_tower_approach_feedrate.rs"]
 mod type2_tower_approach_feedrate;
 #[path = "type2_tower_entry_z.rs"]
 mod type2_tower_entry_z;
 #[path = "unclear_travel_lift_cancellation.rs"]
 mod unclear_travel_lift_cancellation;
-
-#[path = "overhang_wall_retract_wipe.rs"]
-mod overhang_wall_retract_wipe;
-
-#[path = "fixed_surface_layer_direction.rs"]
-mod fixed_surface_layer_direction;
-
-#[path = "ironing_layer_direction.rs"]
-mod ironing_layer_direction;
-#[path = "pressure_equalizer_fractional_feedrate.rs"]
-mod pressure_equalizer_fractional_feedrate;
-#[path = "pressure_equalizer_original_feedrate.rs"]
-mod pressure_equalizer_original_feedrate;
-#[path = "raft_snug_style.rs"]
-mod raft_snug_style;
 
 #[cfg(target_os = "linux")]
 #[path = "sweep_parity.rs"]

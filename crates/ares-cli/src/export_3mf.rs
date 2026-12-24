@@ -135,7 +135,8 @@ pub(super) async fn run_direct(
     let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);
     let unsliced_project_route = !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced);
     let orient_saved = args.orient == Some(1) && unsliced_project_route;
-    let arrange_saved = args.arrange.forced() && unsliced_project_route;
+    let arrange_saved =
+        unsliced_project_route && saved::auto_arrange_saved(args, stl, sliced, &models);
     let unsliced_export = !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced;
     let plain_input = plain_3mf || plain_multi;
     let saved_zero = saved_input && args.selection == Some(0);

@@ -95,7 +95,6 @@ pub(super) fn load(
         let mut substitutions = Vec::new();
         super::settings::normalize_embedded(&mut raw, &mut substitutions);
         if raw.load_interrupted()
-            || raw.normalize_loaded_composites().is_err()
             || raw.normalize_wire_vector_shapes().is_err()
             || raw.normalize_scalar_arrays().is_err()
         {

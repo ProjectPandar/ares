@@ -71,7 +71,7 @@ pub use export_stl::{
     export_saved_stl_project_from_project, export_stl, export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
-    is_saved_project_input, saved_project_is_empty,
+    is_saved_project_input, saved_project_is_bbl_family, saved_project_is_empty,
 };
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
@@ -82,9 +82,11 @@ pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
     load::is_bbl_family_archive(input).unwrap_or(false)
 }
 
+pub(crate) use load::load_project_named;
 pub use load::{ConfigSubstitution, load_project, load_project_with, project_config_substitutions};
 pub(crate) use load::{
-    LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
+    LoadedProfileProject, load_project_for_profiles, load_project_for_profiles_named,
+    load_project_with_preparation, load_project_with_preparation_named,
     read_embedded_project_settings,
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};

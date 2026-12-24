@@ -1,6 +1,9 @@
 mod archive;
+mod config_substitution;
+pub use config_substitution::ConfigSubstitution;
 mod assemble;
 pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
+pub(crate) use archive::{is_bbl_family_metadata, is_published_3mf_metadata};
 pub(super) use io::read_optional;
 mod colors;
 mod embedded_presets;
@@ -26,7 +29,6 @@ use super::{
     domain::{Project, ProjectDocuments},
     filament_sequence::FilamentSequences,
     model_settings::ModelSettings,
-    model_xml::ModelMetadata,
     plate::PlateJson,
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
@@ -42,24 +44,6 @@ const FILAMENT_SEQUENCE_PATH: &str = "Metadata/filament_sequence.json";
 const PROJECT_SETTINGS_PATH: &str = "Metadata/project_settings.config";
 const LAYER_HEIGHT_PROFILE_PATH: &str = "Metadata/layer_heights_profile.txt";
 
-/// One value the 3MF load replaced (`ConfigSubstitution`, `Config.hpp:263-267`): the option key,
-/// the wire text it carried and the value it now holds, serialized.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConfigSubstitution {
-    pub key: String,
-    pub old_value: String,
-    pub new_value: String,
-}
-
-impl ConfigSubstitution {
-    pub(crate) fn new(key: &str, old_value: &str, new_value: &str) -> Self {
-        Self {
-            key: key.to_owned(),
-            old_value: old_value.to_owned(),
-            new_value: new_value.to_owned(),
-        }
-    }
-}
 
 /// The substitutions the 3MF load makes in the project settings
 /// (`config_substitutions` of `Model::read_from_file`, `OrcaSlicer.cpp:1737-1758`), which the CLI
@@ -79,6 +63,14 @@ pub fn load_project(input: impl AsRef<[u8]>) -> Result<Project, SliceError> {
     load_project_with(input, &crate::ConfigOverrides::default())
 }
 
+pub(crate) fn load_project_named(
+    input: impl AsRef<[u8]>,
+    filename: &str,
+) -> Result<Project, SliceError> {
+    load_project_with_preparation_named(input, &crate::ConfigOverrides::default(), filename)
+        .map(|(project, _)| project)
+}
+
 /// `load_project` with user option overrides applied on the
 /// project-settings layer (`ConfigBase::apply_only`, `Config.cpp:461`:
 /// last write wins). See `crate::ConfigOverrides` (M854).
@@ -92,6 +84,14 @@ pub fn load_project_with(
 pub(crate) fn load_project_with_preparation(
     input: impl AsRef<[u8]>,
     overrides: &crate::ConfigOverrides,
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    load_project_with_preparation_named(input, overrides, "")
+}
+
+pub(crate) fn load_project_with_preparation_named(
+    input: impl AsRef<[u8]>,
+    overrides: &crate::ConfigOverrides,
+    filename: &str,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let bytes = input.as_ref();
     if crate::InputFormat::detect(bytes) == crate::InputFormat::Step {
@@ -110,6 +110,7 @@ pub(crate) fn load_project_with_preparation(
         overrides,
         Some(RetainedConnectionFields::Reset),
         (false, false),
+        filename,
     )?;
     Ok((loaded.project, loaded.preparation))
 }
@@ -117,11 +118,19 @@ pub(crate) fn load_project_with_preparation(
 pub(crate) fn load_project_for_profiles(
     input: &[u8],
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    load_project_for_profiles_named(input, "")
+}
+
+pub(crate) fn load_project_for_profiles_named(
+    input: &[u8],
+    filename: &str,
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let loaded = load_project_raw(
         input,
         &crate::ConfigOverrides::default(),
         None,
         (false, false),
+        filename,
     )?;
     Ok((loaded.project, loaded.preparation))
 }
@@ -131,6 +140,7 @@ fn load_project_raw(
     overrides: &crate::ConfigOverrides,
     retained_defaults: Option<RetainedConnectionFields>,
     cli_flags: (bool, bool),
+    filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (cli_import, _) = cli_flags;
     let mut archive = if input.is_empty() {
@@ -139,7 +149,13 @@ fn load_project_raw(
         ProjectArchive::open(input, ArchiveLimits::PROJECT)
     }
     .map_err(|error| import_error(error, cli_import))?;
-    load_project_from_archive(&mut archive, overrides, retained_defaults, cli_flags)
+    load_project_from_archive(
+        &mut archive,
+        overrides,
+        retained_defaults,
+        cli_flags,
+        filename,
+    )
 }
 
 fn import_error(error: SliceError, cli_import: bool) -> SliceError {
@@ -155,6 +171,7 @@ fn load_project_from_archive(
     overrides: &crate::ConfigOverrides,
     retained_defaults: Option<RetainedConnectionFields>,
     (capture_cli_metadata, check_version): (bool, bool),
+    filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
     let (prefetched_rels, prefetched_root) = if check_version {
         profile_project::prefetch_and_check_version(archive)?
@@ -195,7 +212,7 @@ fn load_project_from_archive(
         .map(|bytes| deserialize_xml(&bytes, XmlRole::SliceInfo))
         .transpose()?
         .unwrap_or_default();
-    let metadata = metadata::index(&model_settings)?;
+    let mut metadata = metadata::index(&model_settings)?;
     let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
         .map(|bytes| {
             FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))
@@ -231,12 +248,11 @@ fn load_project_from_archive(
             .map_err(|error| error.to_string())
     };
     settings::normalize_embedded(&mut project_settings_raw, &mut substitutions);
-    // Config.cpp:1151–1171 reaches the composite conversions only on success.
+    // Config.cpp:1151–1171 runs the composite conversion after loading;
+    // an invalid thumbnail string keeps the raw parsed value on the project path.
     if !project_settings_raw.load_interrupted() {
         project_settings_raw.normalize_filament_values_to_variants();
-        project_settings_raw
-            .normalize_loaded_composites()
-            .map_err(SliceError::InvalidInput)?;
+        project_settings_raw.normalize_loaded_composites();
     }
     // Capture the embedded gate verdict before `resolve` merges overrides
     // into the raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
@@ -263,8 +279,16 @@ fn load_project_from_archive(
     let (project_settings_raw, settings) =
         settings::resolve(project_settings_raw, overrides, retained_defaults)?;
 
-    let (models, mut objects) =
+    let (mut models, mut objects) =
         assemble::project_domain(&graph, &metadata, &model_settings, saved_filament_limit)?;
+    let split = archive::split_loaded_copies(
+        &graph,
+        &mut models,
+        &mut objects,
+        filename,
+        root_is_bbl_family,
+    );
+    archive::add_split_plate_instances(&mut metadata.plates, &split);
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
     let unsupported_cut_information =
@@ -327,17 +351,6 @@ fn load_project_from_archive(
         sparse_settings,
         embedded_raw,
         upward_source,
-    })
-}
-
-/// Whether any root metadata entry marks the document as bbl-family:
-/// an `Application` value prefixed `BambuStudio-`/`OrcaSlicer-`, or a
-/// parseable `OrcaSlicer` version tag (`bbs_3mf.cpp:4167-4188`).
-pub(crate) fn is_bbl_family_metadata(entries: &[ModelMetadata]) -> bool {
-    entries.iter().any(|entry| {
-        (entry.name == "Application"
-            && (entry.value.starts_with("BambuStudio-") || entry.value.starts_with("OrcaSlicer-")))
-            || (entry.name == "OrcaSlicer" && super::preset_version::parse(&entry.value).is_some())
     })
 }
 

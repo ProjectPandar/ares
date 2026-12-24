@@ -297,6 +297,7 @@ pub(crate) fn with_edited_profile_source<T>(
     let catalog = super::project_selection::loaded_catalog(catalog_json)?;
     if let Some(policy) = super::project_refresh::selection(selection_json)? {
         return body(ProjectSource {
+            filename,
             loaded: None,
             input,
             plate,
@@ -307,7 +308,6 @@ pub(crate) fn with_edited_profile_source<T>(
                     skip_modified_gcodes: false,
                 },
                 policy,
-                filename,
                 placement,
                 opened: None,
             }),
@@ -340,6 +340,7 @@ pub(crate) fn with_edited_profile_source<T>(
         }
     };
     body(ProjectSource {
+        filename,
         loaded: None,
         input,
         plate,

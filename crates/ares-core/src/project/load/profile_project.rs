@@ -116,18 +116,24 @@ impl LoadedProfileProject {
         crate::project::inherits_group_warning(filament_count, entries)
     }
 
-    pub(crate) fn open(input: &[u8], check_version: bool) -> Result<Self, SliceError> {
+    pub(crate) fn open_named(
+        input: &[u8],
+        check_version: bool,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
         let data = load_project_raw(
             input,
             &crate::ConfigOverrides::empty(),
             Some(RetainedConnectionFields::Reset),
             (true, check_version),
+            filename,
         )?;
         Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }
 
     pub(crate) fn open_from_archive(
         archive: &mut ProjectArchive<'_>,
+        filename: &str,
         check_version: bool,
         connection_fields: RetainedConnectionFields,
     ) -> Result<Self, SliceError> {
@@ -136,16 +142,21 @@ impl LoadedProfileProject {
             &crate::ConfigOverrides::empty(),
             Some(connection_fields),
             (true, check_version),
+            filename,
         )?;
         Ok(Self::from_data(data, connection_fields))
     }
 
-    pub(crate) fn open_for_export(archive: &mut ProjectArchive<'_>) -> Result<Self, SliceError> {
+    pub(crate) fn open_for_export(
+        archive: &mut ProjectArchive<'_>,
+        filename: &str,
+    ) -> Result<Self, SliceError> {
         let data = load_project_from_archive(
             archive,
             &crate::ConfigOverrides::default(),
             None,
             (true, false),
+            filename,
         )?;
         Ok(Self::from_data(data, RetainedConnectionFields::Reset))
     }

@@ -19,10 +19,15 @@ a printer switch, and emit the empty connection keys in `--export-settings`.
   `OrcaSlicer.cpp:3588-3605` does it for each loaded filament column.
 - `OrcaSlicer.cpp:3440-3465` appends `compatible_printers` to the existing
   process column after a printer switch instead of moving it to the front.
-- `OrcaSlicer.cpp:4250-4256` applies `FullPrintConfig` to the CLI config before
-  `--export-settings` writes it (`OrcaSlicer.cpp:6326-6334`,
-  `Config.cpp:1564-1589`), so the empty `print_host`, `print_host_webui` and
-  `printhost_*` defaults are present.
+- `Preset.cpp:1623-1626` lists `print_host`, `print_host_webui` and
+  `printhost_*` among the printer preset options, so the default printer preset
+  config carries them. A user printer preset resolved through the bundle
+  inherits these empty keys; a loose system printer isn't resolved through the
+  bundle and carries none.
+- `OrcaSlicer.cpp:4250-4256` applies `FullPrintConfig` before
+  `--export-settings` writes the config (`OrcaSlicer.cpp:6326-6334`,
+  `Config.cpp:1564-1589`), which writes the keys present; `FullPrintConfig`
+  itself doesn't add the printer-preset connection keys.
 
 ## Ares destination
 
@@ -34,9 +39,9 @@ a printer switch, and emit the empty connection keys in `--export-settings`.
   and `stl_settings.rs`: write those strings into the printer and loaded
   filament columns, and append `compatible_printers` after the process keys.
 - `crates/ares-core/src/project/settings_export.rs`: keep connection options
-  that a loaded config already carries instead of filtering them out, while
-  leaving absent ones out of full-config default completion as upstream
-  `FullPrintConfig` does.
+  that a loaded config already carries (the default printer preset config under
+  a user printer) instead of filtering them out, while leaving absent ones out
+  of full-config default completion.
 
 ## Deferred
 

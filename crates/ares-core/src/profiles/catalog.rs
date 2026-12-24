@@ -90,6 +90,7 @@ pub(super) struct Catalog {
     /// resolver (`OrcaSlicer.cpp:2121-2123`). The preset-bundle/catalog entry
     /// keeps the full `PresetBundle` chain walk for its user imports.
     direct_imports: bool,
+    manifest_sources: Vec<SourceIdentity>,
 }
 
 #[derive(Clone)]
@@ -138,15 +139,8 @@ pub struct PresetCatalogHandle {
     bambu_filament_ids: BambuFilamentIds,
 }
 
-#[derive(Default, Deserialize)]
-struct BambuFilamentIds {
-    filaments: BTreeMap<String, BambuFilamentId>,
-}
-
-#[derive(Deserialize)]
-struct BambuFilamentId {
-    bambu_id: String,
-}
+mod bambu_ids;
+use bambu_ids::BambuFilamentIds;
 
 impl PresetCatalogHandle {
     pub(super) fn catalog(&self) -> &Catalog {

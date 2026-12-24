@@ -1,4 +1,6 @@
-use ares_core::SlicerContext;
+use ares_core::{ProcessedGCode, SlicerContext};
+
+use crate::gcode_file_sink::PlateSink;
 
 use crate::args::DirectSliceArgs;
 
@@ -15,4 +17,10 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
     #[cfg(target_os = "linux")]
     let context = context.with_cli_warning_admission(args.strict_enabled());
     context
+}
+
+pub(super) enum DirectOutcome<'a> {
+    Buffered(ProcessedGCode),
+    Streamed(ares_core::StreamedGCode, PlateSink<'a>),
+    ReportOnly,
 }

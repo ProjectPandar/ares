@@ -19,10 +19,12 @@ pub(super) fn validate_vendor_filament_ids(
             && id.is_none()
             && vendor.id != "Template"
         {
-            return Err(SliceError::InvalidPresetFile(format!(
-                "can not find filament_id for {}",
-                document.name
-            )));
+            return Err(SliceError::InvalidPresetFile(
+                crate::PresetFileFailure::Message(format!(
+                    "can not find filament_id for {}",
+                    document.name
+                )),
+            ));
         }
         if let Some(id) = id {
             local.insert(document.name.clone(), id);

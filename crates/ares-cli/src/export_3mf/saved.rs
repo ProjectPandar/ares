@@ -20,7 +20,7 @@ pub(super) fn export(
         &super::progress::Progress,
     ),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
-    let mut project = match CliSavedSlicedProject::admit(input, args.allow_newer_file) {
+    let mut project = match CliSavedSlicedProject::admit(input, filename, args.allow_newer_file) {
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
     };
@@ -357,4 +357,23 @@ pub(super) fn export(
     #[cfg(not(target_os = "linux"))]
     let _ = report;
     Err(failure)
+}
+
+pub(super) fn auto_arrange_saved(
+    args: &DirectSliceArgs,
+    stl: bool,
+    sliced: bool,
+    models: &[(Vec<u8>, &str)],
+) -> bool {
+    if stl || sliced || args.inputs.len() != 1 {
+        return false;
+    }
+    let Some((input, filename)) = models.first() else {
+        return args.arrange.forced();
+    };
+    if !ares_core::is_saved_project_input(input, filename) {
+        return args.arrange.forced();
+    }
+    let marked = ares_core::saved_project_is_bbl_family(input);
+    args.arrange.forced() || (!args.arrange.disabled() && !marked)
 }

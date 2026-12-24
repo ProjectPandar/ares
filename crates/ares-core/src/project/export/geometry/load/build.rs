@@ -44,6 +44,7 @@ pub(crate) fn plain_loaded_object(
 pub(crate) struct PlainBuildInputs<'a> {
     pub(crate) filename: &'a str,
     pub(crate) ground: bool,
+    pub(crate) published: bool,
     pub(crate) fresh: std::collections::BTreeSet<(u32, usize)>,
     pub(crate) embedded: Option<PlainEmbedded>,
     pub(crate) arrange_enabled: bool,
@@ -71,6 +72,7 @@ pub(crate) fn build_plain_load(
     let PlainBuildInputs {
         filename,
         ground,
+        published,
         fresh,
         embedded,
         arrange_enabled,
@@ -86,7 +88,7 @@ pub(crate) fn build_plain_load(
     }
     let mut objects = Vec::with_capacity(loaded.len());
     for (position, loaded_object) in loaded.into_iter().enumerate() {
-        let source = plain_loaded_object(loaded_object, ground)?;
+        let source = plain_loaded_object(loaded_object, ground && !published)?;
         let mut parts = Vec::with_capacity(source.volumes.len());
         for (index, volume) in source.volumes.iter().enumerate() {
             let mut part = model_part(volume);
@@ -205,6 +207,7 @@ pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) overrides: &'a crate::ConfigOverrides,
     pub(in crate::project::export) embedded: Option<PlainEmbedded>,
     pub(in crate::project::export) ground: bool,
+    pub(in crate::project::export) published: bool,
     pub(in crate::project::export) fresh: Option<std::collections::BTreeSet<(u32, usize)>>,
     pub(in crate::project::export) copy_count: usize,
     pub(in crate::project::export) obj_offsets: bool,
@@ -222,6 +225,7 @@ pub(in crate::project::export) fn finish_plain_load(
         overrides,
         embedded,
         ground,
+        published,
         fresh,
         copy_count,
         obj_offsets,
@@ -267,6 +271,7 @@ pub(in crate::project::export) fn finish_plain_load(
         PlainBuildInputs {
             filename,
             ground,
+            published,
             fresh,
             embedded,
             arrange_enabled,

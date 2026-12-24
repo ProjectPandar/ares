@@ -107,7 +107,7 @@ impl CliSavedSlicedProject<'_> {
         let instances = full
             .objects()
             .iter()
-            .map(|object| object.instances().len() as u32)
+            .map(|object| object.instances().len() as u32 + object.split_allocation_extra())
             .sum();
         let is_bbl = self.loaded.is_bbl_family_3mf();
         // `OrcaSlicer.cpp:5620-5622` (arrange branch) default-constructs
@@ -138,6 +138,8 @@ impl CliSavedSlicedProject<'_> {
             .paths()
             .map(|path| path.as_str().to_owned())
             .collect();
+        let arranged = context.cli_arrange.forced()
+            || (!context.cli_arrange.disabled() && !self.loaded.is_bbl_family_3mf());
         let (mut model, extras) = geometry::from_saved_selection(
             self.archive,
             (export_full, &scoped),
@@ -171,6 +173,7 @@ impl CliSavedSlicedProject<'_> {
         let mut placed_transforms = Vec::new();
         slice_saved_archive_plates(
             ProjectSource {
+                filename: "",
                 loaded: Some(Box::new(self.loaded)),
                 input: ProjectInput::SavedCliBytes {
                     bytes: self.input,
@@ -217,6 +220,9 @@ impl CliSavedSlicedProject<'_> {
                         instance.instance_index,
                         instance.transform,
                     ));
+                }
+                if arranged {
+                    apply_arranged_transforms(&mut model, &archive);
                 }
                 let count = archive.objects.len() as u32;
                 publish(&processed.gcode, &report)?;
@@ -286,5 +292,21 @@ impl CliSavedSlicedProject<'_> {
             (None, false),
         )
         .map_err(Into::into)
+    }
+}
+
+fn apply_arranged_transforms(
+    model: &mut crate::project::export::SavedModel,
+    archive: &crate::SlicedArchive,
+) {
+    for member in &archive.plate_instances {
+        let Some(instance) = model
+            .objects
+            .get_mut(member.model_index)
+            .and_then(|object| object.instances.get_mut(member.instance_index as usize))
+        else {
+            continue;
+        };
+        instance.transform = member.transform;
     }
 }
