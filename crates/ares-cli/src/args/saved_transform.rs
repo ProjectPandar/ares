@@ -183,10 +183,22 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     } else {
         Vec::new()
     };
+    let single_3mf = matches!(
+        args.inputs.as_slice(),
+        [input] if input.extension().is_some_and(|ext| ext == "3mf")
+    );
+    let single_3mf_slice = single_3mf
+        && args.selection.is_some_and(|plate| plate >= 0)
+        && args.export_3mf.is_none()
+        && !args.export_stl
+        && args.export_stls.is_none()
+        && args.export_settings.is_none();
+    let single_3mf_info = single_3mf && args.info;
     args.saved_transform.resolve_order(
         matches,
         ground,
-        (saved_project_slice || inspect_route) && args.convert_unit,
+        args.convert_unit
+            && (saved_project_slice || inspect_route || single_3mf_slice || single_3mf_info),
     );
     let transforms = args.saved_transform.ordered();
     if inspect_route {
@@ -239,13 +251,28 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         {
             "--ground-face"
         }
+        transforms
+            if single_3mf_slice
+                && transforms.iter().all(|transform| {
+                    matches!(
+                        transform,
+                        Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Ground(_) | ConvertUnit
+                    )
+                }) =>
+        {
+            "--rotate and --scale"
+        }
         _ => clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
             "--rotate-x and --rotate-y cannot be combined with another volume transform",
         )
         .exit(),
     };
-    if !saved_project_slice && !supports_stl_transforms(args) {
+    if !saved_project_slice
+        && !single_3mf_slice
+        && !single_3mf_info
+        && !supports_stl_transforms(args)
+    {
         let saved = "a saved 3MF with --slice and --outputdir, without preset replacement, refresh, or export";
         let direct = "one STL with loaded presets, --slice 0 and --outputdir, without export, unit conversion, or ground-face selection";
         clap::Error::raw(

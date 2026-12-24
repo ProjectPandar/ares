@@ -182,13 +182,14 @@ fn pack_cli_plate(
 }
 
 pub(crate) fn arrange_cli_project_plate(
-    mut project: Project,
+    project: Project,
     plate: u32,
     options: (bool, Option<bool>, Option<bool>),
     repetitions: (u32, &[i32]),
 ) -> Result<Project, SliceError> {
     let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
     let (duplicate_count, skip_objects) = repetitions;
+    let mut project = crate::plater::initialize_slice_plates(project);
     let index = project
         .plates()
         .iter()

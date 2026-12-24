@@ -48,6 +48,35 @@ impl CliModel {
         Ok((Self::Amf(objects), use_inches))
     }
 
+    /// `OrcaSlicer.cpp:1969-1978`: positional models are grounded at load,
+    /// before CLI transforms run. OBJ/DRC already use `on_bed_transform`;
+    /// AMF/plain objects carry raw load transforms.
+    pub fn ensure_on_bed(&mut self) {
+        if let Self::Amf(objects) | Self::Plain(objects) = self {
+            for object in objects {
+                super::super::placement::ground_object(object);
+            }
+        }
+    }
+
+    pub fn convert_cli_units(&mut self) {
+        match self {
+            Self::Stl(_) => {}
+            Self::Obj(volume) | Self::Drc(volume) => {
+                let mut object =
+                    mesh_object((**volume).clone(), volume.on_bed_transform(), true, true);
+                crate::project::domain::cli_transform::convert_cli_objects_units(
+                    std::slice::from_mut(&mut object),
+                );
+                **volume = object.volumes.pop().expect("single volume object");
+            }
+            Self::Amf(objects) | Self::Plain(objects) => {
+                crate::project::domain::cli_transform::convert_cli_objects_units(objects);
+            }
+            Self::Saved(project) => project.convert_cli_saved_units(),
+        }
+    }
+
     pub fn drc(input: &[u8], name: &str) -> Result<Self, SliceError> {
         let volume = crate::project::drc::read(input, name).map_err(SliceError::model_read)?;
         Ok(Self::Drc(Box::new(volume)))
