@@ -75,3 +75,15 @@ pub(super) fn has_mixed_element_types(values: &[RawConfigValue]) -> bool {
             || matches!(value, RawConfigValue::List(items) if has_mixed_element_types(items))
     })
 }
+
+pub(super) fn normalize_valid_vector(
+    kind: OptionValueKind,
+    value: &mut RawConfigValue,
+    wire: &str,
+) {
+    if matches!(value, RawConfigValue::List(_))
+        && let Ok(decoded) = decode(kind, wire)
+    {
+        *value = decoded;
+    }
+}

@@ -13,7 +13,8 @@ mod nested;
 pub(crate) use error::EmbeddedLoadError;
 use interrupted::{interrupted_numeric_value, interrupted_vector_value};
 use nested::{
-    apply_nested_outcome_value, has_mixed_element_types, nested_array_outcome, valid_str_array,
+    apply_nested_outcome_value, has_mixed_element_types, nested_array_outcome,
+    normalize_valid_vector, valid_str_array,
 };
 
 /// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
@@ -247,6 +248,7 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                     _ => continue,
                 };
                 let Some(new_value) = substitute_bool_wire(definition, &wire) else {
+                    normalize_valid_vector(definition.kind, value, &wire);
                     continue;
                 };
                 substitutions.push(ConfigSubstitution::new(key, &wire, &new_value));
@@ -306,6 +308,7 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                 let type_keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
                 let entries_valid = |entry: &str| type_keys.contains(&entry) || entry == "nil";
                 if entries.iter().copied().all(entries_valid) {
+                    normalize_valid_vector(definition.kind, value, &wire);
                     continue;
                 }
                 substitutions.push(ConfigSubstitution::new(
