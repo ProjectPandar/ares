@@ -27,7 +27,6 @@ pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
     output: &Path,
     warnings: &mut crate::PositionalWarnings,
-    export_before_slice: bool,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let pipe = progress::start(args);
@@ -241,7 +240,7 @@ pub(super) async fn run_direct(
             Err(error) => Err(error),
         }
     } else if let Some(project) = unsliced_project {
-        let pending = crate::settings_export::prepare(args, &version_report, &overrides, true)?;
+        let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
         crate::settings_export::finish(pending)?;
         let source = project
             .upward_source()
@@ -278,7 +277,7 @@ pub(super) async fn run_direct(
             args,
             (&bytes, &filename),
             presets,
-            (warnings, &version_report, export_before_slice),
+            (warnings, &version_report),
             (&mut upward_report, &mut completed, &overrides, &pipe),
         )?
     }

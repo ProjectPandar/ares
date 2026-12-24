@@ -35,10 +35,11 @@ mod result_json;
 mod settings_export;
 mod slice_cache;
 mod slice_command;
+mod slice_order;
 mod slice_plates;
 mod statistics;
 mod strict_only;
-use args::{Commands, SliceArgs};
+use args::{Action, Commands, SliceArgs};
 use failure::{CliFailure, slice_error_to_failure, substitution_warnings};
 use positional_warnings::PositionalWarnings;
 
@@ -48,7 +49,7 @@ pub(crate) use project_checks::{
 };
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let (mut cli, export_before_slice, info_before_slice) = args::parse();
+    let mut cli = args::parse();
     if cli.command.is_none() && cli.direct.selection.is_none() {
         data_dir::ensure(cli.direct.datadir.as_deref());
     }
@@ -60,7 +61,29 @@ async fn main() {
             cli.direct.strict_enabled(),
         );
     }
-    if cli.command.is_none() && cli.direct.help {
+    let help = cli.command.is_none() && cli.direct.help;
+    let help_between = cli.direct.actions.help_between_info_and_slice();
+    let help_before_info = match (
+        cli.direct.actions.position(Action::Help),
+        cli.direct.actions.position(Action::Info),
+    ) {
+        (Some(help), Some(info)) => help < info,
+        (Some(_), None) => true,
+        _ => false,
+    };
+    let help_after_slice = cli
+        .direct
+        .actions
+        .position(Action::Slice)
+        .is_some_and(|slice| {
+            cli.direct
+                .actions
+                .position(Action::Help)
+                .is_some_and(|help| slice < help)
+        });
+    let defer_help =
+        help && (help_after_slice || (cli.direct.info && !help_before_info && !help_between));
+    if help && !help_between && !defer_help {
         args::print_help();
     }
     #[cfg(target_os = "linux")]
@@ -87,7 +110,6 @@ async fn main() {
             None if cli.direct.export_stl && cli.direct.selection.is_some() => {
                 cli_actions::run_direct_export_stl_slice(
                     &mut cli.direct,
-                    (export_before_slice, info_before_slice),
                     &mut warnings,
                     &mut admission,
                 )
@@ -105,17 +127,12 @@ async fn main() {
             None if cli.direct.strict_only_route() => {
                 strict_only::run(&mut cli.direct, &mut admission)
             }
-            None => {
-                cli_info::dispatch_none(
-                    cli.direct,
-                    (export_before_slice, info_before_slice),
-                    &mut warnings,
-                    &mut admission,
-                )
-                .await
-            }
+            None => cli_info::dispatch_none(cli.direct, &mut warnings, &mut admission).await,
         },
     };
+    if result.is_ok() && defer_help {
+        args::print_help();
+    }
     if let Err(failure) = result {
         #[cfg(target_os = "linux")]
         let failure = warnings.attach(failure, strict_mode);

@@ -5,15 +5,15 @@ use ares_core::{
     SlicedStlPlate,
 };
 
+use crate::slice_order::{after_slice, before_slice};
 use crate::{
-    args::DirectSliceArgs,
+    args::{Action, DirectSliceArgs},
     failure::{CliFailure, slice_error_to_failure},
     preset_sources::as_load_settings_files,
     settings_export,
 };
 
 pub(crate) mod arrange;
-
 pub(crate) mod clone_objects;
 mod context;
 mod export_settings;
@@ -27,19 +27,17 @@ mod plates;
 pub(crate) mod repetitions;
 pub(crate) mod skip_objects;
 pub(crate) mod time_limit;
-
 pub(crate) use ground::DirectGroundArgs;
 
 pub(super) async fn run(
     args: &mut DirectSliceArgs,
-    export_before_slice: bool,
-    info_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
+    let export_before_slice = args.actions.before_slice(Action::ExportSettings);
+    let info_before_slice = args.actions.before_slice(Action::Info);
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
     let output = dir.join("plate_1.gcode");
-    context::slicedata_admit(args, &output)?;
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_direct(args);
     let saved_slice = args.saved_project_slice();
@@ -47,12 +45,7 @@ pub(super) async fn run(
     if !saved_slice {
         ground::check_early_ground(args, &output)?;
     }
-    if args.no_check && args.strict_enabled() {
-        return Err(CliFailure::strict_no_check(
-            #[cfg(target_os = "linux")]
-            &output,
-        ));
-    }
+    args.reject_strict_no_check(&output)?;
     if export_settings::early_route(args, &output, warnings, admission)? {
         return Ok(());
     }
@@ -75,7 +68,14 @@ pub(super) async fn run(
                 String::new(),
             ));
         }
-        return crate::direct_project::run(args, export_before_slice, warnings, admission).await;
+        if args.convert_unit && !saved_slice {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--convert-unit requires STL input",
+            )
+            .into());
+        }
+        return crate::direct_project::run(args, warnings, admission).await;
     }
     let selection = match inputs::slice_selection(args, &output) {
         Ok(selection) => selection,
@@ -105,6 +105,7 @@ pub(super) async fn run(
     let filename = filename.as_str();
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
+    before_slice(args, &output)?;
     if args.selection.is_none() && args.export_settings.is_none() {
         context::slicedata_load_only(&output, strict_mode)?;
         #[cfg(target_os = "linux")]
@@ -144,6 +145,9 @@ pub(super) async fn run(
     };
     if info_before_slice && let Some(text) = &info_text {
         crate::cli_info::print_text(text)?;
+        if args.actions.help_between_info_and_slice() {
+            crate::args::print_help();
+        }
     }
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
@@ -159,6 +163,7 @@ pub(super) async fn run(
     let output_name = std::cell::OnceCell::new();
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
+    let no_check = args.slice_no_check();
     let mut timer = None;
     let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
         if selection > 1 {
@@ -348,7 +353,7 @@ pub(super) async fn run(
                 (&args.inputs[0], &output),
                 (
                     &mut args.diagnostics,
-                    args.no_check,
+                    no_check,
                     strict_mode,
                     args.export_statistics,
                 ),
@@ -364,7 +369,7 @@ pub(super) async fn run(
     for plate in plates {
         plates::publish(
             &output,
-            (&mut args.diagnostics, args.no_check, strict_mode),
+            (&mut args.diagnostics, no_check, strict_mode),
             plate,
             (args.export_statistics, timer),
             &mut completed,
@@ -372,13 +377,15 @@ pub(super) async fn run(
     }
     for (plate, report) in &completed {
         crate::slice_cache::export(
-            args.export_slicedata.as_deref(),
+            args.slice_export_slicedata(),
             *plate,
             &output,
             report,
             args.diagnostics.debug_level() >= 4,
         )?;
     }
+    let plate = selection.max(1);
+    after_slice(args, &output, plate, &sliced_plate, &mut completed)?;
     if !info_before_slice && let Some(text) = &info_text {
         crate::cli_info::print_text(text)?;
     }

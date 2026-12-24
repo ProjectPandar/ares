@@ -45,6 +45,7 @@ pub(crate) struct PlateOptions<'a> {
     pub export_before_slice: bool,
     pub enable_timelapse: bool,
     pub export_slicedata: Option<&'a Path>,
+    pub slicedata_conflict_after_slice: bool,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
     pub report_plate: u32,
@@ -94,7 +95,9 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             export_settings: None,
             export_before_slice: false,
             enable_timelapse: false,
-            export_slicedata: args.export_slicedata.as_deref(),
+            export_slicedata: args.slice_export_slicedata(),
+            slicedata_conflict_after_slice: args.slicedata_conflict()
+                == Some(crate::args::ConflictTiming::AfterSlice),
             diagnostics: None,
             #[cfg(target_os = "linux")]
             report_plate: args.plate.unwrap_or(1),
