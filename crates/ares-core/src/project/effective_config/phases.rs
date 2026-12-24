@@ -149,7 +149,9 @@ fn resolve_with_observer(
             .iter_mut()
             .flat_map(|object| &mut object.groups)
         {
-            group.transform = group.transform.with_shrinkage_compensation(compensation);
+            group.transform = group
+                .transform
+                .with_shrinkage_compensation((compensation.0, compensation.1));
         }
         grouped
     };
@@ -271,6 +273,7 @@ fn resolve_with_observer(
         process_variant_indices,
         logical_filament_count: first_validated.logical_filament_count,
         shrinkage_z: compensation.1,
+        same_shrinkage_compensations: compensation.2,
         usage,
         print_object_count,
         new_extruder_count,
