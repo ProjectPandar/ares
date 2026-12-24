@@ -1,4 +1,5 @@
 mod archive_import;
+mod assemble;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
