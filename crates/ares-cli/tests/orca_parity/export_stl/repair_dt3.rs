@@ -141,3 +141,84 @@ fn export_stl_repair_dt3_ring_20000_fails_named_error() {
         "STL repair requires a hole triangulation independent of memory layout"
     );
 }
+
+/// A triangle that is collinear only after rounding is a valid part of the patch.
+#[test]
+fn export_stl_repair_nearly_collinear_hole_triangle_matches_native() {
+    let vertices = vec![
+        [0.6, 0.8, 0.0],
+        [0.2, 0.0, 0.0],
+        [0.5, 0.7, 0.0],
+        [0.4, 0.6, 0.0],
+        [0.4, 0.2, 1.0],
+        [1.0, 0.4, 0.0],
+    ];
+    let triangles = vec![[0, 1, 2], [3, 4, 5], [2, 1, 5], [2, 5, 4], [0, 3, 5]];
+    compare_synthetic_covered("NearlyCollinearHole.stl", &vertices, &triangles);
+}
+
+/// The mean squared distance to the plane equals the limit but for its last bit.
+#[test]
+fn export_stl_repair_loop_at_the_planarity_limit_matches_native() {
+    let vertices = vec![
+        [0.2, 0.0, 0.0],
+        [0.1, 0.1, 0.0],
+        [0.0, 0.2, 0.0],
+        [0.0, 0.0, 0.2],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.1, 0.0],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [0, 2, 3],
+        [4, 2, 5],
+        [4, 3, 2],
+        [4, 5, 0],
+        [4, 0, 1],
+    ];
+    compare_synthetic_covered("PlanarityLimit.stl", &vertices, &triangles);
+}
+
+/// Cocircular points in a tilted plane. Orientation and circle are exact there,
+/// but the order that breaks the tie uses rounded values.
+#[test]
+fn export_stl_repair_cocircular_tilted_hole_matches_native() {
+    let vertices = vec![
+        [12.0, 12.0, -12.0],
+        [12.0, 12.0, 0.0],
+        [8.0, 8.0, -4.0],
+        [8.0, 8.0, 8.0],
+        [4.0, 12.0, 8.0],
+        [4.0, 4.0, 4.0],
+        [0.0, 8.0, 4.0],
+        [-4.0, 12.0, 4.0],
+        [-4.0, 4.0, 0.0],
+        [4.0, 4.0, -8.0],
+        [16.0, 16.0, -8.0],
+        [20.0, 20.0, -4.0],
+        [-4.0, 12.0, -8.0],
+        [0.0, 8.0, -8.0],
+        [-8.0, 8.0, 0.0],
+        [12.0, 12.0, 12.0],
+        [16.0, 16.0, 4.0],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [4, 6, 5],
+        [0, 2, 9],
+        [10, 11, 1],
+        [12, 13, 8],
+        [0, 10, 1],
+        [5, 6, 8],
+        [8, 13, 9],
+        [14, 12, 8],
+        [1, 15, 3],
+        [11, 16, 1],
+        [7, 14, 8],
+        [15, 4, 3],
+        [1, 16, 15],
+    ];
+    compare_synthetic_covered("TiltedCocircularHole.stl", &vertices, &triangles);
+}
