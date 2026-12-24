@@ -58,12 +58,23 @@ impl IndexedMesh {
                     f64::from(raw.z as f32),
                 );
                 model_min_z = model_min_z.min(model_transform.transform_point(raw).z);
-                let [x, y, z] = volume.transform().transform_point_f32(p);
-                transform.transform_point_f32(crate::Point3d::new(
-                    f64::from(x),
-                    f64::from(y),
-                    f64::from(z),
-                ))
+                let raw = crate::Point3d::new(
+                    f64::from(p.x as f32),
+                    f64::from(p.y as f32),
+                    f64::from(p.z as f32),
+                );
+                let volume_point = volume.transform().transform_point(raw);
+                let volume_point = crate::Point3d::new(
+                    f64::from(volume_point.x as f32),
+                    f64::from(volume_point.y as f32),
+                    f64::from(volume_point.z as f32),
+                );
+                let transformed = transform.transform_point(volume_point);
+                [
+                    transformed.x as f32,
+                    transformed.y as f32,
+                    transformed.z as f32,
+                ]
             }));
             faces.extend(
                 volume
