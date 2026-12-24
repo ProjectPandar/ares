@@ -65,7 +65,9 @@ fn archive(base: &[(String, Vec<u8>)], extra: &[(&str, Vec<u8>)]) -> Vec<u8> {
     zip_write(&members)
 }
 
-fn cases() -> Vec<(&'static str, Vec<(&'static str, Vec<u8>)>)> {
+type Case = (&'static str, Vec<(&'static str, Vec<u8>)>);
+
+fn cases() -> Vec<Case> {
     let process = |name: &str| format!("{METADATA}process_settings_{name}.config");
     let filament = |name: &str| format!("{METADATA}filament_settings_{name}.config");
     let machine = |name: &str| format!("{METADATA}machine_settings_{name}.config");
