@@ -242,6 +242,7 @@ mod direct_stl_plate_action;
 mod direct_stl_print_validation;
 #[path = "direct_stl_slice.rs"]
 mod direct_stl_slice;
+pub(crate) use direct_stl_slice::square_stl;
 #[path = "export_statistics.rs"]
 mod export_statistics;
 #[path = "nonfinite_feedrate.rs"]

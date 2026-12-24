@@ -246,7 +246,7 @@ pub(super) fn block_stl(x: f32) -> Vec<u8> {
     square_stl([x, 122.0], 10.0, 10.0)
 }
 
-pub(super) fn square_stl([x, y]: [f32; 2], edge: f32, height: f32) -> Vec<u8> {
+pub(crate) fn square_stl([x, y]: [f32; 2], edge: f32, height: f32) -> Vec<u8> {
     let vertices = [
         [x, y, 0.0],
         [x + edge, y, 0.0],
