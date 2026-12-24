@@ -27,7 +27,7 @@ impl Halfedge {
 }
 
 pub(super) struct Mesh {
-    points: Vec<[f32; 3]>,
+    points: Vec<[f64; 3]>,
     pub(super) vertex_halfedge: Vec<usize>,
     vertices_freelist: Vec<usize>,
     halfedges: Vec<Halfedge>,
@@ -36,7 +36,7 @@ pub(super) struct Mesh {
     faces_freelist: Vec<usize>,
     pub(super) origins: Vec<Option<usize>>,
     sources: Vec<Option<usize>>,
-    original: Vec<(usize, [f32; 3])>,
+    original: Vec<(usize, [f64; 3])>,
 }
 
 impl Mesh {
@@ -44,7 +44,7 @@ impl Mesh {
     /// renumbered in ascending original index order, matching CGAL's
     /// sorted unique extraction.
     pub(super) fn from_surface(
-        vertices: &[[f32; 3]],
+        vertices: &[[f64; 3]],
         surface: &Surface,
         dropped: &[usize],
     ) -> Self {
@@ -62,7 +62,7 @@ impl Mesh {
             .enumerate()
             .map(|(mesh, &original)| (original, mesh))
             .collect();
-        let original: Vec<(usize, [f32; 3])> =
+        let original: Vec<(usize, [f64; 3])> =
             used.iter().map(|&index| (index, vertices[index])).collect();
         let slots = surface.faces.len();
         let mut mesh = Self {
@@ -134,11 +134,11 @@ impl Mesh {
         self.faces.get(face).copied().flatten()
     }
 
-    pub(super) fn point(&self, vertex: usize) -> [f32; 3] {
+    pub(super) fn point(&self, vertex: usize) -> [f64; 3] {
         self.points[vertex]
     }
 
-    pub(super) fn set_point(&mut self, vertex: usize, point: [f32; 3]) {
+    pub(super) fn set_point(&mut self, vertex: usize, point: [f64; 3]) {
         self.points[vertex] = point;
     }
 
@@ -228,6 +228,16 @@ impl Mesh {
             }
         }
         out
+    }
+
+    pub(super) fn is_border_vertex(&self, vertex: usize) -> bool {
+        self.around_target_vertex(vertex)
+            .into_iter()
+            .any(|h| self.face(h) == NULL)
+    }
+
+    pub(super) fn degree(&self, vertex: usize) -> usize {
+        self.around_target_vertex(vertex).len()
     }
 
     pub(super) fn around_target_vertex(&self, vertex: usize) -> Vec<usize> {

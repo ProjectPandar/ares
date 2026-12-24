@@ -3,14 +3,14 @@
 use std::collections::HashMap;
 
 use super::self_intersection::exact::{exact_incircle_f64, exact_orient2d_f64};
-use super::{Face, Failure, Vertex, cdt, cross, cubic, dot, minus, quad};
+use super::{Face, Failure, cdt, cross, cubic, dot, minus, quad};
 
 pub(super) fn hole_patch(
-    vertices: &[Vertex],
+    vertices: &[[f64; 3]],
     faces: &[Face],
     ring: &[usize],
 ) -> Result<Option<Vec<Face>>, Failure> {
-    let points: Vec<_> = ring.iter().map(|&v| vertices[v].map(f64::from)).collect();
+    let points: Vec<_> = ring.iter().map(|&v| vertices[v]).collect();
     let existing = quad::existing_edges(faces, ring);
     let valid = |&[i, j, k]: &Face| quad::triangle_valid_sorted(&points, &existing, (i, j, k));
     if let Some(patch) = projected_patch(&points).filter(|patch| patch.iter().all(valid)) {

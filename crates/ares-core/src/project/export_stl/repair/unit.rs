@@ -24,17 +24,13 @@ pub(super) fn repair_unit(
         mesh.faces = orient::orient_soup(&mut mesh.vertices, &mesh.faces).ok_or_else(open_shell)?;
     }
     let mut surface = Surface::new(mesh.faces).ok_or_else(open_shell)?;
+    let mut points: Vec<[f64; 3]> = mesh.vertices.iter().map(|p| p.map(f64::from)).collect();
     if !surface.borders.is_empty() {
-        cracks::close(
-            &mut mesh.vertices,
-            &mut surface,
-            &mut mesh.sources,
-            tolerance,
-        );
+        cracks::close(&mut points, &mut surface, &mut mesh.sources, tolerance);
     }
-    degenerate::remove(&mesh.vertices, &mut surface, &mut mesh.sources);
+    degenerate::remove(&points, &mut surface, &mut mesh.sources);
     if !surface.borders.is_empty() {
-        let loops = merge_vertices::rejoin(&mesh.vertices, &mut surface);
+        let loops = merge_vertices::rejoin(&points, &mut surface);
         let target = |edge: usize| surface.ends(edge).1;
         let rings = loops
             .into_iter()
@@ -45,20 +41,23 @@ pub(super) fn repair_unit(
             mut free_vertices,
             ..
         } = surface;
+        mesh.vertices = points.iter().map(|p| p.map(|x| x as f32)).collect();
         planar::fill_holes(
             &mut mesh.vertices,
+            &mut points,
             &mut free_vertices,
             &mut faces,
-            rings,
-            tolerance,
+            (rings, tolerance),
         )?;
+        mesh.vertices = points.iter().map(|p| p.map(|x| x as f32)).collect();
         mesh.sources.resize_with(faces.len(), Vec::new);
         surface = Surface::new(faces).ok_or_else(open_shell)?;
-        degenerate::remove(&mesh.vertices, &mut surface, &mut mesh.sources);
+        degenerate::remove(&points, &mut surface, &mut mesh.sources);
     }
     if !surface.borders.is_empty() {
         return Err(open_shell());
     }
+    mesh.vertices = points.iter().map(|p| p.map(|x| x as f32)).collect();
     mesh.faces = surface.faces;
     split_shells(mesh)
 }

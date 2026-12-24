@@ -23,7 +23,7 @@ pub(super) struct AabbTree {
 
 pub(super) trait Visitor {
     fn leaf(&mut self, index: usize);
-    fn enter(&mut self, distance: f64) -> bool;
+    fn enter(&mut self, distance: f64, farthest: f64) -> bool;
     fn after_left(&mut self, distance: f64) -> bool;
     fn child_checks(&self, range: usize) -> (bool, bool);
 }
@@ -93,7 +93,8 @@ impl AabbTree {
             Child::Node(id) => {
                 let node = &self.nodes[*id];
                 let distance = box_distance(query, node.bounds);
-                if check_bound && !visitor.enter(distance) {
+                let farthest = box_distance_max(query, node.bounds);
+                if check_bound && !visitor.enter(distance, farthest) {
                     return;
                 }
                 let (left_check, right_check) = visitor.child_checks(node_range(node));
@@ -112,6 +113,16 @@ fn node_range(node: &Node) -> usize {
         (Child::Prim(_), Child::Node(_)) => 3,
         _ => 4,
     }
+}
+
+pub(super) fn segment_bounds(a: Point, b: Point) -> (Point, Point) {
+    let mut lo = a;
+    let mut hi = a;
+    for k in 0..3 {
+        lo[k] = lo[k].min(b[k]);
+        hi[k] = hi[k].max(b[k]);
+    }
+    (lo, hi)
 }
 
 pub(super) fn point_bounds(points: &[Point]) -> (Point, Point) {
@@ -137,6 +148,20 @@ fn longest_axis((lo, hi): (Point, Point)) -> usize {
     } else {
         2
     }
+}
+
+fn box_distance_max(q: Point, (lo, hi): (Point, Point)) -> f64 {
+    let mut sum = 0.0;
+    for k in 0..3 {
+        let mid = (lo[k] + hi[k]) * 0.5;
+        let d = if q[k] < mid {
+            hi[k] - q[k]
+        } else {
+            q[k] - lo[k]
+        };
+        sum += d * d;
+    }
+    sum
 }
 
 fn box_distance(q: Point, (lo, hi): (Point, Point)) -> f64 {

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::mesh::{Mesh, NULL};
 
-fn point_cmp(a: [f32; 3], b: [f32; 3]) -> Ordering {
+fn point_cmp(a: [f64; 3], b: [f64; 3]) -> Ordering {
     for k in 0..3 {
         match a[k].partial_cmp(&b[k]).unwrap_or(Ordering::Equal) {
             Ordering::Equal => {}
@@ -17,16 +17,16 @@ fn point_cmp(a: [f32; 3], b: [f32; 3]) -> Ordering {
     Ordering::Equal
 }
 
-fn distance_sq(a: [f32; 3], b: [f32; 3]) -> f64 {
+fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3)
         .map(|k| {
-            let d = f64::from(b[k]) - f64::from(a[k]);
+            let d = b[k] - a[k];
             d * d
         })
         .sum()
 }
 
-fn sorted_points(points: &mut [[f32; 3]]) {
+fn sorted_points(points: &mut [[f64; 3]]) {
     points.sort_by(|a, b| point_cmp(*a, *b));
 }
 
@@ -157,7 +157,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
             second_point = point;
         }
     }
-    let mut sorted: Vec<[f32; 3]> = boundary_vertices
+    let mut sorted: Vec<[f64; 3]> = boundary_vertices
         .iter()
         .map(|&vertex| mesh.point(vertex))
         .collect();
@@ -240,7 +240,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
         *h = mesh.opposite(*h);
     }
     for side in [&side_one, &side_two] {
-        let mut points: Vec<[f32; 3]> = vec![mesh.point(mesh.source(side[0]))];
+        let mut points: Vec<[f64; 3]> = vec![mesh.point(mesh.source(side[0]))];
         for &h in side {
             points.push(mesh.point(mesh.target(h)));
         }

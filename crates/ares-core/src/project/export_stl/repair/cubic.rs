@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::{Face, Vertex, cdt2, cross, minus, quad};
+use super::{Face, cdt2, cross, minus, quad};
 
 type Point = [f64; 3];
 
@@ -14,7 +14,7 @@ struct Patch {
 }
 
 pub(super) fn fill(
-    vertices: &[Vertex],
+    vertices: &[[f64; 3]],
     faces: &[Face],
     ring: &[usize],
     points: &[Point],
@@ -120,7 +120,7 @@ fn best_patch(
 /// Q[i] is the opposite point on the mesh side of the edge from P[i]
 /// to P[i+1] (Triangulate_hole_polygon_mesh.h:128–139).
 pub(super) fn opposite_points(
-    vertices: &[Vertex],
+    vertices: &[[f64; 3]],
     faces: &[Face],
     ring: &[usize],
 ) -> Option<Vec<Point>> {
@@ -133,7 +133,7 @@ pub(super) fn opposite_points(
     for &[a, b, c] in faces {
         for (from, to, other) in [(a, b, c), (b, c, a), (c, a, b)] {
             if let Some(i) = edges.remove(&(from, to)) {
-                points[i] = vertices[other].map(f64::from);
+                points[i] = vertices[other];
             }
         }
         if edges.is_empty() {

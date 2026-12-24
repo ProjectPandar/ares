@@ -7,6 +7,7 @@
 //! including shared-edge/vertex and boundary contacts, over an AABB tree.
 
 pub(super) mod exact;
+pub(super) mod exact_distance;
 
 type Point = [f32; 3];
 type Face = [usize; 3];

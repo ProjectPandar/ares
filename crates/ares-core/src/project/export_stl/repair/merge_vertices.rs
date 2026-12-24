@@ -3,11 +3,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Face, Vertex, surface::Surface};
+use super::{Face, surface::Surface};
 
 /// Rejoin vertices the orientation split, so each gap is one loop
 /// (`:1064`). Returns the loops as border edges.
-pub(super) fn rejoin(vertices: &[Vertex], surface: &mut Surface) -> Vec<Vec<usize>> {
+pub(super) fn rejoin(vertices: &[[f64; 3]], surface: &mut Surface) -> Vec<Vec<usize>> {
     let mut neighbours = None;
     let mut remap = HashMap::new();
     for cycle in surface.cycles() {
@@ -78,7 +78,7 @@ fn merge_into(neighbours: &mut HashMap<usize, HashSet<usize>>, kept: usize, othe
 
 /// Group by point in lexicographic order, keeping the positions within
 /// each group in boundary order (`Less_on_point_of_target`).
-fn candidates(vertices: &[Vertex], ring: &[usize]) -> Vec<Vec<usize>> {
+fn candidates(vertices: &[[f64; 3]], ring: &[usize]) -> Vec<Vec<usize>> {
     let point = |i: usize| vertices[ring[i]];
     let mut order: Vec<_> = (0..ring.len()).collect();
     order.sort_by(|&a, &b| {

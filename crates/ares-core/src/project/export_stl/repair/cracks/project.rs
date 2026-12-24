@@ -2,10 +2,13 @@
 
 use std::collections::BTreeMap;
 
+use super::super::self_intersection::exact_distance::exact_compare_squared_distance_segment_f64;
 use super::super::surface::{Border, add_vertex};
+use super::aabb::SegmentTree;
 use super::{Cycle, Edge, Face, Point, Surface, cross, distance_squared, dot, minus, snap::Locks};
 
 struct Source {
+    edge: usize,
     vertex: usize,
     direction: Point,
     best: Option<Candidate>,
@@ -51,6 +54,7 @@ fn sources(points: &[Point], cycles: &[Cycle], locks: &Locks) -> Vec<Source> {
             let next = cycle[(i + 1) % cycle.len()].to;
             if !locks.vertices.contains(&edge.to) && points[edge.from] != points[next] {
                 sources.push(Source {
+                    edge: edge.id,
                     vertex: edge.to,
                     direction: direction(points[edge.from], points[edge.to]),
                     best: None,
@@ -75,69 +79,63 @@ pub(super) fn projections(
     tolerance: f64,
 ) -> Vec<Split> {
     let mut queries = sources(points, cycles, locks);
-    let edges: Vec<_> = cycles
+    queries.sort_by_key(|source| source.edge);
+    let mut edges: Vec<Edge> = cycles
         .iter()
         .flatten()
-        .filter(|e| !locks.edges.contains(&e.id))
+        .filter(|edge| !locks.edges.contains(&edge.id))
+        .copied()
         .collect();
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    for query in &queries {
-        for (i, x) in points[query.vertex].into_iter().enumerate() {
-            lo[i] = lo[i].min(x);
-            hi[i] = hi[i].max(x);
-        }
-    }
-    let span = minus(hi, lo);
-    let axis = (1..3).fold(0usize, |best, index| {
-        if span[index] > span[best] {
-            index
-        } else {
-            best
-        }
-    });
-    let coord = |s: &Source| points[s.vertex][axis];
-    queries.sort_by(|s, t| coord(s).total_cmp(&coord(t)));
-    for (index, edge) in edges.iter().enumerate() {
-        let (a, b) = (points[edge.from], points[edge.to]);
-        let start = queries.partition_point(|s| coord(s) < a[axis].min(b[axis]) - tolerance);
-        let end = queries.partition_point(|s| coord(s) <= a[axis].max(b[axis]) + tolerance);
-        let unit = direction(a, b);
-        for s in &mut queries[start..end] {
-            let p = points[s.vertex];
-            if p == a
-                || p == b
-                || (0..3)
-                    .any(|i| p[i] < a[i].min(b[i]) - tolerance || p[i] > a[i].max(b[i]) + tolerance)
-            {
-                continue;
+    edges.sort_by_key(|edge| edge.id);
+    let segments = edges
+        .iter()
+        .map(|edge| (edge.id, points[edge.from], points[edge.to]))
+        .collect();
+    let tree = SegmentTree::new(segments);
+    let squared_tolerance = tolerance * tolerance;
+    for s in &mut queries {
+        let p = points[s.vertex];
+        tree.closest(p, squared_tolerance, |index, position| {
+            let edge = edges[index];
+            let a = points[edge.from];
+            let b = points[edge.to];
+            if p == a || p == b {
+                return;
             }
-            let position = project(p, a, b);
+            let unit = direction(a, b);
             let next = Candidate {
                 edge: index,
                 position,
                 squared: distance_squared(p, position),
                 alignment: dot(unit, s.direction).abs(),
             };
-            if next.squared <= tolerance * tolerance
-                && s.best.as_ref().is_none_or(|old| next.beats(old))
-            {
+            if s.best.as_ref().is_none_or(|old| next.beats(old)) {
                 s.best = Some(next);
             }
-        }
+        });
     }
     // split_edges walks a map ordered by halfedge (:1136).
     let mut splits = BTreeMap::new();
     for s in queries {
         if let Some(c) = s.best {
-            let split = splits.entry(edges[c.edge].id).or_insert_with(|| Split {
-                edge: *edges[c.edge],
-                vertices: Vec::new(),
-            });
-            split.vertices.push((s.vertex, c.position));
+            let p = points[s.vertex];
+            let edge = edges[c.edge];
+            let a = points[edge.from];
+            let b = points[edge.to];
+            if exact_compare_squared_distance_segment_f64(p, a, b, squared_tolerance) <= 0 {
+                let split = splits.entry(edge.id).or_insert_with(|| Split {
+                    edge,
+                    vertices: Vec::new(),
+                });
+                split.vertices.push((s.vertex, c.position));
+            }
         }
     }
     splits.into_values().collect()
+}
+
+fn collinear(p: Point, q: Point, r: Point) -> bool {
+    cross(minus(q, p), minus(r, p)) == [0.0; 3]
 }
 
 /// Check both diagonals of the new quadrilateral (:811-848).
@@ -191,6 +189,8 @@ pub(super) fn split(
         split
             .vertices
             .sort_by(|a, b| distance(a.1).total_cmp(&distance(b.1)));
+        let mut first_split = true;
+        let mut previous = [0.0; 3];
         for (v, projection) in split.vertices {
             // The face runs to, from, c.
             let (face, k) = surface.corner(id);
@@ -199,13 +199,23 @@ pub(super) fn split(
                 std::array::from_fn(|i| surface.edges[face][(k + i) % 3]);
             let (a, b) = (points[from], points[to]);
             let p = project(projection, a, b);
-            if v == c || p == a || p == b || !valid_move(points, &surface.faces, &incident[v], v, p)
-            {
+            if v == c || p == a || p == b || (!first_split && p == previous) {
                 continue;
             }
             let Some(first) = diagonal([p, a, points[c], b]) else {
                 continue;
             };
+            let invalid = if first {
+                collinear(p, a, points[c]) || collinear(p, points[c], b)
+            } else {
+                collinear(p, a, b) || collinear(a, points[c], b)
+            };
+            if invalid {
+                continue;
+            }
+            if !valid_move(points, &surface.faces, &incident[v], v, p) {
+                continue;
+            }
             points[v] = p;
             let added = add_vertex(points, &mut surface.free_vertices, p);
             let split_off = surface.add_edge();
@@ -250,6 +260,8 @@ pub(super) fn split(
             }
             provenance.push(provenance[face].clone());
             from = added;
+            first_split = false;
+            previous = p;
         }
     }
 }

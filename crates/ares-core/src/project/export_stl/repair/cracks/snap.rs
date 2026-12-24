@@ -1,8 +1,9 @@
 //! CGAL internal/Snapping/snap_vertices.h:762-1144, constant tolerances.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use super::super::weld_border::neighbors;
+use super::kd::KdTree;
 use super::{Cycle, Face, Point, cross, distance_squared, dot, key, minus};
 
 #[derive(Default)]
@@ -18,6 +19,16 @@ struct Corner {
     next: usize,
     edge: usize,
     next_edge: usize,
+}
+
+fn point_cmp(a: Point, b: Point) -> Ordering {
+    for axis in 0..3 {
+        match a[axis].partial_cmp(&b[axis]).unwrap_or(Ordering::Equal) {
+            Ordering::Equal => {}
+            order => return order,
+        }
+    }
+    Ordering::Equal
 }
 
 fn groups(points: &[Point], cycles: &[Cycle]) -> Vec<Vec<Corner>> {
@@ -40,34 +51,39 @@ fn groups(points: &[Point], cycles: &[Cycle]) -> Vec<Vec<Corner>> {
             });
         }
     }
+    // `Unique_positions` is a std::map ordered by Point (`snap_vertices.h:786-805`).
+    groups.sort_by(|a, b| point_cmp(points[a[0].v], points[b[0].v]));
     groups
 }
 
-fn matches(points: &[Point], groups: &[Vec<Corner>], tolerance: f64) -> Vec<(usize, usize)> {
-    let mut grid: HashMap<_, Vec<usize>> = HashMap::new();
+struct Pair {
+    distance: f64,
+    source: usize,
+    target: usize,
+}
+
+fn choose_pairs(points: &[Point], groups: &[Vec<Corner>], tolerance: f64) -> Vec<Pair> {
+    let upper = 0.5 * (tolerance + tolerance);
+    let bound = upper * upper;
+    let probes: Vec<Point> = groups.iter().map(|group| points[group[0].v]).collect();
+    let tree = KdTree::new(probes.clone());
     let mut pairs = Vec::new();
-    for (i, group) in groups.iter().enumerate() {
-        let p = points[group[0].v];
-        let cell = p.map(|x| (x / tolerance).floor() as i64);
-        for &j in neighbors(cell).filter_map(|c| grid.get(&c)).flatten() {
-            let d = distance_squared(p, points[groups[j][0].v]);
-            if d <= tolerance * tolerance {
-                pairs.push((d, j, i));
+    for (source, p) in probes.iter().copied().enumerate() {
+        for target in tree.search(p, 2.0 * tolerance) {
+            if target == source {
+                continue;
+            }
+            let d = distance_squared(p, probes[target]);
+            if d <= bound {
+                pairs.push(Pair {
+                    distance: d.min(bound),
+                    source,
+                    target,
+                });
             }
         }
-        grid.entry(cell).or_default().push(i);
     }
-    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut matched = vec![false; groups.len()];
-    let mut accepted = Vec::new();
-    for (_, a, b) in pairs {
-        if !matched[a] && !matched[b] {
-            matched[a] = true;
-            matched[b] = true;
-            accepted.push((a, b));
-        }
-    }
-    accepted
+    pairs
 }
 
 pub(super) fn positions(
@@ -77,7 +93,8 @@ pub(super) fn positions(
     tolerance: f64,
 ) -> Locks {
     let groups = groups(points, cycles);
-    let pairs = matches(points, &groups, tolerance);
+    let mut pairs = choose_pairs(points, &groups, tolerance);
+    pairs.sort_by(|a, b| a.distance.total_cmp(&b.distance));
     let mut locks = Locks::default();
     if pairs.is_empty() {
         return locks;
@@ -88,23 +105,25 @@ pub(super) fn positions(
             incident[v].push((u, w));
         }
     }
-    for &(a, b) in &pairs {
-        let p = points[groups[a][0].v];
-        let q = points[groups[b][0].v];
-        let midpoint = std::array::from_fn(|i| p[i] + (q[i] - p[i]) * 0.5);
-        for corner in groups[a].iter().chain(&groups[b]) {
-            let normal = |&(u, w): &(usize, usize)| {
-                cross(minus(points[u], midpoint), minus(points[w], midpoint))
-            };
-            if incident[corner.v]
-                .iter()
-                .all(|pair| normal(pair) != [0.; 3])
-            {
-                points[corner.v] = midpoint;
-            }
+    let mut source_used = vec![false; groups.len()];
+    let mut target_used = vec![false; groups.len()];
+    let mut selected = Vec::new();
+    for pair in pairs {
+        if source_used[pair.source] || target_used[pair.target] {
+            continue;
         }
+        source_used[pair.source] = true;
+        target_used[pair.target] = true;
+        snap_pair(
+            points,
+            &groups,
+            &incident,
+            (pair.source, pair.target),
+            tolerance,
+        );
+        selected.push((pair.source, pair.target));
     }
-    for (a, b) in pairs {
+    for (a, b) in selected {
         for &left in &groups[a] {
             for &right in &groups[b] {
                 locks.mark(points, left, right);
@@ -112,6 +131,43 @@ pub(super) fn positions(
         }
     }
     locks
+}
+
+fn snap_pair(
+    points: &mut [Point],
+    groups: &[Vec<Corner>],
+    incident: &[Vec<(usize, usize)>],
+    (a, b): (usize, usize),
+    tolerance: f64,
+) {
+    let p = points[groups[a][0].v];
+    let q = points[groups[b][0].v];
+    if p == q {
+        return;
+    }
+    let lambda = tolerance / (tolerance + tolerance);
+    let new_point = std::array::from_fn(|i| p[i] + lambda * (q[i] - p[i]));
+    for &corner in &groups[a] {
+        if !collinear(points, incident, &corner, new_point) {
+            points[corner.v] = new_point;
+        }
+    }
+    for &corner in &groups[b] {
+        if !collinear(points, incident, &corner, new_point) {
+            points[corner.v] = new_point;
+        }
+    }
+}
+
+fn collinear(
+    points: &[Point],
+    incident: &[Vec<(usize, usize)>],
+    corner: &Corner,
+    new_point: Point,
+) -> bool {
+    incident[corner.v]
+        .iter()
+        .any(|&(u, w)| cross(minus(points[u], new_point), minus(points[w], new_point)) == [0.; 3])
 }
 
 impl Locks {

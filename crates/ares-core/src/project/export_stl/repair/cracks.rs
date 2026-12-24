@@ -3,8 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Face, Vertex, cross, dot, find, minus, surface::Surface, union};
+use super::{Face, cross, dot, find, minus, surface::Surface, union};
 
+mod aabb;
+mod kd;
 mod project;
 mod snap;
 mod stitch;
@@ -48,25 +50,23 @@ fn borders(surface: &Surface) -> Vec<Cycle> {
 }
 
 pub(super) fn close(
-    vertices: &mut Vec<Vertex>,
+    points: &mut Vec<Point>,
     surface: &mut Surface,
     provenance: &mut Vec<Vec<usize>>,
     tolerance: f64,
 ) {
-    let mut points: Vec<_> = vertices.iter().map(|p| p.map(f64::from)).collect();
-    if reverse_components(&points, surface) {
-        stitch::run(&points, surface);
+    if reverse_components(points, surface) {
+        stitch::run(points, surface);
     }
-    stitch::run(&points, surface);
+    stitch::run(points, surface);
     if surface.borders.is_empty() {
         return;
     }
     let cycles = borders(surface);
-    let locks = snap::positions(&mut points, &surface.faces, &cycles, tolerance);
-    let splits = project::projections(&points, &cycles, &locks, tolerance);
-    project::split(&mut points, surface, provenance, splits);
-    stitch::run(&points, surface);
-    *vertices = points.into_iter().map(|p| p.map(|x| x as f32)).collect();
+    let locks = snap::positions(points, &surface.faces, &cycles, tolerance);
+    let splits = project::projections(points, &cycles, &locks, tolerance);
+    project::split(points, surface, provenance, splits);
+    stitch::run(points, surface);
 }
 
 /// CGAL orientation.h:1483-1524 filters a repeated edge in either

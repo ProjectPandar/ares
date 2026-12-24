@@ -103,7 +103,7 @@ pub(super) fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i3
 /// Sign-magnitude big integer for exact f64 predicate evaluation
 /// (filtered-predicate fallback): little-endian `u32` limbs.
 #[derive(Clone)]
-struct Big {
+pub(super) struct Big {
     neg: bool,
     mag: Vec<u32>,
 }
@@ -204,7 +204,7 @@ impl Big {
         out
     }
 
-    fn add(&self, other: &Self) -> Self {
+    pub(super) fn add(&self, other: &Self) -> Self {
         if self.neg == other.neg {
             Big {
                 neg: self.neg,
@@ -226,14 +226,14 @@ impl Big {
         }
     }
 
-    fn sub(&self, other: &Self) -> Self {
+    pub(super) fn sub(&self, other: &Self) -> Self {
         self.add(&Big {
             neg: !other.neg,
             mag: other.mag.clone(),
         })
     }
 
-    fn mul(&self, other: &Self) -> Self {
+    pub(super) fn mul(&self, other: &Self) -> Self {
         if self.mag.is_empty() || other.mag.is_empty() {
             return Self::zero();
         }
@@ -254,7 +254,7 @@ impl Big {
         .normalized()
     }
 
-    fn signum(&self) -> i32 {
+    pub(super) fn signum(&self) -> i32 {
         if self.mag.is_empty() {
             0
         } else if self.neg {
@@ -267,7 +267,7 @@ impl Big {
 
 /// Exact `(negative, mantissa, exponent)` of an f64:
 /// value = sign * mantissa * 2^exponent.
-fn decompose_f64(x: f64) -> (bool, u64, i32) {
+pub(super) fn decompose_f64(x: f64) -> (bool, u64, i32) {
     let bits = x.to_bits();
     let neg = bits >> 63 == 1;
     let exp = ((bits >> 52) & 0x7ff) as i32;
@@ -328,7 +328,7 @@ pub(crate) fn exact_incircle_f64(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64;
     det.signum()
 }
 
-fn common_nonzero_exponent(values: &[f64]) -> i32 {
+pub(super) fn common_nonzero_exponent(values: &[f64]) -> i32 {
     values
         .iter()
         .copied()
@@ -338,12 +338,12 @@ fn common_nonzero_exponent(values: &[f64]) -> i32 {
         .unwrap_or(0)
 }
 
-fn scaled_big(x: f64, common: i32) -> Big {
+pub(super) fn scaled_big(x: f64, common: i32) -> Big {
     let (neg, mantissa, exp) = decompose_f64(x);
     Big::from_mantissa(mantissa, neg).shl_bits((exp - common) as u32)
 }
 
-fn scaled_point(p: [f64; 3], common: i32) -> [Big; 3] {
+pub(super) fn scaled_point(p: [f64; 3], common: i32) -> [Big; 3] {
     std::array::from_fn(|k| scaled_big(p[k], common))
 }
 

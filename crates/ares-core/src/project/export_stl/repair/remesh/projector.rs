@@ -62,7 +62,7 @@ impl Visitor for Best<'_> {
         }
     }
 
-    fn enter(&mut self, distance: f64) -> bool {
+    fn enter(&mut self, distance: f64, _farthest: f64) -> bool {
         distance <= self.dist * (1.0 + 1e-12) + 1e-300
     }
 
