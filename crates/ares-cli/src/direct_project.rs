@@ -14,6 +14,7 @@ use std::cell::RefCell;
 mod context;
 mod errors;
 mod guards;
+mod outcome;
 mod presets;
 mod repetitions;
 mod replacement;
@@ -32,6 +33,7 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
     let overrides = take_cli_config_overrides(args)?;
+    let mut refresh_log = presets::take_diagnostics(args);
     let directory = args.outputdir.as_deref();
     let statistics = args.export_statistics;
     let output = guards::output_path(args, selection);
@@ -61,6 +63,7 @@ pub(super) async fn run(
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
     if selection == 0 {
+        args.diagnostics = refresh_log;
         let mut diagnostics = context::take_diagnostics(&mut args.diagnostics);
         let no_check = args.slice_no_check();
         let export_slicedata = args.slice_export_slicedata();
@@ -156,13 +159,16 @@ pub(super) async fn run(
         Err(error) => {
             let upward_report =
                 if let SliceError::InvalidPlateSelection { selection, total } = &error {
-                    let presets = presets::load(
+                    let loaded = presets::load(
                         &mut project,
                         args,
                         files,
                         #[cfg(target_os = "linux")]
                         &output,
-                    )?;
+                        Some(&mut refresh_log),
+                    );
+                    args.diagnostics = refresh_log;
+                    let presets = loaded?;
                     let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
                     presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
                 } else {
@@ -177,13 +183,16 @@ pub(super) async fn run(
             .with_upward_report(upward_report));
         }
     };
-    let presets = presets::load(
+    let loaded = presets::load(
         &mut project,
         args,
         files,
         #[cfg(target_os = "linux")]
         &output,
-    )?;
+        Some(&mut refresh_log),
+    );
+    args.diagnostics = refresh_log;
+    let presets = loaded?;
     repetitions::admit_non_bbl(
         (project.is_bbl_family_3mf(), args.repetitions, selection),
         (&output, &mut args.diagnostics),
@@ -350,21 +359,11 @@ pub(super) async fn run(
         .with_upward_report(upward_machines.clone())
         .with_downward_report(downward_machines.clone())
     })?;
-    match outcome {
-        DirectOutcome::Buffered(processed) => {
-            if directory.is_some() {
-                prepare()?;
-                crate::statistics::write(&output, processed, statistics, plate, &sliced_plate)?;
-            }
-        }
-        DirectOutcome::Streamed(streamed, sink) => {
-            sink.commit()?;
-            if directory.is_some() && statistics {
-                crate::statistics::write_sidecar(&output, &streamed.result, plate, &sliced_plate)?;
-            }
-        }
-        DirectOutcome::ReportOnly => {}
-    }
+    outcome::finish(
+        outcome,
+        (directory, statistics, &output, plate, &sliced_plate),
+        prepare,
+    )?;
     #[cfg(target_os = "linux")]
     pipe.plate_finished();
     time_limit::check(
