@@ -342,11 +342,15 @@ fn export_explicit(
     };
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
+    let presets = files.request(&settings, &filaments, request.overrides);
+    let source = project.upward_source().map_err(io::Error::other)?;
+    let catalog = crate::project_presets::load_retained(request.datadir, source, &presets)?;
     project
         .export_settings_with_load_settings(
-            &files.request(&settings, &filaments, request.overrides),
+            &presets,
             request.enable_timelapse,
             request.overrides,
+            catalog.as_ref(),
         )
         .map_err(|error| settings_export_failure(error, request, log))
 }

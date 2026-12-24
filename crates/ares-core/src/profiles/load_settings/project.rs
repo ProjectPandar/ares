@@ -52,10 +52,11 @@ pub(crate) fn project_for_3mf_export(
     // from the installed catalog at the merge base
     // (`OrcaSlicer.cpp:2793-2818,3167-3200`), unless a retained refresh
     // already runs.
-    let catalog_refresh;
-    let retained_refresh = if composed.is_none() && retained_refresh.is_none() && root_tagged {
-        catalog_refresh = catalog.map(ProjectPresetRefresh::catalog_retained_handle);
-        catalog_refresh
+    let retained_refresh = if (names.machine.is_none() || names.process.is_none())
+        && retained_refresh.is_none()
+        && root_tagged
+    {
+        catalog.map(ProjectPresetRefresh::catalog_retained_handle)
     } else {
         retained_refresh
     };

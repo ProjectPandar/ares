@@ -1,6 +1,6 @@
 use std::{fs, io, path::Path};
 
-use ares_core::{PresetCatalogHandle, UpwardMachineSource};
+use ares_core::{LoadSettingsRequest, PresetCatalogHandle, UpwardMachineSource};
 
 mod vendor;
 
@@ -15,6 +15,29 @@ pub(super) fn load_resources_catalog(
     resources_dir: &Path,
 ) -> Result<PresetCatalogHandle, CliFailure> {
     load_system_catalog(resources_dir, None, None)
+}
+
+/// A saved project keeps the machine or process that `--load-settings` does not
+/// supply and completes it from the installed catalog (`OrcaSlicer.cpp:3197-3200`).
+/// The filaments keep their own gate in core.
+pub(super) fn load_retained(
+    datadir: Option<&Path>,
+    source: Option<&UpwardMachineSource>,
+    presets: &LoadSettingsRequest<'_>,
+) -> Result<Option<PresetCatalogHandle>, CliFailure> {
+    let loaded = |kind: &str| {
+        presets.loaded_sources.is_some_and(|sources| {
+            presets
+                .settings
+                .iter()
+                .any(|file| file.config_type(sources).is_ok_and(|found| found == kind))
+        })
+    };
+    if loaded("machine") && loaded("process") {
+        return Ok(None);
+    }
+    let resources = crate::installed_resources::resolve(None)?;
+    load_system_catalog(&resources, datadir, source).map(Some)
 }
 
 pub(super) fn load_system_catalog(

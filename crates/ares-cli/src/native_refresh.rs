@@ -101,7 +101,7 @@ pub(super) fn load_for_replacement(
         && let [file] = settings
         && file
             .config_type(sources)
-            .is_ok_and(|kind| kind == "process")
+            .is_ok_and(|kind| matches!(kind.as_str(), "machine" | "process"))
     {
         let resources = crate::installed_resources::resolve(inputs.resources_dir)?;
         refresh = Some(NativeRefreshPresets {
@@ -122,19 +122,7 @@ pub(super) fn load_for_saved_export(
     presets: &LoadSettingsRequest<'_>,
 ) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
     if !args.uptodate && !args.actions.skip_modified_gcodes {
-        // The plain saved route complement-fills machine/process from the
-        // installed catalog for every family (`OrcaSlicer.cpp:3197-3200`);
-        // the filament catalog application keeps its own gate in core.
-        let catalog = if presets.settings.is_empty() && presets.filaments.is_empty() {
-            let resources = crate::installed_resources::resolve(None)?;
-            Some(crate::project_presets::load_system_catalog(
-                &resources,
-                args.datadir,
-                source,
-            )?)
-        } else {
-            None
-        };
+        let catalog = crate::project_presets::load_retained(args.datadir, source, presets)?;
         return Ok((None, catalog));
     }
     let Some(source) = source else {
