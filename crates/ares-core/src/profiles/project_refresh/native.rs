@@ -6,9 +6,13 @@ use crate::{
 
 /// A flattened Native refresh file. Unlike a resolved catalog record, an
 /// absent option in this file is not a supplied collection default.
+#[derive(Clone)]
 pub struct NativeRefreshFile {
     kind: ProfileKind,
     name: String,
+    filament_id: String,
+    inherits: String,
+    from_system: bool,
     pub(super) raw: ProjectSettingsRaw,
 }
 
@@ -21,7 +25,19 @@ impl NativeRefreshFile {
         Self::from_json(&bytes)
     }
 
+    pub(in crate::profiles) fn from_resolved_document(
+        document: &ProfileDocument,
+    ) -> Result<Self, SliceError> {
+        let bytes = serde_json::to_vec(&document.values())
+            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+        Self::from_json_inner(&bytes, false)
+    }
+
     pub fn from_json(bytes: &[u8]) -> Result<Self, SliceError> {
+        Self::from_json_inner(bytes, true)
+    }
+
+    fn from_json_inner(bytes: &[u8], normalize_thumbnails: bool) -> Result<Self, SliceError> {
         let bytes = crate::profiles::without_utf8_bom(bytes);
         let mut raw: ProjectSettingsRaw = serde_json::from_slice(bytes)
             .map_err(|error| SliceError::InvalidInput(format!("invalid preset file: {error}")))?;
@@ -31,6 +47,9 @@ impl NativeRefreshFile {
         };
         let kind = ProfileKind::parse(text("type"))?;
         let name = text("name").to_owned();
+        let filament_id = text("filament_id").to_owned();
+        let inherits = text("inherits").to_owned();
+        let from_system = text("from") == "system";
         if name.is_empty() || !matches!(text("from"), "system" | "User" | "user") {
             return Err(SliceError::InvalidInput(
                 "invalid preset name or source".into(),
@@ -47,12 +66,15 @@ impl NativeRefreshFile {
         options
             .normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
-        if kind == ProfileKind::Machine {
+        if kind == ProfileKind::Machine && normalize_thumbnails {
             super::preset::normalize_authored_thumbnails(&mut options)?;
         }
         Ok(Self {
             kind,
             name,
+            filament_id,
+            inherits,
+            from_system,
             raw: options,
         })
     }
@@ -63,6 +85,23 @@ impl NativeRefreshFile {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub fn filament_id(&self) -> &str {
+        &self.filament_id
+    }
+
+    pub fn inherits(&self) -> &str {
+        &self.inherits
+    }
+
+    pub fn from_system(&self) -> bool {
+        self.from_system
+    }
+
+    pub fn with_filament_id(mut self, filament_id: String) -> Self {
+        self.filament_id = filament_id;
+        self
     }
 
     pub(crate) fn upward_machines(&self) -> Vec<String> {
@@ -81,6 +120,8 @@ pub struct NativeRefreshPresets {
     pub filaments: Vec<Option<NativeRefreshFile>>,
     /// Explicit `--load-filaments` slots are skipped by retained refresh.
     pub replaced_filaments: Vec<bool>,
+    /// Direct `filament_id` from explicit `--uptodate-filaments` files.
+    pub filament_ids: Vec<Option<String>>,
     pub system_catalog: Option<PresetCatalogHandle>,
 }
 
@@ -95,6 +136,10 @@ impl NativeRefreshPresets {
 
     pub(super) fn filament_replaced(&self, slot: usize) -> bool {
         self.replaced_filaments.get(slot).copied().unwrap_or(false)
+    }
+
+    pub(super) fn filament_id(&self, slot: usize) -> Option<&str> {
+        self.filament_ids.get(slot).and_then(Option::as_deref)
     }
 
     pub(crate) fn has_partial_filament_replacement(&self, count: usize) -> bool {

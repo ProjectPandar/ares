@@ -113,31 +113,20 @@ fn select_upward_report(
 
 pub(super) fn load<'a>(
     project: &mut CliPresetProject,
-    args: &DirectSliceArgs,
+    (uptodate, inputs): (bool, native_refresh::RefreshInputs<'_>),
     files: (Option<&'a [String]>, Option<&'a [String]>),
-    #[cfg(target_os = "linux")] output: &Path,
+    log: &mut DiagnosticLog,
 ) -> Result<ProjectPresets<'a>, CliFailure> {
     Ok(match files {
         (None, None) => {
             let source = project
                 .take_upward_source()
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
-            let refresh = if args.uptodate {
+            let datadir = inputs.datadir;
+            let refresh = if uptodate {
                 source
                     .as_ref()
-                    .map(|source| {
-                        native_refresh::load_for_project(
-                            native_refresh::RefreshInputs {
-                                datadir: args.datadir.as_deref(),
-                                resources_dir: None,
-                                settings: args.uptodate_settings.as_deref(),
-                                filaments: args.uptodate_filaments.as_deref(),
-                                #[cfg(target_os = "linux")]
-                                output,
-                            },
-                            source,
-                        )
-                    })
+                    .map(|source| native_refresh::load_for_project(inputs, source, Some(log)))
                     .transpose()?
             } else {
                 None
@@ -155,7 +144,7 @@ pub(super) fn load<'a>(
                     crate::compatible_machine::read_machine_full(source.as_ref(), &resources)?;
                 let catalog = crate::project_presets::retained_printer_catalog(
                     &resources,
-                    args.datadir.as_deref(),
+                    datadir,
                     source.as_ref(),
                     false,
                 )?;

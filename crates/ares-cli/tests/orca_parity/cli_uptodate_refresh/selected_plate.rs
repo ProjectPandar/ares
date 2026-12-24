@@ -79,7 +79,14 @@ fn selected_plate_rejects_mismatched_refresh_filament_count_before_reading_files
         assert_eq!(actual[key], native[key], "{key}: {root:?}");
     }
     assert!(
-        String::from_utf8_lossy(&fs::read(root.join("ares/stderr")).unwrap())
+        String::from_utf8_lossy(&fs::read(root.join("ares/stderr")).unwrap()).is_empty(),
+        "{root:?}"
+    );
+    let native_log = fs::read(root.join("native/00000.log")).unwrap();
+    let ares_log = fs::read(root.join("ares/00000.log")).unwrap();
+    assert_eq!(ares_log, native_log, "{root:?}");
+    assert!(
+        String::from_utf8_lossy(&ares_log)
             .contains("uptodate_filaments size 2 not equal to filament_count 1"),
         "{root:?}"
     );

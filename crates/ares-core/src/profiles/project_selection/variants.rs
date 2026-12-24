@@ -221,3 +221,64 @@ fn normalize_pair(values: &mut Vec<RawConfigValue>, size: usize) {
     }
     values.truncate(size);
 }
+
+// PrintConfig.cpp:12139-12265, update_non_diff_values_to_base_config on the
+// saved project keys that stay protected during catalog refresh.
+pub(in crate::profiles) fn merge_dirty_variants(
+    result: &mut ProjectSettingsRaw,
+    project: &ProjectSettingsRaw,
+    base: &ProjectSettingsRaw,
+    protected: &BTreeSet<String>,
+    kind: ProfileKind,
+) -> Result<(), SliceError> {
+    let mut config = PresetConfig(project.clone());
+    let base = PresetConfig(base.clone());
+    refresh(&mut config, &base, protected, kind)?;
+    for key in protected {
+        if is_variant_key(kind, key)
+            && let Some(value) = config.0.get(key)
+        {
+            result.insert(key.clone(), value.clone());
+        }
+    }
+    Ok(())
+}
+
+// OrcaSlicer.cpp:3057-3095 compute_variant_index count_changed.
+pub(in crate::profiles) fn variant_count_changed(
+    project: &ProjectSettingsRaw,
+    base: &ProjectSettingsRaw,
+    kind: ProfileKind,
+) -> bool {
+    let (id_key, variant_key) = match kind {
+        ProfileKind::Machine => ("printer_extruder_id", "printer_extruder_variant"),
+        ProfileKind::Process => ("print_extruder_id", "print_extruder_variant"),
+        ProfileKind::Filament => return false,
+    };
+    let (Some(new_variants), Some(_new_ids)) = (base.get(variant_key), base.get(id_key)) else {
+        return false;
+    };
+    let new_count = new_variants.len();
+    match (project.get(variant_key), project.get(id_key)) {
+        (Some(current_variants), Some(current_ids)) => {
+            let current_count = current_variants.len();
+            if current_count != current_ids.len() {
+                return false;
+            }
+            current_count != new_count
+        }
+        _ => new_count != 1,
+    }
+}
+
+pub(in crate::profiles) fn is_variant_key(kind: ProfileKind, key: &str) -> bool {
+    use crate::options::registry;
+    match kind {
+        ProfileKind::Machine => {
+            registry::printer_options_with_variant_1().contains(&key)
+                || registry::printer_options_with_variant_2().contains(&key)
+        }
+        ProfileKind::Process => registry::print_options_with_variant().contains(&key),
+        ProfileKind::Filament => registry::filament_options_with_variant().contains(&key),
+    }
+}

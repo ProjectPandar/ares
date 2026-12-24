@@ -13,7 +13,7 @@ pub(in crate::profiles) fn apply(
     (project, self_source): (&ProjectSettingsRaw, &ProjectSettingsRaw),
     filaments: &mut [Option<ProjectSettingsRaw>],
     (dirty, dirty_out, dirty_changed): (&[String], &mut [String], &mut bool),
-    (refresh_unlisted, skip_modified_gcodes): (bool, bool),
+    (refresh_unlisted, skip_modified_gcodes, filament_ids): (bool, bool, &[Option<String>]),
 ) -> Result<(), SliceError> {
     if filaments.iter().all(Option::is_none) {
         return Ok(());
@@ -143,6 +143,17 @@ pub(in crate::profiles) fn apply(
         "filament_self_index".to_owned(),
         RawConfigValue::List(self_index),
     );
+    for (slot, filament_id) in filament_ids.iter().enumerate() {
+        let Some(filament_id) = filament_id else {
+            continue;
+        };
+        let mut values = result.get("filament_ids").map(vector).unwrap_or_default();
+        if values.len() < count {
+            values.resize(count, RawConfigValue::Text(filament_id.clone()));
+        }
+        values[slot] = RawConfigValue::Text(filament_id.clone());
+        result.insert("filament_ids".to_owned(), RawConfigValue::List(values));
+    }
     if refresh_unlisted && filaments.iter().any(Option::is_none) {
         return Ok(());
     }

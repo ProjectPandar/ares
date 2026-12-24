@@ -91,8 +91,13 @@ fn rejects(flag: &str, list: &str, code: i32, diagnostic: &str) {
         );
         if dir == "ares" {
             assert!(
-                stderr.contains(diagnostic),
-                "{dir} missing {diagnostic}: {stderr}; {root:?}"
+                stderr.is_empty(),
+                "{dir} unexpected stderr: {stderr}; {root:?}"
+            );
+            let log = fs::read_to_string(root.join("00000.log")).unwrap_or_default();
+            assert!(
+                log.contains(diagnostic),
+                "{dir} log missing {diagnostic}: {log}; {root:?}"
             );
         }
         let report: Value =

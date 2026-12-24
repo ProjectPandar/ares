@@ -270,8 +270,12 @@ fn export_json(
             loaded_sources: None,
             overrides: request.overrides,
         };
-        let (refresh, catalog) =
-            crate::native_refresh::load_for_saved_export(request, source, &presets)?;
+        let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
+            request,
+            source,
+            &presets,
+            diagnostics.as_deref_mut(),
+        )?;
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         }
@@ -345,18 +349,26 @@ fn export_explicit(
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
     let load_request = files.request(&settings, &filaments, request.overrides);
-    let refresh = if project.is_bbl_family_3mf() && !request.uptodate {
-        let source = project.upward_source().map_err(io::Error::other)?;
-        crate::native_refresh::load_for_explicit_saved(request, source, &load_request)?
-    } else {
-        None
-    };
+    // OrcaSlicer.cpp:3197-3199 still refreshes retained machine/process values
+    // when --load-filaments supplies explicit filament files.
+    let source = project.upward_source().map_err(io::Error::other)?;
+    let (refresh, _) = crate::native_refresh::load_for_explicit_export(
+        project.is_bbl_family_3mf(),
+        request,
+        source,
+        &load_request,
+        log.as_deref_mut(),
+    )?;
     project
         .export_settings_with_load_settings(
             &load_request,
             request.enable_timelapse,
             request.overrides,
-            refresh.as_ref().map(|presets| (presets, false)),
+            (
+                refresh.as_ref(),
+                request.uptodate,
+                request.actions.skip_modified_gcodes,
+            ),
         )
         .map_err(|error| settings_export_failure(error, request, log))
 }

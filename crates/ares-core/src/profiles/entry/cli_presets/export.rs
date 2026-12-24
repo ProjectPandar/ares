@@ -63,7 +63,7 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
-        retained: Option<(&NativeRefreshPresets, bool)>,
+        (refresh, uptodate, skip_modified_gcodes): (Option<&NativeRefreshPresets>, bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
         let (input, loaded) = self.into_parts();
         let (composed, names) = {
@@ -76,8 +76,8 @@ impl CliPresetProject {
                 false,
             )?
         };
-        let retained_refresh = retained.map(|(presets, uptodate)| {
-            crate::profiles::ProjectPresetRefresh::native(presets, false)
+        let retained_refresh = refresh.map(|presets| {
+            crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                 .with_cli_uptodate(uptodate)
         });
         let profile = SelectedProfile {

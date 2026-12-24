@@ -9,7 +9,7 @@ mod process_editor;
 mod project_options;
 pub use process_editor::{process_config, process_dirty_options, process_save_as};
 mod typed;
-mod variants;
+pub(super) mod variants;
 
 use super::project_refresh::preset::{dirty_keys, strings};
 use crate::{

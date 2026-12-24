@@ -58,6 +58,14 @@ pub(super) fn read_inputs<'a>(
             && ares_core::is_bbl_family_3mf_input(&bytes)
         {
             return Err(CliFailure::invalid_file_list_order(report_path));
+        } else if index + 1 < inputs.len() && !(index == 0 && is_3mf && first_admitted) {
+            crate::project_checks::admit_leading_input(
+                &bytes,
+                filename,
+                path,
+                (allow_newer_file, false),
+                (report_path, report_path, inputs),
+            )?;
         }
         files.push((bytes, filename));
     }

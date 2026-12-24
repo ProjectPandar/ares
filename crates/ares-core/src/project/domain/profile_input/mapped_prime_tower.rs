@@ -26,7 +26,18 @@ pub(super) fn disable_after_mapping(
         });
     let smooth_timelapse = enable_timelapse
         && matches!(raw.get("timelapse_type"), Some(RawConfigValue::Text(value)) if value == "1");
-    if !single_preset_mapping || smooth_timelapse {
+    let mixed = raw.get("filament_is_mixed").is_some_and(|value| {
+        (0..value.len()).any(|index| {
+            matches!(
+                value
+                    .element(index)
+                    .and_then(RawConfigValue::token)
+                    .as_deref(),
+                Some("1" | "true")
+            )
+        })
+    });
+    if !single_preset_mapping || smooth_timelapse || mixed {
         return;
     }
 

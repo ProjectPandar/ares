@@ -21,6 +21,45 @@ pub(super) async fn run(
         let mut diagnostics = diagnostics::DiagnosticLog::standard();
         return assembly::slice(args, &mut diagnostics).await;
     }
+    #[cfg(target_os = "linux")]
+    let missing_output = slice_plates::output_directory(args)
+        .map_or_else(|| args.output().to_owned(), |dir| dir.join("plate_1.gcode"));
+    #[cfg(not(target_os = "linux"))]
+    let missing_output = args.output().to_owned();
+    if args.inputs.len() > 1 {
+        // OrcaSlicer.cpp:1724-1740 checks and loads one positional file before
+        // inspecting the next; an earlier damaged model beats a later missing one.
+        for input in &args.inputs {
+            if !input.exists() {
+                return Err(CliFailure::missing_input(
+                    input,
+                    #[cfg(target_os = "linux")]
+                    &missing_output,
+                ));
+            }
+            let bytes = fs::read(input)?;
+            ensure_supported_input(input)?;
+            let filename = input
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            crate::project_checks::admit_leading_input(
+                &bytes,
+                filename,
+                input,
+                (args.allow_newer_file, false),
+                (&missing_output, &missing_output, &args.inputs),
+            )?;
+        }
+    } else if let Some(input) = args.inputs.first()
+        && !input.exists()
+    {
+        return Err(CliFailure::missing_input(
+            input,
+            #[cfg(target_os = "linux")]
+            &missing_output,
+        ));
+    }
     require_single_input(&args.inputs);
     ensure_supported_input(args.input())?;
     let extension = input_extension(args.input());
@@ -69,6 +108,7 @@ pub(super) async fn run(
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?,
     };
     failure::validate_cli_config(&overrides);
+    let mut diagnostics = diagnostics::DiagnosticLog::standard();
     let (preloaded_bytes, preloaded_project) = if extension.as_deref() == Some("3mf") {
         admission.take_with_bytes()
     } else {
@@ -120,8 +160,10 @@ pub(super) async fn run(
             .unwrap_or_default();
         let context =
             crate::gcode_file_sink::with_output(context, (input_file, &output), &output_name);
+        let mut options: slice_plates::PlateOptions = args.into();
+        options.diagnostics = Some(&mut diagnostics);
         return slice_plates::run(
-            args.into(),
+            options,
             (selection, input_arc.clone(), preloaded_project),
             &overrides,
             (context, warnings, &output_name),
@@ -172,12 +214,13 @@ pub(super) async fn run(
                 admitted,
                 &overrides,
                 (&load_settings, &load_filaments),
-                (context, warnings),
+                (context, warnings, &mut diagnostics),
             )
             .await;
         }
         if native_refresh::requested(args)
-            && let Some(refresh) = native_refresh::load_admitted(args, &admitted, &load_filaments)?
+            && let Some(refresh) =
+                native_refresh::load_admitted(args, &admitted, &load_filaments, &mut diagnostics)?
         {
             return project_presets::slice(
                 args,
@@ -227,7 +270,7 @@ pub(super) async fn run(
             admitted,
             &overrides,
             (&load_settings, &load_filaments),
-            (context, warnings),
+            (context, warnings, &mut diagnostics),
         )
         .await;
     }
