@@ -11,14 +11,32 @@ export async function applyRefreshed(plater: PlaterSession, layout: PlaterLayout
   return refreshed;
 }
 
+function askSplitAutoDrop(): Promise<boolean> {
+  return new Promise((resolve) => {
+    useApp.setState({
+      splitAutoDropPrompt: (keepZ) => {
+        useApp.setState({ splitAutoDropPrompt: null });
+        resolve(keepZ);
+      },
+    });
+  });
+}
+
 /** `Plater::priv::split_object` (`Plater.cpp:10987-11045`): split into one object per part/shell. */
 export async function splitToObjects(object: number) {
   const { plater, currentPlate, scene } = useApp.getState();
   if (!plater || !scene) return;
+  const source = scene.objects[object];
   const previous = new Set(scene.objects.map(({ id }) => id));
-  takeSnapshot("Split to Objects");
+  let snapshot = false;
   try {
-    const layout = await plater.splitToObjects(object);
+    let keepZ = false;
+    if (source?.instances.every(({ auto_drop }) => auto_drop)) {
+      if (await plater.wouldSplitLeaveFloatingParts(object)) keepZ = await askSplitAutoDrop();
+    }
+    takeSnapshot("Split to Objects");
+    snapshot = true;
+    const layout = await plater.splitToObjects(object, keepZ);
     const refreshed = await applyRefreshed(plater, layout, currentPlate);
     if (!refreshed) return;
     // Plater selects the newly loaded objects (`Plater.cpp:11043-11046`).
@@ -28,8 +46,9 @@ export async function splitToObjects(object: number) {
       selectedInstance: null,
       filamentSelection: created,
     });
-  } catch {
-    await discardSnapshot();
+  } catch (error) {
+    if (snapshot) await discardSnapshot();
+    useApp.setState({ splitMessage: error instanceof Error ? error.message : String(error) });
   }
 }
 
@@ -42,7 +61,8 @@ export async function splitToParts(object: number, volume: number) {
     const layout = await plater.splitToParts(object, volume);
     if (!(await applyRefreshed(plater, layout, currentPlate))) return;
     useApp.setState({ selectedInstance: null, filamentSelection: [] });
-  } catch {
+  } catch (error) {
     await discardSnapshot();
+    useApp.setState({ splitMessage: error instanceof Error ? error.message : String(error) });
   }
 }
