@@ -29,8 +29,8 @@ then `Plater::priv::center_selection` at `Plater.cpp:10931-10934`,
    `translate_instance` (`Model.cpp:1923-1935`):
    `instance->set_offset(instance->get_offset() + vector)`.
 4. `GLCanvas3D::do_move` after the move writes the offsets to the model and
-   drops non-sinking instances onto the bed. That follow-up is the existing
-   session move behavior, not part of the Center displacement itself.
+   grounds every floating Auto-Drop instance in the scene
+   (`GLCanvas3D.cpp:5674-5688, 5762-5777`), selected or not.
 5. The menu item's enable predicate (`GUI_Factories.cpp:2401-2420`) is exact:
    the item is enabled only when the selection bounding-box centre differs
    from the plate centre in X or Y. `append_menu_item_center` is added to the
@@ -68,9 +68,10 @@ coordinates (`Model.cpp:2811` calculates the hull).
   instance and its imported copy move together through the existing
   instance-transform setter.
 - When the bounding-box centre already equals the plate centre in X and Y,
-  the action is a no-op, matching the upstream enable predicate. The web
-  menu item is enabled for a selected object on a plate; the exact-equality
-  check lives in core.
+  no instance offset changes, matching the upstream enable predicate, and
+  the follow-up `drop_after_alignment` still grounds every floating
+  Auto-Drop instance in the scene. The web menu item is enabled for a
+  selected object on a plate; the exact-equality check lives in core.
 
 The WASM `PlaterSession` binding adds a `centerObject` method beside the
 existing split bindings. The worker protocol carries the action, the public
