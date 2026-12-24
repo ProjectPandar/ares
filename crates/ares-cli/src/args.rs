@@ -1,3 +1,4 @@
+mod action_order;
 mod admission;
 mod booleans;
 pub(crate) mod parse_errors;
@@ -15,14 +16,19 @@ use clap::{
 };
 use std::path::PathBuf;
 
+pub(crate) use action_order::{Action, ActionOrder, ConflictTiming};
 pub(crate) use booleans::action_bool;
 pub(crate) use booleans::native_bool;
 pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
 
-pub(crate) fn parse() -> (Cli, bool, bool) {
-    let matches = command_matches(print_options::command());
+pub(crate) fn parse() -> Cli {
+    let command = print_options::command();
+    let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let actions = ActionOrder::from_argv(&command, &argv);
+    let matches = command_matches(command);
     let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    cli.direct.actions = actions;
     // OrcaSlicer.cpp:8216-8217: resolve positional inputs in the invocation cwd
     // before actions, loading, or diagnostics inspect their paths.
     for input in &mut cli.direct.inputs {
@@ -32,6 +38,7 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
         for input in &mut args.inputs {
             *input = crate::positional_warnings::resolve_input(input);
         }
+        args.actions = cli.direct.actions.clone();
     }
     if cli.command.is_none() {
         cli.direct.datadir = cli
@@ -41,9 +48,6 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
         preset_lists::resolve(&mut cli.direct, &matches);
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);
-    if cli.command.is_none() {
-        cli.direct.action_order = DirectSliceArgs::action_order(&matches);
-    }
     saved_transform::resolve_route(&mut cli, &matches);
     if cli.command.is_none() {
         cli.direct.reject_metadata_mismatch();
@@ -63,44 +67,8 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
             print_options::command().mut_arg("selection", |arg| arg.requires("slice_destination")),
         );
     }
-    crate::direct_stl::time_limit::resolve_actions(&mut cli.direct, &matches);
-    // OrcaSlicer.cpp:1393,6426–6427: the strict pair is global; slicing is ordered.
-    if !cli.direct.strict_enabled()
-        && matches
-            .index_of("no_check")
-            .zip(matches.index_of("selection"))
-            .is_some_and(|(check, slice)| check > slice)
-    {
-        cli.direct.no_check = false;
-    }
-    // OrcaSlicer.cpp:6297,8220–8226: actions run in argument order.
-    let export_before_slice = matches
-        .index_of("export_settings")
-        .zip(matches.index_of("selection"))
-        .is_some_and(|(export, slice)| export < slice);
-    let info_before_slice = matches
-        .index_of("info")
-        .zip(matches.index_of("selection"))
-        .is_some_and(|(info, slice)| info < slice);
-    cli.direct.export_3mf_before_slice = matches
-        .index_of("export_3mf")
-        .zip(matches.index_of("selection"))
-        .is_some_and(|(export, slice)| export < slice);
-    if cli.command.is_none() {
-        cli.direct.export_stl_before_slice = matches
-            .index_of("export_stl")
-            .zip(matches.index_of("selection"))
-            .is_some_and(|(export, slice)| export < slice);
-    }
-    if let Some(Commands::Slice(args)) = &mut cli.command
-        && let Some(("slice", sub)) = matches.subcommand()
-    {
-        args.export_stl_before_slice = sub
-            .index_of("export_stl")
-            .zip(sub.index_of("selection"))
-            .is_some_and(|(export, slice)| export < slice);
-    }
-    (cli, export_before_slice, info_before_slice)
+    crate::direct_stl::time_limit::resolve_actions(&mut cli.direct);
+    cli
 }
 
 pub(crate) fn require_single_input(inputs: &[PathBuf]) {
@@ -261,8 +229,9 @@ pub(crate) struct DirectSliceArgs {
     /// Refuse to export a slice with a noncritical slicing warning.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = native_bool)]
     pub(crate) strict: Option<bool>,
-    #[arg(long, hide = true)]
-    pub(crate) no_check: bool,
+    #[arg(long, hide = true, num_args = 0..=1, require_equals = true,
+        default_missing_value = "true", value_parser = native_bool)]
+    pub(crate) no_check: Option<bool>,
     /// Preserve an enabled prime tower after single-preset remapping in Smooth mode.
     #[arg(
         long,
@@ -323,11 +292,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(skip)]
     pub(crate) print_overrides: ares_core::ConfigOverrides,
     #[arg(skip)]
-    pub(crate) export_3mf_before_slice: bool,
-    #[arg(skip)]
-    pub(crate) export_stl_before_slice: bool,
-    #[arg(skip)]
-    pub(crate) action_order: Vec<&'static str>,
+    pub(crate) actions: ActionOrder,
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help", "strict", "load_assemble_list", "assemble"])]
     pub(crate) inputs: Vec<PathBuf>,
 }

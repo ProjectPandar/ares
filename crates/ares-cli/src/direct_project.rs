@@ -1,5 +1,5 @@
 use crate::{
-    args::DirectSliceArgs,
+    args::{Action, ConflictTiming, DirectSliceArgs},
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
     preset_sources::{apply_default_filament, take_cli_config_overrides},
@@ -22,10 +22,10 @@ mod time_limit;
 use presets::ProjectPresets;
 pub(super) async fn run(
     args: &mut DirectSliceArgs,
-    export_before_slice: bool,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
+    let export_before_slice = args.actions.before_slice(Action::ExportSettings);
     crate::data_dir::ensure(args.datadir.as_deref());
     let selection = guards::selection(args);
     let selected_plate = u32::try_from(selection).unwrap_or(0);
@@ -40,21 +40,11 @@ pub(super) async fn run(
         args.load_settings.as_deref(),
         args.load_filaments.as_deref(),
     );
-    let replacement_refresh_settings = args
-        .uptodate
-        .then(|| {
-            args.uptodate_settings
-                .as_deref()
-                .filter(|list| !list.is_empty())
-                .unwrap_or("")
-        })
-        .filter(|_| {
-            [files.0, files.1]
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|label| !label.is_empty())
-        });
+    let replacement_refresh_settings = replacement::replacement_refresh_settings(
+        args.uptodate,
+        args.uptodate_settings.as_deref(),
+        files,
+    );
     let (bytes_arc, preloaded_project) = guards::read_input(args, &output, admission)?;
     let bytes = bytes_arc.as_slice();
     errors::reject_saved_stl_flags(
@@ -63,10 +53,19 @@ pub(super) async fn run(
         &output,
     )?;
     let input = &args.inputs[0];
+    crate::slice_order::before_slice(args, &output)?;
+    if args.actions.help_between_info_and_slice() {
+        crate::args::print_help();
+    }
     let context = context::base(args)
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
     if selection == 0 {
+        let mut diagnostics = context::take_diagnostics(&mut args.diagnostics);
+        let no_check = args.slice_no_check();
+        let export_slicedata = args.slice_export_slicedata();
+        let slicedata_conflict_after_slice =
+            args.slicedata_conflict() == Some(ConflictTiming::AfterSlice);
         let output_name = std::cell::OnceCell::new();
         let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
         let context = with_output(context, (input_file, &output), &output_name);
@@ -88,14 +87,15 @@ pub(super) async fn run(
                 orient: args.orient == Some(1),
                 repair: args.repair == Some(true),
                 allow_newer_file: args.allow_newer_file,
-                no_check: args.no_check,
+                no_check,
                 strict: args.strict_enabled(),
                 export_statistics: statistics,
                 export_settings: args.export_settings.as_deref(),
                 export_before_slice,
                 enable_timelapse: args.enable_timelapse,
-                export_slicedata: args.export_slicedata.as_deref(),
-                diagnostics: Some(&mut args.diagnostics),
+                export_slicedata,
+                slicedata_conflict_after_slice,
+                diagnostics: Some(&mut diagnostics),
                 #[cfg(target_os = "linux")]
                 report_plate: 1,
                 #[cfg(target_os = "linux")]
@@ -109,7 +109,7 @@ pub(super) async fn run(
                     .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
                     .with_cli_arrange_mode(args.arrange.core_mode())
                     .with_cli_load_placement(true)
-                    .with_no_check(args.no_check)
+                    .with_no_check(no_check)
                     .with_cli_path_conflict_check()
                     .with_enable_timelapse(args.enable_timelapse),
                 warnings,
@@ -189,7 +189,7 @@ pub(super) async fn run(
         .with_cli_manual_filament_check()
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
-        .with_no_check(args.no_check)
+        .with_no_check(args.slice_no_check())
         .with_cli_path_conflict_check()
         .with_enable_timelapse(args.enable_timelapse)
         .with_cli_arrange_mode(args.arrange.core_mode())
@@ -209,11 +209,8 @@ pub(super) async fn run(
         &output,
         plate as i32 - 1,
     )?;
-    let pending = crate::settings_export::prepare(args, &output, &overrides, export_before_slice)?;
-    let diagnostics = RefCell::new(std::mem::replace(
-        &mut args.diagnostics,
-        crate::diagnostics::DiagnosticLog::silent(),
-    ));
+    let pending = crate::settings_export::prepare(args, &output, &overrides)?;
+    let diagnostics = RefCell::new(context::take_diagnostics(&mut args.diagnostics));
     let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
         let warning = &warning.message;
         #[cfg(target_os = "linux")]
@@ -325,7 +322,7 @@ pub(super) async fn run(
         crate::failure::slicing::check_direct(
             (
                 &mut diagnostics.borrow_mut(),
-                args.no_check,
+                args.slice_no_check(),
                 args.strict_enabled(),
             ),
             #[cfg(target_os = "linux")]
@@ -340,7 +337,11 @@ pub(super) async fn run(
             error,
             &output,
             (plate, &sliced_plate),
-            (&mut diagnostics.borrow_mut(), directory, args.no_check),
+            (
+                &mut diagnostics.borrow_mut(),
+                directory,
+                args.slice_no_check(),
+            ),
             (filename.get(), files == (None, None)),
         )
         .with_upward_report(upward_machines.clone())
@@ -372,12 +373,14 @@ pub(super) async fn run(
     )?;
     crate::settings_export::finish(pending)?;
     crate::slice_cache::export(
-        args.export_slicedata.as_deref(),
+        args.slice_export_slicedata(),
         plate,
         &output,
         &sliced_plate,
         diagnostics.borrow().debug_level() >= 4,
     )?;
+    let mut completed = Vec::new();
+    crate::slice_order::after_slice(args, &output, plate, &sliced_plate, &mut completed)?;
     #[cfg(target_os = "linux")]
     context::write_success(
         args,
