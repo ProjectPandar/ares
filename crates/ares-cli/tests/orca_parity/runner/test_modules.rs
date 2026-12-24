@@ -318,6 +318,8 @@ mod template_rng;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+#[path = "text_escape_export.rs"]
+mod text_escape_export;
 #[cfg(test)]
 #[path = "tiq2_footer_dispatch_whole_file.rs"]
 mod tiq2_footer_dispatch_whole_file;
