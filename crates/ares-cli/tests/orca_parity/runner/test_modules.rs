@@ -142,6 +142,9 @@ mod initialized_overhang_intersections;
 #[path = "j1_used_extruder_mask_follows_emitted_tools.rs"]
 mod j1_used_extruder_mask_follows_emitted_tools;
 #[cfg(test)]
+#[path = "large_bed_clipper2.rs"]
+mod large_bed_clipper2;
+#[cfg(test)]
 #[path = "lateral_bridge_anchoring.rs"]
 mod lateral_bridge_anchoring;
 #[cfg(test)]
