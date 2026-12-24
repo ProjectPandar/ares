@@ -33,7 +33,7 @@ jobs:
     outputs:
       run_complete_suite: ${{ steps.select.outputs.run_complete_suite == 'true' && steps.reuse.outputs.reuse_complete_suite != 'true' }}
       reuse_pr_checks: ${{ steps.reuse.outputs.reuse_pr_checks }}
-      run_cli_check: ${{ steps.select.outputs.rust_crates == 'all' || contains(format(' {0} ', steps.select.outputs.rust_crates), ' ares-cli ') }}
+      run_cli_macos: ${{ steps.macos.outputs.run_cli_macos }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,6 +42,18 @@ jobs:
           persist-credentials: false
       - id: select
         run: bash scripts/ci/select-pr-checks.sh --event merge_group --base "${{ github.event.merge_group.base_sha }}" --github-output "$GITHUB_OUTPUT"
+      # rust-cli-nonlinux-check lints the macOS target on Linux; a Mac is needed only for what
+      # depends on the host: the toolchain, build scripts, and external crates.
+      - id: macos
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if ! git diff --quiet "$BASE_SHA" HEAD -- rust-toolchain.toml .cargo vendor ':(glob)**/build.rs' ||
+            grep -qE '^[+-]checksum' <(git diff "$BASE_SHA" HEAD -- Cargo.lock); then
+            echo "run_cli_macos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_cli_macos=false" >> "$GITHUB_OUTPUT"
+          fi
       - id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
@@ -142,16 +154,20 @@ jobs:
         uses: dtolnay/rust-toolchain@1.99.0
         with:
           components: clippy
-          targets: x86_64-pc-windows-msvc
+          targets: x86_64-pc-windows-msvc,aarch64-apple-darwin
       - uses: ./.github/actions/restore-generated-fixtures
       - if: steps.select.outputs.rust_crates == 'all' || contains(format(' {0} ', steps.select.outputs.rust_crates), ' ares-cli ')
-        run: cargo clippy --locked -p ares-cli --target x86_64-pc-windows-msvc -- -D warnings
+        env:
+          # Linux has no macOS C compiler. Clippy never links, so wasmtime's C helper is not needed.
+          CC_aarch64_apple_darwin: "true"
+          AR_aarch64_apple_darwin: "true"
+        run: cargo clippy --locked -p ares-cli --target x86_64-pc-windows-msvc --target aarch64-apple-darwin -- -D warnings
 
   rust-cli-macos-check:
     needs: [merge-scope, generated-fixtures]
-    if: "!cancelled() && github.event_name == 'merge_group' && needs.merge-scope.result == 'success' && needs.merge-scope.outputs.run_cli_check == 'true'"
+    if: "!cancelled() && github.event_name == 'merge_group' && needs.merge-scope.result == 'success' && needs.merge-scope.outputs.run_cli_macos == 'true'"
     runs-on: macos-15
-    steps:
+    steps: &macos-steps
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -160,6 +176,13 @@ jobs:
           components: clippy
       - uses: ./.github/actions/restore-generated-fixtures
       - run: cargo clippy --locked -p ares-cli -- -D warnings
+
+  # GitHub cancels a job that got no free Mac; ask once more. A failed check is not repeated.
+  rust-cli-macos-retry:
+    needs: rust-cli-macos-check
+    if: "!cancelled() && needs.rust-cli-macos-check.result == 'cancelled'"
+    runs-on: macos-15
+    steps: *macos-steps
 
   rust-nonparity:
     needs: [merge-scope, generated-fixtures]
@@ -557,7 +580,7 @@ jobs:
   tier1-gate:
     name: tier1-gate
     if: always()
-    needs: [merge-scope, generated-fixtures, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-cli-macos-check, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-desktop-coverage, web-packages, web-mobile]
+    needs: [merge-scope, generated-fixtures, fast-checks, rust-wasm-check, rust-clippy, rust-cli-nonlinux-check, rust-cli-macos-check, rust-cli-macos-retry, rust-nonparity, build-parity, parity-official, parity-seeded, web-build, web-streaming, web-desktop, web-desktop-coverage, web-packages, web-mobile]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate required Tier 1 checks
@@ -571,8 +594,8 @@ jobs:
           RES_WASM: ${{ needs.rust-wasm-check.result }}
           RES_CLIPPY: ${{ needs.rust-clippy.result }}
           RES_CLI_NONLINUX: ${{ needs.rust-cli-nonlinux-check.result }}
-          RUN_CLI_MACOS: ${{ github.event_name == 'merge_group' && needs.merge-scope.outputs.run_cli_check == 'true' }}
-          RES_CLI_MACOS: ${{ needs.rust-cli-macos-check.result }}
+          RUN_CLI_MACOS: ${{ github.event_name == 'merge_group' && needs.merge-scope.outputs.run_cli_macos == 'true' }}
+          RES_CLI_MACOS: ${{ needs.rust-cli-macos-check.result == 'cancelled' && needs.rust-cli-macos-retry.result || needs.rust-cli-macos-check.result }}
           RES_NONPARITY: ${{ needs.rust-nonparity.result }}
           RES_BUILD_PARITY: ${{ needs.build-parity.result }}
           RES_OFFICIAL: ${{ needs.parity-official.result }}
