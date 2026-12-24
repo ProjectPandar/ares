@@ -5,7 +5,10 @@
 //! operations. The adapter's exported project is compared with a core session
 //! edit and sliced by Native.
 
-use ares_core::plater::{AlignParent, AlignType, DistributeType, PartsAlign, PartsSelectionMode};
+use ares_core::CoordinateType;
+use ares_core::plater::{
+    AlignParent, AlignType, DistributeType, PartsAlign, PartsDistribute, PartsSelectionMode,
+};
 use ares_core::{ConfigOverrides, PlaterSession as CoreSession};
 use ares_wasm::PlaterSession as WasmSession;
 
@@ -121,6 +124,7 @@ fn web_align_parts_binding_like_native() {
         PartsAlign {
             align_type: AlignType::XCenter,
             parent: AlignParent::Selection,
+            coordinates: CoordinateType::World,
         },
     )
     .unwrap();
@@ -128,7 +132,7 @@ fn web_align_parts_binding_like_native() {
         wasm.align_parts(
             0,
             0,
-            r#"{"volumes":[0,1],"mode":2,"alignType":4,"parent":0}"#
+            r#"{"volumes":[0,1],"mode":2,"alignType":4,"parent":0,"coordinates":"world"}"#
         )
         .is_err()
     );
@@ -136,7 +140,7 @@ fn web_align_parts_binding_like_native() {
         wasm.align_parts(
             0,
             0,
-            r#"{"volumes":[0,1],"mode":1,"alignType":9,"parent":0}"#
+            r#"{"volumes":[0,1],"mode":1,"alignType":9,"parent":0,"coordinates":"world"}"#
         )
         .is_err()
     );
@@ -144,18 +148,22 @@ fn web_align_parts_binding_like_native() {
         wasm.align_parts(
             0,
             0,
-            r#"{"volumes":[0,1],"mode":1,"alignType":4,"parent":2}"#
+            r#"{"volumes":[0,1],"mode":1,"alignType":4,"parent":2,"coordinates":"world"}"#
         )
         .is_err()
     );
     assert!(
-        wasm.align_parts(0, 0, r#"{"volumes":[0],"mode":1,"alignType":4,"parent":0}"#)
-            .is_err()
+        wasm.align_parts(
+            0,
+            0,
+            r#"{"volumes":[0],"mode":1,"alignType":4,"parent":0,"coordinates":"world"}"#
+        )
+        .is_err()
     );
     expect(wasm.align_parts(
         0,
         0,
-        r#"{"volumes":[0,1],"mode":1,"alignType":4,"parent":0}"#,
+        r#"{"volumes":[0,1],"mode":1,"alignType":4,"parent":0,"coordinates":"world"}"#,
     ));
     assert_eq!(
         offsets(&core),
@@ -179,13 +187,14 @@ fn web_align_parts_parent_binding_like_native() {
         PartsAlign {
             align_type: AlignType::XMin,
             parent: AlignParent::Plate,
+            coordinates: CoordinateType::World,
         },
     )
     .unwrap();
     expect(wasm.align_parts(
         0,
         0,
-        r#"{"volumes":[1,2],"mode":1,"alignType":2,"parent":1}"#,
+        r#"{"volumes":[1,2],"mode":1,"alignType":2,"parent":1,"coordinates":"world"}"#,
     ));
     let oracle = assert_saved_equal(&core, &wasm);
     assert_oracle_like_native("web-align-parts-parent", &core, oracle, 1);
@@ -202,18 +211,33 @@ fn web_distribute_parts_binding_like_native() {
         (0, 0),
         &[0, 1, 2],
         PartsSelectionMode::Volume,
-        DistributeType::X,
+        PartsDistribute {
+            distribute_type: DistributeType::X,
+            coordinates: CoordinateType::World,
+        },
     )
     .unwrap();
     assert!(
-        wasm.distribute_parts(0, 0, r#"{"volumes":[0,1],"mode":1,"distributeType":0}"#)
-            .is_err()
+        wasm.distribute_parts(
+            0,
+            0,
+            r#"{"volumes":[0,1],"mode":1,"distributeType":0,"coordinates":"world"}"#
+        )
+        .is_err()
     );
     assert!(
-        wasm.distribute_parts(0, 0, r#"{"volumes":[0,1,2],"mode":1,"distributeType":9}"#)
-            .is_err()
+        wasm.distribute_parts(
+            0,
+            0,
+            r#"{"volumes":[0,1,2],"mode":1,"distributeType":9,"coordinates":"world"}"#
+        )
+        .is_err()
     );
-    expect(wasm.distribute_parts(0, 0, r#"{"volumes":[0,1,2],"mode":1,"distributeType":0}"#));
+    expect(wasm.distribute_parts(
+        0,
+        0,
+        r#"{"volumes":[0,1,2],"mode":1,"distributeType":0,"coordinates":"world"}"#,
+    ));
     assert_eq!(
         offsets(&core),
         vec![[-25.0, -20.0, -4.0], [0.0, 0.0, 4.0], [25.0, 20.0, 0.0]]

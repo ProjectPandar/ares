@@ -13,6 +13,10 @@ mod coordinates;
 mod instance_sync;
 #[path = "plater_mirror.rs"]
 mod mirror;
+#[path = "plater_object_align.rs"]
+mod object_align;
+#[path = "plater_object_align_review.rs"]
+mod object_align_review;
 #[path = "plater_object_handles.rs"]
 mod object_handles;
 #[path = "plater_rotation_pivot.rs"]
