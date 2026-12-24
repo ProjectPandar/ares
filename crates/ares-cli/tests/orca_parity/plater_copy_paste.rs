@@ -125,3 +125,26 @@ fn pasting_on_the_second_plate_slices_that_plate_like_native() {
     assert_eq!(session.plates()[1].instances, vec![(1, 0)]);
     assert_saved_like_native("copy-paste-plate-two", &session, 2);
 }
+
+/// Two tetrahedron objects sharing the same input file; the second is rotated, scaled and
+/// mirrored.
+const PARTS_TWO: &str = "tests/parity/planar-cut/clipboard-parts-two.3mf";
+
+#[test]
+fn pasting_a_part_on_a_rotated_scaled_mirrored_instance_slices_like_native() {
+    let mut session = load(PARTS_TWO);
+    let mut clipboard = Clipboard::default();
+    session.copy_parts(&[(0, 0, 0)], &mut clipboard).unwrap();
+    session.paste_parts(1, 0, &clipboard).unwrap();
+    // The hand-computed offset in core tests is (3.5,-19/3,0); world translation is
+    // (205,63,2) after the destination instance.
+    let matrix = session
+        .instance_transform(1, 0)
+        .unwrap()
+        .then(session.project().objects()[1].volumes()[1].transform())
+        .to_column_major();
+    assert!((matrix[12] - 205.0).abs() < 1e-9);
+    assert!((matrix[13] - 63.0).abs() < 1e-9);
+    assert!((matrix[14] - 2.0).abs() < 1e-9);
+    assert_saved_like_native("paste-parts-rotated-scaled-mirrored", &session, 1);
+}

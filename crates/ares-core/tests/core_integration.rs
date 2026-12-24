@@ -211,3 +211,6 @@ mod plater_split_auto_drop;
 
 #[path = "plater_split_flat.rs"]
 mod plater_split_flat;
+
+#[path = "plater_paste_parts.rs"]
+mod plater_paste_parts;
