@@ -53,9 +53,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
         type2_entry: matches!(z, TowerTravelZ::Type2Entry),
         travel_distance: (first_x - state.x).hypot(first_y - state.y),
     };
-    approach::emit_needs_travel(output, state, request)?;
-    state.layer_change_travel_pending = false;
-    Ok(())
+    approach::emit_needs_travel(output, state, request)
 }
 
 pub(super) struct Request<'a> {

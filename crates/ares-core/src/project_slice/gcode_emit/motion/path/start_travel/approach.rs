@@ -123,7 +123,7 @@ pub(super) fn emit_needs_travel(
             state,
             [
                 cursor,
-                if route.len() == 1 {
+                if route.len() < 2 {
                     destination
                 } else {
                     // Detour coordinates originate as integers; recover them
@@ -223,9 +223,13 @@ pub(super) fn emit_needs_travel(
         explicit_z,
         state.writer_z.unwrap_or(state.layer_z),
     );
-    let first_travel = route[0];
-    let (travel_x, travel_y) = (first_travel.x, first_travel.y);
     append_object_start(output, state);
+    // `GCode.cpp:10635`: a one-point polyline makes no move, so the change-layer
+    // flag stays set for the caller's restatement.
+    let Some(first_travel) = route.first() else {
+        return Ok(());
+    };
+    let (travel_x, travel_y) = (first_travel.x, first_travel.y);
     // Upstream never schedules a layer-start lift without a retraction
     // (`GCode.cpp:5692-5698`: `change_layer`'s own retract — gated on
     // `retract_when_changing_layer` — is the only deferral source; with
@@ -342,6 +346,7 @@ pub(super) fn emit_needs_travel(
     state.last_position_defined = true;
     state.pending_start_position = None;
     state.positioned = true;
+    state.layer_change_travel_pending = false;
     state.current_feedrate = state.travel_feedrate;
     Ok(())
 }
