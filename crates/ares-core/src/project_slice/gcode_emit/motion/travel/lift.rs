@@ -1,7 +1,10 @@
 use super::super::{EmitState, LiftMode, arc};
 
+mod mode;
 mod printable_area;
 mod spiral;
+use mode::auto_lift_mode;
+pub(in crate::project_slice::gcode_emit) use mode::auto_lift_type;
 
 use spiral::append as append_spiral;
 
@@ -292,7 +295,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
     Some(raised_z)
 }
 
-pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_spiral: bool) {
+pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState) {
     // Upstream `eager_lift` (`GCodeWriter.cpp:652-681`) gates and targets
     // the CURRENT writer position `m_pos.z()` — a second eager lift stacks
     // on the already-raised z, not the nominal layer z (`0.6` then `1.0`,
@@ -307,11 +310,12 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
     let current_z = state.writer_z.map_or(state.layer_z, f64::from);
     // Skip rather than defer unknown-position belt lifts (`GCodeWriter.cpp:967–976`).
     let skip_unknown_belt_lift = state.belt.is_some() && !state.positioned;
+    let mode = auto_lift_mode(state);
     if skip_unknown_belt_lift
         || state.options.z_hop <= 0.0
         || !height_is_allowed_at(state, current_z)
     {
-        if skip_unknown_belt_lift || force_spiral {
+        if skip_unknown_belt_lift || mode == LiftMode::Spiral {
             state.lifted_amount = 0.0;
             state.lifted = false;
             state.pending_lift = None;
@@ -325,14 +329,7 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
     // Slope hop types onto SpiralLift for the layer-chunk retract
     // (`GCode.cpp:4657-4660`), so the BBL eager layer-start lift takes the
     // spiral form for all three.
-    if (force_spiral
-        || matches!(
-            state.options.z_hop_type,
-            crate::ZHopType::Spiral | crate::ZHopType::Auto | crate::ZHopType::Slope
-        ))
-        && state.options.travel_slope_radians > 0.0
-        && state.positioned
-    {
+    if mode == LiftMode::Spiral && state.options.travel_slope_radians > 0.0 && state.positioned {
         let radius = state.options.z_hop
             / (std::f64::consts::TAU * state.options.travel_slope_radians.atan());
         let center = (

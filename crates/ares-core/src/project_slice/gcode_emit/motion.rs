@@ -59,6 +59,7 @@ pub(super) use state::{
     queue_object_start, queue_object_stop_label,
 };
 pub(super) use support::{LayerAreas, emit as emit_support};
+pub(in crate::project_slice::gcode_emit) use travel::auto_lift_type;
 pub(super) use travel::{
     flush_pending_retract_eager_forced, flush_pending_retract_lift, flush_pending_retract_wipe,
     retract_for_custom_toolchange, retract_for_print_end, retract_for_toolchange,
