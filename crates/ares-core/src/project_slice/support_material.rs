@@ -35,7 +35,7 @@ mod layer_index;
 mod layer_input;
 mod necessity;
 mod overhang_clusters;
-mod overhangs;
+pub(in crate::project_slice) mod overhangs;
 mod overlap_modulation;
 mod pattern;
 mod plugin;

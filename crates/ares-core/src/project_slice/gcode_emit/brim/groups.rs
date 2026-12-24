@@ -2,15 +2,16 @@ use std::borrow::Cow;
 
 use crate::{
     ProcessBrimType, ProjectVolumeType, SliceError,
-    geometry::{self},
+    geometry::{self, CoordinateScale},
     project_slice::{
-        compensation::RawBrimVolume, perimeters::classic::traversal::PreparedPostClassicTraversal,
+        compensation::{RawBrimVolume, RawFirstLayerGroup},
+        perimeters::classic::traversal::PreparedPostClassicTraversal,
     },
 };
 
 use super::{brim_geometry_error, scaled_f64};
 mod intersection;
-use intersection::{PositiveVolume, volumes_intersect};
+use intersection::{positive_volume, volumes_intersect};
 
 pub(in crate::project_slice) type FirstLayerGroup = (u64, Vec<usize>, Vec<geometry::ExPolygon>);
 
@@ -25,23 +26,51 @@ pub(in crate::project_slice) fn first_layer_groups(
         .predecessor
         .object;
     let (compensated, _) = object.as_parts();
+    if let Some(groups) = compensated.loaded_first_layer_groups() {
+        return Ok(groups
+            .iter()
+            .map(|group| {
+                (
+                    group.group_id,
+                    group.volume_ids.clone(),
+                    group.slices.clone(),
+                )
+            })
+            .collect());
+    }
     let (_, slices) = compensated.as_parts();
     let first = slices.first().map_or(&[][..], Vec::as_slice);
-    let resolution = scaled_f64(
-        traversal.scale,
-        traversal.resolved.views.full.process.print.resolution.0,
-    )?;
-    let offset = scaled_f64(traversal.scale, 0.05)?;
-    let groups = group_volume_slices(
-        compensated.volume_slices().to_vec(),
+    let resolution = traversal.resolved.views.full.process.print.resolution.0;
+    let groups = first_layer_groups_for_volumes(
+        compensated.volume_slices(),
         first,
         resolution,
-        offset,
+        traversal.scale,
     )?;
     Ok(groups
         .into_iter()
         .map(|group| (group.group_id, group.volume_ids, group.slices))
         .collect())
+}
+
+pub(in crate::project_slice) fn first_layer_groups_for_volumes(
+    volume_slices: &[RawBrimVolume],
+    layer_slices: &[geometry::ExPolygon],
+    resolution_mm: f64,
+    scale: CoordinateScale,
+) -> Result<Vec<RawFirstLayerGroup>, SliceError> {
+    let resolution = scaled_f64(scale, resolution_mm)?;
+    let offset = scaled_f64(scale, 0.05)?;
+    Ok(
+        group_volume_slices(volume_slices, layer_slices, resolution, offset)?
+            .into_iter()
+            .map(|group| RawFirstLayerGroup {
+                group_id: group.group_id,
+                volume_ids: group.volume_ids,
+                slices: group.slices,
+            })
+            .collect(),
+    )
 }
 
 pub(super) struct BrimVolumeGroup {
@@ -169,7 +198,7 @@ pub(super) fn object_adhesion(
 }
 
 pub(super) fn group_volume_slices(
-    slices: Vec<RawBrimVolume>,
+    slices: &[RawBrimVolume],
     layer_slices: &[geometry::ExPolygon],
     resolution: f64,
     offset_value: f64,
@@ -178,37 +207,27 @@ pub(super) fn group_volume_slices(
     // PrintObjectSlice.cpp:557-609: simplify every volume slice, then use
     // the fixed +0.05mm safety offset for doesVolumeIntersect on every layer.
     let offset = offset_value;
+    let model_parts = slices
+        .iter()
+        .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+        .count();
     let mut positive = Vec::new();
     let mut negative = Vec::new();
     for volume in slices {
         if volume.volume_type == ProjectVolumeType::NegativeVolume {
-            let mut raw = volume.layers.into_iter().next().unwrap_or_default();
+            let mut raw = volume.layers.first().cloned().unwrap_or_default();
             for expolygon in &mut raw {
                 expolygon.douglas_peucker(resolution);
             }
             negative.push(raw);
         } else if volume.volume_type == ProjectVolumeType::ModelPart {
-            let mut layers = volume.layers;
-            for layer in &mut layers {
-                layer
-                    .iter_mut()
-                    .for_each(|expolygon| expolygon.douglas_peucker(resolution));
-            }
-            let first_layer = layers.first().cloned().unwrap_or_default();
-            let mut expanded_layers = Vec::with_capacity(layers.len());
-            let mut layer_bboxes = Vec::with_capacity(layers.len());
-            for layer in &layers {
-                let expanded = offset_expolygons(layer, offset as f32, JoinType::Miter, 3.0)
-                    .map_err(brim_geometry_error)?;
-                layer_bboxes.push(geometry::BoundingBox::from_expolygons(&expanded));
-                expanded_layers.push(expanded);
-            }
-            positive.push(PositiveVolume {
-                source_volume_index: volume.source_volume_index,
-                first_layer,
-                expanded_layers,
-                layer_bboxes,
-            });
+            positive.push(positive_volume(
+                volume.source_volume_index,
+                &volume.layers,
+                resolution,
+                offset as f32,
+                model_parts > 1,
+            )?);
         }
     }
     // PrintObjectSlice.cpp:580-663 groupingVolumes: union-find over volume

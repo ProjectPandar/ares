@@ -139,6 +139,13 @@ impl PostCompensationPrintObject {
         self.first_layer_groups.as_deref()
     }
 
+    pub(in crate::project_slice) fn set_first_layer_groups(
+        &mut self,
+        groups: Vec<RawFirstLayerGroup>,
+    ) {
+        self.first_layer_groups = Some(groups);
+    }
+
     pub(super) fn as_parts(&self) -> (&PostRegionPrintObject, &[Vec<ExPolygon>]) {
         (&self.post_regions, &self.lslices)
     }
@@ -215,7 +222,7 @@ pub(super) fn prepare_post_compensation<'a>(
     }
     let initial_layer_width = resolved.views.full.process.print.initial_layer_line_width;
     let nozzle_diameters = resolved.nozzle_diameters(&resolved.applied_filament_map);
-    let objects = apply_project_compensation(
+    let mut objects = apply_project_compensation(
         objects,
         &resolved.objects,
         initial_layer_width,
@@ -226,6 +233,20 @@ pub(super) fn prepare_post_compensation<'a>(
             context,
         ),
     )?;
+    let resolution = resolved.views.full.process.print.resolution.0;
+    for object in &mut objects {
+        let groups = {
+            let (_, lslices) = object.as_parts();
+            let first = lslices.first().map_or(&[][..], Vec::as_slice);
+            crate::project_slice::gcode_emit::first_layer_groups_for_volumes(
+                object.volume_slices(),
+                first,
+                resolution,
+                scale,
+            )?
+        };
+        object.set_first_layer_groups(groups);
+    }
     Ok(PreparedPostCompensation {
         project,
         resolved,

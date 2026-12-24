@@ -164,9 +164,13 @@ impl BrimPlan {
                 })
                 .collect()
         } else {
-            let volume_slices = object.volume_slices().to_vec();
             let offset_value = scaled_f64(traversal.scale, 0.05)?;
-            groups::group_volume_slices(volume_slices, raw, grouping_resolution, offset_value)?
+            groups::group_volume_slices(
+                object.volume_slices(),
+                raw,
+                grouping_resolution,
+                offset_value,
+            )?
         };
 
         let full = &traversal.resolved.views.full;
@@ -383,7 +387,7 @@ pub(super) use geometry::{geometry_error as brim_geometry_error, scaled_f32, sca
 mod geometry;
 mod groups;
 mod types;
-pub(in crate::project_slice) use groups::first_layer_groups;
+pub(in crate::project_slice) use groups::{first_layer_groups, first_layer_groups_for_volumes};
 pub(super) use types::{BrimPlan, GeneratedBrims};
 mod auto;
 mod bed_area;
