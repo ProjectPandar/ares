@@ -325,9 +325,6 @@
             if has_tower {
                 state.last_feature = Some("Prime tower");
             }
-            if needs_change {
-                last_object_copy = None;
-            }
             let entry_count = tool_entries.visits.len();
             brims.emit_aprons(output, state, (*tool, timelapse_context), &instances)?;
             for (pass, entry_position) in [tool_buckets::Pass::Wiping, tool_buckets::Pass::Normal]

@@ -34,6 +34,25 @@ pub(in crate::project_slice::gcode_emit) struct PathScratch {
     pub(in crate::project_slice::gcode_emit) containment_cache: super::path::ContainmentCache,
 }
 
+#[derive(Clone)]
+pub(in crate::project_slice::gcode_emit) struct OriginBoundary {
+    pub(in crate::project_slice::gcode_emit) slices: std::rc::Rc<[crate::geometry::ExPolygon]>,
+    pub(in crate::project_slice::gcode_emit) chunk_spacing: f64,
+    pub(in crate::project_slice::gcode_emit) router_spacing: f32,
+    pub(in crate::project_slice::gcode_emit) scale: crate::geometry::CoordinateScale,
+}
+
+impl Default for OriginBoundary {
+    fn default() -> Self {
+        Self {
+            slices: std::rc::Rc::from([]),
+            chunk_spacing: 0.0,
+            router_spacing: 0.0,
+            scale: crate::geometry::CoordinateScale::Normal,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) path_scratch: PathScratch,
@@ -238,6 +257,7 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     /// (`GCode.cpp:7429-7431`) and re-armed around the post-wipe re-plan
     /// (`GCode.cpp:7446-7451`).
     pub(in crate::project_slice::gcode_emit) use_external_mp_once: bool,
+    pub(in crate::project_slice::gcode_emit) origin_boundary: Option<OriginBoundary>,
     /// `use_external_mp` (`AvoidCrossingPerimeters.hpp:19`): the
     /// skirt/brim emission windows plan every travel against the external
     /// boundary (`GCode.cpp:4413/:4448`, `:4496/:4498`).

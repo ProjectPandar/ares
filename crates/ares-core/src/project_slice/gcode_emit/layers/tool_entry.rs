@@ -152,65 +152,6 @@ pub(super) fn emit(
             traversal.scale.unscale(shift.y()),
         ),
     );
-    // Raft chunks emit the materialized raft layer; the motion
-    // machinery (travel/Z/TYPE/wipe/retract) is identical to the
-    // object path.
-    if let Some(raft_index) = raft_index {
-        let Some(body) = body.as_mut() else {
-            return Ok(());
-        };
-        state.current_seam_gap = traversal.resolved.views.full.process.region.seam_gap;
-        state.apply_object_config(&traversal.print_object_config(object_index).0.object);
-        raft_entry::emit(
-            output,
-            state,
-            (body, visit),
-            raft,
-            traversal,
-            object_index,
-            raft_index,
-            labels,
-            emit_labels,
-            traditional_timelapse,
-            timelapse_context,
-            is_group_end,
-        )?;
-        return Ok(());
-    }
-    // Upstream re-initializes the avoid-crossing boundaries for
-    // every instance's layer (`init_layer(*m_layer)` per
-    // `instance_to_print`, `GCode.cpp:5343-5345`); drop the cached
-    // boundary so each entry rebuilds it from its own slices.
-    state.avoid_boundary = None;
-    state.path_scratch.containment_cache.clear();
-    let object_copy = (object_index, bucket.instance.copy);
-    let new_object_copy = *last_object_copy != Some(object_copy);
-    if new_object_copy {
-        // The `_retract` Hilbert suppression reads the
-        // DESTINATION object's region config (`GCode.cpp:7670`,
-        // `config()` is the current PrintRegionConfig) — refresh
-        // on every object switch so one object's Hilbert pattern
-        // does not leak into the next.
-        // Upstream `_retract` reads `config()` — the current
-        // PrintObject's config; refresh the flags per object.
-        // `resolved.objects` is compacted when objects lack
-        // printable instances — match by source index
-        // (`traversal.rs:27-31`), not by position.
-        let region = traversal
-            .resolved
-            .objects
-            .iter()
-            .find(|object| object.source_object_index == source_object_index)
-            .and_then(|object| object.layer_candidates.first())
-            .and_then(|layer| layer.model_parts.first())
-            .map(|part| &part.region);
-        if let Some(region) = region {
-            state.options.bottom_surface_pattern_hilbert =
-                region.bottom_surface_pattern == crate::ProcessInfillPattern::HilbertCurve;
-            state.options.top_surface_pattern_hilbert =
-                region.top_surface_pattern == crate::ProcessInfillPattern::HilbertCurve;
-        }
-    }
     // GCode.cpp:5335 emits the object brim ahead of the same instance's
     // support extrusions (:5419-5426); the layer state it reads is the
     // object-layer state assigned at :5343-5344, so hoist those
@@ -234,15 +175,65 @@ pub(super) fn emit(
             chunk_perimeter_spacing,
         )?;
     }
-    // GCode.cpp:7665–7670 arms the external planner for the object
-    // approach after brim emission has consumed its own travel modifiers.
-    if new_object_copy {
-        state.use_external_mp_once = true;
-        *last_object_copy = Some(object_copy);
-    }
     // GCode.cpp:5334-5342 resets region config only AFTER skirt and brim.
     state.current_seam_gap = traversal.resolved.views.full.process.region.seam_gap;
     state.apply_object_config(&traversal.print_object_config(object_index).0.object);
+    // GCode.cpp:7664-7672 runs once per instance before the support/raft
+    // branch: arm the external planner on a new object copy and refresh the
+    // destination object's Hilbert flags.
+    let object_copy = (object_index, bucket.instance.copy);
+    let new_object_copy = *last_object_copy != Some(object_copy);
+    if new_object_copy {
+        // The `_retract` Hilbert suppression reads the
+        // DESTINATION object's region config (`GCode.cpp:7670`,
+        // `config()` is the current PrintRegionConfig) — refresh
+        // on every object switch so one object's Hilbert pattern
+        // does not leak into the next.
+        let region = traversal
+            .resolved
+            .objects
+            .iter()
+            .find(|object| object.source_object_index == source_object_index)
+            .and_then(|object| object.layer_candidates.first())
+            .and_then(|layer| layer.model_parts.first())
+            .map(|part| &part.region);
+        if let Some(region) = region {
+            state.options.bottom_surface_pattern_hilbert =
+                region.bottom_surface_pattern == crate::ProcessInfillPattern::HilbertCurve;
+            state.options.top_surface_pattern_hilbert =
+                region.top_surface_pattern == crate::ProcessInfillPattern::HilbertCurve;
+        }
+        state.use_external_mp_once = true;
+        *last_object_copy = Some(object_copy);
+    }
+    // Upstream re-initializes the avoid-crossing boundaries for every
+    // instance's layer (`init_layer(*m_layer)` per `instance_to_print`,
+    // `GCode.cpp:7631`), raft/support included.
+    state.avoid_boundary = None;
+    state.path_scratch.containment_cache.clear();
+    // Raft chunks emit the materialized raft layer; the motion
+    // machinery (travel/Z/TYPE/wipe/retract) is identical to the
+    // object path.
+    if let Some(raft_index) = raft_index {
+        let Some(body) = body.as_mut() else {
+            return Ok(());
+        };
+        raft_entry::emit(
+            output,
+            state,
+            (body, visit),
+            raft,
+            traversal,
+            object_index,
+            raft_index,
+            labels,
+            emit_labels,
+            traditional_timelapse,
+            timelapse_context,
+            is_group_end,
+        )?;
+        return Ok(());
+    }
     if let Some(selected_role) = support_role {
         let support_index = entry.support_layer.expect("support bucket retains layer");
         // GCode.cpp:5388 runs the support extrusions with
