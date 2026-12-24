@@ -1,5 +1,10 @@
 # Native plater Clone selection
 
+> Multi-object clone, clipboard copy/cut/paste and the shared paste implementation are specified
+> in [web-plate-copy-paste.md](web-plate-copy-paste.md); they supersede the single-object
+> `clone_object`/`cloneObject` API below. The model behaviour, placement and probe witness here
+> remain the reference for the single-object arm.
+
 This specification ports the model-data behaviour behind OrcaSlicer's
 object-menu **Clone** item: duplicating the selected object `count`
 times as new objects, placed at the nearest empty bed cells, with an

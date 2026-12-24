@@ -40,6 +40,11 @@ const GROUPS: [string, [string, string][]][] = [
       [`${ctrl}Z`, "Undo"],
       [`${ctrl}Y`, "Redo"],
       [`${ctrl}Shift+Z`, "Redo"],
+      // Shortcuts.cpp:81-86.
+      [`${ctrl}X`, "Cut"],
+      [`${ctrl}C`, "Copy to clipboard"],
+      [`${ctrl}V`, "Paste from clipboard"],
+      [`${ctrl}K`, "Clone Selected"],
       // Shortcuts.cpp:33-41, 79-85.
       [mac ? "Backspace" : "Delete", "Delete Selected"],
       [`${ctrl}D`, "Delete All"],

@@ -4,6 +4,7 @@ import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
+import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
 import { autoOrient, layOnFaceInstance } from "../state/plates";
 import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
@@ -92,7 +93,7 @@ export function ViewportView({
   const gizmoOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
-  const [clone, setClone] = useState<number | null>(null);
+  const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
@@ -178,8 +179,8 @@ export function ViewportView({
       // dialog for the selected object (`Plater::clone_selection`).
       if (cmdDown(event) && key === "k") {
         event.preventDefault();
-        const chosen = useApp.getState().selectedObject;
-        if (chosen !== null) setClone(chosen);
+        const chosen = selectedInstanceKeys();
+        if (chosen.length > 0) useApp.setState({ cloneDialog: chosen });
         return;
       }
       const mode = GIZMO_KEYS[key];
@@ -275,7 +276,7 @@ export function ViewportView({
     gizmoOpen.current = gizmo !== null;
   }, [gizmo]);
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
-  const cloneIndex = loaded?.objects.findIndex(({ id }) => id === clone) ?? -1;
+  const cloneIndices = clone ?? [];
   useEffect(
     () =>
       viewport?.setSelected(
@@ -360,7 +361,7 @@ export function ViewportView({
           position={menu.at}
           onClose={() => setMenu(null)}
           onCopies={() => setCopies(menu.objectId)}
-          onClone={() => setClone(menu.objectId)}
+          onClone={(index) => useApp.setState({ cloneDialog: objectInstanceKeys(index) })}
         />
       )}
       {copiesIndex >= 0 && (
@@ -370,7 +371,9 @@ export function ViewportView({
           onClose={() => setCopies(null)}
         />
       )}
-      {cloneIndex >= 0 && <CloneDialog object={cloneIndex} onClose={() => setClone(null)} />}
+      {editable && cloneIndices.length > 0 && (
+        <CloneDialog objects={cloneIndices} onClose={() => useApp.setState({ cloneDialog: null })} />
+      )}
       {children}
     </div>
   );

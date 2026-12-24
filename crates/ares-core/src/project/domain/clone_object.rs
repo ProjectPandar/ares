@@ -11,7 +11,7 @@
 //! identity `next_identify_id` stands in for), names verbatim.
 
 use super::plater_edits::object_offset;
-use super::{Project, ProjectInstance, Transform3d};
+use super::{Project, ProjectInstance};
 use std::collections::BTreeSet;
 
 impl Project {
@@ -274,34 +274,4 @@ impl Project {
             imported.set_loaded_label(label);
         }
     }
-
-    /// Places an appended clone: every instance takes the one
-    /// `displacement` offset (`Selection.cpp:3343-3349`), its assemble
-    /// frame reset to the new transformation.
-    pub(crate) fn apply_clone_displacement(&mut self, object: usize, displacement: [f64; 3]) {
-        let instances: Vec<ProjectInstance> = self.objects[object]
-            .instances
-            .iter()
-            .map(|instance| {
-                let transform = with_offset(instance.transform, displacement);
-                let assemble_offset = instance
-                    .assemble()
-                    .map_or([0.0, 0.0, 0.0], |(_, offset)| offset);
-                let mut placed = instance.clone();
-                placed.transform = transform;
-                placed.set_assemble((transform, assemble_offset));
-                placed
-            })
-            .collect();
-        self.objects[object].instances = instances;
-        self.objects[object].import_instances = self.objects[object].instances.clone();
-    }
-}
-
-fn with_offset(transform: Transform3d, offset: [f64; 3]) -> Transform3d {
-    let mut rows = *transform.as_matrix();
-    rows[0][3] = offset[0];
-    rows[1][3] = offset[1];
-    rows[2][3] = offset[2];
-    Transform3d::from_rows(rows)
 }

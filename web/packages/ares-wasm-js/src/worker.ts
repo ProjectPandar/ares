@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import init, {
   GCodePlugin,
+  PlaterClipboard,
   type PlaterSession,
   type PresetCatalog,
   cadTriangleCount,
@@ -53,6 +54,8 @@ declare const self: DedicatedWorkerGlobalScope;
 
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
+let clipboard: PlaterClipboard | undefined;
+const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
 
 /** G-code and libvgcode toolpaths of a processed slice; its vertices stay loaded for `viewRange`. */
@@ -212,10 +215,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.plateTicks(request.plate)), []];
     case "platerEdit": {
       const session = sessions.get(request.sessionId)!;
-      applyEdit(session, request.edit);
+      applyEdit(session, request.edit, platerClipboard());
       // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
       if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
-      else dropPlateViewers(request.sessionId);
+      else if (request.edit.op !== "copySelection") dropPlateViewers(request.sessionId);
       return [JSON.parse(session.layout()), []];
     }
     case "platerTakeSnapshot":

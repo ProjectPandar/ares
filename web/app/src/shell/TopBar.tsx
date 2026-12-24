@@ -12,6 +12,7 @@ import {
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { useApp } from "../state/store";
 import { CloudMenu } from "./CloudMenu";
+import { EditMenu } from "./EditMenu";
 import { FileMenu } from "./FileMenu";
 import { MoonIcon, OrcaIcon, SunIcon } from "./icons";
 import { SplitAction, type ToolbarAction } from "./SplitAction";
@@ -40,6 +41,7 @@ export function TitleBar({
           Ares
         </span>
         <FileMenu importInput={input} projectInput={projectInput} presetInput={presetInput} />
+        <EditMenu />
         <CloudMenu onSignIn={onSignIn} />
         <input
           ref={input}

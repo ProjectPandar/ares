@@ -109,8 +109,8 @@ pub use options::{
     scalar_int_prefix,
 };
 pub use plater::{
-    ArrangeScope, ArrangeSettings, CoordinateType, CutConnectorEntry, CutDowel, CutDowelShape,
-    CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
+    ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
+    CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
     CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag,
     FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle,
     FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence,

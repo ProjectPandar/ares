@@ -7,6 +7,7 @@ import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 import { OrcaIcon } from "./icons";
 import { ctrlLabel, mac } from "./keys";
+import { useMenuDismiss } from "./useMenuDismiss";
 
 /** A row: runs `run` when enabled, or shows why the web cannot perform it yet. */
 interface Item {
@@ -113,35 +114,13 @@ export function FileMenu({
     { label: "Preset Bundle", reason: "The preset bundle dialog is not available yet." },
   ];
 
-  useEffect(() => {
-    if (!open) return;
-    const shut = () => {
-      setOpen(false);
-      setSubmenu(null);
-    };
-    const outside = (event: PointerEvent) => {
-      if (!root.current!.contains(event.target as Node)) shut();
-    };
-    // Escape leaves the open submenu first, then the menu.
-    const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      const parent = submenu && root.current!.querySelector<HTMLElement>(`[aria-expanded=true][role=menuitem]`);
-      if (parent) {
-        setSubmenu(null);
-        if (root.current!.contains(document.activeElement)) parent.focus();
-      } else {
-        shut();
-        button.current!.focus();
-      }
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [open, submenu]);
+  useMenuDismiss(open, root, button, close, () => {
+    const parent = submenu && root.current!.querySelector<HTMLElement>(`[aria-expanded=true][role=menuitem]`);
+    if (!parent) return false;
+    setSubmenu(null);
+    if (root.current!.contains(document.activeElement)) parent.focus();
+    return true;
+  });
 
   const openMenu = () => {
     flushSync(() => setOpen(true));

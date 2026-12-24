@@ -1,5 +1,6 @@
 #define NANOSVG_IMPLEMENTATION
 #include "nanosvg/nanosvg.h"
+#include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
 #include "libslic3r/Model.hpp"
@@ -196,7 +197,10 @@ static Vec3d plate0_center(const DynamicPrintConfig &config, Json *bed_shape_jso
 // its assemble transformation is reset to its transformation.
 // Snapshot/selection/notification work is GUI-only and skipped.
 struct BedBox {
+    // PartPlate::get_build_volume (PartPlate.cpp:5255-5273): m_bounding_box + SceneEpsilon.
     double min_x, min_y, max_x, max_y, height;
+    // PartPlate::m_bounding_box before the SceneEpsilon expansion.
+    double shape_min_x, shape_min_y, shape_max_x, shape_max_y;
 };
 
 static BedBox bed_box(DynamicPrintConfig &config)
@@ -204,17 +208,35 @@ static BedBox bed_box(DynamicPrintConfig &config)
     const Points bed = get_bed_shape(config);
     if (bed.empty())
         throw std::runtime_error("project config has no printable_area");
-    BedBox box{unscale<double>(bed.front().x()), unscale<double>(bed.front().y()),
-               unscale<double>(bed.front().x()), unscale<double>(bed.front().y()), 0.0};
+    BedBox box{};
+    box.shape_min_x = box.shape_max_x = unscale<double>(bed.front().x());
+    box.shape_min_y = box.shape_max_y = unscale<double>(bed.front().y());
     for (const auto &point : bed) {
-        box.min_x = std::min(box.min_x, unscale<double>(point.x()));
-        box.max_x = std::max(box.max_x, unscale<double>(point.x()));
-        box.min_y = std::min(box.min_y, unscale<double>(point.y()));
-        box.max_y = std::max(box.max_y, unscale<double>(point.y()));
+        box.shape_min_x = std::min(box.shape_min_x, unscale<double>(point.x()));
+        box.shape_max_x = std::max(box.shape_max_x, unscale<double>(point.x()));
+        box.shape_min_y = std::min(box.shape_min_y, unscale<double>(point.y()));
+        box.shape_max_y = std::max(box.shape_max_y, unscale<double>(point.y()));
     }
+    box.min_x = box.shape_min_x - BuildVolume::SceneEpsilon;
+    box.min_y = box.shape_min_y - BuildVolume::SceneEpsilon;
+    box.max_x = box.shape_max_x + BuildVolume::SceneEpsilon;
+    box.max_y = box.shape_max_y + BuildVolume::SceneEpsilon;
     if (const auto *opt = config.option<ConfigOptionFloat>("printable_height", true))
         box.height = opt->value;
     return box;
+}
+
+// PartPlate::intersects (PartPlate.cpp:5317-5328): BedEpsilon in X/Y, open below.
+static bool intersects_bed(const BoundingBoxf3 &bbox, const BedBox &bed)
+{
+    BoundingBoxf3 print_volume(Vec3d(bed.shape_min_x, bed.shape_min_y, 0.0),
+                               Vec3d(bed.shape_max_x, bed.shape_max_y, 1e3));
+    print_volume.min(2) = -1e10;
+    print_volume.min(0) -= BuildVolume::BedEpsilon;
+    print_volume.min(1) -= BuildVolume::BedEpsilon;
+    print_volume.max(0) += BuildVolume::BedEpsilon;
+    print_volume.max(1) += BuildVolume::BedEpsilon;
+    return print_volume.intersects(bbox);
 }
 
 // GLCanvas3D::get_empty_cells (GLCanvas3D.cpp:6240-6293) over the
@@ -224,10 +246,12 @@ static std::vector<Vec2f> probe_empty_cells(const Model &model, const BedBox &be
 {
     std::vector<Vec2f> cells;
     std::vector<Vec2f> cells_ret;
-    const float min_x = start_point.x() - step(0) * int((start_point.x() - float(bed.min_x)) / step(0));
-    const float min_y = start_point.y() - step(1) * int((start_point.y() - float(bed.min_y)) / step(1));
-    for (float x = min_x; x < float(bed.max_x) - step(0) / 2; x += step(0))
-        for (float y = min_y; y < float(bed.max_y) - step(1) / 2; y += step(1))
+    // Keep the upstream types: (float - double) / float casts to int from double,
+    // and the loop limit is double - float / 2 against a float.
+    const float min_x = start_point.x() - step(0) * int((start_point.x() - bed.min_x) / step(0));
+    const float min_y = start_point.y() - step(1) * int((start_point.y() - bed.min_y) / step(1));
+    for (float x = min_x; x < bed.max_x - step(0) / 2; x += step(0))
+        for (float y = min_y; y < bed.max_y - step(1) / 2; y += step(1))
             cells.emplace_back(x, y);
     for (const ModelObject *model_object : model.objects) {
         if (model_object->instances.empty())
@@ -268,65 +292,128 @@ static Vec2f probe_nearest_empty_cell(const Model &model, const BedBox &bed,
     std::vector<Vec2f> empty_cells = probe_empty_cells(model, bed, start_point, step);
     if (!empty_cells.empty())
         return empty_cells.front();
-    const double offset = 0.05 * std::max(bed.max_x - bed.min_x, bed.max_y - bed.min_y);
+    const double offset =
+        0.05 * std::max(bed.shape_max_x - bed.shape_min_x, bed.shape_max_y - bed.shape_min_y);
     return {float(start_point(0) + offset), float(start_point(1) + offset)};
 }
 
 static Json apply_action(Model &model, const std::string &mode, DynamicPrintConfig &config)
 {
     int count = 0;
-    if (mode == "clone1")
+    bool group = false;
+    bool delete_source = false;
+    bool cut_all = false;
+    if (mode == "clone1") {
         count = 1;
-    else if (mode == "clone2")
+    } else if (mode == "clone2") {
         count = 2;
-    else
+    } else if (mode == "group1") {
+        count = 1;
+        group = true;
+    } else if (mode == "group2") {
+        count = 2;
+        group = true;
+    } else if (mode == "paste_after_delete") {
+        count = 1;
+        delete_source = true;
+    } else if (mode == "paste_after_cut") {
+        count = 1;
+        group = true;
+        cut_all = true;
+    } else {
         throw std::runtime_error("unknown mode " + mode);
+    }
 
-    ModelObject &src = *model.objects.front();
-    // Stage 1: clipboard snapshot (Selection.cpp:2113-2162), object item:
+    // Stage 1: clipboard snapshot (Selection.cpp:2113-2162), whole-object items:
     // every instance and every volume of the first selected instance.
     Model clipboard;
-    ModelObject *clip = clipboard.add_object();
-    clip->name                 = src.name;
-    clip->input_file           = src.input_file;
-    clip->config.assign_config(src.config);
-    clip->sla_support_points   = src.sla_support_points;
-    clip->sla_points_status    = src.sla_points_status;
-    clip->sla_drain_holes      = src.sla_drain_holes;
-    clip->brim_points          = src.brim_points;
-    clip->layer_config_ranges  = src.layer_config_ranges;
-    clip->layer_height_profile.assign(src.layer_height_profile);
-    clip->origin_translation   = src.origin_translation;
-    for (ModelInstance *instance : src.instances)
-        clip->add_instance(*instance);
-    for (ModelVolume *volume : src.volumes) {
-        ModelVolume *dst_volume = clip->add_volume(*volume);
-        dst_volume->set_new_unique_id();
+    std::vector<const ModelObject *> sources;
+    if (group) {
+        for (const ModelObject *object : model.objects)
+            sources.push_back(object);
+    } else {
+        sources.push_back(model.objects.front());
     }
+    for (const ModelObject *src : sources) {
+        ModelObject *clip = clipboard.add_object();
+        clip->name                 = src->name;
+        clip->input_file           = src->input_file;
+        clip->config.assign_config(src->config);
+        clip->sla_support_points   = src->sla_support_points;
+        clip->sla_points_status    = src->sla_points_status;
+        clip->sla_drain_holes      = src->sla_drain_holes;
+        clip->brim_points          = src->brim_points;
+        clip->layer_config_ranges  = src->layer_config_ranges;
+        clip->layer_height_profile.assign(src->layer_height_profile);
+        clip->origin_translation   = src->origin_translation;
+        for (ModelInstance *instance : src->instances)
+            clip->add_instance(*instance);
+        for (ModelVolume *volume : src->volumes) {
+            ModelVolume *dst_volume = clip->add_volume(*volume);
+            dst_volume->set_new_unique_id();
+        }
+    }
+
+    // Cut/delete after the snapshot, before paste placement searches the live model.
+    if (delete_source)
+        model.delete_object(size_t(0));
+    if (cut_all)
+        while (!model.objects.empty())
+            model.delete_object(size_t(0));
 
     const BedBox bed = bed_box(config);
     Json displacements = Json::array();
-    for (int i = 0; i < count; ++i) {
-        // Stage 2: one paste (Selection.cpp:3319-3355, single-object arm).
-        ModelObject *dst_object = model.add_object(*clip);
-        const BoundingBoxf3 bbox = clip->instance_convex_hull_bounding_box(size_t(0));
-        const bool in_current = bbox.min.x() < bed.max_x && bbox.max.x() > bed.min_x &&
-                                bbox.min.y() < bed.max_y && bbox.max.y() > bed.min_y;
-        const Vec2d start_point = in_current ? Vec2d(bbox.center().x(), bbox.center().y())
-                                             : Vec2d((bed.min_x + bed.max_x) * 0.5, (bed.min_y + bed.max_y) * 0.5);
-        const Vec3d start_offset = in_current ? clip->instances.front()->get_offset()
-                                              : Vec3d(start_point.x(), start_point.y(), bed.height * 0.5);
-        const Vec2f empty_cell = probe_nearest_empty_cell(
-            model, bed, {float(start_point.x()), float(start_point.y())},
-            {float(bbox.size().x() + 1), float(bbox.size().y() + 1)});
-        const Vec3d displacement{empty_cell.x() + (start_offset.x() - start_point.x()),
-                                 empty_cell.y() + (start_offset.y() - start_point.y()), start_offset.z()};
-        for (ModelInstance *inst : dst_object->instances) {
-            inst->set_offset(displacement);
-            Geometry::Transformation trafo = inst->get_transformation();
-            inst->set_assemble_transformation(trafo);
+    for (int paste = 0; paste < count; ++paste) {
+        // Stage 2: one paste (Selection.cpp:3293-3362), single-object or group arm.
+        const ModelObjectPtrs &src_objects = clipboard.objects;
+        Vec2d shift_all = {0, 0};
+        Vec2f empty_cell_all = {0, 0};
+        if (src_objects.size() > 1) {
+            BoundingBoxf3 bbox_all;
+            for (const ModelObject *src_object : src_objects) {
+                BoundingBoxf3 bbox = src_object->instance_convex_hull_bounding_box(size_t(0));
+                bbox_all.merge(bbox);
+            }
+            auto bsize = bbox_all.size();
+            if (bsize.x() < bsize.y())
+                shift_all = {bbox_all.size().x(), 0};
+            else
+                shift_all = {0, bbox_all.size().y()};
         }
-        displacements.push_back({displacement.x(), displacement.y(), displacement.z()});
+        for (size_t i = 0; i < src_objects.size(); i++) {
+            const ModelObject *src_object = src_objects[i];
+            ModelObject *dst_object = model.add_object(*src_object);
+            const BoundingBoxf3 bbox = src_object->instance_convex_hull_bounding_box(size_t(0));
+            const bool in_current = intersects_bed(bbox, bed);
+            const Vec3d center((bed.min_x + bed.max_x) * 0.5, (bed.min_y + bed.max_y) * 0.5,
+                               bed.height * 0.5);
+            const Vec3d start_point = in_current ? bbox.center() : center;
+            const Vec3d start_offset = in_current ? src_object->instances.front()->get_offset() : center;
+            Vec3d displacement;
+            if (shift_all(0) != 0 || shift_all(1) != 0) {
+                if (i == 0)
+                    empty_cell_all = probe_nearest_empty_cell(
+                        model, bed, {float(start_point.x()), float(start_point.y())},
+                        {float(bbox.size().x() + 1), float(bbox.size().y() + 1)});
+                const Vec3d instance_shift = src_object->instances.front()->get_offset() -
+                                             src_objects[0]->instances.front()->get_offset();
+                displacement = {shift_all.x() + empty_cell_all.x() + instance_shift.x(),
+                                shift_all.y() + empty_cell_all.y() + instance_shift.y(), start_offset.z()};
+            } else {
+                const Vec3d point_offset = start_offset - start_point;
+                const Vec2f empty_cell = probe_nearest_empty_cell(
+                    model, bed, {float(start_point.x()), float(start_point.y())},
+                    {float(bbox.size().x() + 1), float(bbox.size().y() + 1)});
+                displacement = {empty_cell.x() + point_offset.x(), empty_cell.y() + point_offset.y(),
+                                start_offset.z()};
+            }
+            for (ModelInstance *inst : dst_object->instances) {
+                inst->set_offset(displacement);
+                Geometry::Transformation trafo = inst->get_transformation();
+                inst->set_assemble_transformation(trafo);
+            }
+            displacements.push_back({displacement.x(), displacement.y(), displacement.z()});
+        }
     }
     return {{"count", count}, {"displacements", displacements}};
 }
@@ -379,12 +466,13 @@ static Json slice_whole(Model model, const DynamicPrintConfig &config, const std
 int main(int argc, char **argv)
 {
     if (argc != 8) {
-        std::cerr << "usage: clone-selection-actions control|clone1|clone2 input.3mf resources data-dir output.3mf output.gcode output.json\n";
+        std::cerr << "usage: clone-selection-actions control|clone1|clone2|group1|group2|paste_after_delete|paste_after_cut input.3mf resources data-dir output.3mf output.gcode output.json\n";
         return 2;
     }
     const tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 4);
     const std::string mode = argv[1];
-    static const char *modes[] = {"control", "clone1", "clone2"};
+    static const char *modes[] = {"control", "clone1", "clone2", "group1", "group2", "paste_after_delete",
+                                   "paste_after_cut"};
     bool known_mode = false;
     for (const char *candidate : modes)
         known_mode = known_mode || mode == candidate;
@@ -401,9 +489,11 @@ int main(int argc, char **argv)
         En3mfType origin = En3mfType::From_Other;
         Semver version;
         Model model = load_model(argv[2], config, origin, version);
-        if (model.objects.empty() || model.objects.front()->instances.empty() ||
-            model.objects.front()->volumes.empty())
+        if (model.objects.empty())
             throw std::runtime_error("fixture must contain an object with instances and volumes");
+        for (const ModelObject *object : model.objects)
+            if (object->instances.empty() || object->volumes.empty())
+                throw std::runtime_error("fixture must contain an object with instances and volumes");
         Json bed_shape;
         const Vec3d target = plate0_center(config, &bed_shape);
         result["bed_shape"] = bed_shape;
