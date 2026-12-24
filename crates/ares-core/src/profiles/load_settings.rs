@@ -52,6 +52,7 @@ pub struct LoadSettingsRequest<'a> {
     pub settings: &'a [LoadSettingsFile<'a>],
     pub filaments: &'a [LoadSettingsFile<'a>],
     pub overrides: &'a crate::ConfigOverrides,
+    pub resources_root: Option<&'a str>,
 }
 
 fn invalid(message: String) -> SliceError {

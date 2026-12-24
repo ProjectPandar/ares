@@ -178,6 +178,14 @@ impl Project {
                 (filament_count, filament_indices, profile.filament_raws),
             )?;
         }
+        if auto_process
+            && load_names
+                .and_then(|names| names.process.as_ref())
+                .is_none()
+        {
+            let root = load_names.and_then(|names| names.resources_root.as_deref());
+            machine_switch_default_process(&embedded_raw, &merged, root)?;
+        }
         if let Some(groups) = full_fff_config {
             groups.apply(&mut merged);
         }
@@ -301,4 +309,56 @@ impl Project {
         preparation.bind_filament_count(filament_count);
         Ok((project, preparation))
     }
+}
+
+/// `OrcaSlicer.cpp:3445-3482`: a BBL machine switch with no loaded process
+/// and a changed extruder/printer-variant layout loads the new machine's
+/// default process from `profiles/BBL/process_full/<default_print_profile>.json`.
+/// The installed resources carry no process_full directory, so the lookup
+/// reaches `load_config_file`'s missing-file `CLI_FILE_NOTFOUND` (`-3`), or
+/// `CLI_CONFIG_FILE_ERROR` (`-5`) when the machine names no default process.
+fn machine_switch_default_process(
+    embedded: &crate::project::raw_settings::ProjectSettingsRaw,
+    merged: &crate::project::raw_settings::ProjectSettingsRaw,
+    resources_root: Option<&str>,
+) -> Result<(), SliceError> {
+    let count = |raw: &crate::project::raw_settings::ProjectSettingsRaw, key: &str| {
+        raw.get(key)
+            .map_or(1, crate::project::raw_settings::RawConfigValue::len)
+    };
+    let nozzles_changed = count(embedded, "nozzle_diameter") != count(merged, "nozzle_diameter");
+    let variants_changed =
+        count(embedded, "print_extruder_variant") != count(merged, "printer_extruder_variant");
+    if !nozzles_changed && !variants_changed {
+        return Ok(());
+    }
+    let default_process = merged
+        .get("default_print_profile")
+        .and_then(|value| value.element(0))
+        .and_then(crate::project::raw_settings::RawConfigValue::token)
+        .unwrap_or_default();
+    if default_process.is_empty() {
+        return Err(SliceError::InvalidPresetFile(
+            crate::PresetFileFailure::Message(
+                "machine_switch: default process configis null, should not happen".to_owned(),
+            ),
+        ));
+    }
+    let relative = format!("profiles/BBL/process_full/{default_process}.json");
+    let path = resources_root.map_or(relative.clone(), |root| {
+        std::path::Path::new(root)
+            .join(&relative)
+            .display()
+            .to_string()
+    });
+    let upward = embedded
+        .get("upward_compatible_machine")
+        .or_else(|| merged.get("upward_compatible_machine"))
+        .map_or_else(Vec::new, |value| {
+            (0..value.len())
+                .filter_map(|index| value.element(index))
+                .filter_map(crate::project::raw_settings::RawConfigValue::token)
+                .collect()
+        });
+    Err(SliceError::PresetFileNotFound { path, upward })
 }

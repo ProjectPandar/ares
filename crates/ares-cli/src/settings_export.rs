@@ -265,6 +265,7 @@ fn export_json(
             .map_err(|error| settings_export_failure(error, request, diagnostics))?
     } else {
         let presets = LoadSettingsRequest {
+            resources_root: None,
             settings: &[],
             filaments: &[],
             loaded_sources: None,
@@ -306,6 +307,7 @@ fn settings_export_failure(
 ) -> CliFailure {
     match error {
         SliceError::PresetAdmission(_)
+        | SliceError::PresetFileNotFound { .. }
         | SliceError::ProcessNotCompatible
         | SliceError::InvalidValuesInProject(_)
         | SliceError::FilamentSupportCount { .. }

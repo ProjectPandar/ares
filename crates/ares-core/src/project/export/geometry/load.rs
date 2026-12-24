@@ -67,7 +67,7 @@ pub(super) fn compose_plain(
             None,
         ),
         request,
-        None,
+        (None, None),
         false,
         |source| crate::project_slice::load_profile_project(&source),
     )

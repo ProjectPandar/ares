@@ -136,9 +136,13 @@ pub(super) async fn run(
         eprintln!("Percent {}: {}", status.percent, status.text);
     };
     let mut plugin_session = args.plugin.load()?;
+    let resources_root = installed_resources::resolve(args.resources_dir.as_deref())?
+        .display()
+        .to_string();
     let mut context = args
         .project_actions
         .context(ares_core::SlicerContext::new(0))
+        .with_installed_resources(resources_root)
         .with_allow_mix_temp(args.allow_mix_temp)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     if let Some(session) = &mut plugin_session {

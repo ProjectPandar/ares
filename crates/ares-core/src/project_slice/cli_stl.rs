@@ -129,23 +129,28 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             ProjectPresetRefresh::catalog_retained_merged_handle(catalog)
         }
     });
-    let (prechecked, upward) =
-        with_load_settings_source((input, &[], None), request, retained, all_stl, |source| {
+    let (prechecked, upward) = with_load_settings_source(
+        (input, &[], None),
+        request,
+        (None, retained),
+        all_stl,
+        |source| {
             precheck(
                 source,
                 (selection, single_input, ensure_on_bed, skip_fresh_stl),
                 &mut context,
                 (&mut plate, &mut print_settings),
             )
-        })
-        .map_err(|error| {
-            StlPlateFailure::before_process(
-                error,
-                plate,
-                print_settings,
-                report_target.upward_machines.clone(),
-            )
-        })?;
+        },
+    )
+    .map_err(|error| {
+        StlPlateFailure::before_process(
+            error,
+            plate,
+            print_settings,
+            report_target.upward_machines.clone(),
+        )
+    })?;
     Ok(prechecked
         .into_iter()
         .scan(false, move |failed, (plate, state)| {
@@ -302,7 +307,7 @@ pub fn arranged_instance_placements(
     with_load_settings_source(
         (ProjectInput::Model(&model), &[], None),
         request,
-        None,
+        (None, None),
         true,
         |mut source| {
             let profile = source.profile.expect("loaded settings supply a profile");

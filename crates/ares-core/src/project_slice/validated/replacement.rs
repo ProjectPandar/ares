@@ -38,7 +38,7 @@ pub(super) fn slice(
             orient,
             sliced_plate: plate.unwrap_or(&mut SlicedPlate::default()),
         },
-        refresh,
+        (None, refresh),
         true,
         |source| {
             slice_source_with_archive(

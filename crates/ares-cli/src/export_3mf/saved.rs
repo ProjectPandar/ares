@@ -301,6 +301,7 @@ pub(super) fn export(
             refresh.as_ref().or(catalog_refresh.as_ref()),
             replacements.then_some(SavedSlicedReplacement {
                 presets: LoadSettingsRequest {
+                    resources_root: None,
                     loaded_sources: loaded_sources.as_ref(),
                     ..presets
                 },

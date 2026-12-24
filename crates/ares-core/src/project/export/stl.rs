@@ -172,7 +172,7 @@ pub fn export_imported_stl_models_3mf(
     } else {
         ProjectInput::Model(base.as_ref().unwrap())
     };
-    with_load_settings_source((input, &[], None), request, None, false, |source| {
+    with_load_settings_source((input, &[], None), request, (None, None), false, |source| {
         let profile = source.profile.expect("loaded settings profile");
         let project = if single {
             load_and_place_with_arrange_options(&source, profile, arrange)?
