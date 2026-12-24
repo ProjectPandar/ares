@@ -395,3 +395,6 @@ mod sweep_parity;
 #[cfg(target_os = "linux")]
 #[path = "case_support/cli_cases.rs"]
 mod cli_cases;
+
+#[path = "orientation_table.rs"]
+mod orientation_table;
