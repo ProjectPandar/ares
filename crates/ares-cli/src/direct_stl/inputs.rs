@@ -232,23 +232,26 @@ pub(super) fn load_models(
                 output,
             )?;
         }
+        let cli_slot = filament_ids.slot(index, output)?;
         if read_archive {
             let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
             let archive =
                 ares_core::CliModel::plain_3mf_selected(&bytes, name, index == 0, selection);
-            staged.push(StagedModel::Ready(archive.map_err(
-                |error| match error {
-                    ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
-                        path,
-                        #[cfg(target_os = "linux")]
-                        output,
-                    ),
-                    ares_core::SliceError::FileListInvalidOrder => {
-                        CliFailure::invalid_file_list_order(output)
-                    }
-                    error => io::Error::other(error).into(),
-                },
-            )?));
+            staged.push(StagedModel::Ready(
+                archive
+                    .map_err(|error| match error {
+                        ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
+                            path,
+                            #[cfg(target_os = "linux")]
+                            output,
+                        ),
+                        ares_core::SliceError::FileListInvalidOrder => {
+                            CliFailure::invalid_file_list_order(output)
+                        }
+                        error => io::Error::other(error).into(),
+                    })?
+                    .with_cli_filament_slot(cli_slot),
+            ));
         } else if read_obj {
             let model = ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
                 crate::preset_sources::resolve_obj_mtl(path, mtl)
@@ -261,7 +264,8 @@ pub(super) fn load_models(
                     output,
                 )
                 .with_stderr(format!("{}: {error}\n", path.display()))
-            })?;
+            })?
+            .with_cli_filament_slot(cli_slot);
             staged.push(StagedModel::Ready(model));
         } else if read_amf {
             let (model, _use_inches) = ares_core::CliModel::amf_with_diagnostic(&bytes, name)
@@ -274,22 +278,24 @@ pub(super) fn load_models(
                     )
                     .with_stderr(format!("{}: {error}\n", path.display()))
                 })?;
-            staged.push(StagedModel::Ready(model));
+            staged.push(StagedModel::Ready(model.with_cli_filament_slot(cli_slot)));
         } else if read_drc {
-            let model = ares_core::CliModel::drc(&bytes, name).map_err(|error| {
-                CliFailure::invalid_model_input(
-                    path,
-                    #[cfg(target_os = "linux")]
-                    output,
-                )
-                .with_stderr(format!("{}: {error}\n", path.display()))
-            })?;
+            let model = ares_core::CliModel::drc(&bytes, name)
+                .map_err(|error| {
+                    CliFailure::invalid_model_input(
+                        path,
+                        #[cfg(target_os = "linux")]
+                        output,
+                    )
+                    .with_stderr(format!("{}: {error}\n", path.display()))
+                })?
+                .with_cli_filament_slot(cli_slot);
             staged.push(StagedModel::Ready(model));
         } else if !is_cad && needs_import {
             let mut model = import_stl(&bytes, name, (path, output), args.convert_unit)?
                 .with_cli_ensure_on_bed(ensure_on_bed)
                 .with_cli_skip_fresh_stl(skip_fresh_stl)
-                .with_cli_filament_slot(filament_ids.slot(index, output)?);
+                .with_cli_filament_slot(cli_slot);
             if plate_batch {
                 model =
                     model.with_cli_clone_count(super::clone_objects::count(args, index, output)?);

@@ -80,7 +80,11 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     let all_stl = models.iter().all(|model| matches!(model, CliModel::Stl(_)));
     let cli_bbl_3mf = matches!(models.as_slice(), [CliModel::Saved(_)]);
     let project;
-    let input = if let [CliModel::Obj(volume)] = models.as_slice() {
+    let single_obj = match models.as_slice() {
+        [CliModel::Obj(volume, slot)] if slot.is_none() => Some(volume),
+        _ => None,
+    };
+    let input = if let Some(volume) = single_obj {
         ProjectInput::ImportedObj(volume)
     } else {
         project = Project::from_cli_models(models);

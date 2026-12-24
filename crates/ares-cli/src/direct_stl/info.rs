@@ -15,10 +15,10 @@ pub(super) fn info_text(
             .rev()
             .map(|model| match model {
                 ares_core::CliModel::Stl(stl) => stl.print_info_text(),
-                ares_core::CliModel::Obj(_)
-                | ares_core::CliModel::Amf(_)
-                | ares_core::CliModel::Drc(_)
-                | ares_core::CliModel::Plain(_)
+                ares_core::CliModel::Obj(..)
+                | ares_core::CliModel::Amf(..)
+                | ares_core::CliModel::Drc(..)
+                | ares_core::CliModel::Plain(..)
                 | ares_core::CliModel::Saved(_) => {
                     unreachable!("positional OBJ, AMF, DRC and 3MF slicing excludes --info")
                 }
