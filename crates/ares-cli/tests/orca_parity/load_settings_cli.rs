@@ -36,6 +36,8 @@ mod nullable_metadata;
 mod numeric_prefix_c_locale;
 #[path = "load_settings_cli/point_vector_wire_whitespace.rs"]
 mod point_vector_wire_whitespace;
+#[path = "load_settings_cli/raft_support_precision.rs"]
+mod raft_support_precision;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
