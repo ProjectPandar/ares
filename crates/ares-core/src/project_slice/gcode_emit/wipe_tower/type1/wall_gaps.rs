@@ -17,8 +17,8 @@ fn prepare_layer(generator: &mut Generator<'_>, layer_index: usize) {
     let mut additions = Vec::<(usize, [f32; 2])>::new();
 
     for change in &layer.changes {
-        let old = generator.plan.categories[change.old];
-        let new = generator.plan.categories[change.new];
+        let old = generator.plan.filament_categories[change.old];
+        let new = generator.plan.filament_categories[change.new];
         // WipeTower.cpp:3423–3425: wipe_depth uses the original nozzle depth even
         // when the invalid last layer later zeroes nozzle_change_depth.
         let wipe_depth = change.depth - change.nozzle_depth;
@@ -44,7 +44,7 @@ fn prepare_layer(generator: &mut Generator<'_>, layer_index: usize) {
             .plan
             .needs_ramming(change.old, change.new, layer_index)
         {
-            if old == new {
+            if generator.plan.categories[change.old] == generator.plan.categories[change.new] {
                 process_depth += nozzle_depth;
             } else if let Some(old_block) = generator
                 .plan

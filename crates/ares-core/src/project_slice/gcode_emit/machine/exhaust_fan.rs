@@ -17,7 +17,7 @@ pub(super) fn append_print_start(
     let during_active = &filament.activate_air_filtration_during_print.0;
     let speeds = &filament.during_print_exhaust_fan_speed.0;
     if let Some(speed) = max_during_print_speed(activate, during_active, speeds, used) {
-        append_speed(output, speed);
+        append_speed(output, speed, views.full.process.print.gcode_comments.0);
     }
 }
 
@@ -37,13 +37,18 @@ pub(super) fn append_print_end(
         &filament.complete_print_exhaust_fan_speed.0,
         used,
     ) {
-        append_speed(output, speed);
+        append_speed(output, speed, views.full.process.print.gcode_comments.0);
     }
 }
 
-fn append_speed(output: &mut Vec<u8>, speed: i32) {
+fn append_speed(output: &mut Vec<u8>, speed: i32, comments: bool) {
     let pwm = (f64::from(speed) / 100.0 * 255.0) as i32;
-    output.extend_from_slice(format!("M106 P3 S{pwm}\n").as_bytes());
+    let comment = match (comments, speed == 0) {
+        (true, true) => " ; disable exhaust fan ",
+        (true, false) => " ; enable exhaust fan ",
+        (false, _) => "",
+    };
+    output.extend_from_slice(format!("M106 P3 S{pwm}{comment}\n").as_bytes());
 }
 
 fn max_during_print_speed(
