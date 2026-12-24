@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ObjectIcon } from "../shell/icons";
 import { useApp } from "../state/store";
 import { FilamentSection } from "./FilamentSection";
@@ -17,6 +17,15 @@ export function Sidebar() {
   const settings = scene?.settings ?? null;
   const selection = useApp((state) => state.presetSelection);
   const [tab, setTab] = useState<SettingsTab | null>(null);
+  const optionJump = useApp((state) => state.optionJump);
+  useEffect(() => {
+    if (!optionJump) return;
+    queueMicrotask(() => {
+      if (optionJump.scope === "printer") setTab({ kind: "printer" });
+      else if (optionJump.scope === "filament") setTab({ kind: "filament", slot: 0 });
+      else setTab(null);
+    });
+  }, [optionJump]);
   // Phones show the sidebar as a drawer over the viewport; wider layouts always show it.
   const [open, setOpen] = useState(false);
   return (
@@ -44,7 +53,12 @@ export function Sidebar() {
         <ProcessSection settings={settings} />
         {tab && (settings || (tab.kind === "filament" && selection)) && (
           <Suspense>
-            <SettingsDialog tab={tab} settings={settings} onClose={() => setTab(null)} />
+            <SettingsDialog
+              tab={tab}
+              settings={settings}
+              focusKey={optionJump?.scope === tab.kind ? optionJump.optionKey : undefined}
+              onClose={() => setTab(null)}
+            />
           </Suspense>
         )}
       </aside>

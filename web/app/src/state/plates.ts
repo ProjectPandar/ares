@@ -20,7 +20,7 @@ export async function selectPlate(index: number) {
   // The worker runs requests in order, so an arrange after this reads the new current plate.
   await plater!.selectPlate(index);
   if (sliced) setSliceResult(sliced, sliced.elapsedMs);
-  else useApp.setState({ slice: { status: "idle" } });
+  else useApp.setState({ slice: useApp.getState().plateErrors[index] ?? { status: "idle" } });
 }
 
 /**

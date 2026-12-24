@@ -113,6 +113,9 @@ export function ProcessSettings({
   process?: string;
 }) {
   const overrides = useApp((state) => (process ? state.processDraft : state.overrides));
+  const optionJump = useApp((state) => state.optionJump);
+  const focusKey =
+    optionJump?.scope === "process" && optionJump.objectId === undefined ? optionJump.optionKey : undefined;
   const editedCount = Object.keys(overrides).length;
   const [saving, setSaving] = useState(false);
   const { tags, tag, slot, select } = useExtruderSwitch(values);
@@ -139,6 +142,7 @@ export function ProcessSettings({
         empty={empty}
         context={values && { values, overrides, variantSlot: slot }}
         switcher={tags.length > 0 && <ExtruderSwitch tags={tags} tag={tag} select={select} />}
+        focusKey={focusKey}
       />
     </div>
   );

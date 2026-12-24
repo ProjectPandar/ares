@@ -1,5 +1,5 @@
 import type { ProjectSettings } from "@ares-slicer/wasm";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { importedNames, presetSliceBlocker, selectProcess } from "../state/presets";
 import { type CompatibleState, useApp } from "../state/store";
@@ -32,7 +32,12 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
   const compatible = useApp((state) => state.compatible);
   const typed = useApp((state) => state.typedSettings);
   const object = useProcessObject();
+  const optionJump = useApp((state) => state.optionJump);
   const [objectScope, setObjectScope] = useState(false);
+  useEffect(() => {
+    if (!optionJump || optionJump.scope !== "process") return;
+    queueMicrotask(() => setObjectScope(optionJump.objectId !== undefined));
+  }, [optionJump]);
   const editingObject = objectScope && !!object;
   const process =
     firstString(settings?.process, "print_settings_id") ?? firstString(settings?.project, "print_settings_id");

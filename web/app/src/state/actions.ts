@@ -1,3 +1,4 @@
+import { SliceFailureError } from "@ares-slicer/wasm";
 import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
@@ -150,6 +151,7 @@ export async function importFile(file: File, strategy = 30) {
       orienting: false,
       orientError: undefined,
       plateSlices: {},
+      plateErrors: {},
       typedSettings,
       selectedObject: null,
       selectedInstance: null,
@@ -204,6 +206,7 @@ export async function newProject() {
     orienting: false,
     orientError: undefined,
     plateSlices: {},
+    plateErrors: {},
     typedSettings: null,
     selectedObject: null,
     selectedInstance: null,
@@ -287,9 +290,15 @@ async function slicePlates(indices: number[]) {
   };
   for (const [pos, index] of indices.entries()) {
     const startedAt = pos === 0 ? firstStartedAt : performance.now();
-    if (pos > 0) {
-      useApp.setState({ currentPlate: index, slice: { status: "slicing", startedAt }, arrangeError: undefined });
-    }
+    useApp.setState(({ plateErrors }) => {
+      const { [index]: _previous, ...rest } = plateErrors;
+      return {
+        ...(pos > 0 ? { currentPlate: index } : {}),
+        slice: { status: "slicing", startedAt },
+        arrangeError: undefined,
+        plateErrors: rest,
+      };
+    });
     const plate = scene.plates[index]?.id;
     const onStatus = (progress: SlicingStatus) =>
       useApp.setState(({ slice: running }) =>
@@ -326,9 +335,21 @@ async function slicePlates(indices: number[]) {
       }));
     } catch (error) {
       if (useApp.getState().file === file) {
-        useApp.setState({
-          slice: superseded() ? { status: "idle" } : { status: "error", error: (error as Error).message },
-        });
+        if (superseded()) {
+          useApp.setState({ slice: { status: "idle" } });
+          return;
+        }
+        const failure = error instanceof SliceFailureError ? error : undefined;
+        const failed = {
+          status: "error" as const,
+          error: (error as Error).message,
+          warnings: failure?.warnings ?? [],
+          ...(failure?.target === undefined ? {} : { target: failure.target }),
+        };
+        useApp.setState(({ plateErrors }) => ({
+          slice: failed,
+          plateErrors: { ...plateErrors, [index]: failed },
+        }));
       }
       return;
     }

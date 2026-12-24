@@ -1,5 +1,5 @@
 import type { OptionMap, OptionValue, PlaterLayout, ProjectSettings } from "@ares-slicer/wasm";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { applyLayout } from "../state/plates";
 import { type PresetSelection, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
@@ -46,8 +46,19 @@ function PresetObjectSupport({
 function SupportControl({ values, overrides }: { values: OptionMap | null; overrides: Record<string, OptionValue> }) {
   const object = useProcessObject();
   const defs = useApp((state) => state.configDefs);
+  const optionJump = useApp((state) => state.optionJump);
   const busy = useApp(({ arranging, slice }) => arranging || slice.status === "slicing");
   const [pending, setPending] = useState(false);
+  const jumpKey =
+    optionJump?.scope === "process" && optionJump.objectId === object?.id ? optionJump.optionKey : undefined;
+  useEffect(() => {
+    if (!jumpKey || !optionJump) return;
+    const field = document.querySelector(
+      `[data-testid="object-process-settings"] [data-option="${CSS.escape(jumpKey)}"]`,
+    ) as HTMLElement | null;
+    field?.scrollIntoView({ block: "center" });
+    field?.focus();
+  }, [jumpKey, optionJump]);
   if (!object) return null;
   const global = (key: string) => overrides[key] ?? values?.[key];
   const options = object.options ?? {};
@@ -104,6 +115,17 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
           />
         );
       })}
+      {jumpKey && !FREQUENT.includes(jumpKey) && defs.has(jumpKey) && (
+        <OptionField
+          key={jumpKey}
+          def={defs.get(jumpKey)!}
+          label={defs.get(jumpKey)!.label ?? jumpKey}
+          original={global(jumpKey)}
+          edited={options[jumpKey]}
+          readOnly={busy || pending}
+          onWrite={(value) => setOption(jumpKey, value)}
+        />
+      )}
       <div className="process-edited">
         <label>
           <input

@@ -30,6 +30,7 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       arrange: null,
       arrangeError: undefined,
       plateSlices: {},
+      plateErrors: {},
       typedSettings: null,
       selectedObject: null,
       selectedInstance: null,

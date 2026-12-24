@@ -55,6 +55,7 @@ function ObjectNode({
       <div
         role="treeitem"
         aria-selected={objectSelected}
+        data-object-id={object.id}
         aria-expanded={parts.length || instances.length ? expanded : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
         onClick={(event) =>

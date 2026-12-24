@@ -293,8 +293,16 @@ export interface PathConflict {
   bottomZMm: number;
 }
 
+/** Native warning link target (`Jump to [objectName] (optionKey)`). */
+export interface WarningTarget {
+  objectId?: number;
+  instanceId?: number;
+  objectName?: string;
+  optionKey?: string;
+}
+
 export type SlicingWarning =
-  | { kind: "validation"; message: string }
+  | { kind: "validation"; message: string; target?: WarningTarget }
   | {
       kind: "slicing";
       level: "non_critical" | "critical";
@@ -306,7 +314,28 @@ export type SlicingWarning =
         | "exclusionVolumeToolpath"
         | "preciseSeamWarning";
       message: string;
+      target?: WarningTarget;
     };
+
+/** Structured validation/slicing failure: message plus Native link and retained warnings. */
+export interface SliceFailure {
+  message: string;
+  target?: WarningTarget;
+  warnings: SlicingWarning[];
+}
+
+/** A worker rejection that preserves the slice failure record. */
+export class SliceFailureError extends Error {
+  readonly warnings: SlicingWarning[];
+  readonly target?: WarningTarget;
+
+  constructor(message: string, failure?: Partial<SliceFailure>) {
+    super(message);
+    this.name = "SliceFailureError";
+    this.warnings = failure?.warnings ?? [];
+    this.target = failure?.target;
+  }
+}
 
 export interface SliceResult {
   gcode: Uint8Array<ArrayBuffer>;

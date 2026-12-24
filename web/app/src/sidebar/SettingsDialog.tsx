@@ -41,10 +41,12 @@ function printerPages(values: OptionMap): LayoutPage[] {
 export function SettingsDialog({
   tab,
   settings,
+  focusKey,
   onClose,
 }: {
   tab: SettingsTab;
   settings: ProjectSettings | null;
+  focusKey?: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -140,6 +142,7 @@ export function SettingsDialog({
           <SettingsPages
             pages={printer && values ? printerPages(values) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
             context={values && { values, slot: printer ? undefined : tab.slot }}
+            focusKey={focusKey}
           />
         </div>
       </div>
