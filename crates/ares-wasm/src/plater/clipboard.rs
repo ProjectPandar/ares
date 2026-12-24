@@ -29,7 +29,7 @@ impl Default for PlaterClipboard {
     }
 }
 
-fn selection_pairs(selection: Vec<usize>) -> Result<Vec<(usize, usize)>, JsValue> {
+pub(super) fn selection_pairs(selection: Vec<usize>) -> Result<Vec<(usize, usize)>, JsValue> {
     if !selection.len().is_multiple_of(2) {
         return Err(js_error(SliceError::InvalidInput(
             "selection must be (object, instance) pairs".to_owned(),

@@ -15,6 +15,7 @@ pub use align::{
 };
 mod arrange_job;
 mod arrange_settings;
+mod assemble;
 mod cad;
 mod center;
 mod clipboard;

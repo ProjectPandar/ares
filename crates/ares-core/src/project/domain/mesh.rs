@@ -1,12 +1,22 @@
 use super::{super::model_settings::MeshStatistics, Point3d, ProjectVolume, Transform3d};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(super) struct MeshGeometry {
     pub(super) vertices: Vec<Point3d>,
     pub(super) triangles: Vec<[u32; 3]>,
     pub(super) face_properties: Vec<Box<str>>,
     repair_statistics: MeshStatistics,
+    convex_hull: OnceLock<Option<Arc<[[f32; 3]]>>>,
+}
+
+impl PartialEq for MeshGeometry {
+    fn eq(&self, other: &Self) -> bool {
+        self.vertices == other.vertices
+            && self.triangles == other.triangles
+            && self.face_properties == other.face_properties
+            && self.repair_statistics == other.repair_statistics
+    }
 }
 
 impl MeshGeometry {
@@ -24,7 +34,25 @@ impl MeshGeometry {
             triangles,
             face_properties,
             repair_statistics: self.repair_statistics.clone(),
+            convex_hull: OnceLock::new(),
         }
+    }
+
+    pub(super) fn convex_hull_vertices(&self) -> Option<Arc<[[f32; 3]]>> {
+        self.convex_hull
+            .get_or_init(|| {
+                let input: Vec<_> = self
+                    .vertices
+                    .iter()
+                    .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                    .collect();
+                crate::geometry::convex_hull_3d(&input).map(|hull| Arc::from(hull.vertices))
+            })
+            .clone()
+    }
+
+    pub(super) fn clear_convex_hull(&mut self) {
+        self.convex_hull = OnceLock::new();
     }
 }
 
@@ -66,6 +94,11 @@ impl ProjectMesh {
     pub(in crate::project) fn geometry_identity(&self) -> usize {
         std::ptr::from_ref(self.geometry.as_ref()) as usize
     }
+
+    pub(crate) fn convex_hull_vertices(&self) -> Option<Arc<[[f32; 3]]>> {
+        self.geometry.convex_hull_vertices()
+    }
+
     pub(crate) fn new(
         vertices: Vec<Point3d>,
         triangles: Vec<[u32; 3]>,
@@ -91,6 +124,7 @@ impl ProjectMesh {
                 triangles,
                 face_properties,
                 repair_statistics,
+                convex_hull: OnceLock::new(),
             }),
             supported_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation::default(),

@@ -13,6 +13,7 @@ import type {
   PresetKind,
   LayerHeightProfileEdit,
   CoordinateType,
+  InstanceKey,
   ScaleEdit,
   SlicingStatus,
 } from "./types.js";
@@ -71,6 +72,7 @@ export type PlaterEdit =
   | { op: "toggleAutoDrop"; objects: readonly number[] }
   | { op: "setAutoDrop"; objects: readonly number[]; value: boolean }
   | ClipboardEdit
+  | { op: "assemble"; objects: readonly number[]; instances: readonly InstanceKey[] }
   | { op: "deleteInstance"; object: number; instance: number }
   | { op: "deleteAllObjects" }
   | { op: "deletePlateObjects" }

@@ -10,6 +10,7 @@ import {
   mirrorInstance,
   scaleToFit,
 } from "../state/plates";
+import { assembleAvailability, assembleSelection } from "../state/assemble";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
@@ -313,6 +314,20 @@ export function ObjectMenu({
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
       {singleTarget && <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />}
+      {volume === undefined && targets.length > 1 && assembleAvailability(scene ?? null, targets) && (
+        <button
+          type="button"
+          role="menuitem"
+          title="Assemble the selected objects into an object with multiple parts"
+          disabled={slicing}
+          onClick={() => {
+            onClose();
+            void assembleSelection();
+          }}
+        >
+          Assemble
+        </button>
+      )}
       {multiObjects.length > 1 && (
         <>
           {/* MenuFactory::append_menu_item_center in multi_selection_menu (GUI_Factories.cpp:2224). */}

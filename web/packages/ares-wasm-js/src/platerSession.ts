@@ -200,6 +200,8 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     this.edit({ op: "cutSelection", selection });
   deleteSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "deleteSelection", selection });
+  assemble = (objects: readonly number[], instances: readonly InstanceKey[]): Promise<PlaterLayout> =>
+    this.edit({ op: "assemble", objects, instances });
   pasteClipboard = (): Promise<PlaterLayout> => this.edit({ op: "pasteClipboard" });
   cloneObjects = (
     selection: readonly InstanceKey[],

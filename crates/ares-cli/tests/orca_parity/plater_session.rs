@@ -10,6 +10,8 @@ use crate::runner::{OrcaRunner, repo_root};
 
 #[path = "plater_align_parts.rs"]
 mod align_parts;
+#[path = "plater_assemble.rs"]
+mod assemble;
 #[path = "plater_brim_plate_origin.rs"]
 mod brim_plate_origin;
 #[path = "plater_copy_paste.rs"]

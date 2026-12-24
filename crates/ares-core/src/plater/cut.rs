@@ -304,34 +304,23 @@ impl PlaterSession {
                 "the cut must keep a result".into(),
             ));
         }
+        self.check(object, instance)?;
+        let object_id = self.project.allocate_object_id();
+        let volume_id = self.project.next_volume_id();
         let objects = self.project.objects();
         let source = objects
             .get(object)
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
-        self.check(object, instance)?;
-        let object_id = objects
-            .iter()
-            .map(crate::ProjectObject::id)
-            .chain(self.loaded_instances.keys().copied())
-            .max()
-            .unwrap()
-            + 1;
-        let volume_id = objects
-            .iter()
-            .flat_map(crate::ProjectObject::volumes)
-            .map(crate::ProjectVolume::id)
-            .max()
-            .unwrap_or_default()
-            + 1;
         let is_groove = matches!(output, CutOutput::Groove(_));
+        let removed = source.id();
+        let first = objects.len() - 1;
         let replacements = source.cut(
             instance,
             plane,
             output,
             (object_id, volume_id, self.next_identify_id()),
         )?;
-        let removed = source.id();
-        let first = objects.len() - 1;
+        self.project.reserve_ids_above(&replacements);
 
         for plate in self
             .plates
