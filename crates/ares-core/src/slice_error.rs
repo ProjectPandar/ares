@@ -231,6 +231,8 @@ pub enum SliceError {
     /// The CLI warning check rejected export; the warnings are in the plate report.
     SlicingWarningsRejected,
     UnsupportedProjectFeature(String),
+    /// A large hole reached an address-dependent CGAL DT3 tie; refuse it by name.
+    StlRepairOrderDependentHole,
     /// Positional input format loaded upstream through an unported external pipeline.
     UnsupportedModelFormat {
         format: &'static str,
@@ -380,6 +382,9 @@ impl fmt::Display for SliceError {
             Self::UnsupportedProjectFeature(feature) => {
                 write!(f, "unsupported project feature: {feature}")
             }
+            Self::StlRepairOrderDependentHole => f.write_str(
+                "STL repair requires a hole triangulation independent of memory layout",
+            ),
             Self::UnsupportedModelFormat { format, reason } => {
                 write!(f, "unsupported model format .{format}: {reason}")
             }

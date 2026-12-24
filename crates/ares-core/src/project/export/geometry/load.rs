@@ -323,11 +323,12 @@ impl Mesh {
                 .fold((first[axis], first[axis]), |(min, max), p| {
                     (min.min(p[axis]), max.max(p[axis]))
                 });
-            let center = (min + max) * 0.5;
+            let center = (f64::from(min) + f64::from(max)) * 0.5;
+            let shift = center as f32;
             for vertex in &mut self.vertices {
-                vertex[axis] -= center;
+                vertex[axis] -= shift;
             }
-            *offset = f64::from(center);
+            *offset = center;
         }
         Ok(offset)
     }
