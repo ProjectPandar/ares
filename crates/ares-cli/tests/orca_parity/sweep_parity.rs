@@ -68,6 +68,12 @@ mod c6_belt_scarf;
 #[path = "sweep_parity/a_by_layer_brim_travel.rs"]
 mod a_by_layer_brim_travel;
 
+#[path = "sweep_parity/a_by_object_external_holes.rs"]
+mod a_by_object_external_holes;
+
+#[path = "sweep_parity/a_by_object_approach_travel.rs"]
+mod a_by_object_approach_travel;
+
 #[path = "sweep_parity/a_raft_crossing_travel.rs"]
 mod a_raft_crossing_travel;
 
