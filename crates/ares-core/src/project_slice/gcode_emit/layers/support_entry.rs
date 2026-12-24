@@ -78,15 +78,7 @@ pub(super) fn emit(
     let spacing =
         default_perimeter_spacing(&traversal.resolved.views.full, resolved, source, has_brim);
     let scale_ratio = motion_geometry.scale.checked_scale(1.0).unwrap() as f64 / 1_000_000.0;
-    let normal_support_below = (object_layer.is_none()
-        && state.options.reduce_crossing_wall
-        && matches!(
-            resolved.object.support_type,
-            crate::ProcessSupportType::NormalAuto | crate::ProcessSupportType::NormalManual
-        )
-        && resolved.object.raft_layers.0 == 0
-        && owner.belt_slice_transform().is_none())
-    .then(|| {
+    let normal_support_below = state.options.reduce_crossing_wall.then(|| {
         // PrintObject.cpp:5547–5552 searches the owner's object layers at support Z + EPSILON.
         let index = owner
             .physical_layers()
@@ -98,6 +90,7 @@ pub(super) fn emit(
     });
     motion_geometry.support_islands = Some(motion::LayerAreas {
         scaled_default_perimeter_spacing: Some((f64::from(spacing) * scale_ratio) as f32),
+        slices: &layer.slices,
         normal_support_below,
         islands: &layer.support_islands,
         tree_base: layer.tree_base_areas.as_deref(),
