@@ -17,6 +17,11 @@ unchanged. Carry the resulting indices into saved volume geometry
 without changing the face provenance used for painting. Saved 3MF
 export writes the volume's vertex table and triangle indices directly.
 
+`split_shells` calls `collect_garbage` before it copies the smaller shells
+out (`:302-337`). That moves the last live vertex into each gap left by a
+removed or unused vertex, and the copies list their vertices in the order
+that results. Fill the gaps first, then copy.
+
 ## Integration base
 
 The two parents of `6003327eea` are the repair changes on

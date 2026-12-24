@@ -231,20 +231,35 @@ Upstream calls CGAL `PMP::remove_degenerate_faces` after crack repair and
 again after hole filling (`MeshRepair.cpp:1061,1066`; header
 `Polygon_mesh_processing/repair_degeneracies.h` in CGAL 6.2.1,
 `remove_degenerate_faces` entry `:2018`). Ares
-`repair/degenerate.rs::remove` ports the deterministic parts: remove
-collinear/repeated-vertex faces in a border loop until stable, clear an
-all-degenerate mesh, flip an isolated interior degenerate face across
-its longest edge, and collapse a connected degenerate strip. `unit.rs` runs it
-after crack repair and again after hole filling. Removing a border face
-updates the border links as `Euler::remove_face` does, so a loop may
-pass one vertex twice afterwards.
+`repair/degenerate.rs::remove` ports it for the units and for the patches
+of the self-intersection remesher: clear an all-degenerate mesh, collapse
+edges of length 0, remove degenerate faces in a border loop until stable,
+flip an isolated interior degenerate face across its longest edge, and
+collapse a connected degenerate strip. `unit.rs` runs it after crack
+repair and again after hole filling. Removing a border face updates the
+border links as `Euler::remove_face` does, so a loop may pass one vertex
+twice afterwards.
+
+Native keeps one `Surface_mesh` from crack repair to `collect_garbage`
+(`MeshRepair.cpp:1059-1069`). Ares does the same with `remesh::mesh::Mesh`:
+rejoined vertices, hole faces and collapsed edges reuse the slots freed
+last, and the numbers left at the end decide the face order.
 
 The port reproduces CGAL's halfedge connectivity, face anchors, and
 `Surface_mesh` freelist recycling so face order and each triangle's
 starting vertex match Native byte for byte:
 
+- Edges of length 0 (`remove_degenerate_edges`,
+  `repair_degeneracies.h:1458-1955`, called at `:2100`) go first. They
+  appear when the centre of a fan falls on a vertex of its loop. Collapse
+  every edge that satisfies the link condition. For the others, replace
+  the faces around both ends with a star (`:1674-1945`); faces that still
+  have an edge of length 0 afterwards are left alone (`:2169-2181`).
+- `remove_a_border_edge` (`:1167-1405`) is ported, but no input is known
+  that reaches it: snapping rejects a move that makes an incident face
+  collinear, and after hole filling there is no border left.
 - Isolated flip (`repair_degeneracies.h:2230-2305`) selects the longest
-  edge using `Compare_distance_3` (`p1=target(halfedge(fd))`,
+  edge using the exact `Compare_distance_3` (`p1=target(halfedge(fd))`,
   `p2=target(next(halfedge(fd)))`, `p3=source(halfedge(fd))`; ties pick
   `p1p2`, then `p3p1`, then `p2p3`) and applies
   `Euler::flip_edge` (`Euler_operations.h:1854-1893`), whose anchor

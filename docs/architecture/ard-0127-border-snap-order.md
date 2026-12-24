@@ -39,6 +39,16 @@ updates to `vs_a` are visible to the `vs_b` check. Locking
 updates over every selected pair, including pairs whose endpoints were
 already equal.
 
+The vertices of one point are listed in `border_halfedges` order, by
+halfedge index. The first one gives the position the pair moves from, and
+an earlier pair may have moved only some of them.
+
+The predicates `collinear`, `compare_distance` and
+`compare_squared_distance` are exact in EPICK, so Ares evaluates them
+exactly as well. Constructions round: `Construct_projected_point_3` tests
+the far end of the segment with `(b - a) * (p - b) >= 0`, not with the
+rounded parameter. Scalar products add from left to right.
+
 Ares builds the same `Kd_tree` (`Sliding_midpoint` splitter, bucket size
 10, `Point_container` partition + sliding adjustment;
 `Kd_tree.h:69`, `Splitters.h:160-200`, `Point_container.h:337-386`) and
@@ -84,7 +94,7 @@ Snapped coordinates are `double` in Native throughout the rest of the
 unit. Ares now keeps them in `f64` through `degenerate::remove`,
 `merge_vertices::rejoin`, `planar::fill_holes` (including `cdt2` and
 `dt3::hole_patch`/`cubic::opposite_points`) and the second degenerate
-removal, converting to `f32` only at the shell boundary. Truncating right
+removal, converting to `f32` only on export. Truncating right
 after `cracks::close` changed centroid sums and cocircular CDT ties on a
 10,000-vertex wavy ring and on two jittered rings around the snap tolerance
 (radius/z jitter 0.05 and 0.15).

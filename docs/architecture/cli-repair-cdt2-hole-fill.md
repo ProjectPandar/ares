@@ -34,7 +34,8 @@ upstream build.
    `Cartesian/Iso_cuboid_3.h:237–250`). OrcaSlicer passes no
    threshold override.
 2. Average normal (`Triangulate_hole_polyline.h:1384-1424`): fan
-   triangles from the loop's first point, skipping collinear fans;
+   triangles from the loop's first point, skipping collinear fans
+   (an exact test);
    each fan normal is sign-normalized to the lexicographically
    positive side (first nonzero of x, y, z positive), then averaged.
    The first point is the target of the border halfedge that starts
@@ -46,7 +47,9 @@ upstream build.
 3. Planarity test (`Triangulate_hole_polyline.h:1281-1352`): the
    plane passes through the loop centroid with the average normal.
    The mean squared distance from the loop points to that plane
-   must not exceed the value from step 1 (`:1343`). A degenerate
+   must not exceed the value from step 1 (`:1343`). Lattice loops hit
+   that value exactly, so Ares projects the points in the same order of
+   operations (`kernel_ftC3.h:262-312`). A degenerate
    covariance matrix (all three principal minors zero) also fails.
 4. Simplicity test (`Triangulate_hole_polyline.h:1441-1447`):
    the loop projected along the average normal must be simple.
@@ -54,9 +57,16 @@ upstream build.
    keep the 3D points and compute orientation and oriented-circle
    sides as 3D determinants against the average normal, which is
    the orthogonal projection onto the fitted plane up to orientation.
+   The normal is the state of the traits. Orientation, oriented circle
+   and the comparisons along one axis are exact for that rounded normal
+   (`Filtered_projection_traits_3.h:32-75`); `Compare_xy_2`, which orders
+   cocircular points and the edges to flip, is not filtered and works on
+   rounded values. `cdt/plane.rs` follows both. A loop that is not simple
+   fails in Ares when its constraints are recovered.
 5. Constrained Delaunay triangulation
    (`Triangulate_hole_polyline.h:1449-1493`): points are inserted as
-   a range (spatially sorted by the triangulation's range insertion),
+   a range (spatially sorted by the triangulation's range insertion;
+   the perturbation makes the result independent of that order),
    then loop edges are inserted as constraints in loop order
    (`:1483`). Insertion restores the Delaunay property by flips that
    fire only on a strictly positive oriented-circle side

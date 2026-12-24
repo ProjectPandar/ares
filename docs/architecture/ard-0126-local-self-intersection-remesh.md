@@ -31,7 +31,7 @@ split again by `split_shells` and flat pieces are dropped (`MeshRepair.cpp:1119-
 ## Rust destination
 
 `crates/ares-core/src/project/export_stl/repair/remesh.rs` and
-`remesh/{mesh,geom,replace,refine,patch,fill,degenerate,manifold,selection}.rs`,
+`remesh/{mesh,geom,replace,refine,patch,fill,manifold,selection}.rs`,
 with caller integration in `repair/shells.rs` and shared self-intersection
 pairs in `repair/self_intersection/count.rs`. The remesher keeps f64 points and
 converts to the shell's f32 vertices only at the boundary.
