@@ -16,10 +16,15 @@ impl crate::project::LoadedProfileProject {
         let saved = |key| self.embedded_raw().is_some_and(|raw| raw.contains_key(key));
         let settings = self.project().settings();
         let printer = &settings.printer.remaining;
-        let (width, depth) = if printer.printable_area.0.len() >= 4 {
-            plate_dimensions(settings)
+        let (width, depth) = if saved("printable_area") {
+            if printer.printable_area.0.len() >= 4 {
+                plate_dimensions(settings)
+            } else {
+                (0, 0)
+            }
         } else {
-            (0, 0)
+            let (width, depth) = super::super::default_printable_area_size();
+            (width as i32, depth as i32)
         };
         let height = if saved("printable_height") {
             printer.printable_height.0 as i32

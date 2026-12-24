@@ -383,5 +383,10 @@ pub(crate) fn slice_error_to_failure_staged(
                 ares_core::PresetFileFailure::NoNewline(message) => message.clone(),
             },
         ),
+        SliceError::UnsupportedPresetSource { .. } => CliFailure::config_file_error(
+            #[cfg(target_os = "linux")]
+            output,
+            error.to_string(),
+        ),
     }
 }
