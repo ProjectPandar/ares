@@ -179,6 +179,21 @@ pub(super) fn merged_profile_raw(
         if device::is_key(key) {
             continue;
         }
+        // OrcaSlicer.cpp:3734-3738 skips scalar options in a loaded filament config.
+        if crate::options::registry::option_definition(key).is_some_and(|definition| {
+            matches!(
+                definition.kind,
+                crate::options::registry::OptionValueKind::String
+                    | crate::options::registry::OptionValueKind::Bool
+                    | crate::options::registry::OptionValueKind::Enum
+                    | crate::options::registry::OptionValueKind::Float
+                    | crate::options::registry::OptionValueKind::FloatOrPercent
+                    | crate::options::registry::OptionValueKind::Percent
+                    | crate::options::registry::OptionValueKind::Int
+            )
+        }) {
+            continue;
+        }
         let values =
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
                 sparse_variants.values(embedded_raw, key)

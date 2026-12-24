@@ -147,6 +147,23 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                 substitutions.push(ConfigSubstitution::new(key, text, &new_value));
                 *value = RawConfigValue::Text(new_value);
             }
+            OptionValueKind::Bools | OptionValueKind::BoolsNullable => {
+                let wire = match value {
+                    RawConfigValue::Text(text) => text.clone(),
+                    RawConfigValue::List(items) if is_string_array(items) => {
+                        match encode_array(definition.kind, items) {
+                            Ok(wire) => wire,
+                            Err(_) => continue,
+                        }
+                    }
+                    _ => continue,
+                };
+                let Some(new_value) = substitute_bool_wire(definition, &wire) else {
+                    continue;
+                };
+                substitutions.push(ConfigSubstitution::new(key, &wire, &new_value));
+                *value = RawConfigValue::Text(new_value);
+            }
             OptionValueKind::Enum => {
                 let RawConfigValue::Text(text) = value else {
                     continue;

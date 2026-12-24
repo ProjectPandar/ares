@@ -243,6 +243,7 @@ pub(super) async fn run(
                     settings,
                     filaments,
                     diagnostics: &diagnostics,
+                    warnings: &mut *warnings,
                     datadir: args.datadir.as_deref(),
                     overrides: &overrides,
                     refresh_settings: replacement_refresh_settings,
