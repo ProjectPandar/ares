@@ -5,13 +5,13 @@ use ares_core::{
     PresetInheritanceSource, ProfileKind, SliceError, SourceIdentity, VendorManifest,
     preset_inheritance_source,
 };
-use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
 };
 
+mod app_config;
 mod bundles;
 mod export;
 mod vendor;
@@ -291,25 +291,7 @@ fn load_user_presets(
     for id in vendors {
         vendor::add_vendor(sources, &mut loaded, &system, &id)?;
     }
-    let app_config = datadir.join("OrcaSlicer.conf");
-    let user = if app_config.is_file() {
-        let document = match serde_json::from_slice::<Value>(&fs::read(app_config)?) {
-            Ok(document) => document,
-            Err(error) => {
-                eprintln!("Ignoring invalid app config during CLI preset resolution: {error}");
-                Value::Null
-            }
-        };
-        document
-            .get("app")
-            .and_then(|presets| presets.get("preset_folder"))
-            .and_then(Value::as_str)
-            .filter(|value| !value.is_empty())
-            .unwrap_or("default")
-            .to_owned()
-    } else {
-        "default".to_owned()
-    };
+    let user = app_config::preset_folder(datadir)?;
     // PresetBundle.cpp:1424 joins strings: without --datadir this is `/user`, not a relative path.
     let mut root = datadir.as_os_str().to_owned();
     root.push("/user");
