@@ -7,11 +7,37 @@ use crate::options::registry::{
 };
 use crate::project::raw_settings::RawConfigValue;
 
+mod interrupted;
+use interrupted::{interrupted_numeric_value, interrupted_vector_value};
+
+/// Errors from the embedded `load_from_json` pass: a JSON/parse failure keeps
+/// the existing nonfatal empty-config recovery, while a typed refusal stands in
+/// for an upstream undefined-behaviour read.
+#[derive(Debug)]
+pub(crate) enum EmbeddedLoadError {
+    Parse(String),
+    Refusal(String),
+}
+
+impl std::fmt::Display for EmbeddedLoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Parse(message) | Self::Refusal(message) => f.write_str(message),
+        }
+    }
+}
+
+impl EmbeddedLoadError {
+    pub(crate) fn into_slice_error(self) -> crate::SliceError {
+        crate::SliceError::InvalidInput(self.to_string())
+    }
+}
+
 /// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
 /// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
-) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), String> {
+) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), EmbeddedLoadError> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
     for (key, value) in values.iter_mut() {
@@ -20,13 +46,8 @@ pub(crate) fn load_embedded_values(
         };
         let old_wire = match value {
             RawConfigValue::List(items) if has_mixed_element_types(items) => {
-                serde_json::to_string(value).map_err(|error| error.to_string())?
-            }
-            RawConfigValue::Text(text)
-                if definition.kind == OptionValueKind::Strings
-                    && decode(definition.kind, text).is_err() =>
-            {
-                std::mem::take(text)
+                serde_json::to_string(value)
+                    .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?
             }
             _ => {
                 if let Some(partial) = interrupted_numeric_value(definition, value)? {
@@ -34,12 +55,34 @@ pub(crate) fn load_embedded_values(
                     interrupted_at = Some(definition.key);
                     break;
                 }
+                if let Some(prefix) = interrupted_vector_value(definition, value)? {
+                    *value = prefix;
+                    interrupted_at = Some(definition.key);
+                    break;
+                }
+                // ConfigOptionFloatsTempl::deserialize routes an empty JSON
+                // array through the empty string and pushes one zero
+                // (`Config.hpp:937-940`); Ints keeps the empty vector and the
+                // other vector kinds keep their own empty-list behavior.
+                if let RawConfigValue::List(items) = value
+                    && items.is_empty()
+                    && matches!(
+                        definition.kind,
+                        OptionValueKind::Floats
+                            | OptionValueKind::FloatsNullable
+                            | OptionValueKind::Percents
+                            | OptionValueKind::PercentsNullable
+                    )
+                {
+                    *items = vec![RawConfigValue::Text("0".to_owned())];
+                }
                 continue;
             }
         };
         let default_wire = definition.default_wire_value;
-        *value = decode(definition.kind, default_wire)
-            .map_err(|error| format!("invalid PrintConfig default for {key}: {error}"))?;
+        *value = decode(definition.kind, default_wire).map_err(|error| {
+            EmbeddedLoadError::Parse(format!("invalid PrintConfig default for {key}: {error}"))
+        })?;
         substitutions.push(ConfigSubstitution::new(key, &old_wire, default_wire));
     }
     if let Some(last) = interrupted_at {
@@ -48,63 +91,47 @@ pub(crate) fn load_embedded_values(
     Ok((substitutions, interrupted_at))
 }
 
-fn interrupted_numeric_value(
+/// `ConfigOptionBoolsTempl::deserialize_with_substitutions` (`Config.hpp:2016-2043`):
+/// a non-enum token returns Failed and a non-nullable `nil` throws; both abort
+/// `load_from_json` after clearing the vector. Enum-like words are handled by
+/// the later substitution pass, so they are not failures here.
+pub(crate) fn bool_vector_wire_error(
     definition: &OptionDefinition,
     value: &RawConfigValue,
-) -> Result<Option<RawConfigValue>, String> {
-    use OptionValueKind as Kind;
+) -> Option<String> {
     let kind = definition.kind;
-    let vector = match kind {
-        Kind::Float | Kind::FloatOrPercent | Kind::Percent | Kind::Int => false,
-        Kind::Ints | Kind::Floats | Kind::Percents => true,
-        Kind::FloatsOrPercents if option_metadata(definition.key).is_some_and(|m| !m.nullable) => {
-            true
-        }
-        _ => return Ok(None),
-    };
-    let token = match value {
+    if !matches!(
+        kind,
+        OptionValueKind::Bools | OptionValueKind::BoolsNullable
+    ) {
+        return None;
+    }
+    let wire = match value {
         RawConfigValue::Text(text) => Cow::Borrowed(text.as_str()),
-        // Only non-nullable nil interrupts the vector. Other elements are
-        // appended without checking failbit (Config.hpp:943–954,1122–1133).
-        RawConfigValue::List(items)
-            if vector
-                && items
-                    .iter()
-                    .all(|item| matches!(item, RawConfigValue::Text(s) if !s.contains("nil"))) =>
-        {
-            return Ok(None);
-        }
-        RawConfigValue::List(items) if is_string_array(items) => {
-            Cow::Owned(encode_array(kind, items)?)
-        }
-        _ => return Ok(None),
+        RawConfigValue::List(items) if is_string_array(items) => match encode_array(kind, items) {
+            Ok(wire) => Cow::Owned(wire),
+            Err(_) => return None,
+        },
+        _ => return None,
     };
-    if token.contains('%')
-        && crate::options::legacy::erases_percentage_for_absolute_keys(definition.key)
-    {
-        return Ok(None);
-    }
-    if !vector {
-        // Config.cpp:665,1725–1745 creates the option before extraction.
-        // Its default prevents a later system preset from filling this key.
-        if scalar_token(kind, &token).is_ok_and(|s| wire::validate_lexical(kind, &s).is_ok()) {
-            return Ok(None);
+    for element in wire.split_terminator(',').map(str::trim) {
+        if matches!(element, "0" | "1") {
+            continue;
         }
-        return decode(kind, definition.default_wire_value).map(Some);
-    }
-    // Config.hpp:932–958,1116–1136 clears the vector, then appends up to nil.
-    let mut offset = 0;
-    for item in token.split_terminator(',') {
-        if item.trim() == "nil" {
-            return if offset == 0 {
-                Ok(Some(RawConfigValue::List(Vec::new())))
-            } else {
-                decode(kind, &token[..offset - 1]).map(Some)
-            };
+        if element == "nil" {
+            if kind == OptionValueKind::BoolsNullable {
+                continue;
+            }
+            return Some("Deserializing nil into a non-nullable object".to_owned());
         }
-        offset += item.len() + 1;
+        if !looks_like_enum(element) {
+            return Some(format!(
+                "Invalid value provided for parameter {}: {wire}",
+                definition.key
+            ));
+        }
     }
-    Ok(None)
+    None
 }
 
 /// Check JSON types before the array wire encoder, which also rejects some
@@ -290,7 +317,13 @@ fn substitute_bool_vector_wire(
     for element in value.split_terminator(',').map(str::trim) {
         match element {
             "0" | "1" => substituted.push(element),
-            "nil" if kind == OptionValueKind::BoolsNullable => substituted.push(element),
+            "nil" => {
+                if kind == OptionValueKind::BoolsNullable {
+                    substituted.push(element);
+                } else {
+                    return None;
+                }
+            }
             _ if looks_like_enum(element) => {
                 changed = true;
                 let truthy = looks_like_true(element) || defaults_true;

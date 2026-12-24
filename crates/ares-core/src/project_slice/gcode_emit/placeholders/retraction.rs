@@ -21,6 +21,8 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
         &defaults.project.gcode,
     );
     let default_print = &defaults.project.print;
+    // GCode.cpp:3830 sets `retract_length` unconditionally from print.config().
+    config.insert("retract_length", floats(&gcode.retraction_length));
     for (name, values, default) in [
         (
             "deretraction_speed",
@@ -54,11 +56,6 @@ pub(super) fn insert(config: &mut Config, views: &ProjectConfigViews) {
         ),
         (
             "retraction_length",
-            &gcode.retraction_length,
-            &default_gcode.retraction_length,
-        ),
-        (
-            "retract_length",
             &gcode.retraction_length,
             &default_gcode.retraction_length,
         ),

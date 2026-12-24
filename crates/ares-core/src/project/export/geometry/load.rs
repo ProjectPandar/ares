@@ -189,11 +189,17 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
         // OrcaSlicer.cpp:4255-4256). The recorded error is not observable
         // on this route (Native exits 0 silently), so the parse attempt
         // is abandoned and the empty config stands.
-        let settings = crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(&bytes)
-            .map_or_else(
-                |_| crate::project::raw_settings::ProjectSettingsRaw::default(),
-                |(settings, _)| settings,
-            );
+        let mut settings =
+            match crate::project::raw_settings::ProjectSettingsRaw::from_embedded_json(&bytes) {
+                Ok((settings, _)) => settings,
+                Err(crate::options::json_deserialize::EmbeddedLoadError::Refusal(message)) => {
+                    return Err(SliceError::InvalidInput(message));
+                }
+                Err(_) => crate::project::raw_settings::ProjectSettingsRaw::default(),
+            };
+        if bbl_family {
+            crate::project::load::initialize_bbl_family_defaults(&mut settings);
+        }
         Some(PlainEmbedded {
             settings: Some(settings),
             bbl_family,

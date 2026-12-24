@@ -83,7 +83,20 @@ impl Filament {
             Nullable::Value(temp) if pre_heating => temp.0,
             _ => 0,
         };
-        let interface = at(&g.filament_tower_interface_print_temp.0, index).0;
+        let tower_interface = settings.process.print.enable_tower_interface_features.0;
+        let interface = if tower_interface {
+            at(&g.filament_tower_interface_print_temp.0, index).0
+        } else {
+            at(&p.nozzle_temperature.0, index).0
+        };
+        let (interface_distance, interface_length) = if tower_interface {
+            (
+                at(&g.filament_tower_interface_pre_extrusion_dist.0, index).0 as f32,
+                at(&g.filament_tower_interface_pre_extrusion_length.0, index).0 as f32,
+            )
+        } else {
+            (0.0, 0.0)
+        };
         Self {
             material: at(&g.filament_type.0, index).clone(),
             category: at(&g.filament_adhesiveness_category.0, index).0,
@@ -99,10 +112,8 @@ impl Filament {
             } else {
                 interface
             },
-            interface_distance: at(&g.filament_tower_interface_pre_extrusion_dist.0, index).0
-                as f32,
-            interface_length: at(&g.filament_tower_interface_pre_extrusion_length.0, index).0
-                as f32,
+            interface_distance,
+            interface_length,
             ironing_area: at(&g.filament_tower_ironing_area.0, index).0 as f32,
 
             area,

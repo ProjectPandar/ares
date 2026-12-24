@@ -14,6 +14,10 @@ mod profile_project;
 mod settings;
 mod volume_metadata;
 pub(crate) use profile_project::LoadedProfileProject;
+pub(crate) use settings::{
+    initialize_bbl_family_defaults, read_embedded_project_settings,
+    reject_empty_crash_slicing_vectors, reject_empty_slicing_vectors, supply_wipe_tower_defaults,
+};
 pub(crate) use settings::{materialize_embedded, normalize_embedded};
 
 use std::collections::BTreeSet;
@@ -68,7 +72,8 @@ pub fn project_config_substitutions(
     input: impl AsRef<[u8]>,
 ) -> Result<Vec<ConfigSubstitution>, SliceError> {
     let mut archive = ProjectArchive::open(input.as_ref(), ArchiveLimits::PROJECT)?;
-    let (mut raw, mut substitutions) = read_project_settings(&mut archive)?.unwrap_or_default();
+    let (mut raw, mut substitutions) =
+        settings::read_project_settings(&mut archive)?.unwrap_or_default();
     settings::normalize_embedded(&mut raw, &mut substitutions);
     Ok(substitutions)
 }
@@ -242,14 +247,17 @@ fn load_project_from_archive(
             plate_documents.push(document);
         }
     }
-    let embedded = read_project_settings(archive)?;
-    let project_settings_present = embedded.is_some();
-    let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
-    let embedded_raw =
-        (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
+    let embedded = settings::read_project_settings(archive)?;
+    let project_settings_present = embedded.is_some();
+    let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
+    if root_is_bbl_family && (capture_cli_metadata || retained_defaults.is_none()) {
+        settings::initialize_bbl_family_defaults(&mut project_settings_raw);
+    }
+    let embedded_raw =
+        (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     let upward_source = if !capture_cli_metadata || !root_is_bbl_family || !project_settings_present
     {
         Ok(None)
@@ -362,39 +370,4 @@ fn load_project_from_archive(
         embedded_raw,
         upward_source,
     })
-}
-
-fn read_project_settings(
-    archive: &mut ProjectArchive<'_>,
-) -> Result<Option<(ProjectSettingsRaw, Vec<ConfigSubstitution>)>, SliceError> {
-    // bbs_3mf.cpp:2806-2810: a failed `load_from_json` records the error
-    // and returns; the caller at :2042-2044 continues with the config as
-    // it stands (empty here, completed from defaults downstream at
-    // OrcaSlicer.cpp:4255-4256). The recorded error is only logged
-    // upstream (`log_errors`, bbs_3mf.cpp:9579); it never fails the load.
-    Ok(read_optional(archive, PROJECT_SETTINGS_PATH)?.map(|bytes| {
-        match ProjectSettingsRaw::from_embedded_json(&bytes) {
-            Ok(loaded) => loaded,
-            Err(error) => {
-                let reason = if bytes.trim_ascii() == b"{" {
-                    "[json.exception.parse_error.101] parse error at line 1, column 2: syntax error while parsing object key - unexpected end of input; expected string literal".to_owned()
-                } else {
-                    format!("[json.exception.parse_error.101] parse error: {error}")
-                };
-                let mut raw = ProjectSettingsRaw::default();
-                raw.set_embedded_parse_error(reason);
-                (raw, Vec::new())
-            }
-        }
-    }))
-}
-
-/// Read embedded project settings for paths that use the saved-export
-/// settings fallback rather than the full project loader. A missing member
-/// takes the same empty-config path as `load_project_from_archive`.
-pub(crate) fn read_embedded_project_settings(
-    input: &[u8],
-) -> Result<ProjectSettingsRaw, SliceError> {
-    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    Ok(read_project_settings(&mut archive)?.unwrap_or_default().0)
 }

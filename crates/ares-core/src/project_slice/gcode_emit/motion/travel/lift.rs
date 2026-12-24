@@ -3,6 +3,7 @@ use super::super::{EmitState, LiftMode, arc};
 mod printable_area;
 mod spiral;
 
+use printable_area::height_is_allowed_at;
 use spiral::append as append_spiral;
 
 // `libslic3r.h:52`, shared by the writer's lift and Z-travel gates.
@@ -127,17 +128,6 @@ pub(in crate::project_slice::gcode_emit) fn mode_for(
         crate::ZHopType::Normal => LiftMode::Normal,
         crate::ZHopType::Spiral => LiftMode::Spiral,
     }
-}
-
-fn height_is_allowed_at(state: &EmitState, layer_z: f64) -> bool {
-    // Raw comparisons (`GCodeWriter.cpp:633-639` gates on `m_pos.z()` with
-    // no tolerance): the writer's z is the full-precision accumulated
-    // print z, so a layer exactly at `retract_lift_below` (0.2+0.2+0.2 =
-    // 0.6000000000000001 > 0.6) is ABOVE the boundary and must not lift.
-    // An epsilon tolerance keeps those layers lifting and desyncs every
-    // following travel.
-    layer_z >= state.options.retract_lift_above
-        && (state.options.retract_lift_below == 0.0 || layer_z <= state.options.retract_lift_below)
 }
 
 pub(in crate::project_slice::gcode_emit::motion) fn is_allowed_at(
@@ -292,7 +282,12 @@ pub(in crate::project_slice::gcode_emit::motion) fn emit_pending(
     Some(raised_z)
 }
 
-pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_spiral: bool) {
+pub(super) fn append_eager(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    force_spiral: bool,
+    toolchange: bool,
+) {
     // Upstream `eager_lift` (`GCodeWriter.cpp:652-681`) gates and targets
     // the CURRENT writer position `m_pos.z()` — a second eager lift stacks
     // on the already-raised z, not the nominal layer z (`0.6` then `1.0`,
@@ -301,7 +296,10 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
     // `needs_lift` (`GCode.cpp:7678-7681,7693-7696`): eager lifts only
     // exist under a real retraction — a retracted flag set by the
     // wrapping insert with zero retraction length must not produce a hop.
-    if state.options.retraction_length <= 0.0 && !state.options.use_firmware_retraction {
+    if !toolchange
+        && state.options.retraction_length <= 0.0
+        && !state.options.use_firmware_retraction
+    {
         return;
     }
     let current_z = state.writer_z.map_or(state.layer_z, f64::from);

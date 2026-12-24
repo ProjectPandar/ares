@@ -19,14 +19,15 @@ pub(super) struct Options {
 
 impl Options {
     pub(super) fn new(full: &ProjectSettings, tool: usize) -> Self {
-        Self {
-            enabled: enabled(full, tool),
-            overhangs: at(
+        let enabled = enabled(full, tool);
+        // GCode.cpp:9790 short-circuits before reading overhangs.
+        let overhangs = enabled
+            && at(
                 &full.filament.gcode.adaptive_pressure_advance_overhangs.0,
                 tool,
             )
-            .0,
-        }
+            .0;
+        Self { enabled, overhangs }
     }
 }
 

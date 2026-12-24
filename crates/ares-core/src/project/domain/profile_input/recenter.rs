@@ -54,6 +54,9 @@ impl SavedCliBed {
         plate: Option<u32>,
         enable_timelapse: bool,
     ) -> Result<Project, SliceError> {
+        crate::project::load::supply_wipe_tower_defaults(
+            &mut project.documents.project_settings_raw,
+        );
         let printer = &project.settings().printer.remaining;
         let area = &printer.printable_area.0;
         let Some([width, depth]) = rectangle_span(area) else {

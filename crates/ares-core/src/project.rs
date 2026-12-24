@@ -86,7 +86,8 @@ pub use load::{ConfigSubstitution, load_project, load_project_with, project_conf
 pub(crate) use load::{
     LoadedProfileProject, load_project_for_profiles, load_project_for_profiles_named,
     load_project_with_preparation, load_project_with_preparation_named,
-    read_embedded_project_settings,
+    read_embedded_project_settings, reject_empty_crash_slicing_vectors,
+    reject_empty_slicing_vectors,
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};
 pub use plate_custom_gcodes::{CustomGCodeInfo, CustomGCodeMode};

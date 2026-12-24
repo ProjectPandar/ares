@@ -109,29 +109,36 @@ pub fn decode_numeric_vector(
     }
     value
         .split_terminator(',')
-        .map(|element| {
-            let element = trim_c_locale_whitespace(element);
-            if element == "nil" {
-                return nullable
-                    .then(|| element.to_owned())
-                    .ok_or_else(|| "nil value for non-nullable vector".to_owned());
-            }
-            if element.is_empty() {
-                return Err("empty numeric vector element".to_owned());
-            }
-            let number = match cxx_float_prefix_c_locale(element) {
-                // Config.hpp:951–954: a nonempty failed extraction stores
-                // num_get's zero result; only empty fields are rejected above.
-                (number, Err(FloatPrefixError::Malformed)) => number,
-                (number, _) => number,
-            };
-            let mut normalized = number.to_string();
-            if percent {
-                normalized.push('%');
-            }
-            Ok(normalized)
-        })
+        .map(|element| decode_numeric_vector_element(element, percent, nullable))
         .collect()
+}
+
+/// One `ConfigOptionFloatsTempl` element (`Config.hpp:932-958`).
+pub(crate) fn decode_numeric_vector_element(
+    element: &str,
+    percent: bool,
+    nullable: bool,
+) -> Result<String, String> {
+    let element = trim_c_locale_whitespace(element);
+    if element == "nil" {
+        return nullable
+            .then(|| element.to_owned())
+            .ok_or_else(|| "nil value for non-nullable vector".to_owned());
+    }
+    if element.is_empty() {
+        return Err("empty numeric vector element".to_owned());
+    }
+    let number = match cxx_float_prefix_c_locale(element) {
+        // Config.hpp:951–954: a nonempty failed extraction stores
+        // num_get's zero result; only empty fields are checked by the caller.
+        (number, Err(FloatPrefixError::Malformed)) => number,
+        (number, _) => number,
+    };
+    let mut normalized = number.to_string();
+    if percent {
+        normalized.push('%');
+    }
+    Ok(normalized)
 }
 
 pub(crate) fn saturate_vector_element(element: &str) -> Option<String> {
@@ -221,10 +228,16 @@ pub(crate) fn decode_scalar_string(value: &str) -> Result<String, String> {
 }
 
 pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
-    if value.is_empty() {
-        return Ok(Vec::new());
-    }
+    let (output, error) = decode_string_vector_prefix(value);
+    error.map_or(Ok(output), Err)
+}
 
+/// `unescape_strings_cstyle` pushes each completed string before a later
+/// malformed token returns false; return that prefix with the error.
+pub(crate) fn decode_string_vector_prefix(value: &str) -> (Vec<String>, Option<String>) {
+    if value.is_empty() {
+        return (Vec::new(), None);
+    }
     let mut input = value.chars().peekable();
     let mut output = Vec::new();
     loop {
@@ -232,11 +245,14 @@ pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
             input.next();
         }
         let Some(&first) = input.peek() else {
-            return Ok(output);
+            return (output, None);
         };
         let item = if first == '"' {
             input.next();
-            read_quoted_string(&mut input)?
+            match read_quoted_string(&mut input) {
+                Ok(item) => item,
+                Err(error) => return (output, Some(error)),
+            }
         } else {
             read_unquoted_string(&mut input)
         };
@@ -248,13 +264,18 @@ pub(crate) fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
             }
         }
         match input.next() {
-            None => return Ok(output),
+            None => return (output, None),
             Some(';') if input.peek().is_none() => {
                 output.push(String::new());
-                return Ok(output);
+                return (output, None);
             }
             Some(';') => {}
-            Some(_) => return Err("expected semicolon after quoted Orca string".to_owned()),
+            Some(_) => {
+                return (
+                    output,
+                    Some("expected semicolon after quoted Orca string".to_owned()),
+                );
+            }
         }
     }
 }
