@@ -1,6 +1,6 @@
 import type { PlaterEdit, WorkerRequest } from "./protocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
-import { dropPlateViewers } from "./workerViewer.js";
+import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
 
 /** Applies one `platerEdit` request to its session. */
 export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: PlaterClipboard) {
@@ -252,4 +252,19 @@ function distributeTypeCode(distributeType: "x" | "y" | "z"): 0 | 1 | 2 {
     case "z":
       return 2;
   }
+}
+
+/** Applies one `platerEdit` request to its session and returns the new layout. */
+export function handlePlaterEdit(
+  request: Extract<WorkerRequest, { kind: "platerEdit" }>,
+  sessions: Map<number, PlaterSession>,
+  clipboard: () => PlaterClipboard,
+): [unknown, Transferable[]] {
+  const session = sessions.get(request.sessionId)!;
+  if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
+  applyEdit(session, request.edit, clipboard());
+  // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
+  if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+  else if (request.edit.op !== "copySelection") dropPlateViewers(request.sessionId);
+  return [JSON.parse(session.layout()), []];
 }
