@@ -7,6 +7,8 @@ pub(in crate::project_slice::gcode_emit) use object_labels::*;
 mod travel;
 pub(in crate::project_slice::gcode_emit) use travel::begin_path_travel;
 
+use std::collections::BTreeMap;
+
 use super::{MotionOptions, arc, extruder_state};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -268,8 +270,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) avoid_boundary:
         Option<std::rc::Rc<super::path::Boundary>>,
     /// `ppi.failed_templates` (`GCode.cpp:3920-3933`): first failure per
-    /// template name; export aborts after emit (`GCode.cpp:3637-3645`).
-    pub(in crate::project_slice::gcode_emit) failed_templates: Vec<(String, String)>,
+    /// template name.
+    pub(in crate::project_slice::gcode_emit) failed_templates: BTreeMap<String, String>,
+    /// The check before a layer (`GCode.cpp:5181,5278`) found a failed template.
+    pub(in crate::project_slice::gcode_emit) stopped_by_template: bool,
 }
 
 impl EmitState {
@@ -278,10 +282,16 @@ impl EmitState {
         name: &str,
         error: &str,
     ) {
-        if !self.failed_templates.iter().any(|(key, _)| key == name) {
+        if !self.stopped_by_template {
             self.failed_templates
-                .push((name.to_owned(), error.to_owned()));
+                .entry(name.to_owned())
+                .or_insert_with(|| error.to_owned());
         }
+    }
+
+    pub(in crate::project_slice::gcode_emit) fn stop_on_template_failure(&mut self) -> bool {
+        self.stopped_by_template = !self.failed_templates.is_empty();
+        self.stopped_by_template
     }
 }
 

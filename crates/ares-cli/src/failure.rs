@@ -357,6 +357,7 @@ impl CliFailure {
 
 mod exit;
 mod mapping;
+pub(crate) mod plate;
 mod preset_stages;
 mod report;
 pub(crate) mod slicing;

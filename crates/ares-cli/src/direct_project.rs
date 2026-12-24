@@ -1,7 +1,7 @@
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
+    gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, with_output},
     preset_sources::{apply_default_filament, take_cli_config_overrides},
     slice_plates::{self, PlateOptions},
 };
@@ -222,7 +222,6 @@ pub(super) async fn run(
     let mut progress = pipe.begin_selected_project(&project, plate);
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
-    let prepare = || prepare_parent(directory, Some(&mut diagnostics.borrow_mut()));
     let filename = std::cell::OnceCell::new();
     let open = |path: &mut _| open_plate(path, filename.get(), &mut diagnostics.borrow_mut());
     enum DirectOutcome<'a> {
@@ -341,8 +340,13 @@ pub(super) async fn run(
     match outcome {
         DirectOutcome::Buffered(processed) => {
             if directory.is_some() {
-                prepare()?;
-                crate::statistics::write(&output, processed, statistics, plate, &sliced_plate)?;
+                crate::statistics::write(
+                    &output,
+                    processed,
+                    statistics,
+                    (plate, &sliced_plate),
+                    &mut diagnostics.borrow_mut(),
+                )?;
             }
         }
         DirectOutcome::Streamed(streamed, sink) => {

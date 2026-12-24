@@ -79,6 +79,7 @@
         let spiral_last_layer = group::spiral_last_layer(traversal, &entries, merged.len());
         status_layer += 1; // One status per scheduled layer (`GCode.cpp:5149,5248`).
         slicer.set_status(80, format_args!("Generating G-code: layer {status_layer}"), 0);
+        if state.stop_on_template_failure() { break; }
         slicer.check_canceled()?;
         if tool_ordering.tools_for_layer(group_z).is_empty() {
             cooling.empty_layer(output, cooling_layer_index, group_end == merged.len());

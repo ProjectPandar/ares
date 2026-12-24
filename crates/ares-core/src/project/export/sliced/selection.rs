@@ -14,37 +14,17 @@ use crate::{
     project_slice::{ProjectInput, ProjectSource, slice_saved_archive_plates},
 };
 
-pub(super) type PlateWriter<'a> = &'a dyn Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>;
+pub(super) type PlateWriter<'a> = &'a dyn Fn(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>;
 
 impl CliSavedSlicedProject<'_> {
     pub fn check_selected_import(&self, plate: u32) -> Result<(), SliceError> {
         self.loaded.project().check_selected_import(plate)
     }
 
-    pub fn has_single_saved_plate(&self) -> bool {
-        self.loaded.embedded_raw().is_some() && self.loaded.project().plates().len() == 1
-    }
-
     pub fn validate_plate_selection(&self, selection: i32) -> Result<u32, SliceError> {
         self.loaded
             .project()
             .validate_plate_selection(selection, self.loaded.is_bbl_family_3mf())
-    }
-
-    /// The caller keeps the in-progress plate for failures before packaging (OrcaSlicer.cpp:7134–7193).
-    pub fn export_single_plate_with_gcode(
-        self,
-        filename: &str,
-        (catalog, upward): (Option<&PresetCatalogHandle>, CliUpwardMachine<'_>),
-        (context, plate, overrides): (SlicerContext<'_>, &mut SlicedPlate, &ConfigOverrides),
-        publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
-    ) -> Result<Vec<u8>, SliceError> {
-        self.export_inner(
-            filename,
-            false,
-            (catalog, None, None, Some(upward)),
-            (context, Some(plate), None, overrides, Some(&publish)),
-        )
     }
 
     pub(super) fn export_selection(
@@ -219,7 +199,7 @@ impl CliSavedSlicedProject<'_> {
                     ));
                 }
                 let count = archive.objects.len() as u32;
-                publish(&processed.gcode, &report)?;
+                publish(id, &processed.gcode, &report)?;
                 let (config, member) = sliced_member(
                     processed,
                     archive,

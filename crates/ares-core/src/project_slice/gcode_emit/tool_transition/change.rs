@@ -91,7 +91,7 @@ pub(super) fn append(
         Err(error) => {
             state.record_template_failure(name, &error);
             format!(
-                "\n!!!!! Failed to process the custom G-code template {name}\n{error}!!!!! End of an error report for the custom G-code template {name}\n\n\n"
+                "\n!!!!! Failed to process the custom G-code template {name}\n{error}!!!!! End of an error report for the custom G-code template {name}\n\n"
             )
         }
     };

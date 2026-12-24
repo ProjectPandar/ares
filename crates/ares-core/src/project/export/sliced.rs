@@ -140,7 +140,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
         ),
-        publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
+        publish: impl Fn(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
     ) -> Result<Vec<u8>, CliPlateFailure> {
         if options::uses_selection(
             replacement.is_some(),
@@ -295,7 +295,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             processed.gcode = gcode.to_vec();
         }
         if let (Some(publish), Some(plate)) = (publish, plate) {
-            publish(&processed.gcode, plate)?;
+            publish(1, &processed.gcode, plate)?;
         }
         write_sliced_3mf_package(model, processed, first_id, options, extras)
     }

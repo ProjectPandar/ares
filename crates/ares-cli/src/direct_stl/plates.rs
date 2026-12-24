@@ -6,7 +6,7 @@ use ares_core::{
 
 use crate::{
     diagnostics::DiagnosticLog,
-    failure::{CliFailure, slice_error_to_failure_staged, slicing},
+    failure::{CliFailure, plate::stage_retained_gcode, slice_error_to_failure_staged, slicing},
 };
 
 use super::time_limit::SliceTimer;
@@ -101,21 +101,16 @@ pub(super) fn slice_failure(
     }
     let directory = output.parent();
     if directory.is_some_and(|parent| !parent.as_os_str().is_empty())
-        && matches!(error, SliceError::ToolpathOutsidePrintableArea { .. })
-        && let Some(write_error) =
-            slicing::stage_retained_gcode(&error, filename, output, Some(diagnostics))
+        && let Some(write_error) = stage_retained_gcode(
+            &error,
+            filename,
+            &output.with_file_name(format!("plate_{plate}.gcode")),
+            diagnostics,
+        )
     {
         error = write_error;
     }
     diagnostics.project_slice_error(directory, plate, &error);
-    if directory.is_none_or(|parent| parent.as_os_str().is_empty())
-        && let Some(failure) = slicing::retained_without_gcode(&error, output)
-    {
-        if upward.is_empty() {
-            return failure;
-        }
-        return failure.with_upward_report(upward);
-    }
     let failure = match error {
         SliceError::ModelRead(_) => CliFailure::invalid_model_input(
             input,
@@ -159,7 +154,7 @@ pub(super) fn publish(
         .parent()
         .is_some_and(|parent| !parent.as_os_str().is_empty())
     {
-        crate::statistics::write(&gcode, processed, statistics, id, &report)?;
+        crate::statistics::write(&gcode, processed, statistics, (id, &report), diagnostics)?;
     }
     completed.push((id, report));
     if let Some(timer) = timer {

@@ -346,10 +346,11 @@ pub(in crate::project_slice) fn emit_to_sink(
         output.extend_from_slice(config);
     }
     drop(export_config);
-    let tower_statistics = finish::append_filament_stats(&mut output, traversal, &state);
+    let statistics = finish::append_filament_stats(&mut output, traversal, &state);
     finish::append_compatible_stats(
         &mut output,
         traversal,
+        &statistics,
         tail_layer_count,
         state.wipe_tower.as_ref().map_or_else(
             || state.initial_filaments.total_toolchanges(),
@@ -369,7 +370,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         output,
         &state,
         traversal,
-        (&nozzle_groups, (record_moves, tower_statistics), &hybrid),
+        (&nozzle_groups, (record_moves, statistics.tower), &hybrid),
         (context, sink),
     )?;
     result.result.path_conflict = path_conflict;
