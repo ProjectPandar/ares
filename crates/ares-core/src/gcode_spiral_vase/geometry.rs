@@ -1,13 +1,11 @@
 //! Spiral-vase geometry helpers — polyline length, point projection.
 
-use crate::Point2;
-
-pub(super) fn distance(start: Point2, end: Point2) -> f64 {
-    ((end.x() - start.x()).powi(2) + (end.y() - start.y()).powi(2)).sqrt()
-}
-
 pub(super) fn distance_f32(start: [f32; 2], end: [f32; 2]) -> f32 {
-    ((end[0] - start[0]).powi(2) + (end[1] - start[1]).powi(2)).sqrt()
+    // `SpiralVaseHelpers::distance`: the float differences are promoted to
+    // double by `std::pow`, so the squared sum and sqrt stay in double.
+    let dx = f64::from(end[0] - start[0]);
+    let dy = f64::from(end[1] - start[1]);
+    (dx * dx + dy * dy).sqrt() as f32
 }
 
 pub(super) fn nearest_point_on_polyline(points: &[[f32; 2]], point: [f32; 2]) -> Option<[f32; 2]> {

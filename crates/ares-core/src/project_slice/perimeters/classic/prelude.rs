@@ -200,6 +200,7 @@ fn finish_record(
         smaller_external_minimum_spacing,
         has_gap_fill: config.gap_infill_speed > 0.0,
         detect_thin_wall: config.detect_thin_wall,
+        spiral_mode: record.spiral_mode,
         ext_perimeter_flow: record.ext_perimeter_flow,
         smaller_external_flow,
         printable_lower_slices,

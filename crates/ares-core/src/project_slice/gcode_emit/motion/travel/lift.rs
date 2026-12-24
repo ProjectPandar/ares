@@ -2,8 +2,10 @@ use super::super::{EmitState, LiftMode, arc};
 
 mod printable_area;
 mod spiral;
+mod spiral_vase;
 
 use spiral::append as append_spiral;
+pub(super) use spiral_vase::append as append_spiral_vase;
 
 // `libslic3r.h:52`, shared by the writer's lift and Z-travel gates.
 pub(in crate::project_slice::gcode_emit::motion) const EPSILON: f64 = 1e-4;
@@ -166,13 +168,10 @@ pub(super) fn enforce_allows_lift(state: &EmitState) -> bool {
     }
 }
 
-/// Upstream `_travel_to_z` feedrate (`GCodeWriter.cpp:832-842`):
-/// `travel_speed_z` when non-zero, else the first-layer or normal travel
-/// speed per `m_is_first_layer`. Every standalone `G1 Z` travel carries it.
+/// Upstream `_travel_to_z` feedrate (`GCodeWriter.cpp:1179-1194`).
 pub(in crate::project_slice::gcode_emit) fn z_feedrate(state: &EmitState) -> f64 {
     z_feedrate_at(state, state.writer_z.unwrap_or(state.layer_z))
 }
-
 pub(in crate::project_slice::gcode_emit) fn z_feedrate_at(state: &EmitState, z: f64) -> f64 {
     if state.options.z_travel_feedrate > 0.0 {
         state.options.z_travel_feedrate
@@ -181,7 +180,7 @@ pub(in crate::project_slice::gcode_emit) fn z_feedrate_at(state: &EmitState, z: 
     } else if state.on_first_layer {
         state.options.first_layer_travel_feedrate
     } else {
-        state.travel_feedrate
+        state.options.travel_feedrate
     }
 }
 
@@ -358,24 +357,6 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
     // so the following travel sees the nozzle already lifted and emits a
     // pure XY move (`will_move_z` false → `travel_to_xy`).
     state.pending_lift = None;
-}
-
-pub(super) fn append_spiral_vase(output: &mut Vec<u8>, state: &mut EmitState) {
-    if state.options.z_hop <= 0.0
-        || !(state.options.retraction_length > 0.0 || state.options.use_firmware_retraction)
-        || !is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z))
-    {
-        return;
-    }
-    let feedrate = z_feedrate(state);
-    let raised = state.writer_z.unwrap_or(state.layer_z) + state.options.z_hop;
-    let words = state.z_words(raised);
-    let formatted_feedrate = state.feedrate.format(feedrate);
-    output.extend_from_slice(format!("G1 {words} F{formatted_feedrate}\n").as_bytes());
-    state.current_feedrate = feedrate;
-    state.record_z(raised);
-    state.lifted = true;
-    state.lifted_amount = state.options.z_hop;
 }
 
 // GCodeWriter::_travel_to_z also emits the remapped fallback for a spiral.

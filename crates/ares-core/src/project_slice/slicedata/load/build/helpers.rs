@@ -40,6 +40,7 @@ pub(super) fn prelude_record(
         smaller_external_minimum_spacing: external_spacing,
         has_gap_fill: false,
         detect_thin_wall: false,
+        spiral_mode: record.spiral_mode,
         ext_perimeter_flow: record.ext_perimeter_flow,
         smaller_external_flow: record.ext_perimeter_flow,
         printable_lower_slices: None,
