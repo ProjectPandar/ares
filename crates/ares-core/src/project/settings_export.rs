@@ -164,8 +164,7 @@ pub(crate) fn export_loaded_settings(
             raw.insert(definition.key.to_owned(), value);
         }
     }
-    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
-    raw.normalize_filament_values_to_variants();
+    crate::project::export::normalize_export_settings(&mut raw);
     for key in ["different_settings_to_system", "inherits_group"] {
         if !raw.contains_key(key) {
             raw.insert_strings(key, &vec![String::new(); filament_count + 2]);

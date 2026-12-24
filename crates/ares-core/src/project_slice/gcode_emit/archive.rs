@@ -3,7 +3,9 @@ mod instances;
 mod slice_info;
 
 use super::{brim, footprint, layers};
-use crate::project::export::{erase_private_print_host_fields, write_project_settings_raw};
+use crate::project::export::{
+    erase_private_print_host_fields, normalize_export_settings, write_project_settings_raw,
+};
 use crate::project_slice::{ArchivePlate, ArchiveSource, SavedArchiveConfig};
 use crate::{PrintEstimatedStatistics, ProjectSettings, SliceError};
 use filaments::slice_filaments_info;
@@ -292,7 +294,11 @@ pub(super) fn sliced_archive(
         slice_filaments_info: slice_filaments_info(statistics, settings, facts.filament_nozzles),
         mixed_filaments_info: facts.mixed_filaments_info,
         print_sequence_by_object,
-        project_settings: write_project_settings_raw(&facts.project_settings)?,
+        project_settings: {
+            let mut raw = facts.project_settings;
+            normalize_export_settings(&mut raw);
+            write_project_settings_raw(&raw)?
+        },
         stl_model: facts.stl_model,
     })
 }

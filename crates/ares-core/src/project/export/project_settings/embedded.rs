@@ -3,7 +3,10 @@ use crate::project::raw_settings::RawConfigValue;
 use crate::{OptionValueKind, SliceError};
 
 use super::super::deferred;
-use super::{complete_preset_groups, complete_print_compatible_printers, write_raw};
+use super::{
+    complete_preset_groups, complete_print_compatible_printers, normalize_export_settings,
+    write_raw,
+};
 
 pub(in crate::project::export) fn write_embedded(
     mut raw: crate::project::raw_settings::ProjectSettingsRaw,
@@ -50,5 +53,6 @@ pub(in crate::project::export) fn write_embedded(
             &typed.printer.remaining.upward_compatible_machine.0,
         );
     }
+    normalize_export_settings(&mut materialized);
     write_raw(&materialized)
 }

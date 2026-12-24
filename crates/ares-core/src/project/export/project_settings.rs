@@ -22,6 +22,7 @@ pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceE
     complete_preset_groups(&mut raw, 1);
     // `CLI::run` overlays the dynamic config on `FullPrintConfig` and
     // applies it back (`OrcaSlicer.cpp:4252–4256`) before persisting JSON.
+    normalize_export_settings(&mut raw);
     write_raw(&raw)
 }
 
@@ -44,6 +45,7 @@ pub(super) fn write_secure(
     {
         raw.remove("plugins");
     }
+    normalize_export_settings(&mut raw);
     write_raw(&raw)
 }
 
@@ -100,6 +102,7 @@ pub(super) fn unsliced_stl_settings(
         raw.resize_refreshed_self_index(count);
     }
     if count == 0 {
+        normalize_export_settings(&mut raw);
         return Ok(raw);
     }
 
@@ -135,6 +138,7 @@ pub(super) fn unsliced_stl_settings(
             .collect::<Vec<_>>();
         raw.insert_strings("flush_multiplier", &multiplier);
     }
+    normalize_export_settings(&mut raw);
     Ok(raw)
 }
 
@@ -196,10 +200,17 @@ pub(super) fn saved_settings(
         overrides,
         count,
     )?;
-    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
+    normalize_export_settings(&mut raw);
     complete_preset_groups(&mut raw, count);
     complete_print_compatible_printers(&mut raw, project.settings());
     Ok(raw)
+}
+
+/// Shared `OrcaSlicer.cpp:4226` normalization for every exported settings
+/// serializer (3MF project settings and standalone `--export-settings`).
+pub(crate) fn normalize_export_settings(raw: &mut ProjectSettingsRaw) {
+    crate::options::project_fdm_normalization::normalize_fdm(raw);
+    raw.normalize_filament_values_to_variants();
 }
 
 fn is_fff(raw: &ProjectSettingsRaw) -> bool {
