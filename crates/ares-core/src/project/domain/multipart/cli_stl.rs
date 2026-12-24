@@ -288,6 +288,14 @@ impl Project {
             }
         }
         let count = models.len() as u32;
+        let used_filaments: BTreeSet<i32> = models
+            .iter()
+            .filter_map(|model| match model {
+                CliModel::Stl(stl) => stl.cli_filament_slot.map(|slot| slot.0),
+                _ => None,
+            })
+            .filter(|&slot| slot > 0)
+            .collect();
         let mut objects = Vec::with_capacity(models.len());
         let mut first_archive = None;
         let mut clones = 0;

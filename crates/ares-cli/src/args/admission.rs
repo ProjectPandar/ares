@@ -1,4 +1,4 @@
-use super::{Action, ConflictTiming, DirectSliceArgs, SliceArgs};
+use super::{Action, DirectSliceArgs, SliceArgs};
 
 impl DirectSliceArgs {
     pub(crate) fn strict_enabled(&self) -> bool {
@@ -37,11 +37,6 @@ impl DirectSliceArgs {
             .before_slice(Action::LoadSlicedata)
             .then_some(self.load_slicedata.as_deref())
             .flatten()
-    }
-
-    pub(crate) fn slicedata_conflict(&self) -> Option<ConflictTiming> {
-        self.actions
-            .slicedata_conflict(self.repetitions.is_some_and(|count| count > 1))
     }
 
     pub(crate) fn inspect_admission_conflict(&self) -> Option<(String, String)> {
@@ -135,18 +130,6 @@ impl DirectSliceArgs {
         }
         None
     }
-
-    pub(crate) fn help_only(&self) -> bool {
-        self.help
-            && self.selection.is_none()
-            && self.export_settings.is_none()
-            && self.export_3mf.is_none()
-            && !self.export_stl
-            && self.export_stls.is_none()
-            && self.inspect_mesh.is_none()
-            && self.inspect_paint.is_none()
-            && !self.info
-    }
 }
 
 impl DirectSliceArgs {
@@ -170,9 +153,5 @@ impl SliceArgs {
             .before_slice(Action::ExportSlicedata)
             .then_some(self.export_slicedata.as_deref())
             .flatten()
-    }
-
-    pub(crate) fn slicedata_conflict(&self) -> Option<ConflictTiming> {
-        self.actions.slicedata_conflict(false)
     }
 }

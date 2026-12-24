@@ -3,7 +3,7 @@ use std::path::Path;
 use ares_core::{CliSavedProjectTransform, GroundFace};
 use clap::ArgMatches;
 
-use super::{Cli, DirectSliceArgs, print_options};
+use super::{Cli, DirectSliceArgs};
 
 #[derive(clap::Args)]
 pub(crate) struct SavedTransformArgs {
@@ -69,27 +69,6 @@ impl SavedTransformArgs {
 }
 
 impl DirectSliceArgs {
-    pub(super) fn needs_slice_destination(&self) -> bool {
-        let Some(plate) = self.selection else {
-            return false;
-        };
-        if self.outputdir.is_some() || self.export_3mf.is_some() {
-            return false;
-        }
-        if self.supports_single_loaded_stl_slice()
-            && self.arrange.disabled()
-            && !self.convert_unit
-            && self.mtcpp.is_none()
-        {
-            return false;
-        }
-        let selected_project = plate >= 0
-            && matches!(self.inputs.as_slice(), [input] if input.extension().is_some_and(|ext| ext == "3mf"));
-        !selected_project || self.convert_unit || self.mtcpp.is_some() || self.arrange.requested()
-    }
-}
-
-impl DirectSliceArgs {
     pub(crate) fn model_metadata(&self) -> Vec<(String, String)> {
         // OrcaSlicer.cpp:8062-8067 with bbs_3mf.cpp:7285-7299: under a
         // non-empty makerlab name, the MakerLab pair enters the writer map
@@ -149,30 +128,6 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     let args = &mut cli.direct;
     let saved_project_slice = supports_saved_slice(args);
     let inspect_route = args.inspected() || args.strict_only_route();
-    if args.ensure_on_bed.is_some()
-        && !args.supports_single_loaded_stl_slice()
-        && !supports_saved_slice(args)
-        && !inspect_route
-    {
-        clap::Error::raw(
-            clap::error::ErrorKind::ArgumentConflict,
-            "--ensure-on-bed requires one STL with loaded presets, --slice 0 and --outputdir",
-        )
-        .exit();
-    }
-    if cli.command.is_none()
-        && args.export_3mf.is_none()
-        && !args.export_stl
-        && args.orient.is_some()
-        && args.selection.is_none()
-        && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
-        && !crate::direct_stl::orient::supports_slice_orientation(args)
-        && !inspect_route
-    {
-        print_options::command()
-            .mut_arg("orient", |arg| arg.requires("model_export"))
-            .get_matches();
-    }
     let ground = if saved_project_slice
         || inspect_route
         || (cli.command.is_none()

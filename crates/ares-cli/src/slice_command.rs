@@ -120,12 +120,15 @@ pub(super) async fn run(
             .unwrap_or_default();
         let context =
             crate::gcode_file_sink::with_output(context, (input_file, &output), &output_name);
+        let pipe = crate::progress_pipe::ProgressPipe::default();
         return slice_plates::run(
             args.into(),
             (selection, input_arc.clone(), preloaded_project),
             &overrides,
             (context, warnings, &output_name),
-        );
+            &pipe,
+        )
+        .map(|_| ());
     }
     let load_settings = args
         .load_settings

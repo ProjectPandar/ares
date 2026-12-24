@@ -19,7 +19,7 @@ pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     }
 }
 
-pub(super) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
+pub(crate) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
     // OrcaSlicer.cpp:1677–1690 checks prerequisites before reading the input files.
     if args.clone_objects.is_empty() {
         return Ok(());
@@ -45,7 +45,7 @@ pub(super) fn active(args: &DirectSliceArgs) -> bool {
     args.clone_objects.iter().any(|&count| count > 1)
 }
 
-pub(super) fn count(
+pub(crate) fn count(
     args: &DirectSliceArgs,
     index: usize,
     output: &Path,

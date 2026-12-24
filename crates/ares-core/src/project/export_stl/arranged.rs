@@ -14,11 +14,22 @@ pub(super) struct ArrangedExportOptions {
     pub(super) repair: bool,
 }
 
+fn apply_cli_options(mut model: ImportedStl, slot: Option<i32>, clone_count: i32) -> ImportedStl {
+    if let Some(slot) = slot {
+        model = model.with_cli_filament_slot(Some(slot));
+    }
+    if clone_count > 1 {
+        model = model.with_cli_clone_count(clone_count as u16);
+    }
+    model
+}
+
 pub(super) fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     input_paths: &[String],
     presets: LoadSettingsRequest<'a>,
     options: ArrangedExportOptions,
+    (clones, filament_ids): (&[i32], &[i32]),
 ) -> Result<Vec<StlExport>, SliceError> {
     let ArrangedExportOptions {
         convert_unit,
@@ -47,6 +58,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
         StlUnit::infer_from_solid_volumes(&volumes.iter().flatten().copied().collect::<Vec<_>>())
     });
     let mut objects = Vec::new();
+    let mut mesh_slots = Vec::new();
     let mut models = Vec::with_capacity(inputs.len());
     for (index, (input, filename)) in inputs.iter().enumerate() {
         if !leaf_name(filename) {
@@ -90,6 +102,10 @@ pub(super) fn export_stls_arranged_inner<'a>(
         if repair {
             repair_meshes(&mut input_objects)?;
         }
+        let slot = filament_ids.get(index).copied().filter(|&id| id > 0);
+        let clone_count = usize::try_from(clones.get(index).copied().unwrap_or(1).max(1))
+            .expect("positive clone count");
+        let first_mesh = objects.len();
         if is_stl {
             let mut model = ImportedStl::read(input, filename)?;
             if let Some(unit) = unit {
@@ -101,9 +117,14 @@ pub(super) fn export_stls_arranged_inner<'a>(
                     .ok_or_else(|| unsupported("arranged STL export placement"))?;
                 model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
             }
-            models.push(model);
+            models.push(apply_cli_options(model, slot, clone_count as i32));
+            mesh_slots.extend(std::iter::repeat_n(first_mesh, clone_count));
         } else {
-            models.extend(input_objects.iter().map(geometry::orientation_model));
+            for (offset, mesh) in input_objects.iter().enumerate() {
+                let model = geometry::orientation_model(mesh);
+                models.push(apply_cli_options(model, slot, clone_count as i32));
+                mesh_slots.extend(std::iter::repeat_n(first_mesh + offset, clone_count));
+            }
         }
         objects.extend(input_objects);
     }
@@ -133,25 +154,16 @@ pub(super) fn export_stls_arranged_inner<'a>(
     };
     let placements =
         crate::project_slice::arranged_instance_placements(models, request, arrange_options)?;
-    if placements.len() != objects.len() {
-        return Err(unsupported("arranged STL export placement"));
-    }
-    let mut pool: Vec<Option<geometry::Mesh>> = objects.into_iter().map(Some).collect();
+    let mut used = vec![false; objects.len()];
     let mut artifacts = Vec::with_capacity(placements.len());
     for (index, placement) in placements.into_iter().enumerate() {
-        let mesh_index = pool
-            .iter()
-            .position(|mesh| {
-                mesh.as_ref().is_some_and(|mesh| {
-                    mesh.name
-                        .strip_suffix(".stl")
-                        .unwrap_or(&mesh.name)
-                        .eq_ignore_ascii_case(&placement.name)
-                        || mesh.name.eq_ignore_ascii_case(&placement.name)
-                })
-            })
+        let mesh_index = mesh_slots
+            .get(placement.source_index)
+            .copied()
             .ok_or_else(|| unsupported("arranged STL export placement"))?;
-        let mut mesh = pool[mesh_index].take().expect("position checked above");
+        let first_use = !used[mesh_index];
+        used[mesh_index] = true;
+        let mesh = &mut objects[mesh_index];
         let mut vertices = Vec::new();
         let mut faces = Vec::new();
         for placed in &placement.instances {
@@ -171,12 +183,17 @@ pub(super) fn export_stls_arranged_inner<'a>(
             vertices.extend(part);
             faces.extend(mesh.faces.iter().map(|face| face.map(|index| index + base)));
         }
-        let filename = mesh.output_filename(index);
+        let mut filename = format!("obj_{}_{}", index + 1, placement.name);
+        if !filename.ends_with(".stl") {
+            filename.push_str(".stl");
+        }
         let bytes = write_binary(&vertices, &faces)?;
         artifacts.push(StlExport {
             filename,
             bytes,
-            settings_parse_error: mesh.settings_parse_error.take(),
+            settings_parse_error: first_use
+                .then(|| mesh.settings_parse_error.take())
+                .flatten(),
         });
     }
     Ok(artifacts)

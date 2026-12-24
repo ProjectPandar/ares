@@ -139,7 +139,7 @@ fn finish_saved_meshes(meshes: Vec<geometry::Mesh>) -> Result<Vec<StlExport>, Sl
 
 mod source_paths;
 pub use source_paths::{
-    export_stls_arranged_with_source_paths,
+    export_stls_arranged_cli_with_source_paths, export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_source_paths,
     export_stls_with_unit_conversion_and_source_paths,
 };

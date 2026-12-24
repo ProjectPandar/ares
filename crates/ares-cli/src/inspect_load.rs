@@ -106,6 +106,8 @@ pub(super) fn load(
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
         preloaded,
+        clone_objects: &[],
+        load_filament_ids: &[],
     };
     let project = ares_core::load_cli_inspect_project_with_options(
         &refs,
