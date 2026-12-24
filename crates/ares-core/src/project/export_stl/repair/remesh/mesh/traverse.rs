@@ -205,46 +205,6 @@ impl Mesh {
         true
     }
 
-    pub(crate) fn signed_volume(&self) -> f64 {
-        let mut vol = 0.0;
-        for f in 0..self.faces.len() {
-            if self.faces_removed[f] {
-                continue;
-            }
-            let h = self.faces[f];
-            let a = self.points[self.source(h)];
-            let b = self.points[self.target(h)];
-            let c = self.points[self.target(self.next(h))];
-            vol += b[0] * c[1] * a[2] - b[0] * c[2] * a[1] + b[1] * c[2] * a[0]
-                - b[1] * c[0] * a[2]
-                + b[2] * c[0] * a[1]
-                - b[2] * c[1] * a[0];
-        }
-        vol / 6.0
-    }
-
-    pub(crate) fn face_area(&self) -> f64 {
-        let mut area = 0.0;
-        for f in 0..self.faces.len() {
-            if self.faces_removed[f] {
-                continue;
-            }
-            let h = self.faces[f];
-            let a = self.points[self.source(h)];
-            let b = self.points[self.target(h)];
-            let c = self.points[self.target(self.next(h))];
-            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-            let n = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
-            area += (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() * 0.5;
-        }
-        area
-    }
-
     /// Live face vertices in `vertices_around_face` order.
     pub(crate) fn face_vertices(&self, f: usize) -> [usize; 3] {
         let h = self.faces[f];

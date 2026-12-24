@@ -4,14 +4,15 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    Face, Failure, cross, dot, find, minus, multi, oriented_manifold, self_intersection,
+    Face, Failure, Vertex, cross, dot, find, minus, multi, oriented_manifold, self_intersection,
     soup::{Shell, extract_group},
     union, unsupported,
 };
 
 /// The largest edge-connected shell stays in place and comes first; the
 /// others are copied out in face order (`:302-337`).
-pub(super) fn split_shells(mesh: Shell) -> Result<Vec<Shell>, Failure> {
+pub(super) fn split_shells(mut mesh: Shell) -> Result<Vec<Shell>, Failure> {
+    compact_vertices(&mut mesh);
     let mut parts = edge_components(&mesh.faces);
     if parts.is_empty() {
         return Ok(Vec::new());
@@ -25,7 +26,7 @@ pub(super) fn split_shells(mesh: Shell) -> Result<Vec<Shell>, Failure> {
     });
     let mut retained = parts.remove(largest);
     compact_faces(&mut retained);
-    let mut shells = vec![retain(&mesh, &retained)];
+    let mut shells = Vec::with_capacity(parts.len() + 1);
     for part in &parts {
         let faces: Vec<Face> = part.iter().map(|&f| mesh.faces[f]).collect();
         if oriented_manifold(&faces).is_none() {
@@ -35,6 +36,11 @@ pub(super) fn split_shells(mesh: Shell) -> Result<Vec<Shell>, Failure> {
         let sources = part.iter().map(|&f| mesh.sources[f].clone()).collect();
         shells.push(extract_group(&mesh.vertices, &faces, sources));
     }
+    mesh.faces = retained.iter().map(|&f| mesh.faces[f]).collect();
+    let source = |f: usize| std::mem::take(&mut mesh.sources[f]);
+    mesh.sources = retained.into_iter().map(source).collect();
+    compact_vertices(&mut mesh);
+    shells.insert(0, mesh);
     Ok(shells)
 }
 
@@ -57,7 +63,7 @@ fn edge_components(faces: &[Face]) -> Vec<Vec<usize>> {
 }
 
 /// Surface_mesh::collect_garbage moves the last live face into each gap.
-fn compact_faces(retained: &mut Vec<usize>) {
+pub(super) fn compact_faces(retained: &mut Vec<usize>) {
     let count = retained.len();
     let mut live = std::mem::take(retained).into_iter().peekable();
     for slot in 0..count {
@@ -68,30 +74,28 @@ fn compact_faces(retained: &mut Vec<usize>) {
     }
 }
 
-/// Unused vertices leave gaps too: once when the unit is collected, once
-/// more when the other shells are gone (Surface_mesh.h:2605-2615).
-fn retain(mesh: &Shell, retained: &[usize]) -> Shell {
+/// Unused vertices leave gaps too (Surface_mesh.h:2605-2615).
+fn compact_vertices(mesh: &mut Shell) {
+    let used: HashSet<usize> = mesh.faces.iter().flatten().copied().collect();
+    if used.len() == mesh.vertices.len() {
+        return;
+    }
     let mut slots: Vec<usize> = (0..mesh.vertices.len()).collect();
-    let faces: Vec<Face> = retained.iter().map(|&f| mesh.faces[f]).collect();
-    for live in [&mesh.faces, &faces] {
-        let used: HashSet<usize> = live.iter().flatten().copied().collect();
-        let mut i = 0;
-        while i < slots.len() {
-            if used.contains(&slots[i]) {
-                i += 1;
-            } else {
-                slots.swap_remove(i);
-            }
+    let mut i = 0;
+    while i < slots.len() {
+        if used.contains(&slots[i]) {
+            i += 1;
+        } else {
+            slots.swap_remove(i);
         }
     }
     let mut local = vec![0; mesh.vertices.len()];
     for (index, &v) in slots.iter().enumerate() {
         local[v] = index;
     }
-    Shell {
-        vertices: slots.iter().map(|&v| mesh.vertices[v]).collect(),
-        faces: faces.iter().map(|face| face.map(|v| local[v])).collect(),
-        sources: retained.iter().map(|&f| mesh.sources[f].clone()).collect(),
+    mesh.vertices = slots.iter().map(|&v| mesh.vertices[v]).collect();
+    for v in mesh.faces.iter_mut().flatten() {
+        *v = local[*v];
     }
 }
 
@@ -104,7 +108,7 @@ pub(super) fn resolve(
     tolerance: f64,
 ) -> Result<Option<Shell>, Failure> {
     let count = shells.len();
-    let volumes = shells.iter().map(measure).collect::<Vec<_>>();
+    let volumes = shells.iter().map(shell_measure).collect::<Vec<_>>();
     let mut volumes = volumes.into_iter();
     let mut kept_volumes = Vec::with_capacity(count);
     shells.retain(|shell| {
@@ -128,7 +132,7 @@ pub(super) fn resolve(
         {
             modified = true;
             for piece in pieces {
-                resolved_volumes.push(measure(&piece).0);
+                resolved_volumes.push(shell_measure(&piece).0);
                 resolved_shells.push(piece);
             }
             continue;
@@ -181,15 +185,24 @@ pub(super) fn resolve(
     Ok(modified.then_some(result))
 }
 
-/// Signed volume and area.
-fn measure(shell: &Shell) -> (f64, f64) {
-    let origin = shell.vertices[shell.faces[0][0]].map(f64::from);
+fn shell_measure(shell: &Shell) -> (f64, f64) {
+    measure(&shell.vertices, shell.faces.iter().copied())
+}
+
+/// Signed volume (`:838-847`) and `PMP::area`. A face starts at the target of
+/// its halfedge, and both sums start at the source.
+pub(super) fn measure(vertices: &[Vertex], faces: impl IntoIterator<Item = Face>) -> (f64, f64) {
     let (mut volume, mut area) = (0.0, 0.0);
-    for face in &shell.faces {
-        let [a, b, c] = face.map(|i| shell.vertices[i].map(f64::from));
-        let normal = cross(minus(b, a), minus(c, a));
-        area += dot(normal, normal).sqrt() * 0.5;
-        volume += dot(normal, minus(a, origin)) / 6.0;
+    for face in faces {
+        let [q, r, p] = face.map(|v| vertices[v]);
+        let (m01, m02, m12) = (
+            p[0] * q[1] - q[0] * p[1],
+            p[0] * r[1] - r[0] * p[1],
+            q[0] * r[1] - r[0] * q[1],
+        );
+        volume += m01 * r[2] - m02 * q[2] + m12 * p[2];
+        let normal = cross(minus(q, p), minus(r, p));
+        area += (dot(normal, normal) / 4.0).sqrt();
     }
-    (volume, area)
+    (volume / 6.0, area)
 }

@@ -17,7 +17,7 @@ mod validate;
 
 use std::collections::BTreeSet;
 
-use super::{Failure, soup::Shell};
+use super::{Failure, shells::measure, soup::Shell};
 use mesh::{Mesh, NULL};
 use projector::Projector;
 use selection::{
@@ -183,24 +183,29 @@ pub(in super::super) fn remesh_shell(
     tolerance: f64,
 ) -> Result<Option<Vec<Shell>>, Failure> {
     let mut mesh = Mesh::from_shell(&shell.vertices, &shell.faces);
-    let volume = mesh.signed_volume();
+    let volume = mesh_measure(&mesh).0;
     remove_self_intersections(faces, &mut mesh)?;
     mesh.collect_garbage();
-    let new_volume = mesh.signed_volume();
+    let new_volume = mesh_measure(&mesh).0;
     if !mesh.is_valid() || !mesh.is_closed() || (new_volume - volume).abs() > 1e-3 * volume.abs() {
         return Ok(None);
     }
     let pieces = split_shells(mesh);
     let mut kept = Vec::new();
     for piece in pieces {
-        let flat = piece.num_faces() < 4
-            || piece.signed_volume().abs() <= 0.1 * tolerance * piece.face_area();
+        let (volume, area) = mesh_measure(&piece);
+        let flat = piece.num_faces() < 4 || volume.abs() <= 0.1 * tolerance * area;
         if !flat {
             let shell = mesh_to_shell(&piece);
             kept.push(shell);
         }
     }
     Ok(Some(kept))
+}
+
+fn mesh_measure(mesh: &Mesh) -> (f64, f64) {
+    let faces = mesh.live_faces().into_iter();
+    measure(&mesh.points, faces.map(|f| mesh.face_vertices(f)))
 }
 
 fn mesh_to_shell(mesh: &Mesh) -> Shell {
