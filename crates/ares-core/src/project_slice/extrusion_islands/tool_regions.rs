@@ -3,7 +3,10 @@
 use crate::ExtrusionRole;
 use crate::project_slice::{
     fill_entities::{FillExtrusionCollection, FillExtrusionEntity, LayerFillEntities},
-    perimeters::classic::{entity_collections::ExtrusionEntity, gap_extrusion::GapFillEntity},
+    perimeters::classic::{
+        entity_collections::{ExtrusionEntity, ExtrusionEntityCollection},
+        gap_extrusion::GapFillEntity,
+    },
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +44,11 @@ pub(in crate::project_slice) fn fill_collection_usage(
 pub(in crate::project_slice) struct RegionToolUsage {
     pub(in crate::project_slice) perimeters: bool,
     pub(in crate::project_slice) inner_wall: bool,
+    /// Some collection takes the outer wall filament (`region_filament`,
+    /// `ToolOrdering.cpp:162-165`).
+    pub(in crate::project_slice) outer_wall_collection: bool,
+    /// Some collection holds inner walls only and takes their filament.
+    pub(in crate::project_slice) inner_wall_collection: bool,
     pub(in crate::project_slice) outer_wall_fill: bool,
     pub(in crate::project_slice) internal_solid: bool,
     pub(in crate::project_slice) top: bool,
@@ -109,13 +117,21 @@ pub(super) fn collect(layer: &LayerFillEntities) -> Vec<RegionToolUsage> {
     let mut regions = layer
         .perimeter_ranges
         .iter()
-        .map(|range| RegionToolUsage {
-            perimeters: !range.is_empty(),
-            inner_wall: layer.perimeters[range.clone()]
-                .iter()
-                .flat_map(|collection| &collection.entities)
-                .any(is_inner_wall),
-            ..RegionToolUsage::default()
+        .map(|range| {
+            let walls = &layer.perimeters[range.clone()];
+            let inner_only = |collection: &ExtrusionEntityCollection| {
+                collection.entities.iter().all(is_inner_wall)
+            };
+            RegionToolUsage {
+                perimeters: !range.is_empty(),
+                inner_wall: walls
+                    .iter()
+                    .flat_map(|collection| &collection.entities)
+                    .any(is_inner_wall),
+                outer_wall_collection: !walls.iter().all(inner_only),
+                inner_wall_collection: walls.iter().any(inner_only),
+                ..RegionToolUsage::default()
+            }
         })
         .collect::<Vec<_>>();
     for (region, range) in &layer.collection_ranges {
