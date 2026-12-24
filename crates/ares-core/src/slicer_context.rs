@@ -80,6 +80,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_skip_objects: &'a [i32],
     pub(crate) cli_repetitions: i32,
     pub(crate) cli_ensure_on_bed: bool,
+    pub(crate) cli_orient: bool,
     pub(crate) enable_timelapse: bool,
     pub(crate) custom_gcodes: Option<(i32, crate::CustomGCodeInfo)>,
     pub(crate) downward: Option<crate::downward::ProjectCheck<'a>>,
@@ -125,6 +126,7 @@ impl<'a> SlicerContext<'a> {
             cli_skip_objects: &[],
             cli_repetitions: 1,
             cli_ensure_on_bed: false,
+            cli_orient: false,
             enable_timelapse: false,
             custom_gcodes: None,
             downward: None,
@@ -380,7 +382,6 @@ impl<'a> SlicerContext<'a> {
     pub(crate) fn seed(&self) -> u32 {
         self.seed
     }
-
     pub(crate) fn rng(&mut self) -> &mut Mt19937 {
         &mut self.rng
     }

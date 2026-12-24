@@ -80,6 +80,7 @@ impl Project {
                 model_metadata: Default::default(),
                 preset_selection: None,
                 config_composer: super::ConfigComposer::CliRun,
+                project_presets: Vec::new(),
             },
         )
     }

@@ -24,7 +24,9 @@ pub struct CliUnsliced3mf<'a> {
     input: &'a [u8],
     filename: &'a str,
     saved: Option<(ProjectArchive<'a>, Box<LoadedProfileProject>)>,
+    many: Option<Vec<(&'a [u8], &'a str)>>,
     repair: bool,
+    min_save: bool,
 }
 
 impl<'a> CliUnsliced3mf<'a> {
@@ -50,7 +52,34 @@ impl<'a> CliUnsliced3mf<'a> {
             input,
             filename,
             saved,
+            many: None,
             repair: false,
+            min_save: false,
+        })
+    }
+
+    /// Merge several plain CLI inputs into one unsliced project.
+    pub fn admit_many(inputs: &[(&'a [u8], &'a str)]) -> Result<Self, SliceError> {
+        if inputs.is_empty() {
+            return Err(deferred("expected at least one input model"));
+        }
+        for (_, filename) in inputs {
+            if filename.is_empty() || filename.contains(['/', '\\', '\0']) {
+                return Err(invalid(
+                    "export requires a source filename without a directory",
+                ));
+            }
+            if !filename.to_ascii_lowercase().ends_with(".3mf") {
+                return Err(deferred("expected an STL or a plain 3MF"));
+            }
+        }
+        Ok(Self {
+            input: &[],
+            filename: "",
+            saved: None,
+            many: Some(inputs.to_vec()),
+            repair: false,
+            min_save: false,
         })
     }
 
@@ -58,6 +87,13 @@ impl<'a> CliUnsliced3mf<'a> {
     #[must_use]
     pub fn with_volume_repair(mut self, repair: bool) -> Self {
         self.repair = repair;
+        self
+    }
+
+    /// Omit the model members from an unsliced export (`--min-save`).
+    #[must_use]
+    pub fn with_min_save(mut self, min_save: bool) -> Self {
+        self.min_save = min_save;
         self
     }
 
@@ -115,6 +151,11 @@ impl<'a> CliUnsliced3mf<'a> {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
         });
         if let Some((archive, loaded)) = self.saved {
+            let loaded_filament_count = presets
+                .filaments
+                .iter()
+                .filter(|file| !file.json.is_empty())
+                .count();
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
@@ -139,28 +180,30 @@ impl<'a> CliUnsliced3mf<'a> {
                 SavedExportContext {
                     overrides,
                     preview_policy,
+                    min_save: self.min_save,
+                    loaded_filament_count,
                 },
             );
         }
-        if arrange.0 {
-            return Err(orient::refusal("--arrange"));
-        }
-        // The plain branch refuses --arrange above, so the argv rotation
-        // and disabled values reaching the loader are arrange.2 and
-        // arrange.1; the unsliced tuple carries no y-align argv, so the
-        // arrange job default applies (`None`).
-        let loaded = geometry::load(
-            self.input,
-            self.filename,
-            geometry::PlainLoadOptions {
-                allow_rotations: arrange.2,
-                arrange_disabled: arrange.1,
-                align_to_y_axis: None,
-                orient,
-                repair: self.repair,
-            },
-        )?;
-        let (objects, embedded) = (loaded.objects, loaded.embedded);
+        let filename = self
+            .many
+            .as_ref()
+            .and_then(|many| many.first())
+            .map_or(self.filename, |(_, name)| *name);
+        let options = geometry::PlainLoadOptions {
+            allow_rotations: arrange.2,
+            arrange_disabled: arrange.1,
+            align_to_y_axis: None,
+            orient,
+            repair: self.repair,
+        };
+        let loaded = if let Some(many) = self.many.as_ref() {
+            geometry::load_many_with_presets(many, options, &presets, overrides)?
+        } else {
+            geometry::load_with_presets(self.input, self.filename, options, &presets, overrides)?
+        };
+        let (objects, embedded, project_presets) =
+            (loaded.objects, loaded.embedded, loaded.project_presets);
         // A plain `.3mf` with no embedded record (no settings member and
         // no root metadata) and no preset files completes an empty config
         // from defaults (OrcaSlicer.cpp:4255-4256 after the bbs_3mf.cpp:2042
@@ -169,19 +212,23 @@ impl<'a> CliUnsliced3mf<'a> {
         let defaults = embedded.is_none()
             && presets.settings.is_empty()
             && presets.filaments.is_empty()
-            && self.filename.to_ascii_lowercase().ends_with(".3mf");
-        let arranged = defaults
-            || embedded
-                .as_ref()
-                .is_some_and(|embedded| !embedded.bbl_family);
+            && filename.to_ascii_lowercase().ends_with(".3mf");
+        let loaded_filament_count = presets
+            .filaments
+            .iter()
+            .filter(|file| !file.json.is_empty())
+            .count();
         let mut loaded_metadata = BTreeMap::new();
         let settings = match embedded {
             Some(embedded) => {
                 loaded_metadata = embedded.metadata;
                 match embedded.settings {
-                    Some(settings) => {
-                        project_settings::write_embedded(settings, embedded.bbl_family, overrides)?
-                    }
+                    Some(settings) => project_settings::write_embedded(
+                        settings,
+                        embedded.bbl_family,
+                        overrides,
+                        loaded_filament_count,
+                    )?,
                     // No settings member was loaded (bbs_3mf.cpp:2042 branch
                     // skipped): the empty config is completed from defaults
                     // (OrcaSlicer.cpp:4255-4256) unless preset files were
@@ -191,6 +238,7 @@ impl<'a> CliUnsliced3mf<'a> {
                             crate::project::raw_settings::ProjectSettingsRaw::default(),
                             embedded.bbl_family,
                             overrides,
+                            0,
                         )?
                     }
                     None => project_settings::write(&presets)?,
@@ -200,10 +248,11 @@ impl<'a> CliUnsliced3mf<'a> {
                 crate::project::raw_settings::ProjectSettingsRaw::default(),
                 false,
                 overrides,
+                0,
             )?,
             None => project_settings::write(&presets)?,
         };
-        let saved_plates = if arranged { loaded.plates } else { Vec::new() };
+        let saved_plates = loaded.plates;
         write_package(
             &objects,
             settings,
@@ -217,9 +266,10 @@ impl<'a> CliUnsliced3mf<'a> {
                 loaded.mesh_resources,
                 None,
                 None,
+                project_presets,
                 None,
             ),
-            None,
+            (None, self.min_save),
         )
     }
 }
@@ -227,6 +277,8 @@ impl<'a> CliUnsliced3mf<'a> {
 struct SavedExportContext<'a> {
     overrides: &'a ConfigOverrides,
     preview_policy: PreviewPolicy,
+    min_save: bool,
+    loaded_filament_count: usize,
 }
 
 fn export_saved(
@@ -241,11 +293,7 @@ fn export_saved(
     let objects = project.objects();
     let refuse =
         || deferred("expected at least one saved plate and at least one ordinary part per object");
-    if objects.is_empty()
-        || objects
-            .iter()
-            .any(|object| object.instances().is_empty() || object.volumes().is_empty())
-    {
+    if objects.is_empty() || objects.iter().any(|object| object.instances().is_empty()) {
         return Err(refuse());
     }
     let (saved, extras) =
@@ -254,7 +302,12 @@ fn export_saved(
         .previews
         .and_then(|p| p.retain(context.preview_policy));
     let auxiliary = extras.auxiliary;
-    let raw = project_settings::saved_settings(project, preparation, context.overrides)?;
+    let raw = project_settings::saved_settings(
+        project,
+        preparation,
+        context.overrides,
+        context.loaded_filament_count,
+    )?;
     let settings = project_settings::write_raw(&raw)?;
     // Without a loaded ID the writer uses the instance's ObjectBase ID
     // (bbs_3mf.cpp:8596–8601): the allocated label the importer counter
@@ -278,6 +331,7 @@ fn export_saved(
             template: super::scene::text(&raw, "template_custom_gcode"),
         },
     );
+    let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
     write_package(
         &saved.objects,
         settings,
@@ -287,12 +341,13 @@ fn export_saved(
             saved_plates,
             previews,
             auxiliary,
-            crate::project::layer_height_profiles::stored_members(project.objects())?,
+            stored_members,
             MeshResources::for_project(project, true),
             None,
             custom_gcodes,
+            project.documents().project_presets.clone(),
             saved.cut_information,
         ),
-        None,
+        (None, context.min_save),
     )
 }

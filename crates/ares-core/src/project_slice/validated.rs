@@ -371,7 +371,7 @@ fn slice_project_plate_with_archive_loaded(
             allow_mix_temp: false,
             cli: true,
             cli_mixed_filament_checks: true,
-            orient: false,
+            orient: context.cli_orient,
             upward,
             sliced_plate,
             max_triangle_count: 0,

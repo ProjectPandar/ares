@@ -1,5 +1,5 @@
 use super::geometry::SavedModel;
-use super::{Sliced, SlicedMembers, invalid, orca_tag, write_package, xml};
+use super::{Sliced, SlicedMembers, invalid, write_package, xml};
 use crate::{PresetCatalogHandle, SliceError};
 
 pub fn export_arranged_sliced_3mf(
@@ -99,6 +99,7 @@ pub fn export_arranged_sliced_3mf(
             gcode: source.processed.gcode.clone(),
         })
         .collect();
+    let loaded_metadata = &model.metadata;
     write_package(
         &model.objects,
         archives[0].1.project_settings.clone(),
@@ -113,7 +114,7 @@ pub fn export_arranged_sliced_3mf(
             plate_settings: Vec::new(),
         }),
         (
-            &orca_tag(model.orca_version.as_deref()),
+            loaded_metadata,
             Vec::new(),
             None,
             Vec::new(),
@@ -121,8 +122,9 @@ pub fn export_arranged_sliced_3mf(
             None,
             None,
             None,
+            Vec::new(),
             model.cut_information,
         ),
-        None,
+        (None, false),
     )
 }

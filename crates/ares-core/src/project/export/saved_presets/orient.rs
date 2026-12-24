@@ -15,7 +15,7 @@ pub(super) fn orient_supported(project: &crate::Project) -> bool {
         && project
             .objects()
             .iter()
-            .all(|object| !object.instances().is_empty())
+            .all(|object| !object.instances().is_empty() && !object.volumes().is_empty())
 }
 
 /// Arrange admits nonempty objects with at least one instance and volume.
@@ -35,7 +35,7 @@ pub(super) fn arrange_supported(project: &crate::Project) -> bool {
     project
         .objects()
         .iter()
-        .all(|object| !object.instances().is_empty() && !object.volumes().is_empty())
+        .all(|object| !object.instances().is_empty())
 }
 
 pub(super) fn apply(

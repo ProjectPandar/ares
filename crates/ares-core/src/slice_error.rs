@@ -25,6 +25,10 @@ pub enum SliceError {
         loaded: usize,
         embedded: usize,
     },
+    /// `bbs_3mf.cpp:2882-2888`: a `filament_settings_*.config` whose
+    /// `filament_settings_id` parsed to an empty list reaches `values[0]`,
+    /// which is undefined in Native; refused instead (ARD-0124).
+    EmbeddedFilamentPresetEmptyId,
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
     /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
@@ -262,6 +266,9 @@ impl fmt::Display for SliceError {
                 f,
                 "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {embedded} files or add the filament to the project first"
             ),
+            Self::EmbeddedFilamentPresetEmptyId => {
+                f.write_str("embedded filament preset has an empty filament_settings_id")
+            }
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
             ),

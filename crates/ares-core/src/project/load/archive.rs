@@ -107,6 +107,14 @@ fn read_archive(
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
         return Err(SliceError::InvalidInput("The selected 3mf file has been saved with a newer version of OrcaSlicer and is not compatible.".to_owned()));
     }
+    let project_presets = if identity.origin != ThreeMfOrigin::Prusa
+        && strategy.contains(LoadStrategy::LOAD_CONFIG)
+    {
+        let generator_version = super::embedded_presets::generator_version(&graph);
+        super::embedded_presets::load(&mut archive, &paths, generator_version.as_deref())?
+    } else {
+        Vec::new()
+    };
     let (loaded_raw, config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
@@ -246,6 +254,7 @@ fn read_archive(
         },
         preset_selection: None,
         config_composer: ConfigComposer::CliRun,
+        project_presets,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.unsupported_cut_information = unsupported_cut_information;

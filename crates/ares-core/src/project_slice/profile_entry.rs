@@ -11,8 +11,8 @@ mod load_helpers;
 use crate::{Project, SliceError, profiles::Placement, project::SelectedProfile};
 pub(super) use load_helpers::cli_loaded_input;
 pub(crate) use load_helpers::{
-    bed_center, center_profile_project, load_and_place, load_and_place_with_arrange_options,
-    load_and_place_with_preparation, validate_profile_source,
+    bed_center, center_profile_project, load_and_place, load_and_place_export_models,
+    load_and_place_with_arrange_options, load_and_place_with_preparation, validate_profile_source,
 };
 
 /// Loads the model with the selected profiles applied: `.3mf` inputs load
@@ -212,7 +212,7 @@ pub(super) fn load_profile_slice(
         upward_report,
         imported,
         (
-            orient_in_load,
+            (orient_in_load, false),
             (allow_rotations, align_to_y_axis, false, None),
         ),
     )?;
