@@ -178,7 +178,9 @@ project scales are passed by
 adapters, not changes to their support, fill, wall or brim algorithms.
 
 The following existing no-scale signatures remain **normal-only temporary
-compatibility shells** around the single C2 backend. Each conversion explicitly
+compatibility shells** around the single C2 backend; the large-bed wrapper
+scale chain (`2026-12-24-clipper2-large-bed-wrapper-scale.md`) threads them
+from the slicing traversal. Each conversion explicitly
 passes `CoordinateScale::Normal`; no default or fallback chooses it. Their
 large-printer attachment behavior (100 rather than upstream 10) is deferred and
 must not be claimed as parity. Do not expand project-scale plumbing here.
