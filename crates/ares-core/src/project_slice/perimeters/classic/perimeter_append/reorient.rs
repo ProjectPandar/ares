@@ -4,8 +4,8 @@
 // `reorient_perimeters` (:1117-1145).
 
 use crate::geometry::{
-    BoundingBox, CoordinateScale, ExPolygon, JoinType, clip_clipper_expolygons_with_subject_bbox,
-    diff_pl, offset_paths,
+    BoundingBox, CoordinateScale, ExPolygon, JoinType,
+    clip_clipper_expolygons_with_subject_bbox_mode, diff_pl, offset_paths,
 };
 use crate::{FloatOrPercent, RegionOptions};
 
@@ -162,7 +162,10 @@ impl<'a> ReorientPlan<'a> {
         let Some(bbox) = BoundingBox::from_polygon(&seed.polygon) else {
             return;
         };
-        let lower_chopped = clip_clipper_expolygons_with_subject_bbox(lower, bbox);
+        // `PerimeterGenerator.cpp:191-192` grows the loop box by `SCALED_EPSILON`;
+        // `:108` keeps every lower polygon the box touches whole.
+        let bbox = bbox.inflated(scale.scaled_delta(EPSILON).round() as i64);
+        let lower_chopped = clip_clipper_expolygons_with_subject_bbox_mode(lower, bbox, true);
         let delta = scale.scaled_delta(threshold - 0.5 * width) as f32;
         let Ok(limiton) = offset_paths(&lower_chopped, delta, JoinType::Miter, MITER_LIMIT) else {
             return;
