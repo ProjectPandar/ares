@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use super::{Face, Point, axes, dominant_axis, orient2d_sign, orient3d_sign};
+use super::{Face, Point, orient2d_sign, orient3d_sign, projection_axes};
 
 type Box3 = ([f32; 3], [f32; 3]);
 
@@ -106,7 +106,7 @@ fn segments_2d(a: [Point; 2], b: [Point; 2], u: usize, v: usize) -> bool {
 }
 
 fn coplanar_intersect(t1: [Point; 3], t2: [Point; 3]) -> bool {
-    let (u, v) = axes(dominant_axis(t1));
+    let (u, v) = projection_axes(t1);
     if t2.iter().any(|&p| point_in_triangle_2d(p, t1, u, v))
         || t1.iter().any(|&p| point_in_triangle_2d(p, t2, u, v))
     {
@@ -121,7 +121,7 @@ fn segment_triangle(p: Point, q: Point, tri: [Point; 3]) -> bool {
     let [a, b, c] = tri;
     let sp = orient3d_sign(a, b, c, p);
     let sq = orient3d_sign(a, b, c, q);
-    let (u, v) = axes(dominant_axis(tri));
+    let (u, v) = projection_axes(tri);
     if sp == 0 && sq == 0 {
         return point_in_triangle_2d(p, tri, u, v)
             || point_in_triangle_2d(q, tri, u, v)

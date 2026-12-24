@@ -56,7 +56,7 @@ fn same_strict_signs(p: Point, q: Point, a: Point, b: Point, c: Point) -> bool {
 }
 
 fn strictly_inside(point: Point, tri: [Point; 3]) -> bool {
-    let (u, v) = axes(dominant_axis(tri));
+    let (u, v) = projection_axes(tri);
     let signs = [
         orient2d_sign(tri[0], tri[1], point, u, v),
         orient2d_sign(tri[1], tri[2], point, u, v),
@@ -66,7 +66,7 @@ fn strictly_inside(point: Point, tri: [Point; 3]) -> bool {
 }
 
 fn coplanar_overlap(t1: [Point; 3], t2: [Point; 3]) -> bool {
-    let (u, v) = axes(dominant_axis(t1));
+    let (u, v) = projection_axes(t1);
     for p in t2 {
         if strictly_inside(p, t1) {
             return true;
@@ -91,36 +91,11 @@ fn coplanar_overlap(t1: [Point; 3], t2: [Point; 3]) -> bool {
     false
 }
 
-pub(super) fn dominant_axis(tri: [Point; 3]) -> usize {
-    let [a, b, c] = tri;
-    let sub = |p: Point, q: Point| {
-        [
-            f64::from(p[0] - q[0]),
-            f64::from(p[1] - q[1]),
-            f64::from(p[2] - q[2]),
-        ]
-    };
-    let (e1, e2) = (sub(b, a), sub(c, a));
-    let n = [
-        (e1[1] * e2[2] - e1[2] * e2[1]).abs(),
-        (e1[2] * e2[0] - e1[0] * e2[2]).abs(),
-        (e1[0] * e2[1] - e1[1] * e2[0]).abs(),
-    ];
-    if n[0] >= n[1] && n[0] >= n[2] {
-        0
-    } else if n[1] >= n[2] {
-        1
-    } else {
-        2
-    }
-}
-
-pub(super) fn axes(dropped: usize) -> (usize, usize) {
-    match dropped {
-        0 => (1, 2),
-        1 => (0, 2),
-        _ => (0, 1),
-    }
+pub(super) fn projection_axes(tri: [Point; 3]) -> (usize, usize) {
+    [(0, 1), (1, 2), (0, 2)]
+        .into_iter()
+        .find(|&(u, v)| orient2d_sign(tri[0], tri[1], tri[2], u, v) != 0)
+        .unwrap_or((0, 1))
 }
 
 /// Sign of orient3d(a, b, c, d): determinant of (b-a, c-a, d-a).
@@ -145,7 +120,7 @@ pub(super) fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
     if value.abs() > perm * f64::EPSILON * 65536.0 {
         return sign_of(value);
     }
-    exact::exact_orient3d(a, b, c, d).unwrap_or_else(|| sign_of(value))
+    exact::exact_orient3d(a, b, c, d).unwrap_or_else(|| exact::exact_orient3d_f64(fa, fb, fc, fd))
 }
 
 /// Sign of orient2d(a, b, p) on axes (u, v).
@@ -163,8 +138,9 @@ pub(super) fn orient2d_sign(a: Point, b: Point, p: Point, u: usize, v: usize) ->
     if value.abs() > perm * f64::EPSILON * 65536.0 {
         return sign_of(value);
     }
+    let f = |x: Point| [f64::from(x[u]), f64::from(x[v])];
     exact::exact_orient2d([a[u], a[v]], [b[u], b[v]], [p[u], p[v]])
-        .unwrap_or_else(|| sign_of(value))
+        .unwrap_or_else(|| exact::exact_orient2d_f64(f(a), f(b), f(p)))
 }
 
 fn sign_of(value: f64) -> i32 {
