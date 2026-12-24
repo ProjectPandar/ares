@@ -62,6 +62,9 @@ mod c4_gap_fill_loop;
 #[path = "sweep_parity/c5_support_crossing.rs"]
 mod c5_support_crossing;
 
+#[path = "sweep_parity/c6_belt_scarf.rs"]
+mod c6_belt_scarf;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
