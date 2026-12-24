@@ -1,6 +1,6 @@
 //! `ModelObject::raw_mesh/mesh` (`Model.cpp:1675-1701`) and the CLI adapter
 //! `orient(ModelObject*)` (`Orient.cpp:625-636`).
-use super::{Orientation, auto_orient_mesh};
+use super::{Orientation, OrientationReport, auto_orient_mesh, auto_orient_mesh_with_report};
 use crate::{Point3d, Project, ProjectMesh, ProjectObject, ProjectVolumeType, SliceError};
 
 /// Scores all transformed model-part instances, not each volume independently.
@@ -9,6 +9,12 @@ use crate::{Point3d, Project, ProjectMesh, ProjectObject, ProjectVolumeType, Sli
 /// (`TriangleMesh.cpp:1448-1458`), so this adapter does not propagate them.
 pub fn auto_orient_object(object: &ProjectObject) -> Result<Orientation, SliceError> {
     auto_orient_mesh(&object_mesh(object))
+}
+
+pub fn auto_orient_object_with_report(
+    object: &ProjectObject,
+) -> Result<(Orientation, OrientationReport), SliceError> {
+    auto_orient_mesh_with_report(&object_mesh(object))
 }
 
 /// `orient(ModelInstance*)` (`Orient.cpp:638-648`): score the object mesh,
@@ -46,15 +52,13 @@ pub fn auto_orient_instance(
     Ok(result)
 }
 
-pub(crate) fn apply_cli_orientation(
-    project: &mut Project,
-    plate: Option<u32>,
-) -> Result<(), SliceError> {
+pub fn apply_cli_orientation(project: &mut Project, plate: Option<u32>) -> Result<(), SliceError> {
     // An explicit plate's importer membership is established before model actions;
     // do not rematerialize pre-action volume transforms in later plate selection.
     project.prepare_import_scope(plate);
     for index in 0..project.objects().len() {
-        let result = auto_orient_object(&project.objects()[index])?;
+        let (result, report) = auto_orient_object_with_report(&project.objects()[index])?;
+        crate::plater::push_cli_orientation_report(report);
         let angles = super::super::eigen::angle_axis_euler(result.angle, result.axis);
         project.apply_object_orientation(index, angles);
     }

@@ -129,27 +129,27 @@ fn info_text(
     let mut text = String::new();
     let mut upward_report = Vec::new();
     let input_paths = args.inputs.clone();
-    for index in (0..input_paths.len()).rev() {
-        let input_path = &input_paths[index];
+    let load_error = |error| {
+        slice_error_to_failure(
+            error,
+            &report,
+            #[cfg(target_os = "linux")]
+            0,
+        )
+    };
+    let info_error = |error| {
+        info_failure(
+            error,
+            #[cfg(target_os = "linux")]
+            &report,
+        )
+    };
+    let mut loaded_inputs = Vec::with_capacity(input_paths.len());
+    for (index, input_path) in input_paths.iter().enumerate() {
         let filename = input_path
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("input.stl");
-        let load_error = |error| {
-            slice_error_to_failure(
-                error,
-                &report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        };
-        let info_error = |error| {
-            info_failure(
-                error,
-                #[cfg(target_os = "linux")]
-                &report,
-            )
-        };
         let extension = crate::input_extension(input_path);
         let (preloaded_bytes, preloaded_project) =
             if index == 0 && extension.as_deref() == Some("3mf") {
@@ -178,6 +178,8 @@ fn info_text(
             let overrides = args.print_overrides.clone();
             loaded = Some((presets, overrides));
         }
+        let mut item_text = String::new();
+        let mut item_upward = None;
         match extension.as_deref() {
             Some("3mf") => {
                 let mut opened = match preloaded_project {
@@ -188,15 +190,8 @@ fn info_text(
                     )
                     .map_err(load_error)?,
                 };
-                let source = opened.upward_source().map_err(|error| {
-                    slice_error_to_failure(
-                        error,
-                        &report,
-                        #[cfg(target_os = "linux")]
-                        0,
-                    )
-                })?;
-                upward_report = crate::compatible_machine::export_upward(source, None)?;
+                let source = opened.upward_source().map_err(load_error)?;
+                item_upward = Some(crate::compatible_machine::export_upward(source, None)?);
                 let transforms = args.saved_transform.ordered();
                 if !transforms.is_empty() {
                     opened
@@ -205,8 +200,13 @@ fn info_text(
                         .apply_cli_saved_transforms(None, transforms)
                         .map_err(load_error)?;
                 }
+                if args.orient == Some(1) {
+                    ares_core::apply_cli_orientation(opened.project_mut().unwrap(), None)
+                        .map_err(load_error)?;
+                }
                 for object in opened.project().unwrap().objects() {
-                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
+                    item_text
+                        .push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
             }
             Some("stl") => {
@@ -214,21 +214,36 @@ fn info_text(
                     Some((presets, overrides)) => {
                         let settings = as_load_settings_files(&presets.settings);
                         let filaments = as_load_settings_files(&presets.filaments);
-                        ares_core::load_cli_inspect_project_with_overrides(
+                        let options = ares_core::CliInspectOptions {
+                            loaded_sources: Some(&presets.sources),
+                            orient: args.orient == Some(1),
+                            ..Default::default()
+                        };
+                        ares_core::load_cli_inspect_project_with_options(
                             &[(input, filename)],
-                            Some(&presets.sources),
                             &settings,
                             &filaments,
                             overrides,
+                            options,
                         )
                     }
                     None => {
-                        ares_core::load_cli_inspect_project(&[(input, filename)], None, &[], &[])
+                        let options = ares_core::CliInspectOptions {
+                            orient: args.orient == Some(1),
+                            ..Default::default()
+                        };
+                        ares_core::load_cli_inspect_project_with_options(
+                            &[(input, filename)],
+                            &[],
+                            &[],
+                            &Default::default(),
+                            options,
+                        )
                     }
                 }
                 .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
-                text.push_str(&project.print_info_text().map_err(info_error)?);
+                item_text.push_str(&project.print_info_text().map_err(info_error)?);
             }
             _ => {
                 return Err(CliFailure::invalid_parameters(
@@ -238,6 +253,13 @@ fn info_text(
                 ));
             }
         }
+        loaded_inputs.push((item_text, item_upward));
+    }
+    for (item_text, item_upward) in loaded_inputs.into_iter().rev() {
+        if let Some(item_upward) = item_upward {
+            upward_report = item_upward;
+        }
+        text.push_str(&item_text);
     }
     if has_presets && loaded.is_none() {
         ExportPresets::load(
@@ -258,6 +280,7 @@ pub(super) fn print_info_only(
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let (text, _) = info_text(args, admission)?;
+    crate::orientation_table::print_pending()?;
     print_text(&text)
 }
 
@@ -281,6 +304,7 @@ pub(super) fn run(
     let (text, upward_report) = info_text(&mut args, admission)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
+    crate::orientation_table::print_pending()?;
     print_text(&text)?;
     #[cfg(target_os = "linux")]
     {

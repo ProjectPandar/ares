@@ -143,6 +143,7 @@ pub(super) async fn run(
         None
     };
     if info_before_slice && let Some(text) = &info_text {
+        crate::orientation_table::print_pending()?;
         crate::cli_info::print_text(text)?;
     }
     let mut sliced_plate = SlicedPlate::default();
@@ -380,6 +381,7 @@ pub(super) async fn run(
         )?;
     }
     if !info_before_slice && let Some(text) = &info_text {
+        crate::orientation_table::print_pending()?;
         crate::cli_info::print_text(text)?;
     }
     if let Some((destination, json)) = export_after {

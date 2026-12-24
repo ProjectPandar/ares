@@ -4,11 +4,27 @@
 //! `docs/architecture/web-plater-move-rotate-arrange.md`.
 
 mod auto_orient;
-pub(crate) use auto_orient::apply_cli_orientation;
+pub use auto_orient::apply_cli_orientation;
 pub use auto_orient::{
-    CoolingOrientation, OrientMesh, OrientParams, Orientation, auto_orient, auto_orient_mesh,
+    CoolingOrientation, OrientMesh, OrientParams, Orientation, OrientationCandidate,
+    OrientationCost, OrientationReport, auto_orient, auto_orient_mesh,
+    auto_orient_mesh_with_report,
 };
-pub use auto_orient::{auto_orient_instance, auto_orient_object};
+pub use auto_orient::{auto_orient_instance, auto_orient_object, auto_orient_object_with_report};
+
+thread_local! {
+    static CLI_ORIENTATION_REPORTS: std::cell::RefCell<Vec<OrientationReport>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn push_cli_orientation_report(report: OrientationReport) {
+    CLI_ORIENTATION_REPORTS.with(|reports| reports.borrow_mut().push(report));
+}
+
+/// Take the orientation tables produced by this thread's CLI orientation pass.
+pub fn take_cli_orientation_reports() -> Vec<OrientationReport> {
+    CLI_ORIENTATION_REPORTS.with(|reports| std::mem::take(&mut *reports.borrow_mut()))
+}
 mod align;
 pub use align::{
     AlignParent, AlignType, DistributeType, PartsAlign, PartsDistribute, PartsSelectionMode,

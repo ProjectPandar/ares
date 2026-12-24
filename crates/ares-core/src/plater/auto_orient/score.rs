@@ -1,11 +1,13 @@
 //! `Orient.cpp:346-373,402-510`: float projection, feature extraction and scoring.
-use super::{OrientParams, mesh::Mesh};
+use super::{OrientParams, mesh::Mesh, types::OrientationCost};
 use crate::geometry::mesh_normals::dot;
 
+#[derive(Clone)]
 pub(super) struct Scored {
     pub score: f32,
     pub direction: [f32; 3],
     pub cooling: Vec<f32>,
+    pub cost: OrientationCost,
 }
 pub(super) fn evaluate(
     mesh: &Mesh,
@@ -93,6 +95,15 @@ pub(super) fn evaluate(
     let contour = 4. * bottom_area.sqrt();
     let overhang = vector_sum(&overhang);
     let laf = vector_sum(&low_angle);
+    let cost = OrientationCost {
+        overhang,
+        bottom: bottom_area,
+        bottom_hull,
+        contour,
+        area_laf: laf,
+        area_projected: 0.,
+        unprintability: 0.,
+    };
     let denominator =
         p.tar_d + p.contour_f * contour + p.bottom_f * bottom_area + p.bottom_hull_f * bottom_hull;
     let numerator = overhang * p.tar_c
@@ -110,10 +121,13 @@ pub(super) fn evaluate(
         p.relative_f * numerator / (denominator + p.tar_projected_area * 0.)
     };
     score += f32::from(u8::from(bottom_area < p.bottom_min)) * 100.;
+    let mut cost = cost;
+    cost.unprintability = score;
     Scored {
         score,
         direction,
         cooling: cooling_areas,
+        cost,
     }
 }
 

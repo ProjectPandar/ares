@@ -75,3 +75,27 @@ pub struct Orientation {
     pub euler_angles: [f64; 3],
     pub cooling: Option<CoolingOrientation>,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrientationCost {
+    pub overhang: f32,
+    pub bottom: f32,
+    pub bottom_hull: f32,
+    pub contour: f32,
+    pub area_laf: f32,
+    pub area_projected: f32,
+    pub unprintability: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrientationCandidate {
+    pub direction: [f32; 3],
+    pub cost: OrientationCost,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrientationReport {
+    pub candidates: Vec<OrientationCandidate>,
+    pub best_direction: [f32; 3],
+    pub best_cost: OrientationCost,
+}

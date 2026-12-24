@@ -164,6 +164,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         && args.export_3mf.is_none()
         && !args.export_stl
         && args.orient.is_some()
+        && !args.info
         && args.selection.is_none()
         && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
         && !crate::direct_stl::orient::supports_slice_orientation(args)

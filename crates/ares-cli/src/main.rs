@@ -21,6 +21,7 @@ mod load_settings;
 mod mesh_inspect;
 mod moves_csv;
 mod native_refresh;
+mod orientation_table;
 mod paint_inspect;
 mod plugin;
 mod positional_warnings;
@@ -116,6 +117,12 @@ async fn main() {
             }
         },
     };
+    if let Err(failure) = orientation_table::print_pending() {
+        failure.report(
+            #[cfg(target_os = "linux")]
+            strict_mode,
+        );
+    }
     if let Err(failure) = result {
         #[cfg(target_os = "linux")]
         let failure = warnings.attach(failure, strict_mode);
