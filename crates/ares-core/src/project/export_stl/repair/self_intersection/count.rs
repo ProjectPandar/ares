@@ -1,9 +1,9 @@
 //! CGAL `PMP::self_intersections` pair counting
 //! (`Polygon_mesh_processing/self_intersections.h:215-305,340-522`).
 
-use std::cmp::Ordering;
+use std::ops::Range;
 
-use super::{Face, Point, axes, dominant_axis, orient2d_sign, orient3d_sign, properly_intersect};
+use super::{Face, Point, axes, dominant_axis, orient2d_sign, orient3d_sign};
 
 type Box3 = ([f32; 3], [f32; 3]);
 
@@ -32,20 +32,9 @@ fn overlaps(a: Box3, b: Box3) -> bool {
 }
 
 fn collinear(a: Point, b: Point, c: Point) -> bool {
-    let u = |p: Point, q: Point| {
-        [
-            f64::from(p[0] - q[0]),
-            f64::from(p[1] - q[1]),
-            f64::from(p[2] - q[2]),
-        ]
-    };
-    let (u, v) = (u(b, a), u(c, a));
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
-    n == [0.0; 3]
+    [(0, 1), (1, 2), (0, 2)]
+        .into_iter()
+        .all(|(u, v)| orient2d_sign(a, b, c, u, v) == 0)
 }
 
 fn shared_edge(f: Face, g: Face) -> Option<[usize; 4]> {
@@ -61,27 +50,30 @@ fn shared_edge(f: Face, g: Face) -> Option<[usize; 4]> {
     None
 }
 
-fn orientation2(p: Point, q: Point, r: Point, u: usize, v: usize) -> i32 {
-    orient2d_sign(p, q, r, u, v)
-}
-
 fn coplanar_orientation(p: Point, q: Point, r: Point, s: Point) -> i32 {
     for (u, v) in [(0, 1), (1, 2), (0, 2)] {
-        let first = orientation2(p, q, r, u, v);
+        let first = orient2d_sign(p, q, r, u, v);
         if first != 0 {
-            return first * orientation2(p, q, s, u, v);
+            return first * orient2d_sign(p, q, s, u, v);
         }
     }
     0
 }
 
+fn same_side_or_zero(signs: [i32; 3]) -> bool {
+    signs.iter().all(|&s| s >= 0) || signs.iter().all(|&s| s <= 0)
+}
+
+fn strictly_same_side(signs: [i32; 3]) -> bool {
+    signs.iter().all(|&s| s > 0) || signs.iter().all(|&s| s < 0)
+}
+
 fn point_in_triangle_2d(p: Point, [a, b, c]: [Point; 3], u: usize, v: usize) -> bool {
-    let signs = [
+    same_side_or_zero([
         orient2d_sign(a, b, p, u, v),
         orient2d_sign(b, c, p, u, v),
         orient2d_sign(c, a, p, u, v),
-    ];
-    signs.iter().all(|&s| s >= 0) || signs.iter().all(|&s| s <= 0)
+    ])
 }
 
 fn on_segment_2d(a: Point, b: Point, p: Point, u: usize, v: usize) -> bool {
@@ -115,54 +107,40 @@ fn segments_2d(a: [Point; 2], b: [Point; 2], u: usize, v: usize) -> bool {
 
 fn coplanar_intersect(t1: [Point; 3], t2: [Point; 3]) -> bool {
     let (u, v) = axes(dominant_axis(t1));
-    for p in t2 {
-        if point_in_triangle_2d(p, t1, u, v) {
-            return true;
-        }
+    if t2.iter().any(|&p| point_in_triangle_2d(p, t1, u, v))
+        || t1.iter().any(|&p| point_in_triangle_2d(p, t2, u, v))
+    {
+        return true;
     }
-    for p in t1 {
-        if point_in_triangle_2d(p, t2, u, v) {
-            return true;
-        }
-    }
-    for i in 0..3 {
-        for j in 0..3 {
-            if segments_2d([t1[i], t1[(i + 1) % 3]], [t2[j], t2[(j + 1) % 3]], u, v) {
-                return true;
-            }
-        }
-    }
-    false
+    (0..3).any(|i| {
+        (0..3).any(|j| segments_2d([t1[i], t1[(i + 1) % 3]], [t2[j], t2[(j + 1) % 3]], u, v))
+    })
 }
 
 fn segment_triangle(p: Point, q: Point, tri: [Point; 3]) -> bool {
     let [a, b, c] = tri;
     let sp = orient3d_sign(a, b, c, p);
     let sq = orient3d_sign(a, b, c, q);
+    let (u, v) = axes(dominant_axis(tri));
     if sp == 0 && sq == 0 {
-        let (u, v) = axes(dominant_axis(tri));
-        if point_in_triangle_2d(p, tri, u, v) || point_in_triangle_2d(q, tri, u, v) {
-            return true;
-        }
-        return (0..3).any(|i| segments_2d([p, q], [tri[i], tri[(i + 1) % 3]], u, v));
+        return point_in_triangle_2d(p, tri, u, v)
+            || point_in_triangle_2d(q, tri, u, v)
+            || (0..3).any(|i| segments_2d([p, q], [tri[i], tri[(i + 1) % 3]], u, v));
     }
     if sp == 0 {
-        let (u, v) = axes(dominant_axis(tri));
         return point_in_triangle_2d(p, tri, u, v);
     }
     if sq == 0 {
-        let (u, v) = axes(dominant_axis(tri));
         return point_in_triangle_2d(q, tri, u, v);
     }
     if sp == sq {
         return false;
     }
-    let signs = [
+    same_side_or_zero([
         orient3d_sign(p, q, a, b),
         orient3d_sign(p, q, b, c),
         orient3d_sign(p, q, c, a),
-    ];
-    signs.iter().all(|&s| s >= 0) || signs.iter().all(|&s| s <= 0)
+    ])
 }
 
 fn triangles_intersect(t1: [Point; 3], t2: [Point; 3]) -> bool {
@@ -170,11 +148,11 @@ fn triangles_intersect(t1: [Point; 3], t2: [Point; 3]) -> bool {
     if s.iter().all(|&o| o == 0) {
         return coplanar_intersect(t1, t2);
     }
-    if s.iter().all(|&o| o > 0) || s.iter().all(|&o| o < 0) {
+    if strictly_same_side(s) {
         return false;
     }
     let r = t1.map(|p| orient3d_sign(t2[0], t2[1], t2[2], p));
-    if r.iter().all(|&o| o > 0) || r.iter().all(|&o| o < 0) {
+    if strictly_same_side(r) {
         return false;
     }
     (0..3).any(|i| segment_triangle(t1[i], t1[(i + 1) % 3], t2))
@@ -187,12 +165,8 @@ fn faces_intersect(vertices: &[Point], f: Face, g: Face) -> bool {
     let t2 = g.map(|i| vertices[i]);
     if let Some([v0, v1, v2, v3]) = shared_edge(f, g) {
         let p = [v0, v1, v2, v3].map(|i| vertices[i]);
-        let res = orient3d_sign(p[0], p[1], p[2], p[3]) == 0
+        return orient3d_sign(p[0], p[1], p[2], p[3]) == 0
             && coplanar_orientation(p[0], p[1], p[2], p[3]) > 0;
-        if std::env::var_os("ARES_SI_DEBUG").is_some() {
-            eprintln!("EDGE res={}", res);
-        }
-        return res;
     }
     let shared = f
         .iter()
@@ -201,43 +175,26 @@ fn faces_intersect(vertices: &[Point], f: Face, g: Face) -> bool {
     if let Some((i, j)) = shared {
         let s1 = [t1[(i + 1) % 3], t1[(i + 2) % 3]];
         let s2 = [t2[(j + 1) % 3], t2[(j + 2) % 3]];
-        let x = segment_triangle(s2[0], s2[1], t1) || segment_triangle(s1[0], s1[1], t2);
-        if std::env::var_os("ARES_SI_DEBUG").is_some() {
-            eprintln!("SHARED res={}", x);
-        }
-        return x;
+        return segment_triangle(s2[0], s2[1], t1) || segment_triangle(s1[0], s1[1], t2);
     }
-    let res = triangles_intersect(t1, t2);
-    if std::env::var_os("ARES_SI_DEBUG").is_some() {
-        eprintln!(
-            "TRI res={} s={:?} {:?} {:?} {:?}",
-            res,
-            t2.map(|p| orient3d_sign(t1[0], t1[1], t1[2], p)),
-            t1.map(|p| orient3d_sign(t2[0], t2[1], t2[2], p)),
-            coplanar_intersect(t1, t2),
-            (0..3).any(|i| segment_triangle(t1[i], t1[(i + 1) % 3], t2))
-                || (0..3).any(|i| segment_triangle(t2[i], t2[(i + 1) % 3], t1))
-        );
-    }
-    res
+    triangles_intersect(t1, t2)
 }
 
 struct Node {
     bounds: Box3,
-    left: i32,
-    right: i32,
-    start: usize,
-    end: usize,
+    left: Option<usize>,
+    right: Option<usize>,
+    range: Range<usize>,
 }
 
 struct Bvh {
     boxes: Vec<Box3>,
     nodes: Vec<Node>,
-    root: i32,
+    root: Option<usize>,
 }
 
 impl Bvh {
-    fn build_range(&mut self, order: &mut [usize], start: usize) -> i32 {
+    fn build_range(&mut self, order: &mut [usize], start: usize) -> usize {
         let mut bounds = self.boxes[order[0]];
         for &i in order.iter() {
             let o = self.boxes[i];
@@ -249,17 +206,14 @@ impl Bvh {
         let idx = self.nodes.len();
         self.nodes.push(Node {
             bounds,
-            left: -1,
-            right: -1,
-            start,
-            end: start + order.len(),
+            left: None,
+            right: None,
+            range: start..start + order.len(),
         });
         if order.len() > 8 {
             let axis = (0..3)
                 .max_by(|&a, &b| {
-                    (bounds.1[a] - bounds.0[a])
-                        .partial_cmp(&(bounds.1[b] - bounds.0[b]))
-                        .unwrap_or(Ordering::Equal)
+                    (bounds.1[a] - bounds.0[a]).total_cmp(&(bounds.1[b] - bounds.0[b]))
                 })
                 .unwrap_or(0);
             let mid = order.len() / 2;
@@ -267,27 +221,24 @@ impl Bvh {
             order.select_nth_unstable_by(mid, |&a, &b| {
                 let ca = (boxes[a].0[axis] + boxes[a].1[axis]) * 0.5;
                 let cb = (boxes[b].0[axis] + boxes[b].1[axis]) * 0.5;
-                ca.partial_cmp(&cb).unwrap_or(Ordering::Equal)
+                ca.total_cmp(&cb)
             });
             let left = self.build_range(&mut order[..mid], start);
             let right = self.build_range(&mut order[mid..], start + mid);
-            self.nodes[idx].left = left;
-            self.nodes[idx].right = right;
+            self.nodes[idx].left = Some(left);
+            self.nodes[idx].right = Some(right);
         }
-        idx as i32
+        idx
     }
 
     fn build(&mut self, order: &mut [usize]) {
-        self.root = -1;
-        if !order.is_empty() {
-            self.root = self.build_range(order, 0);
-        }
+        self.root = (!order.is_empty()).then(|| self.build_range(order, 0));
     }
 
     fn query_leaf(
         &self,
         order: &[usize],
-        range: std::ops::Range<usize>,
+        range: Range<usize>,
         query: Box3,
         out: &mut impl FnMut(usize),
     ) {
@@ -298,43 +249,18 @@ impl Bvh {
         }
     }
 
-    fn query_node(&self, node: i32, order: &[usize], query: Box3, out: &mut impl FnMut(usize)) {
-        let n = &self.nodes[node as usize];
+    fn query_node(&self, node: usize, order: &[usize], query: Box3, out: &mut impl FnMut(usize)) {
+        let n = &self.nodes[node];
         if !overlaps(n.bounds, query) {
             return;
         }
-        if n.left < 0 {
-            self.query_leaf(order, n.start..n.end, query, out);
+        if let Some(left) = n.left {
+            self.query_node(left, order, query, out);
+            self.query_node(n.right.expect("two children"), order, query, out);
         } else {
-            self.query_node(n.left, order, query, out);
-            self.query_node(n.right, order, query, out);
+            self.query_leaf(order, n.range.clone(), query, out);
         }
     }
-}
-
-fn pair_intersects(
-    vertices: &[Point],
-    faces: &[Face],
-    face_ids: &[usize],
-    i: usize,
-    j: usize,
-) -> bool {
-    let fi = faces[face_ids[i]];
-    let fj = faces[face_ids[j]];
-    let a = faces_intersect(vertices, fi, fj);
-    let b = properly_intersect(vertices, fi, fj);
-    if (a || b) && std::env::var_os("ARES_SI_DEBUG").is_some() {
-        eprintln!(
-            "SIP {} {} a={} b={} {:?} {:?}",
-            face_ids[i],
-            face_ids[j],
-            a,
-            b,
-            fi.map(|k| vertices[k]),
-            fj.map(|k| vertices[k])
-        );
-    }
-    a || b
 }
 
 /// Count distinct faces involved in a CGAL self-intersection pair.
@@ -355,17 +281,18 @@ pub(crate) fn intersecting_faces(vertices: &[Point], faces: &[Face]) -> usize {
         return involved.iter().filter(|&&x| x).count();
     }
     let mut bvh = Bvh {
-        boxes: boxes.clone(),
+        boxes,
         nodes: Vec::new(),
-        root: -1,
+        root: None,
     };
-    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    let mut order: Vec<usize> = (0..bvh.boxes.len()).collect();
     bvh.build(&mut order);
-    let mut hit = vec![false; boxes.len()];
-    for i in 0..boxes.len() {
-        let query = boxes[i];
-        bvh.query_node(bvh.root, &order, query, &mut |j| {
-            if j > i && pair_intersects(vertices, faces, &face_ids, i, j) {
+    let mut hit = vec![false; bvh.boxes.len()];
+    let root = bvh.root.expect("non-empty tree");
+    for i in 0..bvh.boxes.len() {
+        let query = bvh.boxes[i];
+        bvh.query_node(root, &order, query, &mut |j| {
+            if j > i && faces_intersect(vertices, faces[face_ids[i]], faces[face_ids[j]]) {
                 hit[i] = true;
                 hit[j] = true;
             }
