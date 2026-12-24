@@ -24,6 +24,10 @@ mod inherited_bookkeeping;
 mod inherited_metadata_key_case;
 #[path = "load_settings_cli/integer_vectors.rs"]
 mod integer_vectors;
+#[path = "load_settings_cli/load_settings_project_exit_parity.rs"]
+mod load_settings_project_exit_parity;
+#[path = "load_settings_cli/load_settings_project_exit_parity_support.rs"]
+mod load_settings_project_exit_parity_support;
 #[path = "load_settings_cli/machine_only.rs"]
 mod machine_only;
 #[path = "load_settings_cli/metadata_collision.rs"]
