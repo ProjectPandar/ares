@@ -112,7 +112,7 @@ pub(super) async fn run_direct(
         !stl && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced);
     let orient_saved = args.orient == Some(1) && unsliced_project_route;
     let arrange_saved =
-        unsliced_project_route && saved::auto_arrange_saved(args, stl, sliced, &models);
+        unsliced_project_route && preflight::auto_arrange_saved(args, stl, sliced, &models);
     let unsliced_export =
         !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
     let plain_input = plain_3mf || plain_multi || obj_unsliced;

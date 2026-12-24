@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::CliFailure;
-#[cfg(target_os = "linux")]
-use crate::args::DirectSliceArgs;
+use crate::{CliFailure, args::DirectSliceArgs};
 
 /// Detect all-STL and single-OBJ positional inputs once for the export route.
 pub(super) fn input_extensions(inputs: &[PathBuf]) -> (bool, bool) {
@@ -117,4 +115,23 @@ pub(super) fn write_success_report(
             &warnings.take(),
         );
     }
+}
+
+pub(super) fn auto_arrange_saved(
+    args: &DirectSliceArgs,
+    stl: bool,
+    sliced: bool,
+    models: &[(Vec<u8>, &str)],
+) -> bool {
+    if stl || sliced || args.inputs.len() != 1 {
+        return false;
+    }
+    let Some((input, filename)) = models.first() else {
+        return args.arrange.forced();
+    };
+    if !ares_core::is_saved_project_input(input, filename) {
+        return args.arrange.forced();
+    }
+    let marked = ares_core::saved_project_is_bbl_family(input);
+    args.arrange.forced() || (!args.arrange.disabled() && !marked)
 }

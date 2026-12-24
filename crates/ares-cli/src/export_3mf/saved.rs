@@ -174,6 +174,8 @@ pub(super) fn export(
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_enable_timelapse(args.enable_timelapse)
         .with_model_metadata(&metadata)
+        .with_no_check(no_check)
+        .with_cli_warning_admission(strict_mode)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default());
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
@@ -348,6 +350,15 @@ pub(super) fn export(
         ));
     };
     let error = *error;
+    if matches!(error, SliceError::SlicingWarningsRejected) {
+        crate::failure::slicing::check_direct(
+            (diagnostics, no_check, strict_mode),
+            #[cfg(target_os = "linux")]
+            version_report,
+            (plate, &report),
+            upward_report,
+        )?;
+    }
     if !matches!(error, SliceError::TriangleCountExceedsLimit { .. }) {
         diagnostics.project_slice_error(None, plate, &error);
         let failure = crate::failure::slice_error_to_failure(
@@ -377,23 +388,4 @@ pub(super) fn export(
     #[cfg(not(target_os = "linux"))]
     let _ = report;
     Err(failure)
-}
-
-pub(super) fn auto_arrange_saved(
-    args: &DirectSliceArgs,
-    stl: bool,
-    sliced: bool,
-    models: &[(Vec<u8>, &str)],
-) -> bool {
-    if stl || sliced || args.inputs.len() != 1 {
-        return false;
-    }
-    let Some((input, filename)) = models.first() else {
-        return args.arrange.forced();
-    };
-    if !ares_core::is_saved_project_input(input, filename) {
-        return args.arrange.forced();
-    }
-    let marked = ares_core::saved_project_is_bbl_family(input);
-    args.arrange.forced() || (!args.arrange.disabled() && !marked)
 }
