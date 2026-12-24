@@ -155,12 +155,9 @@ fn independent_heads_reject_active_belt_purge() {
 
 #[test]
 fn by_object_head_change_origin_travel_matches_native() {
-    // disable_m73=1 isolates the toolchange travel from unrelated ByObject
-    // M73 ordering differences in the same fixture.
     fn base(config: &mut Map<String, Value>) {
         config.insert("enable_belt_purge_tower".into(), json!("1"));
         config.insert("print_sequence".into(), json!("by object"));
-        config.insert("disable_m73".into(), json!("1"));
     }
     type ProjectEdit = Box<dyn Fn(&mut Map<String, Value>)>;
     type ModelEdit = Box<dyn Fn(&str) -> String>;
@@ -171,7 +168,6 @@ fn by_object_head_change_origin_travel_matches_native() {
             Box::new(|config| {
                 config.insert("enable_belt_purge_tower".into(), json!("1"));
                 config.insert("print_sequence".into(), json!("by layer"));
-                config.insert("disable_m73".into(), json!("1"));
             }),
             None,
         ),
