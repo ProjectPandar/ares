@@ -334,6 +334,21 @@ pub(super) fn load_profile_slice(
             plain_align,
             Some((&preparation, project.overrides)),
         )?,
+        // OrcaSlicer.cpp:5688-5727: a saved project is packed over the plates of the loaded printer.
+        super::ProjectInput::ReplacementCliBytes {
+            arrange: crate::CliArrangeMode::Force,
+            allow_rotations,
+            allow_multicolor_oneplate,
+            ..
+        } if loaded.documents().bbl_family_3mf && project.plate.is_none_or(|plate| plate == 0) => (
+            crate::plater::arrange_cli_saved_project(
+                loaded,
+                allow_rotations,
+                allow_multicolor_oneplate,
+                Some((&preparation, project.overrides)),
+            )?,
+            !allow_rotations,
+        ),
         _ => (loaded, placed_without_rotations),
     };
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.

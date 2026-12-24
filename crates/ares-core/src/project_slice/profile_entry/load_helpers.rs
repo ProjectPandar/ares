@@ -29,16 +29,17 @@ pub(crate) fn validate_profile_source(
 /// arrange decision when the direct route marked load placement.
 pub(crate) fn cli_loaded_input<'a>(
     bytes: &'a [u8],
-    mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
+    mode: Option<(crate::CliArrangeMode, bool, Option<bool>, Option<bool>)>,
     skip_objects: &'a [i32],
     repetitions: i32,
 ) -> crate::project_slice::ProjectInput<'a> {
     match mode {
-        Some((arrange, allow_rotations, align_to_y_axis)) => {
+        Some((arrange, allow_rotations, allow_multicolor_oneplate, align_to_y_axis)) => {
             crate::project_slice::ProjectInput::ReplacementCliBytes {
                 bytes,
                 arrange,
                 allow_rotations,
+                allow_multicolor_oneplate,
                 align_to_y_axis,
                 plain_load: true,
                 skip_objects,
