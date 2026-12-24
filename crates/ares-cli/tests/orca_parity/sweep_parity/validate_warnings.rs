@@ -125,12 +125,10 @@ fn compare_case(runner: &OrcaRunner, label: &str, argv: &[OsString], expected: &
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 fn project_case(
     runner: &OrcaRunner,
     label: &str,
     source: &str,
-    extra: &[&str],
     patch: impl FnMut(&mut Value),
     expected: &[&str],
 ) {
@@ -149,30 +147,6 @@ fn project_case(
         "--outputdir".into(),
         "out".into(),
     ];
-    argv.extend(extra.iter().map(|arg| OsString::from(*arg)));
-    argv.push(input.into_os_string());
-    compare_case(runner, label, &argv, expected);
-}
-
-fn plain_project_case(
-    runner: &OrcaRunner,
-    label: &str,
-    source: &str,
-    extra: &[&str],
-    expected: &[&str],
-) {
-    let root = temp_root(&format!("warning-input-{label}-"));
-    let input = root.join("input.3mf");
-    fs::copy(repo_root().join(source), &input).unwrap();
-    let mut argv = vec![
-        "--debug".into(),
-        "2".into(),
-        "--slice".into(),
-        "0".into(),
-        "--outputdir".into(),
-        "out".into(),
-    ];
-    argv.extend(extra.iter().map(|arg| OsString::from(*arg)));
     argv.push(input.into_os_string());
     compare_case(runner, label, &argv, expected);
 }
@@ -270,7 +244,6 @@ fn gradient_temperature_and_misc_project_warnings_match_native() {
         &runner,
         "gradient",
         "tests/parity/mixed-filament-runtime/gradient-tower.3mf",
-        &[],
         |config| config["enable_mixed_color_sublayer"] = json!("0"),
         &[
             "A gradient mixed filament is used, but 'Mixed color sublayer' is disabled. The gradient will not be printed.",
@@ -321,7 +294,6 @@ fn gradient_temperature_and_misc_project_warnings_match_native() {
         &runner,
         "precise-z",
         "tests/parity/semm-ramming/R1.3mf",
-        &[],
         |config| config["precise_z_height"] = json!("1"),
         &["Enabling both precise Z height and the prime tower may cause slicing errors."],
     );
@@ -329,7 +301,6 @@ fn gradient_temperature_and_misc_project_warnings_match_native() {
         &runner,
         "clump-prj",
         "tests/parity/semm-ramming/R1.3mf",
-        &[],
         |config| {
             config["enable_wrapping_detection"] = json!("1");
             config["enable_prime_tower"] = json!("0");
@@ -342,7 +313,6 @@ fn gradient_temperature_and_misc_project_warnings_match_native() {
         &runner,
         "shrink",
         "tests/parity/semm-ramming/R1.3mf",
-        &[],
         |config| {
             config["filament_shrink"] = json!(["100%", "95%"]);
             config["enable_prime_tower"] = json!("0");
@@ -355,7 +325,6 @@ fn gradient_temperature_and_misc_project_warnings_match_native() {
         &runner,
         "precise-wall-prj",
         "tests/parity/semm-ramming/R1.3mf",
-        &[],
         |config| config["wall_sequence"] = json!("outer wall/inner wall"),
         &[
             "The precise wall option will be ignored for outer-inner or inner-outer-inner wall sequences.",

@@ -1,4 +1,4 @@
-use super::{plain_project_case, project_case};
+use super::project_case;
 
 use serde_json::json;
 
@@ -45,7 +45,6 @@ fn support_pattern_and_enforcer_warnings_match_native() {
             &runner,
             label,
             "tests/parity/semm-ramming/R1.3mf",
-            &[],
             |config| {
                 for (key, value) in values.as_object().unwrap() {
                     config[key] = value.clone();
@@ -54,12 +53,29 @@ fn support_pattern_and_enforcer_warnings_match_native() {
             &[expected],
         );
     }
-    plain_project_case(
+    project_case(
         &runner,
         "enforcer",
         "tests/parity/saved-nonordinary-volumes/enforcer.3mf",
-        &[],
+        |_| {},
         &["Support enforcers are used but support is not enabled. Please enable support."],
+    );
+}
+
+#[test]
+fn rotated_support_copies_keep_warning_order() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    project_case(
+        &runner,
+        "rot-organic-both",
+        "tests/parity/sweep-parity/rot-organic-both.3mf",
+        |_| {},
+        &[
+            "For Organic supports, two walls are supported only with the Hollow/Default base pattern.",
+            "The Lightning base pattern is not supported by this support type; Rectilinear will be used instead.",
+        ],
     );
 }
 
@@ -104,7 +120,6 @@ fn belt_brim_and_purge_warnings_match_native() {
             &runner,
             label,
             source,
-            &[],
             |config| {
                 for (key, value) in values.as_object().unwrap() {
                     config[key] = value.clone();
@@ -117,7 +132,6 @@ fn belt_brim_and_purge_warnings_match_native() {
         &runner,
         "belt-purge-by-object",
         "tests/parity/belt-placement/by-object.3mf",
-        &[],
         |config| {
             for (key, value) in config.as_object_mut().unwrap() {
                 if key.starts_with("filament_") && value.as_array().is_some_and(|v| v.len() == 1) {
@@ -144,7 +158,6 @@ fn belt_brim_and_purge_warnings_match_native() {
         &runner,
         "belt-purge-missing",
         "tests/parity/belt-placement/independent-heads-standard.3mf",
-        &[],
         |config| config["enable_belt_purge_tower"] = json!("1"),
         &[
             "The belt purge tower is enabled but the project has no purge tower object; filament changes will not be purged. Open the project in the application to generate the tower.",
@@ -161,7 +174,6 @@ fn combined_warning_order_with_motion_and_shrinkage_matches_native() {
         &runner,
         "combined-order",
         "tests/parity/semm-ramming/R1.3mf",
-        &[],
         |config| {
             config["wipe_tower_x"] = json!(["80"]);
             config["wipe_tower_y"] = json!(["120"]);
