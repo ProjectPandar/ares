@@ -240,9 +240,11 @@ impl<'a> CliSavedSlicedProject<'a> {
         ),
         publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
     ) -> Result<Vec<u8>, CliPlateFailure> {
-        if (selection != 1 || self.loaded.project().plates().len() > 1)
-            && !(replacement.is_some() && selection == 1)
-        {
+        if options::uses_selection(
+            replacement.is_some(),
+            selection,
+            self.loaded.project().plates().len(),
+        ) {
             return self.export_selection(
                 filename,
                 (selection, min_save),
