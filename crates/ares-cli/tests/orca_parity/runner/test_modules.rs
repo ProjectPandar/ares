@@ -228,6 +228,8 @@ mod plate_custom_gcode_emission;
 #[cfg(target_os = "linux")]
 #[path = "precise_seam_warnings.rs"]
 mod precise_seam_warnings;
+#[path = "preset_malformed.rs"]
+mod preset_malformed;
 #[path = "print_sequence_by_object.rs"]
 mod print_sequence_by_object;
 #[cfg(test)]
