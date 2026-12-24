@@ -150,28 +150,15 @@ impl BrimPlan {
         {
             return Ok(None);
         }
-        let grouping_resolution = scaled_f64(
-            traversal.scale,
-            traversal.resolved.views.full.process.print.resolution.0,
-        )?;
-        let volume_groups = if let Some(cached) = object.loaded_first_layer_groups() {
-            cached
-                .iter()
-                .map(|group| groups::BrimVolumeGroup {
-                    group_id: group.group_id,
-                    volume_ids: group.volume_ids.clone(),
-                    slices: group.slices.clone(),
-                })
-                .collect()
-        } else {
-            let offset_value = scaled_f64(traversal.scale, 0.05)?;
-            groups::group_volume_slices(
-                object.volume_slices(),
-                raw,
-                grouping_resolution,
-                offset_value,
-            )?
-        };
+        let volume_groups: Vec<groups::BrimVolumeGroup> = object
+            .first_layer_groups()
+            .iter()
+            .map(|group| groups::BrimVolumeGroup {
+                group_id: group.group_id,
+                volume_ids: group.volume_ids.clone(),
+                slices: group.slices.clone(),
+            })
+            .collect();
 
         let full = &traversal.resolved.views.full;
         let print = &full.process.print;
@@ -368,7 +355,7 @@ impl BrimPlan {
                 entries,
                 flow,
                 spacing,
-                resolution: grouping_resolution,
+                resolution,
                 logical_filament: region.outer_wall_filament_id.0 as usize - 1,
                 collision_volumes: bed_area::collision_volume_source(
                     traversal,

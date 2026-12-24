@@ -26,30 +26,16 @@ pub(in crate::project_slice) fn first_layer_groups(
         .predecessor
         .object;
     let (compensated, _) = object.as_parts();
-    if let Some(groups) = compensated.loaded_first_layer_groups() {
-        return Ok(groups
-            .iter()
-            .map(|group| {
-                (
-                    group.group_id,
-                    group.volume_ids.clone(),
-                    group.slices.clone(),
-                )
-            })
-            .collect());
-    }
-    let (_, slices) = compensated.as_parts();
-    let first = slices.first().map_or(&[][..], Vec::as_slice);
-    let resolution = traversal.resolved.views.full.process.print.resolution.0;
-    let groups = first_layer_groups_for_volumes(
-        compensated.volume_slices(),
-        first,
-        resolution,
-        traversal.scale,
-    )?;
-    Ok(groups
-        .into_iter()
-        .map(|group| (group.group_id, group.volume_ids, group.slices))
+    Ok(compensated
+        .first_layer_groups()
+        .iter()
+        .map(|group| {
+            (
+                group.group_id,
+                group.volume_ids.clone(),
+                group.slices.clone(),
+            )
+        })
         .collect())
 }
 
@@ -215,11 +201,8 @@ pub(super) fn group_volume_slices(
     let mut negative = Vec::new();
     for volume in slices {
         if volume.volume_type == ProjectVolumeType::NegativeVolume {
-            let mut raw = volume.layers.first().cloned().unwrap_or_default();
-            for expolygon in &mut raw {
-                expolygon.douglas_peucker(resolution);
-            }
-            negative.push(raw);
+            let first: &[geometry::ExPolygon] = volume.layers.first().map_or(&[], Vec::as_slice);
+            negative.push(first);
         } else if volume.volume_type == ProjectVolumeType::ModelPart {
             positive.push(positive_volume(
                 volume.source_volume_index,
@@ -292,7 +275,7 @@ pub(super) fn group_volume_slices(
     // first-layer slices, difference them from each group, then simplify.
     let mut neg_total = Vec::new();
     for raw in negative {
-        neg_total.extend(raw);
+        neg_total.extend(raw.iter().cloned());
     }
     if !neg_total.is_empty() {
         for group in &mut groups {
