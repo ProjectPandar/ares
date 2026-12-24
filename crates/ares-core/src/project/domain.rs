@@ -54,6 +54,7 @@ mod profile_input;
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
+mod wipe_tower_positions;
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
@@ -65,6 +66,7 @@ pub(crate) use documents::{ConfigComposer, ProjectDocuments, ProjectPreset, Proj
 pub use object::{ProjectModel, ProjectObject};
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
+pub use wipe_tower_positions::pad_wipe_tower_positions;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point3d {
     pub x: f64,
@@ -86,6 +88,9 @@ pub struct Project {
     import_scope: ImportScope,
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
+    /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
+    pub(crate) cli_sliced_count: Option<u32>,
+    pub(crate) cli_repetitions_arranged: bool,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
@@ -126,6 +131,8 @@ impl Project {
             documents,
             plate_view: false,
             cli_plate_placement: CliPlatePlacement::Unchanged,
+            cli_sliced_count: None,
+            cli_repetitions_arranged: false,
             pending_bed_reduction: None,
             merged_saved_first: false,
             merged_saved_plate_size: None,

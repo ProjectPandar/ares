@@ -56,10 +56,10 @@ mod warning_order;
 #[path = "sweep_parity/validate_warnings.rs"]
 mod validate_warnings;
 
-#[path = "sweep_parity/object_belt_brim.rs"]
-mod object_belt_brim;
 #[path = "sweep_parity/c3_lockedzag_symmetric.rs"]
 mod c3_lockedzag_symmetric;
+#[path = "sweep_parity/object_belt_brim.rs"]
+mod object_belt_brim;
 
 #[path = "sweep_parity/c4_gap_fill_loop.rs"]
 mod c4_gap_fill_loop;
@@ -102,7 +102,6 @@ mod s519_support_zero_length_speed;
 
 #[path = "sweep_parity/s062_zaa_wipe_arc.rs"]
 mod s062_zaa_wipe_arc;
-
 
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",

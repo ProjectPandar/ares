@@ -105,4 +105,3 @@ pub(super) fn write_sliced_3mf_package(
         (None, false),
     )
 }
-
