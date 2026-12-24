@@ -25,8 +25,10 @@ impl SliceOutput {
         let mut vertices = VertexBuffers::from_viewer(viewer, palettes);
         vertices.move_type_counts = move_type_counts;
         vertices.filament_legend = filament_legend;
+        let warnings = crate::warnings::json(&output.warnings, &output.validation_warnings);
         Self {
             gcode: output.gcode,
+            warnings,
             moves: output.result.moves,
             vertices,
             print_statistics: Some(output.result.print_statistics),

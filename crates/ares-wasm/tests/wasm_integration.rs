@@ -38,3 +38,5 @@ mod ripple_sin_determinism;
 mod role_filament_usage;
 #[path = "../../../tests/support/slice_project_plate_processed.rs"]
 pub(crate) mod slice_project_plate_processed_support;
+#[path = "slicing_warnings.rs"]
+mod slicing_warnings;

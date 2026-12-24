@@ -6,6 +6,7 @@ pub use cancel::CancelToken;
 mod rng;
 mod status;
 mod tree_support;
+mod validation;
 pub use cli_arrange::CliArrangeMode;
 pub(crate) use cli_arrange::CliLoadPlacement;
 pub(crate) use rng::Mt19937;
@@ -57,6 +58,7 @@ pub struct SlicerContext<'a> {
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     pending_export_warnings: Vec<crate::PrintWarning>,
+    validation_warnings: Vec<String>,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
@@ -101,6 +103,7 @@ impl<'a> SlicerContext<'a> {
             status: None,
             include_warning_statuses: false,
             pending_export_warnings: Vec::new(),
+            validation_warnings: Vec::new(),
             validation_warning: None,
             gcode_diagnostic: None,
             tree_support_diagnostic: None,
@@ -262,13 +265,6 @@ impl<'a> SlicerContext<'a> {
         }
     }
 
-    /// Receives a selected saved CLI plate's successful validation advisories before slicing.
-    #[must_use]
-    pub fn with_validation_warning(mut self, callback: &'a mut dyn FnMut(&str)) -> Self {
-        self.validation_warning = Some(callback);
-        self
-    }
-
     /// Request the output name when the supplied G-code path is a directory.
     #[must_use]
     pub fn with_gcode_filename(
@@ -285,14 +281,6 @@ impl<'a> SlicerContext<'a> {
     pub fn with_gcode_diagnostic(mut self, callback: &'a dyn Fn(GCodeDiagnostic<'_>)) -> Self {
         self.gcode_diagnostic = Some(callback);
         self
-    }
-
-    pub(crate) fn report_validation_warnings(&mut self, warnings: &[String]) {
-        if let Some(callback) = &mut self.validation_warning {
-            for warning in warnings {
-                callback(warning);
-            }
-        }
     }
 
     /// Supplies the plate triangle limit (`OrcaSlicer.cpp:6637`). Zero is unlimited.

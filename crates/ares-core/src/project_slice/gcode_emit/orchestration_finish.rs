@@ -140,5 +140,6 @@ pub(super) fn finish_to_sink(
     if let Some(warning) = processor::exclusion_volume_result::export_warning(&result.result) {
         context.record_export_warning(warning);
     }
+    result.validation_warnings = context.take_validation_warnings();
     Ok(result)
 }

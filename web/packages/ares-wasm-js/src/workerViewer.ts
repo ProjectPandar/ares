@@ -14,6 +14,7 @@ import type {
   MovesView,
   PathConflict,
   SliceResult,
+  SlicingWarning,
   Toolpaths,
   ViewColors,
   ViewRange,
@@ -87,6 +88,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
   const vertices = output.takeVertices();
   const estimation = JSON.parse(output.estimation);
   const conflictJson = output.pathConflict;
+  const warnings = JSON.parse(output.warnings) as SlicingWarning[];
   const customGcodeOverview = JSON.parse(output.customGcodeOverview());
   output.free();
   let retained = false;
@@ -141,7 +143,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths, pathConflict },
+      { gcode, toolpaths, pathConflict, warnings },
       [
         gcode.buffer,
         values.buffer,

@@ -235,6 +235,9 @@ impl PristineExport {
             let mut output = self.analysis.process(text);
             output.warnings.clone_from(&self.output.warnings);
             output
+                .validation_warnings
+                .clone_from(&self.output.validation_warnings);
+            output
         }))
     }
 

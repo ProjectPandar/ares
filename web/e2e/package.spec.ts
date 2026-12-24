@@ -18,7 +18,6 @@ const resources = process.env.ARES_PARITY_PROFILE_RESOURCES_DIR ?? `${repository
 const PACKED_FILES = [
   "LICENSE",
   "README.md",
-  "dist/alignProtocol.d.ts",
   "dist/amsSync.d.ts",
   "dist/ares-gcode-js-runner.LICENSE.txt",
   "dist/ares-gcode-js-runner.wasm",

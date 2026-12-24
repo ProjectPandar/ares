@@ -256,3 +256,63 @@ fn slicedata_load_layer_count_and_height_changes_match_native() {
         "layer metadata result mismatch: {report:?}"
     );
 }
+
+#[test]
+fn slicedata_load_logs_validation_warning_once_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = case_root("warning-once");
+    let saved = save_project(&runner, &root, MK4);
+    let saved = with_settings(
+        &saved,
+        &[
+            ("adaptive_pressure_advance", "1"),
+            ("enable_pressure_advance", "1"),
+            ("adaptive_pressure_advance_model", "0,0,0\n0,0,0"),
+        ],
+    );
+    let (name, raw) = export_cache_named(&runner, &root.join("export"), &saved);
+    let payload = repaired(&raw);
+    let reload = root.join("reload");
+    for side in ["native", "ares"] {
+        write_case(&reload.join(side), &saved, &name, &payload);
+    }
+    let args = [
+        "--debug",
+        "2",
+        "--load-slicedata",
+        "cache",
+        "--slice",
+        "1",
+        "--outputdir",
+        "out",
+        "saved.3mf",
+    ];
+    let native = run_bin(runner.bin(), &reload.join("native"), &args);
+    assert!(
+        native.status.success(),
+        "Native reload failed: {}",
+        combined(&native)
+    );
+    let ares = run_bin(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &reload.join("ares"),
+        &args,
+    );
+    assert_eq!(
+        ares.status.code(),
+        native.status.code(),
+        "Ares reload failed: {}",
+        combined(&ares)
+    );
+    let warning_count = |side: &str| {
+        fs::read_to_string(reload.join(side).join("00000.log"))
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with("got warnings: "))
+            .count()
+    };
+    assert_eq!(warning_count("native"), 1);
+    assert_eq!(warning_count("ares"), warning_count("native"), "{reload:?}");
+}
