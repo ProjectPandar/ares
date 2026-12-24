@@ -1,6 +1,9 @@
 use std::fs;
 
-use super::{ares, compare, model_archive, native, write_native_presets};
+use super::{
+    ares, compare, model_archive, native, repair_route::compare_synthetic_covered,
+    write_native_presets,
+};
 use crate::OrcaRunner;
 
 fn box_mesh(lo: [f32; 3], hi: [f32; 3]) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
@@ -211,4 +214,58 @@ fn export_stl_repair_strip_collapse_matches_native() {
 #[test]
 fn export_stl_repair_collinear_loop_centroid_fan_matches_native() {
     compare_mesh("CentroidFan.3mf", collinear_loop_centroid_fan());
+}
+
+/// The face of the hole takes the place of the removed border face.
+#[test]
+fn export_stl_repair_hole_reuses_removed_face_slots_matches_native() {
+    let vertices = vec![
+        [6.0, 4.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [4.0, 0.0, 2.0],
+        [3.0, 2.0, 0.0],
+        [0.0, 4.0, 0.0],
+        [4.0, 4.0, 0.0],
+    ];
+    let triangles = vec![[0, 1, 2], [1, 3, 2], [0, 4, 5], [0, 5, 3], [0, 1, 3]];
+    compare_synthetic_covered("ReusedSlot.stl", &vertices, &triangles);
+}
+
+/// The center of the fan falls on a vertex of the loop. The edge between them
+/// cannot be collapsed, so a star replaces the faces around it.
+#[test]
+fn export_stl_repair_fan_center_on_loop_vertex_matches_native() {
+    let vertices = vec![
+        [0.0, 6.0, 6.0],
+        [3.0, 3.0, 0.0],
+        [12.0, 0.0, 0.0],
+        [0.0, 6.0, 0.0],
+        [6.0, 0.0, 0.0],
+    ];
+    let triangles = vec![[0, 1, 2], [1, 3, 2], [3, 0, 2], [1, 0, 4], [0, 3, 4]];
+    compare_synthetic_covered("FanCenterStar.stl", &vertices, &triangles);
+}
+
+/// A fan center on a vertex of its loop, next to a second hole.
+#[test]
+fn export_stl_repair_fan_center_next_to_second_hole_matches_native() {
+    let vertices = vec![
+        [29.0, 58.0, 29.0],
+        [0.0, 29.0, 29.0],
+        [87.0, 58.0, 0.0],
+        [68.0, 65.0, 12.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 58.0, 58.0],
+        [58.0, 0.0, 87.0],
+        [87.0, 87.0, 0.0],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [3, 4, 5],
+        [2, 1, 3],
+        [1, 4, 3],
+        [2, 6, 7],
+        [0, 5, 1],
+    ];
+    compare_synthetic_covered("FanCenterSecondHole.stl", &vertices, &triangles);
 }
