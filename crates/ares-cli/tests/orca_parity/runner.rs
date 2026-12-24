@@ -160,6 +160,9 @@ mod sweep_stl_loaded_filament_ids_rr5;
 #[path = "runner/sweep_filament_dev_options.rs"]
 mod sweep_filament_dev_options;
 
+#[path = "runner/two_loaded_filament_arrange.rs"]
+mod two_loaded_filament_arrange;
+
 #[path = "runner/mesh_edge_pairing.rs"]
 mod mesh_edge_pairing;
 #[path = "runner/mesh_odd_order_admission.rs"]
