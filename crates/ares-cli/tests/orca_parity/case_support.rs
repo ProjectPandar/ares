@@ -192,6 +192,8 @@ mod cli_no_check;
 mod cli_preset_admission;
 #[path = "cli_preset_parents.rs"]
 mod cli_preset_parents;
+#[path = "cli_retract_templates.rs"]
+mod cli_retract_templates;
 #[path = "cli_third_party_copies.rs"]
 mod cli_third_party_copies;
 #[cfg(target_os = "linux")]
