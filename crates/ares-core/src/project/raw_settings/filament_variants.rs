@@ -106,32 +106,15 @@ impl ProjectSettingsRaw {
             SelfIndexRule::PresetBundleLoad => self.resize_loaded_self_index(count),
         }
         // `Preset::normalize` sizes a preset's own settings-id list to its
-        // diameter count (`Preset.cpp:592-598`); a loaded project config sizes
-        // its list to the filament (colour) count instead
-        // (`PresetBundle.cpp:6331-6333`), never truncating authored slot names
-        // when the composed diameter vector is shorter than the slot list.
-        // When the colour key is absent the CLI count comes from the authored
-        // settings list itself (`OrcaSlicer.cpp:1823`, `:1893`).
-        let names_count = match self_index_rule {
-            SelfIndexRule::Refresh => count,
-            SelfIndexRule::PresetBundleLoad => {
-                let colours = self.decoded_vector_len("filament_colour");
-                if colours > 0 {
-                    colours
-                } else {
-                    self.decoded_vector_len("filament_settings_id")
-                }
-            }
-        };
-        if let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned() {
+        // diameter count (`Preset.cpp:592-598`). A loaded project keeps the
+        // authored list: the CLI takes `filament_count` from
+        // `current_filaments_name.size()` (`OrcaSlicer.cpp:1823,1893`) and
+        // only copies it for validation (`PresetBundle.cpp:3127,3140`).
+        if matches!(self_index_rule, SelfIndexRule::Refresh)
+            && let Some(RawConfigValue::List(values)) = self.get("filament_settings_id").cloned()
+        {
             let mut values = values;
-            // A loaded project config with no filament selection keeps its
-            // empty list: the CLI filament count starts at the archive
-            // selection size (`OrcaSlicer.cpp:2528-2529`), so padding it to
-            // the colour count would invent an embedded filament.
-            if !values.is_empty() || matches!(self_index_rule, SelfIndexRule::Refresh) {
-                values.resize(names_count, RawConfigValue::Text(String::new()));
-            }
+            values.resize(count, RawConfigValue::Text(String::new()));
             self.insert(
                 "filament_settings_id".to_owned(),
                 RawConfigValue::List(values),
