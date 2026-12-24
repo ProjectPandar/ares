@@ -73,11 +73,15 @@ with `pivot = dragging_center`, `pivot_local = M_linear⁻¹ (pivot - offset)`. 
 tests preserve the bed contact, so preview, release transform and Native slice agree.
 
 While a preview is shown, the Object handle frame matches what `instance_frame` would answer for
-the previewed matrix. A Move only shifts the frame centre (and pivot) by the world translation
-`delta`, since a translation changes neither size nor axes. A Scale keeps the frame's axes and
-the drag's pivot, and recomputes centre and size by transforming every volume vertex through the
-previewed group and volume matrices and projecting it onto those axes, exactly the vertex
-projection of `Selection::get_bounding_box_in_current_reference_system` (`Selection.cpp:1159-1176`).
+the previewed matrix. The change since the cached frame is the affine map
+`M = group.matrix · baseMatrix⁻¹`. A Move shifts the frame centre (and pivot) by the world
+translation, since a translation changes neither size nor axes. A Scale keeps the frame's axes
+and the drag's pivot; when both the rest and previewed linear parts have orthogonal columns `M`
+is diagonal in those axes plus a translation, so the centre is `M` applied to the cached centre
+(covering scaling about the pivot and any move) and the size is `|f|` times the cached size.
+Otherwise, as for a skewed linear part, it transforms every volume vertex through the previewed
+group and volume matrices and projects it onto those axes, exactly the vertex projection of
+`Selection::get_bounding_box_in_current_reference_system` (`Selection.cpp:1159-1176`).
 The box therefore follows the scaled object during the drag, including when the instance offset
 is not the box centre (where the offset changes but the box centre can stay). A skewed linear
 part, such as an object turned and then scaled in World coordinates before entering Object mode,
