@@ -17,6 +17,7 @@ import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
+import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
 import { StepMeshDialog } from "./StepMeshDialog";
@@ -179,6 +180,7 @@ export function Shell() {
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <EngineCrashDialog />
       <DiscardProcessDialog />
+      <SpiralVaseDialog />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

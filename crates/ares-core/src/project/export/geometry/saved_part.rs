@@ -59,9 +59,14 @@ pub(in crate::project::export) fn saved_part(
 pub(in crate::project::export) fn volume_config_metadata(
     volume: &crate::ProjectVolume,
 ) -> Result<Vec<Metadata>, SliceError> {
-    Ok(volume
-        .region_overrides()
-        .serialized_options()?
+    let mut config = volume.region_overrides().serialized_options()?;
+    config.extend(
+        volume
+            .other_options
+            .iter()
+            .map(|entry| (entry.key.clone(), entry.value.clone())),
+    );
+    Ok(config
         .into_iter()
         .map(|(key, value)| Metadata {
             key: if volume.precise_seam().is_some() {

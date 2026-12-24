@@ -85,6 +85,6 @@ export async function discardSnapshot() {
 async function load(index: number) {
   const { id, currentPlate, selectedObject, selectedInstance, filamentSelection, scene } = snapshots[index];
   const layout = await useApp.getState().plater!.loadSnapshot(id);
-  useApp.setState({ selectedObject, selectedInstance, filamentSelection });
+  useApp.setState({ selectedObject, selectedInstance, filamentSelection, spiralVasePrompt: null });
   applyLayout(layout, currentPlate, scene.objects, scene);
 }
