@@ -7,7 +7,7 @@ use std::{
 use ares_core::{CliPresetProject, ConfigOverrides, LoadSettingsRequest, SliceError};
 
 use crate::{
-    args::{DirectSliceArgs, ProjectActionArgs},
+    args::{Action, DirectSliceArgs, ProjectActionArgs},
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     preset_sources::{ExportPresets, as_load_settings_files},
@@ -83,14 +83,13 @@ pub(super) fn prepare(
     args: &DirectSliceArgs,
     report: &Path,
     overrides: &ConfigOverrides,
-    before_slice: bool,
 ) -> Result<Pending, CliFailure> {
     let Some(destination) = args.export_settings.as_deref() else {
         return Ok(None);
     };
     let request = saved_export(args, report, overrides);
     let document = export_json(&request, None, None, false, None).map(|(json, _)| json);
-    if before_slice {
+    if args.actions.before_slice(Action::ExportSettings) {
         write(destination, &document?)?;
         Ok(None)
     } else {
@@ -131,7 +130,7 @@ pub(super) fn reject_export_stdout_conflicts(
         return Ok(());
     }
     // OrcaSlicer.cpp:1453–1467 checks actions in argv order before transforms.
-    let flag = if args.selection.is_some() && !args.export_3mf_before_slice {
+    let flag = if args.selection.is_some() && !args.actions.before_slice(Action::Export3mf) {
         "slice"
     } else {
         "export-3mf"

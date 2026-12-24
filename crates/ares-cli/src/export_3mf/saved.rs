@@ -12,7 +12,7 @@ pub(super) fn export(
     args: &mut DirectSliceArgs,
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
-    (warnings, version_report, export_before_slice): (&mut PositionalWarnings, &Path, bool),
+    (warnings, version_report): (&mut PositionalWarnings, &Path),
     (upward_report, completed, overrides, pipe): (
         &mut Vec<String>,
         &mut Vec<(u32, SlicedPlate)>,
@@ -119,8 +119,7 @@ pub(super) fn export(
         }
         return Ok(Err(error));
     }
-    let pending =
-        crate::settings_export::prepare(args, version_report, overrides, export_before_slice)?;
+    let pending = crate::settings_export::prepare(args, version_report, overrides)?;
     let metadata = args.model_metadata();
     let upward = CliUpwardMachine {
         source,
@@ -128,6 +127,7 @@ pub(super) fn export(
         report: upward_report,
     };
     let strict_mode = args.strict_enabled();
+    let no_check = args.slice_no_check();
     let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
     let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
         diagnostics.borrow_mut().gcode_diagnostic(None, event)
@@ -171,7 +171,7 @@ pub(super) fn export(
     if selected && project.has_single_saved_plate() {
         let context = context
             .with_cli_manual_filament_check()
-            .with_no_check(args.no_check)
+            .with_no_check(no_check)
             .with_cli_path_conflict_check()
             .with_cli_warning_admission(strict_mode);
         let mut plate = SlicedPlate::default();
@@ -200,7 +200,7 @@ pub(super) fn export(
         let diagnostics = diagnostics.into_inner();
         if matches!(result, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
             crate::failure::slicing::check_direct(
-                (diagnostics, args.no_check, strict_mode),
+                (diagnostics, no_check, strict_mode),
                 #[cfg(target_os = "linux")]
                 version_report,
                 (1, &plate),
@@ -255,7 +255,7 @@ pub(super) fn export(
             error,
             failure_output,
             (1, &plate),
-            (diagnostics, failure_directory, args.no_check),
+            (diagnostics, failure_directory, no_check),
             (output_name.get(), true),
         )
         .with_upward_report(std::mem::take(upward_report));
@@ -349,7 +349,7 @@ pub(super) fn export(
         version_report,
         #[cfg(target_os = "linux")]
         plate,
-        args.no_check,
+        no_check,
     )
     .with_upward_report(std::mem::take(upward_report));
     #[cfg(target_os = "linux")]

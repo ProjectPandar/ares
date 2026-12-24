@@ -98,3 +98,19 @@ pub(super) fn slice(
         result => result.map(Some),
     })
 }
+
+pub(super) fn replacement_refresh_settings<'a>(
+    uptodate: bool,
+    settings: Option<&'a str>,
+    files: (Option<&[String]>, Option<&[String]>),
+) -> Option<&'a str> {
+    uptodate
+        .then(|| settings.filter(|list| !list.is_empty()).unwrap_or(""))
+        .filter(|_| {
+            [files.0, files.1]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|label| !label.is_empty())
+        })
+}

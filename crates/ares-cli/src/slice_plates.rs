@@ -8,8 +8,8 @@ use ares_core::{
 mod admission;
 mod downward;
 mod options;
+mod publication;
 mod time_limit;
-
 use crate::{
     failure::CliFailure,
     native_refresh,
@@ -386,15 +386,12 @@ pub(super) fn run(
         return Err(failure);
     }
     crate::settings_export::finish(pending_export)?;
-    #[cfg(target_os = "linux")]
-    pipe.finish_project();
-    #[cfg(target_os = "linux")]
-    crate::result_json::write_plate_batch(
+    publication::finish(
+        (args.slicedata_conflict_after_slice, args.strict, selection),
         &result_path,
-        (selection as u32, args.strict),
-        warnings.take(),
-        (&upward_report, &downward_report),
-        &completed,
-    );
-    Ok(())
+        warnings,
+        (&upward_report, &downward_report, completed),
+        #[cfg(target_os = "linux")]
+        &pipe,
+    )
 }
