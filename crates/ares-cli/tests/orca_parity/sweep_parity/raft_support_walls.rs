@@ -84,3 +84,26 @@ fn raft_base_polygons_keep_native_coordinates() {
         &["extruder_idler.obj"],
     );
 }
+
+/// `first_layer_print_min/max` is the box of the first layer hull
+/// (`GCode.cpp:3926-3933`), which the object islands join only with a brim or
+/// when nothing else is printed (`Print.cpp:3863-3872,4649-4659`).
+#[test]
+fn first_layer_print_box_is_the_first_layer_hull() {
+    let part = |value: &str| {
+        format!("{{int({value}*1000)}}/{{int(({value}*1000-int({value}*1000))*1000000)}}")
+    };
+    let start = format!(
+        "; min {} {} max {} {}\n",
+        part("first_layer_print_min[0]"),
+        part("first_layer_print_min[1]"),
+        part("first_layer_print_max[0]"),
+        part("first_layer_print_max[1]"),
+    );
+    compare(
+        "sweep-first-layer-box-",
+        &[("machine_start_gcode", json!(start))],
+        &[("skirt_distance", json!("0")), ("raft_layers", json!("2"))],
+        &["20mm_cube.obj"],
+    );
+}
