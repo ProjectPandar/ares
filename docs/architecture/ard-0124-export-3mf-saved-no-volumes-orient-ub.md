@@ -39,3 +39,18 @@ succeed and match Native (`x10_saved_no_volumes_arrange1`,
 - Deferred: no orientation of volume-less objects; any upstream fix for the
   crash is out of scope. Sliced-route volume-less admission stays on the
   sliced export path.
+
+
+## Embedded filament preset with an empty `filament_settings_id`
+
+`bbs_3mf.cpp:2882-2888` reads `filament_settings_id` from an embedded
+`Metadata/filament_settings_N.config` into `ConfigOptionStrings` and takes
+`filament_names->values[0]`. An empty array (or an empty scalar that clears the
+vector) leaves `values` empty, so Native's `values[0]` is undefined behaviour.
+Native 2.5.0 happens to produce an empty preset name on the probed archive
+(`{"filament_settings_id":[]}` -> `"name": ""`), but the access is not a defined
+contract.
+
+Ares refuses the archive with the typed `SliceError::EmbeddedFilamentPresetEmptyId`
+(CLI exit `1`, message `embedded filament preset has an empty filament_settings_id`,
+no output archive) instead of reading `values[0]` from an empty list.

@@ -34,6 +34,15 @@ Upstream: OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`),
   failures (`zero build`, missing object, item path, root relationship, SLA)
   keep Native error class and message. Saved object provenance and
   component-only split members stay writer-produced.
+- **Project-embedded presets** (`bbs_3mf.cpp:2060-2082,2824-2918,8208-8245`):
+  `Metadata/{process,filament,machine}_settings_N.config` members are read
+  in archive order, parsed through the shared config reader, and written
+  through `save_to_json` (sorted keys, tab indent, `from:"project"`, parsed
+  preset name and version, legacy substitutions, unknown keys dropped).
+  Sliced and unsliced saved exports admit all embedded preset members,
+  including empty, invalid, nameless and skipped ones. An empty
+  `filament_settings_id` array is a typed refusal (`EmbeddedFilamentPresetEmptyId`,
+  ARD-0124) because Native indexes `values[0]` on the empty list.
 
 ## Deferred and handed over
 
@@ -43,4 +52,10 @@ Upstream: OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`),
   (`export/sliced.rs`, `sliced/member.rs`, `selection.rs`, CLI `saved.rs`
   load-filaments gate) stay with their owning chain.
 - Saved volume-less `--orient 1` is a typed refusal instead of Native's
-  SIGSEGV; see `docs/architecture/ard-export-3mf-saved-no-volumes-orient-ub.md`.
+  SIGSEGV; see `docs/architecture/ard-0124-export-3mf-saved-no-volumes-orient-ub.md`.
+- `Metadata/print_setting_N.config` (legacy INI, `load_from_ini`) is not
+  parsed; no existing INI reader in the crate fits, so the member is skipped
+  and the row remains open.
+- OBJ with `--slice 1 --export-3mf` is refused with clear text ("OBJ slicing
+  is deferred") instead of Native success; the OBJ path through the saved
+  sliced pipeline needs a dedicated model input route.
