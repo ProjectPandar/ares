@@ -33,6 +33,8 @@ mod nest_compare;
 mod nonfinite_import;
 #[path = "export_stl/nonfinite_stats.rs"]
 mod nonfinite_stats;
+#[path = "export_stl/nonfinite_support.rs"]
+mod nonfinite_support;
 #[path = "export_stl/open_retained.rs"]
 mod open_retained;
 #[path = "export_stl/orient_repair.rs"]
