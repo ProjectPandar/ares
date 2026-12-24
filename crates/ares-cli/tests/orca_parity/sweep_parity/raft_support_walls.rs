@@ -272,3 +272,15 @@ fn soluble_inner_wall_filament_keeps_mixed_walls_overridable() {
         "20mm_cube.obj",
     );
 }
+
+/// `point_to_gcode` adds the origin before it subtracts the extruder offset
+/// (`GCode.cpp:11644-11648`); a route waypoint on half a micron shows the order.
+#[test]
+fn route_waypoints_subtract_the_extruder_offset_last() {
+    compare(
+        "sweep-route-extruder-offset-",
+        &[("extruder_offset", json!(["0.3x0.1"]))],
+        &[("reduce_crossing_wall", json!("1"))],
+        &["extruder_idler.obj"],
+    );
+}
