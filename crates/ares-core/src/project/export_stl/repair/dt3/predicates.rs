@@ -1,6 +1,7 @@
 //! Filtered exact predicates for CGAL's symbolic Delaunay triangulation.
 use super::super::self_intersection::exact::{exact_orient2d_f64, exact_orient3d_f64};
 use super::big::{Big, common_exponent, det4, difference};
+use super::det::{det4_bound, det4_f64};
 
 type Point = [f64; 3];
 
@@ -69,56 +70,6 @@ pub(super) fn collinear(a: Point, b: Point, c: Point) -> bool {
     cx.signum() == 0 && cy.signum() == 0 && cz.signum() == 0
 }
 
-fn det4_f64(rows: [[f64; 4]; 4]) -> (f64, f64) {
-    let mut det = 0.0;
-    let mut abs = 0.0;
-    let perms: [[usize; 4]; 24] = [
-        [0, 1, 2, 3],
-        [0, 1, 3, 2],
-        [0, 2, 1, 3],
-        [0, 2, 3, 1],
-        [0, 3, 1, 2],
-        [0, 3, 2, 1],
-        [1, 0, 2, 3],
-        [1, 0, 3, 2],
-        [1, 2, 0, 3],
-        [1, 2, 3, 0],
-        [1, 3, 0, 2],
-        [1, 3, 2, 0],
-        [2, 0, 1, 3],
-        [2, 0, 3, 1],
-        [2, 1, 0, 3],
-        [2, 1, 3, 0],
-        [2, 3, 0, 1],
-        [2, 3, 1, 0],
-        [3, 0, 1, 2],
-        [3, 0, 2, 1],
-        [3, 1, 0, 2],
-        [3, 1, 2, 0],
-        [3, 2, 0, 1],
-        [3, 2, 1, 0],
-    ];
-    for p in perms {
-        let sign = if inv_parity(&p) { -1.0 } else { 1.0 };
-        let term = rows[0][p[0]] * rows[1][p[1]] * rows[2][p[2]] * rows[3][p[3]];
-        det += sign * term;
-        abs += term.abs();
-    }
-    (det, abs)
-}
-
-fn inv_parity(p: &[usize; 4]) -> bool {
-    let mut inv = 0;
-    for i in 0..4 {
-        for j in i + 1..4 {
-            if p[i] > p[j] {
-                inv += 1;
-            }
-        }
-    }
-    inv % 2 == 1
-}
-
 fn sorted_indices(points: &[Point; 5], count: usize) -> [usize; 5] {
     let mut order = [0usize, 1, 2, 3, 4];
     order[..count].sort_by(|&i, &j| {
@@ -133,12 +84,8 @@ fn sorted_indices(points: &[Point; 5], count: usize) -> [usize; 5] {
 /// CGAL `side_of_oriented_sphere_3` with symbolic perturbation.
 /// Returns -1 outside, 0 boundary, 1 inside for a positively oriented
 /// finite cell `p0,p1,p2,p3`.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn side_of_oriented_sphere(
-    p0: Point,
-    p1: Point,
-    p2: Point,
-    p3: Point,
+    [p0, p1, p2, p3]: [Point; 4],
     t: Point,
     perturb: bool,
 ) -> i32 {
@@ -265,8 +212,36 @@ pub(super) fn coplanar_side_of_bounded_circle(
         [q[0], q[1], q[2], lift(q)],
         [n[0], n[1], n[2], n2],
     ];
-    let (det, abs) = det4_f64(rows);
-    let mut s = if det.abs() > 1e-12 * abs {
+    let (det, _) = det4_f64(rows);
+    let abs3 = |p: Point| [p[0].abs(), p[1].abs(), p[2].abs()];
+    let pad = 1.0 + 1e-10;
+    let add = |a: [f64; 3], b: [f64; 3]| {
+        [
+            (a[0] + b[0]) * pad,
+            (a[1] + b[1]) * pad,
+            (a[2] + b[2]) * pad,
+        ]
+    };
+    let ta = abs3(t);
+    let bp = add(abs3(p0), ta);
+    let bq = add(abs3(p1), ta);
+    let br = add(abs3(p2), ta);
+    let pqb = add(bq, bp);
+    let prb = add(br, bp);
+    let nb = [
+        (pqb[1] * prb[2] + pqb[2] * prb[1]) * pad,
+        (pqb[2] * prb[0] + pqb[0] * prb[2]) * pad,
+        (pqb[0] * prb[1] + pqb[1] * prb[0]) * pad,
+    ];
+    let n2b = (nb[0] * nb[0] + nb[1] * nb[1] + nb[2] * nb[2]) * pad;
+    let lift_b = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * pad;
+    let bound = det4_bound([
+        [bp[0], bp[1], bp[2], lift_b(bp)],
+        [br[0], br[1], br[2], lift_b(br)],
+        [bq[0], bq[1], bq[2], lift_b(bq)],
+        [nb[0], nb[1], nb[2], n2b],
+    ]);
+    let mut s = if det.is_finite() && bound.is_finite() && det.abs() > 1e-9 * bound {
         sign_of(det)
     } else {
         exact_circle3(p0, p1, p2, t)

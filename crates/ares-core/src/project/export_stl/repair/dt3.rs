@@ -3,8 +3,11 @@ mod big;
 mod delaunay;
 mod delaunay2;
 mod delaunay3;
+mod det;
+mod graph;
 mod predicates;
 mod search;
+mod spatial;
 
 use super::{Face, Failure, SliceError, Vertex, cubic, quad};
 
@@ -18,7 +21,7 @@ pub(super) fn hole_patch(
     let Some(delaunay) = delaunay::build(&points) else {
         return Ok(None);
     };
-    let base = search::edge_map(&delaunay.faces, n);
+    let base = graph::edge_map(&delaunay.faces, n);
     let mut edge_exist = vec![false; n];
     let mut complete = true;
     for (i, slot) in edge_exist.iter_mut().enumerate() {
@@ -37,7 +40,7 @@ pub(super) fn hole_patch(
     let candidate_map = if complete {
         base
     } else {
-        search::extra_graph(&base, &edge_exist, n)
+        graph::extra_graph(&base, &edge_exist, n)
     };
     let existing = quad::existing_edges(faces, ring);
     let Some(q) = cubic::opposite_points(vertices, faces, ring) else {
@@ -46,6 +49,6 @@ pub(super) fn hole_patch(
     match search::search(&points, Some(&q), &existing, &candidate_map, n) {
         search::SearchResult::OrderDependent => Err(SliceError::StlRepairOrderDependentHole.into()),
         search::SearchResult::NoPatch => Ok(None),
-        search::SearchResult::Patch(lambda) => Ok(search::trace(ring, &lambda)),
+        search::SearchResult::Patch(lambda) => Ok(graph::trace(ring, &lambda)),
     }
 }
