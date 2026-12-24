@@ -49,12 +49,24 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
         .predecessor
         .predecessor
         .object;
-    let Some(first_slice) = object.object.as_parts().1.first() else {
+    let (post_regions, lslices) = object.object.as_parts();
+    let (plan, _, _) = post_regions.as_parts();
+    let layer_height = plan
+        .layers
+        .first()
+        .map(|layer| layer.height as f32)
+        .or_else(|| {
+            prepared
+                .records
+                .iter()
+                .flatten()
+                .next()
+                .map(|record| record.layer_height as f32)
+        });
+    let Some(layer_height) = layer_height else {
         return Ok(None);
     };
-    let Some(first_record) = prepared.records.iter().flatten().next() else {
-        return Ok(None);
-    };
+    let first_slice = lslices.first().map(Vec::as_slice).unwrap_or(&[]);
     let (plate_x, plate_y) = traversal.project.plate_origin();
     let scale = traversal.scale;
     // `Brim.cpp:941-943`: belt printers record no defined box.
@@ -79,7 +91,7 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     } else {
         None
     };
-    let outline_slices = efc_bottom.as_deref().unwrap_or(first_slice.as_slice());
+    let outline_slices = efc_bottom.as_deref().unwrap_or(first_slice);
     let mut bounds = None;
     let slice_copies = if has_brim { copies.len() } else { 1 };
     for copy in copies.iter().take(slice_copies) {
@@ -112,16 +124,17 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
             &mut bounds,
         );
     }
-    let Some((x0, y0, x1, y1)) = bounds else {
-        return Ok(None);
+    let bounds = match bounds {
+        Some((x0, y0, x1, y1)) => [x0 - plate_x, y0 - plate_y, x1 - plate_x, y1 - plate_y],
+        None => [0.0; 4],
     };
     let scaled_area = first_slice.iter().fold(0_f32, |area, polygon| {
         (f64::from(area) + polygon.area()) as f32
     });
     Ok(Some(ObjectFootprint {
-        bounds: [x0 - plate_x, y0 - plate_y, x1 - plate_x, y1 - plate_y],
+        bounds,
         area: (f64::from(scaled_area) * scale.factor().powi(2)) as f32,
-        layer_height: first_record.layer_height as f32,
+        layer_height,
     }))
 }
 

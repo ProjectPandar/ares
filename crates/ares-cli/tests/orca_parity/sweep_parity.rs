@@ -42,6 +42,9 @@ mod b4_medial_axis_retry;
 #[path = "sweep_parity/b5_zaa_min_z.rs"]
 mod b5_zaa_min_z;
 
+#[path = "sweep_parity/b6_archive_empty_footprint.rs"]
+mod b6_archive_empty_footprint;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
