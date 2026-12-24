@@ -52,8 +52,8 @@ pub(crate) use entry::with_edited_profile_source;
 pub use entry::{
     CliPresetProject, CliProfileSliceRequest, Composition, GuiProfileSliceRequest,
     LoadSettingsSliceRequest, Placement, ProfileRequest, ProfileSliceRequest,
-    cli_printer_technology, export_cli_models_settings, export_stl_settings,
-    printer_technology_byte, profile_placed_project, slice_cli_with_profiles_validated,
+    cli_printer_technology, export_cli_stl_settings, export_stl_settings, printer_technology_byte,
+    profile_placed_project, slice_cli_with_profiles_validated,
     slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
     slice_with_load_settings_and_refresh, slice_with_load_settings_processed, slice_with_profiles,
     slice_with_profiles_processed, slice_with_profiles_processed_validated,

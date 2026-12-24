@@ -22,7 +22,7 @@ pub(super) fn export(
     (reports, overrides, pipe): (
         ExportReports<'_>,
         &ConfigOverrides,
-        &super::progress::Progress,
+        &crate::progress_pipe::ProgressPipe,
     ),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let ExportReports {
@@ -144,11 +144,6 @@ pub(super) fn export(
         (project.saved_printer_identity().as_ref(), None),
         (source.as_ref(), upward_input()),
     )?;
-    if let Err(failure) = crate::slice_order::before_slice(args, version_report) {
-        return Err(failure
-            .with_upward_report(std::mem::take(upward_report))
-            .with_downward_report(project.check_downward(selection, &targets)));
-    }
     if selection == 0 {
         repetitions::admit(args, version_report)?;
     }
@@ -164,7 +159,6 @@ pub(super) fn export(
         }
         return Ok(Err(error));
     }
-    let pending = crate::settings_export::prepare(args, version_report, overrides)?;
     let metadata = args.model_metadata();
     let upward = CliUpwardMachine {
         source,
@@ -217,21 +211,19 @@ pub(super) fn export(
     .with_gcode_diagnostic(&log_gcode)
     .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
-    pipe.loading_finished();
-    #[cfg(target_os = "linux")]
     let plate_count = if selection == 0 {
         project.plate_count()
     } else {
         1
     };
     #[cfg(target_os = "linux")]
-    pipe.select_saved_plate(selection.max(1) as u32, plate_count);
-    #[cfg(target_os = "linux")]
+    if selection > 0 {
+        pipe.select_saved_plate(selection as u32, 1);
+    } else {
+        pipe.select_saved_plate(1, plate_count);
+    }
     let mut progress = pipe.prepare_slice();
-    #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
-    #[cfg(not(target_os = "linux"))]
-    let _ = pipe;
     let output_name = std::cell::RefCell::new(None);
     let cache_failure = std::cell::RefCell::new(None);
     let context = context.with_gcode_filename(filename, &output_name);
@@ -291,10 +283,7 @@ pub(super) fn export(
         plate,
         report,
     } = match result {
-        Ok(bytes) => {
-            crate::settings_export::finish(pending)?;
-            return Ok(Ok(bytes));
-        }
+        Ok(bytes) => return Ok(Ok(bytes)),
         Err(failure) => failure,
     };
     let CliPlateFailureKind::Slice(error) = kind else {

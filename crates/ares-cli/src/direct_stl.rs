@@ -5,10 +5,9 @@ use ares_core::{
     SlicedStlPlate,
 };
 
-use crate::slice_order::{after_slice, before_slice};
 use crate::{
-    args::{Action, DirectSliceArgs},
-    failure::{CliFailure, slice_error_to_failure},
+    args::DirectSliceArgs,
+    failure::{CliFailure, slice_error_to_failure, slicedata::SliceOutcome},
     preset_sources::as_load_settings_files,
     settings_export,
 };
@@ -19,10 +18,8 @@ mod context;
 pub(crate) mod export_settings;
 pub(crate) mod filament_ids;
 pub(crate) mod ground;
-mod info;
 mod inputs;
 use filament_ids::FilamentIds;
-use info::info_text;
 pub(crate) mod orient;
 mod plates;
 pub(crate) mod repetitions;
@@ -34,22 +31,21 @@ pub(super) async fn run(
     args: &mut DirectSliceArgs,
     warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
-) -> Result<(), CliFailure> {
-    let export_before_slice = args.actions.before_slice(Action::ExportSettings);
-    let info_before_slice = args.actions.before_slice(Action::Info);
+    pipe: &crate::progress_pipe::ProgressPipe,
+    write_report: bool,
+) -> Result<Option<SliceOutcome>, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (pipe, write_report);
     let dir = args.outputdir.as_deref().unwrap_or_else(|| Path::new(""));
-    let output = dir.join("plate_1.gcode");
-    #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_direct(args);
-    let saved_slice = args.saved_project_slice();
-    let strict_mode = args.strict_enabled();
+    let (output, saved_slice, strict_mode) = (
+        dir.join("plate_1.gcode"),
+        args.saved_project_slice(),
+        args.strict_enabled(),
+    );
     if !saved_slice {
         ground::check_early_ground(args, &output)?;
     }
     args.reject_strict_no_check(&output)?;
-    if export_settings::early_route(args, &output, warnings, admission)? {
-        return Ok(());
-    }
     args.diagnostics.startup_version();
     let filament_ids = FilamentIds::current(args);
     if args.export_settings.is_some() && !export_settings::admit_export_input(args) {
@@ -68,7 +64,9 @@ pub(super) async fn run(
                 String::new(),
             ));
         }
-        return crate::direct_project::run(args, warnings, admission).await;
+        return crate::direct_project::run(args, warnings, admission, pipe)
+            .await
+            .map(Some);
     }
     let selection = match inputs::slice_selection(args, admission.project(), &output) {
         Ok(selection) => selection,
@@ -96,15 +94,6 @@ pub(super) async fn run(
         filename,
     } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
     let filename = filename.as_str();
-    #[cfg(target_os = "linux")]
-    pipe.loading_finished();
-    before_slice(args, &output)?;
-    if args.selection.is_none() && args.export_settings.is_none() {
-        context::slicedata_load_only(&output, strict_mode)?;
-        #[cfg(target_os = "linux")]
-        pipe.finish_project();
-        return Ok(());
-    }
     crate::failure::technology_without_presets(args, &output)?;
     repetitions::admit(args, &output)?;
     if args.repair == Some(true) {
@@ -125,33 +114,18 @@ pub(super) async fn run(
             imported.repair_volume().map_err(repair_error)?;
         }
     }
-    let info_text = if args.info {
-        Some(info_text(args, &output, &models, &imported, &single_input)?)
-    } else {
-        None
-    };
-    let mut pending_info_before = info_before_slice.then_some(info_text.as_deref()).flatten();
-    let help_between = args.actions.help_between_info_and_slice();
-    let mut emit_info_before = || -> Result<(), CliFailure> {
-        if let Some(text) = pending_info_before.take() {
-            crate::cli_info::print_text(text)?;
-            if help_between {
-                crate::args::print_help();
-            }
-        }
-        Ok(())
-    };
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
     #[cfg(target_os = "linux")]
-    let mut log_validation_warning = validation_warnings.callback(&pipe);
+    let mut log_validation_warning = validation_warnings.callback(pipe);
     #[cfg(not(target_os = "linux"))]
     let mut log_validation_warning = validation_warnings.callback();
     let log_slicedata = validation_warnings.slicedata_fallback();
     let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?
         .with_validation_warning(&mut log_validation_warning)
-        .with_cli_slicedata_fallback(&log_slicedata);
-    let (mut export_after, mut completed) = (None, Vec::new());
+        .with_cli_slicedata_fallback(&log_slicedata)
+        .with_cli_path_conflict_check();
+    let mut completed = Vec::new();
     let output_name = std::cell::RefCell::new(None);
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
@@ -159,14 +133,11 @@ pub(super) async fn run(
     let mut timer = None;
     let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
-        emit_info_before()?;
         if selection > 1 {
             Vec::new()
         } else {
             timer = time_limit::SliceTimer::start(limit);
-            #[cfg(target_os = "linux")]
             let mut progress = pipe.prepare_slice();
-            #[cfg(target_os = "linux")]
             let context = crate::progress_pipe::with_callback(context, &mut progress);
             let processed = if let Some(imported) = &imported {
                 ares_core::slice_imported_stl_with_defaults_processed_with_overrides(
@@ -228,6 +199,7 @@ pub(super) async fn run(
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
+            let placement = args.arrange.placement(true);
             let load_request = LoadSettingsRequest {
                 loaded_sources: Some(&loaded_sources),
                 settings: &settings,
@@ -237,12 +209,21 @@ pub(super) async fn run(
             let json = if models.is_empty() {
                 ares_core::export_stl_settings(single_input.as_slice(), filename, load_request)
             } else {
-                ares_core::export_cli_models_settings(&models, filename, load_request)
+                ares_core::export_cli_stl_settings(
+                    std::mem::take(&mut models),
+                    filename,
+                    load_request,
+                    (
+                        placement,
+                        orient,
+                        (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
+                    ),
+                )
             }
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
-            if args.selection.is_none() {
-                settings_export::write(&destination, &json?)?;
-                #[cfg(target_os = "linux")]
+            settings_export::write(&destination, &json?)?;
+            #[cfg(target_os = "linux")]
+            if write_report {
                 crate::result_json::write_plate_batch(
                     &output,
                     (0, strict_mode),
@@ -250,18 +231,10 @@ pub(super) async fn run(
                     (&[], &[]),
                     &[],
                 );
-                #[cfg(target_os = "linux")]
-                pipe.finish_project();
-                return Ok(());
-            } else if export_before_slice {
-                settings_export::write(&destination, &json?)?;
-            } else {
-                export_after = Some((destination, json));
             }
+            return Ok(None);
         }
-        #[cfg(target_os = "linux")]
         let mut progress = pipe.begin_slice();
-        #[cfg(target_os = "linux")]
         let context = crate::progress_pipe::with_callback(context, &mut progress);
         let request = LoadSettingsSliceRequest {
             filename,
@@ -311,11 +284,6 @@ pub(super) async fn run(
                 .await
             };
             validation_warnings.flush(&mut args.diagnostics);
-            if let Err(error) = &processed
-                && !crate::failure::is_preset_stage_error(error)
-            {
-                emit_info_before()?;
-            }
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
@@ -349,7 +317,7 @@ pub(super) async fn run(
                     args.export_statistics,
                 ),
                 (models, request, system_catalog.as_ref(), selection, context),
-                (limit, &mut emit_info_before),
+                limit,
                 &mut completed,
             );
             validation_warnings.flush(&mut args.diagnostics);
@@ -375,24 +343,35 @@ pub(super) async fn run(
             args.diagnostics.debug_level() >= 4,
         )?;
     }
-    emit_info_before()?;
-    let plate = selection.max(1);
-    after_slice(args, &output, plate, &sliced_plate, &mut completed)?;
-    if !info_before_slice && let Some(text) = &info_text {
-        crate::cli_info::print_text(text)?;
-    }
-    if let Some((destination, json)) = export_after {
-        settings_export::write(&destination, &json?)?;
-    }
+    pipe.plate_finished();
+    let upward_machines = if !sliced_plate.upward_machines.is_empty() {
+        sliced_plate.upward_machines.clone()
+    } else {
+        completed
+            .iter()
+            .find_map(|(_, report)| {
+                (!report.upward_machines.is_empty()).then(|| report.upward_machines.clone())
+            })
+            .unwrap_or_default()
+    };
     #[cfg(target_os = "linux")]
-    pipe.finish();
+    let outcome_warnings = warnings.take();
     #[cfg(target_os = "linux")]
-    plates::write_result(
-        &output,
-        (selection, strict_mode),
-        warnings.take(),
-        &sliced_plate,
-        &completed,
+    if write_report {
+        plates::write_result(
+            &output,
+            (selection, strict_mode),
+            outcome_warnings.clone(),
+            &sliced_plate,
+            &completed,
+        );
+    }
+    let outcome = SliceOutcome::new(
+        completed,
+        #[cfg(target_os = "linux")]
+        outcome_warnings,
+        upward_machines,
+        Vec::new(),
     );
-    Ok(())
+    Ok(Some(outcome))
 }
