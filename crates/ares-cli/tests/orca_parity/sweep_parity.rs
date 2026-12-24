@@ -95,6 +95,9 @@ mod s336_overhang_wall_tool;
 #[path = "sweep_parity/s519_support_zero_length_speed.rs"]
 mod s519_support_zero_length_speed;
 
+#[path = "sweep_parity/s062_zaa_wipe_arc.rs"]
+mod s062_zaa_wipe_arc;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
