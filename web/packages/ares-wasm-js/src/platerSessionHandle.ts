@@ -7,14 +7,21 @@ type PlaterSessionCall = (body: RequestBody, onStatus?: (status: SlicingStatus) 
 export type InstanceQuery = "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation";
 
 export class PlaterSessionHandle {
+  /** Reads the sidebar's edited global process config at request time. */
+  readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
   readonly #call: PlaterSessionCall;
   readonly #sessionId: number;
   #nextSnapshotId = 0;
 
   /** @internal */
-  constructor(call: PlaterSessionCall, sessionId: number) {
+  constructor(
+    call: PlaterSessionCall,
+    sessionId: number,
+    readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>,
+  ) {
     this.#call = call;
     this.#sessionId = sessionId;
+    this.readGlobalProcessOverrides = readGlobalProcessOverrides;
   }
 
   protected get sessionId(): number {
@@ -29,8 +36,18 @@ export class PlaterSessionHandle {
     return this.request({ kind, sessionId: this.sessionId, object, instance }) as Promise<T>;
   }
 
+  protected async globalOverrides(): Promise<Record<string, string | string[]> | undefined> {
+    return this.readGlobalProcessOverrides?.();
+  }
+
   protected async edit(edit: PlaterEdit): Promise<PlaterLayout> {
-    return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
+    const globalOverrides = await this.globalOverrides();
+    return (await this.request({
+      kind: "platerEdit",
+      sessionId: this.sessionId,
+      edit,
+      ...(globalOverrides === undefined ? {} : { globalOverrides }),
+    })) as PlaterLayout;
   }
 
   /** Takes a snapshot of the worker's current model and plates and returns its id. */

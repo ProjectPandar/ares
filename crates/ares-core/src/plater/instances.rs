@@ -3,7 +3,6 @@
 //! `docs/architecture/web-plater-instance-copies.md`.
 
 use super::edits::InstanceChange;
-use super::session::Model;
 use super::{PlaterSession, transformation};
 use crate::{SliceError, Transform3d};
 
@@ -69,8 +68,7 @@ impl PlaterSession {
             let ids = [self.next_instance_id(object), self.next_identify_id()];
             self.project.add_instance(object, transform, ids);
             let key = (object, self.project.objects()[object].instances().len() - 1);
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), key);
+            self.notify_instance_update(key, false);
             offset += base;
         }
         Ok(())

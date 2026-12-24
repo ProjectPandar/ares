@@ -179,14 +179,31 @@ pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metad
                 settings.process.object.imex_head_filament_map = OrcaString(item.value.clone());
             }
             "spiral_mode" => {
-                if let Some(vase) = parse_bool(&item.value) {
-                    settings.process.print.spiral_mode = OrcaBool(vase);
-                }
+                settings.process.print.spiral_mode = OrcaBool(parse_plate_spiral_mode(&item.value));
             }
             _ => {}
         }
     }
     settings.project.print.curr_bed_type = bed_type.resolve(settings.project.print.curr_bed_type);
+}
+
+/// The loaded plate's own `spiral_mode` key (`bbs_3mf.cpp:4663-4667`).
+pub(crate) fn own_spiral_mode(metadata: &[Metadata]) -> Option<bool> {
+    metadata
+        .iter()
+        .rfind(|item| item.key == "spiral_mode")
+        .map(|item| parse_plate_spiral_mode(&item.value))
+}
+
+/// Writes or erases a plate's `spiral_mode` metadata (`bbs_3mf.cpp:8485-8487`).
+pub(crate) fn write_plate_spiral_mode(metadata: &mut Vec<Metadata>, value: Option<bool>) {
+    metadata.retain(|item| item.key != "spiral_mode");
+    if let Some(value) = value {
+        metadata.push(Metadata {
+            key: "spiral_mode".to_owned(),
+            value: if value { "true" } else { "false" }.to_owned(),
+        });
+    }
 }
 
 /// The loaded plate's own map mode (`PartPlate.cpp:264,5782–5788`) and map.
@@ -314,10 +331,9 @@ pub(super) fn parse_int_list(value: &str) -> Option<Vec<i32>> {
         .collect()
 }
 
-fn parse_bool(value: &str) -> Option<bool> {
-    match value.trim() {
-        "true" | "1" => Some(true),
-        "false" | "0" => Some(false),
-        _ => None,
-    }
+/// `std::istringstream(value) >> std::boolalpha >> bool` (`bbs_3mf.cpp:4663-4667`):
+/// leading whitespace is skipped; only the lowercase prefix `true` succeeds, every other
+/// value (including `1`, `True`, `TRUE`, `yes`, empty) leaves the initial `false`.
+fn parse_plate_spiral_mode(value: &str) -> bool {
+    value.trim_start().starts_with("true")
 }

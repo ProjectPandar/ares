@@ -1,8 +1,8 @@
-import { PlaterSequenceMethods } from "./platerSequences.js";
+import { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 import type { PlaterLayout } from "./types.js";
 
 /** The object tab's edits of a model object's config (`TabPrintModel`, Tab.cpp:3927-4055). */
-export class PlaterObjectConfigMethods extends PlaterSequenceMethods {
+export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
   /**
    * Sets an object tab key on the object at `object` from its Orca-serialized `value`, or erases
    * it with `undefined` (`TabPrintModel::on_value_change`). A set key is kept even when it equals

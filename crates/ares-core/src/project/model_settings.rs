@@ -134,7 +134,8 @@ pub(crate) struct PartSettings {
     pub region_overrides: RegionOptionOverrides,
     pub retained_metadata: Vec<Metadata>,
     pub(super) source_provenance: SourceProvenance,
-    pub options: Vec<Metadata>,
+    /// Known options that `region_overrides` has no field for.
+    pub other_options: Vec<Metadata>,
     // `precise_seam_config:`-prefixed entries held aside until the
     // volume's final type is known (bbs_3mf.cpp:5438-5439,5467-5478).
     pub dormant_metadata: Vec<Metadata>,

@@ -34,6 +34,8 @@ export class AresSlicer extends ConfigMethods {
   readonly #client: WorkerClient;
   #nextCatalogId = 0;
   #nextSessionId = 0;
+  /** Reads the app's edited global process config for every plater session this slicer creates. */
+  readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
 
   constructor(options: AresSlicerOptions) {
     const client = new WorkerClient(options);
@@ -217,7 +219,7 @@ export class AresSlicer extends ConfigMethods {
       selection: JSON.stringify(selection ?? { from_project: true }),
       options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
     })) as ThreeMfImportInfo;
-    const session = new PlaterSession((body, onStatus) => this.#client.send(body, onStatus), sessionId);
+    const session = this.#newSession(sessionId);
     return { session, info };
   }
 
@@ -355,10 +357,18 @@ export class AresSlicer extends ConfigMethods {
     this.#client.terminate();
   }
 
+  #newSession(sessionId: number): PlaterSession {
+    return new PlaterSession(
+      (body, onStatus) => this.#client.send(body, onStatus),
+      sessionId,
+      this.readGlobalProcessOverrides,
+    );
+  }
+
   async #openSession(create: (sessionId: number) => RequestBody): Promise<PlaterSession> {
     await this.#client.ready();
     const sessionId = this.#nextSessionId++;
     await this.#client.send(create(sessionId));
-    return new PlaterSession((body, onStatus) => this.#client.send(body, onStatus), sessionId);
+    return this.#newSession(sessionId);
   }
 }

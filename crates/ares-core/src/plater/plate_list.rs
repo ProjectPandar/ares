@@ -78,6 +78,7 @@ impl PlateList {
                 locked: false,
                 grouping: None,
                 sequences: None,
+                spiral_mode: None,
             })
             .collect::<Vec<_>>();
         let mut list = Self {
@@ -177,6 +178,17 @@ impl PlateList {
         plate_bounds::intersects(self.plate_box(plate.origin), bbox)
     }
 
+    /// The first printable plate whose box intersects the instance's position
+    /// (`PartPlateList::notify_instance_update`'s new-plate search, `PartPlate.cpp:7273-7305`).
+    pub(super) fn plate_at_position(
+        &self,
+        model: &impl PlateModel,
+        key: InstanceKey,
+    ) -> Option<usize> {
+        let bbox = model.convex_hull_bounding_box(key);
+        (0..self.plates.len()).find(|index| self.intersects(&self.plates[*index], true, &bbox))
+    }
+
     /// `PartPlateList::notify_instance_update` (`PartPlate.cpp:5039-5170`)
     /// for a moved or rotated instance.
     /// `PartPlateList::notify_instance_removed(obj, instance)` (`PartPlate.cpp:7396-7425`): the
@@ -215,7 +227,11 @@ impl PlateList {
         }
     }
 
-    pub(super) fn notify_instance_update(&mut self, model: &impl PlateModel, key: InstanceKey) {
+    pub(super) fn notify_instance_update(
+        &mut self,
+        model: &impl PlateModel,
+        key: InstanceKey,
+    ) -> Option<usize> {
         let bbox = model.convex_hull_bounding_box(key);
         if let Some(index) = self
             .plates
@@ -229,13 +245,13 @@ impl PlateList {
             // own frame).
             let (min, max) = self.plate_box([0.0, 0.0]);
             if (0..3).all(|axis| min[axis] < bbox.1[axis] && max[axis] > bbox.0[axis]) {
-                return;
+                return None;
             }
             self.plates[index].instances.remove(&key);
             self.plates[index].outside.remove(&key);
         } else if self.unprintable.instances.contains(&key) {
             if self.intersects(&self.unprintable, false, &bbox) {
-                return;
+                return None;
             }
             self.unprintable.instances.remove(&key);
             self.unprintable.outside.remove(&key);
@@ -244,8 +260,12 @@ impl PlateList {
             (0..self.plates.len()).find(|index| self.intersects(&self.plates[*index], true, &bbox))
         {
             self.plates[index].instances.insert(key);
-        } else if self.intersects(&self.unprintable, false, &bbox) {
-            self.unprintable.instances.insert(key);
+            Some(index)
+        } else {
+            if self.intersects(&self.unprintable, false, &bbox) {
+                self.unprintable.instances.insert(key);
+            }
+            None
         }
     }
 

@@ -39,6 +39,10 @@ export interface SequenceInput {
   /** Customize for a plate with its own other-layers ranges (Plater.cpp:23208-23213). */
   othersCustom: boolean;
   ranges: LayerRange[];
+  /** The plate's spiral-vase choice and effective mode (`PlateSettingsDialog.cpp:455-459,629-640`). */
+  spiralChoice: "Same as Global" | "Enable" | "Disable";
+  spiralEffective: boolean;
+  notice: string;
 }
 
 /** `LayerNumberTextInput::set_layer_number`: `MAX_LAYER_VALUE` is End. */
@@ -75,7 +79,9 @@ export async function openPlateSequences(plate: number): Promise<SequenceInput> 
   const { presetSelection, scene } = useApp.getState();
   const colours = filamentPalette(presetSelection, scene?.settings ?? null, scene?.filamentSlots);
   const filaments = colours.length;
-  const { firstLayer, otherLayers } = await useApp.getState().plater!.plateFilamentSequences(plate);
+  const plater = useApp.getState().plater!;
+  const { firstLayer, otherLayers } = await plater.plateFilamentSequences(plate);
+  const spiral = await plater.plateSpiralMode(plate);
   const ranges = otherLayers.map((range, index) => appendedRange(filaments, index === 0, range));
   return {
     plate,
@@ -86,6 +92,9 @@ export async function openPlateSequences(plate: number): Promise<SequenceInput> 
     othersCustom: otherLayers.length > 0,
     // The panel is built with its first range, which an Auto plate keeps (OtherLayersSeqPanel constructor).
     ranges: ranges.length > 0 ? ranges : [appendedRange(filaments, true)],
+    spiralChoice: spiral.choice === "enable" ? "Enable" : spiral.choice === "disable" ? "Disable" : "Same as Global",
+    spiralEffective: spiral.effective,
+    notice: spiral.notice,
   };
 }
 

@@ -18,6 +18,8 @@ pub(crate) struct EditedPlate {
     pub(crate) grouping: Option<super::PlateGrouping>,
     /// The filament sequences the plate's dialog set, written over the source plate's keys.
     pub(crate) sequences: Option<super::PlateSequences>,
+    /// The plate's own `spiral_mode` edit over the source plate's metadata.
+    pub(crate) spiral_mode: Option<bool>,
 }
 
 /// An object's instances after "Add instance" / "Remove instance" / "Delete": the loaded

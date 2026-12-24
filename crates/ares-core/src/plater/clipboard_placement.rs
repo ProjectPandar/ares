@@ -3,7 +3,6 @@
 
 use super::clipboard_grid::{self, BBox};
 use super::selection;
-use super::session::Model;
 use super::{PlaterSession, transformation};
 use crate::{ProjectObject, ProjectVolumeType, SliceError};
 
@@ -116,9 +115,11 @@ pub(super) fn paste_objects(
         }
         let instances = session.project.objects()[appended].instances().len();
         for instance in 0..instances {
-            session
-                .plates
-                .notify_instance_update(&Model(&mut session.project), (appended, instance));
+            if instance == 0 {
+                session.notify_instance_update((appended, instance), true);
+            } else {
+                session.register_instance_update((appended, instance));
+            }
         }
     }
     Ok(())

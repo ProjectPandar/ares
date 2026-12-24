@@ -28,7 +28,7 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { applyEdit, freeSnapshots, handlePlaterSnapshots } from "./platerEdit.js";
+import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import type { Scene } from "./types.js";
@@ -38,6 +38,7 @@ import { errorMessage, failureOf } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
+import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import {
@@ -214,14 +215,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.invalidValues()), []];
     case "platerPlateTicks":
       return [JSON.parse(sessions.get(request.sessionId)!.plateTicks(request.plate)), []];
-    case "platerEdit": {
-      const session = sessions.get(request.sessionId)!;
-      applyEdit(session, request.edit, platerClipboard());
-      // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
-      if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
-      else if (request.edit.op !== "copySelection") dropPlateViewers(request.sessionId);
-      return [JSON.parse(session.layout()), []];
-    }
+    case "platerEdit":
+      return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
@@ -344,6 +339,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       if (changed) dropPlateViewer(sessionId, index + 1);
       return [changed, []];
     }
+    case "platerPlateSpiralMode":
+    case "platerSetPlateSpiralMode":
+      return handleSpiralVase(request, sessions, dropPlateViewer);
     case "platerFree":
       dropPlateViewers(request.sessionId);
       freeSnapshots(request.sessionId);

@@ -189,6 +189,11 @@ pub(in crate::project::export) fn from_saved_selection(
                 .collect::<Result<Vec<_>, SliceError>>()?;
             let mut options = settings.overrides.serialized_options()?;
             options.extend(settings.region_overrides.serialized_options()?);
+            for entry in &settings.options {
+                options
+                    .entry(entry.key.clone())
+                    .or_insert_with(|| entry.value.clone());
+            }
             options.insert(
                 "extruder".into(),
                 object

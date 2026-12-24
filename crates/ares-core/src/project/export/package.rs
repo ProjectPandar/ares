@@ -31,7 +31,7 @@ pub(super) type PlateOptions = Vec<(&'static str, String)>;
 
 // bbs_3mf.cpp:4654–4673,8456–8504 writes only the plate's own options, including explicit zeros.
 pub(super) fn plate_options(metadata: &[crate::project::model_settings::Metadata]) -> PlateOptions {
-    use crate::project::plate_config::{own_imex_mode, parse_int_list};
+    use crate::project::plate_config::{own_imex_mode, own_spiral_mode, parse_int_list};
 
     let value = |key: &str| {
         metadata
@@ -48,6 +48,12 @@ pub(super) fn plate_options(metadata: &[crate::project::model_settings::Metadata
     let count = "other_layers_print_sequence_nums";
     if let Some(n) = value(count).and_then(|s| s.trim().parse::<i32>().ok()) {
         options.push((count, n.to_string()));
+    }
+    if let Some(vase) = own_spiral_mode(metadata) {
+        options.push((
+            "spiral_mode",
+            if vase { "true" } else { "false" }.to_owned(),
+        ));
     }
     if let Some(mode) = own_imex_mode(metadata).filter(|v| !v.is_empty() && *v != "primary") {
         options.push(("imex_parallel_mode", mode.to_owned()));

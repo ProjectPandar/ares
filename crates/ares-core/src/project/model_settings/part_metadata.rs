@@ -62,7 +62,7 @@ impl PartSettings {
     ) -> Result<Self, SliceError> {
         let mut region_overrides = RegionOptionOverrides::default();
         let mut retained_metadata = Vec::with_capacity(metadata.len());
-        let mut options = Vec::new();
+        let mut other_options = Vec::new();
         let mut dormant_metadata = Vec::new();
         for entry in metadata {
             if entry.key.starts_with(PRECISE_SEAM_CONFIG_PREFIX) {
@@ -72,7 +72,7 @@ impl PartSettings {
             } else if let Some((key, value)) =
                 deserialize_region_model_field(entry.key, entry.value, &mut region_overrides)?
             {
-                options.push(Metadata { key, value });
+                other_options.push(Metadata { key, value });
             }
         }
         let source_provenance = SourceProvenance::read(&retained_metadata);
@@ -82,7 +82,7 @@ impl PartSettings {
             region_overrides,
             retained_metadata,
             source_provenance,
-            options,
+            other_options,
             dormant_metadata,
             mesh_stat,
             emboss_shape: None,

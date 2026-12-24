@@ -85,6 +85,7 @@ mod session;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;
+mod spiral_vase;
 mod split;
 mod stl_files;
 pub use stl_files::{StlFile, StlImportOptions};
@@ -112,6 +113,7 @@ pub(crate) use slice_tower_fit::{
     cli_recenter_bounds, cli_shrink_tower_bounds, fit_slice_wipe_tower,
 };
 pub use snapshot::PlaterSnapshot;
+pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};
 
 /// No edits: the loaded model as it is.
 pub(crate) static NO_EDITS: PlaterEdits = PlaterEdits::NONE;

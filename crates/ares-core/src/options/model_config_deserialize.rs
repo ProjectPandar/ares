@@ -21,15 +21,27 @@ pub(crate) fn deserialize_object_model_field(
     object: &mut ObjectOptionOverrides,
     region: &mut RegionOptionOverrides,
 ) -> Result<Option<(String, String)>, SliceError> {
-    deserialize_model_field(key, value, Owners::Object { object, region })
+    Ok(
+        deserialize_model_field(key, value, Owners::Object { object, region })?
+            .map(|field| (field.key, field.value)),
+    )
 }
 
+/// Returns only an option that `region` has no field for; `region` owns every other one.
 pub(crate) fn deserialize_region_model_field(
     key: String,
     value: String,
     region: &mut RegionOptionOverrides,
 ) -> Result<Option<(String, String)>, SliceError> {
-    deserialize_model_field(key, value, Owners::Region(region))
+    Ok(deserialize_model_field(key, value, Owners::Region(region))?
+        .filter(|field| !field.assigned)
+        .map(|field| (field.key, field.value)))
+}
+
+struct ModelField {
+    key: String,
+    value: String,
+    assigned: bool,
 }
 
 enum Owners<'a> {
@@ -44,7 +56,7 @@ fn deserialize_model_field(
     source: String,
     value: String,
     mut owners: Owners<'_>,
-) -> Result<Option<(String, String)>, SliceError> {
+) -> Result<Option<ModelField>, SliceError> {
     let Some((target, value)) = normalize_model_field(&source, value)? else {
         return Ok(None);
     };
@@ -68,13 +80,18 @@ fn deserialize_model_field(
     }
     .map_err(|error| legacy_error(&source, target, error))?;
 
-    if assigned {
-        return Ok(Some((target.to_owned(), value)));
+    if !assigned {
+        if option_definition(target).is_none() {
+            return Ok(None);
+        }
+        validate_model_config_value(target, &value)
+            .map_err(|error| legacy_error(&source, target, error))?;
     }
-
-    validate_model_config_value(target, &value)
-        .map(|_| None)
-        .map_err(|error| legacy_error(&source, target, error))
+    Ok(Some(ModelField {
+        key: target.to_owned(),
+        value,
+        assigned,
+    }))
 }
 
 fn substitute_model_bool_value(target: &str, value: String) -> String {

@@ -224,6 +224,10 @@ impl Project {
             if let Some(sequences) = &plate.sequences {
                 sequences.apply(&mut settings.metadata);
             }
+            crate::project::plate_config::write_plate_spiral_mode(
+                &mut settings.metadata,
+                plate.spiral_mode,
+            );
             documents.model_settings.plates.push(settings);
             let Some(source) = source else {
                 continue;

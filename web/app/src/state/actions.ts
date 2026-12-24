@@ -213,6 +213,7 @@ export async function newProject() {
     selectedInstance: null,
     filamentSelection: [],
     optionJump: null,
+    spiralVasePrompt: null,
     slice: { status: "idle" },
     loadError: undefined,
     saveError: undefined,

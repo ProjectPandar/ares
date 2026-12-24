@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use super::{Model, PlaterSession};
+use super::PlaterSession;
 use crate::plater::selection;
 use crate::{SliceError, plater::auto_orient_instance};
 
@@ -26,11 +26,9 @@ impl PlaterSession {
             let object_id = self.project.objects()[object].id();
             let instance_id = self.project.objects()[object].instances()[instance].instance_id();
             auto_orient_instance(&mut self.project, object_id, instance_id)?;
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), key);
+            self.notify_instance_update(key, false);
             if selection::drop_after_transform(&mut self.project, key, min_z_before) {
-                self.plates
-                    .notify_instance_update(&Model(&mut self.project), key);
+                self.notify_instance_update(key, false);
             }
         }
         Ok(())

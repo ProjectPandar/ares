@@ -23,6 +23,7 @@ pub(crate) struct SelectedVolumeMetadata {
 
     pub(crate) mesh_statistics: MeshStatistics,
     pub(in crate::project) source_provenance: SourceProvenance,
+    pub(crate) other_options: Vec<Metadata>,
     pub(crate) emboss_shape: Option<EmbossShape>,
     pub(crate) text_configuration: Option<TextConfiguration>,
 }
@@ -49,6 +50,7 @@ pub(super) fn select(
 
                 mesh_statistics: MeshStatistics::default(),
                 source_provenance: SourceProvenance::default(),
+                other_options: Vec::new(),
                 emboss_shape: None,
                 text_configuration: None,
             })
@@ -114,6 +116,7 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
 
         mesh_statistics: part.mesh_stat.clone().unwrap_or_default(),
         source_provenance: part.source_provenance.clone(),
+        other_options: part.other_options.clone(),
         emboss_shape: part.emboss_shape.clone(),
         text_configuration: part.text_configuration.clone(),
     })

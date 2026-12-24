@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { applyPlateSequences, layer, type SequenceInput, valid } from "../state/plateSequences";
+import { applyPlateSpiralMode } from "../state/spiralVase";
 import { FilamentOrder } from "./FilamentOrder";
 import { LayerRanges } from "./LayerRanges";
 
@@ -30,6 +31,40 @@ function SequenceChoice({
         <option value="Customize">Customize</option>
       </select>
     </div>
+  );
+}
+
+const QUESTION =
+  "Change these settings automatically?\nYes - Change these settings and enable spiral/vase mode automatically\nNo  - Cancel enabling spiral mode";
+
+/** The Yes/No question of enabling spiral mode on a plate (`ConfigManipulation.cpp:1449-1467`). */
+function SpiralQuestion({
+  notice,
+  applying,
+  onYes,
+  onNo,
+}: {
+  notice: string;
+  applying: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current!.showModal(), []);
+  return (
+    <dialog ref={dialog} className="dialog" role="dialog" aria-label="Spiral mode" onClose={onNo}>
+      <div className="dialog-body">
+        <p className="notice">{`${notice}\n\n${QUESTION}`}</p>
+      </div>
+      <footer className="dialog-footer">
+        <button className="button primary" type="button" disabled={applying} onClick={onYes}>
+          Yes
+        </button>
+        <button className="button" type="button" disabled={applying} onClick={() => dialog.current!.close()}>
+          No
+        </button>
+      </footer>
+    </dialog>
   );
 }
 
@@ -73,25 +108,37 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
   const [first, setFirst] = useState(input.first);
   const [othersCustom, setOthersCustom] = useState(input.othersCustom);
   const [ranges, setRanges] = useState(input.ranges);
+  const [spiralChoice, setSpiralChoice] = useState<SequenceInput["spiralChoice"]>(input.spiralChoice);
+  const [asking, setAsking] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [applying, setApplying] = useState(false);
   useEffect(() => dialog.current!.showModal(), []);
   const close = () => dialog.current!.close();
+  const sequences = {
+    firstLayer: firstCustom ? first : [],
+    otherLayers: othersCustom
+      ? ranges.map((range) => ({ begin: layer(range.begin), end: layer(range.end), order: range.order }))
+      : [],
+  };
+  const spiralValue = spiralChoice === "Enable" ? true : spiralChoice === "Disable" ? false : undefined;
+  // Native applies the sequences before set_spiral_vase_mode; `null` is its No answer (no spiral change).
+  const apply = (spiral: boolean | undefined | null) => {
+    setApplying(true);
+    void applyPlateSequences(input.plate, sequences)
+      .then(() => (spiral === null ? undefined : applyPlateSpiralMode(input.plate, spiral)))
+      .finally(close);
+  };
   const confirm = () => {
     // EVT_SET_BED_TYPE_CONFIRM checks every range, shown or not, before the plate takes the rows.
     if (ranges.some((range) => !valid(range.begin) || !valid(range.end))) {
       setInvalid(true);
       return;
     }
-    setApplying(true);
-    const sequences = {
-      firstLayer: firstCustom ? first : [],
-      otherLayers: othersCustom
-        ? ranges.map((range) => ({ begin: layer(range.begin), end: layer(range.end), order: range.order }))
-        : [],
-    };
-    // The plate holds the sequences before the dialog is gone, so the next request reads them.
-    void applyPlateSequences(input.plate, sequences).finally(close);
+    if (spiralChoice === "Enable" && !input.spiralEffective) {
+      setAsking(true);
+      return;
+    }
+    apply(spiralValue);
   };
   return (
     <>
@@ -105,6 +152,18 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
       >
         <DialogHeader id="plate-settings-title" title="Plate Settings" close={close} />
         <div className="dialog-body">
+          <div className="plate-settings-row">
+            <label htmlFor="plate-spiral-mode">Spiral vase</label>
+            <select
+              id="plate-spiral-mode"
+              value={spiralChoice}
+              onChange={(event) => setSpiralChoice(event.target.value as SequenceInput["spiralChoice"])}
+            >
+              <option value="Same as Global">Same as Global</option>
+              <option value="Enable">Enable</option>
+              <option value="Disable">Disable</option>
+            </select>
+          </div>
           <SequenceChoice
             label="First layer filament sequence"
             custom={firstCustom}
@@ -141,6 +200,9 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
           </button>
         </footer>
       </dialog>
+      {asking && (
+        <SpiralQuestion notice={input.notice} applying={applying} onYes={() => apply(true)} onNo={() => apply(null)} />
+      )}
       {invalid && <InvalidLayer onClose={() => setInvalid(false)} />}
     </>
   );

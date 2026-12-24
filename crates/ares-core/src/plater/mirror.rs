@@ -4,7 +4,7 @@
 //! `docs/architecture/web-plater-mirror.md`.
 
 use super::selection::TransformationType;
-use super::session::{Model, check_axis, keys};
+use super::session::{check_axis, keys};
 use super::{CoordinateType, PlaterSession};
 use crate::SliceError;
 
@@ -27,8 +27,7 @@ impl PlaterSession {
             CoordinateType::World,
         );
         for key in keys(&self.project) {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), key);
+            self.notify_instance_update(key, false);
         }
         Ok(())
     }
