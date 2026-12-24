@@ -29,7 +29,7 @@ pub(super) fn load(
     }
     if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("3mf")) {
         if is_saved_project(input, filename) {
-            return saved::saved_project(input, unit, repair_saved_volumes, presets);
+            return saved::saved_project(input, filename, unit, repair_saved_volumes, presets);
         }
         return plain(input, filename, unit);
     }
@@ -186,6 +186,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
     let PreparedPlain {
         project,
         bbl_family,
+        published,
         settings_parse_error,
         ..
     } = prepare_plain(input, filename)?;
@@ -195,7 +196,7 @@ fn plain(input: &[u8], filename: &str, unit: Option<StlUnit>) -> Result<Vec<Mesh
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            let loaded = plain_loaded_object(object, ground)?;
+            let loaded = plain_loaded_object(object, ground && !published)?;
             if !object.name().is_empty() && !leaf_name(object.name()) {
                 return Err(unsupported("STL export requires safe named 3MF objects"));
             }

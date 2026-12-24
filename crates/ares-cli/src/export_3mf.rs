@@ -66,8 +66,22 @@ pub(super) async fn run_direct(
             .is_empty();
     let orient_stl = args.orient == Some(1) && stl && unsliced && !refresh_default_filament;
     let orient_saved = args.orient == Some(1) && !stl && !sliced && args.inputs.len() == 1;
-    let arrange_saved = args.arrange.forced() && !stl && !sliced && args.inputs.len() == 1;
     args.diagnostics.startup_version();
+    let version_report = version_report(args);
+    let input_paths = args.inputs.clone();
+    let models = read_models_ordered(
+        &input_paths,
+        (
+            args.allow_newer_file,
+            stl,
+            sliced,
+            plain_input,
+            admission.is_open(),
+        ),
+        (&output, &version_report),
+    )?;
+    let technology = crate::failure::technology_without_presets(args, &output);
+    let arrange_saved = saved::auto_arrange_saved(args, stl, sliced, &models);
     let unsupported = [
         (
             args.selection.is_some_and(|plate| {
@@ -115,20 +129,6 @@ pub(super) async fn run_direct(
         (args.enable_timelapse, "--enable-timelapse"),
         (args.export_statistics, "--export-statistics"),
     ];
-    let version_report = version_report(args);
-    let input_paths = args.inputs.clone();
-    let models = read_models_ordered(
-        &input_paths,
-        (
-            args.allow_newer_file,
-            stl,
-            sliced,
-            plain_input,
-            admission.is_open(),
-        ),
-        (&output, &version_report),
-    )?;
-    let technology = crate::failure::technology_without_presets(args, &output);
     options::reject_unsupported(&output, &unsupported)?;
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !arranged_stl {

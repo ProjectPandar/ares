@@ -78,6 +78,7 @@ pub async fn slice_assembly(
     {
         return slice_source(
             ProjectSource {
+                filename,
                 loaded: None,
                 input,
                 plate: request.plate,

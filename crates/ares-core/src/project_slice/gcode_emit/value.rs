@@ -210,7 +210,7 @@ impl Config {
             };
             let kind =
                 crate::options::registry::option_definition(key).map(|definition| definition.kind);
-            config.insert(key, parse_value(raw, kind));
+            config.insert(key, parse_value(raw, kind, key));
         }
         config
     }
@@ -244,7 +244,10 @@ impl Config {
                         | Kind::Strings
                 )
             {
-                self.insert(entry.key, parse_value(&entry.token, Some(definition.kind)));
+                self.insert(
+                    entry.key.clone(),
+                    parse_value(&entry.token, Some(definition.kind), &entry.key),
+                );
             }
         }
         Ok(())

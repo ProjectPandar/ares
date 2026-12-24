@@ -30,21 +30,8 @@ mod selection;
 pub use object_ids::print_object_id;
 use object_ids::saved_print_object_id;
 
-struct PackageOptions<'a> {
-    min_save: bool,
-    full_saved_cli_slice: bool,
-    // The loaded archive already carries sliced plate members and Native
-    // re-emits the applied plate map for them (`bbs_3mf.cpp:8512-8515`);
-    // unsliced inputs stay silent. See `plate_maps`.
-    preserve_saved_plate_metadata: bool,
-    catalog: Option<&'a PresetCatalogHandle>,
-    mesh_resources: Option<MeshResources>,
-    arranged: bool,
-    stored_members: Vec<(String, Vec<u8>)>,
-    model_metadata: Vec<(String, String)>,
-    plate_settings: Vec<EffectivePlate>,
-    custom_gcodes: Option<Vec<u8>>,
-}
+mod options;
+use options::PackageOptions;
 
 fn write_sliced_3mf_package(
     mut model: SavedModel,
@@ -91,7 +78,10 @@ fn write_sliced_3mf_package(
     let (settings, sliced) = sliced_member(
         processed,
         archive,
-        (1, first_print_object_id + u32::from(arranged) * 2),
+        (
+            1,
+            first_print_object_id + object_ids::arranged_plate_object_offset(arranged),
+        ),
         (
             full_saved_cli_slice,
             preserve_saved_plate_metadata,
@@ -157,7 +147,7 @@ pub async fn export_saved_sliced_3mf_with_gcode(
     context: SlicerContext<'_>,
     gcode: Option<&[u8]>,
 ) -> Result<Vec<u8>, SliceError> {
-    CliSavedSlicedProject::open(input, false, SavedArchiveConfig::Secure)?.export_inner(
+    CliSavedSlicedProject::open(input, "", false, SavedArchiveConfig::Secure)?.export_inner(
         filename,
         min_save,
         (None, None, None, None),
@@ -183,6 +173,7 @@ pub struct SavedSlicedReplacement<'a> {
 impl<'a> CliSavedSlicedProject<'a> {
     fn open(
         input: &'a [u8],
+        filename: &str,
         check_version: bool,
         archive_config: SavedArchiveConfig,
     ) -> Result<Self, SliceError> {
@@ -199,6 +190,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         };
         let loaded = LoadedProfileProject::open_from_archive(
             &mut archive,
+            filename,
             check_version,
             connection_fields,
         )?;
@@ -324,8 +316,6 @@ impl<'a> CliSavedSlicedProject<'a> {
             && archive
                 .paths()
                 .any(|path| super::saved_assets::is_saved_sliced_member(path.as_str(), 1));
-        // Stored members in upstream call order (`bbs_3mf.cpp:6691-6718`):
-        // layer-height profile, layer config ranges, brim ear points.
         let mut stored_members =
             crate::project::layer_height_profiles::write(loaded.project().objects())
                 .into_iter()
@@ -336,6 +326,8 @@ impl<'a> CliSavedSlicedProject<'a> {
         stored_members.extend(crate::project::brim_ear_points::write(
             loaded.project().objects(),
         ));
+        // Stored members in upstream call order (`bbs_3mf.cpp:6691-6718`):
+        // layer-height profile, layer config ranges, brim ear points.
         let options = PackageOptions {
             min_save,
             full_saved_cli_slice,
@@ -345,7 +337,8 @@ impl<'a> CliSavedSlicedProject<'a> {
             mesh_resources: full_saved_cli_slice
                 .then(|| MeshResources::for_project(loaded.project(), false))
                 .flatten(),
-            arranged: context.cli_arrange.forced(),
+            arranged: context.cli_arrange.forced()
+                || (!context.cli_arrange.disabled() && !loaded.is_bbl_family_3mf()),
             stored_members,
             plate_settings: EffectivePlate::for_project(loaded.project(), overrides),
             custom_gcodes: custom_gcodes::write(loaded.project()),

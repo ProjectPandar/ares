@@ -55,7 +55,6 @@ pub(super) enum RefreshSource<'a> {
 pub(crate) struct ProjectPresetRefresh<'a> {
     pub(super) source: RefreshSource<'a>,
     pub(super) policy: ProjectPresetPolicy,
-    pub(super) filename: &'a str,
     pub(super) placement: Placement,
     /// The plater's selection at open, which an `Always` slice applies instead of selecting.
     pub(super) opened: Option<&'a OpenedSelection>,
@@ -100,7 +99,6 @@ impl<'a> ProjectPresetRefresh<'a> {
                 enable_timelapse,
             },
             policy: ProjectPresetPolicy::Cli { uptodate: true },
-            filename: "",
             placement: Placement::None,
             opened: None,
         }
@@ -115,7 +113,6 @@ impl<'a> ProjectPresetRefresh<'a> {
                 filaments: true,
             },
             policy: ProjectPresetPolicy::Cli { uptodate: false },
-            filename: "",
             placement: Placement::None,
             opened: None,
         }
@@ -209,8 +206,11 @@ impl<'a> ProjectPresetRefresh<'a> {
         self,
         input: &[u8],
         overrides: &ConfigOverrides,
-        validate_post_process: bool,
-        loaded: Option<Box<crate::project::LoadedProfileProject>>,
+        (validate_post_process, loaded, filename): (
+            bool,
+            Option<Box<crate::project::LoadedProfileProject>>,
+            &str,
+        ),
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         if crate::InputFormat::detect(input) != crate::InputFormat::ThreeMf {
             return Err(SliceError::InvalidInput(
@@ -224,7 +224,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             });
         let (project, preparation) = match loaded {
             Some(project) => project.into_profile_project()?,
-            None => crate::project::load_project_for_profiles(input)?,
+            None => crate::project::load_project_for_profiles_named(input, filename)?,
         };
         let saved_bed = match self.source {
             RefreshSource::Native {
@@ -236,7 +236,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                 .map(|bed| (bed, (plate != 0).then_some(plate), enable_timelapse)),
             _ => None,
         };
-        let cli_policy = (validate_post_process, connection_fields);
+        let cli_policy = (validate_post_process, connection_fields, filename);
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
         let project = match saved_bed {
@@ -253,7 +253,11 @@ impl<'a> ProjectPresetRefresh<'a> {
         mut project: Project,
         mut preparation: crate::options::flush_matrix::PreparationContext,
         overrides: &ConfigOverrides,
-        (validate_post_process, connection_fields): (bool, RetainedConnectionFields),
+        (validate_post_process, connection_fields, filename): (
+            bool,
+            RetainedConnectionFields,
+            &str,
+        ),
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         if validate_post_process {
             crate::project_slice::validate_post_process(&project)?;
@@ -282,11 +286,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                 )?;
                 apply_retained_preset_defaults(&mut refreshed, None)?;
                 let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
-                    catalog,
-                    &project,
-                    &refreshed,
-                    self.filename,
-                    None,
+                    catalog, &project, &refreshed, filename, None,
                 )?;
                 preparation.bind_loaded_nozzle_count(&raw)?;
                 project.apply_project_preset_selection(

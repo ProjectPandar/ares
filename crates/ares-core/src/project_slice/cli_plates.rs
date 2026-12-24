@@ -209,6 +209,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         .validate_cli_config()
         .and_then(|()| match settings {
             CliPlatesSettings::Embedded { system_catalog } => run(ProjectSource {
+                filename,
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     placement,
@@ -234,6 +235,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 ..ProjectSource::from(input)
             }),
             CliPlatesSettings::RetainedRefresh(refresh) => run(ProjectSource {
+                filename,
                 input: ProjectInput::SavedCliBytes {
                     bytes: input,
                     placement: None,

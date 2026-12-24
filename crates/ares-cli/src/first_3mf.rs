@@ -95,7 +95,11 @@ pub(super) fn admit(
     let Ok(bytes) = std::fs::read(first) else {
         return Ok(Admission::none());
     };
-    let Ok(project) = CliPresetProject::open_3mf(bytes, allow_newer_file) else {
+    let filename = first
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let Ok(project) = CliPresetProject::open_3mf_named(bytes, allow_newer_file, filename) else {
         return Ok(Admission::none());
     };
     let context = SlicerContext::new(0).with_normative_check(normative_check);

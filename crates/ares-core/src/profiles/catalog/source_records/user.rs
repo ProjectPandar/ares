@@ -28,9 +28,13 @@ fn parent_position_with(
     if renamed.is_some() || !auto_match || !name.contains("Generic") {
         return renamed;
     }
-    // Preset.cpp:3912–3932: one Generic library fallback.
+    // Preset.cpp:3912–3932: one Generic library fallback. Upstream std::regex
+    // works on bytes, so \b, \w and \s are ASCII only.
     static GENERIC: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(?:.*?\b(?:\w+_)?)(Generic)\b\s+([^@]+?)\s*(?:@.*)?$").unwrap()
+        Regex::new(
+            r"^(?:.*?(?-u:\b)(?:(?-u:\w)+_)?)(Generic)(?-u:\b)[\t-\r ]+([^@]+?)[\t-\r ]*(?:@.*)?$",
+        )
+        .unwrap()
     });
     let altered = GENERIC.replace(name, "Generic ${2} @System");
     parent_position_with(catalog, record, &altered, false)

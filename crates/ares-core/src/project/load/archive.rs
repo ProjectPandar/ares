@@ -12,6 +12,7 @@ use crate::project::{
     raw_settings::RawConfigValue,
     slice_info::{SliceInfo, SliceInfoHeader},
 };
+use crate::project::{model_xml::ModelMetadata, preset_version};
 use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,18 +50,8 @@ pub(in crate::project) fn read_cli_geometry(
 
 pub(in crate::project) fn is_bbl_family_archive(input: &[u8]) -> Result<bool, SliceError> {
     let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
-    let paths = archive.paths().cloned().collect::<BTreeSet<_>>();
-    let relationships: Relationships = read_xml(
-        &mut archive,
-        ROOT_RELATIONSHIPS_PATH,
-        XmlRole::Relationships,
-    )?;
-    let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph = graph::load(&mut archive, &paths, root, &relationships, None)
-        .map_err(|_| model_failure())?;
-    Ok(super::is_bbl_family_metadata(
-        &graph.root().document.metadata,
-    ))
+    let identity = crate::project::model_identity::ModelIdentity::read(&mut archive)?;
+    Ok(is_bbl_family_metadata(identity.metadata()))
 }
 
 fn read_archive(
@@ -79,7 +70,7 @@ fn read_archive(
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph = graph::load(&mut archive, &paths, root, &relationships, None)
         .map_err(|_| model_failure())?;
-    if request.is_none() && super::is_bbl_family_metadata(&graph.root().document.metadata) {
+    if request.is_none() && is_bbl_family_metadata(&graph.root().document.metadata) {
         return Err(if strategy.contains(LoadStrategy::LOAD_CONFIG) {
             SliceError::UnsupportedProjectFeature("saved 3MF among positional inputs".into())
         } else {
@@ -113,6 +104,17 @@ fn read_archive(
         ModelSettings::default()
     };
     let metadata = metadata::index(&model_settings)?;
+    let root_metadata = &graph.root().document.metadata;
+    let root_is_bbl_family = is_bbl_family_metadata(root_metadata);
+    let published = is_published_3mf_metadata(root_metadata);
+    let xml_names: BTreeMap<u32, String> = graph
+        .root()
+        .document
+        .resources
+        .objects
+        .iter()
+        .map(|object| (object.id, object.name.clone()))
+        .collect();
     let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
         assemble::prusa_domain(
             &graph,
@@ -122,19 +124,16 @@ fn read_archive(
             identity.format_version,
         )?
     } else if strategy.contains(LoadStrategy::LOAD_MODEL) {
-        let (models, mut objects) = assemble::project_domain(
+        let (mut models, mut objects) = assemble::project_domain(
             &graph,
             &metadata,
             &model_settings,
             Some(settings::saved_filament_limit(&loaded_raw)),
         )?;
         crate::project::domain::finish_bambu_import(
+            &mut models,
             &mut objects,
-            identity.format_version,
-            |object| {
-                let path = PackagePath::entry(object.source_model_path().as_bytes()).unwrap();
-                graph.object(&path, object.id()).unwrap().1.name.clone()
-            },
+            (!root_is_bbl_family && !published).then_some((filename, &xml_names)),
             loaded_raw
                 .get("filament_ids")
                 .map_or(i32::MAX, |value| value.len() as i32),
@@ -283,8 +282,7 @@ fn global_config(
     // `Config.cpp:1151-1154` converts authored embedded composites at load;
     // absent options are filled from registered preset defaults later.
     if !raw.load_interrupted() {
-        raw.normalize_loaded_composites()
-            .map_err(SliceError::InvalidInput)?;
+        raw.normalize_loaded_composites();
     }
     let mut recognized = ProjectSettingsRaw::default();
     recognized.extend(
@@ -297,4 +295,75 @@ fn global_config(
 
 fn model_failure() -> SliceError {
     SliceError::InvalidInput("Loading of a model file failed.".to_owned())
+}
+
+pub(super) fn split_loaded_copies(
+    graph: &graph::ModelGraph,
+    models: &mut [crate::project::domain::ProjectModel],
+    objects: &mut Vec<crate::project::domain::ProjectObject>,
+    filename: &str,
+    root_is_bbl_family: bool,
+) -> Vec<(u32, u32, u32)> {
+    if filename.is_empty() {
+        return Vec::new();
+    }
+    let root_metadata = &graph.root().document.metadata;
+    if root_is_bbl_family || is_published_3mf_metadata(root_metadata) {
+        return Vec::new();
+    }
+    let xml_names: BTreeMap<u32, String> = graph
+        .root()
+        .document
+        .resources
+        .objects
+        .iter()
+        .map(|object| (object.id, object.name.clone()))
+        .collect();
+    let stem = filename
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(filename)
+        .strip_suffix(".3mf")
+        .unwrap_or(filename);
+    crate::project::domain::split_third_party_copies(models, objects, stem, &xml_names)
+}
+
+pub(crate) fn is_published_3mf_metadata(entries: &[ModelMetadata]) -> bool {
+    entries
+        .iter()
+        .rev()
+        .find(|entry| entry.name == "orca_published")
+        .is_some_and(|entry| entry.value == "1")
+}
+
+/// Whether any root metadata entry marks the document as bbl-family:
+/// an `Application` value prefixed `BambuStudio-`/`OrcaSlicer-`, or a
+/// parseable `OrcaSlicer` version tag (`bbs_3mf.cpp:4167-4188`).
+pub(crate) fn is_bbl_family_metadata<'a>(
+    entries: impl IntoIterator<Item = &'a ModelMetadata>,
+) -> bool {
+    entries.into_iter().any(|entry| {
+        (entry.name == "Application"
+            && (entry.value.starts_with("BambuStudio-") || entry.value.starts_with("OrcaSlicer-")))
+            || (entry.name == "OrcaSlicer" && preset_version::parse(&entry.value).is_some())
+    })
+}
+
+pub(super) fn add_split_plate_instances(
+    plates: &mut [crate::project::domain::PlateMetadata],
+    split: &[(u32, u32, u32)],
+) {
+    for plate in plates {
+        let instances = plate.instances().to_vec();
+        for [object_id, _, _] in instances {
+            let added: Vec<_> = split
+                .iter()
+                .filter(|(source, _, _)| *source == object_id)
+                .map(|&(_, new_id, label)| [new_id, 0, label])
+                .collect();
+            for instance in added {
+                plate.add_instance(instance);
+            }
+        }
+    }
 }

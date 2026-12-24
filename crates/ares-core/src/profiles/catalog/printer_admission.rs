@@ -34,10 +34,9 @@ pub(super) fn validate_vendor_printers(
                 Some(_) => continue,
             },
         };
-        return Err(SliceError::InvalidPresetFile(format!(
-            "{}: {reason}",
-            record.document.name
-        )));
+        return Err(SliceError::InvalidPresetFile(
+            crate::PresetFileFailure::Message(format!("{}: {reason}", record.document.name)),
+        ));
     }
     Ok(())
 }

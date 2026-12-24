@@ -6,6 +6,7 @@ pub enum PresetAdmissionReason {
     Ambiguous,
     TypeAmbiguous,
     TypeUnresolved,
+    SourceNotInstantiated,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +26,9 @@ impl fmt::Display for PresetAdmissionError {
             PresetAdmissionReason::TypeAmbiguous => f.write_str("Preset type is ambiguous"),
             PresetAdmissionReason::TypeUnresolved => {
                 f.write_str("Preset type could not be resolved")
+            }
+            PresetAdmissionReason::SourceNotInstantiated => {
+                f.write_str("Source file is not an instantiated preset in its vendor manifest")
             }
         }
     }

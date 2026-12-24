@@ -1,10 +1,9 @@
-use crate::{
-    ConfigOverrides, profiles::RetainedConnectionFields, project::raw_settings::ProjectSettingsRaw,
-};
+use crate::{ConfigOverrides, SliceError, project::raw_settings::ProjectSettingsRaw};
 
 /// Input bytes and caller-selected plate/config. Loading occurs only at the
 /// existing project-state seam; no intermediate archive is serialized.
 pub(crate) struct ProjectSource<'a> {
+    pub(crate) filename: &'a str,
     pub(crate) input: ProjectInput<'a>,
     pub(crate) loaded: Option<Box<crate::project::LoadedProfileProject>>,
     pub(crate) plate: Option<u32>,
@@ -57,16 +56,6 @@ pub struct CliUpwardMachine<'a> {
     pub source: Option<crate::UpwardMachineSource>,
     pub input: crate::UpwardMachineInput<'a>,
     pub report: &'a mut Vec<String>,
-}
-
-impl CliUpwardMachine<'_> {
-    pub(super) fn commit(self) -> Result<(), crate::SliceError> {
-        *self.report = match self.source {
-            Some(original) => original.select(self.input)?,
-            None => Vec::new(),
-        };
-        Ok(())
-    }
 }
 
 /// The plate values of the CLI's success report (`OrcaSlicer.cpp:8126-8136` at v2.5.0-beta
@@ -130,196 +119,8 @@ impl<'a> ProfileInput<'a> {
 }
 
 mod input;
+mod load;
 pub(crate) use input::ProjectInput;
-
-impl<'a> ProjectInput<'a> {
-    pub(super) fn skip_fresh_stl(self) -> bool {
-        match self {
-            Self::ImportedStl(stl)
-            | Self::OptionStl {
-                input: super::option_stl::Input::Imported(stl),
-                ..
-            } => stl.cli_skip_fresh_stl,
-            _ => false,
-        }
-    }
-
-    pub(super) fn skip_objects(self) -> &'a [i32] {
-        match self {
-            Self::ReplacementCliBytes { skip_objects, .. }
-            | Self::SavedCliBytes { skip_objects, .. } => skip_objects,
-            _ => &[],
-        }
-    }
-
-    pub(super) fn repetitions(self) -> i32 {
-        match self {
-            Self::ReplacementCliBytes { repetitions, .. }
-            | Self::SavedCliBytes { repetitions, .. } => repetitions,
-            _ => 1,
-        }
-    }
-
-    pub(crate) fn has_embedded_3mf(self) -> bool {
-        match self {
-            Self::Bytes(bytes)
-            | Self::ReplacementCliBytes { bytes, .. }
-            | Self::SavedCliBytes { bytes, .. } => {
-                crate::InputFormat::detect(bytes) == crate::InputFormat::ThreeMf
-            }
-            Self::Assembly(assembly) => assembly.archive().is_some(),
-            Self::ImportedThreeMf(..) | Self::SavedModel(..) => true,
-            Self::Model(_)
-            | Self::ImportedStl(_)
-            | Self::ImportedObj(_)
-            | Self::OptionStl { .. } => false,
-        }
-    }
-
-    pub(crate) fn load(
-        self,
-        overrides: &ConfigOverrides,
-        refresh: Option<crate::profiles::ProjectPresetRefresh<'_>>,
-        system_catalog: Option<&crate::PresetCatalogHandle>,
-        (validate_post_process, skip_modified_gcodes, loaded): (
-            bool,
-            bool,
-            Option<Box<crate::project::LoadedProfileProject>>,
-        ),
-    ) -> Result<
-        (
-            crate::Project,
-            crate::options::flush_matrix::PreparationContext,
-        ),
-        crate::SliceError,
-    > {
-        let (project, preparation) = match self {
-            Self::SavedModel(..) => unreachable!("saved positional models load with profiles"),
-            Self::Bytes(bytes)
-            | Self::ReplacementCliBytes { bytes, .. }
-            | Self::SavedCliBytes { bytes, .. } => {
-                let saved_cli = matches!(self, Self::SavedCliBytes { .. });
-                let connection_fields = loaded.as_deref().map_or(
-                    RetainedConnectionFields::Reset,
-                    crate::project::LoadedProfileProject::retained_connection_fields,
-                );
-                let (mut project, mut preparation) = match refresh {
-                    Some(refresh) => {
-                        refresh.load(bytes, overrides, validate_post_process, loaded)?
-                    }
-                    None if saved_cli || system_catalog.is_some() => match loaded {
-                        Some(project) => project.into_profile_project()?,
-                        None => crate::project::load_project_for_profiles(bytes)?,
-                    },
-                    None => match loaded {
-                        Some(project) => project.into_direct_project(overrides)?,
-                        None => crate::project::load_project_with_preparation(bytes, overrides)?,
-                    },
-                };
-                // CLI::run collects the retained names only for BBL-family 3MFs.
-                let embedded_only = saved_cli && !project.documents().bbl_family_3mf;
-                if embedded_only && !overrides.is_empty() {
-                    preparation
-                        .bind_loaded_nozzle_count(&project.documents().project_settings_raw)?;
-                    project.apply_project_config(
-                        project.documents().project_settings_raw.clone(),
-                        overrides,
-                        false,
-                    )?;
-                } else if !embedded_only
-                    && refresh.is_none()
-                    && (saved_cli || system_catalog.is_some())
-                {
-                    input::apply_direct_catalog(
-                        &mut project,
-                        (system_catalog, skip_modified_gcodes),
-                        overrides,
-                        connection_fields,
-                        &mut preparation,
-                    )?;
-                }
-                Ok((project, preparation.for_overrides(overrides)))
-            }
-            Self::Assembly(assembly) => match &assembly.source {
-                crate::project::assembly::AssemblySource::Archive(file) => {
-                    let (mut project, preparation) =
-                        crate::project::load_project_with_preparation(file.bytes, overrides)?;
-                    project.assemble_loaded_archive()?;
-                    Ok((project, preparation.for_overrides(overrides)))
-                }
-                crate::project::assembly::AssemblySource::Model(model)
-                | crate::project::assembly::AssemblySource::List(model, _) => {
-                    let (mut project, preparation) = Self::Model(model).load(
-                        overrides,
-                        refresh,
-                        system_catalog,
-                        (validate_post_process, skip_modified_gcodes, loaded),
-                    )?;
-                    if let crate::project::assembly::AssemblySource::List(_, arrangement) =
-                        &assembly.source
-                    {
-                        project = crate::plater::place_cli_assembly_list(
-                            project,
-                            arrangement,
-                            assembly.arrange_options,
-                            (&preparation, overrides),
-                        )?;
-                    } else {
-                        project.place_fixed_assembly_plates(&[]);
-                    }
-                    Ok((project, preparation))
-                }
-            },
-            Self::OptionStl { input, options } => {
-                super::option_stl::load_input(input, options, overrides)
-            }
-            Self::ImportedStl(_) => unreachable!("imported STL requires profiles or options"),
-            Self::ImportedObj(_) => unreachable!("imported OBJ requires profiles"),
-            Self::ImportedThreeMf(model, decision, opened) => {
-                if let Some(refresh) = refresh
-                    && decision == crate::ThreeMfImportDecision::Project
-                {
-                    let preparation = crate::options::flush_matrix::PreparationContext::capture(
-                        &model.documents().project_settings_raw,
-                        overrides,
-                    )?;
-                    refresh.with_opened(opened).apply_to_project(
-                        model.copy_for_slice(),
-                        preparation,
-                        overrides,
-                        (validate_post_process, RetainedConnectionFields::Reset),
-                    )
-                } else {
-                    // Geometry imports already carry the selected presets (Plater.cpp:9451–9622).
-                    model.prepare_import_slice(overrides)
-                }
-            }
-            Self::Model(model) => {
-                if refresh.is_some() {
-                    return Err(crate::SliceError::InvalidInput(
-                        "project preset refresh requires a 3MF input".to_owned(),
-                    ));
-                }
-                let mut preparation = crate::options::flush_matrix::PreparationContext::capture(
-                    &model.documents().project_settings_raw,
-                    overrides,
-                )?;
-                let mut project = model.copy_for_slice();
-                if !overrides.is_empty() {
-                    preparation
-                        .bind_loaded_nozzle_count(&model.documents().project_settings_raw)?;
-                    project.apply_project_preset_refresh(
-                        model.documents().project_settings_raw.clone(),
-                        overrides,
-                        false,
-                    )?;
-                }
-                Ok((project, preparation))
-            }
-        }?;
-        Ok((project, preparation))
-    }
-}
 
 pub(super) enum PlateInput<'a> {
     Source {
@@ -359,6 +160,7 @@ static EMPTY_OVERRIDES: ConfigOverrides = ConfigOverrides::empty();
 impl<'a> From<&'a [u8]> for ProjectSource<'a> {
     fn from(bytes: &'a [u8]) -> Self {
         Self {
+            filename: "",
             loaded: None,
             input: ProjectInput::Bytes(bytes),
             plate: None,
@@ -383,5 +185,15 @@ impl<'a> From<&'a [u8]> for ProjectSource<'a> {
             hub_ams: None,
             edits: &crate::plater::NO_EDITS,
         }
+    }
+}
+
+impl CliUpwardMachine<'_> {
+    pub(super) fn commit(self) -> Result<(), SliceError> {
+        *self.report = match self.source {
+            Some(original) => original.select(self.input)?,
+            None => Vec::new(),
+        };
+        Ok(())
     }
 }

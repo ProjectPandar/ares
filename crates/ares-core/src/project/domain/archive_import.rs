@@ -1,40 +1,25 @@
 //! `bbs_3mf.cpp` unversioned instance splitting; `Model.cpp:626–655` copy defaults.
 
-use super::ProjectObject;
-use crate::{OrcaInt, options::RegionOptionOverrides};
+use std::collections::BTreeMap;
+
+use super::{ProjectModel, ProjectObject, instance_split::split_third_party_copies};
+use crate::OrcaInt;
 
 pub(crate) fn finish_bambu_import(
+    models: &mut [ProjectModel],
     objects: &mut Vec<ProjectObject>,
-    version: u32,
-    source_name: impl Fn(&ProjectObject) -> String,
+    split: Option<(&str, &BTreeMap<u32, String>)>,
     max_filament_id: i32,
 ) {
-    let mut copies = Vec::new();
     for object in objects.iter_mut() {
         object.region_overrides.extruder.get_or_insert(OrcaInt(1));
-        if version != 0 {
-            continue;
-        }
-        while object.instances.len() > 1 {
-            let instance = object.instances.pop().unwrap();
-            let mut copied = object.clone();
-            copied.name = source_name(object);
-            copied.object_overrides = Default::default();
-            copied.region_overrides = RegionOptionOverrides {
-                extruder: Some(OrcaInt(1)),
-                ..Default::default()
-            };
-            copied.instances = vec![instance];
-            copied.import_instances = copied.instances.clone();
-            for volume in &mut copied.volumes {
-                volume.name.clone_from(&copied.name);
-                volume.region_overrides = Default::default();
-            }
-            copies.push(copied);
-        }
+    }
+    if let Some((stem, xml_names)) = split {
+        let _ = split_third_party_copies(models, objects, stem, xml_names);
+    }
+    for object in objects.iter_mut() {
         object.import_instances = object.instances.clone();
     }
-    objects.extend(copies);
     normalize_extruders(objects, max_filament_id);
 }
 

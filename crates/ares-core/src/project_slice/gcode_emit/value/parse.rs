@@ -17,6 +17,7 @@ enum Scalar {
 pub(super) fn parse_value(
     raw: &str,
     kind: Option<crate::options::registry::OptionValueKind>,
+    key: &str,
 ) -> Value {
     use crate::options::registry::OptionValueKind as Kind;
     // Registry-typed vector options keep their vector shape regardless of
@@ -38,8 +39,8 @@ pub(super) fn parse_value(
         Some(Kind::Bools) => (Scalar::Bool, false),
         Some(Kind::BoolsNullable) => (Scalar::Bool, true),
         Some(Kind::Strings) => (Scalar::Text, false),
-        Some(Kind::Enums) => (Scalar::Untyped, false),
-        Some(Kind::EnumsNullable) => (Scalar::Untyped, true),
+        Some(Kind::Enums) => return parse_enum_vector(raw, key, false),
+        Some(Kind::EnumsNullable) => return parse_enum_vector(raw, key, true),
         _ => return untyped_list(raw, Scalar::Untyped),
     };
     if raw.is_empty() {
@@ -112,4 +113,35 @@ fn untyped(raw: &str) -> Value {
     } else {
         Value::String(raw.to_owned())
     }
+}
+
+fn parse_enum_vector(raw: &str, key: &str, nullable: bool) -> Value {
+    if raw.is_empty() {
+        return Value::List(Vec::new());
+    }
+    let values = enum_values(key);
+    Value::List(
+        raw.split([';', ','])
+            .map(|element| {
+                let element = element.trim().trim_matches('"');
+                if nullable && element == "nil" {
+                    return Value::Nil;
+                }
+                values
+                    .and_then(|values| values.iter().position(|value| *value == element))
+                    .map_or_else(
+                        || Value::String(element.to_owned()),
+                        |index| Value::Integer(index as i64),
+                    )
+            })
+            .collect(),
+    )
+}
+
+fn enum_values(key: &str) -> Option<&'static [&'static str]> {
+    use crate::options::registry::{option_definition, option_metadata};
+    let definition = option_definition(key)?;
+    definition
+        .enum_type_keys
+        .or_else(|| option_metadata(key).map(|metadata| metadata.enum_values))
 }
