@@ -60,23 +60,30 @@ pub(super) fn export(
         })
         .transpose()?;
     let resources = crate::installed_resources::resolve(None)?;
-    let refresh = source
-        .as_ref()
-        .filter(|_| args.uptodate)
-        .map(|source| {
-            crate::native_refresh::load_for_project(
-                crate::native_refresh::RefreshInputs {
-                    datadir: args.datadir.as_deref(),
-                    resources_dir: Some(&resources),
-                    settings: args.uptodate_settings.as_deref(),
-                    filaments: args.uptodate_filaments.as_deref(),
-                    #[cfg(target_os = "linux")]
-                    output: version_report,
-                },
-                source,
-            )
-        })
-        .transpose()?;
+    let explicit_bbl =
+        replacements && project.is_bbl_family_3mf() && !args.uptodate && source.is_some();
+    let refresh = if explicit_bbl {
+        let request = crate::settings_export::saved_export(args, version_report, overrides);
+        crate::native_refresh::load_for_explicit_saved(&request, source.as_ref(), &presets)?
+    } else {
+        source
+            .as_ref()
+            .filter(|_| args.uptodate)
+            .map(|source| {
+                crate::native_refresh::load_for_project(
+                    crate::native_refresh::RefreshInputs {
+                        datadir: args.datadir.as_deref(),
+                        resources_dir: Some(&resources),
+                        settings: args.uptodate_settings.as_deref(),
+                        filaments: args.uptodate_filaments.as_deref(),
+                        #[cfg(target_os = "linux")]
+                        output: version_report,
+                    },
+                    source,
+                )
+            })
+            .transpose()?
+    };
     let catalog_source = source.as_ref().filter(|_| refresh.is_none());
     let original = crate::compatible_machine::read_machine_full(catalog_source, &resources)?;
     let mut catalog = crate::project_presets::sliced_export_catalog(
