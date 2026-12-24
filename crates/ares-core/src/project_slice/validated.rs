@@ -302,7 +302,7 @@ pub(crate) fn slice_loaded_project_plate_with_archive(
         return replacement::slice(
             (input, loaded),
             replacement,
-            (upward, refresh, sliced_plate),
+            (upward, refresh, sliced_plate, request.overrides),
             metadata,
             context,
         );

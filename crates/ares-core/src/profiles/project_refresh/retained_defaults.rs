@@ -27,7 +27,7 @@ fn apply_retained_defaults(
     selected: Option<(&ProjectSettings, Option<ProjectPresetRefresh<'_>>)>,
     connection_fields: RetainedConnectionFields,
 ) -> Result<(), SliceError> {
-    let inherited = preset::strings(raw, "inherits_group");
+    let inherited = preset::SystemNames::from_raw(raw)?;
     let filament_count = preset::strings(raw, "filament_settings_id").len();
     let selection = selected.map(|(settings, _)| &settings.project.preset);
     let staged = selected
@@ -54,7 +54,12 @@ fn apply_retained_defaults(
         // replacement or an already staged Native file of this kind.
         if !loaded.is_empty()
             || staged.is_some_and(|lookup| lookup.native_file_name(kind, slot).is_some())
-            || preset::system_name(name, &inherited, slot).is_empty()
+            || if kind == ProfileKind::Machine {
+                inherited.printer(name)
+            } else {
+                inherited.process(name)
+            }
+            .is_empty()
         {
             continue;
         }

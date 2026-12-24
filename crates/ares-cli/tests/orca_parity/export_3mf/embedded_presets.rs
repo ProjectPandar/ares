@@ -122,6 +122,27 @@ fn cases() -> Vec<Case> {
             )],
         ),
         (
+            "mixed-array-before-id",
+            vec![(
+                leak(process("1")),
+                json_bytes(&with(pro("P1"), json!({ "post_process": ["a", 3] }))),
+            )],
+        ),
+        (
+            "mixed-array-after-id",
+            vec![(
+                leak(process("1")),
+                json_bytes(&with(
+                    pro("P1"),
+                    json!({
+                        "layer_height": "0.2",
+                        "wipe": ["1", 0],
+                        "z_hop": ["0.6"]
+                    }),
+                )),
+            )],
+        ),
+        (
             "order",
             vec![
                 (leak(filament("2")), json_bytes(&fil("F2"))),

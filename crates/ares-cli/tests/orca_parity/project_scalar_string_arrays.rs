@@ -116,8 +116,48 @@ fn mixed_thumbnail_array_resets_to_default() {
     .unwrap();
     assert!(cli.status.success());
     assert!(ares_gcode_exists);
-    for value in [serde_json::json!([true]), serde_json::json!([null])] {
-        assert!(ares_core::load_project(with_option("thumbnails", value)).is_err());
+}
+
+#[test]
+fn thumbnail_array_of_another_type_ends_the_settings_like_native() {
+    let runner = OrcaRunner::from_env().unwrap().unwrap();
+    for (label, value) in [
+        ("bool", serde_json::json!([true])),
+        ("null", serde_json::json!([null])),
+        ("number", serde_json::json!([64])),
+    ] {
+        let root = tempfile::Builder::new()
+            .prefix(&format!("project-settings-{label}-thumbnail-"))
+            .tempdir_in(crate::artifacts::root_from_env().unwrap())
+            .unwrap()
+            .keep();
+        let input = root.join("input.3mf");
+        fs::write(&input, with_option("thumbnails", value)).unwrap();
+        let native = root.join("native.json");
+        stages::run(
+            runner.bin(),
+            [
+                "--export-settings".to_owned(),
+                native.to_str().unwrap().to_owned(),
+                input.to_str().unwrap().to_owned(),
+            ],
+            stages::Stage::Export,
+            &root,
+        )
+        .unwrap_or_else(|error| panic!("Native settings export: {error}; {root:?}"));
+        let ares = root.join("ares.json");
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+            .current_dir(&root)
+            .arg("--export-settings")
+            .arg(&ares)
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}; {root:?}");
+        let [native, ares] = [native, ares].map(|path| {
+            serde_json::from_slice::<serde_json::Value>(&fs::read(path).unwrap()).unwrap()
+        });
+        assert_eq!(native, ares, "{root:?}");
     }
 }
 

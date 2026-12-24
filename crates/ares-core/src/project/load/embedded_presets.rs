@@ -78,7 +78,7 @@ pub(super) fn load(
         if bytes.is_empty() {
             continue;
         }
-        let Ok((mut raw, _)) = ProjectSettingsRaw::from_embedded_json(&bytes) else {
+        let Ok(mut raw) = ProjectSettingsRaw::from_embedded_preset_json(&bytes) else {
             continue;
         };
         let Some(version) = embedded_version(&raw, generator_version) else {

@@ -346,7 +346,8 @@ pub(super) async fn run_direct(
             }
             SliceError::PresetAdmission(_)
             | SliceError::FileVersionNotSupported
-            | SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
+            | SliceError::PostProcessNotSupported
+            | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(
                 err,
                 &version_report,
                 #[cfg(target_os = "linux")]
