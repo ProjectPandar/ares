@@ -48,6 +48,8 @@ mod b6_archive_empty_footprint;
 #[path = "sweep_parity/nil_flow_ratio.rs"]
 mod nil_flow_ratio;
 
+#[path = "sweep_parity/c2_gyroid_grid.rs"]
+mod c2_gyroid_grid;
 #[path = "sweep_parity/warning_order.rs"]
 mod warning_order;
 
