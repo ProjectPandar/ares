@@ -9,8 +9,9 @@ use crate::{Point3d, SliceError};
 
 impl PlaterSession {
     /// Centers one object on its own plate: every instance shifts by
-    /// `plate_center - bbox_center` in XY, z unchanged. Already centred is a
-    /// no-op (the menu enable predicate, `GUI_Factories.cpp:2411-2418`).
+    /// `plate_center - bbox_center` in XY, z unchanged. Already centred leaves
+    /// instance offsets unchanged (the menu enable predicate,
+    /// `GUI_Factories.cpp:2411-2418`); the follow-up Auto-Drop grounding still runs.
     pub fn center_object(&mut self, object: usize) -> Result<(), SliceError> {
         let instances = self
             .project
@@ -51,8 +52,9 @@ impl PlaterSession {
     /// `Selection.cpp:994-1006`, applied to every fully selected instance by
     /// `move_to_center`, `Selection.cpp:1246-1277`, and written back per
     /// instance by `ModelObject::translate_instance`, `Model.cpp:1929-1935`).
-    /// Already centred is a no-op (the menu enable predicate,
-    /// `GUI_Factories.cpp:2411-2418`). The selection is deduplicated like the
+    /// Already centred leaves instance offsets unchanged (the menu enable
+    /// predicate, `GUI_Factories.cpp:2411-2418`), and the follow-up Auto-Drop
+    /// grounding still runs. The selection is deduplicated like the
     /// GUI's selection cache. The target is the session's current plate
     /// (`get_selected_plate()`, `PartPlate.cpp:6906-6913`), never a plate
     /// derived from the selection: upstream imposes no same-plate condition
@@ -123,17 +125,17 @@ impl PlaterSession {
             target[0] - 0.5 * (min[0] + max[0]),
             target[1] - 0.5 * (min[1] + max[1]),
         ];
-        if displacement == [0.0, 0.0] {
-            return Ok(());
+        if displacement != [0.0, 0.0] {
+            for &(object, instance) in instances {
+                let transform = self.project.objects()[object].instances()[instance].transform();
+                self.project.set_instance_transform(
+                    object,
+                    instance,
+                    transform.pretranslated(Point3d::new(displacement[0], displacement[1], 0.0)),
+                );
+            }
         }
-        for &(object, instance) in instances {
-            let transform = self.project.objects()[object].instances()[instance].transform();
-            self.project.set_instance_transform(
-                object,
-                instance,
-                transform.pretranslated(Point3d::new(displacement[0], displacement[1], 0.0)),
-            );
-        }
+        self.drop_after_alignment();
         Ok(())
     }
 }
