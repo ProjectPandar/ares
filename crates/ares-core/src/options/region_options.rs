@@ -57,6 +57,7 @@ macro_rules! declare_region_options {
             pub filament_ironing_spacing_source: Vec<Nullable<OrcaFloat>>,
             pub filament_ironing_inset_source: Vec<Nullable<OrcaFloat>>,
             pub filament_ironing_speed_source: Vec<Nullable<OrcaFloat>>,
+            pub filament_ironing_speed_override: Vec<Nullable<OrcaFloat>>,
             pub small_support_perimeter_speed: OrcaFloatOrPercentsNullable,
             pub small_support_perimeter_threshold: OrcaFloatsNullable,
         }
@@ -81,6 +82,7 @@ macro_rules! declare_region_options {
                     filament_ironing_spacing_source: vec![Nullable::Nil],
                     filament_ironing_inset_source: vec![Nullable::Nil],
                     filament_ironing_speed_source: vec![Nullable::Nil],
+                    filament_ironing_speed_override: Vec::new(),
                     small_support_perimeter_speed: base.small_support_perimeter_speed.clone(),
                     small_support_perimeter_threshold: base.small_support_perimeter_threshold.clone(),
                 }
@@ -106,6 +108,9 @@ macro_rules! declare_region_options {
                         .clone(),
                     filament_ironing_inset_source: parent.filament_ironing_inset_source.clone(),
                     filament_ironing_speed_source: parent.filament_ironing_speed_source.clone(),
+                    filament_ironing_speed_override: parent
+                        .filament_ironing_speed_override
+                        .clone(),
                     small_support_perimeter_speed: parent.small_support_perimeter_speed.clone(),
                     small_support_perimeter_threshold: parent
                         .small_support_perimeter_threshold

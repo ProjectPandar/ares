@@ -122,6 +122,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) force_standard_precision: bool,
     /// Current region field in GCode::m_config; object applies do not reset it.
     pub(in crate::project_slice::gcode_emit) current_seam_gap: crate::FloatOrPercent,
+    /// Source object index of the last object config applied to `m_config`.
+    pub(in crate::project_slice::gcode_emit) motion_object: Option<usize>,
+    /// Resolved region last applied to `m_config`, as `(print object, region)`.
+    pub(in crate::project_slice::gcode_emit) active_region: Option<(usize, usize)>,
     /// Current object field in GCode::m_config, applied before each instance's body.
     pub(in crate::project_slice::gcode_emit) current_brim_flow_ratio: f64,
     pub(in crate::project_slice::gcode_emit) current_support_speed:

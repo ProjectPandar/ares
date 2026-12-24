@@ -18,6 +18,20 @@ impl MotionOptions {
         fields::assemble(traversal, context::prelude(traversal, filament))
     }
 
+    pub(in crate::project_slice::gcode_emit) fn apply_object(
+        &mut self,
+        traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+        object: Option<&crate::project::effective_config::types::ResolvedProjectObject>,
+    ) {
+        fields::object::apply(
+            self,
+            &traversal.resolved.views.full,
+            &traversal.resolved.views.runtime_gcode,
+            object,
+            self.nozzle_config_index,
+        );
+    }
+
     /// `GCode.cpp:6136/6163`: re-apply the whole region config before
     /// emitting that region's perimeter/infill entities — the same
     /// `region::apply` the initial build runs for the first region.

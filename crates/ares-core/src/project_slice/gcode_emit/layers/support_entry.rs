@@ -125,10 +125,6 @@ pub(super) fn emit(
         output,
         (&mut layer.support_fills, selected_role),
         phase,
-        (
-            &traversal.resolved.views.full.process.region,
-            &resolved.object,
-        ),
         state,
     );
     state.belt_bands = saved_bands;
