@@ -57,6 +57,13 @@ impl<'a> PresetLookup<'a> {
         }
     }
 
+    pub(super) fn filament_id(self, slot: usize) -> Option<&'a str> {
+        match self {
+            Self::Native { presets, .. } => presets.filament_id(slot),
+            Self::Catalog { .. } | Self::CatalogHandle { .. } => None,
+        }
+    }
+
     pub(super) fn has_partial_filament_replacement(self, count: usize) -> bool {
         match self {
             Self::Native { presets, .. } => presets.has_partial_filament_replacement(count),

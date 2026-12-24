@@ -4,6 +4,7 @@ use std::{fs, io};
 
 use crate::{
     SliceArgs,
+    diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     preset_sources::{as_load_settings_files, read_preset_files},
 };
@@ -13,7 +14,11 @@ pub(super) async fn slice(
     admitted: ares_core::CliPresetProject,
     overrides: &ares_core::ConfigOverrides,
     (load_settings, load_filaments): (&[&str], &[&str]),
-    (context, _warnings): (ares_core::SlicerContext<'_>, &mut crate::PositionalWarnings),
+    (context, _warnings, log): (
+        ares_core::SlicerContext<'_>,
+        &mut crate::PositionalWarnings,
+        &mut DiagnosticLog,
+    ),
 ) -> Result<(), CliFailure> {
     let filename = args
         .input()
@@ -46,7 +51,7 @@ pub(super) async fn slice(
             format!("{error}\n"),
         ),
     })?;
-    let refresh = crate::native_refresh::load_admitted(args, &admitted, load_filaments)?;
+    let refresh = crate::native_refresh::load_admitted(args, &admitted, load_filaments, log)?;
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let gcode = match admitted.slice_with_load_settings(
         ares_core::LoadSettingsSliceRequest {

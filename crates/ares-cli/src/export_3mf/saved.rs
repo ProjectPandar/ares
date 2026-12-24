@@ -62,9 +62,18 @@ pub(super) fn export(
     let resources = crate::installed_resources::resolve(None)?;
     let explicit_bbl =
         replacements && project.is_bbl_family_3mf() && !args.uptodate && source.is_some();
-    let refresh = if explicit_bbl {
+    let mut refresh_log = std::mem::replace(
+        &mut args.diagnostics,
+        crate::diagnostics::DiagnosticLog::silent(),
+    );
+    let loaded = if explicit_bbl {
         let request = crate::settings_export::saved_export(args, version_report, overrides);
-        crate::native_refresh::load_for_explicit_saved(&request, source.as_ref(), &presets)?
+        crate::native_refresh::load_for_explicit_saved(
+            &request,
+            source.as_ref(),
+            &presets,
+            Some(&mut refresh_log),
+        )
     } else {
         source
             .as_ref()
@@ -80,10 +89,13 @@ pub(super) fn export(
                         output: version_report,
                     },
                     source,
+                    Some(&mut refresh_log),
                 )
             })
-            .transpose()?
+            .transpose()
     };
+    args.diagnostics = refresh_log;
+    let refresh = loaded?;
     let catalog_source = source.as_ref().filter(|_| refresh.is_none());
     let original = crate::compatible_machine::read_machine_full(catalog_source, &resources)?;
     let mut catalog = crate::project_presets::sliced_export_catalog(

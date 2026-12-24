@@ -6,6 +6,8 @@ use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaR
 
 #[path = "cli_debug_logfile/all_plates_template.rs"]
 mod all_plates_template;
+#[path = "cli_debug_logfile/early_refusal.rs"]
+mod early_refusal;
 #[path = "cli_debug_logfile/hybrid.rs"]
 mod hybrid;
 #[path = "cli_debug_logfile/invalid_tool.rs"]

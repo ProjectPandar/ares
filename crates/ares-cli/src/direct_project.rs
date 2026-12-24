@@ -2,6 +2,7 @@ use crate::{
     args::{Action, ConflictTiming, DirectSliceArgs},
     failure::{CliFailure, slice_error_to_failure},
     gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
+    native_refresh::RefreshInputs,
     preset_sources::{apply_default_filament, take_cli_config_overrides},
     slice_plates::{self, PlateOptions},
 };
@@ -14,6 +15,7 @@ use std::cell::RefCell;
 mod context;
 mod errors;
 mod guards;
+mod outcome;
 mod presets;
 mod repetitions;
 mod replacement;
@@ -151,23 +153,29 @@ pub(super) async fn run(
     // selection is validated at OrcaSlicer.cpp:5291-5299.
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
+    let refresh = (
+        args.uptodate,
+        RefreshInputs {
+            datadir: args.datadir.as_deref(),
+            resources_dir: None,
+            settings: args.uptodate_settings.as_deref(),
+            filaments: args.uptodate_filaments.as_deref(),
+            #[cfg(target_os = "linux")]
+            output: &output,
+        },
+    );
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {
-            let upward_report =
-                if let SliceError::InvalidPlateSelection { selection, total } = &error {
-                    let presets = presets::load(
-                        &mut project,
-                        args,
-                        files,
-                        #[cfg(target_os = "linux")]
-                        &output,
-                    )?;
-                    let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
-                    presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
-                } else {
-                    Vec::new()
-                };
+            let upward_report = if let SliceError::InvalidPlateSelection { selection, total } =
+                &error
+            {
+                let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
+                let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
+                presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
+            } else {
+                Vec::new()
+            };
             return Err(slice_error_to_failure(
                 error,
                 &output,
@@ -177,13 +185,7 @@ pub(super) async fn run(
             .with_upward_report(upward_report));
         }
     };
-    let presets = presets::load(
-        &mut project,
-        args,
-        files,
-        #[cfg(target_os = "linux")]
-        &output,
-    )?;
+    let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
     repetitions::admit_non_bbl(
         (project.is_bbl_family_3mf(), args.repetitions, selection),
         (&output, &mut args.diagnostics),
@@ -350,21 +352,11 @@ pub(super) async fn run(
         .with_upward_report(upward_machines.clone())
         .with_downward_report(downward_machines.clone())
     })?;
-    match outcome {
-        DirectOutcome::Buffered(processed) => {
-            if directory.is_some() {
-                prepare()?;
-                crate::statistics::write(&output, processed, statistics, plate, &sliced_plate)?;
-            }
-        }
-        DirectOutcome::Streamed(streamed, sink) => {
-            sink.commit()?;
-            if directory.is_some() && statistics {
-                crate::statistics::write_sidecar(&output, &streamed.result, plate, &sliced_plate)?;
-            }
-        }
-        DirectOutcome::ReportOnly => {}
-    }
+    outcome::finish(
+        outcome,
+        (directory, statistics, &output, plate, &sliced_plate),
+        prepare,
+    )?;
     #[cfg(target_os = "linux")]
     pipe.plate_finished();
     time_limit::check(
