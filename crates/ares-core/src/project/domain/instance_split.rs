@@ -92,7 +92,7 @@ fn make_copy(
         volume.id = first_volume_id.saturating_add(index as u32);
         volume.name = super::ProjectVolume::default_name(&name, index + 1);
     }
-    ProjectObject::new(
+    let mut copy = ProjectObject::new(
         source.source_model_path.clone(),
         next_id,
         (
@@ -103,7 +103,9 @@ fn make_copy(
         ),
         volumes,
         vec![instance],
-    )
+    );
+    copy.input_file.clone_from(&source.input_file);
+    copy
 }
 
 fn insert_after_source(models: &mut [ProjectModel], source_id: u32, new_id: u32) {

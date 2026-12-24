@@ -17,6 +17,7 @@ pub(crate) use path::PackagePath;
 pub(crate) struct ProjectArchive<'a> {
     archive: ZipArchive<Cursor<&'a [u8]>>,
     entries: BTreeMap<PackagePath, (usize, u64)>,
+    input_file: String,
 }
 
 impl<'a> ProjectArchive<'a> {
@@ -28,6 +29,8 @@ impl<'a> ProjectArchive<'a> {
             return Err(invalid_archive("central-directory entry count changed"));
         }
 
+        let directory = &input[archive.central_directory_start() as usize..];
+        let input_file = format!("{:08x}-{}", crc32fast::hash(directory), input.len());
         let mut entries = BTreeMap::new();
         for (index, expected) in expected.into_iter().enumerate() {
             let file = archive.by_index_raw(index).map_err(|error| {
@@ -55,7 +58,18 @@ impl<'a> ProjectArchive<'a> {
                 entries.insert(path, (index, expected.size));
             }
         }
-        Ok(Self { archive, entries })
+        Ok(Self {
+            archive,
+            entries,
+            input_file,
+        })
+    }
+
+    /// `ModelObject::input_file` of the objects of this archive (`Model.cpp:567`). The bytes come
+    /// without a path, so the file is known by its central directory, which has the name, size and
+    /// checksum of every entry.
+    pub(crate) fn input_file(&self) -> &str {
+        &self.input_file
     }
 
     pub(crate) fn read(&mut self, path: &PackagePath) -> Result<Vec<u8>, SliceError> {

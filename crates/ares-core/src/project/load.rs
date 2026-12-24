@@ -260,6 +260,9 @@ fn load_project_from_archive(
 
     let (models, mut objects) =
         assemble::project_domain(&graph, &metadata, &model_settings, saved_filament_limit)?;
+    for object in &mut objects {
+        archive.input_file().clone_into(&mut object.input_file);
+    }
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
     let unsupported_cut_information =

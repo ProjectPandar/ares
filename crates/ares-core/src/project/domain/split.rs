@@ -76,6 +76,7 @@ impl Project {
                 let mut import_instances = instances.clone();
                 let mut result = source.clone();
                 result.id = object_id;
+                result.input_file.clear();
                 result.name = name;
                 result.volumes = vec![new_volume];
                 set_split_auto_drop(&mut instances, true);
@@ -253,7 +254,7 @@ fn split_components(mesh: &ProjectMesh, multi_volume: bool) -> Result<Vec<Compon
     Ok(vec![whole_component(mesh)])
 }
 
-fn apply_split_metadata(
+pub(super) fn apply_split_metadata(
     result: &mut ProjectObject,
     source_metadata: &[crate::project::model_settings::Metadata],
     volume_overrides: &crate::RegionOptionOverrides,

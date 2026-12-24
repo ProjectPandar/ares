@@ -26,6 +26,9 @@ impl ProjectModel {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectObject {
     pub(super) source_model_path: String,
+    /// `ModelObject::input_file` (`Model.hpp:387`): the file the object was read from, a 3MF by
+    /// `ProjectArchive::input_file` and others by name; empty after a split, a cut or an assembly.
+    pub(in crate::project) input_file: String,
     /// Split files this object's components referenced while loading.
     pub(in crate::project) component_model_files: std::collections::BTreeSet<String>,
     pub(super) id: u32,
@@ -61,6 +64,7 @@ impl ProjectObject {
         instances: Vec<ProjectInstance>,
     ) -> Self {
         Self {
+            input_file: source_model_path.clone(),
             source_model_path,
             component_model_files: Default::default(),
             id,
@@ -99,6 +103,10 @@ impl ProjectObject {
 
     pub fn source_model_path(&self) -> &str {
         &self.source_model_path
+    }
+
+    pub(crate) fn input_file(&self) -> &str {
+        &self.input_file
     }
 
     pub(crate) fn component_model_files(&self) -> &std::collections::BTreeSet<String> {

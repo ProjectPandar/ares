@@ -297,6 +297,7 @@ impl ProjectObject {
         let import_instances = instances.clone();
         Self {
             id: object_id,
+            input_file: String::new(),
             backup_id: None,
             cut_identity: None,
             multi_groove: false,

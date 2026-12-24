@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use super::{instance_bounding_box, instance_transform, model_parts};
+use super::{
+    SINKING_Z_THRESHOLD, auto_drop, instance_bounding_box, instance_transform, model_parts,
+};
 use crate::plater::plate_list::InstanceKey;
 use crate::plater::session::keys;
 use crate::plater::transformation::{get_offset, synchronized, with_offset};
@@ -64,5 +66,31 @@ pub(in crate::plater) fn ensure_not_below_bed(project: &mut Project) {
             let raised = with_offset(transform, [x, y, z + SINKING_MIN_Z_THRESHOLD - max_z]);
             project.set_instance_transform(key.0, key.1, raised);
         }
+    }
+}
+
+/// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1896-1921`): the height of the first instance
+/// moves every instance. One model part goes to the bed unless it sinks into it; several only
+/// come up from below it.
+pub(in crate::plater) fn ensure_on_bed(project: &mut Project, object: usize) {
+    if !auto_drop(project, (object, 0)) {
+        return;
+    }
+    let (min, max) = instance_bounding_box(project, (object, 0));
+    let shift = if model_parts(project, object).count() == 1 {
+        if min[2] < SINKING_Z_THRESHOLD && max[2] >= 0.0 {
+            return;
+        }
+        -min[2]
+    } else {
+        if max[2] >= SINKING_MIN_Z_THRESHOLD {
+            return;
+        }
+        SINKING_MIN_Z_THRESHOLD - max[2]
+    };
+    for instance in 0..project.objects()[object].instances().len() {
+        let transform = instance_transform(project, (object, instance));
+        let [x, y, z] = get_offset(transform);
+        project.set_instance_transform(object, instance, with_offset(transform, [x, y, z + shift]));
     }
 }
