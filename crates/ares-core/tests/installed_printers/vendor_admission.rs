@@ -21,7 +21,7 @@ fn vendor_load_rejects_an_instantiated_printer_without_a_variant() {
         .unwrap_err();
     assert!(
         matches!(&error, ares_core::SliceError::InvalidPresetFile(reason)
-        if reason == "Acme Loose: can not find printer_variant"),
+        if reason.text() == "Acme Loose: can not find printer_variant"),
         "{error}"
     );
 }
