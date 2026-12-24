@@ -1,21 +1,24 @@
-//! Exact integer-determinant orientation signs for f32 inputs.
+//! Exact orientation and circle signs for f64 inputs.
 
-type Point = [f32; 3];
-
-/// Exact (mantissa, exponent) of an f32: value = mantissa * 2^exponent.
-fn decompose(x: f32) -> (i128, i32) {
+/// Exact (mantissa, exponent) of an f64 with trailing mantissa zeroes
+/// stripped: value = mantissa * 2^exponent.
+fn decompose_fast(x: f64) -> (i128, i32) {
     if x == 0.0 {
         return (0, 0);
     }
     let bits = x.to_bits();
-    let sign = if bits >> 31 == 1 { -1i128 } else { 1i128 };
-    let exp = ((bits >> 23) & 0xff) as i32;
-    let frac = (bits & 0x7f_ffff) as i128;
-    if exp == 0 {
-        (sign * frac, -149)
+    let sign = if bits >> 63 == 1 { -1i128 } else { 1i128 };
+    let exp = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (mut mantissa, mut exponent) = if exp == 0 {
+        (frac, -1074)
     } else {
-        (sign * (frac | 0x80_0000), exp - 127 - 23)
-    }
+        (frac | (1u64 << 52), exp - 1023 - 52)
+    };
+    let trailing = mantissa.trailing_zeros();
+    mantissa >>= trailing;
+    exponent += trailing as i32;
+    (sign * i128::from(mantissa), exponent)
 }
 
 fn shl_fit(x: i128, bits: u32) -> Option<i128> {
@@ -32,12 +35,12 @@ fn shl_fit(x: i128, bits: u32) -> Option<i128> {
     Some(x << bits)
 }
 
-pub(super) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i32> {
-    let diff = |p: Point, q: Point| -> Option<[(i128, i32); 3]> {
+fn orient3d_i128(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> Option<i32> {
+    let diff = |p: [f64; 3], q: [f64; 3]| -> Option<[(i128, i32); 3]> {
         let mut out = [(0i128, 0i32); 3];
         for k in 0..3 {
-            let (mp, ep) = decompose(p[k]);
-            let (mq, eq) = decompose(q[k]);
+            let (mp, ep) = decompose_fast(p[k]);
+            let (mq, eq) = decompose_fast(q[k]);
             let e = ep.min(eq);
             out[k] = (
                 shl_fit(mp, (ep - e) as u32)?.checked_sub(shl_fit(mq, (eq - e) as u32)?)?,
@@ -71,12 +74,12 @@ pub(super) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i
     Some(det.signum() as i32)
 }
 
-pub(super) fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i32> {
-    let diff = |q: [f32; 2], r: [f32; 2]| -> Option<[(i128, i32); 2]> {
+fn orient2d_i128(a: [f64; 2], b: [f64; 2], p: [f64; 2]) -> Option<i32> {
+    let diff = |q: [f64; 2], r: [f64; 2]| -> Option<[(i128, i32); 2]> {
         let mut out = [(0i128, 0i32); 2];
         for k in 0..2 {
-            let (mq, eq) = decompose(q[k]);
-            let (mr, er) = decompose(r[k]);
+            let (mq, eq) = decompose_fast(q[k]);
+            let (mr, er) = decompose_fast(r[k]);
             let e = eq.min(er);
             out[k] = (
                 shl_fit(mq, (eq - e) as u32)?.checked_sub(shl_fit(mr, (er - e) as u32)?)?,
@@ -98,6 +101,16 @@ pub(super) fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i3
         .checked_mul(v[1])?
         .checked_sub(u[1].checked_mul(v[0])?)?;
     Some(det.signum() as i32)
+}
+
+/// Exact orientation sign over f64 points using i128 when it fits and
+/// the big-integer fallback otherwise.
+pub(crate) fn exact_orient3d_f64(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
+    orient3d_i128(a, b, c, d).unwrap_or_else(|| exact_orient3d_f64_big(a, b, c, d))
+}
+
+pub(crate) fn exact_orient2d_f64(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
+    orient2d_i128(a, b, c).unwrap_or_else(|| exact_orient2d_f64_big(a, b, c))
 }
 
 /// Sign-magnitude big integer for exact f64 predicate evaluation
@@ -298,7 +311,7 @@ fn common_exponent(values: &[f64]) -> i32 {
 
 /// Exact orientation sign over f64 points (the filtered
 /// predicate's fallback): sign of `(b - a) x (c - a)`.
-pub(crate) fn exact_orient2d_f64(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
+pub(crate) fn exact_orient2d_f64_big(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
     let common = common_exponent(&[a[0], a[1], b[0], b[1], c[0], c[1]]);
     let ux = aligned_diff(b[0], a[0], common);
     let uy = aligned_diff(b[1], a[1], common);
@@ -367,7 +380,7 @@ fn common4(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
 
 /// Exact orientation sign over f64 points: sign of
 /// `det(b - a, c - a, d - a)`.
-pub(crate) fn exact_orient3d_f64(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
+pub(crate) fn exact_orient3d_f64_big(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> i32 {
     let common = common4(a, b, c, d);
     exact_det3(
         scaled_difference(b, a, common),

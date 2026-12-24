@@ -1,7 +1,13 @@
 //! `MeshRepair.cpp` for one volume.
 use std::collections::{HashMap, hash_map::Entry};
 
-use super::{Face, SliceError, Vertex, coordinate_key, cross, dot, minus, unsupported};
+use super::{Face, SliceError, cross, dot, minus, unsupported};
+
+type Vertex = [f64; 3];
+
+fn coordinate_key(vertex: Vertex) -> [u64; 3] {
+    vertex.map(|x| if x == 0.0 { 0.0 } else { x }.to_bits())
+}
 
 mod aabb_tree;
 mod cdt;
@@ -35,11 +41,16 @@ pub(in crate::project) enum Failure {
 /// `MeshRepair.cpp::repair_its`. `None` means the input needs no change. On
 /// failure ModelVolume::repair keeps the input mesh (Model.cpp:3029-3048).
 pub(in crate::project) fn repair_volume(
-    vertices: &mut Vec<Vertex>,
+    vertices: &mut Vec<super::Vertex>,
     faces: &mut Vec<Face>,
 ) -> Result<Option<Vec<Vec<usize>>>, Failure> {
-    Ok(soup::repair_soup(vertices, faces)?.map(|repaired| {
-        *vertices = repaired.vertices;
+    let points: Vec<Vertex> = vertices.iter().map(|p| p.map(f64::from)).collect();
+    Ok(soup::repair_soup(&points, faces)?.map(|repaired| {
+        *vertices = repaired
+            .vertices
+            .iter()
+            .map(|p| p.map(|x| x as f32))
+            .collect();
         *faces = repaired.faces;
         repaired.sources
     }))

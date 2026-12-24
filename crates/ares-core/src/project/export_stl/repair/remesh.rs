@@ -216,10 +216,7 @@ fn mesh_to_shell(mesh: &Mesh) -> Shell {
     }
     let sources = vec![Vec::new(); faces.len()];
     Shell {
-        vertices: live_vertices
-            .iter()
-            .map(|&v| mesh.points[v].map(|x| x as f32))
-            .collect(),
+        vertices: live_vertices.iter().map(|&v| mesh.points[v]).collect(),
         faces,
         sources,
     }

@@ -59,7 +59,7 @@ impl Mesh {
     /// The mesh `polygon_soup_to_polygon_mesh` builds from vertices and
     /// face triples: vertices first in slot order, then `Euler::add_face`
     /// for each triangle in face order.
-    pub(crate) fn from_shell(shell_vertices: &[[f32; 3]], faces: &[Face]) -> Self {
+    pub(crate) fn from_shell(shell_vertices: &[[f64; 3]], faces: &[Face]) -> Self {
         let mut mesh = Self::new();
         for &p in shell_vertices {
             let v = mesh.add_vertex();

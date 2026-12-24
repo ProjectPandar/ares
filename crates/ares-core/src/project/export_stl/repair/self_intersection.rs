@@ -9,7 +9,7 @@
 pub(super) mod exact;
 pub(super) mod exact_distance;
 
-type Point = [f32; 3];
+type Point = [f64; 3];
 type Face = [usize; 3];
 
 pub(super) mod count;
@@ -106,10 +106,13 @@ pub(super) fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
     if d == a || d == b || d == c {
         return 0;
     }
-    let f = |p: Point| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])];
-    let (fa, fb, fc, fd) = (f(a), f(b), f(c), f(d));
     let rows = |x: [f64; 3], y: [f64; 3]| [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
-    let (u, v, w) = (rows(fb, fa), rows(fc, fa), rows(fd, fa));
+    let (u, v, w) = (rows(b, a), rows(c, a), rows(d, a));
+    // Equal coordinate values subtract to exact zero, so a zero column
+    // proves a zero determinant without any rounding.
+    if (0..3).any(|k| u[k] == 0.0 && v[k] == 0.0 && w[k] == 0.0) {
+        return 0;
+    }
     let value = u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0])
         + u[2] * (v[0] * w[1] - v[1] * w[0]);
     let perm = u[0].abs() * v[1].abs() * w[2].abs()
@@ -118,30 +121,30 @@ pub(super) fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
         + u[1].abs() * v[2].abs() * w[0].abs()
         + u[2].abs() * v[0].abs() * w[1].abs()
         + u[2].abs() * v[1].abs() * w[0].abs();
-    if value.abs() > perm * f64::EPSILON * 65536.0 {
+    // Rounded f64 differences and determinant terms have error bounded by
+    // (7 + 56u) * u * permanent with u = 2^-53 (Shewchuk o3derrboundA),
+    // which is below 8 * EPSILON * perm.
+    if value.abs() > perm * f64::EPSILON * 8.0 {
         return sign_of(value);
     }
-    exact::exact_orient3d(a, b, c, d).unwrap_or_else(|| exact::exact_orient3d_f64(fa, fb, fc, fd))
+    exact::exact_orient3d_f64(a, b, c, d)
 }
 
 /// Sign of orient2d(a, b, p) on axes (u, v).
 pub(super) fn orient2d_sign(a: Point, b: Point, p: Point, u: usize, v: usize) -> i32 {
-    let (bua, bva) = (
-        f64::from(b[u]) - f64::from(a[u]),
-        f64::from(b[v]) - f64::from(a[v]),
-    );
-    let (pua, pva) = (
-        f64::from(p[u]) - f64::from(a[u]),
-        f64::from(p[v]) - f64::from(a[v]),
-    );
+    let (bua, bva) = (b[u] - a[u], b[v] - a[v]);
+    let (pua, pva) = (p[u] - a[u], p[v] - a[v]);
+    if (bua == 0.0 && pua == 0.0) || (bva == 0.0 && pva == 0.0) {
+        return 0;
+    }
     let value = bua * pva - bva * pua;
     let perm = bua.abs() * pva.abs() + bva.abs() * pua.abs();
-    if value.abs() > perm * f64::EPSILON * 65536.0 {
+    // The orient2d error bound (3 + 16u) * u * permanent with u = 2^-53
+    // is below 4 * EPSILON * perm.
+    if value.abs() > perm * f64::EPSILON * 4.0 {
         return sign_of(value);
     }
-    let f = |x: Point| [f64::from(x[u]), f64::from(x[v])];
-    exact::exact_orient2d([a[u], a[v]], [b[u], b[v]], [p[u], p[v]])
-        .unwrap_or_else(|| exact::exact_orient2d_f64(f(a), f(b), f(p)))
+    exact::exact_orient2d_f64([a[u], a[v]], [b[u], b[v]], [p[u], p[v]])
 }
 
 fn sign_of(value: f64) -> i32 {

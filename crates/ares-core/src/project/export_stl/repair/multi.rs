@@ -11,12 +11,12 @@ mod side;
 pub(super) struct Component {
     faces: Vec<Face>,
     volume: f64,
-    bbox: ([f32; 3], [f32; 3]),
+    bbox: ([f64; 3], [f64; 3]),
 }
 
 impl Component {
     pub(super) fn new(vertices: &[Vertex], faces: &[Face], offset: usize, volume: f64) -> Self {
-        let mut bbox = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        let mut bbox = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for point in vertices {
             for (k, &x) in point.iter().enumerate() {
                 bbox.0[k] = bbox.0[k].min(x);
@@ -103,9 +103,9 @@ fn classify(vertices: &[Vertex], shells: &[Component], crossing: &[bool]) -> Cla
     Classification { remove, reverse }
 }
 
-fn face_box(vertices: &[Vertex], face: Face) -> ([f32; 3], [f32; 3]) {
-    let mut lo = [f32::INFINITY; 3];
-    let mut hi = [f32::NEG_INFINITY; 3];
+fn face_box(vertices: &[Vertex], face: Face) -> ([f64; 3], [f64; 3]) {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
     for index in face {
         for k in 0..3 {
             lo[k] = lo[k].min(vertices[index][k]);
@@ -115,11 +115,11 @@ fn face_box(vertices: &[Vertex], face: Face) -> ([f32; 3], [f32; 3]) {
     (lo, hi)
 }
 
-fn boxes_overlap(a: ([f32; 3], [f32; 3]), b: ([f32; 3], [f32; 3])) -> bool {
+fn boxes_overlap(a: ([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool {
     (0..3).all(|k| a.0[k] <= b.1[k] && b.0[k] <= a.1[k])
 }
 
-fn contains(outer: ([f32; 3], [f32; 3]), inner: ([f32; 3], [f32; 3])) -> bool {
+fn contains(outer: ([f64; 3], [f64; 3]), inner: ([f64; 3], [f64; 3])) -> bool {
     (0..3).all(|k| outer.0[k] <= inner.0[k] && inner.1[k] <= outer.1[k])
 }
 
@@ -134,11 +134,11 @@ fn shells_cross(vertices: &[Vertex], a: &Component, b: &Component) -> bool {
 }
 
 /// Closed triangle-triangle contact by separating axes over both
-/// face normals and all edge crosses, in f64 over exact f32 inputs.
+/// face normals and all edge crosses, in f64 coordinates.
 /// Contacts mark both shells as crossing solids instead of dropped or
 /// reversed shells.
 fn closed_touch(vertices: &[Vertex], a: Face, b: Face) -> bool {
-    let points = |face: Face| face.map(|i| vertices[i].map(f64::from));
+    let points = |face: Face| face.map(|i| vertices[i]);
     let (ta, tb) = (points(a), points(b));
     let normal = |t: [[f64; 3]; 3]| cross(minus(t[1], t[0]), minus(t[2], t[0]));
     let mut axes = vec![normal(ta), normal(tb)];
@@ -197,7 +197,7 @@ fn enclosing_winding(
 fn sample_point(vertices: &[Vertex], faces: &[Face]) -> [f64; 3] {
     let mut best = (f64::NEG_INFINITY, [0.0; 3]);
     for face in faces {
-        let [a, b, c] = face.map(|i| vertices[i].map(f64::from));
+        let [a, b, c] = face.map(|i| vertices[i]);
         let normal = cross(minus(b, a), minus(c, a));
         let area = dot(normal, normal).sqrt();
         if area > best.0 {
