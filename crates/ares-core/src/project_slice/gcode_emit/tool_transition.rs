@@ -337,6 +337,7 @@ fn append_filament(
             "current_nozzle_id",
             value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
         );
+        temperature::insert_override(&mut config, filament, context);
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));
     config.insert(

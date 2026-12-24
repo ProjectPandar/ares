@@ -1,6 +1,11 @@
 //! `OozePrevention` (`GCode.cpp:267–309,2280–2283`).
 
-use super::{super::temperature::physical_heater_for, change::Context, motion::EmitState};
+use super::{
+    super::temperature::physical_heater_for,
+    change::Context,
+    motion::EmitState,
+    value::{Config, Value},
+};
 
 pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>) {
     let full = &context.traversal.resolved.views.full;
@@ -107,6 +112,44 @@ pub(super) fn post(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>
             true,
             Some(state.extruders.active_id()),
         );
+    }
+}
+
+/// `GCode.cpp:11283-11302,11433-11452`: the tower interface temperature
+/// replaces the incoming filament's entry in the change and start templates.
+pub(super) fn insert_override(config: &mut Config, incoming: usize, context: Context<'_>) {
+    let Some(temperature) = context.temperature_override else {
+        return;
+    };
+    let print = &context.traversal.resolved.views.full.filament.print;
+    for (names, temperatures) in [
+        (
+            ["temperature", "nozzle_temperature"],
+            &print.nozzle_temperature,
+        ),
+        (
+            [
+                "first_layer_temperature",
+                "nozzle_temperature_initial_layer",
+            ],
+            &print.nozzle_temperature_initial_layer,
+        ),
+    ] {
+        let values = temperatures
+            .0
+            .iter()
+            .enumerate()
+            .map(|(filament, value)| {
+                Value::Integer(i64::from(if filament == incoming {
+                    temperature
+                } else {
+                    value.0
+                }))
+            })
+            .collect::<Vec<_>>();
+        for name in names {
+            config.insert(name, Value::List(values.clone()));
+        }
     }
 }
 
