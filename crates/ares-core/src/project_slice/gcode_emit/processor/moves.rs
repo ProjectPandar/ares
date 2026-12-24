@@ -119,8 +119,8 @@ impl<'a> MoveRecorder<'a> {
         position: [f64; 4],
     ) {
         if self.mode == RecordMode::StatsOnly {
-            if line.raw.starts_with(';') && self.tags.is_layer_change(line.raw) {
-                self.layer_id += 1;
+            if let Some(comment) = line.raw.strip_prefix(';') {
+                self.tag_state(comment, g1_line_id);
             }
             return;
         }
