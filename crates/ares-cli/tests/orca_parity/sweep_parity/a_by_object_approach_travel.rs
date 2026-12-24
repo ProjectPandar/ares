@@ -69,6 +69,92 @@ fn by_object_fixture(
     .to_vec()
 }
 
+fn toolchange_fixture(
+    root: &std::path::Path,
+    machine_extra: &[(&str, serde_json::Value)],
+    process_extra: &[(&str, serde_json::Value)],
+) -> Vec<OsString> {
+    let mut argv = by_object_fixture(root, machine_extra, process_extra);
+    let fixture = repo_root().join("tests/parity/direct-stl-process-compatibility");
+    let filaments = format!(
+        "{};{}",
+        fixture.join("filament_1.json").display(),
+        fixture.join("filament_2.json").display()
+    );
+    let index = argv
+        .iter()
+        .position(|arg| arg == "--load-filaments")
+        .unwrap();
+    argv[index + 1] = filaments.into();
+    argv
+}
+
+#[test]
+fn by_object_change_filament_keeps_position_unclear() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root("sweep-by-object-change-filament-");
+    let argv = toolchange_fixture(
+        &root,
+        &[("change_filament_gcode", json!("M600\n"))],
+        &[
+            ("outer_wall_filament_id", json!("2")),
+            ("enable_prime_tower", json!("0")),
+        ],
+    );
+    compare_slice(&runner, &root, &argv);
+}
+
+/// `gcode_comments` tells the travel's Z line from the forced restatement
+/// (`GCode.cpp:9378-9381`) and from the contour reset (`GCode.cpp:9396-9401`).
+fn compare_cube_toolchange(prefix: &str, print_sequence: &str, change_filament_gcode: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root(prefix);
+    let mut argv = toolchange_fixture(
+        &root,
+        &[("change_filament_gcode", json!(change_filament_gcode))],
+        &[
+            ("print_sequence", json!(print_sequence)),
+            ("outer_wall_filament_id", json!("2")),
+            ("enable_prime_tower", json!("0")),
+            ("gcode_comments", json!("1")),
+        ],
+    );
+    argv.retain(|arg| !arg.to_string_lossy().ends_with(".obj"));
+    argv.push(
+        repo_root()
+            .join("OrcaSlicer/tests/data/20mm_cube.obj")
+            .into_os_string(),
+    );
+    compare_slice(&runner, &root, &argv);
+}
+
+#[test]
+fn by_layer_cube_toolchange_keeps_single_z() {
+    compare_cube_toolchange("sweep-by-layer-cube-toolchange-", "by layer", "M600\n");
+}
+
+#[test]
+fn by_layer_toolchange_moving_z_writes_travel_and_forced_z() {
+    compare_cube_toolchange(
+        "sweep-by-layer-toolchange-z-",
+        "by layer",
+        "M600\nG1 Z{toolchange_z+3} F720\n",
+    );
+}
+
+#[test]
+fn by_object_toolchange_moving_z_writes_travel_and_forced_z() {
+    compare_cube_toolchange(
+        "sweep-by-object-toolchange-z-",
+        "by object",
+        "M600\nG1 Z{toolchange_z+3} F720\n",
+    );
+}
+
 #[test]
 fn by_object_max_detour_absolute_refuses_route() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
