@@ -123,7 +123,7 @@ fn multi_object_amf_grounded_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = temp_root("sweep-rr5-amf-ground-");
+    let root = temp_root("sweep-filament-id-amf-ground-");
     let repo = super::repo_root();
     let amf = repo.join("tests/parity/export-stl-direct/multi.amf");
     let stl = repo.join("tests/parity/stl-loaded-filament-ids-tower/cube20.stl");
@@ -169,7 +169,7 @@ fn assembly_loaded_filament_ids_tower_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = temp_root("sweep-rr5-assembly-");
+    let root = temp_root("sweep-filament-id-assembly-");
     let repo = super::repo_root();
     let (settings, filaments) = ender_profiles(&repo);
     let stl = repo.join("tests/parity/stl-loaded-filament-ids-tower/cube20.stl");
@@ -200,7 +200,7 @@ fn slice_one_empty_selected_plate_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = temp_root("sweep-rr5-slice-one-empty-");
+    let root = temp_root("sweep-filament-id-slice-one-empty-");
     let repo = super::repo_root();
     let plain = plain_two_plates(&repo, &root);
     let stl = repo.join("tests/parity/stl-loaded-filament-ids-tower/cube20.stl");
@@ -241,7 +241,7 @@ fn x2d_zero_loaded_filament_id_obj_tower_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = temp_root("sweep-rr5-x2d-zero-obj-");
+    let root = temp_root("sweep-filament-id-x2d-zero-obj-");
     let repo = super::repo_root();
     let (settings, filaments) = x2d_profiles(&repo);
     let obj = repo.join("tests/parity/export-stl-direct/cube.obj");

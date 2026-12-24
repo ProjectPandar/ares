@@ -82,11 +82,12 @@ fn make_copy(
     (next_id, label, first_volume_id): (u32, u32, u32),
     popped: &ProjectInstance,
 ) -> ProjectObject {
-    let instance = ProjectInstance::new(
+    let instance = ProjectInstance::unassigned(
         [next_id, 0, label],
         popped.printable,
         popped.auto_drop,
         popped.transform,
+        None,
     );
     // The importer names the new object's volumes after the split (:2179, :5479).
     let mut volumes = source.volumes.clone();
