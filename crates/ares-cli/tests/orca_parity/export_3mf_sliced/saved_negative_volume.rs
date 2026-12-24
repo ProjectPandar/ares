@@ -205,9 +205,7 @@ fn cli_saved_sliced_3mf_with_one_negative_volume_matches_native_archive() {
 }
 
 #[test]
-fn cli_saved_sliced_3mf_with_belt_negative_volume_refuses() {
-    // Deferred: the belt control (no volume) refuses on this route too, so
-    // the belt shape does not isolate the volume-type gate.
+fn cli_saved_sliced_3mf_with_belt_negative_volume_matches_native_archive() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -215,23 +213,7 @@ fn cli_saved_sliced_3mf_with_belt_negative_volume_refuses() {
     let fixture =
         include_bytes!("../../../../../tests/parity/belt-placement/ir3-v2-negative-volume.3mf");
     let input = write_resaved_input(&runner, root, "belt-negative", fixture);
-    let native_cwd = root.join("belt-negative-native/cwd");
-    let ares_cwd = root.join("belt-negative-ares/cwd");
-    for dir in [&native_cwd, &ares_cwd] {
-        fs::create_dir_all(dir.join("out")).unwrap();
-        fs::write(dir.join("input.3mf"), &input).unwrap();
-    }
-    assert_eq!(invoke(runner.bin(), &native_cwd, &SLICED_ARGV), Some(0));
-    assert_eq!(
-        invoke(
-            Path::new(env!("CARGO_BIN_EXE_ares")),
-            &ares_cwd,
-            &SLICED_ARGV
-        ),
-        Some(243),
-        "belt negative sliced export must keep refusing"
-    );
-    assert!(!ares_cwd.join("export.3mf").exists());
+    assert_sliced_match(&runner, root, "belt-negative", &input);
 }
 
 #[test]

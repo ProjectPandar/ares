@@ -5,7 +5,7 @@ const DEFAULT_MIN_LAYER_HEIGHT: f64 = 0.07;
 const EPSILON: f64 = 1e-4;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct SlicingParameters {
+pub(crate) struct SlicingParameters {
     pub(super) base_raft_layers: usize,
     pub(super) interface_raft_layers: usize,
     pub(super) base_raft_layer_height: f64,
@@ -34,6 +34,30 @@ pub(super) struct SlicingParameters {
 }
 
 impl SlicingParameters {
+    pub(crate) fn raft_layers(&self) -> usize {
+        self.base_raft_layers + self.interface_raft_layers
+    }
+
+    pub(crate) fn layer_height(&self) -> f64 {
+        self.layer_height
+    }
+
+    pub(crate) fn first_print_layer_height(&self) -> f64 {
+        self.first_print_layer_height
+    }
+
+    pub(crate) fn equal_layering(&self, other: &Self) -> bool {
+        self.base_raft_layers == other.base_raft_layers
+            && self.interface_raft_layers == other.interface_raft_layers
+            && self.base_raft_layer_height == other.base_raft_layer_height
+            && self.interface_raft_layer_height == other.interface_raft_layer_height
+            && self.contact_raft_layer_height == other.contact_raft_layer_height
+            && self.layer_height == other.layer_height
+            && self.first_print_layer_height == other.first_print_layer_height
+            && self.first_object_layer_height == other.first_object_layer_height
+            && self.first_object_layer_bridging == other.first_object_layer_bridging
+    }
+
     pub(super) fn first_object_layer_height_fixed(&self) -> bool {
         self.base_raft_layers + self.interface_raft_layers == 0 || self.first_object_layer_bridging
     }
@@ -49,7 +73,7 @@ pub(super) fn raft_layer_split(object: &ObjectOptions) -> (usize, usize) {
     (base_raft_layers, interface_raft_layers)
 }
 
-pub(super) fn slicing_parameters(
+pub(crate) fn slicing_parameters(
     settings: &ProjectSettings,
     object: &ObjectOptions,
     object_height: f64,

@@ -17,7 +17,6 @@ pub(crate) fn validate(
 ) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
     let height = settings.printer.remaining.printable_height.0;
-    super::belt::admit(project, resolved)?;
     let belt = settings.printer.remaining.belt_printer.0;
     if belt {
         validate_belt_height(project, resolved, (plate_index, height + EPSILON))?;

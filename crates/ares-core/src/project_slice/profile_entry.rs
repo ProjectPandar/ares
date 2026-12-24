@@ -218,10 +218,11 @@ pub(super) fn prepare_profile_slice(
         preparation,
         plate,
         arranged_without_rotations,
+        fit_tower,
     } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
-        loaded,
+        (loaded, fit_tower),
         (plate, Some(profile.printer_name())),
         state::PlateValidation {
             print: project.validate_print,
@@ -253,6 +254,7 @@ pub(super) fn load_profile_slice(
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
+    let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
     let (mut loaded, mut preparation, placed_without_rotations) = load_and_place_with_preparation(
         project,
         profile,
@@ -374,5 +376,6 @@ pub(super) fn load_profile_slice(
         plate: project.plate,
         preparation,
         arranged_without_rotations,
+        fit_tower,
     })
 }

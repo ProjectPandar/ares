@@ -11,6 +11,9 @@ inputs:
     default: |
       resources/profiles
       resources/printers
+      resources/handy_models
+      tests/data/test_stl/ASCII
+      tests/data/texture_import/two_color_sphere
       src/libslic3r
       deps_src/glu-libtess
       src/OrcaSlicer.cpp

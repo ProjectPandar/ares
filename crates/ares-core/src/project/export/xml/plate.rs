@@ -63,7 +63,9 @@ pub(in crate::project::export) fn plate_json(
                 a[3].max(b[3]),
             ]
         })
-        .expect("sliced plate has objects");
+        // BoundingBox.hpp:25 defaults min = max = 0 and BoundingBox.cpp:98-111
+        // ignores undefined boxes, so an empty union is written as zeros.
+        .unwrap_or([0.0; 4]);
     let mut bytes = Vec::new();
     // OrcaSlicer.cpp:7982-7992 resolves a plate's own sequence first, then
     // the refreshed global preset carried by the sliced archive.
