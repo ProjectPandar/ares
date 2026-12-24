@@ -41,8 +41,7 @@ pub(super) struct Context<'a, 'b> {
     pub(super) chunk_slices: &'a std::rc::Rc<[ExPolygon]>,
     pub(super) chunk_perimeter_spacing: f64,
     pub(super) spiral: &'a mut spiral_vase::SpiralVaseFilter,
-    pub(super) layer_z: f64,
-    pub(super) layer_height: f64,
+    pub(super) spiral_scope: bool,
     pub(super) layer_output_start: usize,
 }
 
@@ -73,8 +72,7 @@ pub(super) fn emit(
         chunk_slices,
         chunk_perimeter_spacing,
         spiral,
-        layer_z,
-        layer_height,
+        spiral_scope,
         layer_output_start,
     } = ctx;
     let nominal_z = state.layer_z;
@@ -99,14 +97,13 @@ pub(super) fn emit(
                 layer_index,
                 starts_after_support: false,
                 has_trailing_support: support_role.is_some(),
+                spiral_scope,
                 chunk_perimeter_spacing,
                 labels,
                 emit_labels,
                 traditional_interlude,
                 traditional_timelapse,
                 timelapse_context,
-                layer_z,
-                layer_height,
                 is_group_end,
                 last_layer,
                 layer_output_start,

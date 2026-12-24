@@ -73,6 +73,7 @@ pub(in crate::project_slice::gcode_emit) use options::{
 pub(in crate::project_slice::gcode_emit) use toolchange_position::{
     capture_toolchange_position, synchronize_toolchange_position,
 };
+pub(in crate::project_slice::gcode_emit) use travel::lift_z_feedrate_at;
 pub(in crate::project_slice::gcode_emit) use writer_state::{
     apply_writer_state, first_layer_hull_placeholder, refresh_writer_state,
 };
@@ -86,27 +87,6 @@ use crate::{
 
 pub(super) fn prepare_traditional_timelapse(output: &mut Vec<u8>, state: &mut EmitState) {
     travel::retract_for_timelapse(output, state);
-}
-
-/// Native's first `travel_to_xyz` leg for a belt spiral layer
-/// (`GCode.cpp:10645–10651,10670–10679`, `GCodeWriter.cpp:1113–1140`) raises the existing
-/// writer XY endpoint to the new layer Z before layer comments and object
-/// entry are emitted. It also consumes the pending layer-change travel, so a
-/// following object entry only travels when its first point differs.
-pub(super) fn append_belt_spiral_layer_start(
-    output: &mut Vec<u8>,
-    state: &mut EmitState,
-    layer_z: f64,
-) {
-    path::xyz_with_comment(
-        output,
-        state,
-        crate::Point3d::new(state.x, state.y, layer_z),
-        state.travel_feedrate,
-        "",
-    );
-    state.layer_change_travel_pending = false;
-    state.current_feedrate = state.travel_feedrate;
 }
 
 /// The wrapping-detection per-layer retract (`GCode.cpp:5282/5303`,

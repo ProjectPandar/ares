@@ -39,7 +39,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) object_skirt_done: &'a mut [(usize, f64)],
     pub(super) spiral: &'a mut spiral_vase::SpiralVaseFilter,
     pub(super) layer_z: f64,
-    pub(super) layer_height: f64,
+    pub(super) single_object_layer: bool,
     pub(super) layer_output_start: usize,
 }
 
@@ -72,7 +72,7 @@ pub(super) fn emit(
         object_skirt_done,
         spiral,
         layer_z,
-        layer_height,
+        single_object_layer,
         layer_output_start,
     } = input;
     if purging_finished {
@@ -236,8 +236,7 @@ pub(super) fn emit(
                 chunk_slices,
                 chunk_perimeter_spacing,
                 spiral,
-                layer_z,
-                layer_height,
+                spiral_scope: single_object_layer && entry.support_layer.is_none(),
                 layer_output_start,
             },
         );
@@ -308,14 +307,13 @@ pub(super) fn emit(
             layer_index,
             starts_after_support: support_role.is_some(),
             has_trailing_support: false,
+            spiral_scope: single_object_layer && entry.support_layer.is_none(),
             chunk_perimeter_spacing,
             labels,
             emit_labels,
             traditional_interlude,
             traditional_timelapse,
             timelapse_context,
-            layer_z,
-            layer_height,
             is_group_end,
             last_layer,
             layer_output_start,

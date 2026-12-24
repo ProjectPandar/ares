@@ -21,14 +21,13 @@ pub(super) struct Input<'a, 'b> {
     pub(super) layer_index: usize,
     pub(super) starts_after_support: bool,
     pub(super) has_trailing_support: bool,
+    pub(super) spiral_scope: bool,
     pub(super) chunk_perimeter_spacing: f64,
     pub(super) labels: Option<&'a ObjectLabels>,
     pub(super) emit_labels: bool,
     pub(super) traditional_interlude: bool,
     pub(super) traditional_timelapse: bool,
     pub(super) timelapse_context: timelapse_core::Context<'a>,
-    pub(super) layer_z: f64,
-    pub(super) layer_height: f64,
     pub(super) is_group_end: bool,
     pub(super) last_layer: bool,
     pub(super) layer_output_start: usize,
@@ -50,20 +49,20 @@ pub(super) fn emit(
         layer_index,
         starts_after_support,
         has_trailing_support,
+        spiral_scope,
         chunk_perimeter_spacing,
         labels,
         emit_labels,
         traditional_interlude,
         traditional_timelapse,
         timelapse_context,
-        layer_z,
-        layer_height,
         is_group_end,
         last_layer,
         layer_output_start,
     } = input;
     let physical_layer = &traversal.objects[object_index].physical_layers()[layer_index];
-    let spiral_body_layer = spiral.is_body_layer(layer, physical_layer.id, layer_z);
+    let regions = traversal.objects[object_index].regions();
+    let spiral_body_layer = spiral.is_body_layer(layer, physical_layer.id, spiral_scope, regions);
     state.spiral_vase_layer = spiral_body_layer;
     let geometry = entry_builder.geometry(object_index, layer_index, chunk_perimeter_spacing);
     let motion_geometry = geometry.view(timelapse_context, object_index, layer_index, true);
@@ -71,7 +70,6 @@ pub(super) fn emit(
     if !starts_after_support && let Some(labels) = labels {
         labels.queue_start(output, state, emit_labels);
     }
-    let regions = traversal.objects[object_index].regions();
     let first_layer =
         physical_layer.id == 0 && (physical_layer.print_z - physical_layer.height).abs() < 0.0001;
     state.options.seam_position = traversal
@@ -175,8 +173,6 @@ pub(super) fn emit(
             // (`GCode.cpp:6638`) with `layers_to_print.size() - 1`.
             // It is intentionally not the final merged print chunk.
             final_layer: last_layer,
-            z: layer_z + state.options.z_offset,
-            height: layer_height,
         },
     );
     Ok(())
