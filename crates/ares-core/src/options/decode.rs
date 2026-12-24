@@ -16,6 +16,7 @@ use super::registry::OptionValueKind;
 
 mod prefix;
 
+pub(crate) use prefix::cxx_int_prefix;
 pub(super) use prefix::{
     FloatPrefixError, cxx_float_prefix_c_locale, point_vector_coordinate, trim_c_locale_whitespace,
 };

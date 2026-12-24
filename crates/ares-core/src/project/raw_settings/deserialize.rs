@@ -7,13 +7,18 @@ use serde::{
 };
 
 use super::{ProjectSettingsRaw, RawConfigValue};
-use crate::options::{json_deserialize::decode, mixed_gradient, registry::OptionValueKind};
+use crate::options::{
+    json_deserialize::{EmbeddedLoadError, decode},
+    mixed_gradient,
+    registry::OptionValueKind,
+};
 
 impl ProjectSettingsRaw {
     pub(crate) fn from_embedded_json(
         bytes: &[u8],
-    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
-        let mut raw: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), EmbeddedLoadError> {
+        let mut raw: Self = serde_json::from_slice(bytes)
+            .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?;
         let substitutions = raw.load_embedded_values()?;
         if !raw.load_interrupted()
             && let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve")
@@ -23,13 +28,17 @@ impl ProjectSettingsRaw {
         Ok((raw, substitutions))
     }
 
-    pub(in crate::project) fn load_interrupted(&self) -> bool {
+    pub(crate) fn load_interrupted(&self) -> bool {
         self.2.is_some()
+    }
+
+    pub(crate) fn interrupted_key(&self) -> Option<&str> {
+        self.2
     }
 
     pub(in crate::project) fn load_embedded_values(
         &mut self,
-    ) -> Result<Vec<crate::ConfigSubstitution>, String> {
+    ) -> Result<Vec<crate::ConfigSubstitution>, EmbeddedLoadError> {
         let (substitutions, interrupted_at) =
             crate::options::json_deserialize::load_embedded_values(&mut self.0)?;
         self.2 = interrupted_at;

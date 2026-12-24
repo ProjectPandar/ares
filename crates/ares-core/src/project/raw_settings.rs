@@ -55,6 +55,10 @@ impl ProjectSettingsRaw {
         );
     }
 
+    pub(crate) fn carry_load_interruption(&mut self, source: &Self) {
+        self.2 = source.2;
+    }
+
     pub(crate) fn contains_key(&self, key: &str) -> bool {
         self.0.contains_key(key)
     }

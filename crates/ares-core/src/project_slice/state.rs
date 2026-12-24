@@ -126,6 +126,7 @@ pub(super) fn load_project_source(
             source.validate_loaded_config,
         )?;
     }
+    crate::project::reject_empty_crash_slicing_vectors(&project)?;
     use super::ProjectInput;
     if matches!(source.input, ProjectInput::SavedCliBytes { .. })
         && !project.documents().bbl_family_3mf
@@ -143,7 +144,7 @@ pub(super) fn load_project_source(
     ) || matches!(source.input, ProjectInput::Assembly(assembly) if assembly.archive().is_some())
     {
         let filament_count = project.cli_filament_count();
-        project.initialize_cli_loaded_project_config(filament_count, true);
+        project.initialize_cli_loaded_project_config(filament_count);
     }
     if source.skip_modified_gcodes {
         project.remove_custom_plate_gcodes();
@@ -280,6 +281,7 @@ pub(super) fn apply_plate(
     } else {
         Vec::new()
     };
+    crate::project::reject_empty_slicing_vectors(&project)?;
     // OrcaSlicer.cpp:7047–7055 checks `Print::empty()` after apply and
     // validation, including in the all-plates precheck. Volume membership
     // alone can count an instance whose build item is not printable.

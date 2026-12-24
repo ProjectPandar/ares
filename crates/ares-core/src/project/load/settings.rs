@@ -1,9 +1,17 @@
-use super::ProjectSettingsRaw;
+use super::{
+    ArchiveLimits, PROJECT_SETTINGS_PATH, ProjectArchive, ProjectSettingsRaw, read_optional,
+};
 use crate::{
     ConfigOverrides, ConfigSubstitution, ProjectSettings, SliceError,
     options::{json_deserialize, registry::OptionValueKind},
     project::raw_settings::RawConfigValue,
 };
+
+mod defaults;
+mod empty_vectors;
+
+pub(crate) use defaults::{initialize_bbl_family_defaults, supply_wipe_tower_defaults};
+pub(crate) use empty_vectors::{reject_empty_crash_slicing_vectors, reject_empty_slicing_vectors};
 
 pub(super) fn saved_filament_limit(raw: &ProjectSettingsRaw) -> i32 {
     let count = match raw.get("filament_settings_id") {
@@ -206,4 +214,48 @@ fn resolve_parts(
     .resolve();
 
     Ok((project_settings_raw, materialized_settings_raw, settings))
+}
+
+pub(super) fn read_project_settings(
+    archive: &mut ProjectArchive<'_>,
+) -> Result<Option<(ProjectSettingsRaw, Vec<ConfigSubstitution>)>, SliceError> {
+    // bbs_3mf.cpp:2806-2810: a failed `load_from_json` records the error
+    // and returns; the caller at :2042-2044 continues with the config as
+    // it stands (empty here, completed from defaults downstream at
+    // OrcaSlicer.cpp:4255-4256). The recorded error is only logged
+    // upstream (`log_errors`, bbs_3mf.cpp:9579); it never fails the load.
+    let Some(bytes) = read_optional(archive, PROJECT_SETTINGS_PATH)? else {
+        return Ok(None);
+    };
+    match ProjectSettingsRaw::from_embedded_json(&bytes) {
+        Ok(loaded) => Ok(Some(loaded)),
+        Err(json_deserialize::EmbeddedLoadError::Refusal(message)) => {
+            Err(SliceError::InvalidInput(message))
+        }
+        Err(error) => {
+            let error = error.to_string();
+            let reason = if bytes.trim_ascii() == b"{" {
+                "[json.exception.parse_error.101] parse error at line 1, column 2: syntax error while parsing object key - unexpected end of input; expected string literal".to_owned()
+            } else {
+                format!("[json.exception.parse_error.101] parse error: {error}")
+            };
+            let mut raw = ProjectSettingsRaw::default();
+            raw.set_embedded_parse_error(reason);
+            Ok(Some((raw, Vec::new())))
+        }
+    }
+}
+
+/// Read embedded project settings for paths that use the saved-export
+/// settings fallback rather than the full project loader. A missing member
+/// takes the same empty-config path as `load_project_from_archive`.
+pub(crate) fn read_embedded_project_settings(
+    input: &[u8],
+) -> Result<ProjectSettingsRaw, SliceError> {
+    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    let mut raw = read_project_settings(&mut archive)?.unwrap_or_default().0;
+    if super::is_bbl_family_archive(input)? {
+        initialize_bbl_family_defaults(&mut raw);
+    }
+    Ok(raw)
 }

@@ -77,3 +77,19 @@ fn numeric_prefix(value: &str, integer: bool) -> Result<&str, String> {
     }
     Ok(&value[..end])
 }
+
+pub(crate) fn normalize_scalar_number(
+    kind: OptionValueKind,
+    value: &str,
+) -> Result<String, String> {
+    if kind == OptionValueKind::Int {
+        return super::super::decode::cxx_int_prefix(value).map(|number| number.to_string());
+    }
+    let normalized = normalize(kind, value)?;
+    super::wire::validate_lexical(kind, &normalized).map_err(|error| error.to_string())?;
+    Ok(normalized.into_owned())
+}
+
+pub(crate) fn validate_scalar_number(kind: OptionValueKind, value: &str) -> Result<(), String> {
+    normalize_scalar_number(kind, value).map(drop)
+}
