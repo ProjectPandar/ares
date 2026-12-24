@@ -278,7 +278,7 @@ fn obj_orientation_keeps_source_offset_like_native() {
 }
 
 #[test]
-fn obj_sliced_export_refuses_with_clear_text() {
+fn obj_sliced_export_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -294,17 +294,21 @@ fn obj_sliced_export_refuses_with_clear_text() {
         "--slice",
         "1",
     ];
-    let (native, _native_dir, ares, ares_dir) = run(&runner, "obj-slice1", &args, files);
+    let (native, native_dir, ares, ares_dir) = run(&runner, "obj-slice1", &args, files);
     assert!(
         native.status.success(),
         "Native OBJ slice: {}",
         String::from_utf8_lossy(&native.stderr)
     );
-    assert!(!ares.status.success());
-    assert!(!ares_dir.join("out.3mf").exists());
-    let stderr = String::from_utf8_lossy(&ares.stderr);
     assert!(
-        stderr.contains("supports 3MF and STL inputs, not OBJ"),
-        "expected clear OBJ refusal, got: {stderr}"
+        ares.status.success(),
+        "Ares OBJ slice: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    compare_sliced_archives(&native_dir.join("out.3mf"), &ares_dir.join("out.3mf"));
+    assert_eq!(
+        result_comparison_bytes(&fs::read(ares_dir.join("result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
+        "result.json differs for obj-slice1"
     );
 }

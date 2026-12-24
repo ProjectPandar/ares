@@ -73,6 +73,8 @@ fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<
 mod embedded_presets;
 #[path = "multi_second_routes.rs"]
 mod multi_second_routes;
+#[path = "obj_export_routes.rs"]
+mod obj_export_routes;
 #[path = "option_matrix.rs"]
 mod option_matrix;
 #[path = "plain_multi_routes.rs"]
