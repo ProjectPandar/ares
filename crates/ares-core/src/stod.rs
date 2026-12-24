@@ -11,8 +11,14 @@ static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
     .expect("stod number prefix")
 });
 
+fn trim_c_whitespace(input: &str) -> &str {
+    input.trim_start_matches(|c: char| {
+        matches!(c, ' ' | '\t' | '\n' | '\u{000b}' | '\u{000c}' | '\r')
+    })
+}
+
 fn number_prefix(input: &str) -> Option<&str> {
-    let input = input.trim_start_matches(|c: char| c.is_ascii_whitespace());
+    let input = trim_c_whitespace(input);
     NUMBER.find(input).map(|found| found.as_str())
 }
 
@@ -38,9 +44,7 @@ pub(crate) fn parse(input: &str) -> Option<f64> {
 /// `std::stod` for the small-area flow model: like `parse`, plus the
 /// `inf`/`infinity`/`nan` literals that `strtod` accepts directly.
 pub(crate) fn parse_stod(input: &str) -> Option<f64> {
-    let trimmed = input.trim_start_matches(|c: char| {
-        matches!(c, ' ' | '\t' | '\n' | '\u{000b}' | '\u{000c}' | '\r')
-    });
+    let trimmed = trim_c_whitespace(input);
     let (negative, unsigned) = match trimmed.as_bytes().first() {
         Some(b'-') => (true, &trimmed[1..]),
         Some(b'+') => (false, &trimmed[1..]),
@@ -55,15 +59,13 @@ pub(crate) fn parse_stod(input: &str) -> Option<f64> {
         };
         return Some(if negative { -value } else { value });
     }
-    parse(input)
+    parse(trimmed)
 }
 
 // `strtod` prefix consumed by `adaptive_pa_model_has_measurements`: unlike
 // `parse`, overflow to infinity and subnormals are valid nonzero results.
 pub(crate) fn strtod_nonzero(input: &str) -> bool {
-    let input = input.trim_start_matches(|c: char| {
-        matches!(c, ' ' | '\t' | '\n' | '\u{000b}' | '\u{000c}' | '\r')
-    });
+    let input = trim_c_whitespace(input);
     let unsigned = input.strip_prefix(['+', '-']).unwrap_or(input);
     let lower = unsigned.get(..3).map(str::to_ascii_lowercase);
     if matches!(lower.as_deref(), Some("inf" | "nan")) {
