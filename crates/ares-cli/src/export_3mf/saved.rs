@@ -195,6 +195,8 @@ pub(super) fn export(
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_model_metadata(&metadata)
+        .with_no_check(args.no_check)
+        .with_cli_warning_admission(strict_mode)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default());
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
@@ -368,6 +370,15 @@ pub(super) fn export(
         ));
     };
     let error = *error;
+    if matches!(error, SliceError::SlicingWarningsRejected) {
+        crate::failure::slicing::check_direct(
+            (diagnostics, args.no_check, strict_mode),
+            #[cfg(target_os = "linux")]
+            version_report,
+            (plate, &report),
+            upward_report,
+        )?;
+    }
     if !matches!(error, SliceError::TriangleCountExceedsLimit { .. }) {
         return Ok(Err(error));
     }
