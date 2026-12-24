@@ -355,3 +355,7 @@ mod zigzag_multiline_anchoring;
 #[cfg(test)]
 #[path = "object_motion_config.rs"]
 mod object_motion_config;
+
+#[cfg(test)]
+#[path = "object_junction_deviation.rs"]
+mod object_junction_deviation;
