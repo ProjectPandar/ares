@@ -1,4 +1,4 @@
-use super::{Project, ProjectInstance, Transform3d};
+use super::{Project, Transform3d};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum InstanceLabel {
@@ -13,6 +13,21 @@ pub(crate) enum InstancePvs {
     Inside,
     PartlyOutside,
     FullyOutside,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectInstance {
+    pub(super) object_id: u32,
+    pub(super) instance_id: u32,
+    /// Loaded plate identity or the ObjectBase ID allocated by a fresh model import.
+    pub(super) label: InstanceLabel,
+    pub(super) printable: bool,
+    pub(super) auto_drop: bool,
+    pub(super) transform: Transform3d,
+    pub(super) assemble: Option<Box<(Transform3d, [f64; 3])>>,
+    /// `ModelInstance::print_volume_state` (`Model.hpp:1430`), `Inside` until the CLI's
+    /// `update_print_volume_state` stores it (`Model.hpp:1564`).
+    pub(super) print_volume_state: InstancePvs,
 }
 
 impl Project {

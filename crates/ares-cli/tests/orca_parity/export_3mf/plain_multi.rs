@@ -73,12 +73,20 @@ fn sorted_object_block(mut members: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<
 #[path = "embedded_presets.rs"]
 mod embedded_presets;
 #[cfg(target_os = "linux")]
+#[path = "legacy_ini.rs"]
+mod legacy_ini;
+#[cfg(target_os = "linux")]
 #[path = "multi_second_routes.rs"]
 mod multi_second_routes;
+#[cfg(target_os = "linux")]
+#[path = "obj_export_routes.rs"]
+mod obj_export_routes;
 #[cfg(target_os = "linux")]
 #[path = "option_matrix.rs"]
 mod option_matrix;
 #[cfg(target_os = "linux")]
+#[path = "option_rows.rs"]
+mod option_rows;
 #[path = "plain_multi_routes.rs"]
 mod plain_multi_routes;
 #[cfg(target_os = "linux")]

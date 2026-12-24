@@ -27,6 +27,7 @@ pub struct CliUnsliced3mf<'a> {
     many: Option<Vec<(&'a [u8], &'a str)>>,
     repair: bool,
     min_save: bool,
+    model_metadata: Vec<(String, String)>,
 }
 
 impl<'a> CliUnsliced3mf<'a> {
@@ -55,6 +56,7 @@ impl<'a> CliUnsliced3mf<'a> {
             many: None,
             repair: false,
             min_save: false,
+            model_metadata: Vec::new(),
         })
     }
 
@@ -80,7 +82,15 @@ impl<'a> CliUnsliced3mf<'a> {
             many: Some(inputs.to_vec()),
             repair: false,
             min_save: false,
+            model_metadata: Vec::new(),
         })
+    }
+
+    /// Add CLI `--metadata-name` entries to the exported model metadata.
+    #[must_use]
+    pub fn with_model_metadata(mut self, metadata: &[(String, String)]) -> Self {
+        self.model_metadata.extend_from_slice(metadata);
+        self
     }
 
     /// Repair the composed saved project's volumes before orientation and arrangement.
@@ -178,6 +188,12 @@ impl<'a> CliUnsliced3mf<'a> {
             if self.repair {
                 project.repair_volumes()?;
             }
+            if !self.model_metadata.is_empty() {
+                project
+                    .documents_mut()
+                    .model_metadata
+                    .extend(self.model_metadata.iter().cloned());
+            }
             let preview_policy = PreviewPolicy::unsliced(orient, arrange.0);
             let (project, saved_plates) =
                 orient::apply(project, orient, arrange, (&preparation, overrides))?;
@@ -185,6 +201,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 archive,
                 self.filename,
                 (&project, saved_plates),
+                &self.model_metadata,
                 &preparation,
                 SavedExportContext {
                     overrides,
@@ -237,6 +254,7 @@ impl<'a> CliUnsliced3mf<'a> {
                         embedded.bbl_family,
                         overrides,
                         loaded_filament_count,
+                        uptodate,
                     )?,
                     // No settings member was loaded (bbs_3mf.cpp:2042 branch
                     // skipped): the empty config is completed from defaults
@@ -248,6 +266,7 @@ impl<'a> CliUnsliced3mf<'a> {
                             embedded.bbl_family,
                             overrides,
                             0,
+                            uptodate,
                         )?
                     }
                     None => project_settings::write(&presets)?,
@@ -258,13 +277,16 @@ impl<'a> CliUnsliced3mf<'a> {
                 false,
                 overrides,
                 0,
+                uptodate,
             )?,
             None => project_settings::write(&presets)?,
         };
+        loaded_metadata.extend(self.model_metadata.iter().cloned());
         let saved_plates = loaded.plates;
         write_package(
             &objects,
             settings,
+            &self.model_metadata,
             None,
             (
                 &loaded_metadata,
@@ -294,6 +316,7 @@ fn export_saved(
     archive: ProjectArchive<'_>,
     filename: &str,
     (project, saved_plates): (&crate::Project, Option<Vec<SavedPlate>>),
+    mesh_metadata: &[(String, String)],
     preparation: &PreparationContext,
     context: SavedExportContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
@@ -344,6 +367,7 @@ fn export_saved(
     write_package(
         &saved.objects,
         settings,
+        mesh_metadata,
         None,
         (
             &project.documents().model_metadata,

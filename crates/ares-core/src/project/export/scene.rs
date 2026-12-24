@@ -130,6 +130,7 @@ pub(crate) fn write(
     write_package(
         &objects,
         settings,
+        &[],
         None,
         (
             &project.documents().model_metadata,

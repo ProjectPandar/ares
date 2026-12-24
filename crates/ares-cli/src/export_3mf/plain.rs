@@ -43,9 +43,6 @@ pub(super) fn export(
     if !project.is_plain_3mf() || ares_core::is_saved_project_input(project.input(), filename) {
         return Err(super::unsupported_option(report, "--slice"));
     }
-    if args.load_settings.is_some() && args.load_filaments.is_none() {
-        return Err(super::unsupported_option(report, "--load-settings"));
-    }
     if args.repair == Some(true)
         && let Err(error) = project.repair_volumes()
     {
@@ -104,8 +101,8 @@ pub(super) fn export(
                 return Err(error);
             }
         }
-        let first_object_id = ares_core::print_object_id(count, count, false)
-            - u32::from(args.arrange.disabled()) * 2;
+        let first_object_id =
+            ares_core::print_object_id(count, count, false, !args.arrange.disabled());
         ares_core::export_sliced_3mf(
             &[],
             filename,
