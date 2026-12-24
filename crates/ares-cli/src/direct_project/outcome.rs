@@ -14,13 +14,20 @@ pub(super) fn finish(
         u32,
         &SlicedPlate,
     ),
-    prepare: impl FnOnce() -> std::io::Result<()>,
+    log: &mut crate::diagnostics::DiagnosticLog,
+    prepare: impl FnOnce(&mut crate::diagnostics::DiagnosticLog) -> std::io::Result<()>,
 ) -> Result<(), CliFailure> {
     match outcome {
         DirectOutcome::Buffered(processed) => {
             if directory.is_some() {
-                prepare()?;
-                crate::statistics::write(output, processed, statistics, plate, sliced_plate)?;
+                prepare(log)?;
+                crate::statistics::write(
+                    output,
+                    processed,
+                    statistics,
+                    (plate, sliced_plate),
+                    log,
+                )?;
             }
         }
         DirectOutcome::Streamed(streamed, sink) => {

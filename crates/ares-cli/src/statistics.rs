@@ -8,10 +8,10 @@ pub(super) fn write(
     output: &Path,
     processed: ProcessedGCode,
     export: bool,
-    plate: u32,
-    report: &SlicedPlate,
+    (plate, report): (u32, &SlicedPlate),
+    log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), CliFailure> {
-    fs::write(output, processed.gcode)?;
+    crate::gcode_file_sink::write_gcode(None, output, &processed.gcode, log)?;
     if export {
         write_sidecar(output, &processed.result, plate, report)?;
     }

@@ -357,7 +357,8 @@ pub(super) async fn run(
     outcome::finish(
         outcome,
         (directory, statistics, &output, plate, &sliced_plate),
-        || prepare_parent(directory, Some(&mut diagnostics.borrow_mut())),
+        &mut diagnostics.borrow_mut(),
+        |log| prepare_parent(directory, Some(log)),
     )?;
     #[cfg(target_os = "linux")]
     pipe.plate_finished();

@@ -40,8 +40,6 @@ pub(super) async fn run_direct(
         arranged_stl,
         plain_multi,
         plain_multi_unsliced,
-        publish_stl_gcode,
-        loose_gcode,
         placement,
         orient_stl,
         multi,
@@ -184,6 +182,7 @@ pub(super) async fn run_direct(
         }
         let filename = models[0].1;
         let metadata = args.model_metadata();
+        let strict = args.strict_enabled();
         match stl::import_models(
             models,
             args.convert_unit,
@@ -205,12 +204,18 @@ pub(super) async fn run_direct(
                     (
                         &mut sliced_plate,
                         &mut completed,
-                        loose_gcode.as_deref(),
+                        stl::PlateGate {
+                            directory: args.outputdir.as_deref(),
+                            report: &version_report,
+                            no_check: args.slice_no_check(),
+                            strict,
+                            allow_mix_temp: args.allow_mix_temp,
+                        },
                         &mut args.diagnostics,
                     ),
                     (args.min_save, catalog.as_ref(), &metadata),
                 )
-                .await
+                .await?
             }
             Err(error) => Err(error),
         }
@@ -298,28 +303,18 @@ pub(super) async fn run_direct(
                 slice_failure(err, &output, 0)
                     .with_upward_report(std::mem::take(&mut upward_report))
             }
-            SliceError::Slicing { .. } | SliceError::WipeTowerOutsidePrintableArea { .. }
-                if args.outputdir.is_some() && (plain_input || publish_stl_gcode) =>
-            {
-                slice_failure(err, &output, 0)
-            }
             SliceError::Validate { .. } => crate::failure::slice_error_to_failure_staged(
                 err,
                 &output,
                 #[cfg(target_os = "linux")]
                 1,
             ),
-            SliceError::ToolpathOutsidePrintableArea { .. } => {
-                stl::retained_gcode_failure(err, loose_gcode.as_deref(), &version_report)
-            }
             SliceError::InvalidValuesInProject(_) if unsliced_export => {
                 slice_failure(err, &version_report, 0)
             }
-            SliceError::InvalidValuesInProject(_) if sliced && !stl => {
-                slice_failure(err, &version_report, 0)
-                    .with_upward_report(std::mem::take(&mut upward_report))
-            }
-            SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(stl)),
+            SliceError::InvalidValuesInProject(_) => slice_failure(err, &output, 0)
+                .with_upward_report(std::mem::take(&mut upward_report)),
+            SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(sliced)),
             SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();

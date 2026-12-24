@@ -1,8 +1,6 @@
-use std::path::PathBuf;
-
 use crate::args::DirectSliceArgs;
 
-use super::{preflight, stl};
+use super::preflight;
 
 /// Input and option route flags for the direct `--export-3mf` action.
 pub(super) struct Route {
@@ -14,8 +12,6 @@ pub(super) struct Route {
     pub(super) arranged_stl: bool,
     pub(super) plain_multi: bool,
     pub(super) plain_multi_unsliced: bool,
-    pub(super) publish_stl_gcode: bool,
-    pub(super) loose_gcode: Option<PathBuf>,
     pub(super) placement: ares_core::Placement,
     pub(super) orient_stl: bool,
     pub(super) multi: bool,
@@ -31,9 +27,7 @@ impl Route {
         let stl_unsliced = stl && args.selection.is_some_and(|plate| plate > 1);
         let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
         let stl_selected = stl_unsliced || stl_invalid;
-        let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
-        let arranged_stl =
-            stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
+        let arranged_stl = stl && args.inputs.len() > 1 && args.selection == Some(0);
         let stl_multi_unsliced =
             stl && args.inputs.len() > 1 && args.selection.is_none_or(|plate| plate > 1);
         let plain_multi = !stl
@@ -44,10 +38,6 @@ impl Route {
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
             });
         let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);
-        let stl_slice_route = single_stl && matches!(args.selection, Some(0 | 1));
-        let publish_stl_gcode =
-            (stl_slice_route || arranged_stl || stl_multi_slice) && explicit_presets;
-        let loose_gcode = stl::loose_gcode(args, publish_stl_gcode);
         let placement = if args.arrange.disabled() {
             ares_core::Placement::None
         } else {
@@ -64,8 +54,6 @@ impl Route {
             arranged_stl,
             plain_multi,
             plain_multi_unsliced,
-            publish_stl_gcode,
-            loose_gcode,
             placement,
             orient_stl,
             multi,

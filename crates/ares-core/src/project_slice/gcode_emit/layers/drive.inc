@@ -62,9 +62,7 @@
         }
         let group_z = merged[group_start].0;
         let mut group_end = group_start;
-        while group_end < merged.len() && merged[group_end].0 == group_z {
-            group_end += 1;
-        }
+        while group_end < merged.len() && merged[group_end].0 == group_z { group_end += 1; }
         let mut entries: Vec<schedule::LayerToPrint> = merged[group_start..group_end]
             .iter()
             .map(|&(_, entry)| entry)
@@ -80,6 +78,7 @@
         let spiral_last_layer = group::spiral_last_layer(traversal, &entries, merged.len());
         status_layer += 1; // One status per scheduled layer (`GCode.cpp:5149,5248`).
         slicer.set_status(80, format_args!("Generating G-code: layer {status_layer}"), 0);
+        if state.stop_on_template_failure() { break; }
         slicer.check_canceled()?;
         if tool_ordering.tools_for_layer(group_z).is_empty() {
             cooling_result::empty_layer(&mut cooling, &mut fan_chunks, output, cooling_layer_index, group_end == merged.len());

@@ -165,6 +165,9 @@ pub enum SliceError {
     },
     CustomGCode {
         message: String,
+        /// The unprocessed export that stays staged when the last check raises the error
+        /// (`GCode.cpp:2965–2967`); an earlier check removes it (`GCode.cpp:2944–2949`).
+        staged: Option<Vec<u8>>,
         plate_index: u32,
         layer_height: f64,
         wall_loops: i32,

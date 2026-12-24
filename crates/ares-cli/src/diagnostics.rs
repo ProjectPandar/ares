@@ -101,15 +101,9 @@ impl DiagnosticLog {
             | SliceError::LayeredPrintCollision { message, .. } => {
                 self.error(format_args!("got error when validate: {message}"));
             }
-            SliceError::CustomGCode { .. } => {
-                // Native has opened the temporary file before checking placeholders
-                // (GCode.cpp:2911–2916,2963–2968). Keep the existing export failure on I/O errors.
-                let _ = crate::gcode_file_sink::prepare_parent(directory, Some(self));
-                self.error(format_args!(
-                    "found slicing or export error for partplate {plate}"
-                ));
-            }
-            SliceError::Slicing { .. } | SliceError::FilamentHeadGrouping { .. } => {
+            SliceError::Slicing { .. }
+            | SliceError::CustomGCode { .. }
+            | SliceError::FilamentHeadGrouping { .. } => {
                 // OrcaSlicer.cpp:7280–7285: caught slicing exceptions log the per-plate
                 // failure before ex.what() reaches stderr.
                 self.error(format_args!(

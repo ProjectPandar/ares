@@ -197,17 +197,22 @@ pub(super) fn run(
     #[cfg(target_os = "linux")]
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     let sink_error: Rc<RefCell<Option<io::Error>>> = Rc::new(RefCell::new(None));
-    let prepare_parent = || options::prepare_parent(directory, &diagnostics);
+    let open_plate = |path: &mut _| {
+        let mut silent = crate::diagnostics::DiagnosticLog::silent();
+        let mut log = diagnostics.borrow_mut();
+        let log = log.as_deref_mut().unwrap_or(&mut silent);
+        crate::gcode_file_sink::open_plate(path, None, log)
+    };
     let make_sink = |plate, _count, _report: &ares_core::SlicedPlate| {
         #[cfg(target_os = "linux")]
         pipe.select_saved_plate(plate, _count);
         Ok(match directory {
             Some(directory) => crate::gcode_file_sink::PlateSink::File(
-                crate::gcode_file_sink::AtomicFileSink::new_with_parent(
+                crate::gcode_file_sink::AtomicFileSink::for_plate(
                     directory.join(format!("plate_{plate}.gcode")),
-                    Some(Rc::clone(&sink_error)),
-                    &prepare_parent,
-                ),
+                    &open_plate,
+                )
+                .with_error_slot(Rc::clone(&sink_error)),
             ),
             None => crate::gcode_file_sink::PlateSink::Discard,
         })
@@ -296,85 +301,35 @@ pub(super) fn run(
                 io_error,
             ));
         }
-        let mut diagnostics = diagnostics;
-        #[cfg(target_os = "linux")]
-        if let CliPlateFailureKind::Slice(reason) = &error.kind
-            && matches!(reason.as_ref(), SliceError::SlicingWarningsRejected)
-            && let Some(diagnostics) = diagnostics.as_deref_mut()
-        {
-            publish_failure = crate::failure::slicing::check_direct(
-                (diagnostics, args.no_check, args.strict),
+        let mut silent = crate::diagnostics::DiagnosticLog::silent();
+        let diagnostics = diagnostics.unwrap_or(&mut silent);
+        let failure = match (publish_failure, error.kind) {
+            (Some(failure), _) => {
+                // Direct admission already attached its consumed warnings to the failure.
+                error.report.warnings.truncate(warning_prefix_len);
+                #[cfg(target_os = "linux")]
+                let failure = if time_limit_failure {
+                    failure
+                } else {
+                    failure.with_plate_batch(error.plate, *error.report, completed)
+                };
+                failure
+            }
+            (None, CliPlateFailureKind::Selection) => CliFailure::invalid_slice_selection(
+                #[cfg(target_os = "linux")]
                 &result_path,
-                (error.plate, &error.report),
-                &[],
-            )
-            .err();
-        }
-        #[cfg(target_os = "linux")]
-        let conflict_failure = match &error.kind {
-            CliPlateFailureKind::Slice(reason) => diagnostics.as_mut().and_then(|diagnostics| {
-                crate::failure::slicing::path_conflict(
-                    reason,
-                    diagnostics,
-                    &result_path,
-                    error.plate,
-                    &error.report,
-                )
-            }),
-            CliPlateFailureKind::Selection => None,
+            ),
+            (None, CliPlateFailureKind::Slice(reason)) => crate::failure::plate::plate_failure(
+                *reason,
+                &result_path,
+                (error.plate, *error.report, completed),
+                (diagnostics, directory, output_name.borrow().as_ref()),
+                (args.no_check, args.strict),
+            ),
         };
-        #[cfg(not(target_os = "linux"))]
-        let conflict_failure = None;
-        let reported_failure = conflict_failure.is_some() || publish_failure.is_some();
-        let failure = conflict_failure
-            .or(publish_failure)
-            .unwrap_or_else(|| match error.kind {
-                CliPlateFailureKind::Selection => CliFailure::invalid_slice_selection(
-                    #[cfg(target_os = "linux")]
-                    &result_path,
-                ),
-                CliPlateFailureKind::Slice(mut reason) => {
-                    let plate = error.plate;
-                    if matches!(reason.as_ref(), SliceError::EmptyFirstLayers { .. }) {
-                        // OrcaSlicer.cpp:7114,7141–7156: process threw before this plate's warnings were recorded.
-                        error.report.warnings.clear();
-                    }
-                    if directory.is_some_and(|dir| !dir.as_os_str().is_empty())
-                        && let SliceError::ToolpathOutsidePrintableArea { .. } = reason.as_ref()
-                        && let Some(write_error) = crate::failure::slicing::stage_retained_gcode(
-                            &reason,
-                            output_name.borrow().as_ref(),
-                            &result_path,
-                            diagnostics.as_deref_mut(),
-                        )
-                    {
-                        *reason = write_error;
-                    }
-                    if let Some(diagnostics) = diagnostics {
-                        diagnostics.project_slice_error(directory, plate, &reason);
-                    }
-                    crate::failure::slicing::all_plates_failure(
-                        *reason,
-                        &result_path,
-                        #[cfg(target_os = "linux")]
-                        plate,
-                        args.no_check,
-                    )
-                }
-            })
+        return Err(failure
             .with_upward_report(upward_report)
-            .with_downward_report(downward_report);
-        if reported_failure {
-            // Direct admission already attached its consumed warnings to the failure.
-            error.report.warnings.truncate(warning_prefix_len);
-        }
-        #[cfg(target_os = "linux")]
-        let failure = if time_limit_failure {
-            failure
-        } else {
-            failure.with_plate_batch(error.plate, *error.report, completed)
-        };
-        return Err(failure);
+            .with_downward_report(downward_report));
     }
     crate::settings_export::finish(pending_export)?;
     publication::finish(

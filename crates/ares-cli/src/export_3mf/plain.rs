@@ -1,6 +1,12 @@
 use std::path::Path;
 
-use crate::{args::DirectSliceArgs, failure::CliFailure};
+use crate::{
+    args::DirectSliceArgs,
+    failure::{
+        CliFailure,
+        plate::{is_plate_error, plate_failure},
+    },
+};
 use ares_core::{
     CliPresetProject, LoadSettingsRequest, LoadSettingsSliceRequest, SliceError, SlicedPlate,
     SlicerContext,
@@ -44,7 +50,13 @@ pub(super) fn export(
     }
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
+    let strict = args.strict_enabled();
+    let no_check = args.slice_no_check();
     let context = SlicerContext::new(0)
+        .with_no_check(no_check)
+        .with_allow_mix_temp(args.allow_mix_temp)
+        .with_cli_path_conflict_check()
+        .with_cli_warning_admission(strict)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
@@ -67,28 +79,33 @@ pub(super) fn export(
         },
         context,
     );
-    Ok(processed.and_then(|processed| {
-        if args.outputdir.is_some() {
-            let path = report.with_file_name("plate_1.gcode");
-            if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
-                None,
-                &path,
-                &processed.gcode,
-                (1, plate),
-                &mut args.diagnostics,
-            ) {
-                args.diagnostics.project_slice_error(None, 1, &error);
-                return Err(error);
-            }
+    let sliced = processed.and_then(|processed| {
+        super::archive::publish_plate(
+            (args.outputdir.as_deref(), None, &mut args.diagnostics),
+            (1, &processed.gcode, plate),
+            (no_check, strict),
+        )?;
+        Ok(processed)
+    });
+    let processed = match sliced {
+        Ok(processed) => processed,
+        Err(error) if is_plate_error(&error) => {
+            return Err(plate_failure(
+                error,
+                report,
+                (1, std::mem::take(plate), Vec::new()),
+                (&mut args.diagnostics, args.outputdir.as_deref(), None),
+                (no_check, strict),
+            ));
         }
-        let first_object_id =
-            ares_core::print_object_id(count, count, false, !args.arrange.disabled());
-        ares_core::export_sliced_3mf(
-            &[],
-            filename,
-            processed,
-            first_object_id,
-            (args.min_save, catalog.as_ref(), &args.model_metadata()),
-        )
-    }))
+        Err(error) => return Ok(Err(error)),
+    };
+    let first_object_id = ares_core::print_object_id(count, count, false, !args.arrange.disabled());
+    Ok(ares_core::export_sliced_3mf(
+        &[],
+        filename,
+        processed,
+        first_object_id,
+        (args.min_save, catalog.as_ref(), &args.model_metadata()),
+    ))
 }
