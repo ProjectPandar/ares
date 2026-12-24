@@ -235,6 +235,17 @@ fn belt_spiral_identity_remap_matches_native() {
 }
 
 #[test]
+fn belt_spiral_layer_travel_uses_z_speed_and_comment() {
+    // The printed layers start at id 388; the first ones stay below the skirt height.
+    let mut edits = settings("45", "395");
+    edits.extend([
+        ("travel_speed_z", json!(["12"])),
+        ("gcode_comments", json!("1")),
+    ]);
+    super::compare_output("spiral-layer-travel", true, false, &edits, |_| {});
+}
+
+#[test]
 fn flat_bed_spiral_output_matches_native() {
     let edits = settings("90", "0");
     super::compare_output("spiral-flat-bed", false, false, &edits, |_| {});
