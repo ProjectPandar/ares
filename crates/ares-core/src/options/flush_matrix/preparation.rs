@@ -63,7 +63,7 @@ pub(crate) fn prepare(
             tokens.len()
         )));
     }
-    if let Some(grown) = prepare_palette(settings, raw)? {
+    if let Some(grown) = prepare_palette(settings, raw, context.filament_count)? {
         rebuild_matrix(settings, raw, context, overrides, grown)?;
     }
     Ok(())
@@ -72,13 +72,18 @@ pub(crate) fn prepare(
 pub(crate) fn prepare_palette(
     settings: &mut ProjectSettings,
     raw: &ProjectSettingsRaw,
+    project_filament_count: Option<usize>,
 ) -> Result<Option<bool>, SliceError> {
-    // CLI:1893,2528-2529: count selected presets, not diameter overrides.
-    let filament_count = if raw.contains_key("filament_settings_id") {
-        settings.project.preset.filament_settings_id.0.len()
-    } else {
-        0
-    };
+    // OrcaSlicer.cpp:1893,2528-2529: the project's filament count is the
+    // number of names in `filament_settings_id`, or the loaded count when
+    // the project embeds none (`three_mf` computes and hands it over).
+    let filament_count = project_filament_count.unwrap_or_else(|| {
+        if raw.contains_key("filament_settings_id") {
+            settings.project.preset.filament_settings_id.0.len()
+        } else {
+            0
+        }
+    });
     let has_palette = raw.contains_key("filament_colour");
     let mut palette_raw = ProjectSettingsRaw::default();
     // Config.cpp:323–341,1721–1741: option(key, true) clones the registered

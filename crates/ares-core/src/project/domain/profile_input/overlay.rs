@@ -204,7 +204,12 @@ pub(super) fn merged_profile_raw(
         ("filament_ids", &settings.project.gcode.filament_ids.0),
     ] {
         let embedded_len = embedded_raw.get(key).map_or(0, RawConfigValue::len);
-        let len = embedded_len.max(embedded_count);
+        let loaded_span = if slots.filament_indices.is_empty() {
+            slots.selected
+        } else {
+            slots.filament_indices.last().map_or(0, |slot| slot + 1)
+        };
+        let len = embedded_len.max(embedded_count).max(loaded_span);
         // OrcaSlicer.cpp:3593-3622 writes these keys per loaded filament only.
         if len == 0 && !embedded_raw.contains_key(key) {
             continue;
