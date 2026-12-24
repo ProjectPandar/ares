@@ -235,10 +235,9 @@ pub(super) fn raft_roles(
         .flat_map(|island| island.entities.iter())
         .map(|entity| match entity {
             IslandPrintEntity::Fill(entity) => fill_role(entity),
-            IslandPrintEntity::FillCollection(collection) => collection
-                .entities
-                .first()
-                .map_or(ExtrusionRole::None, fill_role),
+            IslandPrintEntity::FillCollection(collection) => {
+                crate::project_slice::extrusion_islands::fill_collection_usage(collection).role
+            }
             IslandPrintEntity::Perimeter(_) | IslandPrintEntity::Thin(_) => {
                 unreachable!("raft adapter materializes support fill paths")
             }

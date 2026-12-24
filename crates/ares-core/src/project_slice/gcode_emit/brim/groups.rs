@@ -142,7 +142,12 @@ pub(super) fn object_adhesion(
         .iter()
         .zip(regions)
         .filter(|(usage, _)| {
-            usage.perimeters || usage.internal_solid || usage.top || usage.bottom || usage.infill
+            usage.perimeters
+                || usage.outer_wall_fill
+                || usage.internal_solid
+                || usage.top
+                || usage.bottom
+                || usage.infill
         })
         .map(|(_, region)| region.options.outer_wall_filament_id.0);
     let object = &traversal.project.objects()[input.identity().0];
