@@ -71,9 +71,12 @@ fn deserialize_model_field(
     if assigned {
         return Ok(Some((target.to_owned(), value)));
     }
+    if option_definition(target).is_none() {
+        return Ok(None);
+    }
 
     validate_model_config_value(target, &value)
-        .map(|_| None)
+        .map(|_| Some((target.to_owned(), value)))
         .map_err(|error| legacy_error(&source, target, error))
 }
 

@@ -4,7 +4,6 @@
 
 use super::plate_list::BoundingBox as PlateBounds;
 use super::plate_list::{InstanceKey, PlateList};
-use super::session::Model;
 use super::{ArrangeSettings, PlaterSession, arrange_job, transformation};
 use crate::SliceError;
 use crate::arrangement::{
@@ -246,14 +245,19 @@ fn finalize(session: &mut PlaterSession, job: FillJob) -> usize {
             session.plates.move_to_plate(&mut ap, true);
         }
         match selected.key {
-            Some(key) => apply_item(session, key, &ap),
+            Some(key) => apply_item(session, key, &ap, None),
             None => append_item(session, job.source, job.instances, &ap),
         }
     }
     added
 }
 
-fn apply_item(session: &mut PlaterSession, (object, instance): InstanceKey, ap: &ArrangePolygon) {
+fn apply_item(
+    session: &mut PlaterSession,
+    (object, instance): InstanceKey,
+    ap: &ArrangePolygon,
+    update: Option<bool>,
+) {
     if !ap.is_arranged() {
         return;
     }
@@ -269,10 +273,10 @@ fn apply_item(session: &mut PlaterSession, (object, instance): InstanceKey, ap: 
         .project
         .set_instance_transform(object, instance, moved);
     session.arrange_orders.insert(id, ap.itemid);
-    let model = Model(&mut session.project);
-    session
-        .plates
-        .notify_instance_update(&model, (object, instance));
+    match update {
+        Some(is_new) => session.notify_instance_update((object, instance), is_new),
+        None => session.register_instance_update((object, instance)),
+    }
 }
 
 fn append_item(
@@ -286,7 +290,7 @@ fn append_item(
         let instance = session.project.objects()[object].instances().len();
         let ids = [session.next_instance_id(object), session.next_identify_id()];
         session.project.add_instance_copy(object, source.1, ids);
-        apply_item(session, (object, instance), ap);
+        apply_item(session, (object, instance), ap, None);
     } else {
         let object = source.0;
         let name = session.project.objects()[object].name().to_owned();
@@ -297,7 +301,8 @@ fn append_item(
             .set_object_name(appended, format!("{name} {}", ap.itemid));
         let count = session.project.objects()[appended].instances().len();
         for instance in 0..count {
-            apply_item(session, (appended, instance), ap);
+            let update = (instance == 0).then_some(true);
+            apply_item(session, (appended, instance), ap, update);
         }
     }
 }

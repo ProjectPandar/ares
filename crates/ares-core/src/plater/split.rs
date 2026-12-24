@@ -33,6 +33,9 @@ impl PlaterSession {
         let first = self.project.objects().len() - replacements.len();
         self.project.ensure_import_objects_on_bed();
         self.plates.notify_object_removed(object);
+        for result in 0..replacements.len() {
+            self.notify_instance_update((first + result, 0), true);
+        }
         for (index, members) in memberships.into_iter().enumerate() {
             if members.is_empty() {
                 continue;

@@ -266,7 +266,13 @@ export type WorkerRequest =
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
-  | { id: number; kind: "platerEdit"; sessionId: number; edit: PlaterEdit }
+  | {
+      id: number;
+      kind: "platerEdit";
+      sessionId: number;
+      edit: PlaterEdit;
+      globalOverrides?: Record<string, string | string[]>;
+    }
   | {
       id: number;
       kind: "platerLayerHeightProfile";
@@ -333,6 +339,21 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerPlateFilamentSequences"; sessionId: number; index: number }
   | { id: number; kind: "platerSetPlateFilamentSequences"; sessionId: number; index: number; sequences: string }
+  | {
+      id: number;
+      kind: "platerPlateSpiralMode";
+      sessionId: number;
+      index: number;
+      globalOverrides?: Record<string, string | string[]>;
+    }
+  | {
+      id: number;
+      kind: "platerSetPlateSpiralMode";
+      sessionId: number;
+      index: number;
+      value: boolean | undefined;
+      globalOverrides?: Record<string, string | string[]>;
+    }
   | { id: number; kind: "platerTakeSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerLoadSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }
