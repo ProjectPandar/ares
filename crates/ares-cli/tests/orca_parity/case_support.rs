@@ -202,6 +202,8 @@ mod cli_no_check;
 mod cli_preset_parents;
 #[path = "filament_overlay_slots.rs"]
 mod filament_overlay_slots;
+#[path = "input_file_errors.rs"]
+mod input_file_errors;
 #[path = "small_area_flow.rs"]
 mod small_area_flow;
 #[path = "uptodate_saved_matrix.rs"]
