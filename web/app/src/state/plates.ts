@@ -1,4 +1,4 @@
-import type { CoordinateType, PlaterLayout, ScaleEdit, Scene, SceneObject } from "@ares-slicer/wasm";
+import type { CoordinateType, InstanceKey, PlaterLayout, ScaleEdit, Scene, SceneObject } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
@@ -274,11 +274,11 @@ export async function distributeZ(objects: readonly number[]) {
   await distributeObjects("z", objects);
 }
 
-/** The object menu's "Drop" (Plater::drop_selection). */
-export async function dropObject(object: number) {
+/** The object/instance/multi-selection menu's "Drop" over selected instances. */
+export async function dropObjects(selection: readonly InstanceKey[]) {
   const { plater, currentPlate } = useApp.getState();
-  takeSnapshot();
-  applyLayout(await plater!.dropObject(object), currentPlate);
+  takeSnapshot("Move object");
+  applyLayout(await plater!.dropObjects(selection), currentPlate);
 }
 
 /** The Edit menu's "Delete All" (Plater::priv::delete_all_objects_from_model, Plater.cpp:10793-10822); the selection clears. */

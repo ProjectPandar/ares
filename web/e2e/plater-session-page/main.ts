@@ -170,8 +170,8 @@ const plater = {
         distribute: (distributeType: DistributeTypeName, objects: number[]) => Promise<unknown>;
       }
     ).distribute("z", objects),
-  dropObject: (object: number) =>
-    (session as unknown as { dropObject: (object: number) => Promise<unknown> }).dropObject(object),
+  dropObjects: (selection: InstanceKey[]) => session.dropObjects(selection),
+  dropParts: (parts: [number, number, number][]) => session.dropParts(parts),
   togglePrintable: (object: number, instance: number | undefined) =>
     (
       session as unknown as {

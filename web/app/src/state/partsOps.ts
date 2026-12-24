@@ -76,3 +76,16 @@ export async function distributeParts(
     await discardSnapshot();
   }
 }
+
+/** The part/multi-volume menu's "Drop" (Selection::drop volume mode, "Move object" snapshot). */
+export async function dropParts(parts: readonly [number, number, number][]) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  takeSnapshot("Move object");
+  try {
+    const layout = await plater.dropParts(parts);
+    await applyRefreshed(plater, layout, currentPlate);
+  } catch {
+    await discardSnapshot();
+  }
+}
