@@ -15,8 +15,8 @@ use crate::project::{
 use crate::project::{model_xml::ModelMetadata, preset_version};
 
 mod split_plate;
-pub(super) use split_plate::add_split_plate_instances;
 use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
+pub(super) use split_plate::add_split_plate_instances;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::project) fn import_archive(

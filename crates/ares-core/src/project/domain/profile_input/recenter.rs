@@ -293,34 +293,52 @@ fn translate_saved_plates(project: &mut Project, shifts: impl Iterator<Item = [f
 
 fn shift_stored_plate_anchors(
     project: &mut Project,
-    offsets: impl Iterator<Item = [f64; 2]> + Clone,
+    offsets: impl Iterator<Item = [f64; 2]>,
     extend: bool,
 ) {
-    let raw = &mut project.documents.project_settings_raw;
-    let print = &mut project.settings.project.print;
-    for (axis, (key, positions)) in [
-        ("wipe_tower_x", &mut print.wipe_tower_x.0),
-        ("wipe_tower_y", &mut print.wipe_tower_y.0),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let Some(RawConfigValue::List(entries)) = raw.get_mut(key) else {
-            continue;
+    for (index, offset) in offsets.enumerate() {
+        let needs_slot = {
+            let raw = &project.documents.project_settings_raw;
+            let print = &project.settings.project.print;
+            let raw_len = |key: &str| match raw.get(key) {
+                Some(RawConfigValue::List(entries)) => Some(entries.len()),
+                _ => None,
+            };
+            index >= print.wipe_tower_x.0.len()
+                || index >= print.wipe_tower_y.0.len()
+                || raw_len("wipe_tower_x").is_some_and(|len| index >= len)
+                || raw_len("wipe_tower_y").is_some_and(|len| index >= len)
         };
-        for (index, offset) in offsets.clone().enumerate() {
-            let needs_slot = index >= entries.len().min(positions.len());
-            if needs_slot && (!extend || entries.is_empty() || positions.is_empty()) {
+        if needs_slot {
+            let raw = &project.documents.project_settings_raw;
+            let print = &project.settings.project.print;
+            let empty_raw = ["wipe_tower_x", "wipe_tower_y"].into_iter().any(|key| {
+                matches!(raw.get(key), Some(RawConfigValue::List(entries)) if entries.is_empty())
+            });
+            if !extend
+                || print.wipe_tower_x.0.is_empty()
+                || print.wipe_tower_y.0.is_empty()
+                || empty_raw
+            {
                 break;
             }
-            if needs_slot {
-                // Native's set_at appends copies of the current entry 0, already moved
-                // by the first plate. The bounds pass read the original entry 0.
-                entries.resize(index + 1, entries[0].clone());
-                positions.resize(index + 1, positions[0]);
-            }
+            crate::project::pad_wipe_tower_positions(project, index + 1);
+        }
+        let raw = &mut project.documents.project_settings_raw;
+        let print = &mut project.settings.project.print;
+        for (axis, (key, positions)) in [
+            ("wipe_tower_x", &mut print.wipe_tower_x.0),
+            ("wipe_tower_y", &mut print.wipe_tower_y.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             positions[index].0 += offset[axis];
-            entries[index] = RawConfigValue::Text(positions[index].0.to_string());
+            if let Some(RawConfigValue::List(entries)) = raw.get_mut(key)
+                && index < entries.len()
+            {
+                entries[index] = RawConfigValue::Text(positions[index].0.to_string());
+            }
         }
     }
 }
@@ -330,16 +348,15 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
     let raw = &mut project.documents.project_settings_raw;
     shift_wipe_tower(raw, offset);
     let print = &mut project.settings.project.print;
-    for (key, positions, delta) in [
-        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
-        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
+    for (positions, delta) in [
+        (&mut print.wipe_tower_x.0, offset[0]),
+        (&mut print.wipe_tower_y.0, offset[1]),
     ] {
-        if raw.contains_key(key)
-            && let Some(position) = positions.first_mut()
-        {
+        if let Some(position) = positions.first_mut() {
             position.0 += delta;
         }
     }
+    crate::project::pad_wipe_tower_positions(project, 1);
 }
 
 /// `translate_models` defaults exclusion width/depth to zero until four points exist.
