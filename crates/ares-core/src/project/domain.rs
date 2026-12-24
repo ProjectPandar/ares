@@ -9,6 +9,7 @@ mod clone_object;
 mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
+pub(crate) use instance_split::split_third_party_copies;
 mod documents;
 mod facet_paint;
 mod filament;

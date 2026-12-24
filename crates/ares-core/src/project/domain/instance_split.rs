@@ -7,6 +7,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::{OrcaInt, options::RegionOptionOverrides};
+
 use super::{Project, ProjectInstance, ProjectModel, ProjectObject};
 
 type InstanceLabels = BTreeMap<(u32, usize), u32>;
@@ -113,4 +115,91 @@ fn insert_after_source(models: &mut [ProjectModel], source_id: u32, new_id: u32)
         };
         model.object_ids.insert(position + 1, new_id);
     }
+}
+
+pub(crate) fn split_third_party_copies(
+    models: &mut [ProjectModel],
+    objects: &mut Vec<ProjectObject>,
+    stem: &str,
+    xml_names: &BTreeMap<u32, String>,
+) -> Vec<(u32, u32, u32)> {
+    if !objects.iter().any(|object| object.instances.len() > 1) {
+        return Vec::new();
+    }
+    let single_root = objects.len() == 1;
+    let mut counter = super::object_id::ObjectIdCounter::model_read();
+    for object in objects.iter() {
+        counter.add_object();
+        for _ in 0..object.instances.len() {
+            counter.add_instance();
+        }
+    }
+    let mut source_ids: Vec<u32> = objects.iter().map(|object| object.id).collect();
+    source_ids.sort_unstable();
+    let mut next_id = source_ids
+        .iter()
+        .max()
+        .copied()
+        .unwrap_or_default()
+        .saturating_add(1);
+    let mut copies = Vec::new();
+    for source_id in source_ids {
+        let Some(position) = objects.iter().position(|object| object.id == source_id) else {
+            continue;
+        };
+        let name = if single_root {
+            stem.to_owned()
+        } else {
+            xml_names.get(&source_id).cloned().unwrap_or_default()
+        };
+        while objects[position].instances.len() > 1 {
+            let remaining = objects[position].instances.len();
+            let remaining_u32 = remaining as u32;
+            objects[position].split_allocation_extra += remaining_u32 + 2;
+            let instance = objects[position].instances.pop().unwrap();
+            counter.add_object();
+            for _ in 0..remaining {
+                counter.add_instance();
+            }
+            counter.add_layer_height_profile();
+            let label = counter.add_instance();
+            for _ in &objects[position].volumes {
+                counter.add_volume();
+            }
+            let mut copied = objects[position].clone();
+            copied.id = next_id;
+            copied.name.clone_from(&name);
+            copied.object_overrides = Default::default();
+            copied.region_overrides = RegionOptionOverrides {
+                extruder: Some(OrcaInt(1)),
+                ..Default::default()
+            };
+            copied.instances = vec![ProjectInstance::new(
+                [next_id, 0, label],
+                instance.printable,
+                instance.auto_drop,
+                instance.transform,
+            )];
+            copied.import_instances = copied.instances.clone();
+            copied.split_allocation_extra = 0;
+            for volume in &mut copied.volumes {
+                volume.name.clone_from(&copied.name);
+                volume.region_overrides = Default::default();
+                volume.source_provenance = Default::default();
+            }
+            copies.push((source_id, next_id, copied, label));
+            next_id = next_id.saturating_add(1);
+        }
+    }
+    let mut split = Vec::with_capacity(copies.len());
+    for (source_id, new_id, copy, label) in copies {
+        objects.push(copy);
+        for model in models.iter_mut() {
+            if let Some(position) = model.object_ids.iter().position(|id| *id == source_id) {
+                model.object_ids.insert(position + 1, new_id);
+            }
+        }
+        split.push((source_id, new_id, label));
+    }
+    split
 }

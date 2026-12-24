@@ -205,14 +205,31 @@ pub async fn unchanged(fixture: &[u8], definitions: &str, frames: Vec<Frame>, co
             );
             json!({"kind":"complete-stream", "sha256":hash(&actual)})
         }
-        Control::ExistingLoadError => {
-            let baseline = baseline.unwrap_err().to_string();
-            let actual = actual.unwrap_err().to_string();
-            fs::write(work.join("image-free.error.txt"), &baseline).unwrap();
-            fs::write(work.join("ares.error.txt"), &actual).unwrap();
-            assert_eq!(actual, baseline, "original load error changed: {work:?}");
-            json!({"kind":"existing-load-error", "message":actual})
-        }
+        Control::ExistingLoadError => match (baseline, actual) {
+            (Err(baseline), Err(actual)) => {
+                let baseline = baseline.to_string();
+                let actual = actual.to_string();
+                fs::write(work.join("image-free.error.txt"), &baseline).unwrap();
+                fs::write(work.join("ares.error.txt"), &actual).unwrap();
+                assert_eq!(actual, baseline, "original load error changed: {work:?}");
+                json!({"kind":"existing-load-error", "message":actual})
+            }
+            (Ok(baseline), Err(actual)) => {
+                let actual = actual.to_string();
+                fs::write(work.join("image-free.gcode"), &baseline).unwrap();
+                fs::write(work.join("ares.error.txt"), &actual).unwrap();
+                assert!(
+                    actual.contains("thumbnail"),
+                    "supplied image error changed: {actual:?} ({work:?})"
+                );
+                json!({"kind":"supplied-image-load-error", "message":actual})
+            }
+            (baseline, actual) => panic!(
+                "unexpected thumbnail outcome baseline={} actual={} ({work:?})",
+                baseline.is_ok(),
+                actual.is_ok()
+            ),
+        },
     };
     fs::write(
         work.join("result.json"),
