@@ -304,7 +304,7 @@ fn obj_sliced_export_refuses_with_clear_text() {
     assert!(!ares_dir.join("out.3mf").exists());
     let stderr = String::from_utf8_lossy(&ares.stderr);
     assert!(
-        stderr.contains("OBJ slicing is deferred"),
+        stderr.contains("supports 3MF and STL inputs, not OBJ"),
         "expected clear OBJ refusal, got: {stderr}"
     );
 }
