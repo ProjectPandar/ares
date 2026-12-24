@@ -173,7 +173,7 @@ fn info_text(
         };
         let input = input_arc.as_slice();
         if extension.as_deref() == Some("stl") && has_presets && loaded.is_none() {
-            let presets = ExportPresets::load_stl(args, &report)?;
+            let presets = ExportPresets::load_stl(args, &report, None)?;
             presets.validate(&report)?;
             let overrides = args.print_overrides.clone();
             loaded = Some((presets, overrides));
@@ -232,12 +232,16 @@ fn info_text(
         }
     }
     if has_presets && loaded.is_none() {
+        let mut ctx = crate::preset_sources::PresetReadContext::new(
+            &report,
+            Some(&mut args.diagnostics),
+            None,
+        );
         ExportPresets::load(
             args.datadir.as_deref(),
             args.load_settings.as_deref().unwrap_or_default(),
             args.load_filaments.as_deref().unwrap_or_default(),
-            &report,
-            Some(&mut args.diagnostics),
+            &mut ctx,
         )?
         .validate(&report)?;
     }

@@ -162,13 +162,14 @@ pub use profiles::{
     MergedProfile, MergedProfileMetadata, MissingParent, ParsedPresetBundle, PresetCatalogHandle,
     PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata,
     ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest,
-    SelectablePrinter, SourceIdentity, VendorManifest, cli_printer_technology,
-    compose_profile_fragments, export_stl_settings, filter_compatible_presets, guide_models,
-    merge_profile_fragments, parse_bundle_metadata, parse_preset_bundle, preset_inheritance_source,
-    printer_technology_byte, profile_placed_project, profile_settings,
+    SanitizedPresetDocument, SelectablePrinter, SourceIdentity, VendorManifest,
+    cli_printer_technology, compose_profile_fragments, export_stl_settings,
+    filter_compatible_presets, guide_models, merge_profile_fragments, parse_bundle_metadata,
+    parse_preset_bundle, preset_inheritance_source, printer_technology_byte,
+    profile_placed_project, profile_settings, sanitize_preset_document,
     slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
     slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
-    validate_preset_document, validate_stl_export_presets, validate_with_profiles,
+    validate_stl_export_presets, validate_with_profiles,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};

@@ -14,7 +14,7 @@ impl PositionalWarnings {
     pub(super) fn record(
         &mut self,
         input: &Path,
-        _output: &Path,
+        output: &Path,
         substitutions: &[ConfigSubstitution],
     ) {
         if substitutions.is_empty() {
@@ -26,13 +26,31 @@ impl PositionalWarnings {
             "{}",
             crate::failure::substitution_warnings(&file, substitutions)
         );
+        self.record_substitutions(&file, output, substitutions);
+    }
+
+    pub(super) fn record_substitutions(
+        &mut self,
+        file: &str,
+        output: &Path,
+        substitutions: &[ConfigSubstitution],
+    ) {
+        if substitutions.is_empty() {
+            return;
+        }
         #[cfg(target_os = "linux")]
         {
-            self.report = Some((
-                _output.to_owned(),
-                crate::result_json::substitution_records(&file, substitutions.iter().cloned())
-                    .collect(),
+            let (_, warnings) = self
+                .report
+                .get_or_insert_with(|| (output.to_owned(), Vec::new()));
+            warnings.extend(crate::result_json::substitution_records(
+                file,
+                substitutions.iter().cloned(),
             ));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (file, output);
         }
     }
 

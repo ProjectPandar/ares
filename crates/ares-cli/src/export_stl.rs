@@ -290,12 +290,14 @@ fn export(
                     &report_path,
                 )
             }
-            SliceError::PostProcessNotSupported => crate::failure::slice_error_to_failure(
-                err,
-                &report_path,
-                #[cfg(target_os = "linux")]
-                0,
-            ),
+            SliceError::PostProcessNotSupported | SliceError::InvalidValuesInProject(_) => {
+                crate::failure::slice_error_to_failure(
+                    err,
+                    &report_path,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            }
             _ => failure(StlExportFailure::Input, err.to_string()),
         }
     })?;

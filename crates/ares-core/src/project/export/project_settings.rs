@@ -15,6 +15,11 @@ use super::{BAMBU_VERSION, deferred, invalid};
 pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceError> {
     require_complete_selection(request)?;
     let mut raw = crate::profiles::export_settings(request)?;
+    let (materialized, settings) = crate::project::load::materialize_embedded(
+        raw.clone(),
+        &crate::ConfigOverrides::default(),
+    )?;
+    settings.validate_loaded_config(&materialized, true)?;
     require_single_nozzle(&raw)?;
     // The load-settings CLI resizes the flush table to the logical
     // filament count squared per nozzle (OrcaSlicer.cpp:3944–3945).

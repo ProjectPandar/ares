@@ -101,8 +101,10 @@ pub fn validate_stl_preset_stages(
         orient: false,
         sliced_plate: &mut Default::default(),
     };
-    crate::profiles::entry::load_settings::compose_project_for_model(&base, request, |_project| {
-        Ok(())
+    crate::profiles::entry::load_settings::compose_project_for_model(&base, request, |project| {
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)
     })
 }
 

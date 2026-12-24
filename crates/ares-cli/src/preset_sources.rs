@@ -17,7 +17,8 @@ mod export;
 mod mtl;
 mod vendor;
 pub(super) use export::{
-    ExportPresets, read_filament_files, read_setting_files, read_stl_preset_files,
+    ExportPresets, PresetReadContext, read_filament_files, read_setting_files,
+    read_stl_preset_files,
 };
 pub(crate) use mtl::resolve_obj_mtl;
 

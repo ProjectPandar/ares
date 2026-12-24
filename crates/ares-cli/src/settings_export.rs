@@ -206,7 +206,7 @@ pub(super) fn run(
 fn export_json(
     request: &SavedExport<'_>,
     mut diagnostics: Option<&mut DiagnosticLog>,
-    warnings: Option<&mut crate::PositionalWarnings>,
+    mut warnings: Option<&mut crate::PositionalWarnings>,
     upward: bool,
     preloaded: Option<CliPresetProject>,
 ) -> Result<(Vec<u8>, Vec<String>), CliFailure> {
@@ -241,7 +241,7 @@ fn export_json(
         .check_post_process(&context)
         .map_err(io::Error::other);
     if post_process.is_ok()
-        && let Some(warnings) = warnings
+        && let Some(warnings) = warnings.as_deref_mut()
     {
         warnings.record(request.input, request.report, opened.substitutions());
     }
@@ -254,7 +254,7 @@ fn export_json(
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, None)?;
         }
-        export_explicit(opened, request, diagnostics)?
+        export_explicit(opened, request, diagnostics, warnings)?
     } else if !opened.is_bbl_family_3mf() {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
@@ -299,7 +299,9 @@ fn settings_export_failure(
     log: Option<&mut DiagnosticLog>,
 ) -> CliFailure {
     match error {
-        SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {
+        SliceError::PresetAdmission(_)
+        | SliceError::ProcessNotCompatible
+        | SliceError::InvalidValuesInProject(_) => {
             if matches!(error, SliceError::ProcessNotCompatible)
                 && let Some(log) = log
             {
@@ -320,14 +322,21 @@ fn export_explicit(
     project: CliPresetProject,
     request: &SavedExport<'_>,
     mut log: Option<&mut DiagnosticLog>,
+    warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<Vec<u8>, CliFailure> {
-    let files = ExportPresets::load(
-        request.datadir,
-        request.load_settings.as_deref().unwrap_or_default(),
-        request.load_filaments.as_deref().unwrap_or_default(),
-        request.report,
-        log.as_deref_mut(),
-    )?;
+    let files = {
+        let mut ctx = crate::preset_sources::PresetReadContext::new(
+            request.report,
+            log.as_deref_mut(),
+            warnings,
+        );
+        ExportPresets::load(
+            request.datadir,
+            request.load_settings.as_deref().unwrap_or_default(),
+            request.load_filaments.as_deref().unwrap_or_default(),
+            &mut ctx,
+        )?
+    };
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
     project

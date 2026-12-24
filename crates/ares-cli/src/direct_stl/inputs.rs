@@ -4,6 +4,7 @@ use ares_core::{CliSavedProjectTransform, ImportedStl};
 
 use crate::args::DirectSliceArgs;
 use crate::failure::CliFailure;
+use crate::preset_sources::{PresetReadContext, ReadPresetFile, read_stl_preset_files};
 
 pub(super) fn selects_single_stl(args: &DirectSliceArgs) -> bool {
     args.selection.is_some()
@@ -329,4 +330,18 @@ pub(super) fn load_models(
         single_input,
         filename,
     })
+}
+
+pub(super) fn read_presets(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    warnings: &mut crate::PositionalWarnings,
+) -> Result<(Vec<ReadPresetFile>, Vec<ReadPresetFile>), CliFailure> {
+    let mut ctx = PresetReadContext::new(output, Some(&mut args.diagnostics), Some(warnings));
+    read_stl_preset_files(
+        args.load_settings.as_deref().unwrap_or_default(),
+        args.load_filaments.as_deref().unwrap_or_default(),
+        &mut args.print_overrides,
+        &mut ctx,
+    )
 }
