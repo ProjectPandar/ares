@@ -1,5 +1,6 @@
 //! Exact `Compare_squared_distance_3` for a point and a segment: sign of
 //! `squared_distance(p, [a, b]) - d2` over f64 inputs.
+use super::super::minus;
 use super::exact::{Big, common_nonzero_exponent, scaled_big, scaled_point};
 
 type Point = [f64; 3];
@@ -41,6 +42,14 @@ pub(crate) fn exact_compare_squared_distance_segment_f64(
 
 /// Exact `collinear_3` over f64 points (CGAL `is_degenerate_triangle_face`).
 pub(crate) fn exact_collinear_f64(p: Point, q: Point, r: Point) -> bool {
+    let (u, v) = (minus(q, p), minus(r, p));
+    let certain = |i: usize, j: usize| {
+        let (a, b) = (u[i] * v[j], u[j] * v[i]);
+        (a - b).abs() > 1e-12 * (a.abs() + b.abs())
+    };
+    if certain(0, 1) || certain(1, 2) || certain(2, 0) {
+        return false;
+    }
     let common =
         common_nonzero_exponent(&[p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]]).min(0);
     let sp = scaled_point(p, common);
@@ -52,4 +61,17 @@ pub(crate) fn exact_collinear_f64(p: Point, q: Point, r: Point) -> bool {
     let c1 = u[2].mul(&v[0]).sub(&u[0].mul(&v[2]));
     let c2 = u[0].mul(&v[1]).sub(&u[1].mul(&v[0]));
     c0.signum() == 0 && c1.signum() == 0 && c2.signum() == 0
+}
+
+/// Exact `Compare_distance_3`: sign of `|q - p| - |r - p|`.
+pub(crate) fn exact_compare_distance(p: Point, q: Point, r: Point) -> i32 {
+    let common =
+        common_nonzero_exponent(&[p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]]).min(0);
+    let sp = scaled_point(p, common);
+    let squared = |other| {
+        let point = scaled_point(other, common);
+        let d = [0, 1, 2].map(|k| point[k].sub(&sp[k]));
+        dot(&d, &d)
+    };
+    squared(q).sub(&squared(r)).signum()
 }

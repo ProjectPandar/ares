@@ -3,8 +3,11 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
+use super::super::self_intersection::exact_distance::{
+    exact_collinear_f64, exact_compare_distance,
+};
 use super::kd::KdTree;
-use super::{Cycle, Face, Point, cross, distance_squared, dot, key, minus};
+use super::{Cycle, Face, Point, distance_squared, dot, key, minus};
 
 #[derive(Default)]
 pub(super) struct Locks {
@@ -31,25 +34,31 @@ fn point_cmp(a: Point, b: Point) -> Ordering {
     Ordering::Equal
 }
 
+/// Corners at one position, in the order of their border edges
+/// (`border_halfedges`): a snapped pair moves from its first corner.
 fn groups(points: &[Point], cycles: &[Cycle]) -> Vec<Vec<Corner>> {
-    let mut ids = HashMap::new();
-    let mut groups: Vec<Vec<Corner>> = Vec::new();
+    let mut corners: Vec<Corner> = Vec::new();
     for cycle in cycles {
         for (i, edge) in cycle.iter().enumerate() {
-            let v = edge.to;
-            let index = *ids.entry(key(points[v])).or_insert_with(|| {
-                groups.push(Vec::new());
-                groups.len() - 1
-            });
             let next = cycle[(i + 1) % cycle.len()];
-            groups[index].push(Corner {
+            corners.push(Corner {
                 prev: edge.from,
-                v,
+                v: edge.to,
                 next: next.to,
                 edge: edge.id,
                 next_edge: next.id,
             });
         }
+    }
+    corners.sort_unstable_by_key(|corner| corner.edge);
+    let mut ids = HashMap::new();
+    let mut groups: Vec<Vec<Corner>> = Vec::new();
+    for corner in corners {
+        let index = *ids.entry(key(points[corner.v])).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[index].push(corner);
     }
     // `Unique_positions` is a std::map ordered by Point (`snap_vertices.h:786-805`).
     groups.sort_by(|a, b| point_cmp(points[a[0].v], points[b[0].v]));
@@ -167,13 +176,14 @@ fn collinear(
 ) -> bool {
     incident[corner.v]
         .iter()
-        .any(|&(u, w)| cross(minus(points[u], new_point), minus(points[w], new_point)) == [0.; 3])
+        .any(|&(u, w)| exact_collinear_f64(points[u], new_point, points[w]))
 }
 
 impl Locks {
     fn mark(&mut self, points: &[Point], a: Corner, b: Corner) {
-        let left = self.side(points, a, b);
-        let right = self.side(points, b, a);
+        let at = points[a.v];
+        let left = self.side(at, (points[a.prev], a.edge), (points[b.next], b.next_edge));
+        let right = self.side(at, (points[a.next], a.next_edge), (points[b.prev], b.edge));
         if left && right {
             self.vertices.extend([a.v, b.v]);
         }
@@ -181,20 +191,18 @@ impl Locks {
 
     /// CGAL internal/Snapping/helper.h:99-127 applies the angular test
     /// only to rays pointing in the same direction.
-    fn side(&mut self, points: &[Point], a: Corner, b: Corner) -> bool {
-        if points[a.prev] == points[b.next] {
-            self.edges.extend([a.edge, b.next_edge]);
+    fn side(&mut self, at: Point, (p, a): (Point, usize), (q, b): (Point, usize)) -> bool {
+        if p == q {
+            self.edges.extend([a, b]);
             return true;
         }
-        let x = minus(points[a.prev], points[a.v]);
-        let y = minus(points[b.next], points[a.v]);
+        let (x, y) = (minus(p, at), minus(q, at));
         let sp = dot(x, y);
-        let (xx, yy) = (dot(x, x), dot(y, y));
-        if sp < 0. || sp * sp < xx * yy * 0.999_992_283_970_463_1 {
+        if sp < 0. || sp * sp < dot(x, x) * dot(y, y) * 0.999_992_283_970_463_1 {
             return false;
         }
-        self.edges
-            .insert(if xx < yy { a.edge } else { b.next_edge });
+        let nearer = exact_compare_distance(at, p, q) < 0;
+        self.edges.insert(if nearer { a } else { b });
         true
     }
 }

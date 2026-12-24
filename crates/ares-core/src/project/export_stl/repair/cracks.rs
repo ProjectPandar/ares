@@ -36,6 +36,20 @@ fn distance_squared(a: Point, b: Point) -> f64 {
     dot(d, d)
 }
 
+/// `Construct_projected_point_3` on a segment.
+fn project(p: Point, a: Point, b: Point) -> Point {
+    let d = minus(b, a);
+    let along = dot(d, minus(p, a));
+    if along <= 0.0 {
+        a
+    } else if dot(d, minus(p, b)) >= 0.0 {
+        b
+    } else {
+        let t = along / dot(d, d);
+        std::array::from_fn(|i| a[i] + t * d[i])
+    }
+}
+
 /// Border loops in `extract_boundary_cycles` order.
 fn borders(surface: &Surface) -> Vec<Cycle> {
     let edge = |id| {

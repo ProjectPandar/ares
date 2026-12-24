@@ -2,10 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use super::super::self_intersection::exact_distance::exact_compare_squared_distance_segment_f64;
+use super::super::self_intersection::exact_distance::{
+    exact_collinear_f64, exact_compare_squared_distance_segment_f64,
+};
 use super::super::surface::{Border, add_vertex};
 use super::aabb::SegmentTree;
-use super::{Cycle, Edge, Face, Point, Surface, cross, distance_squared, dot, minus, snap::Locks};
+use super::{
+    Cycle, Edge, Face, Point, Surface, cross, distance_squared, dot, minus, project, snap::Locks,
+};
 
 struct Source {
     edge: usize,
@@ -33,18 +37,6 @@ fn direction(a: Point, b: Point) -> Point {
     let d = minus(b, a);
     let length = dot(d, d).sqrt();
     d.map(|x| x / length)
-}
-
-fn project(p: Point, a: Point, b: Point) -> Point {
-    let d = minus(b, a);
-    let t = dot(minus(p, a), d) / dot(d, d);
-    if t <= 0.0 {
-        a
-    } else if t >= 1.0 {
-        b
-    } else {
-        std::array::from_fn(|i| a[i] + t * d[i])
-    }
 }
 
 fn sources(points: &[Point], cycles: &[Cycle], locks: &Locks) -> Vec<Source> {
@@ -134,10 +126,6 @@ pub(super) fn projections(
     splits.into_values().collect()
 }
 
-fn collinear(p: Point, q: Point, r: Point) -> bool {
-    cross(minus(q, p), minus(r, p)) == [0.0; 3]
-}
-
 /// Check both diagonals of the new quadrilateral (:811-848).
 fn diagonal([p, a, c, b]: [Point; 4]) -> Option<bool> {
     let ab = dot(
@@ -160,7 +148,7 @@ fn valid_move(points: &[Point], faces: &[Face], incident: &[usize], v: usize, p:
         let a = points[f[(k + 1) % 3]];
         let b = points[f[(k + 2) % 3]];
         let normal = |q| cross(minus(a, q), minus(b, q));
-        dot(normal(points[v]), normal(p)) > 0.0
+        !exact_collinear_f64(a, p, b) && dot(normal(points[v]), normal(p)) > 0.0
     })
 }
 
@@ -206,9 +194,9 @@ pub(super) fn split(
                 continue;
             };
             let invalid = if first {
-                collinear(p, a, points[c]) || collinear(p, points[c], b)
+                exact_collinear_f64(p, a, points[c]) || exact_collinear_f64(p, points[c], b)
             } else {
-                collinear(p, a, b) || collinear(a, points[c], b)
+                exact_collinear_f64(p, a, b) || exact_collinear_f64(a, points[c], b)
             };
             if invalid {
                 continue;

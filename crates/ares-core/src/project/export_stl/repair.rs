@@ -1,9 +1,14 @@
 //! `MeshRepair.cpp` for one volume.
 use std::collections::{HashMap, hash_map::Entry};
 
-use super::{Face, SliceError, cross, dot, minus, unsupported};
+use super::{Face, SliceError, cross, minus, unsupported};
 
 type Vertex = [f64; 3];
+
+/// CGAL adds from left to right, unlike Eigen.
+fn dot([x, y, z]: Vertex, [a, b, c]: Vertex) -> f64 {
+    x * a + y * b + z * c
+}
 
 fn coordinate_key(vertex: Vertex) -> [u64; 3] {
     vertex.map(|x| if x == 0.0 { 0.0 } else { x }.to_bits())

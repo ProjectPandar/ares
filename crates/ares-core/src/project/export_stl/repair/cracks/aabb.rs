@@ -45,7 +45,7 @@ struct Closest<'a, F: FnMut(usize, Point)> {
 impl<F: FnMut(usize, Point)> Visitor for Closest<'_, F> {
     fn leaf(&mut self, index: usize) {
         let (_, a, b) = self.segments[index];
-        (self.consider)(index, project_to_segment(self.query, a, b));
+        (self.consider)(index, super::project(self.query, a, b));
     }
 
     fn enter(&mut self, distance: f64, farthest: f64) -> bool {
@@ -62,18 +62,5 @@ impl<F: FnMut(usize, Point)> Visitor for Closest<'_, F> {
             3 => (false, true),
             _ => (true, true),
         }
-    }
-}
-
-fn project_to_segment(p: Point, a: Point, b: Point) -> Point {
-    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    let t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2])
-        / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-    if t <= 0.0 {
-        a
-    } else if t >= 1.0 {
-        b
-    } else {
-        [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]]
     }
 }
