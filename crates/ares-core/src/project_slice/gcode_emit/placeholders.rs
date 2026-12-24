@@ -387,7 +387,7 @@ pub(super) fn insert_object_placeholders(
     );
     let name = input_file.or(fallback_input_file).unwrap_or_default();
     if !name.is_empty() || fallback_input_file.is_some() {
-        let file = name.rsplit(['/', '\\']).next().unwrap_or_default();
+        let file = name.rsplit('/').next().unwrap_or_default();
         let base = file.rsplit_once('.').map_or(file, |(base, _)| base);
         config.insert("input_filename", Value::String(format!("{base}.gcode")));
         config.insert("input_filename_base", Value::String(base.to_owned()));
