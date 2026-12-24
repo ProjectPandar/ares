@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::{
     load_settings_cli::preset_files,
-    runner::{OrcaRunner, repo_root},
+    runner::{OrcaRunner, repo_root, seeded_reference_enabled},
 };
 
 type Options<'a> = &'a [(&'a str, Value)];
@@ -204,5 +204,51 @@ fn gap_fill_groups_drop_repeated_points_before_arcs() {
         [&presets[0], &process],
         &[presets[2].clone(), presets[2].clone()],
         &["texture_import/two_color_sphere/test_two_color_sphere_textured.obj"],
+    );
+}
+
+/// Each half of a split wall collection goes to the island of its own first
+/// point before seam placement (`GCode.cpp:7212-7248`). Fuzzy skin puts outer
+/// starts outside their slice.
+#[test]
+fn split_wall_halves_choose_their_own_island() {
+    if !seeded_reference_enabled() {
+        return;
+    }
+    compare_two_filaments(
+        "sweep-split-wall-island-",
+        &[
+            ("outer_wall_filament_id", json!("2")),
+            ("enable_prime_tower", json!("0")),
+            ("fuzzy_skin", json!("all")),
+            ("fuzzy_skin_noise_type", json!("billow")),
+            ("fuzzy_skin_persistence", json!("0.3")),
+        ],
+        &[],
+        "extruder_idler_quads.obj",
+    );
+}
+
+fn compare_two_filaments(
+    prefix: &str,
+    process: Options<'_>,
+    second_filament: Options<'_>,
+    model: &str,
+) {
+    let runner = OrcaRunner::from_env().unwrap().unwrap();
+    let root = temp_root(prefix);
+    let process = with_options(&root, &fixture("process.json"), "process.json", process);
+    let second = with_options(
+        &root,
+        &fixture("filament_2.json"),
+        "filament-second.json",
+        second_filament,
+    );
+    compare_models(
+        &runner,
+        &root,
+        [&fixture("machine.json"), &process],
+        &[fixture("filament_1.json"), second],
+        &[model],
     );
 }

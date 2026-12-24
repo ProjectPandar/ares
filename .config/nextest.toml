@@ -54,6 +54,7 @@ default-filter = '''
     test(=option_coverage::single_volume_offset::single_volume_offset_matches_complete_prism_output) |
     test(=option_coverage::staggered_inner_seams::staggered_inner_seams_convex_depth_matches_complete_output) |
     test(=option_coverage::aligned_seam_rotated_object::seeded_x1c_fuzzy_external_arachne_seam_angle_expf_matches_native_output) |
+    test(=case_support::sweep_parity::raft_support_walls::split_wall_halves_choose_their_own_island) |
     test(=option_coverage::wall_generator_arachne::wall_generator_arachne_matches_complete_output) |
     test(=runner::concentric_top_forced_order::concentric_top_forced_inward_matches_native_public_slicing) |
     test(=runner::concentric_top_forced_order::concentric_top_forced_outward_matches_native_public_slicing) |
