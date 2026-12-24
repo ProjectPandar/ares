@@ -29,8 +29,21 @@ routes' shared CLI loader.
   settings-export core entry points carry the flag instead of always
   validating.
 
+- Export actions (`--export-settings`, plain `--export-3mf`, `--export-stl`)
+  run the same `validate_loaded_config(..., true)` check as `--slice` before
+  writing, returning `CLI_INVALID_VALUES_IN_3MF` (`-18`, exit 238) with the
+  key-sorted range/domain map; scalar `Percent` values serialize with `%` in
+  the range message.
+- Preset documents apply `ConfigBase::load_from_json` substitutions for enum
+  and bool values (including bool vectors), printing the Native
+  `warning: <file>: value "<old>" for <key> is not valid, using "<new>" instead`
+  line and recording `config_value_substituted` result warnings; non-string,
+  non-array option values log `load_from_json: parse <file> error, invalid json
+  type for <key>` and keep the default instead of failing.
+
 ## Deferred
 
+- A machine with more nozzle diameters than extruder types makes Native log an undefined `unsupported ExtruderType=<number>` value; Ares does not log it.
 - Project `load_from_json` generic-exception log line for embedded scalar
   escapes is not added to `00000.log` (the CLI exit/stdout/stderr/result/output
   files match); older vendor-miss log lines stay as they are.
