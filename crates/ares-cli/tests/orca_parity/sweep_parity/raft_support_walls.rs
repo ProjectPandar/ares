@@ -1,0 +1,86 @@
+//! Raft, support crossing, fan and wall tool cases on the shared STL fixture.
+
+use super::{compare_slice, temp_root};
+
+use std::{ffi::OsString, fs, path::Path};
+
+use serde_json::{Value, json};
+
+use crate::runner::{OrcaRunner, repo_root};
+
+type Options<'a> = &'a [(&'a str, Value)];
+
+fn fixture(name: &str) -> String {
+    repo_root()
+        .join("tests/parity/direct-stl-process-compatibility")
+        .join(name)
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn with_options(root: &Path, source: &str, name: &str, options: Options<'_>) -> String {
+    let mut settings: Value = serde_json::from_slice(&fs::read(source).unwrap()).unwrap();
+    for (key, value) in options {
+        settings[*key] = value.clone();
+    }
+    let path = root.join(name);
+    fs::write(&path, serde_json::to_vec(&settings).unwrap()).unwrap();
+    path.to_str().unwrap().to_owned()
+}
+
+fn compare_models(
+    runner: &OrcaRunner,
+    root: &Path,
+    [machine, process]: [&str; 2],
+    filaments: &[String],
+    models: &[&str],
+) {
+    let mut argv = [
+        "--debug",
+        "0",
+        "--slice",
+        "0",
+        "--arrange",
+        "1",
+        "--outputdir",
+        "out",
+        "--load-settings",
+        &format!("{machine};{process}"),
+        "--load-filaments",
+        &filaments.join(";"),
+    ]
+    .map(OsString::from)
+    .to_vec();
+    let data = repo_root().join("OrcaSlicer/tests/data");
+    argv.extend(models.iter().map(|model| data.join(model).into_os_string()));
+    compare_slice(runner, root, &argv);
+}
+
+fn compare(prefix: &str, machine: Options<'_>, process: Options<'_>, models: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root(prefix);
+    let machine = with_options(&root, &fixture("machine.json"), "machine.json", machine);
+    let process = with_options(&root, &fixture("process.json"), "process.json", process);
+    compare_models(
+        &runner,
+        &root,
+        [&machine, &process],
+        &[fixture("filament.json")],
+        models,
+    );
+}
+
+/// `generate_raft_base` offsets and unites plain polygons
+/// (`SupportCommon.cpp:475-516`); one unit moves an arc centre.
+#[test]
+fn raft_base_polygons_keep_native_coordinates() {
+    compare(
+        "sweep-raft-polygons-",
+        &[],
+        &[("raft_layers", json!("3"))],
+        &["extruder_idler.obj"],
+    );
+}
