@@ -10,7 +10,7 @@
 //! slice — the non-tower branch writes `is_prime_tower_interface=false`,
 //! `wipe_avoid_perimeter=false` and `wipe_avoid_pos_x=110` (`:7895-7897`).
 
-use super::{Config, Value, extruder_of, travel::travel_points};
+use super::{Config, Value, extruder_of, old_extruder, travel::travel_points};
 use crate::project_slice::{
     gcode_emit::motion, perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
@@ -53,8 +53,7 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
             let values = &matrix.flush_volumes_matrix.0;
             let base = new_extruder * filament_count * filament_count;
             let cell = |from: usize, to: usize| values[base + from * filament_count + to] as f32;
-            let old_extruder = extruder_of(map, old_filament);
-            let volume = if old_extruder != new_extruder {
+            let volume = if old_extruder(state, map, old_filament) != new_extruder {
                 // `GCode.cpp:11178-11187`: filament last loaded in the new
                 // extruder, or 0 when it was never used.
                 match state.extruders.loaded_filament(new_extruder) {

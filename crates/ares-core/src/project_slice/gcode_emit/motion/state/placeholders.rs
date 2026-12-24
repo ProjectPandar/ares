@@ -87,4 +87,23 @@ impl EmitState {
         let extruder_id = self.initial_filaments.extruder_id(filament);
         self.hotend_id_for_layer(is_bbl, filament, extruder_id, layer_id)
     }
+
+    /// `get_extruder_id(writer().filament()->id())` (`GCode.cpp:7517,8219,9979`):
+    /// the photo-head checks ignore the layer's map.
+    pub(in crate::project_slice::gcode_emit) fn print_wide_head(&self) -> usize {
+        self.initial_filaments
+            .extruder_id(self.extruders.active_id()) as usize
+    }
+
+    /// `GCode::update_layer_related_config` (`GCode.cpp:10900-10918`).
+    pub(in crate::project_slice::gcode_emit) fn install_layer_heads(&mut self) {
+        if let Some(group) = &self.layered_group {
+            self.extruders.install_layer_heads(
+                group,
+                i32::try_from(self.layer_chunk_index).unwrap_or(i32::MAX),
+                &mut self.extruder,
+                self.options.single_extruder_multi_material,
+            );
+        }
+    }
 }
