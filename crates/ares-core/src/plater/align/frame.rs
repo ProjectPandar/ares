@@ -97,7 +97,7 @@ impl PlaterSession {
     /// `GLCanvas3D::do_move`'s sinking/flying fix (`GLCanvas3D.cpp:5762-5774`):
     /// every Auto-Drop instance whose bottom is above the threshold is lowered
     /// onto the bed after the move.
-    pub(super) fn drop_after_alignment(&mut self) {
+    pub(in crate::plater) fn drop_after_alignment(&mut self) {
         for key in keys(&self.project) {
             if selection::drop_after_move(&mut self.project, key) {
                 self.notify_instance_update(key, false);
