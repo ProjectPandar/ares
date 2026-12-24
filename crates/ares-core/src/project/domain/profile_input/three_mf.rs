@@ -243,7 +243,7 @@ impl Project {
         project.settings = resolved;
         project.documents.project_settings_raw = merged;
         project.apply_legacy_bbl_wrapping_disable();
-        if project.merged_saved_first {
+        if project.merged_saved_first || project.cli_plate_data_src_present {
             project = crate::plater::reload_slice_plate_membership(project);
         }
         if let Some(bed) = saved_bed {

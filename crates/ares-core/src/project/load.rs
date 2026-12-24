@@ -290,6 +290,7 @@ fn load_project_from_archive(
                 })
                 .and_then(super::preset_version::parse)
         });
+    let plate_data_src_present = !metadata.plates.is_empty();
     let mut project = Project::new(
         models,
         objects,
@@ -312,6 +313,7 @@ fn load_project_from_archive(
             config_composer: crate::project::domain::ConfigComposer::CliRun,
         },
     );
+    project.cli_plate_data_src_present = plate_data_src_present;
     project.apply_legacy_bbl_wrapping_disable();
     project.plates_custom_gcodes = plates_custom_gcodes;
     project.unsupported_cut_information = unsupported_cut_information;

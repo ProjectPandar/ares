@@ -63,17 +63,16 @@ pub(in crate::plater) fn set_at(values: &mut Vec<f64>, index: usize, value: f64)
 impl PlaterSession {
     /// Plate filament counts for `from_project` (`OrcaSlicer.cpp:5729-5735`):
     /// `PartPlate::get_extruders_under_cli` (`PartPlate.cpp:3247-3430`) walks
-    /// `obj_to_instance_set`, which `load_from_3mf_structure` fills from the
-    /// loaded plate structure. Fresh CLI STL/OBJ/AMF/DRC/plain-3MF inputs have
-    /// no plate membership before arrange, so every plate counts 0; a saved
-    /// project counts only the instances its plate structure assigned.
+    /// `obj_to_instance_set`, filled by the geometric `reload_all_objects`
+    /// (`PartPlate.cpp:7490-7537,8690`) when the last 3MF read supplied
+    /// `plate_data_src` (`OrcaSlicer.cpp:4699`). Inputs whose last 3MF had no
+    /// `<plate>` entries count 0.
     fn cli_plate_filament_counts(
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         count: usize,
-        saved_project: bool,
     ) -> Result<Vec<i32>, SliceError> {
-        if !saved_project {
+        if !self.project.cli_plate_data_src_present {
             return Ok(vec![0; count]);
         }
         let mut counts = Vec::with_capacity(count);
@@ -92,7 +91,6 @@ impl PlaterSession {
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         positions: &mut TowerPositions,
-        saved_project: bool,
     ) -> Result<(Vec<ArrangePolygon>, bool), SliceError> {
         let mut items = Vec::new();
         let count = self.plates.plates.len();
@@ -102,7 +100,7 @@ impl PlaterSession {
         let used = self.project.cli_used_filaments().len();
         let from_project = used == 0;
         let counts = if from_project {
-            self.cli_plate_filament_counts((config, zones), count, saved_project)?
+            self.cli_plate_filament_counts((config, zones), count)?
         } else {
             vec![used as i32; count]
         };
