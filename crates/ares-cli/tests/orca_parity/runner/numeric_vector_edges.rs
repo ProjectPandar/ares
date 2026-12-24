@@ -39,3 +39,74 @@ fn embedded_bool_warning_keeps_raw_array_spaces() {
         THREE_MF,
     );
 }
+#[test]
+fn preset_config_errors_use_251_and_validation_keeps_194() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = preset_support::fixture_root("numeric-vector-preset-exit");
+    preset_support::check(
+        &runner,
+        &root,
+        "density-nil-settings",
+        Some((
+            "pla.json",
+            "filament_density",
+            json!(["1.24", "nil", "", "1.24"]),
+        )),
+        &preset_support::SETTINGS,
+    );
+    preset_support::check(
+        &runner,
+        &root,
+        "zhop-nil-3mf",
+        Some(("machine.json", "z_hop", json!([" 2.5 ", "nil"]))),
+        &preset_support::THREE_MF,
+    );
+    preset_support::check(
+        &runner,
+        &root,
+        "density-nil-slice",
+        Some((
+            "pla.json",
+            "filament_density",
+            json!(["1.24", "nil", "", "1.24"]),
+        )),
+        &preset_support::SLICE,
+    );
+    preset_support::check(
+        &runner,
+        &root,
+        "preset-validation-194",
+        None,
+        &preset_support::SLICE,
+    );
+}
+
+#[test]
+fn preset_option_log_names_the_file_with_the_bad_value() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = preset_support::fixture_root("numeric-vector-second-file");
+    for (label, route) in [
+        (
+            "petg-density-slice0",
+            &["--slice", "0", "--outputdir", "out"][..],
+        ),
+        ("petg-density-slice1", &preset_support::SLICE[..]),
+        ("petg-density-settings", &preset_support::SETTINGS[..]),
+    ] {
+        preset_support::check(
+            &runner,
+            &root,
+            label,
+            Some((
+                "petg.json",
+                "filament_density",
+                json!(["1.24", "nil", "", "1.24"]),
+            )),
+            route,
+        );
+    }
+}
