@@ -1,179 +1,17 @@
-//! Exact proper triangle-triangle intersection proof for closed shells.
+//! Exact triangle-triangle predicates for closed shells.
 //!
 //! CGAL `PMP::self_intersections` (`MeshRepair.cpp:850-874`) decides pairs
-//! with the EPICK kernel: exact orientation predicates over inexact
-//! constructions. This module mirrors that contract for f32 inputs:
-//! orientation signs are evaluated exactly by integer determinant
-//! arithmetic on the f32 bit decomposition, with an f64 determinant
-//! accepted only when a wide permanent-based error bound certifies its
-//! sign. A pair counts only when triangles properly cross (strict
-//! edge/triangle crossing, a vertex strictly inside the other triangle,
-//! or positive-area coplanar overlap); shared-edge/vertex contact
-//! between adjacent faces of a manifold shell never counts.
-
-use std::collections::HashMap;
+//! with the EPICK kernel: exact orientation predicates. `properly_intersect`
+//! remains the strict crossing predicate used for shell classification;
+//! `count::intersecting_faces` follows CGAL's `do_faces_intersect`,
+//! including shared-edge/vertex and boundary contacts, over an AABB tree.
 
 pub(super) mod exact;
 
 type Point = [f32; 3];
 type Face = [usize; 3];
 
-type Cell = (i64, i64, i64);
-type Span = [(i64, i64); 3];
-
-fn cells(span: &Span) -> impl Iterator<Item = Cell> {
-    let (x0, x1) = span[0];
-    let (y0, y1) = span[1];
-    let (z0, z1) = span[2];
-    (x0..=x1).flat_map(move |x| (y0..=y1).flat_map(move |y| (z0..=z1).map(move |z| (x, y, z))))
-}
-
-struct Shell<'a> {
-    vertices: &'a [Point],
-    faces: &'a [Face],
-    boxes: &'a [([f32; 3], [f32; 3])],
-}
-
-impl Shell<'_> {
-    fn overlaps(&self, a: usize, b: usize) -> bool {
-        let (la, ha) = self.boxes[a];
-        let (lb, hb) = self.boxes[b];
-        la[0] <= hb[0]
-            && lb[0] <= ha[0]
-            && la[1] <= hb[1]
-            && lb[1] <= ha[1]
-            && la[2] <= hb[2]
-            && lb[2] <= ha[2]
-    }
-}
-
-struct Index<'a> {
-    shell: Shell<'a>,
-    grid: HashMap<Cell, Vec<usize>>,
-    spans: &'a [Span],
-    big: &'a [usize],
-    is_big: &'a [bool],
-    seen: Vec<usize>,
-    involved: Vec<bool>,
-}
-
-impl Index<'_> {
-    fn consider(&mut self, i: usize, j: usize) -> bool {
-        if j <= i || self.seen[j] == i + 1 || !self.shell.overlaps(i, j) {
-            return false;
-        }
-        self.seen[j] = i + 1;
-        let hit = properly_intersect(
-            self.shell.vertices,
-            self.shell.faces[i],
-            self.shell.faces[j],
-        );
-        if hit {
-            self.involved[i] = true;
-            self.involved[j] = true;
-        }
-        hit
-    }
-
-    fn cell_hits(&mut self, cell: Cell, i: usize) -> bool {
-        let len = self.grid.get(&cell).map_or(0, Vec::len);
-        (0..len).fold(false, |hit, k| {
-            let j = self.grid[&cell][k];
-            hit | self.consider(i, j)
-        })
-    }
-
-    fn face_hits(&mut self, i: usize) -> bool {
-        let mut hit = false;
-        if self.is_big[i] {
-            for j in i + 1..self.shell.faces.len() {
-                hit |= self.consider(i, j);
-            }
-        } else {
-            for cell in cells(&self.spans[i]) {
-                hit |= self.cell_hits(cell, i);
-            }
-            for &j in self.big {
-                hit |= self.consider(i, j);
-            }
-        }
-        hit
-    }
-}
-
-/// Number of distinct faces involved in at least one proper intersection.
-pub(super) fn proper_intersecting_faces(vertices: &[Point], faces: &[Face]) -> usize {
-    // Spatial hash over face bounding boxes. Faces spanning too many
-    // cells are kept in a side list paired against everything.
-    let boxes: Vec<([f32; 3], [f32; 3])> = faces
-        .iter()
-        .map(|&[a, b, c]| {
-            let (p, q, r) = (vertices[a], vertices[b], vertices[c]);
-            (
-                [
-                    p[0].min(q[0]).min(r[0]),
-                    p[1].min(q[1]).min(r[1]),
-                    p[2].min(q[2]).min(r[2]),
-                ],
-                [
-                    p[0].max(q[0]).max(r[0]),
-                    p[1].max(q[1]).max(r[1]),
-                    p[2].max(q[2]).max(r[2]),
-                ],
-            )
-        })
-        .collect();
-    let cell = boxes
-        .iter()
-        .map(|(lo, hi)| {
-            let d = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
-            (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
-        })
-        .fold(0.0f32, f32::max)
-        .max(1e-9);
-    let cell_range = |lo: f32, hi: f32| ((lo / cell).floor() as i64, (hi / cell).floor() as i64);
-    let mut grid: HashMap<Cell, Vec<usize>> = HashMap::new();
-    let mut big: Vec<usize> = Vec::new();
-    let mut spans: Vec<Span> = Vec::with_capacity(faces.len());
-    for (index, (lo, hi)) in boxes.iter().enumerate() {
-        let span: Span = [
-            cell_range(lo[0], hi[0]),
-            cell_range(lo[1], hi[1]),
-            cell_range(lo[2], hi[2]),
-        ];
-        let count =
-            (span[0].1 - span[0].0 + 1) * (span[1].1 - span[1].0 + 1) * (span[2].1 - span[2].0 + 1);
-        spans.push(span);
-        if count > 512 {
-            big.push(index);
-            continue;
-        }
-        for cell in cells(&span) {
-            grid.entry(cell).or_default().push(index);
-        }
-    }
-    let mut is_big = vec![false; faces.len()];
-    for &i in &big {
-        is_big[i] = true;
-    }
-    let mut index = Index {
-        shell: Shell {
-            vertices,
-            faces,
-            boxes: &boxes,
-        },
-        grid,
-        spans: &spans,
-        big: &big,
-        is_big: &is_big,
-        seen: vec![0; faces.len()],
-        involved: vec![false; faces.len()],
-    };
-    for i in 0..faces.len() {
-        index.face_hits(i);
-    }
-    index.involved.iter().filter(|&&hit| hit).count()
-}
+pub(super) mod count;
 
 pub(super) fn properly_intersect(vertices: &[Point], a: Face, b: Face) -> bool {
     let t = |f: Face| [vertices[f[0]], vertices[f[1]], vertices[f[2]]];
@@ -253,7 +91,7 @@ fn coplanar_overlap(t1: [Point; 3], t2: [Point; 3]) -> bool {
     false
 }
 
-fn dominant_axis(tri: [Point; 3]) -> usize {
+pub(super) fn dominant_axis(tri: [Point; 3]) -> usize {
     let [a, b, c] = tri;
     let sub = |p: Point, q: Point| {
         [
@@ -277,7 +115,7 @@ fn dominant_axis(tri: [Point; 3]) -> usize {
     }
 }
 
-fn axes(dropped: usize) -> (usize, usize) {
+pub(super) fn axes(dropped: usize) -> (usize, usize) {
     match dropped {
         0 => (1, 2),
         1 => (0, 2),
@@ -286,7 +124,7 @@ fn axes(dropped: usize) -> (usize, usize) {
 }
 
 /// Sign of orient3d(a, b, c, d): determinant of (b-a, c-a, d-a).
-fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
+pub(super) fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
     // A repeated point makes the determinant exactly zero even if the
     // integer fallback overflows and the floating evaluation leaves a residue.
     if d == a || d == b || d == c {
@@ -311,7 +149,7 @@ fn orient3d_sign(a: Point, b: Point, c: Point, d: Point) -> i32 {
 }
 
 /// Sign of orient2d(a, b, p) on axes (u, v).
-fn orient2d_sign(a: Point, b: Point, p: Point, u: usize, v: usize) -> i32 {
+pub(super) fn orient2d_sign(a: Point, b: Point, p: Point, u: usize, v: usize) -> i32 {
     let value = f64::from(b[u] - a[u]) * f64::from(p[v] - a[v])
         - f64::from(b[v] - a[v]) * f64::from(p[u] - a[u]);
     let perm = f64::from(b[u] - a[u]).abs() * f64::from(p[v] - a[v]).abs()

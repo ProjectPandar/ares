@@ -113,7 +113,7 @@ pub(super) fn resolve(
         !flat
     });
     for shell in &shells {
-        let distinct = self_intersection::proper_intersecting_faces(&shell.vertices, &shell.faces);
+        let distinct = self_intersection::count::intersecting_faces(&shell.vertices, &shell.faces);
         if distinct > 0 && 20 * distinct <= shell.faces.len() {
             return Err(unsupported("STL repair requires a self-intersection-free shell").into());
         }
