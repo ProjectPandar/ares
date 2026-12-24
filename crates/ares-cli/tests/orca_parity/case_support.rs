@@ -200,8 +200,12 @@ mod cli_mtcpp;
 mod cli_no_check;
 #[path = "cli_preset_parents.rs"]
 mod cli_preset_parents;
+#[path = "filament_overlay_slots.rs"]
+mod filament_overlay_slots;
 #[path = "small_area_flow.rs"]
 mod small_area_flow;
+#[path = "uptodate_saved_matrix.rs"]
+mod uptodate_saved_matrix;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
     cli_no_check::{inventory as cli_inventory, run as cli_run},
