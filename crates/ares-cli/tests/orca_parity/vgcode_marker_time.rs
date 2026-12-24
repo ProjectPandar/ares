@@ -8,8 +8,7 @@ use ares_vgcode::{
     GCodeExtrusionRole, GCodeInputData, MoveType, PathVertex, SequentialView, ViewType, ViewerImpl,
 };
 
-#[path = "../../../tests/support/marker_time.rs"]
-pub mod marker_time_native;
+use super::marker_time_native;
 
 struct Record {
     vertex: PathVertex,
@@ -58,7 +57,7 @@ fn required_missing_native_cannot_pass_from_frozen_marker_time() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "marker_time::native_prefix_bits_survive_visibility_changes_reverse_seeks_and_reload",
+            "runner::vgcode_marker_time::native_prefix_bits_survive_visibility_changes_reverse_seeks_and_reload",
             "--nocapture",
         ])
         .env("ARES_REQUIRE_ORCA", "1")
@@ -90,7 +89,7 @@ fn optional_missing_native_reports_skipped_instead_of_frozen_parity() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "marker_time::native_prefix_bits_survive_visibility_changes_reverse_seeks_and_reload",
+            "runner::vgcode_marker_time::native_prefix_bits_survive_visibility_changes_reverse_seeks_and_reload",
             "--nocapture",
         ])
         .env_remove("ARES_REQUIRE_ORCA")
@@ -119,7 +118,7 @@ fn missing_node_is_visible_optional_skip_and_required_failure() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "marker_time::native_prefix_bits_survive_visibility_changes_reverse_seeks_and_reload",
+                "runner::vgcode_marker_time::native_prefix_bits_survive_visibility_changes_reverse_seeks_and_reload",
                 "--nocapture",
             ])
             // Protocol-only executable placeholder; it must never run without Node.

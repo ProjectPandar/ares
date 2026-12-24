@@ -1,17 +1,20 @@
 //! Real processed slice -> conversion -> public WASM adapter, stable native authority.
 //! Failure inventory: stale marker identity, extra phantom, G-code id drift,
 //! wrong duration bits, exclusive/visible-only prefixes, drained timing storage.
-use crate::marker_time_native;
-use crate::slice_project_plate_processed_support::slice_project_plate_processed;
+use super::direct_catalog;
+use super::marker_time_native;
+#[path = "../../../../tests/support/slice_project_plate_processed.rs"]
+mod slice_project_plate_processed_support;
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use ares_wasm::SliceOutput;
+use slice_project_plate_processed_support::slice_project_plate_processed;
 
 #[test]
 fn required_missing_tagged_producer_cannot_pass_from_frozen_authority() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "marker_time_tagged::tagged_normal_time_matches_every_stable_native_vertex",
+            "runner::wasm_marker_time_tagged::tagged_normal_time_matches_every_stable_native_vertex",
             "--nocapture",
         ])
         .env("ARES_REQUIRE_ORCA", "1")
@@ -40,11 +43,11 @@ async fn tagged_normal_time_matches_every_stable_native_vertex() {
         return;
     };
     let overrides = ConfigOverrides::from_json(include_bytes!(
-        "../../../tests/parity/marker-time/tagged-overrides.json"
+        "../../../../tests/parity/marker-time/tagged-overrides.json"
     ))
     .unwrap();
     let processed = slice_project_plate_processed(
-        include_bytes!("../../../tests/parity/orca_cli_ender3.3mf").to_vec(),
+        include_bytes!("../../../../tests/parity/orca_cli_ender3.3mf").to_vec(),
         GenerationMetadata::default(),
         Some(1),
         &overrides,

@@ -75,12 +75,35 @@ mod aligned_template_identity;
 #[path = "gcode_moves_oracle.rs"]
 mod gcode_moves_oracle;
 
+#[path = "vgcode_actual_speed_profile.rs"]
+mod vgcode_actual_speed_profile;
+#[path = "vgcode_custom_gcode_overview.rs"]
+mod vgcode_custom_gcode_overview;
+#[path = "vgcode_extrusion_roles.rs"]
+mod vgcode_extrusion_roles;
+#[path = "vgcode_heights_widths.rs"]
+mod vgcode_heights_widths;
+#[path = "vgcode_marker_time.rs"]
+mod vgcode_marker_time;
+#[path = "wasm_custom_gcode_overview.rs"]
+mod wasm_custom_gcode_overview;
+#[path = "wasm_marker_time.rs"]
+mod wasm_marker_time;
+#[path = "wasm_marker_time_tagged.rs"]
+mod wasm_marker_time_tagged;
+#[path = "wasm_slicing_warnings.rs"]
+mod wasm_slicing_warnings;
+#[path = "wasm_warning_links.rs"]
+mod wasm_warning_links;
+
 #[path = "../../../../tests/support/direct_catalog.rs"]
 mod direct_catalog;
 #[path = "gcode_thumbnail_images.rs"]
 mod gcode_thumbnail_images;
 #[path = "glu_tessellation_native_oracle.rs"]
 mod glu_tessellation_native_oracle;
+#[path = "../../../../tests/support/marker_time.rs"]
+mod marker_time_native;
 #[path = "slicing_status.rs"]
 mod slicing_status;
 
