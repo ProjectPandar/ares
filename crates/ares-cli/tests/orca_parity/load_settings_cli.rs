@@ -38,6 +38,18 @@ mod numeric_prefix_c_locale;
 mod point_vector_wire_whitespace;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
+#[path = "load_settings_cli/spiral_enable_condition.rs"]
+mod spiral_enable_condition;
+#[path = "load_settings_cli/spiral_gcode_comments.rs"]
+mod spiral_gcode_comments;
+#[path = "load_settings_cli/spiral_high_precision.rs"]
+mod spiral_high_precision;
+#[path = "load_settings_cli/spiral_layer_z_feedrate.rs"]
+mod spiral_layer_z_feedrate;
+#[path = "load_settings_cli/spiral_smooth_flow.rs"]
+mod spiral_smooth_flow;
+#[path = "load_settings_cli/spiral_witness.rs"]
+mod spiral_witness;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
 mod vendor_duplicate_keys;
 #[path = "load_settings_cli/vendor_filament_id_admission.rs"]
