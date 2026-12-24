@@ -42,6 +42,6 @@ pub(super) fn self_start_config(
         .sum::<f64>();
     config.insert("max_layer_z", value::Value::number(max_z));
     super::super::motion::refresh_writer_state(&mut config, state);
-    state.initial_filaments.insert_machine(&mut config);
+    state.initial_filaments.insert(&mut config);
     Ok(config)
 }
