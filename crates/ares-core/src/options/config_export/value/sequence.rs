@@ -56,7 +56,11 @@ impl ConfigSequence {
                 is_nil: false,
             },
             SequenceKind::PointGroups => joined(self.values, "#", false),
-            SequenceKind::Nullable | SequenceKind::Numeric => {
+            SequenceKind::Nullable => {
+                let is_nil = self.values.iter().all(|value| value.is_nil);
+                joined(self.values, ",", is_nil)
+            }
+            SequenceKind::Numeric => {
                 let is_nil = self
                     .values
                     .iter()

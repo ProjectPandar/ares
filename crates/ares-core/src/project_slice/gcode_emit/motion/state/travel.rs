@@ -13,7 +13,9 @@ pub(in crate::project_slice::gcode_emit) fn begin_path_travel(
     destination_feature: &str,
     travel_distance: f64,
 ) {
-    let acceleration = if state.options.default_acceleration <= 0.0 {
+    let acceleration = if state.options.default_acceleration.is_nan()
+        || state.options.default_acceleration <= 0.0
+    {
         None
     } else if state.on_first_layer {
         let initial_layer_travel_acceleration =
@@ -38,7 +40,7 @@ pub(in crate::project_slice::gcode_emit) fn begin_path_travel(
         } else {
             0.0
         }
-    } else if state.options.default_jerk <= 0.0 {
+    } else if state.options.default_jerk.is_nan() || state.options.default_jerk <= 0.0 {
         0.0
     } else if travel_distance < state.options.short_travel_distance
         && matches!(destination_feature, "Outer wall" | "Overhang wall")

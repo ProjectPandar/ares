@@ -47,6 +47,9 @@ pub(super) fn merge_dense_variants(
         .into_profile_parts();
     options.apply_present(&mut composed.settings.filament);
     composed.settings.project.preset.filament_self_index.0 = self_index;
+    if !filaments.is_empty() {
+        crate::profiles::set_filament_dev_options(raw, filaments.iter().map(Some), None)?;
+    }
     Ok(())
 }
 
@@ -200,6 +203,9 @@ pub(super) fn merge_sparse(
         .resolve()
         .filament;
     composed.apply_sparse_filaments(filament, loaded, &cardinality);
+    if loaded.len() == count {
+        crate::profiles::set_filament_dev_options(raw, filament_raws.iter().map(Some), None)?;
+    }
     Ok(())
 }
 
