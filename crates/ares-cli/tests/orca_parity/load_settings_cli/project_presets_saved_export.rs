@@ -11,7 +11,7 @@ fn toolchange_retraction_matches_native_with_loaded_presets() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-toolchange-retraction-");
+    let root = artifact_root("toolchange-retraction-");
     let mut args = vec!["--slice".to_owned(), "1".to_owned()];
     args.extend(preset_args("all"));
     args.extend([
@@ -31,7 +31,7 @@ fn unmarked_export_settings_uses_explicit_presets() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-unmarked-settings-");
+    let root = artifact_root("unmarked-settings-");
     let input = unmarked_project(&root, "unmarked.3mf", &fixture());
     for mode in ["all", "machine", "filament", "process"] {
         let mut args = vec!["--export-settings".to_owned(), "s.json".to_owned()];
@@ -55,7 +55,7 @@ fn unmarked_uptodate_clears_print_compatible_printers() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-unmarked-uptodate-");
+    let root = artifact_root("unmarked-uptodate-");
     let input = unmarked_project(
         &root,
         "single-unmarked.3mf",
@@ -81,7 +81,7 @@ fn exported_project_settings_normalize_resolution() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-resolution-normalize-");
+    let root = artifact_root("resolution-normalize-");
     let input = presets().join("cube10.stl");
     let args = vec![
         "--export-3mf".to_owned(),
@@ -104,7 +104,7 @@ fn sliced_export_propagates_recentered_placement() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-sliced-recenter-placement-");
+    let root = artifact_root("sliced-recenter-placement-");
     let input = repo().join("tests/parity/scan-unretract-comment/stock-control.3mf");
     let mut args = vec![
         "--slice".to_owned(),
@@ -130,7 +130,7 @@ fn bbl_explicit_filament_refreshes_retained_presets() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-bbl-filament-refresh-");
+    let root = artifact_root("bbl-filament-refresh-");
     let input = repo().join("tests/parity/scan-unretract-comment/stock-control.3mf");
     let machine = repo()
         .join("target/resources/profiles/BBL/machine/Bambu Lab X1 Carbon 0.4 nozzle.json")
@@ -160,7 +160,7 @@ fn bbl_filament_only_refresh_matches_native() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-bbl-filament-only-");
+    let root = artifact_root("bbl-filament-only-");
     let input = repo().join("tests/parity/scan-unretract-comment/stock-control.3mf");
     for action in ["set", "e3", "slice", "up"] {
         let mut args: Vec<String> = match action {
@@ -212,7 +212,7 @@ fn bbl_variant_layout_matches_native_for_x1c_and_h2d() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-bbl-variant-layout-");
+    let root = artifact_root("bbl-variant-layout-");
     let two = repo().join("tests/parity/interface-shells/two-region-prism.3mf");
     let h2c = repo().join("tests/parity/bbl-type1-tower/h2c-0.6-two-heads.3mf");
     let categories = unmarked_bbl_project(

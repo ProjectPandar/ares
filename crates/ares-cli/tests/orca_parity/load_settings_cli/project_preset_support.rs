@@ -290,7 +290,7 @@ fn saved_project_variant_values_preserved_without_filament_presets() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = artifact_root("w35-saved-variants-no-filament-");
+    let root = artifact_root("saved-variants-no-filament-");
     let marked = repo().join("tests/parity/bbl-type1-tower/two-categories.3mf");
     let unmarked = unmarked_bbl_project(&root, "unmarked-variants.3mf", &marked);
     let process = repo()
