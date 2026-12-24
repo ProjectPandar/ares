@@ -63,6 +63,7 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
+        catalog: Option<&PresetCatalogHandle>,
     ) -> Result<Vec<u8>, SliceError> {
         if !self.is_bbl_family_3mf() {
             return Err(SliceError::InvalidInput(
@@ -80,6 +81,14 @@ impl CliPresetProject {
                 false,
             )?
         };
+        let retained_catalog;
+        let retained_refresh = if names.machine.is_none() || names.process.is_none() {
+            retained_catalog =
+                catalog.map(crate::profiles::ProjectPresetRefresh::catalog_retained_handle);
+            retained_catalog
+        } else {
+            None
+        };
         let profile = SelectedProfile {
             settings: composed.profile.settings(),
             profile_raw: &composed.raw,
@@ -87,7 +96,7 @@ impl CliPresetProject {
             validate_post_process: false,
             enable_timelapse,
             load_names: Some(&names),
-            retained_refresh: None,
+            retained_refresh,
             full_fff_config: None,
         };
         let (project, preparation) = Project::from_3mf_with_profiles(

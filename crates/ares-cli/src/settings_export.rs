@@ -254,7 +254,10 @@ fn export_json(
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, None)?;
         }
-        export_explicit(opened, request, diagnostics, warnings)?
+        let resources = crate::installed_resources::resolve(None)?;
+        let catalog =
+            crate::project_presets::load_system_catalog(&resources, request.datadir, source)?;
+        export_explicit(opened, request, diagnostics, warnings, Some(&catalog))?
     } else if !opened.is_bbl_family_3mf() {
         let resources = crate::installed_resources::resolve(None)?;
         let catalog = crate::project_presets::load_resources_catalog(&resources)?;
@@ -326,6 +329,7 @@ fn export_explicit(
     request: &SavedExport<'_>,
     mut log: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
+    catalog: Option<&ares_core::PresetCatalogHandle>,
 ) -> Result<Vec<u8>, CliFailure> {
     let files = {
         let mut ctx = crate::preset_sources::PresetReadContext::new(
@@ -347,6 +351,7 @@ fn export_explicit(
             &files.request(&settings, &filaments, request.overrides),
             request.enable_timelapse,
             request.overrides,
+            catalog,
         )
         .map_err(|error| settings_export_failure(error, request, log))
 }

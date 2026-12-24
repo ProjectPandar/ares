@@ -111,9 +111,7 @@ impl<'a> CliUnsliced3mf<'a> {
             (bool, bool, bool, Option<bool>),
         ),
     ) -> Result<Vec<u8>, SliceError> {
-        let catalog = catalog.filter(|_| {
-            refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
-        });
+        let catalog = catalog.filter(|_| refresh.is_none());
         if let Some((archive, loaded)) = self.saved {
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
