@@ -63,6 +63,8 @@ pub enum SliceError {
     InvalidInput(String),
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
+    /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
+    NonFiniteStlGeometry,
     /// `Flow.cpp:147-164,201-206`: Flow spacing exceptions.
     FlowSpacing(FlowSpacingError),
     HubAms(String),
@@ -291,6 +293,9 @@ impl fmt::Display for SliceError {
             Self::InvalidInput(message) => f.write_str(message),
             Self::StlRepairCycle => f.write_str(
                 "STL import repair vertex fan cycle did not terminate",
+            ),
+            Self::NonFiniteStlGeometry => f.write_str(
+                "STL import left non-finite vertex geometry after repair",
             ),
             Self::FlowSpacing(error) => error.fmt(f),
             Self::HubAms(message) => write!(f, "--load-hub-ams: {message}"),

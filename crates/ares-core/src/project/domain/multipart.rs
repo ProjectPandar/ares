@@ -17,6 +17,9 @@ pub(super) fn stl_volume(
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
     let loaded = crate::load_stl_model(input)?;
+    if loaded.has_non_finite_vertex() {
+        return Err(SliceError::NonFiniteStlGeometry);
+    }
     let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
     Ok((volume, Some(loaded.volume)))
 }
@@ -27,6 +30,9 @@ pub(super) fn stl_oltp_volume(
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
     let loaded = crate::stl::load_oltp(input)?;
+    if loaded.has_non_finite_vertex() {
+        return Err(SliceError::NonFiniteStlGeometry);
+    }
     let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
     Ok((volume, Some(loaded.volume)))
 }
