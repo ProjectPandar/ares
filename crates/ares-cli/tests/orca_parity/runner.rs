@@ -171,6 +171,9 @@ mod arranged_project_support;
 #[path = "runner/arranged_project_routes.rs"]
 mod arranged_project_routes;
 
+#[path = "runner/arranged_smooth_timelapse.rs"]
+mod arranged_smooth_timelapse;
+
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
