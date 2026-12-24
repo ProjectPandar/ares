@@ -208,6 +208,16 @@ impl Project {
         &self.settings
     }
 
+    /// `OrcaSlicer.cpp:1894,3005`: only a BBL-family 3MF loads `upward_compatible_machine`
+    /// into `sliced_info.upward_machines`.
+    pub fn upward_compatible_machine(&self) -> &[String] {
+        if self.documents.bbl_family_3mf {
+            &self.settings.printer.remaining.upward_compatible_machine.0
+        } else {
+            &[]
+        }
+    }
+
     /// Replacements recorded while loading the embedded 3MF settings, before preset composition or edits.
     pub fn config_substitutions(&self) -> &[crate::ConfigSubstitution] {
         &self.documents.config_substitutions
