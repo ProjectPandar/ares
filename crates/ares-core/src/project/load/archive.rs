@@ -27,6 +27,7 @@ pub(in crate::project) fn read_cli_geometry(
     input: &[u8],
     filename: &str,
     first: bool,
+    selection: Option<u32>,
 ) -> Result<Project, SliceError> {
     // OrcaSlicer.cpp:1742–1759 loads config only for a 3MF in the first position.
     let mut strategy = LoadStrategy::LOAD_MODEL | LoadStrategy::ADD_DEFAULT_INSTANCES;
@@ -39,8 +40,24 @@ pub(in crate::project) fn read_cli_geometry(
             _ => SliceError::model_read(error),
         })?
         .model;
+    if let Some(plate) = selection.filter(|&plate| plate > 0)
+        && let Some(metadata) = model.plates().get((plate - 1) as usize)
+    {
+        let on_plate: BTreeSet<u32> = metadata
+            .instances()
+            .iter()
+            .map(|instance| instance[0])
+            .collect();
+        for index in (0..model.objects().len()).rev() {
+            if !on_plate.contains(&model.objects()[index].id()) {
+                model.delete_object(index);
+            }
+        }
+    }
     if model.objects().is_empty() {
-        return Err(SliceError::model_read(SliceError::EmptyInput));
+        return Err(SliceError::model_read(SliceError::NoSuitableObjects(
+            "The supplied file couldn't be read because it's empty.".to_owned(),
+        )));
     }
     model.add_default_instances();
     model.ensure_import_objects_on_bed();

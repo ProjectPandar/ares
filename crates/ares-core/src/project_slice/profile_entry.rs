@@ -15,8 +15,8 @@ use crate::{
 };
 pub(super) use load_helpers::cli_loaded_input;
 pub(crate) use load_helpers::{
-    bed_center, center_profile_project, load_and_place, load_and_place_with_arrange_options,
-    validate_profile_source,
+    arrange_cli_stl_for_profile, bed_center, center_profile_project, load_and_place,
+    load_and_place_with_arrange_options, validate_profile_source,
 };
 
 /// Loads the model with the selected profiles applied: `.3mf` inputs load
@@ -183,14 +183,16 @@ pub(crate) fn load_and_place_with_preparation(
             super::ProjectInput::ImportedStl(_) | super::ProjectInput::ImportedObj(_)
         )
     {
-        let (arranged, without_rotations) = crate::plater::arrange_cli_stl_with_options(
+        let (arranged, without_rotations) = arrange_cli_stl_for_profile(
             loaded,
+            &profile,
             AssemblyArrangeOptions {
                 allow_rotations,
                 align_to_y_axis,
                 avoid_extrusion_cali_region,
                 allow_multicolor_oneplate,
             },
+            (&preparation, project.overrides),
         )?;
         loaded = arranged;
         arranged_without_rotations = without_rotations;
@@ -353,7 +355,16 @@ pub(super) fn load_profile_slice(
             false,
         ),
         ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
-            crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)?
+            arrange_cli_stl_for_profile(
+                loaded,
+                &profile,
+                AssemblyArrangeOptions {
+                    allow_rotations,
+                    align_to_y_axis,
+                    ..AssemblyArrangeOptions::default()
+                },
+                (&preparation, project.overrides),
+            )?
         }
         super::ProjectInput::ReplacementCliBytes {
             arrange,

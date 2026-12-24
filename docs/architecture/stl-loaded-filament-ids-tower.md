@@ -35,6 +35,18 @@ CLI global arrange loop uses that set at `OrcaSlicer.cpp:5729-5812`:
   from the default seed.
 - `ArrangeJob` packs the objects around that fixed tower polygon, so the tower
   position and the object layout both follow the seed and used filament count.
+- The CLI computes `flush_volumes_matrix` before the action loop
+  (`OrcaSlicer.cpp:3851-4023`); `PartPlate::estimate_wipe_tower_footprint`
+  reads it, so Type2 tower depth uses the computed matrix, not the default
+  matrix left in the loaded project settings.
+- A first positional `.3mf` with any `--load-filament-ids` or
+  `--clone-objects` entries is rejected as `CLI_INVALID_PARAMS` before the
+  file is read, whatever follows it (`OrcaSlicer.cpp:1742-1748`).
+- A single AMF input uses the CLI arranger like OBJ and DRC. A non-BBL 3MF
+  loaded with `--slice N` keeps only objects on plate N (`bbs_3mf.cpp:2202-2220,
+  2503-2515`); if that leaves no objects, `Model::read_from_file` raises
+  `"The supplied file couldn't be read because it's empty."`
+  (`Model.cpp:500-501`) and the CLI exits with `CLI_DATA_FILE_ERROR`.
 
 Ares destination:
 
@@ -55,13 +67,29 @@ Ares destination:
 - `crates/ares-core/src/plater/arrange_job/cli.rs` keeps the fitted tower
   position writeback for a plain input whose CLI used-filament set is non-empty;
   other plain inputs keep the existing slice-time fit path.
+- `crates/ares-core/src/plater/arrange_job.rs::prepared_full_config` builds the
+  CLI arrange config from
+  `project/effective_config/phases.rs::prepared_source` (the CLI flush-matrix
+  preparation), and the profile-entry CLI arrange calls use it. The slice-time
+  tower fit (`plater/slice_tower_fit.rs::fit_slice_wipe_tower`) applies the
+  same prepared config so the fitted tower position follows the computed
+  matrix too.
+- `crates/ares-cli/src/direct_stl/inputs.rs` checks the first 3MF rejection
+  before reading, and includes `CliModel::Amf` in the CLI-arranged model route.
+- `crates/ares-core/src/project/load/archive.rs::read_cli_geometry` filters
+  objects to the selected plate when `--slice N` is positive and reports an
+  empty selected model as the model-read empty error; `cli_stl.rs` passes the
+  selection from `plain_3mf_selected`.
 
 ## Included and deferred
 
 Included: CLI global arrange for non-BBL-3MF inputs with
 `--load-filament-ids`, including the used-filament tower size, per-plate seed
-carry, fixed tower polygon and resulting arrangement. Saved project CLI tower
-counting and positions remain unchanged.
+carry, fixed tower polygon and resulting arrangement; CLI flush-matrix
+preparation before arrange for tower depth; first-3MF rejection with loaded
+filament ids or clone counts; single-AMF CLI arrange; selected-plate object
+filtering for non-BBL 3MF loads. Saved project CLI tower counting and positions
+remain unchanged.
 
-Deferred: GUI arrange behavior, clone/object-assembly tower rules, D1
+Deferred: GUI arrange behavior, object-assembly tower rules, D1
 `filament_dev_*` config expansion, and any changes to the footprint estimator.

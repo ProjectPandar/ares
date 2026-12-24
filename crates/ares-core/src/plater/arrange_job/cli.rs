@@ -8,10 +8,11 @@ use crate::arrangement::{
     update_unselected_items_inflation,
 };
 use crate::geometry::{ExPolygon, Point, Polygon};
+use crate::options::flush_matrix::PreparationContext;
 use crate::plater::{plate_list::Towers, session::Model};
 use crate::project::assembly::AssemblyArrangeOptions;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
-use crate::{Project, SliceError};
+use crate::{ConfigOverrides, Project, SliceError};
 
 fn cli_settings(session: &PlaterSession) -> ArrangeSettings {
     ArrangeSettings {
@@ -56,7 +57,16 @@ pub(crate) fn arrange_cli_stl_with_options(
     project: Project,
     options: AssemblyArrangeOptions,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all(project, options, false)
+    arrange_cli_all(project, options, false, None)
+}
+
+pub(crate) fn arrange_cli_stl_with_options_prepared(
+    project: Project,
+    options: AssemblyArrangeOptions,
+    preparation: (&PreparationContext, &ConfigOverrides),
+) -> Result<(Project, bool), SliceError> {
+    let full = super::prepared_full_config(&project, preparation.0, preparation.1)?;
+    arrange_cli_all(project, options, false, Some(&full))
 }
 
 /// CLI arrange for a loaded plain project (`OrcaSlicer.cpp:5619`): plate
@@ -92,6 +102,7 @@ pub(crate) fn arrange_cli_plain_project_with_order(
             ..AssemblyArrangeOptions::default()
         },
         false,
+        None,
     )?;
     Ok((project, orders))
 }
@@ -100,7 +111,7 @@ pub(crate) fn arrange_cli_assembly(
     project: Project,
     options: AssemblyArrangeOptions,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all(project, options, false)
+    arrange_cli_all(project, options, false, None)
 }
 
 pub(crate) fn arrange_cli_saved_project(
@@ -116,6 +127,7 @@ pub(crate) fn arrange_cli_saved_project(
             ..AssemblyArrangeOptions::default()
         },
         true,
+        None,
     )
     .map(|(project, _)| project)
 }
@@ -124,8 +136,9 @@ fn arrange_cli_all(
     project: Project,
     options: AssemblyArrangeOptions,
     saved_project: bool,
+    prepared_full: Option<&DynamicPrintConfig>,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all_impl(project, options, saved_project)
+    arrange_cli_all_impl(project, options, saved_project, prepared_full)
         .map(|(project, arranged, _)| (project, arranged))
 }
 
@@ -133,6 +146,7 @@ fn arrange_cli_all_impl(
     project: Project,
     options: AssemblyArrangeOptions,
     saved_project: bool,
+    prepared_full: Option<&DynamicPrintConfig>,
 ) -> Result<(Project, bool, ArrangeOrders), SliceError> {
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.cli_arrange = true;
@@ -140,8 +154,11 @@ fn arrange_cli_all_impl(
     session.arrange_job(
         ArrangeScope::All,
         settings,
-        ArrangeOrigin::Cli,
-        saved_project,
+        super::ArrangeRun {
+            origin: ArrangeOrigin::Cli,
+            saved_project,
+            prepared_full,
+        },
     )?;
     // PartPlate.cpp:8384–8405 recycles trailing empty plates after reloading membership.
     while saved_project

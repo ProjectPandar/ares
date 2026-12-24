@@ -91,6 +91,22 @@ pub(crate) fn load_and_place_with_arrange_options(
         .map(|(loaded, _, _)| loaded)
 }
 
+pub(crate) fn arrange_cli_stl_for_profile(
+    loaded: Project,
+    profile: &crate::project_slice::source::ProfileInput<'_>,
+    options: crate::project::assembly::AssemblyArrangeOptions,
+    preparation: (
+        &crate::options::flush_matrix::PreparationContext,
+        &crate::ConfigOverrides,
+    ),
+) -> Result<(Project, bool), crate::SliceError> {
+    if profile.full_fff_config.is_none() {
+        crate::plater::arrange_cli_stl_with_options_prepared(loaded, options, preparation)
+    } else {
+        crate::plater::arrange_cli_stl_with_options(loaded, options)
+    }
+}
+
 /// `BuildVolume::bed_center()` (`BuildVolume.hpp:83`): the printable-area
 /// polygon's bounding-box center.
 pub(crate) fn center_profile_project(project: &mut Project) {
