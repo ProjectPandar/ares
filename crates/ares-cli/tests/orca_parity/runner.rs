@@ -183,6 +183,9 @@ mod change_filament_travel;
 #[path = "runner/arranged_overflow_tower.rs"]
 mod arranged_overflow_tower;
 
+#[path = "runner/arranged_last_plate_data.rs"]
+mod arranged_last_plate_data;
+
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
