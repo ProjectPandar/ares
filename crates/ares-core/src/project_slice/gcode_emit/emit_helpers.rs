@@ -108,7 +108,7 @@ pub(super) fn append_layer_end_timelapse(
             && (views.runtime_gcode.printer_structure == crate::PrinterStructure::I3
                 || (views.full.project.print.nozzle_diameter.0.len() == 2
                     && state.extruder_selected
-                    && state.extruders.active_physical() != state.most_used_extruder));
+                    && state.print_wide_head() != state.most_used_extruder));
         // `GCode.cpp:5538-5546` `add_object_change_labels`: pending
         // object-end labels flush before the layer-end template. When the
         // mid-layer insert already ran, the tail block is skipped

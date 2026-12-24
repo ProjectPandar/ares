@@ -262,6 +262,9 @@ pub(super) fn append<'a>(
         layer_retract_pending,
     );
     motion::flush_pending_retract_lift(output, state, live_writer_z, will_move_z);
+    if !belt_prologue {
+        state.install_layer_heads(); // GCode.cpp:6733
+    }
     if timelapse_at_layer_change {
         // Non-BBL render (`GCode.cpp:6710`): no position-clear, no Z adoption
         // — those belong to `generate_timelapse_gcode` only. It runs AFTER

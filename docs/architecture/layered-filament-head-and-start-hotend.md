@@ -3,7 +3,7 @@
 With `--enable-filament-dynamic-map=1`, OrcaSlicer v2.5.0 (`40ecc66f78`) plans a filament-to-nozzle map per layer. Two different values describe the head of a filament:
 
 - the print-wide head, `Print::get_extruder_id` (`src/libslic3r/Print.cpp:5014`), read from the map of the first layer;
-- the writer's head, `Extruder::extruder_id` (`Extruder.cpp:39-46`), read from the map that `GCode::update_layer_related_config` (`GCode.cpp:10900`) installs before the print (`:3421`) and after every `change_layer` (`:6733`).
+- the writer's head, `Extruder::extruder_id` (`Extruder.cpp:39-46`), read from the map that `GCode::update_layer_related_config` (`GCode.cpp:10900`) installs before the print (`:3421`) and after the `change_layer` of every printed layer (`:6733`). The final purge (`:2174`) and the belt brim band (`:6231`) also call `change_layer`, but do not install a map.
 
 Ares used the print-wide head for both. This slice ports the writer's head and the start values that belong to it.
 

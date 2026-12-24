@@ -86,7 +86,7 @@ pub(in crate::project_slice::gcode_emit) fn check_and_insert(
         || !photo.farthest_is_photo_head
         || photo.inserted_this_layer
         || !state.extruder_selected
-        || state.extruders.active_physical() != state.most_used_extruder
+        || state.print_wide_head() != state.most_used_extruder
     {
         return Ok(());
     }
