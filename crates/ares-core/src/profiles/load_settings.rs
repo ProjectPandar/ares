@@ -133,15 +133,27 @@ fn parse_file(
             file.label
         )))
     })?;
-    if let Some(from) = document.fields.get("from").and_then(|value| value.token())
-        && !matches!(from.as_str(), "system" | "User" | "user")
-    {
-        return Err(SliceError::InvalidPresetFile(
-            crate::PresetFileFailure::NoNewline(format!(
-                "operator():file {}'s from {from} unsupported",
-                file.label
-            )),
-        ));
+    match document.fields.get("from") {
+        Some(RawConfigValue::Text(from)) if matches!(from.as_str(), "system" | "User" | "user") => {
+        }
+        Some(RawConfigValue::Text(from)) => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: Some(from.clone()),
+            });
+        }
+        Some(_) => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: None,
+            });
+        }
+        None => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: Some(String::new()),
+            });
+        }
     }
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";

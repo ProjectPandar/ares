@@ -14,14 +14,40 @@ pub(crate) fn load_embedded_values(
 ) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), String> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
+    let mut invalid_array_at: Option<String> = None;
+    let mut remove_keys: Vec<String> = Vec::new();
     for (key, value) in values.iter_mut() {
         let Some(definition) = option_definition(key) else {
             continue;
         };
-        let old_wire = match value {
-            RawConfigValue::List(items) if has_mixed_element_types(items) => {
-                serde_json::to_string(value).map_err(|error| error.to_string())?
+        match value {
+            RawConfigValue::Text(_) => {}
+            RawConfigValue::List(items) if !valid_str_array(items) => {
+                invalid_array_at = Some(key.clone());
+                break;
             }
+            RawConfigValue::List(items)
+                if items
+                    .iter()
+                    .any(|item| matches!(item, RawConfigValue::List(_))) =>
+            {
+                let outcome = nested_array_outcome(definition, items)?;
+                let (aborted, remove) = apply_nested_outcome_value(value, outcome);
+                if remove {
+                    remove_keys.push(key.clone());
+                }
+                if aborted {
+                    interrupted_at = Some(definition.key);
+                    break;
+                }
+            }
+            RawConfigValue::List(_) => {}
+            _ => {
+                remove_keys.push(key.clone());
+                continue;
+            }
+        }
+        let old_wire = match value {
             RawConfigValue::Text(text)
                 if definition.kind == OptionValueKind::Strings
                     && decode(definition.kind, text).is_err() =>
@@ -42,10 +68,76 @@ pub(crate) fn load_embedded_values(
             .map_err(|error| format!("invalid PrintConfig default for {key}: {error}"))?;
         substitutions.push(ConfigSubstitution::new(key, &old_wire, default_wire));
     }
-    if let Some(last) = interrupted_at {
+    for key in remove_keys {
+        values.remove(&key);
+    }
+    if let Some(last) = invalid_array_at {
+        values.retain(|key, _| key.as_str() < last.as_str());
+    } else if let Some(last) = interrupted_at {
         values.retain(|key, _| key.as_str() <= last);
     }
+    crate::options::json_deserialize::normalize_empty_vector_strings(values);
+    crate::options::json_deserialize::normalize_scalar_arrays(values)?;
     Ok((substitutions, interrupted_at))
+}
+
+enum NestedOutcome {
+    Decoded(RawConfigValue),
+    Aborted(Option<RawConfigValue>),
+}
+
+fn nested_array_outcome(
+    definition: &OptionDefinition,
+    items: &[RawConfigValue],
+) -> Result<NestedOutcome, String> {
+    let wire = encode_array(definition.kind, items)?;
+    if let Ok(decoded) = decode(definition.kind, &wire) {
+        return Ok(NestedOutcome::Decoded(decoded));
+    }
+    let partial = if definition.kind == OptionValueKind::Strings {
+        Some(RawConfigValue::List(
+            super::partial_strings::partial_unescape_strings(&wire)
+                .into_iter()
+                .map(RawConfigValue::Text)
+                .collect(),
+        ))
+    } else {
+        None
+    };
+    Ok(NestedOutcome::Aborted(partial))
+}
+
+fn apply_nested_outcome_value(value: &mut RawConfigValue, outcome: NestedOutcome) -> (bool, bool) {
+    match outcome {
+        NestedOutcome::Decoded(decoded) => {
+            *value = decoded;
+            (false, false)
+        }
+        NestedOutcome::Aborted(partial) => {
+            if let Some(partial) = partial {
+                *value = partial;
+                return (true, false);
+            }
+            (true, true)
+        }
+    }
+}
+
+/// `Config.cpp:886-895`: `parse_str_arr` requires one element JSON type per
+/// array level and only strings/arrays; nested arrays join with '#'.
+fn valid_str_array(values: &[RawConfigValue]) -> bool {
+    let Some(first) = values.first() else {
+        return true;
+    };
+    let nested = matches!(first, RawConfigValue::List(_));
+    if !matches!(first, RawConfigValue::Text(_) | RawConfigValue::List(_)) {
+        return false;
+    }
+    values.iter().all(|value| match value {
+        RawConfigValue::Text(_) => !nested,
+        RawConfigValue::List(items) => nested && valid_str_array(items),
+        _ => false,
+    })
 }
 
 fn interrupted_numeric_value(
@@ -105,18 +197,6 @@ fn interrupted_numeric_value(
         offset += item.len() + 1;
     }
     Ok(None)
-}
-
-/// Check JSON types before the array wire encoder, which also rejects some
-/// homogeneous arrays. Like `parse_str_arr`, check each level independently.
-fn has_mixed_element_types(values: &[RawConfigValue]) -> bool {
-    let Some(first) = values.first().map(std::mem::discriminant) else {
-        return false;
-    };
-    values.iter().any(|value| {
-        std::mem::discriminant(value) != first
-            || matches!(value, RawConfigValue::List(items) if has_mixed_element_types(items))
-    })
 }
 
 /// `Config.cpp:654-672` substitution under the 3MF load's substitution

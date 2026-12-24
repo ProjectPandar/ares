@@ -258,9 +258,7 @@ pub(super) fn merged_profile_raw(
         // retained embedded process preset with the `"(auto)"` suffix and
         // writes it into the config (`:2700-2702`).
         let renamed = name_slot(embedded_raw, "print_settings_id", None, 0);
-        if let RawConfigValue::Text(name) = renamed
-            && !name.is_empty()
-        {
+        if let RawConfigValue::Text(name) = renamed {
             inserts.push((
                 "print_settings_id".to_owned(),
                 RawConfigValue::Text(format!("{name}(auto)")),
