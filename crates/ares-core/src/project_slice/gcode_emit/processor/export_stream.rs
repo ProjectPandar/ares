@@ -14,6 +14,12 @@ use super::{
 };
 use crate::{GCodeSink, SliceError};
 
+impl ProcessorConfig<'_> {
+    fn nonfinite_error(&self) -> SliceError {
+        SliceError::nonfinite_feedrate(self.settings, self.limits.plate_index)
+    }
+}
+
 pub(super) struct StreamPass<'a> {
     pub(super) text: &'a str,
     pub(super) post_process: bool,
@@ -43,9 +49,13 @@ pub(super) fn emit(
     let emit_progress = pass.post_process && !config.settings.printer.gcode.disable_m73.0;
     let track_progress =
         pass.post_process && (emit_progress || !pass.estimate.stop_times.is_empty());
-    let total_minutes = minutes(pass.estimate.total);
+    let nonfinite = config.nonfinite_error();
+    let total_minutes = minutes(pass.estimate.total).map_err(|()| nonfinite.clone())?;
     let mut last_progress = (0, total_minutes);
-    let mut stop_export = pass.estimate.stop_times.exporter(pass.estimate.total);
+    let mut stop_export = pass
+        .estimate
+        .stop_times
+        .exporter(pass.estimate.total, nonfinite.clone())?;
     let mut export_cursor = ExportElapsedCursor::default();
     let mut progress_cursor = ProgressElapsedCursor::default();
 
@@ -198,19 +208,21 @@ pub(super) fn emit(
             // `time_in_minutes(machine.time - elapsed_time)` subtracts the
             // f32 `elapsed_time` from the f64 `machine.time` in f64, then
             // `time_in_minutes` narrows to float (:1013).
-            let percent = if pass.estimate.total > 0.0 {
-                (f64::from(100.0_f32 * elapsed) / pass.estimate.total) as u64
-            } else {
-                0
-            };
-            let remaining = minutes(pass.estimate.total - f64::from(elapsed));
+            let percent_value = (pass.estimate.total > 0.0)
+                .then(|| f64::from(100.0_f32 * elapsed) / pass.estimate.total);
+            if percent_value.is_some_and(|value| !value.is_finite()) {
+                return Err(nonfinite.clone());
+            }
+            let percent = percent_value.map_or(0, |value| value as u64);
+            let remaining = minutes(pass.estimate.total - f64::from(elapsed))
+                .map_err(|()| nonfinite.clone())?;
             if last_progress != (percent, remaining) {
                 last_progress = (percent, remaining);
                 flush_batch!();
                 result.append(format!("M73 P{percent} R{remaining}\n"))?;
             }
         }
-        if let Some(line) = stop_export.progress(elapsed, snapshot.next, emit_progress) {
+        if let Some(line) = stop_export.progress(elapsed, snapshot.next, emit_progress)? {
             flush_batch!();
             result.append(line)?;
         }
@@ -242,7 +254,7 @@ fn emit_reserved_tag(
             result.append(format!("M73 P0 R{total_minutes}\n"))?;
         }
         if pass.post_process
-            && let Some(line) = stop_export.initial(emit_progress)
+            && let Some(line) = stop_export.initial(emit_progress)?
         {
             result.append(line)?;
         }

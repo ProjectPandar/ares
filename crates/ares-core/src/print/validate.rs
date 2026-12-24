@@ -31,8 +31,8 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::{
-    ConfigOverrides, GCodeFlavor, ObjectRef, PrintValidationKind, ProcessPrintSequence, Project,
-    ProjectSettings, SliceError, SliceOptions, ValidationWarning, WarningLink,
+    GCodeFlavor, ObjectRef, PrintValidationKind, ProcessPrintSequence, Project, ProjectSettings,
+    SliceError, ValidationWarning, WarningLink,
     geometry::CoordinateScale,
     project::effective_config::{
         resolve_bounded_project_config, types::BoundedResolvedProjectConfig,

@@ -61,16 +61,16 @@ pub(super) fn append(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64,
                 center_x + radius * angle.cos(),
                 center_y + radius * angle.sin(),
                 z_start + (raised_z - z_start) * progress,
-                precision,
+                &precision,
             );
         }
-        append_point(output, x, y, raised_z, precision);
+        append_point(output, x, y, raised_z, &precision);
     }
     state.current_feedrate = feedrate;
     state.record_z(raised_z);
 }
 
-fn append_point(output: &mut Vec<u8>, x: f64, y: f64, z: f64, precision: Precision) {
+fn append_point(output: &mut Vec<u8>, x: f64, y: f64, z: f64, precision: &Precision) {
     output.extend_from_slice(
         format!(
             "G1 X{} Y{} Z{}\n",

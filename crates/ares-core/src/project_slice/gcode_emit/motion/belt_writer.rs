@@ -28,11 +28,14 @@ impl BeltWriter {
 
 impl EmitState {
     pub(in crate::project_slice::gcode_emit) fn configured_precision(&self) -> Precision {
-        Precision(self.options.high_precision_gcode)
+        Precision(self.options.high_precision_gcode, self.feedrate.latch())
     }
 
     pub(super) fn precision(&self) -> Precision {
-        Precision(self.options.high_precision_gcode && !self.force_standard_precision)
+        Precision(
+            self.options.high_precision_gcode && !self.force_standard_precision,
+            self.feedrate.latch(),
+        )
     }
 
     #[inline(always)]

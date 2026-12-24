@@ -1,5 +1,5 @@
 use super::validate_loaded_project;
-use crate::{ConfigOverrides, Project, SliceError, SliceOptions};
+use crate::{ConfigOverrides, SliceError, SliceOptions};
 
 /// Validate an option-only STL using its completed print configuration.
 pub fn validate_stl(input: impl AsRef<[u8]>, options: &SliceOptions) -> Result<(), SliceError> {

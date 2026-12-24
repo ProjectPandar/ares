@@ -59,6 +59,37 @@ pub(super) fn assembly_arrange_failed(_output: &Path, error: ares_core::SliceErr
     )
 }
 
+pub(super) fn bed_exclude_covers_bed(output: &Path, error: ares_core::SliceError) -> CliFailure {
+    let ares_core::SliceError::BedExcludeCoversBed {
+        #[cfg(target_os = "linux")]
+        plate_index,
+        #[cfg(target_os = "linux")]
+        layer_height,
+        #[cfg(target_os = "linux")]
+        wall_loops,
+        #[cfg(target_os = "linux")]
+        sparse_infill_density,
+        ..
+    } = error
+    else {
+        unreachable!("slice error mapping selected the bed exclusion failure");
+    };
+    for_output(output)(
+        -100,
+        #[cfg(target_os = "linux")]
+        plate_index,
+        #[cfg(target_os = "linux")]
+        layer_height,
+        #[cfg(target_os = "linux")]
+        wall_loops,
+        #[cfg(target_os = "linux")]
+        sparse_infill_density,
+        #[cfg(target_os = "linux")]
+        "bed exclusion leaves no printable area",
+        format!("{error}\n"),
+    )
+}
+
 pub(super) fn nonfinite_feedrate(output: &Path, error: ares_core::SliceError) -> CliFailure {
     let ares_core::SliceError::NonFiniteFeedrate {
         #[cfg(target_os = "linux")]

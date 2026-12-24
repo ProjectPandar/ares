@@ -331,11 +331,7 @@ impl Project {
             }
             for (i, instance) in object.instances.iter_mut().enumerate() {
                 let first = single && index == 0 && i == 0;
-                let label = if single {
-                    labels.instance_label(instance, first)
-                } else {
-                    labels.add_instance()
-                };
+                let label = labels.instance_label(instance, first);
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(
                     identity,

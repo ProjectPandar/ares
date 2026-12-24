@@ -203,7 +203,7 @@ pub(super) fn insert_print_bed_bounds(config: &mut value::Config) {
             Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
         })
         .collect::<Vec<_>>();
-    if corners.len() < 3 {
+    if corners.is_empty() {
         return;
     }
     let min_x = corners

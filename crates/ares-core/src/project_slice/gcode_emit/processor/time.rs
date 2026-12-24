@@ -60,8 +60,12 @@ pub(super) fn short_duration(seconds: f64) -> String {
     }
 }
 
-pub(super) fn minutes(seconds: f64) -> u64 {
+pub(super) fn minutes(seconds: f64) -> Result<u64, ()> {
     // Upstream `time_in_minutes` (`GCodeProcessor.cpp:1013-1016`) performs the
     // +0.5 offset and the /60 division in f32: int((t + 0.5f) / 60.0f).
-    ((seconds as f32 + 0.5_f32) / 60.0_f32) as u64
+    let value = (seconds as f32 + 0.5_f32) / 60.0_f32;
+    if !value.is_finite() {
+        return Err(());
+    }
+    Ok(value as u64)
 }

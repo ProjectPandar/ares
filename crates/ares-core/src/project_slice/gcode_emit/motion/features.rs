@@ -107,7 +107,7 @@ impl PathProperties<'_> {
         let speed = self.speed(state, first_layer, requested_speed);
         // `GCode.cpp:6414`: default acceleration of zero disables all per-print
         // acceleration switches.
-        if options.default_acceleration <= 0.0 {
+        if options.default_acceleration.is_nan() || options.default_acceleration <= 0.0 {
             return (0, speed);
         }
         // `GCode.cpp:6418-6438`: first layer uses its own value when set,
@@ -147,7 +147,7 @@ impl PathProperties<'_> {
 impl PathProperties<'_> {
     pub(super) fn jerk(self, state: &EmitState) -> f64 {
         let options = &state.options;
-        if options.default_jerk <= 0.0 {
+        if options.default_jerk.is_nan() || options.default_jerk <= 0.0 {
             return 0.0;
         }
         if is_first_layer_for_path(state) && options.initial_layer_jerk > 0.0 {

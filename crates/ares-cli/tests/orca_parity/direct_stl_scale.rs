@@ -43,6 +43,8 @@ mod direct_stl_print_float_vectors;
 mod direct_stl_print_fop_deserialize;
 #[path = "direct_stl_print_int_vectors.rs"]
 mod direct_stl_print_int_vectors;
+#[path = "direct_stl_print_nil_values.rs"]
+mod direct_stl_print_nil_values;
 #[path = "direct_stl_print_option_routes.rs"]
 mod direct_stl_print_option_routes;
 #[path = "direct_stl_print_options.rs"]
@@ -85,6 +87,8 @@ mod direct_stl_repeated_refresh_target_lists;
 mod direct_stl_rotation;
 #[path = "direct_stl_skip_objects.rs"]
 mod direct_stl_skip_objects;
+#[path = "filament_dev_options.rs"]
+mod filament_dev_options;
 
 const ORIENT: &[&str] = &["--orient", "1"];
 

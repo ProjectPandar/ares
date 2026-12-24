@@ -16,9 +16,7 @@ import type {
   CoordinateType,
   InstanceKey,
   ScaleEdit,
-  SlicingStatus,
 } from "./types.js";
-import type { SliceFailure } from "./toolpaths.js";
 
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";

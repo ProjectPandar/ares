@@ -96,7 +96,7 @@ pub(super) fn linear_segment(
     let mut buf = [0_u8; 160];
     buf[..3].copy_from_slice(b"G1 ");
     let mut pos = state.write_xy_words_at((&mut buf, 3), (end.x, end.y), None, state.precision());
-    if extrusion.abs() > f64::EPSILON {
+    if extrusion.is_nan() || extrusion.abs() > f64::EPSILON {
         let extrusion = coordinate(state, extrusion);
         pos = write_e_at(&mut buf, pos, state, extrusion);
     }

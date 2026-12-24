@@ -1,4 +1,5 @@
 use super::SliceError;
+use super::support::write_empty_first_layers;
 use std::fmt;
 
 impl fmt::Display for SliceError {
@@ -107,6 +108,7 @@ impl fmt::Display for SliceError {
                 let head = if *extruder == 0 { "left" } else { "right" };
                 write!(f, "Grouping error: {filament_type} cannot be placed in the {head} nozzle")
             }
+            Self::BedExcludeCoversBed { .. } => f.write_str("bed exclusion leaves no printable area"),
             Self::NonFiniteFeedrate { .. } => f.write_str("non-finite feedrate cannot be emitted"),
             Self::EmptyFirstLayers { object_names, .. } => write_empty_first_layers(f, object_names),
             Self::Validate { message, .. }

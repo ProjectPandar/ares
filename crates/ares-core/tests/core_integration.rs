@@ -81,6 +81,8 @@ mod legacy_export_guard;
 mod multi_plate_instances_keep_global_coordinates;
 #[path = "multipart_stl_import.rs"]
 mod multipart_stl_import;
+#[path = "nonfinite_latch_is_per_emission.rs"]
+mod nonfinite_latch_is_per_emission;
 #[path = "parallel_slicing.rs"]
 mod parallel_slicing;
 #[path = "placement_scene.rs"]

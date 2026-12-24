@@ -1,7 +1,6 @@
 //! Sliced 3MF export (`OrcaSlicer.cpp:8383–8405`).
 mod bbl;
-use super::super::{ArchiveLimits, CliPlatePlacement, LoadedProfileProject, ProjectArchive};
-use super::saved_assets::SavedArchiveExtras;
+use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
 use member::sliced_member;
 
 mod admit;

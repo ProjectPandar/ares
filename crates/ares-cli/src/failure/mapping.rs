@@ -256,6 +256,7 @@ pub(crate) fn slice_error_to_failure_staged(
             "Some filaments cannot be mapped to correct extruders for multi-extruder Printer.",
             String::new(),
         ),
+        SliceError::BedExcludeCoversBed { .. } => family::bed_exclude_covers_bed(output, error),
         SliceError::NonFiniteFeedrate { .. } => family::nonfinite_feedrate(output, error),
         SliceError::EmptyFirstLayers { .. } => family::empty_first_layers(output, error),
         // OrcaSlicer.cpp:6286–6291: generic slicing/export exceptions share -100.

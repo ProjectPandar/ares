@@ -180,7 +180,7 @@ pub(in crate::project_slice::gcode_emit) fn z_feedrate(state: &EmitState) -> f64
 }
 
 pub(in crate::project_slice::gcode_emit) fn z_feedrate_at(state: &EmitState, z: f64) -> f64 {
-    if state.options.z_travel_feedrate > 0.0 {
+    if state.options.z_travel_feedrate != 0.0 {
         state.options.z_travel_feedrate
     } else if state.belt.is_some() {
         state.pointwise_travel_feedrate([state.x, state.y, z])

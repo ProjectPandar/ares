@@ -6,6 +6,7 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, de::Visitor};
 
+use super::gcode_source::NullableInts;
 pub use enums::{
     AuthorizationType, BedExcludeVolumeMode, BeltRotationAxis, FanDirection, ImexVizTheme,
     NozzleVolumeType, NozzleVolumeTypes, PrintHostType, RemapAxis,
@@ -19,8 +20,8 @@ use crate::{GCodeThumbnailFormat, ThumbnailParseError};
 
 use super::super::{
     config_types::{
-        OrcaBool, OrcaFloat, OrcaFloats, OrcaInt, OrcaString, OrcaStrings, Point2d, Point2dGroups,
-        Point2dList, PrinterTechnology,
+        Nullable, OrcaBool, OrcaFloat, OrcaFloats, OrcaInt, OrcaString, OrcaStrings, Point2d,
+        Point2dGroups, Point2dList, PrinterTechnology,
     },
     option_group::declare_option_group,
 };
@@ -50,6 +51,7 @@ declare_option_group! {
         imex_viz_theme => "imex_viz_theme": ImexVizTheme = ImexVizTheme::Standard,
         printable_area => "printable_area": Point2dList = points(&[(0.0, 0.0), (200.0, 0.0), (200.0, 200.0), (0.0, 200.0)]),
         extruder_printable_area => "extruder_printable_area": Point2dGroups = Point2dGroups(Vec::new()),
+        extruder_max_nozzle_count => "extruder_max_nozzle_count": NullableInts = NullableInts(vec![Nullable::Value(OrcaInt(1))]),
         support_parallel_printheads => "support_parallel_printheads": OrcaBool = OrcaBool(false),
         parallel_printheads_count => "parallel_printheads_count": OrcaInt = OrcaInt(1),
         parallel_printheads_bed_exclude_areas => "parallel_printheads_bed_exclude_areas": OrcaStrings = OrcaStrings(Vec::new()),

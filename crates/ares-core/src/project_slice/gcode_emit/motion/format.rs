@@ -1,25 +1,41 @@
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 
 use crate::{
     SliceError, project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
-/// The writer builds each layer in memory. Latch conversion failure so callers
-/// can discard the layer before its G-code is processed or published.
+fn accepts(flag: &Cell<bool>, value: f64) -> bool {
+    // GCodeWriter.cpp:1683–1705 casts the rounded double to int64_t.
+    // Non-finite values have no integer representation; do not enter the
+    // fixed formatter, and latch the refusal for the current emission.
+    let finite = value.is_finite();
+    if !finite {
+        flag.set(true);
+    }
+    finite
+}
+
+/// The writer builds each layer in memory. Latch conversion failure on this
+/// emission's state so callers can discard the layer before its G-code is
+/// processed or published.
 #[derive(Default)]
-pub(in crate::project_slice::gcode_emit) struct FeedrateFormatter(Cell<bool>);
+pub(in crate::project_slice::gcode_emit) struct FeedrateFormatter(Rc<Cell<bool>>);
 
 impl FeedrateFormatter {
+    pub(super) fn latch(&self) -> Rc<Cell<bool>> {
+        Rc::clone(&self.0)
+    }
+
     #[inline]
     pub(super) fn push(&self, output: &mut Vec<u8>, value: f64) {
-        if self.accepts(value) {
+        if accepts(&self.0, value) {
             push_fixed(output, value, 3);
         }
     }
 
     #[inline(always)]
     pub(super) fn write_at(&self, buf: &mut [u8], pos: usize, value: f64) -> usize {
-        if self.accepts(value) {
+        if accepts(&self.0, value) {
             format_fixed_at(buf, pos, value, 3)
         } else {
             pos
@@ -27,82 +43,88 @@ impl FeedrateFormatter {
     }
 
     pub(in crate::project_slice::gcode_emit) fn format(&self, value: f64) -> String {
-        if self.accepts(value) {
+        if accepts(&self.0, value) {
             fixed_string(value, 3)
         } else {
             String::new()
         }
     }
 
-    fn accepts(&self, value: f64) -> bool {
-        // GCodeWriter.cpp:1683–1705 casts the rounded double to int64_t.
-        // NaN has no integer representation; do not enter the fixed formatter.
-        let finite = value.is_finite();
-        if !finite {
-            self.0.set(true);
-        }
-        finite
-    }
-
     pub(in crate::project_slice::gcode_emit) fn check(
         &self,
         traversal: &PreparedPostClassicTraversal,
     ) -> Result<(), SliceError> {
-        if !self.0.get() {
+        if !self.0.replace(false) {
             return Ok(());
         }
-        let settings = &traversal.resolved.views.full;
-        Err(SliceError::NonFiniteFeedrate {
-            plate_index: traversal.project.first_plate_id(),
-            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-            wall_loops: settings.process.region.wall_loops.0,
-            sparse_infill_density: f64::from(
-                settings.process.region.sparse_infill_density.0 as f32,
-            ),
-        })
+        Err(SliceError::nonfinite_feedrate(
+            &traversal.resolved.views.full,
+            traversal.project.first_plate_id(),
+        ))
     }
 }
 
 /// GCodeFormatter precision for a single writer move. Feedrate always uses three digits.
-#[derive(Clone, Copy)]
-pub(in crate::project_slice::gcode_emit) struct Precision(pub(super) bool);
+#[derive(Clone)]
+pub(in crate::project_slice::gcode_emit) struct Precision(
+    pub(super) bool,
+    pub(super) Rc<Cell<bool>>,
+);
 
 impl Precision {
     #[inline(always)]
-    fn axis_digits(self) -> usize {
+    fn axis_digits(&self) -> usize {
         if self.0 { 4 } else { 3 }
     }
 
     #[inline(always)]
-    fn e_digits(self) -> usize {
+    fn e_digits(&self) -> usize {
         if self.0 { 6 } else { 5 }
     }
 
-    pub(in crate::project_slice::gcode_emit) fn axis(self, value: f64) -> String {
-        fixed_string(value, self.axis_digits())
+    pub(in crate::project_slice::gcode_emit) fn axis(&self, value: f64) -> String {
+        if accepts(&self.1, value) {
+            fixed_string(value, self.axis_digits())
+        } else {
+            String::new()
+        }
     }
 
     #[inline]
-    pub(super) fn push_axis(self, output: &mut Vec<u8>, value: f64) {
-        push_fixed(output, value, self.axis_digits());
+    pub(super) fn push_axis(&self, output: &mut Vec<u8>, value: f64) {
+        if accepts(&self.1, value) {
+            push_fixed(output, value, self.axis_digits());
+        }
     }
 
     #[inline(always)]
-    pub(super) fn write_axis_at(self, buf: &mut [u8], pos: usize, value: f64) -> usize {
-        format_fixed_at(buf, pos, value, self.axis_digits())
+    pub(super) fn write_axis_at(&self, buf: &mut [u8], pos: usize, value: f64) -> usize {
+        if accepts(&self.1, value) {
+            format_fixed_at(buf, pos, value, self.axis_digits())
+        } else {
+            pos
+        }
     }
 
-    pub(super) fn extrusion(self, value: f64) -> String {
-        fixed_string(value, self.e_digits())
+    pub(super) fn extrusion(&self, value: f64) -> String {
+        if accepts(&self.1, value) {
+            fixed_string(value, self.e_digits())
+        } else {
+            String::new()
+        }
     }
 
     #[inline(always)]
-    pub(super) fn write_extrusion_at(self, buf: &mut [u8], pos: usize, value: f64) -> usize {
-        format_fixed_at(buf, pos, value, self.e_digits())
+    pub(super) fn write_extrusion_at(&self, buf: &mut [u8], pos: usize, value: f64) -> usize {
+        if accepts(&self.1, value) {
+            format_fixed_at(buf, pos, value, self.e_digits())
+        } else {
+            pos
+        }
     }
 
     #[inline(always)]
-    pub(super) fn quantize_xyz(self, value: f64) -> f64 {
+    pub(super) fn quantize_xyz(&self, value: f64) -> f64 {
         if self.0 {
             (value * 10_000.0).round() * 0.0001
         } else {

@@ -7,7 +7,7 @@ impl Serialize for PrinterRemainingOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(66))?;
+        let mut map = serializer.serialize_map(Some(67))?;
         map.serialize_entry("adaptive_bed_mesh_margin", &self.adaptive_bed_mesh_margin)?;
         map.serialize_entry("bbl_use_printhost", &self.bbl_use_printhost)?;
         map.serialize_entry("bed_custom_model", &self.bed_custom_model)?;
@@ -39,6 +39,7 @@ impl Serialize for PrinterRemainingOptions {
         )?;
         map.serialize_entry("extruder_clearance_radius", &self.extruder_clearance_radius)?;
         map.serialize_entry("extruder_printable_area", &self.extruder_printable_area)?;
+        map.serialize_entry("extruder_max_nozzle_count", &self.extruder_max_nozzle_count)?;
         map.serialize_entry("extruder_printable_height", &self.extruder_printable_height)?;
         map.serialize_entry("extruder_variant_list", &self.extruder_variant_list)?;
         map.serialize_entry("flashforge_serial_number", &self.flashforge_serial_number)?;
