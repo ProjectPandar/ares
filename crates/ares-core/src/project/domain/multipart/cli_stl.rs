@@ -79,7 +79,7 @@ impl CliModel {
             }
             return Ok(Self::Saved(Box::new(project)));
         }
-        let mut model = crate::project::load::read_cli_geometry(input, name, first)?;
+        let mut model = crate::project::load::read_cli_geometry(input, name, first, selection)?;
         for object in &mut model.objects {
             object.source_model_path = name.to_owned();
         }

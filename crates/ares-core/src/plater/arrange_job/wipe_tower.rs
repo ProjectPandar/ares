@@ -11,14 +11,14 @@ use super::{MAX_NUM_PLATES, needs_wipe_tower, prepare};
 use crate::SliceError;
 use crate::arrangement::imex_zones::ImexZoneLayout;
 use crate::arrangement::{ArrangeParams, ArrangePolygon};
-use crate::geometry::{ExPolygon, JoinType, Point, Polygon, offset_paths};
 use crate::options::{ProcessPrintSequence, ProcessTimelapseType};
 use crate::plater::PlaterSession;
 use crate::plater::plate_list::{Relocation, Towers, tower_seed_position};
+use crate::project_slice::gcode_emit::wipe_tower_estimate::auto_brim_by_height;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
-use crate::project_slice::gcode_emit::wipe_tower_estimate::{
-    auto_brim_by_height, first_layer_outline, resolve_wipe_tower_type,
-};
+
+mod shown;
+use shown::{ShownTower, preview_box};
 
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
@@ -58,74 +58,6 @@ pub(in crate::plater) fn set_at(values: &mut Vec<f64>, index: usize, value: f64)
         values.resize(index + 1, first);
     }
     values[index] = value;
-}
-
-/// `GLCanvas3D::WipeTowerInfo` of a plate's tower volume: its box with the brim and the
-/// position clamped onto the plate.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct ShownTower {
-    bb: ([f64; 2], [f64; 2]),
-    pos: [f64; 2],
-}
-
-impl ShownTower {
-    /// `WipeTower::get_arrange_polygon` through `get_wipetower_arrange_poly`: a fixed virtual
-    /// item on bed 0 with a raised priority.
-    pub(super) fn arrange_polygon(&self) -> ArrangePolygon {
-        let scaled = |value: f64| (value / 1e-6) as i64;
-        let (min, max) = self.bb;
-        let contour = Polygon::new(vec![
-            Point::new(scaled(min[0]), scaled(min[1])),
-            Point::new(scaled(max[0]), scaled(min[1])),
-            Point::new(scaled(max[0]), scaled(max[1])),
-            Point::new(scaled(min[0]), scaled(max[1])),
-        ]);
-        ArrangePolygon {
-            poly: ExPolygon::new(contour, Vec::new()),
-            translation: Point::new(scaled(self.pos[0]), scaled(self.pos[1])),
-            name: "WipeTower".to_owned(),
-            is_virt_object: true,
-            is_wipe_tower: true,
-            priority: 1,
-            bed_idx: 0,
-            ..ArrangePolygon::default()
-        }
-    }
-}
-
-/// The 2D box of `load_wipe_tower_preview`'s shell, its height last: the `float` cube and, with a
-/// brim, the brim slab under the first-layer outline grown by it. `None` where no volume loads.
-fn preview_box(
-    config: &DynamicPrintConfig,
-    (width, depth, height): (f32, f32, f32),
-    brim: f32,
-) -> Option<([f32; 2], [f32; 2], f32)> {
-    if depth < 0.01 {
-        return None;
-    }
-    let height = if height == 0.0 { 0.1 } else { height };
-    let (mut min, mut max, mut top) = ([0.0_f32; 2], [width, depth], height);
-    if brim > 0.0 {
-        let outline = first_layer_outline(
-            config,
-            resolve_wipe_tower_type(config),
-            (f64::from(width), f64::from(depth), f64::from(height)),
-        );
-        let delta = (brim / 1e-6_f32) as i64 as f32;
-        let grown = offset_paths(std::slice::from_ref(&outline), delta, JoinType::Miter, 3.0)
-            .expect("brim outline");
-        let slab = grown.first().unwrap_or(&outline);
-        // `its_make_rib_brim`: no slab under an outline smaller than `scaled(EPSILON)`.
-        if slab.area() >= (EPSILON / 1e-6).trunc() {
-            for point in slab.points() {
-                let (x, y) = (point.x() as f32 * 1e-6_f32, point.y() as f32 * 1e-6_f32);
-                min = [min[0].min(x), min[1].min(y)];
-                max = [max[0].max(x), max[1].max(y)];
-            }
-            top = top.max(0.2);
-        }
-    }
-    Some((min, max, top))
 }
 
 impl PlaterSession {

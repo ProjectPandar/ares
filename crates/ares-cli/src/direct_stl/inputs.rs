@@ -166,6 +166,20 @@ pub(super) fn load_models(
     let mut filename = String::new();
     for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
+        if index == 0
+            && ext.as_deref() == Some("3mf")
+            && path.exists()
+            && (filament_ids.requested() || !args.clone_objects.is_empty())
+        {
+            args.diagnostics.error(format_args!(
+                "can not load 3mf when set loaded_filament_ids or clone_objects"
+            ));
+            return Err(CliFailure::invalid_parameters(
+                #[cfg(target_os = "linux")]
+                output,
+                String::new(),
+            ));
+        }
         if path
             .to_string_lossy()
             .to_ascii_lowercase()
@@ -328,7 +342,9 @@ pub(super) fn load_models(
     Ok(LoadedModels {
         mesh: matches!(
             models.as_slice(),
-            [ares_core::CliModel::Obj(_) | ares_core::CliModel::Drc(_)]
+            [ares_core::CliModel::Obj(..)
+                | ares_core::CliModel::Amf(..)
+                | ares_core::CliModel::Drc(..)]
         ),
         models,
         imported,
