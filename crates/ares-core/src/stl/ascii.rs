@@ -72,12 +72,9 @@ pub(super) fn parse(input: &[u8]) -> Result<(Vec<Facet>, ReadStats), SliceError>
             [0.0; 3]
         };
         cursor.skip_space();
-        if !cursor.literal(b"outer") {
-            return Err(malformed());
-        }
-        cursor.skip_space();
-        if !cursor.literal(b"loop") {
-            return Err(malformed());
+        if cursor.literal(b"outer") {
+            cursor.skip_space();
+            let _ = cursor.literal(b"loop");
         }
         let mut vertices = [Point3::new(0.0, 0.0, 0.0); 3];
         for vertex in &mut vertices {
@@ -173,7 +170,9 @@ impl<'a> Cursor<'a> {
         }
         let mut line = Vec::new();
         while line.len() < max {
-            let byte = self.peek()?;
+            let Some(byte) = self.peek() else {
+                break;
+            };
             self.pos += 1;
             line.push(byte);
             if byte == b'\n' {
@@ -195,13 +194,9 @@ fn marker_line(line: &[u8], marker: &[u8]) -> bool {
             .is_some_and(|byte| matches!(byte, b'\r' | b'\n' | b' ' | b'\t'))
 }
 
-// C scanf %f uses strtof's longest prefix grammar.
+// glibc scanf %f uses strtof with one byte of lookahead.
 fn float_prefix(bytes: &[u8]) -> Option<(f32, usize)> {
-    let negative = match bytes.first() {
-        Some(b'+') => false,
-        Some(b'-') => true,
-        _ => false,
-    };
+    let negative = bytes.first() == Some(&b'-');
     let prefix = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
     let rest = &bytes[prefix..];
     if starts_with_ignore_case(rest, b"infinity") {
@@ -218,20 +213,24 @@ fn float_prefix(bytes: &[u8]) -> Option<(f32, usize)> {
         } else {
             f32::INFINITY
         };
+        if matches!(rest.get(3), Some(b'i' | b'I')) {
+            return None;
+        }
         return Some((value, prefix + 3));
     }
     if starts_with_ignore_case(rest, b"nan") {
         let mut consumed = 3;
         if rest.get(3) == Some(&b'(') {
             let body = &rest[4..];
-            let close = body.iter().position(|&byte| byte == b')');
-            let invalid = body
+            let close = body
                 .iter()
                 .position(|&byte| !(byte.is_ascii_alphanumeric() || byte == b'_'));
             if let Some(close) = close
-                && invalid.is_none_or(|invalid| close < invalid)
+                && body[close] == b')'
             {
                 consumed = 4 + close + 1;
+            } else {
+                return None;
             }
         }
         let value = if negative { -f32::NAN } else { f32::NAN };
@@ -240,7 +239,6 @@ fn float_prefix(bytes: &[u8]) -> Option<(f32, usize)> {
     if rest.starts_with(b"0x") || rest.starts_with(b"0X") {
         return hex_float(rest, negative, prefix);
     }
-    let start = 0;
     let mut pos = prefix;
     let digits_start = pos;
     while bytes.get(pos).is_some_and(u8::is_ascii_digit) {
@@ -267,11 +265,12 @@ fn float_prefix(bytes: &[u8]) -> Option<(f32, usize)> {
         while bytes.get(exponent).is_some_and(u8::is_ascii_digit) {
             exponent += 1;
         }
-        if exponent > exponent_digits {
-            pos = exponent;
+        if exponent == exponent_digits {
+            return None;
         }
+        pos = exponent;
     }
-    let text = std::str::from_utf8(&bytes[start..pos]).ok()?;
+    let text = std::str::from_utf8(&bytes[..pos]).ok()?;
     Some((text.parse::<f32>().ok()?, pos))
 }
 
@@ -312,11 +311,12 @@ fn hex_float(rest: &[u8], negative: bool, prefix: usize) -> Option<(f32, usize)>
                 .saturating_add(i32::from(rest[scan] - b'0'));
             scan += 1;
         }
-        if scan > digits_start {
-            pos = scan;
-            if negative_exp {
-                exponent = -exponent;
-            }
+        if scan == digits_start {
+            return None;
+        }
+        pos = scan;
+        if negative_exp {
+            exponent = -exponent;
         }
     }
     let value = mantissa * 2_f64.powi(exponent);

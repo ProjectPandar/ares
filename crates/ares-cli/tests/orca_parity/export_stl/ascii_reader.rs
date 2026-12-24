@@ -109,6 +109,50 @@ fn accepted_variants() -> Vec<(String, Vec<u8>)> {
     truncated_facet.extend_from_slice(&loose.as_bytes()[..70]);
     variants.push(("truncated-facet".to_owned(), truncated_facet));
     variants.push(("crlf".to_owned(), base.replace('\n', "\r\n").into_bytes()));
+    let one_missing = format!(
+        "{}{}",
+        replace_once(&base, "    outer loop\n", ""),
+        "exported by tool\n"
+    );
+    variants.push(("outer-missing-one".to_owned(), one_missing.into_bytes()));
+    let all_missing = format!(
+        "{}{}",
+        base.replace("    outer loop\n", ""),
+        "exported by tool\n".repeat(12)
+    );
+    variants.push(("outer-missing-all".to_owned(), all_missing.into_bytes()));
+    variants.push((
+        "outer-only".to_owned(),
+        base.replace("    outer loop\n", "    outer\n").into_bytes(),
+    ));
+    variants.push((
+        "nan-ind-vertex".to_owned(),
+        replace_once(
+            &base,
+            "      vertex 0 0 0\n",
+            "      vertex -nan(ind) -nan(ind) -nan(ind)\n",
+        )
+        .into_bytes(),
+    ));
+    let without_endsolid = base.strip_suffix("endsolid box\n").unwrap();
+    let head = without_endsolid.strip_suffix("  endfacet\n").unwrap();
+    for (name, tail) in [
+        ("eof-endfacet-space", "  endfacet "),
+        ("eof-endfacet-cr", "  endfacet\r"),
+        ("eof-endfacet-done", "  endfacet done"),
+    ] {
+        variants.push((name.to_owned(), format!("{head}{tail}").into_bytes()));
+    }
+    let rotated: Vec<Facet> = box_facets()
+        .into_iter()
+        .map(|facet| facet.map(|point| [-point[2], point[1], point[0]]))
+        .collect();
+    let invalid_normal = replace_once(
+        &format!("solid box\n{}endsolid box\n", ascii_body(&rotated)),
+        "facet normal 0 0 0",
+        "facet normal 1e- 0 0",
+    );
+    variants.push(("normal-1e-dash".to_owned(), invalid_normal.into_bytes()));
     variants
 }
 
@@ -147,6 +191,28 @@ fn refused_variants() -> Vec<(String, Vec<u8>)> {
             "comment-line".to_owned(),
             base.replace("solid box\n", "solid box\n# made by hand\n")
                 .into_bytes(),
+        ),
+        (
+            "eof-endfacet".to_owned(),
+            base.strip_suffix("endsolid box\n")
+                .unwrap()
+                .strip_suffix("\n")
+                .unwrap()
+                .to_owned()
+                .into_bytes(),
+        ),
+        (
+            "glued-0endloop".to_owned(),
+            replace_once(
+                &base,
+                "      vertex 0 0 0\n",
+                "      vertex 0 20 0endloop\n",
+            )
+            .into_bytes(),
+        ),
+        (
+            "infinit-vertex".to_owned(),
+            replace_once(&base, "      vertex 0 0 0\n", "      vertex 0 0 infinit\n").into_bytes(),
         ),
     ]
 }

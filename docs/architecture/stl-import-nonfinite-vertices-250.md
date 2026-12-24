@@ -17,6 +17,10 @@ removes isolated infinite facets with the ordinary unconnected pass.
 - Binary and ASCII readers store finite and infinite vertex coordinates;
   a facet with any NaN vertex coordinate leaves a zeroed facet slot at its
   input position instead of failing the file.
+- Read statistics (`min`/`max`, `shortest_edge`, `bounding_diameter`) are
+  collected while reading, after the NaN skip (`stlinit.cpp:297-310`), so a
+  skipped slot changes neither the first facet nor the bounding box; a real
+  all-zero facet still counts, and an all-skipped file keeps zero statistics.
 - The ASCII facet normal uses the three-token parser, with a non-numeric
   normal reset to zero as in `stlinit.cpp:272-279`; non-finite normal tokens
   are accepted.

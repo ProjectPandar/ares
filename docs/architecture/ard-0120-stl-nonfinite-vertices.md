@@ -18,10 +18,11 @@ behaviour is not portable and must not be copied.
 
 ## Decision
 
-- STL binary and ASCII readers follow `stlinit.cpp:297-308`: NaN vertex
-  coordinates replace the facet slot by the zeroed facet, and infinite
-  coordinates are admitted unchanged. Repair and shared-vertex extraction run
-  on that facet state.
+- STL binary and ASCII readers follow `stlinit.cpp:297-310`: NaN vertex
+  coordinates replace the facet slot by the zeroed facet and do not enter the
+  read statistics (`min`/`max`, `shortest_edge`, `bounding_diameter`), while
+  infinite coordinates are admitted unchanged. Repair and shared-vertex
+  extraction run on that facet state.
 - `load_model` exposes the repaired indexed geometry `stlinit.cpp` produced,
   including infinite coordinates if they survive.
 - Any consumer that builds a project/slicing/export mesh (`ImportedStl::read`,
