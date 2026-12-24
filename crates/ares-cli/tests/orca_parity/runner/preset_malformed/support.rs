@@ -16,18 +16,18 @@ use crate::{
     runner::repo_root,
 };
 
-pub(super) const LOAD: [&str; 4] = [
+pub(crate) const LOAD: [&str; 4] = [
     "--load-settings",
     "machine.json;process.json",
     "--load-filaments",
     "pla.json;petg.json",
 ];
-pub(super) const SLICE: [&str; 4] = ["--slice", "1", "--outputdir", "out"];
-pub(super) const SETTINGS: [&str; 2] = ["--export-settings", "out/s.json"];
-pub(super) const THREE_MF: [&str; 2] = ["--export-3mf", "out/x.3mf"];
-pub(super) const STL: [&str; 3] = ["--export-stl", "--outputdir", "out"];
+pub(crate) const SLICE: [&str; 4] = ["--slice", "1", "--outputdir", "out"];
+pub(crate) const SETTINGS: [&str; 2] = ["--export-settings", "out/s.json"];
+pub(crate) const THREE_MF: [&str; 2] = ["--export-3mf", "out/x.3mf"];
+pub(crate) const STL: [&str; 3] = ["--export-stl", "--outputdir", "out"];
 
-pub(super) fn fixture_root(name: &str) -> PathBuf {
+pub(crate) fn fixture_root(name: &str) -> PathBuf {
     tempfile::Builder::new()
         .prefix(&format!("preset-malformed-{name}-"))
         .tempdir_in(crate::artifacts::root_from_env().unwrap())

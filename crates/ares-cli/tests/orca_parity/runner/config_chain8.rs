@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
 
 #[path = "config_chain8/support.rs"]
-mod support;
+pub(crate) mod support;
 
 use serde_json::json;
 
