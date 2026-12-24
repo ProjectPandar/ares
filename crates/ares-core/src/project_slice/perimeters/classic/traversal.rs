@@ -246,6 +246,30 @@ impl PostClassicTraversalPrintObject {
         (count != 0).then(|| total / count as f32)
     }
 
+    /// Sum and count of perimeter flow spacing over non-empty regions
+    /// (`LayerRegion::slices` non-empty, `AvoidCrossingPerimeters.cpp:533-551`).
+    pub(in crate::project_slice) fn perimeter_spacing_sum_count(
+        &self,
+        layer_index: usize,
+    ) -> (f64, usize) {
+        let prelude = &self.predecessor.predecessor.predecessor.predecessor;
+        let mut total = 0.0;
+        let mut count = 0;
+        for record in prelude
+            .object
+            .records
+            .iter()
+            .skip(layer_index)
+            .step_by(self.physical_layers().len())
+            .flatten()
+            .filter(|record| !prelude.object.current_slices(record).is_empty())
+        {
+            total += f64::from(record.perimeter_flow.spacing);
+            count += 1;
+        }
+        (total, count)
+    }
+
     /// External perimeter flow width of the record's region in millimetres
     /// (`get_external_perimeter_width`,
     /// `AvoidCrossingPerimeters.cpp:531-545`).
