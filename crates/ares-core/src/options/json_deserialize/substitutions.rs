@@ -239,6 +239,7 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                     _ => continue,
                 };
                 let Some(new_value) = substitute_bool_wire(definition, &wire) else {
+                    normalize_valid_vector(definition.kind, value, &wire);
                     continue;
                 };
                 substitutions.push(ConfigSubstitution::new(key, &wire, &new_value));
@@ -298,6 +299,7 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                 let type_keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
                 let entries_valid = |entry: &str| type_keys.contains(&entry) || entry == "nil";
                 if entries.iter().copied().all(entries_valid) {
+                    normalize_valid_vector(definition.kind, value, &wire);
                     continue;
                 }
                 substitutions.push(ConfigSubstitution::new(
@@ -311,6 +313,14 @@ pub(crate) fn normalize_unknown_wire_substitutions(
         }
     }
     substitutions
+}
+
+fn normalize_valid_vector(kind: OptionValueKind, value: &mut RawConfigValue, wire: &str) {
+    if matches!(value, RawConfigValue::List(_))
+        && let Ok(decoded) = decode(kind, wire)
+    {
+        *value = decoded;
+    }
 }
 
 /// `ConfigHelpers::enum_looks_like_true_value` (`Config.hpp:96-99`).
