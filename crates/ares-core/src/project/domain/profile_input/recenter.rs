@@ -77,9 +77,7 @@ impl SavedCliBed {
         }
         let exclusion = &printer.bed_exclude_area.0;
         let same_exclusion = exclusion.iter().map(|p| (p.x, p.y)).eq(self.exclusion);
-        let frame_compatible = self.rectangle_at_origin
-            && (area[0].x, area[0].y) == (0.0, 0.0)
-            && self.belt_printer == printer.belt_printer.0;
+        let frame_compatible = self.rectangle_at_origin && (area[0].x, area[0].y) == (0.0, 0.0);
         if old != dimensions {
             let exclude = exclusion_span_or_zero(exclusion);
             return recenter_changed_bed(
