@@ -226,22 +226,20 @@ impl<'a> ProjectPresetRefresh<'a> {
             Some(project) => project.into_profile_project()?,
             None => crate::project::load_project_for_profiles(input)?,
         };
-        let saved_bed = match self.source {
+        let recenter = match self.source {
             RefreshSource::Native {
                 slice_plate: Some(plate),
                 enable_timelapse,
                 ..
-            } => project
-                .capture_cli_refresh_bed()
-                .map(|bed| (bed, (plate != 0).then_some(plate), enable_timelapse)),
+            } => Some(((plate != 0).then_some(plate), enable_timelapse)),
             _ => None,
         };
         let cli_policy = (validate_post_process, connection_fields);
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
-        let project = match saved_bed {
-            Some((bed, plate, enable_timelapse)) => {
-                bed.recenter(project, plate, enable_timelapse)?
+        let project = match recenter {
+            Some((plate, enable_timelapse)) => {
+                project.recenter_cli_once(plate, enable_timelapse)?
             }
             None => project,
         };

@@ -127,6 +127,7 @@ pub fn load_cli_inspect_project_with_options(
             Ok,
         )?
     };
+    project = project.recenter_cli_once(None, false)?;
     project.apply_cli_saved_transforms(None, options.transforms)?;
     if options.repair {
         project.repair_volumes()?;

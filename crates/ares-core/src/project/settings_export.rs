@@ -45,6 +45,7 @@ pub(crate) fn export_loaded_project_settings(
     preparation: flush_matrix::PreparationContext,
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
+    project = project.recenter_cli_once(None, false)?;
     let overrides = ConfigOverrides::default();
     let filament_count = project.cli_filament_count();
     // OrcaSlicer.cpp:1894 creates upward_compatible_machine only for a BBL-family 3MF.
