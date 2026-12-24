@@ -237,14 +237,19 @@ pub(super) fn prepare_region_slices(
     let (plan, volumes, bounds) = bounded.into_parts();
     let mut working_slices = volumes.into_iter().map(convert::volume).collect::<Vec<_>>();
     working_slices.sort_by_key(|volume| volume.occurrence_id);
-    // Downstream only reads layer 0 (`RawBrimVolume::first_layer`).
+    // `PrintObjectSlice.cpp:557-577` tests volume intersections on every layer; negative
+    // volumes only use the first layer (`PrintObjectSlice.cpp:676-693`).
     let volume_slices = working_slices
         .iter()
         .map(|volume| VolumeSlices {
             source_volume_index: volume.source_volume_index,
             occurrence_id: volume.occurrence_id,
             volume_type: volume.volume_type,
-            layers: volume.layers.first().cloned().into_iter().collect(),
+            layers: if volume.volume_type == ProjectVolumeType::ModelPart {
+                volume.layers.clone()
+            } else {
+                volume.layers.first().cloned().into_iter().collect()
+            },
         })
         .collect();
     let VolumeRegionGraph {

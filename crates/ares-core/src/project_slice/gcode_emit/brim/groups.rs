@@ -9,6 +9,8 @@ use crate::{
 };
 
 use super::{brim_geometry_error, scaled_f64};
+mod intersection;
+use intersection::{PositiveVolume, volumes_intersect};
 
 pub(in crate::project_slice) type FirstLayerGroup = (u64, Vec<usize>, Vec<geometry::ExPolygon>);
 
@@ -173,27 +175,44 @@ pub(super) fn group_volume_slices(
     offset_value: f64,
 ) -> Result<Vec<BrimVolumeGroup>, SliceError> {
     use geometry::{JoinType, offset_expolygons};
-    // PrintObjectSlice.cpp:517-596: simplify every volume slice, then use
-    // the fixed +0.05mm safety offset for doesVolumeIntersect.
+    // PrintObjectSlice.cpp:557-609: simplify every volume slice, then use
+    // the fixed +0.05mm safety offset for doesVolumeIntersect on every layer.
     let offset = offset_value;
     let mut positive = Vec::new();
     let mut negative = Vec::new();
     for volume in slices {
-        let mut raw = volume.first_layer;
-        for expolygon in &mut raw {
-            expolygon.douglas_peucker(resolution);
-        }
-        let expanded = offset_expolygons(&raw, offset as f32, JoinType::Miter, 3.0)
-            .map_err(brim_geometry_error)?;
-        let entry = (volume.source_volume_index, raw, expanded);
         if volume.volume_type == ProjectVolumeType::NegativeVolume {
-            negative.push(entry);
+            let mut raw = volume.layers.into_iter().next().unwrap_or_default();
+            for expolygon in &mut raw {
+                expolygon.douglas_peucker(resolution);
+            }
+            negative.push(raw);
         } else if volume.volume_type == ProjectVolumeType::ModelPart {
-            positive.push(entry);
+            let mut layers = volume.layers;
+            for layer in &mut layers {
+                layer
+                    .iter_mut()
+                    .for_each(|expolygon| expolygon.douglas_peucker(resolution));
+            }
+            let first_layer = layers.first().cloned().unwrap_or_default();
+            let mut expanded_layers = Vec::with_capacity(layers.len());
+            let mut layer_bboxes = Vec::with_capacity(layers.len());
+            for layer in &layers {
+                let expanded = offset_expolygons(layer, offset as f32, JoinType::Miter, 3.0)
+                    .map_err(brim_geometry_error)?;
+                layer_bboxes.push(geometry::BoundingBox::from_expolygons(&expanded));
+                expanded_layers.push(expanded);
+            }
+            positive.push(PositiveVolume {
+                source_volume_index: volume.source_volume_index,
+                first_layer,
+                expanded_layers,
+                layer_bboxes,
+            });
         }
     }
-    // PrintObjectSlice.cpp:517-596 doesVolumeIntersect: union-find over
-    // volume indices, retaining the first volume as the group representative.
+    // PrintObjectSlice.cpp:580-663 groupingVolumes: union-find over volume
+    // indices, retaining the first volume as the group representative.
     let mut parent: Vec<usize> = (0..positive.len()).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
@@ -204,10 +223,7 @@ pub(super) fn group_volume_slices(
     }
     for (i, left) in positive.iter().enumerate() {
         for (j, right) in positive.iter().enumerate().skip(i + 1) {
-            let intersects = !geometry::intersection_ex(&left.2, &right.2)
-                .map_err(brim_geometry_error)?
-                .is_empty();
-            if !intersects {
+            if !volumes_intersect(left, right)? {
                 continue;
             }
             let ri = root(&mut parent, i);
@@ -234,8 +250,12 @@ pub(super) fn group_volume_slices(
             group_index.insert(r, index);
             index
         };
-        groups[index].volume_ids.push(positive_volume.0);
-        groups[index].slices.extend(positive_volume.1.clone());
+        groups[index]
+            .volume_ids
+            .push(positive_volume.source_volume_index);
+        groups[index]
+            .slices
+            .extend(positive_volume.first_layer.clone());
     }
     // :517-596 unions the group's expanded polygons and contracts by the
     // offset before the final Douglas-Peucker pass.
@@ -252,7 +272,7 @@ pub(super) fn group_volume_slices(
     // PrintObjectSlice.cpp:608-626 applyNegtiveVolumes: append negative
     // first-layer slices, difference them from each group, then simplify.
     let mut neg_total = Vec::new();
-    for (_, raw, _) in negative {
+    for raw in negative {
         neg_total.extend(raw);
     }
     if !neg_total.is_empty() {

@@ -105,7 +105,7 @@ pub(in crate::project_slice) struct RawFirstLayerGroup {
 pub(in crate::project_slice) struct RawBrimVolume {
     pub(in crate::project_slice) source_volume_index: usize,
     pub(in crate::project_slice) volume_type: crate::ProjectVolumeType,
-    pub(in crate::project_slice) first_layer: Vec<ExPolygon>,
+    pub(in crate::project_slice) layers: Vec<Vec<ExPolygon>>,
 }
 
 impl PostCompensationPrintObject {
@@ -268,7 +268,7 @@ fn apply_object_compensation(
         .map(|volume| RawBrimVolume {
             source_volume_index: volume.source_volume_index(),
             volume_type: volume.volume_type(),
-            first_layer: volume.into_first_layer(),
+            layers: volume.into_layers(),
         })
         .collect::<Vec<_>>();
     let backups = if object.regions.len() > 1 {
