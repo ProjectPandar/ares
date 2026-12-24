@@ -116,6 +116,7 @@ pub(super) fn slice_load_settings_source(
                     allow_rotations: context.cli_arrange_rotations,
                     align_to_y_axis: context.cli_align_to_y_axis,
                     plain_load: true,
+                    transforms: context.cli_saved_transforms(),
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,
                 }
@@ -126,6 +127,7 @@ pub(super) fn slice_load_settings_source(
                     allow_rotations: context.cli_arrange_rotations,
                     align_to_y_axis: context.cli_align_to_y_axis,
                     plain_load: false,
+                    transforms: context.cli_saved_transforms(),
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,
                 }
