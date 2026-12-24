@@ -11,9 +11,7 @@ pub(crate) enum CliPlatePlacement {
 
 fn empty_import_error() -> SliceError {
     // Model::read_from_file (Model.cpp:500–501).
-    SliceError::NoSuitableObjects(
-        "The supplied file couldn't be read because it's empty.".to_owned(),
-    )
+    SliceError::EmptySelectedPlate
 }
 
 impl Project {
@@ -128,7 +126,7 @@ impl Project {
             && !self
                 .objects
                 .iter()
-                .any(|object| plate.lists_object(object.id()))
+                .any(|object| plate.lists_object(object.id()) && !object.volumes().is_empty())
         {
             return Err(empty_import_error());
         }

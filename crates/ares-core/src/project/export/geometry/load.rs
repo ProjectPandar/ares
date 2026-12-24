@@ -272,10 +272,16 @@ fn plain(input: &[u8], filename: &str, options: PlainLoadOptions) -> Result<Plai
     }
     let fresh = fresh_volumes(project.objects(), copy_count);
     let (project, orders) = if arrange_enabled {
+        let overrides = crate::ConfigOverrides::default();
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            &project.documents().project_settings_raw,
+            &overrides,
+        )?;
         crate::plater::arrange_cli_plain_project_with_order(
             project,
             options.allow_rotations,
             options.align_to_y_axis,
+            Some((&preparation, &overrides)),
         )?
     } else {
         (project, std::collections::BTreeMap::new())

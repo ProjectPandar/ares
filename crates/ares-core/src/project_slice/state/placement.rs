@@ -57,12 +57,20 @@ fn needs_sequential_arrange(project: &Project, plate: u32, saved: [f32; 3]) -> b
             == ProcessPrintSequence::ByObject
 }
 
+type ArrangeContext<'a> = (
+    Option<u32>,
+    bool,
+    Option<[f32; 3]>,
+    Option<(
+        &'a crate::options::flush_matrix::PreparationContext,
+        &'a crate::ConfigOverrides,
+    )>,
+);
+
 pub(super) fn arrange(
     project: Project,
     input: ProjectInput<'_>,
-    plate: Option<u32>,
-    refreshed: bool,
-    old_clearance: Option<[f32; 3]>,
+    (plate, refreshed, old_clearance, preparation): ArrangeContext<'_>,
 ) -> Result<(Project, bool), SliceError> {
     if !project.documents().bbl_family_3mf {
         if let ProjectInput::SavedCliBytes {
@@ -73,7 +81,12 @@ pub(super) fn arrange(
         } = input
             && !arrange.disabled()
         {
-            return plater::arrange_cli_plain_project(project, allow_rotations, align_to_y_axis);
+            return plater::arrange_cli_plain_project(
+                project,
+                allow_rotations,
+                align_to_y_axis,
+                preparation,
+            );
         }
         return Ok((project, false));
     }
@@ -110,13 +123,14 @@ pub(super) fn arrange(
                 plate,
                 (rotations, multicolor, align),
                 (input.duplicate_count(), input.skip_objects()),
+                preparation,
             )?;
             project.cli_plate_placement = crate::project::CliPlatePlacement::Arranged;
             project
         }
         // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack saved plates on the refreshed grid.
         None if refreshed || matches!(input, ProjectInput::SavedCliBytes { .. }) => {
-            plater::arrange_cli_saved_project(project, rotations, multicolor)?
+            plater::arrange_cli_saved_project(project, rotations, multicolor, preparation)?
         }
         None => project,
     };

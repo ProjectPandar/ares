@@ -322,6 +322,7 @@ pub(super) fn load_profile_slice(
         && (matches!(arrange, crate::CliArrangeMode::Force) || project.input.duplicate_count() > 0)
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
+        let prep = Some((&preparation, project.overrides));
         loaded = crate::plater::arrange_cli_project_plate(
             loaded,
             plate,
@@ -330,6 +331,7 @@ pub(super) fn load_profile_slice(
                 project.input.duplicate_count(),
                 project.input.skip_objects(),
             ),
+            prep,
         )?;
     }
     let (mut loaded, arranged_without_rotations) = match project.input {
@@ -346,12 +348,18 @@ pub(super) fn load_profile_slice(
             crate::project::assembly::AssemblySource::Model(_)
                 if profile.placement == Placement::Arrange =>
             {
-                crate::plater::arrange_cli_assembly(loaded, assembly.arrange_options)?
+                let prep = (&preparation, project.overrides);
+                crate::plater::arrange_cli_assembly(loaded, assembly.arrange_options, prep)?
             }
             _ => (loaded, false),
         },
         ProjectInput::SavedModel(..) if profile.placement == Placement::Arrange => (
-            crate::plater::arrange_cli_saved_project(loaded, allow_rotations, None)?,
+            crate::plater::arrange_cli_saved_project(
+                loaded,
+                allow_rotations,
+                None,
+                Some((&preparation, project.overrides)),
+            )?,
             false,
         ),
         ProjectInput::Model(_) if profile.placement == Placement::Arrange => {
@@ -371,9 +379,12 @@ pub(super) fn load_profile_slice(
             allow_rotations: plain_rotations,
             align_to_y_axis: plain_align,
             ..
-        } if plain_cli_load && !arrange.disabled() => {
-            crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)?
-        }
+        } if plain_cli_load && !arrange.disabled() => crate::plater::arrange_cli_plain_project(
+            loaded,
+            plain_rotations,
+            plain_align,
+            Some((&preparation, project.overrides)),
+        )?,
         _ => (loaded, placed_without_rotations),
     };
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.

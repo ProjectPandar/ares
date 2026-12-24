@@ -62,7 +62,7 @@ impl Document {
             if object.instances().is_empty() {
                 let id = object.id();
                 object.add_instance(ProjectInstance::new(
-                    [id, 0, id],
+                    [id, 0, 0],
                     true,
                     true,
                     Transform3d::IDENTITY,
@@ -91,7 +91,7 @@ fn apply_entry(objects: &mut Vec<ProjectObject>, entry: InstanceEntry) {
         if instance.anything_set() {
             let id = objects[target].id();
             objects[target].add_instance(ProjectInstance::new(
-                [id, 0, id],
+                [id, 0, 0],
                 instance.printable,
                 true,
                 instance.transform(),

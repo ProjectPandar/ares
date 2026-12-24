@@ -124,8 +124,7 @@ pub(super) async fn run(
         }
     };
     // OrcaSlicer.cpp:1758,1999–2002 reports an empty import before preset processing.
-    if files == (None, None)
-        && let Some(loaded) = project.project()
+    if let Some(loaded) = project.project()
         && let Err(error) = loaded.check_selected_import(selected_plate)
     {
         return Err(CliFailure::empty_selected_import(input, &output, error));
