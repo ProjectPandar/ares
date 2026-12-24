@@ -191,3 +191,8 @@ mod three_mf_import;
 mod vendor_nameless_include;
 #[path = "version_identity.rs"]
 mod version_identity;
+
+#[path = "plater_assemble_bounds.rs"]
+mod plater_assemble_bounds;
+#[path = "plater_unique_ids.rs"]
+mod plater_unique_ids;

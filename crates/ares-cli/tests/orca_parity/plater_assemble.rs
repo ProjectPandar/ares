@@ -10,6 +10,7 @@ const TWO_INSTANCE: &str = "tests/parity/planar-cut/clone-two-instance.3mf";
 const FILAMENT_MODIFIER: &str = "tests/parity/planar-cut/assemble-filament-modifier.3mf";
 const FILAMENT_BLOCKER: &str = "tests/parity/planar-cut/assemble-filament-blocker.3mf";
 const LAYER_RANGES_OVERLAP: &str = "tests/parity/planar-cut/assemble-layer-ranges.3mf";
+const MODIFIER_BOUNDS: &str = "tests/parity/planar-cut/assemble-modifier-bounds.3mf";
 
 fn offset(session: &PlaterSession, object: usize, instance: usize) -> [f64; 3] {
     let matrix = session
@@ -99,4 +100,13 @@ fn assembling_a_rotated_nonuniformly_scaled_member_slices_like_native_on_the_sav
     session.assemble(&[0, 1], &[]).unwrap();
     assert_eq!(session.project().objects().len(), 1);
     assert_saved_like_native("assemble-rotated-scaled-member", &session, 1);
+}
+
+#[test]
+fn assembling_a_modifier_outside_the_parts_slices_like_native_on_the_saved_project() {
+    let mut session = load(MODIFIER_BOUNDS);
+    session.assemble(&[0, 1], &[]).unwrap();
+    let matrix = session.instance_transform(0, 0).unwrap().to_column_major();
+    assert_eq!([matrix[12], matrix[13], matrix[14]], [95.0, 71.5, 2.5]);
+    assert_saved_like_native("assemble-modifier-bounds", &session, 1);
 }
