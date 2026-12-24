@@ -269,6 +269,9 @@ pub(super) fn arrange_profile_loaded(
     }
 }
 
+type PlacementChoice = (bool, bool);
+type ArrangeChoice = (bool, Option<bool>, bool, Option<bool>);
+
 /// Loads with profiles and applies placement without slicing — the exact
 /// load+placement prefix of `prepare_profile_slice`.
 pub(crate) fn load_and_place_with_preparation(
@@ -279,7 +282,7 @@ pub(crate) fn load_and_place_with_preparation(
     (
         (orient_before_placement, arrange_model),
         (allow_rotations, align_to_y_axis, avoid_extrusion_cali_region, allow_multicolor_oneplate),
-    ): ((bool, bool), (bool, Option<bool>, bool, Option<bool>)),
+    ): (PlacementChoice, ArrangeChoice),
 ) -> Result<
     (
         crate::Project,
