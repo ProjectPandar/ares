@@ -28,7 +28,7 @@ pub(super) fn read_models_ordered<'a>(
 ) -> Result<Vec<(Vec<u8>, &'a str)>, CliFailure> {
     let mut models = Vec::with_capacity(inputs.len());
     for (index, path) in inputs.iter().enumerate() {
-        let (bytes, filename) = super::model::read_model(path, output)?;
+        let (bytes, filename) = super::model::read_model(path, output, report)?;
         let is_3mf = Path::new(filename)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"));
@@ -46,6 +46,14 @@ pub(super) fn read_models_ordered<'a>(
             && ares_core::is_bbl_family_3mf_input(&bytes)
         {
             return Err(CliFailure::invalid_file_list_order(report));
+        } else if index + 1 < inputs.len() && !(index == 0 && is_3mf && first_admitted) {
+            crate::project_checks::admit_leading_input(
+                &bytes,
+                filename,
+                path,
+                (allow_newer_file, sliced && !plain_input),
+                (output, report, inputs),
+            )?;
         }
         models.push((bytes, filename));
     }
