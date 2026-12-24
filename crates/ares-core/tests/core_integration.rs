@@ -87,6 +87,10 @@ mod parallel_slicing;
 mod placement_scene;
 #[path = "planar_cut_snap_mesh.rs"]
 mod planar_cut_snap_mesh;
+#[path = "plate_spiral_vase.rs"]
+mod plate_spiral_vase;
+#[path = "plate_spiral_vase_load.rs"]
+mod plate_spiral_vase_load;
 #[path = "plateless_instances_hit_no_suitable_objects_gate.rs"]
 mod plateless_instances_hit_no_suitable_objects_gate;
 #[path = "plater_copy_paste.rs"]
