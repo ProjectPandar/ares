@@ -123,19 +123,22 @@ pub(super) fn base_config(
     {
         config.insert("max_print_height", value::Value::Integer(height as i64));
     }
-    let first_layer_temperatures = value::Value::List(
-        traversal
-            .resolved
-            .views
-            .full
-            .filament
-            .print
-            .nozzle_temperature_initial_layer
-            .0
+    let initial_temperatures = &traversal
+        .resolved
+        .views
+        .full
+        .filament
+        .print
+        .nozzle_temperature_initial_layer
+        .0;
+    let first_layer_temperatures = value::Value::List(if initial_temperatures.is_empty() {
+        vec![value::Value::Integer(200)]
+    } else {
+        initial_temperatures
             .iter()
             .map(|value| value::Value::Integer(i64::from(value.0)))
-            .collect(),
-    );
+            .collect()
+    });
     config.insert("first_layer_temperature", first_layer_temperatures.clone());
     config.insert("nozzle_temperature_initial_layer", first_layer_temperatures);
     config.insert(

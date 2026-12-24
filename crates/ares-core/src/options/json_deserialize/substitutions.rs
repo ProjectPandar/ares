@@ -7,12 +7,21 @@ use crate::options::registry::{
 };
 use crate::project::raw_settings::RawConfigValue;
 
+mod error;
+mod interrupted;
+mod nested;
+pub(crate) use error::EmbeddedLoadError;
+use interrupted::{interrupted_numeric_value, interrupted_vector_value};
+use nested::{
+    apply_nested_outcome_value, has_mixed_element_types, nested_array_outcome, valid_str_array,
+};
+
 /// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
 /// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
     reset_mixed: bool,
-) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), String> {
+) -> Result<(Vec<ConfigSubstitution>, Option<&'static str>), EmbeddedLoadError> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
     let mut invalid_array_at: Option<String> = None;
@@ -33,7 +42,8 @@ pub(crate) fn load_embedded_values(
                     .iter()
                     .any(|item| matches!(item, RawConfigValue::List(_))) =>
             {
-                let outcome = nested_array_outcome(definition, items)?;
+                let outcome =
+                    nested_array_outcome(definition, items).map_err(EmbeddedLoadError::Parse)?;
                 let (aborted, remove) = apply_nested_outcome_value(value, outcome);
                 if remove {
                     remove_keys.push(key.clone());
@@ -49,9 +59,25 @@ pub(crate) fn load_embedded_values(
                 continue;
             }
         }
+        if let Some(partial) = interrupted_numeric_value(definition, value)? {
+            *value = partial;
+            interrupted_at = Some(definition.key);
+            break;
+        }
+        if let Some(prefix) = interrupted_vector_value(definition, value)? {
+            *value = prefix;
+            interrupted_at = Some(definition.key);
+            break;
+        }
+        if let Some(partial) = interrupted_floats_or_percents_value(definition, value)? {
+            *value = partial;
+            interrupted_at = Some(definition.key);
+            break;
+        }
         let old_wire = match value {
             RawConfigValue::List(items) if has_mixed_element_types(items) => {
-                serde_json::to_string(value).map_err(|error| error.to_string())?
+                serde_json::to_string(value)
+                    .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?
             }
             RawConfigValue::Text(text)
                 if definition.kind == OptionValueKind::Strings
@@ -60,17 +86,29 @@ pub(crate) fn load_embedded_values(
                 std::mem::take(text)
             }
             _ => {
-                if let Some(partial) = interrupted_numeric_value(definition, value)? {
-                    *value = partial;
-                    interrupted_at = Some(definition.key);
-                    break;
+                // ConfigOptionFloatsTempl::deserialize routes an empty JSON
+                // array through the empty string and pushes one zero
+                // (`Config.hpp:937-940`); Ints keeps the empty vector and the
+                // other vector kinds keep their own empty-list behavior.
+                if let RawConfigValue::List(items) = value
+                    && items.is_empty()
+                    && matches!(
+                        definition.kind,
+                        OptionValueKind::Floats
+                            | OptionValueKind::FloatsNullable
+                            | OptionValueKind::Percents
+                            | OptionValueKind::PercentsNullable
+                    )
+                {
+                    *items = vec![RawConfigValue::Text("0".to_owned())];
                 }
                 continue;
             }
         };
         let default_wire = definition.default_wire_value;
-        *value = decode(definition.kind, default_wire)
-            .map_err(|error| format!("invalid PrintConfig default for {key}: {error}"))?;
+        *value = decode(definition.kind, default_wire).map_err(|error| {
+            EmbeddedLoadError::Parse(format!("invalid PrintConfig default for {key}: {error}"))
+        })?;
         substitutions.push(ConfigSubstitution::new(key, &old_wire, default_wire));
     }
     for key in remove_keys {
@@ -82,110 +120,27 @@ pub(crate) fn load_embedded_values(
         values.retain(|key, _| key.as_str() <= last);
     }
     crate::options::json_deserialize::normalize_empty_vector_strings(values);
-    crate::options::json_deserialize::normalize_scalar_arrays(values)?;
+    crate::options::json_deserialize::normalize_scalar_arrays(values)
+        .map_err(EmbeddedLoadError::Parse)?;
     Ok((substitutions, interrupted_at))
 }
 
-enum NestedOutcome {
-    Decoded(RawConfigValue),
-    Aborted(Option<RawConfigValue>),
-}
-
-fn nested_array_outcome(
-    definition: &OptionDefinition,
-    items: &[RawConfigValue],
-) -> Result<NestedOutcome, String> {
-    let wire = encode_array(definition.kind, items)?;
-    if let Ok(decoded) = decode(definition.kind, &wire) {
-        return Ok(NestedOutcome::Decoded(decoded));
-    }
-    let partial = if definition.kind == OptionValueKind::Strings {
-        Some(RawConfigValue::List(
-            super::partial_strings::partial_unescape_strings(&wire)
-                .into_iter()
-                .map(RawConfigValue::Text)
-                .collect(),
-        ))
-    } else {
-        None
-    };
-    Ok(NestedOutcome::Aborted(partial))
-}
-
-fn apply_nested_outcome_value(value: &mut RawConfigValue, outcome: NestedOutcome) -> (bool, bool) {
-    match outcome {
-        NestedOutcome::Decoded(decoded) => {
-            *value = decoded;
-            (false, false)
-        }
-        NestedOutcome::Aborted(partial) => {
-            if let Some(partial) = partial {
-                *value = partial;
-                return (true, false);
-            }
-            (true, true)
-        }
-    }
-}
-
-/// Check JSON types before the array wire encoder, which also rejects some
-/// homogeneous arrays. Like `parse_str_arr`, check each level independently.
-fn has_mixed_element_types(values: &[RawConfigValue]) -> bool {
-    let Some(first) = values.first().map(std::mem::discriminant) else {
-        return false;
-    };
-    values.iter().any(|value| {
-        std::mem::discriminant(value) != first
-            || matches!(value, RawConfigValue::List(items) if has_mixed_element_types(items))
-    })
-}
-
-/// `Config.cpp:886-895`: `parse_str_arr` requires one element JSON type per
-/// array level and only strings/arrays; nested arrays join with '#'.
-fn valid_str_array(values: &[RawConfigValue]) -> bool {
-    let Some(first) = values.first() else {
-        return true;
-    };
-    let nested = matches!(first, RawConfigValue::List(_));
-    if !matches!(first, RawConfigValue::Text(_) | RawConfigValue::List(_)) {
-        return false;
-    }
-    values.iter().all(|value| match value {
-        RawConfigValue::Text(_) => !nested,
-        RawConfigValue::List(items) => nested && valid_str_array(items),
-        _ => false,
-    })
-}
-
-fn interrupted_numeric_value(
+fn interrupted_floats_or_percents_value(
     definition: &OptionDefinition,
     value: &RawConfigValue,
-) -> Result<Option<RawConfigValue>, String> {
+) -> Result<Option<RawConfigValue>, EmbeddedLoadError> {
     use OptionValueKind as Kind;
-    let kind = definition.kind;
-    let vector = match kind {
-        Kind::Float | Kind::FloatOrPercent | Kind::Percent | Kind::Int => false,
-        Kind::Ints | Kind::Floats | Kind::Percents => true,
-        Kind::FloatsOrPercents if option_metadata(definition.key).is_some_and(|m| !m.nullable) => {
-            true
-        }
-        _ => return Ok(None),
-    };
+    if definition.kind != Kind::FloatsOrPercents
+        || option_metadata(definition.key).is_none_or(|metadata| metadata.nullable)
+    {
+        return Ok(None);
+    }
     let token = match value {
         RawConfigValue::Text(text) => Cow::Borrowed(text.as_str()),
-        // Only non-nullable nil interrupts the vector. Other elements are
-        // appended without checking failbit (Config.hpp:943–954,1122–1133).
-        RawConfigValue::List(items)
-            if vector
-                && items
-                    .iter()
-                    .all(|item| matches!(item, RawConfigValue::Text(s) if !s.contains("nil"))) =>
-        {
-            return Ok(None);
-        }
-        RawConfigValue::List(items) if is_string_array(items) => {
-            Cow::Owned(encode_array(kind, items)?)
-        }
+        RawConfigValue::List(items) if is_string_array(items) => Cow::Owned(
+            encode_array(definition.kind, items)
+                .map_err(|error| EmbeddedLoadError::Parse(error.to_owned()))?,
+        ),
         _ => return Ok(None),
     };
     if token.contains('%')
@@ -193,27 +148,63 @@ fn interrupted_numeric_value(
     {
         return Ok(None);
     }
-    if !vector {
-        // Config.cpp:665,1725–1745 creates the option before extraction.
-        // Its default prevents a later system preset from filling this key.
-        if scalar_token(kind, &token).is_ok_and(|s| wire::validate_lexical(kind, &s).is_ok()) {
-            return Ok(None);
-        }
-        return decode(kind, definition.default_wire_value).map(Some);
-    }
-    // Config.hpp:932–958,1116–1136 clears the vector, then appends up to nil.
     let mut offset = 0;
     for item in token.split_terminator(',') {
         if item.trim() == "nil" {
             return if offset == 0 {
                 Ok(Some(RawConfigValue::List(Vec::new())))
             } else {
-                decode(kind, &token[..offset - 1]).map(Some)
+                decode(definition.kind, &token[..offset - 1])
+                    .map(Some)
+                    .map_err(EmbeddedLoadError::Parse)
             };
         }
         offset += item.len() + 1;
     }
     Ok(None)
+}
+
+/// `ConfigOptionBoolsTempl::deserialize_with_substitutions` (`Config.hpp:2016-2043`):
+/// a non-enum token returns Failed and a non-nullable `nil` throws; both abort
+/// `load_from_json` after clearing the vector. Enum-like words are handled by
+/// the later substitution pass, so they are not failures here.
+pub(crate) fn bool_vector_wire_error(
+    definition: &OptionDefinition,
+    value: &RawConfigValue,
+) -> Option<String> {
+    let kind = definition.kind;
+    if !matches!(
+        kind,
+        OptionValueKind::Bools | OptionValueKind::BoolsNullable
+    ) {
+        return None;
+    }
+    let wire = match value {
+        RawConfigValue::Text(text) => Cow::Borrowed(text.as_str()),
+        RawConfigValue::List(items) if is_string_array(items) => match encode_array(kind, items) {
+            Ok(wire) => Cow::Owned(wire),
+            Err(_) => return None,
+        },
+        _ => return None,
+    };
+    for element in wire.split_terminator(',').map(str::trim) {
+        if matches!(element, "0" | "1") {
+            continue;
+        }
+        if element == "nil" {
+            if kind == OptionValueKind::BoolsNullable {
+                continue;
+            }
+            return Some("Deserializing nil into a non-nullable object".to_owned());
+        }
+        if !looks_like_enum(element) {
+            return Some(format!(
+                "Invalid value provided for parameter {}: {wire}",
+                definition.key
+            ));
+        }
+    }
+    None
 }
 
 /// `Config.cpp:654-672` substitution under the 3MF load's substitution

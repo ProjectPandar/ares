@@ -31,6 +31,20 @@ pub(crate) struct MaterializedProjectVariants {
     pub(crate) process_variant_indices: Vec<usize>,
 }
 
+/// Whether the active nozzle inventory selects the printer-variant columns
+/// (`PrintApply.cpp:1424` `extruder_count > 1 || different_extruder`); empty
+/// printer-only vectors are read through that selection.
+pub(crate) fn printer_variants_materialize(
+    settings: &ProjectSettings,
+    raw: &ProjectSettingsRaw,
+) -> bool {
+    let inventory = NozzleInventory::read(raw);
+    matches!(
+        index::resolve_activation(settings, &inventory),
+        Ok(Some(active)) if active.extruders
+    )
+}
+
 pub(crate) fn materialize_project_variants(
     source: &ProjectSettings,
     filament_map: &OrcaInts,
@@ -211,8 +225,9 @@ pub(crate) fn normalize_cli_filament_map(
     if map.0.len() < filament_count {
         map.0.resize(filament_count, OrcaInt(1));
     }
+    map.0.truncate(filament_count);
     if single_head {
-        map.0[..filament_count].fill(OrcaInt(1));
+        map.0.fill(OrcaInt(1));
     }
 }
 

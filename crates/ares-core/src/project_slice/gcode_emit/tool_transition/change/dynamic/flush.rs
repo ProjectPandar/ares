@@ -133,16 +133,16 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
                 .filament_tower_interface_purge_volume
                 .0
                 .get(filament)
-                .unwrap_or(&interface.filament_tower_interface_purge_volume.0[0])
-                .0,
+                .or_else(|| interface.filament_tower_interface_purge_volume.0.first())
+                .map_or(20.0, |value| value.0),
         ),
     );
     let mut interface_temp = interface
         .filament_tower_interface_print_temp
         .0
         .get(filament)
-        .unwrap_or(&interface.filament_tower_interface_print_temp.0[0])
-        .0;
+        .or_else(|| interface.filament_tower_interface_print_temp.0.first())
+        .map_or(-1, |value| value.0);
     if interface_temp == -1 {
         interface_temp = full
             .filament
@@ -150,8 +150,8 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
             .nozzle_temperature_range_high
             .0
             .get(filament)
-            .unwrap_or(&full.filament.print.nozzle_temperature_range_high.0[0])
-            .0;
+            .or_else(|| full.filament.print.nozzle_temperature_range_high.0.first())
+            .map_or(240, |value| value.0);
     }
     config.insert(
         "filament_tower_interface_print_temp",

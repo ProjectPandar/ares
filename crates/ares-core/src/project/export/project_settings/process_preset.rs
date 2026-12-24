@@ -21,7 +21,12 @@ pub(crate) fn write_process_preset(
             continue;
         }
         let value = match raw.get(def.key) {
-            Some(value) => applied(def.key, def.kind, value.clone())?,
+            Some(value) => applied(
+                def.key,
+                def.kind,
+                value.clone(),
+                raw.interrupted_key() == Some(def.key),
+            )?,
             None if def.full_config_default && full_print_config_default(def.key) => {
                 from_token(def.kind, def.default_wire_value)?
             }
@@ -39,6 +44,7 @@ pub(crate) fn write_process_preset(
             "compatible_printers",
             OptionValueKind::Strings,
             compatible_printers.clone(),
+            false,
         )?,
     );
     output.insert("inherits".to_owned(), Value::String(inherits.to_owned()));

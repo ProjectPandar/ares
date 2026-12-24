@@ -176,5 +176,9 @@ fn operating(state: &EmitState, context: Context<'_>) -> i32 {
 }
 
 fn at(values: &crate::OrcaInts, id: usize) -> i32 {
-    values.0.get(id).unwrap_or(&values.0[0]).0
+    values
+        .0
+        .get(id)
+        .or_else(|| values.0.first())
+        .map_or(200, |value| value.0)
 }

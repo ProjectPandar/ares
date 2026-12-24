@@ -276,8 +276,8 @@ fn prefer_first_layer(tools: &mut [usize], traversal: &PreparedPostClassicTraver
                 .filament_soluble
                 .0
                 .get(id - 1)
-                .unwrap_or(&runtime.filament_soluble.0[0])
-                .0
+                .or_else(|| runtime.filament_soluble.0.first())
+                .is_some_and(|value| value.0)
         })
     {
         tools.swap(0, index);

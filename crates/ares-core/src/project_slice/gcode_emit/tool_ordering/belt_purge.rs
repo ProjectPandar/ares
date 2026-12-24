@@ -100,7 +100,12 @@ impl ToolOrdering {
         let count = config.filament_colour.0.len();
         let flags = |values: &[crate::OrcaBool]| {
             (0..count)
-                .map(|tool| values.get(tool).unwrap_or(&values[0]).0)
+                .map(|tool| {
+                    values
+                        .get(tool)
+                        .or_else(|| values.first())
+                        .is_some_and(|value| value.0)
+                })
                 .collect::<Vec<_>>()
         };
         let soluble = flags(&config.filament_soluble.0);

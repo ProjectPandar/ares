@@ -115,7 +115,10 @@ pub(super) fn append(
         append_template(
             output,
             state,
-            sources.get(filament).unwrap_or(&sources[0]),
+            sources
+                .get(filament)
+                .or_else(|| sources.first())
+                .map_or("", String::as_str),
             &mut config,
             EndTemplate::Filament(slot),
         )?;

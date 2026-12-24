@@ -50,7 +50,7 @@ pub(crate) fn export_loaded_project_settings(
     // OrcaSlicer.cpp:1894 creates upward_compatible_machine only for a BBL-family 3MF;
     // non-BBL saved input keeps the plain slice's sparse config and two preset columns.
     if project.documents().bbl_family_3mf {
-        project.initialize_cli_loaded_project_config(filament_count, true);
+        project.initialize_cli_loaded_project_config(filament_count);
     } else {
         project.initialize_non_bbl_saved_cli_project_config();
     }
@@ -164,6 +164,7 @@ pub(crate) fn export_loaded_settings(
 ) -> Result<Vec<u8>, SliceError> {
     // OrcaSlicer.cpp:4250–4259: apply FullPrintConfig before the final layout of
     // per-variant vectors. The retained preset values already loaded take precedence.
+    crate::project::load::supply_wipe_tower_defaults(&mut raw);
     for definition in option_definitions() {
         if definition.full_config_default
             && !raw.contains_key(definition.key)
@@ -233,7 +234,7 @@ fn setting(key: &str, kind: Kind, value: &RawConfigValue) -> Result<Setting, Str
     Ok(Setting::Scalar(text))
 }
 
-fn element(kind: Kind, value: &RawConfigValue) -> Result<String, String> {
+pub(crate) fn element(kind: Kind, value: &RawConfigValue) -> Result<String, String> {
     let text = match value {
         RawConfigValue::Text(text) => text.clone(),
         RawConfigValue::List(items) if kind == Kind::PointsGroups => {

@@ -3,10 +3,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Value, ser::PrettyFormatter};
 
-use crate::options::{
-    canonical_point, canonical_point_group, canonical_scalar_point, flush_matrix, format_number,
-    json_deserialize::decode,
-};
+use crate::options::{flush_matrix, format_number, json_deserialize::decode};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{LoadSettingsRequest, OptionValueKind, SliceError, option_definitions};
 
@@ -268,7 +265,12 @@ fn write_config(
     let mut output = BTreeMap::new();
     for def in option_definitions() {
         let value = match raw.get(def.key) {
-            Some(value) => applied(def.key, def.kind, value.clone())?,
+            Some(value) => applied(
+                def.key,
+                def.kind,
+                value.clone(),
+                raw.interrupted_key() == Some(def.key),
+            )?,
             None if fill_defaults
                 && def.full_config_default
                 && full_print_config_default(def.key) =>
@@ -302,7 +304,12 @@ fn device_connection_field(key: &str) -> bool {
     key.starts_with("printhost_") || matches!(key, "print_host" | "print_host_webui")
 }
 
-fn applied(key: &str, kind: OptionValueKind, value: RawConfigValue) -> Result<Value, SliceError> {
+fn applied(
+    key: &str,
+    kind: OptionValueKind,
+    value: RawConfigValue,
+    interrupted: bool,
+) -> Result<Value, SliceError> {
     match (key, &value) {
         ("support_ironing_pattern", RawConfigValue::Text(s)) if s == "zig-zag" => {
             Ok(Value::String("rectilinear".to_owned()))
@@ -310,7 +317,8 @@ fn applied(key: &str, kind: OptionValueKind, value: RawConfigValue) -> Result<Va
         // Config.cpp:966 routes an empty JSON array through the empty-string
         // deserializer, where coFloats supplies a single zero.
         (_, RawConfigValue::List(values))
-            if values.is_empty()
+            if !interrupted
+                && values.is_empty()
                 && matches!(
                     kind,
                     OptionValueKind::Floats | OptionValueKind::FloatsNullable
@@ -348,35 +356,9 @@ fn wire(kind: OptionValueKind, value: RawConfigValue) -> Result<Value, SliceErro
 }
 
 fn wire_element(kind: OptionValueKind, value: RawConfigValue) -> Result<Value, SliceError> {
-    let text = match value {
-        RawConfigValue::Text(text) => text,
-        RawConfigValue::Flag(value) => u8::from(value).to_string(),
-        RawConfigValue::Null => "nil".to_owned(),
-        other => other
-            .token()
-            .ok_or_else(|| invalid("invalid project config value"))?,
-    };
-    if matches!(
-        kind,
-        OptionValueKind::Float | OptionValueKind::Floats | OptionValueKind::FloatsNullable
-    ) && let Ok(value) = text.parse::<f64>()
-    {
-        return Ok(Value::String(format_number(value)));
-    }
-    Ok(Value::String(match kind {
-        _ if text.is_empty() || text == "nil" => text,
-        OptionValueKind::Points => canonical_point(&text),
-        OptionValueKind::PointsGroups => canonical_point_group(&text),
-        OptionValueKind::Percent
-        | OptionValueKind::Percents
-        | OptionValueKind::PercentsNullable
-            if text.parse::<f64>().is_ok() =>
-        {
-            format!("{text}%")
-        }
-        OptionValueKind::Point => canonical_scalar_point(&text).map_err(invalid)?,
-        _ => text,
-    }))
+    crate::project::settings_export::element(kind, &value)
+        .map(Value::String)
+        .map_err(invalid)
 }
 
 fn decoded_vector(kind: OptionValueKind) -> bool {
