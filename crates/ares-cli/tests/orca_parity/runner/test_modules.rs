@@ -118,6 +118,9 @@ mod filament_self_index;
 #[path = "first_3mf_open_errors.rs"]
 mod first_3mf_open_errors;
 #[cfg(test)]
+#[path = "first_3mf_recenter_cli.rs"]
+mod first_3mf_recenter_cli;
+#[cfg(test)]
 #[path = "first_non_support_hotend.rs"]
 mod first_non_support_hotend;
 #[cfg(test)]
