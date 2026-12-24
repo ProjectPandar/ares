@@ -168,7 +168,6 @@ impl ComposedProfile {
         let project = &mut self.settings.project;
         self.filaments = names.clone();
         project.preset.filament_settings_id = OrcaStrings(names);
-        project.gcode.filament_map.0.resize(count, OrcaInt(1));
         let dense_ids = std::mem::take(&mut project.gcode.filament_ids.0);
         let mut ids = vec![dense_ids[0].clone(); count];
         for (&slot, id) in slots.iter().zip(dense_ids) {
@@ -304,8 +303,6 @@ fn project_options(
     project.preset.printer_settings_id =
         OrcaString(selection.machine().unwrap_or_default().to_owned());
     project.preset.filament_settings_id = OrcaStrings(selection.filaments().to_vec());
-    project.gcode.filament_map =
-        OrcaInts(std::iter::repeat_n(OrcaInt(1), selection.filaments().len()).collect());
     project.gcode.filament_ids = OrcaStrings(
         filaments
             .iter()

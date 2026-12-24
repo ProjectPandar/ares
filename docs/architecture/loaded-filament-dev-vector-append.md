@@ -23,9 +23,12 @@ Port the loaded-filament device-option assembly from OrcaSlicer v2.5.0
 ## Rust destination and invariant
 
 The destination is the existing selected-profile overlay in
-`crates/ares-core/src/project/domain/profile_input/overlay.rs` and the existing
+`crates/ares-core/src/project/domain/profile_input/overlay.rs`, the existing
 filament refresh boundary in
-`crates/ares-core/src/profiles/project_refresh/filament.rs`.
+`crates/ares-core/src/profiles/project_refresh/filament.rs`, and the CLI
+catalog dense/sparse variant merge in
+`crates/ares-core/src/profiles/catalog/cli_slots.rs`, which calls the same
+`set_filament_dev_options` owner after merging every explicitly loaded slot.
 
 The overlay currently routes device-option vectors through `filament_slot`,
 which takes only element zero. That loses additional values even for a single
