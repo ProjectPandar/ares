@@ -29,6 +29,22 @@ impl Default for PlaterClipboard {
     }
 }
 
+pub(super) fn selection_triples(
+    selection: Vec<usize>,
+) -> Result<Vec<(usize, usize, usize)>, JsValue> {
+    if !selection.len().is_multiple_of(3) {
+        return Err(js_error(SliceError::InvalidInput(
+            "selection must be (object, instance, volume) triples".to_owned(),
+        )));
+    }
+    Ok(selection
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&[object, instance, volume]| (object, instance, volume))
+        .collect())
+}
+
 pub(super) fn selection_pairs(selection: Vec<usize>) -> Result<Vec<(usize, usize)>, JsValue> {
     if !selection.len().is_multiple_of(2) {
         return Err(js_error(SliceError::InvalidInput(
@@ -83,6 +99,53 @@ impl PlaterSession {
     pub fn paste_clipboard(&mut self, clipboard: &PlaterClipboard) -> Result<(), JsValue> {
         self.session
             .paste_objects(&clipboard.clipboard)
+            .map_err(js_error)
+    }
+
+    /// Copy of the selected volume rows (`Plater::copy_selection_to_clipboard`, Volume mode).
+    #[wasm_bindgen(js_name = copyParts)]
+    pub fn copy_parts(
+        &self,
+        selection: Vec<usize>,
+        clipboard: &mut PlaterClipboard,
+    ) -> Result<(), JsValue> {
+        let selection = selection_triples(selection)?;
+        self.session
+            .copy_parts(&selection, &mut clipboard.clipboard)
+            .map_err(js_error)
+    }
+
+    /// Cut of the selected volume rows (`Plater::cut_selection_to_clipboard`, Volume mode).
+    #[wasm_bindgen(js_name = cutParts)]
+    pub fn cut_parts(
+        &mut self,
+        selection: Vec<usize>,
+        clipboard: &mut PlaterClipboard,
+    ) -> Result<(), JsValue> {
+        let selection = selection_triples(selection)?;
+        self.session
+            .cut_parts(&selection, &mut clipboard.clipboard)
+            .map_err(js_error)
+    }
+
+    /// Delete Selected on volume rows (`Plater::remove_selected` -> `Selection::erase`).
+    #[wasm_bindgen(js_name = deleteVolumes)]
+    pub fn delete_volumes(&mut self, selection: Vec<usize>) -> Result<(), JsValue> {
+        let selection = selection_triples(selection)?;
+        self.session.delete_volumes(&selection).map_err(js_error)
+    }
+
+    /// Paste copied volume rows into the destination object/instance
+    /// (`Selection::paste_volumes_from_clipboard`).
+    #[wasm_bindgen(js_name = pasteParts)]
+    pub fn paste_parts(
+        &mut self,
+        object: usize,
+        instance: usize,
+        clipboard: &PlaterClipboard,
+    ) -> Result<(), JsValue> {
+        self.session
+            .paste_parts(object, instance, &clipboard.clipboard)
             .map_err(js_error)
     }
 

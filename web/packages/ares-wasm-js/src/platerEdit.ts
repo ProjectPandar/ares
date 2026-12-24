@@ -146,6 +146,14 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.assemble(Uint32Array.from(edit.objects), Uint32Array.from(edit.instances.flat()));
     case "pasteClipboard":
       return session.pasteClipboard(clipboard);
+    case "copyParts":
+      return session.copyParts(Uint32Array.from(edit.selection.flat()), clipboard);
+    case "cutParts":
+      return session.cutParts(Uint32Array.from(edit.selection.flat()), clipboard);
+    case "deleteVolumes":
+      return session.deleteVolumes(Uint32Array.from(edit.selection.flat()));
+    case "pasteParts":
+      return session.pasteParts(edit.object, edit.instance, clipboard);
     case "cloneObjects":
       return session.cloneObjects(
         Uint32Array.from(edit.selection.flat()),
