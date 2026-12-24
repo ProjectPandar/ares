@@ -261,10 +261,13 @@ pub struct WarningLink {
   `SliceError`'s size for existing `Result<_, SliceError>` callers); `Display`,
   CLI failure mapping and result.json keep their existing message/fields. No
   warning/link is dropped on the slice routes. Errors after validation (for
-  example custom G-code or a slicing error) wrap the inner error in
-  `SliceError::WithValidation` so the same failure record keeps the validation
-  warnings Native already showed before slicing (`Plater.cpp:11519-11521,
-  22931-22932`); CLI unwraps it so output and result.json stay unchanged.
+  example custom G-code or a slicing error) keep their `SliceError` variant
+  unchanged so existing CLI variant matches, output and result.json stay
+  intact; validation warnings reported before slicing reach
+  `SlicerContext::with_validation_warning`, whose callback receives
+  `&ValidationWarning`. CLI callbacks log `warning.message`; wasm collects the
+  same records into `SliceFailure` when the slice fails later
+  (`Plater.cpp:11519-11521, 22931-22932`).
 - Producers fill `link` where the table says Ares already knows both values:
   `belt_brim_warnings` (`brim_type`), `adaptive_pa` (`adaptive_pressure_advance_model`),
   support necessity (object only), and each validation error branch listed
@@ -279,13 +282,7 @@ pub struct WarningLink {
   omitted for option-only warnings and `optionKey` omitted when absent;
   validation and slicing warnings both use it. `SliceOutput.warnings` keeps
   chain 1 ordering and shape otherwise.
-- On failure, expose a public `SliceFailure { message, target?, warnings }`
-  (`SliceFailure::json()` and the existing bytes APIs keep their `String`
-  error compatibility; `slice_project_plate_processed_with_catalog_failure_bytes`
-  returns it directly). The wasm rejection carries the same structured JSON
-  (`failure` property) while keeping `message` equal to `error.to_string()`;
-  the worker reads `error.message` and `failure`, so visible text keeps its
-  old wording without an extra `Error:` prefix.
+- On failure, expose a public `SliceFailure { message, target?, warnings }` (`SliceFailure::json()` and the existing bytes APIs keep their `String` error compatibility; `slice_project_plate_processed_with_catalog_failure_bytes` returns it directly). Warnings come from validation-error data when validation stopped, else from the context callback collector. The wasm rejection carries the same structured JSON (`failure` property) while keeping `message` equal to `error.to_string()`; the worker reads `error.message` and `failure`, so visible text keeps its old wording without an extra `Error:` prefix.
   `WorkerResponse`'s `ok: false` adds optional `warnings`/`target`;
   `WorkerClient` rejects a `SliceFailureError` (an `Error` subclass with those
   fields). `SliceState` error variant gains `warnings: SlicingWarning[]` and
@@ -312,7 +309,13 @@ pub struct WarningLink {
   Printer/filament options open the corresponding `SettingsDialog` tab and
   focus the field. Without an option key, selecting Prepare/object is enough.
   Stored `objectName` keeps the link text stable if the scene is renamed;
-  selection always uses ids.
+  selection always uses ids. A jump carries its click `token`; page selection
+  and focus run once per token, so clicking another tab is not undone. On a
+  320 px phone layout a jump opens the closed sidebar drawer and scrolls the
+  field into view. The jump is cleared by a tab click, dialog close, another
+  object selection, or loading another project, so a hidden page/option hides
+  again and a dialog opened by hand starts fresh; a second link click has a
+  new token and focuses again.
 - Close/replace rules mirror Native: each notice has the existing close button
   hiding only that notice for the current slice/validation result; a new
   validation replaces validation warnings and replaces/closes the validation
@@ -362,7 +365,10 @@ mismatch text rewriting, the export `warnings_dialog`, live statuses through
    - two plates: warning/error target ids stay on their own plate.
 2. **CLI regression test**: validation error output/exit/result.json unchanged
    (no warning logging on error, `OrcaSlicer.cpp:7010-7045`); success warning
-   logging and order unchanged.
+   logging and order unchanged. `cli_validation_error_wrapping` covers
+   crossing-gaps with `--export-3mf` and toolpath-outside with the adaptive
+   pressure advance warning against Native in both lanes; `print_validation::plate_index`
+   covers the selected plate in validation errors.
 3. **Playwright** `web/e2e/slicingWarningLinks.spec.ts`:
    - validation warning link: exact `Jump to [name] (brim_type)`; click
      switches to Prepare, selects the object, enables object process scope,
@@ -380,6 +386,10 @@ mismatch text rewriting, the export `warnings_dialog`, live statuses through
    - two plates: switching plates restores each plate's notices; a link on
      plate 2 selects plate 2's object without clearing plate 1.
    - 320 px and light/dark checks for the link row and notices.
+   - `slicingWarningJumps.spec.ts`: printer tab stays after a jump; process
+     jump opens the 320 px drawer with the field in view; close/reopen hides
+     the advanced page; selecting another object and returning does not
+     refocus; loading another project clears the jump; second click refocuses.
 
 All new assertions are RED on the chain 1 tip (`c01693bb36`): `target` and
 failure-carried warnings do not exist yet; the Playwright click/error-persistence
