@@ -153,6 +153,93 @@ fn independent_heads_reject_active_belt_purge() {
     rejects_project(Some("materials"), input);
 }
 
+#[test]
+fn by_object_head_change_origin_travel_matches_native() {
+    fn base(config: &mut Map<String, Value>) {
+        config.insert("enable_belt_purge_tower".into(), json!("1"));
+        config.insert("print_sequence".into(), json!("by object"));
+    }
+    type ProjectEdit = Box<dyn Fn(&mut Map<String, Value>)>;
+    type ModelEdit = Box<dyn Fn(&str) -> String>;
+    let variants: Vec<(&str, ProjectEdit, Option<ModelEdit>)> = vec![
+        ("belt-head-travel-by-object", Box::new(base), None),
+        (
+            "belt-head-travel-by-layer",
+            Box::new(|config| {
+                config.insert("enable_belt_purge_tower".into(), json!("1"));
+                config.insert("print_sequence".into(), json!("by layer"));
+            }),
+            None,
+        ),
+        (
+            "belt-head-travel-tower-off",
+            Box::new(|config| {
+                base(config);
+                config.insert("enable_belt_purge_tower".into(), json!("0"));
+            }),
+            None,
+        ),
+        (
+            "belt-head-travel-other-head-first",
+            Box::new(base),
+            Some(Box::new(|xml| {
+                let swapped = xml
+                    .replacen(
+                        "<metadata key=\"extruder\" value=\"1\"/>",
+                        "<metadata key=\"extruder\" value=\"swap\"/>",
+                        1,
+                    )
+                    .replacen(
+                        "<metadata key=\"extruder\" value=\"2\"/>",
+                        "<metadata key=\"extruder\" value=\"1\"/>",
+                        1,
+                    )
+                    .replacen(
+                        "<metadata key=\"extruder\" value=\"swap\"/>",
+                        "<metadata key=\"extruder\" value=\"2\"/>",
+                        1,
+                    );
+                assert_ne!(
+                    swapped, xml,
+                    "other-head-first must swap the extruder assignments"
+                );
+                swapped
+            })),
+        ),
+        (
+            "belt-head-travel-retract-zero",
+            Box::new(|config| {
+                base(config);
+                config.insert("retraction_length".into(), json!(["0", "0"]));
+            }),
+            None,
+        ),
+        (
+            "belt-head-travel-toolchange-retract-zero",
+            Box::new(|config| {
+                base(config);
+                config.insert("retract_length_toolchange".into(), json!(["0"]));
+            }),
+            None,
+        ),
+    ];
+    for (label, project_edit, model_edit) in variants {
+        let input = rewrite_project(STANDARD, |member, bytes| match member {
+            "Metadata/project_settings.config" => {
+                let mut config: Map<String, Value> = serde_json::from_slice(&bytes).unwrap();
+                project_edit(&mut config);
+                serde_json::to_vec(&config).unwrap()
+            }
+            "Metadata/model_settings.config" => match &model_edit {
+                Some(edit) => edit(std::str::from_utf8(&bytes).unwrap()).into_bytes(),
+                None => bytes,
+            },
+            _ => bytes,
+        });
+        belt_print::compare_project_with_native(label, input, |_| {});
+    }
+}
+
 fn compare(label: &str, input: &[u8]) {
     belt_print::compare_project_with_native(label, input.to_vec(), |native| {
         let witness = Witness::of(native);

@@ -116,6 +116,7 @@ pub(super) fn emit(
     let target_z = travel_z.unwrap_or(state.layer_z);
     let layer_travel_feedrate = state.travel_feedrate;
     state.belt_travel_width = f64::from(properties.width);
+    state.belt_travel_is_brim = properties.feature == "Brim";
     state.travel_feedrate = state.pointwise_travel_feedrate([first_x, first_y, target_z]);
     // `GCode.cpp:9226-9227`: the writer's clear flag is not part of the condition, and the
     // change-layer flag counts whatever the writer position.
@@ -154,6 +155,7 @@ pub(super) fn emit(
         (false, false, false)
     };
     state.belt_travel_width = 0.;
+    state.belt_travel_is_brim = false;
     state.travel_feedrate = layer_travel_feedrate;
     if let Some(z) = slope_start_z {
         state.scarf_z = Some(z);

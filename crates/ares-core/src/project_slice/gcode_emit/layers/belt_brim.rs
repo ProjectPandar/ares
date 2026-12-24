@@ -101,7 +101,7 @@ impl<'a> Chunk<'a> {
                     state,
                     band,
                     context,
-                    (instances[object][0].shift, None),
+                    (instances[object][0].shift, None, object),
                 )?;
             }
         }
@@ -183,7 +183,7 @@ pub(super) fn emit_coincident(
         state,
         band,
         context,
-        (shift, Some((index, geometry))),
+        (shift, Some((index, geometry)), index[0]),
     )
 }
 
@@ -192,7 +192,7 @@ fn emit(
     state: &mut motion::EmitState,
     band: &Band,
     timelapse_context: Context<'_>,
-    (shift, layer): (Point, Option<([usize; 2], &EntryGeometry<'_>)>),
+    (shift, layer, object): (Point, Option<([usize; 2], &EntryGeometry<'_>)>, usize),
 ) -> Result<(), SliceError> {
     let scale = timelapse_context.traversal.scale;
     // `process_layer` installs its representative layer before the brim visit;
@@ -219,5 +219,13 @@ fn emit(
         |([object, index], geometry)| geometry.view(timelapse_context, object, index, false),
     );
     motion::set_origin(state, (scale.unscale(shift.x()), scale.unscale(shift.y())));
-    motion::emit_belt_brim(output, &band.paths, geometry, state)
+    let apron = std::mem::replace(&mut state.belt_apron, layer.is_none());
+    let bands = std::mem::replace(
+        &mut state.belt_bands,
+        super::boundary::belt::bands(timelapse_context.traversal, object, band.print_z),
+    );
+    let result = motion::emit_belt_brim(output, &band.paths, geometry, state);
+    state.belt_bands = bands;
+    state.belt_apron = apron;
+    result
 }

@@ -165,7 +165,7 @@ pub(super) fn emit_approach_move(
     } else if cancelled_lift && (state.positioned || state.belt.is_some()) {
         // GCodeWriter.cpp:997,1115–1139 uses regular travel speed here
         // unless a pointwise first-layer test is active for a belt.
-        let feedrate = if state.belt_bands.is_some() {
+        let feedrate = if state.belt.is_some() {
             state.pointwise_travel_feedrate([travel_x, travel_y, leg_z])
         } else {
             state.options.travel_feedrate
@@ -244,10 +244,12 @@ pub(super) fn emit_approach_move(
             state.current_feedrate = z_feedrate;
             state.record_z(leg_z);
         } else {
-            // `travel_to_xyz`'s force-z/`will_move_z` else-branch emits
-            // the combined move at `config.travel_speed` UNCONDITIONALLY
-            // (`GCodeWriter.cpp:783-806`) — the first-layer travel speed
-            // does not apply to a layer-change approach that carries Z.
+            // `travel_to_xyz` final branch: pointwise target speed on a belt, raw otherwise (`GCodeWriter.cpp:992-1000,1115-1129`).
+            let feedrate = if state.belt.is_some() {
+                state.travel_feedrate
+            } else {
+                state.options.travel_feedrate
+            };
             travel_emit::xyz_with_comment(
                 output,
                 state,
@@ -256,7 +258,7 @@ pub(super) fn emit_approach_move(
                     y: travel_y,
                     z: leg_z,
                 },
-                state.options.travel_feedrate,
+                feedrate,
                 first_travel_comment,
             );
         }

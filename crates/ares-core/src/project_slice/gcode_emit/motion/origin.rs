@@ -255,7 +255,10 @@ fn emit_origin_leg(
         path::xy_with_comment(output, state, (x, y), feedrate, ("", precision));
         tower::update_lift_without_z_move(state, z);
         state.current_feedrate = feedrate;
-    } else if state.positioned {
+    } else if state.positioned || state.belt.is_some() {
+        // `GCodeWriter::travel_to_xyz` (`GCodeWriter.cpp:1113-1129`): a
+        // mapped/belt frame emits one full XYZ move even when the position
+        // is unknown; only unmapped Cartesian splits XY and Z.
         path::xyz_with_comment(
             output,
             state,

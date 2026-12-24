@@ -120,6 +120,7 @@ fn emit_inner(
         && scaled_points.len() > 1
         && properties.slope.is_none()
         && properties.explicit_z.is_none()
+        && properties.feature != "Brim"
     {
         return belt_split::emit(
             output,

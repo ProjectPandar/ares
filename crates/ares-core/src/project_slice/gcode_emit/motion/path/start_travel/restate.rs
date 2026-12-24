@@ -45,7 +45,6 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
     // role-change hook assigning `position[2]`) is restored with a
     // forced `travel_to_z(m_nominal_z)` — which also clears the
     // outstanding lift (`m_lifted = 0`, `GCodeWriter.cpp:824`).
-    let current_z = state.writer_z.unwrap_or(state.layer_z);
     let precision = state.configured_precision();
     // The reset also clears `m_lifted`; when a retraction is still pending
     // the lifted descend below lands at the same Z with the upstream
@@ -54,22 +53,6 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
     // the reset must run to restore `m_nominal_z` (`GCode.cpp:6396-6400`).
     let suppressed =
         state.extruder.retracted && (state.lifted_amount > 0.0 || state.template_lifted);
-    // `GCode.cpp:6396-6401`: sloped paths never enter the post-contour
-    // nominal-Z reset, including slope ends with constant Z ratios.
-    if !is_sloped
-        && contour_z.is_none()
-        && !suppressed
-        && precision.quantize_xyz(current_z) != precision.quantize_xyz(state.layer_z)
-    {
-        let reset_comment = travel::gcode_comment(state, " ; reset Z after contouring");
-        emit_z_restate(output, state, state.layer_z, reset_comment);
-        // `travel_to_z` cancels `m_lifted` (`GCodeWriter.cpp:824`) — a
-        // template-assigned lift is equally cleared since the writer Z is
-        // authoritative again.
-        state.lifted = false;
-        state.lifted_amount = 0.0;
-        state.template_lifted = false;
-    }
     // `GCode.cpp:9377-9382`: after the first-point travel, Native forces
     // `travel_to_z(m_nominal_z)` when the position was undefined at entry
     // or the change-layer flag is still live; the signal arm preserves
@@ -87,6 +70,23 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
         };
         emit_z_restate(output, state, state.layer_z, z_comment);
         // Forced travel_to_z cancels the lift (GCodeWriter.cpp:824).
+        state.lifted = false;
+        state.lifted_amount = 0.0;
+        state.template_lifted = false;
+    }
+    // `GCode.cpp:6396-6401`: sloped paths never enter the post-contour
+    // nominal-Z reset, including slope ends with constant Z ratios.
+    if !is_sloped
+        && contour_z.is_none()
+        && !suppressed
+        && precision.quantize_xyz(state.writer_z.unwrap_or(state.layer_z))
+            != precision.quantize_xyz(state.layer_z)
+    {
+        let reset_comment = travel::gcode_comment(state, " ; reset Z after contouring");
+        emit_z_restate(output, state, state.layer_z, reset_comment);
+        // `travel_to_z` cancels `m_lifted` (`GCodeWriter.cpp:824`) — a
+        // template-assigned lift is equally cleared since the writer Z is
+        // authoritative again.
         state.lifted = false;
         state.lifted_amount = 0.0;
         state.template_lifted = false;
