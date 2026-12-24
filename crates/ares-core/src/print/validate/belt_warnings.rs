@@ -1,0 +1,106 @@
+//! `Print.cpp:2177-2210`: belt-brim warnings, emitted in object order.
+
+use crate::{ObjectRef, ValidationWarning};
+use crate::{
+    ProcessBrimType, Project,
+    project::effective_config::types::BoundedResolvedProjectConfig,
+    project_slice::belt::brim::{
+        BELT_BRIM_MAX_TILT_DEG, has_belt_brim, has_tilted_belt, wants_belt_brim,
+    },
+};
+
+fn tilt_warning(tilt: f64, source: &crate::ProjectObject) -> Option<ValidationWarning> {
+    let (text, key) = if tilt > BELT_BRIM_MAX_TILT_DEG {
+        (
+            "The belt is too steep for a brim, so no brim will be generated.",
+            "brim_width",
+        )
+    } else {
+        (
+            "A brim is only generated when the belt is tilted. Set a belt tilt angle, or remove the brim setting.",
+            "brim_type",
+        )
+    };
+    Some(ValidationWarning::from_check(
+        text,
+        Some(key),
+        Some(ObjectRef::from_object(source)),
+    ))
+}
+
+fn gap_warning(
+    options: &crate::ObjectOptions,
+    source: &crate::ProjectObject,
+) -> Option<ValidationWarning> {
+    (options.leading_brim_length.0 > 0.0 && options.brim_object_gap.0 > 0.0).then(|| {
+        ValidationWarning::from_check(
+            "Brim-object gap separates the leading brim from the object's leading edge, which is the edge it is meant to anchor. Set the gap to 0 when using leading brim length.",
+            Some("brim_object_gap"),
+            Some(ObjectRef::from_object(source)),
+        )
+    })
+}
+
+pub(super) fn warnings(
+    project: &Project,
+    resolved: &BoundedResolvedProjectConfig,
+) -> Vec<ValidationWarning> {
+    let settings = &resolved.views.full;
+    let belt_printer = settings.printer.remaining.belt_printer.0;
+    let tilt = settings.printer.remaining.belt_slice_rotation_angle.0.abs();
+    let tilted = has_tilted_belt(settings);
+    let print_objects = || {
+        resolved
+            .objects
+            .iter()
+            .filter(|object| !object.print_objects.is_empty())
+            .flat_map(|object| {
+                let source = &project.objects()[object.source_object_index];
+                std::iter::repeat_n((object, source), object.print_objects.len())
+            })
+    };
+    let mut out = Vec::new();
+    if belt_printer {
+        for (object, source) in print_objects() {
+            let options = &object.object;
+            if !wants_belt_brim(options) {
+                continue;
+            }
+            if !tilted && let Some(warning) = tilt_warning(tilt, source) {
+                out.push(warning);
+            }
+            if matches!(
+                options.brim_type,
+                ProcessBrimType::AutoBrim | ProcessBrimType::BrimEars | ProcessBrimType::Painted
+            ) {
+                out.push(ValidationWarning::from_check(
+                    "Belt printers support outer and inner brim only. Auto, Mouse ear and Painted brim are printed as Outer brim only, using Brim width.",
+                    Some("brim_type"),
+                    Some(ObjectRef::from_object(source)),
+                ));
+            }
+            if let Some(warning) = gap_warning(options, source) {
+                out.push(warning);
+            }
+        }
+        let has_brim = print_objects().any(|(object, _)| has_belt_brim(settings, &object.object));
+        if has_brim && print_objects().count() > 1 {
+            out.push(ValidationWarning::from_check(
+                "Leading brim length extends ahead of each object along the belt, and Arrange does not reserve that space. Leave room between objects.",
+                Some("leading_brim_length"),
+                None,
+            ));
+        }
+    } else {
+        for (object, source) in print_objects() {
+            if object.object.brim_type == ProcessBrimType::LeadingEdgeOnly {
+                out.push(ValidationWarning::from_check(
+                    "\"Leading edge only\" brim applies to belt printers. On this printer it is printed as an ordinary outer brim.",
+                    Some("brim_type"),
+                    Some(ObjectRef::from_object(source)),
+                ));
+            }
+        }
+    }
+    out
+}
