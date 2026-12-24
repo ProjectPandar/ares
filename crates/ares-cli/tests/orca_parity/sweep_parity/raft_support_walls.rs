@@ -6,7 +6,10 @@ use std::{ffi::OsString, fs, path::Path};
 
 use serde_json::{Value, json};
 
-use crate::runner::{OrcaRunner, repo_root};
+use crate::{
+    load_settings_cli::preset_files,
+    runner::{OrcaRunner, repo_root},
+};
 
 type Options<'a> = &'a [(&'a str, Value)];
 
@@ -171,5 +174,35 @@ fn collapsed_support_travel_keeps_layer_z_pending() {
             ("reduce_crossing_wall", json!("1")),
         ],
         &["extruder_idler.obj", "V.obj"],
+    );
+}
+
+/// `Polyline3::append` drops a repeated point (`Polyline.cpp:798-812`), which
+/// lets the arc fitter keep one arc over a gap fill group.
+#[test]
+fn gap_fill_groups_drop_repeated_points_before_arcs() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = temp_root("sweep-gap-fill-repeated-point-");
+    let presets = preset_files(&root, "Elegoo", "Elegoo Centauri Carbon 0.4 nozzle");
+    let process = with_options(
+        &root,
+        &presets[1],
+        "process-gap-fill.json",
+        &[
+            ("enable_prime_tower", json!("0")),
+            ("detect_narrow_internal_solid_infill", json!("0")),
+            ("internal_solid_filament_id", json!("2")),
+            ("top_surface_filament_id", json!("2")),
+            ("bottom_surface_filament_id", json!("2")),
+        ],
+    );
+    compare_models(
+        &runner,
+        &root,
+        [&presets[0], &process],
+        &[presets[2].clone(), presets[2].clone()],
+        &["texture_import/two_color_sphere/test_two_color_sphere_textured.obj"],
     );
 }
