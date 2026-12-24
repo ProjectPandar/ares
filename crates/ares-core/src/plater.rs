@@ -20,6 +20,7 @@ mod cad;
 mod center;
 mod clipboard;
 mod clipboard_grid;
+mod clipboard_parts;
 mod clipboard_placement;
 mod clone_sort;
 mod coordinates;

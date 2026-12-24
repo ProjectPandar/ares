@@ -5,6 +5,7 @@ mod auto_orient;
 mod cad;
 mod cli_transform;
 mod clipboard_object;
+mod clipboard_volume;
 mod clone_object;
 mod cut;
 mod import_slice;
