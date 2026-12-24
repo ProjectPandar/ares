@@ -59,7 +59,7 @@ pub(super) fn active(args: &DirectSliceArgs) -> bool {
     args.clone_objects.iter().any(|&count| count > 1)
 }
 
-pub(super) fn count(
+pub(crate) fn count(
     args: &DirectSliceArgs,
     index: usize,
     output: &Path,

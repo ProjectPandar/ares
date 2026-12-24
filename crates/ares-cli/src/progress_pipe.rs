@@ -1,3 +1,4 @@
+#[cfg(target_os = "linux")]
 use std::{
     cell::RefCell,
     fs::{File, OpenOptions},
@@ -9,15 +10,18 @@ use std::{
 };
 
 use ares_core::{CliPresetProject, SlicerContext, SlicingStatus};
+#[cfg(target_os = "linux")]
 use serde::Serialize;
 
 use crate::args::DirectSliceArgs;
 
+#[cfg(target_os = "linux")]
 #[derive(Default)]
 pub(super) struct ProgressPipe {
     state: RefCell<State>,
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Default)]
 struct State {
     writer: Option<File>,
@@ -28,17 +32,20 @@ struct State {
     pending_saved_plate: Option<SavedPlateStart>,
 }
 
+#[cfg(target_os = "linux")]
 struct SavedPlateStart {
     index: u32,
     count: usize,
     advisory: String,
 }
 
+#[cfg(target_os = "linux")]
 enum RecordText<'a> {
     Message(&'a str),
     Warning(&'a str),
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Serialize)]
 struct Record<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -51,16 +58,8 @@ struct Record<'a> {
     warning: Option<&'a str>,
 }
 
+#[cfg(target_os = "linux")]
 impl ProgressPipe {
-    pub(super) fn start_direct(args: &DirectSliceArgs) -> Self {
-        if matches!(args.inputs.as_slice(), [input]
-            if crate::input_extension(input).as_deref() == Some("3mf"))
-        {
-            return Self::default();
-        }
-        Self::open(pipe_path(args))
-    }
-
     pub(super) fn start_project(args: &DirectSliceArgs) -> Self {
         Self::open(pipe_path(args))
     }
@@ -164,11 +163,6 @@ impl ProgressPipe {
         self.update(100, "Slicing finished");
     }
 
-    pub(super) fn finish(&self) {
-        self.plate_finished();
-        self.finish_project();
-    }
-
     pub(super) fn finish_project(&self) {
         // OrcaSlicer.cpp:7295–7299,8112–8119 returns to plate zero and stops the writer.
         let count = self.state.borrow().plate_count;
@@ -212,6 +206,7 @@ impl ProgressPipe {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl State {
     fn write(&mut self, text: RecordText<'_>) {
         let Some(writer) = self.writer.as_mut() else {
@@ -237,6 +232,7 @@ impl State {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub(super) fn with_callback<'a>(
     mut context: SlicerContext<'a>,
     callback: &'a mut Option<impl FnMut(&SlicingStatus<'_>)>,
@@ -247,12 +243,14 @@ pub(super) fn with_callback<'a>(
     context
 }
 
+#[cfg(target_os = "linux")]
 fn pipe_path(args: &DirectSliceArgs) -> Option<&Path> {
     args.pipe
         .as_deref()
         .filter(|path| !path.as_os_str().is_empty())
 }
 
+#[cfg(target_os = "linux")]
 fn open_fifo(path: &Path) -> Option<File> {
     if !path.metadata().ok()?.file_type().is_fifo() {
         return None;
@@ -279,4 +277,53 @@ fn open_fifo(path: &Path) -> Option<File> {
         }
     }
     None
+}
+
+#[cfg(not(target_os = "linux"))]
+#[derive(Default)]
+pub(super) struct ProgressPipe {
+    _private: (),
+}
+
+#[cfg(not(target_os = "linux"))]
+impl ProgressPipe {
+    pub(super) fn start_project(_args: &DirectSliceArgs) -> Self {
+        Self { _private: () }
+    }
+
+    pub(super) fn select_saved_plate(&self, _index: u32, _count: usize) {}
+
+    pub(super) fn collect_selected_advisory(&self, _warning: &str) {}
+
+    pub(super) fn loading_finished(&self) {}
+
+    pub(super) fn prepare_slice(&self) -> Option<impl FnMut(&SlicingStatus<'_>)> {
+        None::<fn(&SlicingStatus<'_>)>
+    }
+
+    pub(super) fn begin_slice(&self) -> Option<impl FnMut(&SlicingStatus<'_>)> {
+        None::<fn(&SlicingStatus<'_>)>
+    }
+
+    pub(super) fn begin_selected_project<'a>(
+        &'a self,
+        _project: &CliPresetProject,
+        _index: u32,
+    ) -> Option<impl FnMut(&SlicingStatus<'_>) + use<'a>> {
+        None::<fn(&SlicingStatus<'_>)>
+    }
+
+    pub(super) fn plate_finished(&self) {}
+
+    pub(super) fn finish_project(&self) {}
+
+    pub(super) fn export_milestones(&self) {}
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn with_callback<'a>(
+    context: SlicerContext<'a>,
+    _callback: &'a mut Option<impl FnMut(&SlicingStatus<'_>)>,
+) -> SlicerContext<'a> {
+    context
 }

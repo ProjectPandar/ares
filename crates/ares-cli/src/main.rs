@@ -8,6 +8,7 @@ mod data_dir;
 mod diagnostics;
 mod direct_project;
 mod direct_stl;
+mod dispatch;
 mod downward;
 mod export_3mf;
 mod export_stl;
@@ -25,7 +26,6 @@ mod paint_inspect;
 mod plugin;
 mod positional_warnings;
 mod preset_sources;
-#[cfg(target_os = "linux")]
 mod progress_pipe;
 mod project_checks;
 mod project_presets;
@@ -35,11 +35,10 @@ mod result_json;
 mod settings_export;
 mod slice_cache;
 mod slice_command;
-mod slice_order;
 mod slice_plates;
 mod statistics;
 mod strict_only;
-use args::{Action, Commands, SliceArgs};
+use args::{Commands, SliceArgs};
 use failure::{CliFailure, slice_error_to_failure, substitution_warnings};
 use positional_warnings::PositionalWarnings;
 
@@ -60,31 +59,6 @@ async fn main() {
             #[cfg(target_os = "linux")]
             cli.direct.strict_enabled(),
         );
-    }
-    let help = cli.command.is_none() && cli.direct.help;
-    let help_between = cli.direct.actions.help_between_info_and_slice();
-    let help_before_info = match (
-        cli.direct.actions.position(Action::Help),
-        cli.direct.actions.position(Action::Info),
-    ) {
-        (Some(help), Some(info)) => help < info,
-        (Some(_), None) => true,
-        _ => false,
-    };
-    let help_after_slice = cli
-        .direct
-        .actions
-        .position(Action::Slice)
-        .is_some_and(|slice| {
-            cli.direct
-                .actions
-                .position(Action::Help)
-                .is_some_and(|help| slice < help)
-        });
-    let defer_help =
-        help && (help_after_slice || (cli.direct.info && !help_before_info && !help_between));
-    if help && !help_between && !defer_help {
-        args::print_help();
     }
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict_enabled();
@@ -107,32 +81,9 @@ async fn main() {
                 cli_actions::run_slice_command(&args, &mut warnings, &mut admission).await
             }
             Some(Commands::AresSliceSession(args)) => resident_slice::run(args).await,
-            None if cli.direct.export_stl && cli.direct.selection.is_some() => {
-                cli_actions::run_direct_export_stl_slice(
-                    &mut cli.direct,
-                    &mut warnings,
-                    &mut admission,
-                )
-                .await
-            }
-            None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
-                cli_info::run_export_stl_with_info(&mut cli.direct, &mut admission)
-            }
-            None if cli.direct.inspect_mesh.is_some() => {
-                mesh_inspect::run(cli.direct, &mut admission)
-            }
-            None if cli.direct.inspect_paint.is_some() => {
-                paint_inspect::run(cli.direct, &mut admission)
-            }
-            None if cli.direct.strict_only_route() => {
-                strict_only::run(&mut cli.direct, &mut admission)
-            }
-            None => cli_info::dispatch_none(cli.direct, &mut warnings, &mut admission).await,
+            None => dispatch::run(cli.direct, &mut warnings, &mut admission).await,
         },
     };
-    if result.is_ok() && defer_help {
-        args::print_help();
-    }
     if let Err(failure) = result {
         #[cfg(target_os = "linux")]
         let failure = warnings.attach(failure, strict_mode);
