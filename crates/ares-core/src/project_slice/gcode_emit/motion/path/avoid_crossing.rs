@@ -17,7 +17,7 @@ pub(in crate::project_slice::gcode_emit) struct Boundary {
     internal: Option<boundary::Boundary>,
     external: Option<boundary::Boundary>,
 }
-use super::super::state::LayerGeometry;
+use super::super::state::{AvoidCrossingGeometry, LayerGeometry};
 
 pub(super) struct Request<'a> {
     pub(super) start: arc::Point,
@@ -131,12 +131,18 @@ pub(super) fn route(
         .is_none_or(|internal| !internal.contains(scaled_start) || !internal.contains(scaled_end))
         && !use_external
     {
-        let built = if let Some(spacing) = geometry
+        let built = if let Some((layer, spacing)) = geometry
             .support_islands
-            .and_then(|layer| layer.scaled_default_perimeter_spacing)
+            .and_then(|layer| Some((layer, layer.scaled_default_perimeter_spacing?)))
         {
+            // `get_boundary` (:1122-1134) insets the support layer's own slices,
+            // not those of the object layer printed with it.
+            let avoid_crossing = AvoidCrossingGeometry {
+                layer_slices: layer.slices,
+                ..geometry.avoid_crossing
+            };
             boundary::Boundary::build_with_spacing(
-                &geometry.avoid_crossing,
+                &avoid_crossing,
                 scale,
                 [scaled_start, scaled_end],
                 spacing,
