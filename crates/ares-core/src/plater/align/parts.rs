@@ -1,12 +1,13 @@
 //! Parts-mode Align and Distribute (`GLGizmoAlignment.cpp:627-730` parts
 //! selection branches; see `docs/architecture/2026-12-22-plater-align-parts.md`).
-//! The menu constructs the helper on the world axes, so the basis is identity.
+//! The context menu passes World axes; the Move panel passes its World/Object choice.
 
 use super::super::PlaterSession;
 use super::super::plate_list::BoundingBox;
-use super::super::selection;
 use super::super::session::Model;
+use super::frame;
 use super::{AlignParent, AlignType, DistributeType, MIN_DISPLACEMENT};
+use crate::CoordinateType;
 use crate::{ProjectVolumeType, SliceError};
 
 /// The upstream `Selection::EMode` distinction used by
@@ -25,6 +26,14 @@ pub enum PartsSelectionMode {
 pub struct PartsAlign {
     pub align_type: AlignType,
     pub parent: AlignParent,
+    pub coordinates: CoordinateType,
+}
+
+/// Parts-mode distribute with its coordinate frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PartsDistribute {
+    pub distribute_type: DistributeType,
+    pub coordinates: CoordinateType,
 }
 
 type Bounds = BoundingBox;
@@ -117,6 +126,7 @@ impl PlaterSession {
         mode: PartsSelectionMode,
         align: PartsAlign,
     ) -> Result<(), SliceError> {
+        let coordinates = align.coordinates;
         self.check(object, instance)?;
         if align.parent == AlignParent::Plate && mode == PartsSelectionMode::Instance {
             return Err(SliceError::InvalidInput(
@@ -135,39 +145,55 @@ impl PlaterSession {
             )));
         }
         let key = (object, instance);
+        let basis = frame::basis(&self.project, key, coordinates);
         let boxes: Vec<Bounds> = selected
             .iter()
-            .map(|&volume| selection::volume_bounding_box(&self.project, key, volume))
+            .map(|&volume| frame::volume_box_in_frame(&self.project, key, volume, basis))
             .collect();
         let selection_box = union(&boxes);
         let axis = align_axis(align.align_type);
         if align.parent == AlignParent::Plate {
-            let parent_box = selection::instance_bounding_box(&self.project, key);
+            let parent_box = frame::instance_box_in_frame(&self.project, key, basis);
             let shift = coordinate(parent_box, align.align_type)
                 - coordinate(selection_box, align.align_type);
             if align_is_center(align.align_type) || shift.abs() > MIN_DISPLACEMENT {
-                self.translate_volumes(key, &selected, axis, shift)?;
+                self.translate_volumes(
+                    key,
+                    &selected,
+                    frame::axis_displacement(basis, axis, shift),
+                )?;
             }
             self.finish_parts_edit(object);
+            self.drop_after_alignment();
             return Ok(());
         }
         if align_is_center(align.align_type) {
             let reference = coordinate(selection_box, align.align_type);
             for (&volume, &bounds) in selected.iter().zip(&boxes) {
                 let shift = reference - coordinate(bounds, align.align_type);
-                self.translate_volumes(key, &[volume], axis, shift)?;
+                self.translate_volumes(
+                    key,
+                    &[volume],
+                    frame::axis_displacement(basis, axis, shift),
+                )?;
             }
             self.finish_parts_edit(object);
+            self.drop_after_alignment();
             return Ok(());
         }
         let reference = extremum(&boxes, align.align_type);
         for (&volume, &bounds) in selected.iter().zip(&boxes) {
             let shift = reference - coordinate(bounds, align.align_type);
             if shift.abs() > MIN_DISPLACEMENT {
-                self.translate_volumes(key, &[volume], axis, shift)?;
+                self.translate_volumes(
+                    key,
+                    &[volume],
+                    frame::axis_displacement(basis, axis, shift),
+                )?;
             }
         }
         self.finish_parts_edit(object);
+        self.drop_after_alignment();
         Ok(())
     }
 
@@ -182,8 +208,10 @@ impl PlaterSession {
         (object, instance): (usize, usize),
         volumes: &[usize],
         mode: PartsSelectionMode,
-        distribute_type: DistributeType,
+        distribute: PartsDistribute,
     ) -> Result<(), SliceError> {
+        let coordinates = distribute.coordinates;
+        let distribute_type = distribute.distribute_type;
         self.check(object, instance)?;
         let selected = self.part_selection(object, volumes, mode)?;
         if selected.len() < 3 {
@@ -192,9 +220,10 @@ impl PlaterSession {
             ));
         }
         let key = (object, instance);
+        let basis = frame::basis(&self.project, key, coordinates);
         let boxes: Vec<Bounds> = selected
             .iter()
-            .map(|&volume| selection::volume_bounding_box(&self.project, key, volume))
+            .map(|&volume| frame::volume_box_in_frame(&self.project, key, volume, basis))
             .collect();
         let axis = distribute_axis(distribute_type);
         let mut entries: Vec<(usize, f64)> = boxes
@@ -216,10 +245,15 @@ impl PlaterSession {
             let offset = min_center + position as f64 * interval - current;
             if offset.abs() > MIN_DISPLACEMENT {
                 let volume = selected[box_index];
-                self.translate_volumes(key, &[volume], axis, offset)?;
+                self.translate_volumes(
+                    key,
+                    &[volume],
+                    frame::axis_displacement(basis, axis, offset),
+                )?;
             }
         }
         self.finish_parts_edit(object);
+        self.drop_after_alignment();
         Ok(())
     }
 
@@ -256,11 +290,8 @@ impl PlaterSession {
         &mut self,
         (object, instance): (usize, usize),
         volumes: &[usize],
-        axis: usize,
-        shift: f64,
+        displacement: [f64; 3],
     ) -> Result<(), SliceError> {
-        let mut displacement = [0.0; 3];
-        displacement[axis] = shift;
         for &volume in volumes {
             self.project
                 .translate_volume(object, instance, volume, displacement)?;

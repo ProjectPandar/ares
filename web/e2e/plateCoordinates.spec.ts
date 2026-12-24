@@ -247,7 +247,7 @@ test("selecting a part disables the object fields and resets the choice to World
   const volumeRows = page.getByTestId("object-list").locator(".object-row.object-part");
   await expect(volumeRows).toHaveCount(3);
   await volumeRows.first().click();
-  await expect(coordinates(page)).toBeDisabled();
+  await expect(coordinates(page)).toBeEnabled();
   await expect(coordinates(page)).toHaveValue("world");
   for (const name of ["Position X", "Rotate (relative) X", "Rotate (absolute) X", "Scale X", "Size X"])
     await expect(page.getByRole("textbox", { name, exact: true })).toBeDisabled();

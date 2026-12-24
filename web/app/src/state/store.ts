@@ -270,23 +270,32 @@ export function setCoordinateType(coordinates: CoordinateType) {
   useApp.setState({ coordinates });
 }
 
-/** A single whole copy is selected (not a part, not several whole objects). */
-function singleWholeCopy(state: AppState) {
-  const part = state.filamentSelection.some((target) => target.volume !== undefined);
-  const objects = new Set(
-    state.filamentSelection.filter((target) => target.volume === undefined).map((target) => target.object),
-  );
-  return state.selectedObject !== null && state.filamentSelection.length > 0 && !part && objects.size <= 1;
+/** A single whole copy or parts of one object allow the Object choice. */
+function sameObjectSelection(state: AppState) {
+  const targets = state.filamentSelection;
+  const part = targets.some((target) => target.volume !== undefined);
+  if (state.selectedObject === null || targets.length === 0) return null;
+  if (part) return targets.every((target) => target.volume !== undefined) ? "parts" : null;
+  const objects = new Set(targets.map((target) => target.object));
+  return objects.size <= 1 ? "whole" : null;
 }
 
 let singleCopySelection = false;
+let partSelection = false;
 useApp.subscribe((state) => {
-  const single = singleWholeCopy(state);
-  if (!single) {
-    singleCopySelection = false;
-    if (state.coordinates !== "world") useApp.setState({ coordinates: "world" });
-  } else if (!singleCopySelection) {
+  const kind = sameObjectSelection(state);
+  if (kind === "parts") {
+    if (!partSelection && state.coordinates !== "world") useApp.setState({ coordinates: "world" });
+    partSelection = true;
     singleCopySelection = true;
+  } else if (kind === "whole") {
+    if ((!singleCopySelection || partSelection) && state.coordinates !== "world")
+      useApp.setState({ coordinates: "world" });
+    partSelection = false;
+    singleCopySelection = true;
+  } else {
+    partSelection = false;
+    singleCopySelection = false;
     if (state.coordinates !== "world") useApp.setState({ coordinates: "world" });
   }
 });

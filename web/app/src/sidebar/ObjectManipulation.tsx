@@ -130,7 +130,7 @@ export function ObjectManipulation() {
       : 0;
   const matrix = item?.instances[instance]?.matrix ?? null;
   const coordinates = useApp((state) => state.coordinates);
-  const effective: CoordinateType = partSelected || multipleObjects ? "world" : coordinates;
+  const effective: CoordinateType = multipleObjects ? "world" : coordinates;
   const [fields, setFields] = useState<
     ({ matrix: readonly number[]; coordinates: CoordinateType; degrees: number[] } & ScaleAndSize) | null
   >(null);
@@ -166,7 +166,7 @@ export function ObjectManipulation() {
           className="option-field"
           aria-label="Coordinate system"
           value={effective}
-          disabled={disabled || multipleObjects}
+          disabled={slicing || multipleObjects}
           onChange={(event) => setCoordinateType(event.target.value as CoordinateType)}
         >
           <option value="world">World</option>
@@ -251,13 +251,9 @@ export function ObjectManipulation() {
             />
             Uniform scale
           </label>
-          <ObjectManipulationAlign
-            object={object}
-            instances={scene!.objects[object].instances.length}
-            disabled={slicing}
-          />
         </>
       )}
+      <ObjectManipulationAlign object={object} disabled={slicing} coordinates={effective} />
     </Section>
   );
 }

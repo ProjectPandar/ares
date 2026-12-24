@@ -2,7 +2,10 @@
 //! `GLGizmoAlignment` parts branches. Native slices the saved post-edit project; Ares
 //! slices the session edits from the original.
 
-use ares_core::plater::{AlignParent, AlignType, DistributeType, PartsAlign, PartsSelectionMode};
+use ares_core::CoordinateType;
+use ares_core::plater::{
+    AlignParent, AlignType, DistributeType, PartsAlign, PartsDistribute, PartsSelectionMode,
+};
 use ares_core::{
     ConfigOverrides, CutPlug, CutPlugShape, CutPlugStyle, PlaterSession, ProjectVolumeType,
     SliceError,
@@ -29,7 +32,7 @@ fn attribute<'a>(element: &'a str, name: &str) -> &'a str {
 /// centers the mesh, so `split_to_parts` stores the prism centers relative to it:
 /// `(-25,-20,-4)`, `(-10,0,4)` and `(25,20,0)`. With the instance at `(160.5, 156, 10)`
 /// their world centers are `(135.5,136,6)`, `(150.5,156,14)` and `(185.5,176,10)`.
-fn parts_input() -> Vec<u8> {
+pub(super) fn parts_input() -> Vec<u8> {
     let offsets = [[0.0, 0.0, 0.0], [-5.0, 20.0, 8.0], [10.0, 40.0, 4.0]];
     let input = read(DISCONNECTED);
     rewrite_archive(&input, |name, text| {
@@ -61,7 +64,7 @@ fn parts_input() -> Vec<u8> {
 
 /// One object with three model parts at volume offsets `(-25,-20,-4)`, `(-10,0,4)`
 /// and `(25,20,0)`. The source `auto_drop` is on.
-fn parts_session() -> PlaterSession {
+pub(super) fn parts_session() -> PlaterSession {
     let mut session = PlaterSession::load(parts_input()).unwrap();
     session.split_to_parts(0, 0).unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 3);
@@ -71,7 +74,7 @@ fn parts_session() -> PlaterSession {
     session
 }
 
-fn offset(session: &PlaterSession, volume: usize) -> [f64; 3] {
+pub(super) fn offset(session: &PlaterSession, volume: usize) -> [f64; 3] {
     let matrix = session.project().objects()[0].volumes()[volume]
         .transform()
         .to_column_major();
@@ -111,6 +114,7 @@ fn plater_align_parts_center_selection_like_native() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Selection,
+                coordinates: CoordinateType::World,
             },
         )
         .unwrap();
@@ -134,6 +138,7 @@ fn plater_align_parts_parent_center_like_native() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Plate,
+                coordinates: CoordinateType::World,
             },
         )
         .unwrap();
@@ -157,6 +162,7 @@ fn plater_align_parts_parent_extremum_like_native() {
             PartsAlign {
                 align_type: AlignType::XMin,
                 parent: AlignParent::Plate,
+                coordinates: CoordinateType::World,
             },
         )
         .unwrap();
@@ -180,6 +186,7 @@ fn plater_align_parts_z_min_ignores_auto_drop_like_native() {
             PartsAlign {
                 align_type: AlignType::ZMin,
                 parent: AlignParent::Selection,
+                coordinates: CoordinateType::World,
             },
         )
         .unwrap();
@@ -200,7 +207,10 @@ fn plater_distribute_parts_like_native() {
             (0, 0),
             &[0, 1, 2],
             PartsSelectionMode::Volume,
-            DistributeType::X,
+            PartsDistribute {
+                distribute_type: DistributeType::X,
+                coordinates: CoordinateType::World,
+            },
         )
         .unwrap();
     // Widths are 10, selection x 130.5..190.5, centers 135.5/150.5/185.5; interval is 25
@@ -220,7 +230,10 @@ fn plater_align_parts_follow_upstream_gates() {
             (0, 0),
             &[0, 1],
             PartsSelectionMode::Volume,
-            DistributeType::X,
+            PartsDistribute {
+                distribute_type: DistributeType::X,
+                coordinates: CoordinateType::World,
+            },
         ),
         Err(SliceError::InvalidInput(_))
     ));
@@ -232,6 +245,7 @@ fn plater_align_parts_follow_upstream_gates() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Selection,
+                coordinates: CoordinateType::World,
             },
         ),
         Err(SliceError::InvalidInput(_))
@@ -244,6 +258,7 @@ fn plater_align_parts_follow_upstream_gates() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Selection,
+                coordinates: CoordinateType::World,
             },
         ),
         Err(SliceError::InvalidInput(_))
@@ -257,6 +272,7 @@ fn plater_align_parts_follow_upstream_gates() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Plate,
+                coordinates: CoordinateType::World,
             },
         ),
         Err(SliceError::InvalidInput(_))
@@ -283,6 +299,7 @@ fn plater_align_parts_follow_upstream_gates() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Selection,
+                coordinates: CoordinateType::World,
             },
         ),
         Err(SliceError::InvalidInput(_))
@@ -296,6 +313,7 @@ fn plater_align_parts_follow_upstream_gates() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Selection,
+                coordinates: CoordinateType::World,
             },
         )
         .unwrap();
@@ -327,11 +345,20 @@ fn plater_align_parts_follow_upstream_gates() {
             PartsAlign {
                 align_type: AlignType::XCenter,
                 parent: AlignParent::Selection,
+                coordinates: CoordinateType::World,
             },
         )
         .unwrap_err(),
-        cut.distribute_parts((0, 0), &[0], PartsSelectionMode::Volume, DistributeType::X)
-            .unwrap_err(),
+        cut.distribute_parts(
+            (0, 0),
+            &[0],
+            PartsSelectionMode::Volume,
+            PartsDistribute {
+                distribute_type: DistributeType::X,
+                coordinates: CoordinateType::World,
+            },
+        )
+        .unwrap_err(),
     ] {
         assert!(matches!(error, SliceError::InvalidInput(_)), "{error:?}");
         assert!(

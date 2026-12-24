@@ -1,3 +1,4 @@
+import type { CoordinateType } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -42,13 +43,14 @@ export async function alignParts(
   volumes: readonly number[],
   mode: "instance" | "volume",
   alignType: AlignType,
-  parent: "selection" | "plate" = "selection",
+  parent: "selection" | "plate",
+  coordinates: CoordinateType,
 ) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
   takeSnapshot(alignSnapshot(alignType, parent));
   try {
-    const layout = await plater.alignParts(object, instance, volumes, mode, alignType, parent);
+    const layout = await plater.alignParts(object, instance, volumes, mode, alignType, parent, coordinates);
     await applyRefreshed(plater, layout, currentPlate);
   } catch {
     await discardSnapshot();
@@ -62,12 +64,13 @@ export async function distributeParts(
   volumes: readonly number[],
   mode: "instance" | "volume",
   distributeType: DistributeType,
+  coordinates: CoordinateType,
 ) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
   takeSnapshot(`Distribute ${distributeType.toUpperCase()}`);
   try {
-    const layout = await plater.distributeParts(object, instance, volumes, mode, distributeType);
+    const layout = await plater.distributeParts(object, instance, volumes, mode, distributeType, coordinates);
     await applyRefreshed(plater, layout, currentPlate);
   } catch {
     await discardSnapshot();

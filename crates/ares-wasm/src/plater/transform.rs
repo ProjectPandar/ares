@@ -8,6 +8,7 @@ use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
 
+mod align;
 mod coordinates;
 mod cut;
 mod handles;
