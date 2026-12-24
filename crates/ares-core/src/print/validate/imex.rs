@@ -1,20 +1,27 @@
 use std::collections::BTreeSet;
 
 use crate::{
-    OrcaInt,
+    ObjectRef, OrcaInt, WarningLink,
     arrangement::imex_zones::{
         IMEX_PRIMARY_MODE, ImexRole, imex_primary_tool_for_mode, parse_imex_active_tools,
     },
     project::{
-        effective_config::types::BoundedResolvedProjectConfig, raw_settings::ProjectSettingsRaw,
+        Project, effective_config::types::BoundedResolvedProjectConfig,
+        raw_settings::ProjectSettingsRaw,
     },
 };
 
+pub(super) struct BlockReason {
+    pub(super) message: String,
+    pub(super) link: Option<WarningLink>,
+}
+
 // Print.cpp:2013–2137 uses the first print object's mode and Print::extruders(true).
 pub(super) fn block_reason(
+    project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     raw: &ProjectSettingsRaw,
-) -> Option<String> {
+) -> Option<BlockReason> {
     let printer = &resolved.views.full.printer.gcode;
     if !printer.is_imex.0 {
         return None;
@@ -30,6 +37,11 @@ pub(super) fn block_reason(
         return None;
     }
     let used = &resolved.usage.supported_used_filaments;
+    let first_link = resolved.objects.first().map(|object| {
+        WarningLink::object(ObjectRef::from_object(
+            &project.objects()[object.source_object_index],
+        ))
+    });
     let mixed = raw.get("filament_is_mixed");
     if used.iter().any(|&slot| {
         mixed
@@ -37,7 +49,10 @@ pub(super) fn block_reason(
             .and_then(|flag| flag.token())
             .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
     }) {
-        return Some("Mixed filaments are not supported in IDEX/IQEX parallel modes. Switch this plate to Primary mode.".to_owned());
+        return Some(BlockReason {
+            message: "Mixed filaments are not supported in IDEX/IQEX parallel modes. Switch this plate to Primary mode.".to_owned(),
+            link: first_link,
+        });
     }
 
     let roster = printer
@@ -56,27 +71,37 @@ pub(super) fn block_reason(
     if used.len() > 1 {
         let mapped_slots = used.iter().filter(|&&slot| slot < map.len()).count();
         if routed.len() < mapped_slots {
-            return Some("Multi-color prints in IDEX/IQEX parallel modes require each filament to have its own dedicated physical extruder. Two or more of the active filaments are routed to the same physical head via the printer's physical extruder map (an MMU/AFC manifold), which the slaved gantry cannot follow.".to_owned());
+            return Some(BlockReason {
+                message: "Multi-color prints in IDEX/IQEX parallel modes require each filament to have its own dedicated physical extruder. Two or more of the active filaments are routed to the same physical head via the printer's physical extruder map (an MMU/AFC manifold), which the slaved gantry cannot follow.".to_owned(),
+                link: None,
+            });
         }
         if let Some(reason) =
             multicolor_block_reason(roster, primary, printer.imex_tools_per_gantry.0, used, map)
         {
-            return Some(reason);
+            return Some(BlockReason {
+                message: reason,
+                link: None,
+            });
         }
     }
     if primary < 0 || map.is_empty() || routed.contains(&primary) {
         return None;
     }
-    if routed.is_empty() {
-        Some(format!(
+    let message = if routed.is_empty() {
+        format!(
             "IDEX/IQEX mode \"{mode}\" prints with T{primary}, but none of this plate's filaments are on a configured tool. Assign a filament loaded on T{primary}, or switch this plate to Primary mode."
-        ))
+        )
     } else {
         let routed = tool_list(&routed, ", ");
-        Some(format!(
+        format!(
             "IDEX/IQEX mode \"{mode}\" prints with T{primary}, but this plate's filaments are on {routed}. Assign a filament loaded on T{primary}, or switch this plate to Primary mode."
-        ))
-    }
+        )
+    };
+    Some(BlockReason {
+        message,
+        link: first_link,
+    })
 }
 
 // IMEXHelpers.cpp:131–213 checks gantry topology before routing each colour.

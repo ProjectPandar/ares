@@ -1,8 +1,8 @@
 //! Print.cpp:2365–2439: validate object-layer upper bounds and Organic tree profiles.
 
 use crate::{
-    PrintValidationKind, ProcessSupportStyle, ProcessSupportType, Project, ProjectObject,
-    ProjectSettings, SliceError,
+    ObjectRef, PrintValidationKind, ProcessSupportStyle, ProcessSupportType, Project,
+    ProjectObject, ProjectSettings, SliceError, WarningLink,
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
 
@@ -52,6 +52,7 @@ pub(crate) fn validate(
             settings,
             plate_index,
             "Variable layer height is not supported with Organic supports.".to_owned(),
+            None,
         ));
     }
     Ok(())
@@ -92,7 +93,8 @@ fn validate_generated_height(
             continue;
         }
         let parameters = &object.slicing_parameters;
-        let name = project.objects()[object.source_object_index].name();
+        let source_object = &project.objects()[object.source_object_index];
+        let name = source_object.name();
         let message = if parameters.object_shrinkage_compensation_z != 1.0
             && parameters.object_print_z_uncompensated_max <= height + EPSILON
         {
@@ -106,7 +108,12 @@ fn validate_generated_height(
         } else {
             format!("The object {name} exceeds the maximum build volume height.")
         };
-        return Err(layer_error(settings, plate_index, message));
+        return Err(layer_error(
+            settings,
+            plate_index,
+            message,
+            Some(WarningLink::object(ObjectRef::from_object(source_object))),
+        ));
     }
     Ok(())
 }
@@ -148,10 +155,20 @@ fn validate_belt_source_height(
     } else {
         format!("The object {name} exceeds the maximum build volume height.")
     };
-    Err(layer_error(settings, plate_index, message))
+    Err(layer_error(
+        settings,
+        plate_index,
+        message,
+        Some(WarningLink::object(ObjectRef::from_object(source))),
+    ))
 }
 
-fn layer_error(settings: &ProjectSettings, plate_index: u32, message: String) -> SliceError {
+fn layer_error(
+    settings: &ProjectSettings,
+    plate_index: u32,
+    message: String,
+    link: Option<WarningLink>,
+) -> SliceError {
     SliceError::Validate {
         kind: PrintValidationKind::Generic,
         message,
@@ -159,5 +176,6 @@ fn layer_error(settings: &ProjectSettings, plate_index: u32, message: String) ->
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(link)),
     }
 }

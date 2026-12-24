@@ -235,6 +235,8 @@ mod cli_saved_slice_zero_flags;
 mod cli_sparse_filament_slots;
 #[path = "cli_strict.rs"]
 mod cli_strict;
+#[path = "cli_validation_error_wrapping.rs"]
+mod cli_validation_error_wrapping;
 #[path = "concentric_thick_polyline_rotation.rs"]
 mod concentric_thick_polyline_rotation;
 #[path = "direct_stl_auto_arrange.rs"]

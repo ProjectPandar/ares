@@ -1,7 +1,7 @@
 //! `PrintObject::generate_support_material:966-986`, before its generation guard.
 use super::{build_plate_tilt_slope, layer_input::LayerInput, tree};
 use crate::{
-    FloatOrPercent, PrintWarning, SliceError,
+    FloatOrPercent, ObjectRef, PrintWarning, SliceError,
     project_slice::fill_entities::PreparedPostFillEntities,
 };
 
@@ -56,9 +56,10 @@ pub(in crate::project_slice) fn check(
             FloatOrPercent::Percent(percent) => first_nozzle * percent.0 / 100.0,
         };
         let floor = super::global_belt_floor(plan, &settings.printer.remaining);
-        let name = traversal.project.objects()[plan.source_object_index].name();
+        let source_object = &traversal.project.objects()[plan.source_object_index];
+        let link_object = ObjectRef::object(source_object.id(), source_object.name());
         if let Some(warning) = tree::is_support_necessary(
-            (object, name),
+            (object, link_object),
             &layers,
             (width, traversal.scale, tilt_slope),
             |index| floor.map(|floor| (floor, plan.layers[index].print_z)),

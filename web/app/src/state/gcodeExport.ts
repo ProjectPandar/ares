@@ -31,7 +31,8 @@ export function exportAllGcode() {
 /** Shows a slice result and resets the preview to every layer (GCodeViewer::load). */
 export function setSliceResult(result: SliceResult, elapsedMs: number) {
   const top = Math.max(0, (result.toolpaths?.layerZs.length ?? 1) - 1);
-  useApp.setState({
+  useApp.setState(({ plateErrors, currentPlate }) => ({
+    plateErrors: Object.fromEntries(Object.entries(plateErrors).filter(([index]) => Number(index) !== currentPlate)),
     slice: { ...result, status: "done", elapsedMs },
     // IMSlider::SetSelectionSpan resets the saved one layer to the middle.
     preview: {
@@ -42,5 +43,5 @@ export function setSliceResult(result: SliceResult, elapsedMs: number) {
       // The view type is a viewer setting a new G-code keeps.
       viewType: useApp.getState().preview.viewType,
     },
-  });
+  }));
 }

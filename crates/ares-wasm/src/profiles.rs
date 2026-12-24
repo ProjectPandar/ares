@@ -1,5 +1,6 @@
 mod catalog;
 
+use crate::SliceFailure;
 use ares_core::{GenerationMetadata, ProfileSliceRequest, SlicerContext};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
@@ -130,8 +131,9 @@ pub fn slice_with_profiles_processed(
         &selection_json,
         &options_json,
     ))
+    .map_err(SliceFailure::from)
     .and_then(|res| res)
-    .map_err(|error| JsValue::from_str(&error))?;
+    .map_err(|error| error.js_value())?;
     Ok(crate::SliceOutput::from_processed(output))
 }
 
@@ -142,8 +144,8 @@ pub async fn slice_with_profiles_processed_bytes(
     catalog_json: &str,
     selection_json: &str,
     options_json: &str,
-) -> Result<ares_core::gcode_processor::ProcessedGCode, String> {
-    let options = ProfileSliceOptions::parse(options_json)?;
+) -> Result<ares_core::gcode_processor::ProcessedGCode, SliceFailure> {
+    let options = ProfileSliceOptions::parse(options_json).map_err(SliceFailure::from)?;
     let overrides = options.overrides();
     let request = ares_core::GuiProfileSliceRequest(ares_core::ProfileSliceRequest {
         filename,
@@ -153,16 +155,18 @@ pub async fn slice_with_profiles_processed_bytes(
         overrides: &overrides,
         placement: options.placement(),
     });
+    let (collected, mut collect) = crate::warnings::ValidationCollector::new();
     ares_core::slice_with_profiles_processed_validated(
         input,
         request,
         ares_core::GenerationMetadata::default(),
         SlicerContext::new(options.seed)
             .with_gui_path_conflict_check()
-            .with_render_thumbnails(options.render_thumbnails),
+            .with_render_thumbnails(options.render_thumbnails)
+            .with_validation_warning(&mut collect),
     )
     .await
-    .map_err(|error| error.to_string())
+    .map_err(|error| collected.failure(error))
 }
 
 #[wasm_bindgen(js_name = profileSettings)]

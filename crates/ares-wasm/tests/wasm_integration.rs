@@ -40,3 +40,5 @@ mod role_filament_usage;
 pub(crate) mod slice_project_plate_processed_support;
 #[path = "slicing_warnings.rs"]
 mod slicing_warnings;
+#[path = "warning_links.rs"]
+mod warning_links;

@@ -64,5 +64,6 @@ pub(in crate::project_slice::gcode_emit) fn export_warning(
         level: WarningLevel::Critical,
         message_type: SlicingNotificationType::SlicingExclusionVolumeToolpath,
         message,
+        link: None,
     })
 }

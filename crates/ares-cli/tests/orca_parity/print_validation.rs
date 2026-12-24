@@ -39,6 +39,8 @@ mod minimum_width_controls;
 mod mixed_tower_filament;
 #[path = "print_validation/organic_support.rs"]
 mod organic_support;
+#[path = "print_validation/plate_index.rs"]
+mod plate_index;
 #[path = "print_validation/positive.rs"]
 mod positive;
 #[path = "print_validation/rejections.rs"]

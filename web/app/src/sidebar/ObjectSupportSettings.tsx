@@ -1,5 +1,5 @@
 import type { OptionMap, OptionValue, PlaterLayout, ProjectSettings } from "@ares-slicer/wasm";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { applyLayout } from "../state/plates";
 import { type PresetSelection, useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
@@ -46,8 +46,60 @@ function PresetObjectSupport({
 function SupportControl({ values, overrides }: { values: OptionMap | null; overrides: Record<string, OptionValue> }) {
   const object = useProcessObject();
   const defs = useApp((state) => state.configDefs);
+  const optionJump = useApp((state) => state.optionJump);
   const busy = useApp(({ arranging, slice }) => arranging || slice.status === "slicing");
   const [pending, setPending] = useState(false);
+  const jumpKey =
+    optionJump?.scope === "process" && optionJump.objectId === object?.id ? optionJump.optionKey : undefined;
+  const jumpToken =
+    optionJump?.scope === "process" && optionJump.objectId === object?.id ? optionJump.token : undefined;
+  const appliedJump = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!jumpKey || jumpToken === undefined || appliedJump.current === jumpToken) return;
+    let frame = 0;
+    let quiet = 0;
+    let observer: MutationObserver | null = null;
+    const field = () =>
+      document.querySelector(
+        `[data-testid="object-process-settings"] [data-option="${CSS.escape(jumpKey)}"]`,
+      ) as HTMLElement | null;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+    const tick = () => {
+      const target = field();
+      if (!target) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      if (appliedJump.current !== jumpToken) {
+        appliedJump.current = jumpToken;
+        target.scrollIntoView({ block: "center" });
+        target.focus();
+        quiet = 0;
+      } else if (document.activeElement === target) {
+        target.scrollIntoView({ block: "center" });
+      } else {
+        stop();
+        return;
+      }
+      if (++quiet > 4) {
+        stop();
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    const sidebar = document.querySelector('[data-testid="sidebar"]');
+    if (sidebar) {
+      observer = new MutationObserver(() => {
+        quiet = 0;
+      });
+      observer.observe(sidebar, { childList: true, subtree: true, attributes: true });
+    }
+    return stop;
+  }, [jumpKey, jumpToken]);
   if (!object) return null;
   const global = (key: string) => overrides[key] ?? values?.[key];
   const options = object.options ?? {};
@@ -104,6 +156,17 @@ function SupportControl({ values, overrides }: { values: OptionMap | null; overr
           />
         );
       })}
+      {jumpKey && !FREQUENT.includes(jumpKey) && defs.has(jumpKey) && (
+        <OptionField
+          key={jumpKey}
+          def={defs.get(jumpKey)!}
+          label={defs.get(jumpKey)!.label ?? jumpKey}
+          original={global(jumpKey)}
+          edited={options[jumpKey]}
+          readOnly={busy || pending}
+          onWrite={(value) => setOption(jumpKey, value)}
+        />
+      )}
       <div className="process-edited">
         <label>
           <input

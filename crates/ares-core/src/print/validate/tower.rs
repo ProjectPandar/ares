@@ -1,13 +1,19 @@
 //! `Print.cpp:2441-2561`: wipe-tower/belt-purge checks and warnings.
 use crate::{
-    PrintValidationKind, Project, ProjectSettings, SliceError,
+    ObjectRef, PrintValidationKind, Project, ProjectSettings, SliceError, ValidationWarning,
+    WarningLink,
     project::effective_config::{types::BoundedResolvedProjectConfig, usage::has_wipe_tower},
 };
 
 const EPSILON: f64 = 1e-4;
 const DIAMETER_WARNING: &str = "Different nozzle diameters and different filament diameters may not work well when the prime tower is enabled. It's very experimental, so please proceed with caution.";
 
-fn invalid(settings: &ProjectSettings, message: String, plate: u32) -> SliceError {
+fn invalid(
+    settings: &ProjectSettings,
+    message: String,
+    plate: u32,
+    link: Option<WarningLink>,
+) -> SliceError {
     SliceError::Validate {
         kind: PrintValidationKind::Generic,
         message,
@@ -15,6 +21,7 @@ fn invalid(settings: &ProjectSettings, message: String, plate: u32) -> SliceErro
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(link)),
     }
 }
 
@@ -30,7 +37,7 @@ pub(super) fn validate(
     project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     plate: u32,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<ValidationWarning>,
 ) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
     let objects: Vec<usize> = resolved
@@ -69,7 +76,11 @@ pub(super) fn validate(
                 || nozzle + EPSILON < first_nozzle
                 || ((diameter - first_diameter) / first_diameter).abs() > 0.1
             {
-                warnings.push(DIAMETER_WARNING.to_owned());
+                warnings.push(ValidationWarning::from_check(
+                    DIAMETER_WARNING,
+                    Some("nozzle_diameter"),
+                    None,
+                ));
                 break;
             }
         }
@@ -80,6 +91,7 @@ pub(super) fn validate(
                 settings,
                 "The Wipe Tower is currently only supported with the relative extruder addressing (use_relative_e_distances=1).".to_owned(),
                 plate,
+                None,
             ));
         }
         if settings.process.print.ooze_prevention.0
@@ -89,6 +101,7 @@ pub(super) fn validate(
                 settings,
                 "Ooze prevention is only supported with the wipe tower when 'single_extruder_multi_material' is off.".to_owned(),
                 plate,
+                None,
             ));
         }
     }
@@ -104,7 +117,14 @@ pub(super) fn validate(
             let (parameters, profile) =
                 crate::project_slice::tower_slicing_parameters(project, resolved, index)?;
             if position > 0 {
-                validate_object_layering(settings, plate, &base.0, &parameters)?;
+                let source = &project.objects()[resolved.objects[index].source_object_index];
+                validate_object_layering(
+                    settings,
+                    plate,
+                    &base.0,
+                    &parameters,
+                    ObjectRef::from_object(source),
+                )?;
             }
             if position > 0 && has_custom && taller_profile(&profile, &profiles[tallest]) {
                 tallest = position;
@@ -123,6 +143,7 @@ fn validate_object_layering(
     plate: u32,
     base: &crate::project_slice::parameters::SlicingParameters,
     parameters: &crate::project_slice::parameters::SlicingParameters,
+    object: ObjectRef,
 ) -> Result<(), SliceError> {
     if (parameters.first_print_layer_height() - base.first_print_layer_height()).abs() > EPSILON
         || (parameters.layer_height() - base.layer_height()).abs() > EPSILON
@@ -131,6 +152,10 @@ fn validate_object_layering(
             settings,
             "A prime tower requires that all objects have the same layer height.".to_owned(),
             plate,
+            Some(WarningLink::object_option(
+                object.clone(),
+                "initial_layer_print_height",
+            )),
         ));
     }
     if parameters.raft_layers() != base.raft_layers() {
@@ -138,6 +163,7 @@ fn validate_object_layering(
             settings,
             "A prime tower requires that all objects are printed over the same number of raft layers.".to_owned(),
             plate,
+            Some(WarningLink::object_option(object.clone(), "raft_layers")),
         ));
     }
     if !base.equal_layering(parameters) {
@@ -146,6 +172,7 @@ fn validate_object_layering(
             "A prime tower requires that all objects are sliced with the same layer height."
                 .to_owned(),
             plate,
+            Some(WarningLink::object(object)),
         ));
     }
     Ok(())
@@ -172,6 +199,7 @@ fn validate_variable_layer_height(
                     settings,
                     "The prime tower is only supported if all objects have the same variable layer height.".to_owned(),
                     plate,
+                    None,
                 ));
             }
             i += 1;

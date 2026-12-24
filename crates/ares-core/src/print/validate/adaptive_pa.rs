@@ -1,9 +1,9 @@
 //! `Print.cpp:2970-2993`: adaptive pressure advance model warnings.
 
-use crate::project::effective_config::types::BoundedResolvedProjectConfig;
 use crate::project_slice::gcode_emit::adaptive_pa::validation::{
     adaptive_pa_model_has_measurements, validate_adaptive_pa_model,
 };
+use crate::{ValidationWarning, project::effective_config::types::BoundedResolvedProjectConfig};
 
 const NO_MEASUREMENTS: &str = concat!(
     "Adaptive pressure advance is enabled for one or more extruders, but no ",
@@ -14,7 +14,7 @@ const INVALID_VALUES: &str = concat!(
     "contain invalid values."
 );
 
-pub(super) fn warnings(resolved: &BoundedResolvedProjectConfig) -> Option<&'static str> {
+pub(super) fn warnings(resolved: &BoundedResolvedProjectConfig) -> Option<ValidationWarning> {
     let settings = &resolved.views.full;
     let filament = &settings.filament.gcode;
     let used = &resolved.usage.supported_used_filaments;
@@ -42,10 +42,18 @@ pub(super) fn warnings(resolved: &BoundedResolvedProjectConfig) -> Option<&'stat
         }
         let model = get_at(model_values, column).map_or("", String::as_str);
         if !adaptive_pa_model_has_measurements(model) {
-            return Some(NO_MEASUREMENTS);
+            return Some(ValidationWarning::from_check(
+                NO_MEASUREMENTS,
+                Some("adaptive_pressure_advance_model"),
+                None,
+            ));
         }
         if validate_adaptive_pa_model(model).is_err() {
-            return Some(INVALID_VALUES);
+            return Some(ValidationWarning::from_check(
+                INVALID_VALUES,
+                Some("adaptive_pressure_advance_model"),
+                None,
+            ));
         }
     }
     None

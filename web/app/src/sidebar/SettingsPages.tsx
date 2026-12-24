@@ -1,10 +1,11 @@
 import type { ConfigOptionDef, OptionMap, OptionValue } from "@ares-slicer/wasm";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { useApp, type ViewMode } from "../state/store";
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
+import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
   values: OptionMap;
@@ -108,12 +109,24 @@ function Row({
 const rowKeys = (row: LayoutRow) =>
   row.kind === "line" ? row.options.map(({ key }) => key) : row.kind === "separator" ? [] : [row.key];
 
-function Group({ group, context, mode }: { group: LayoutGroup; context: RowContext; mode: ViewMode }) {
+function Group({
+  group,
+  context,
+  mode,
+  focusKey,
+}: {
+  group: LayoutGroup;
+  context: RowContext;
+  mode: ViewMode;
+  focusKey?: string;
+}) {
   const defs = useApp((state) => state.configDefs);
   // Lines hidden by the mode or of options this config does not carry are skipped; a group without any is hidden.
   const rows = group.rows.filter(
     (row) =>
-      row.kind === "separator" || (lineVisible(defs, row, mode) && rowKeys(row).some((key) => key in context.values)),
+      row.kind === "separator" ||
+      ((lineVisible(defs, row, mode) || (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
+        rowKeys(row).some((key) => key in context.values)),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
@@ -139,19 +152,61 @@ export function SettingsPages({
   context,
   empty,
   switcher,
+  focusKey,
+  focusToken,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
   empty?: string;
   /** The extruder switch, shown above a page with options bound to its slot. */
   switcher?: ReactNode;
+  /** Warning-link option to select and focus. */
+  focusKey?: string;
+  /** Warning-link click token: each jump acts once. */
+  focusToken?: number;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
   const [title, setTitle] = useState(pages[0].title);
   // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
-  const shown = defs.size ? pages.filter((page) => pageVisible(defs, page, mode)) : pages;
+  const shown = useMemo(
+    () =>
+      defs.size
+        ? pages.filter(
+            (page) => pageVisible(defs, page, mode) || (focusKey !== undefined && optionPage([page], focusKey)),
+          )
+        : pages,
+    [defs, pages, mode, focusKey],
+  );
   const current = shown.find((page) => page.title === title) ?? shown[0];
+  const appliedTitle = useRef<number | undefined>(undefined);
+  const appliedFocus = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (focusToken === undefined || appliedTitle.current === focusToken) return;
+    const target = focusKey ? optionPage(shown, focusKey) : undefined;
+    if (!target) return;
+    appliedTitle.current = focusToken;
+    if (title !== target.title) queueMicrotask(() => setTitle(target.title));
+  }, [focusToken, focusKey, shown, title]);
+  useEffect(() => {
+    if (focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
+    const target = optionPage(shown, focusKey);
+    if (target && title !== target.title) return;
+    let inner = 0;
+    const frame = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
+        if (!field) return;
+        field.scrollIntoView({ block: "center" });
+        field.focus();
+        appliedFocus.current = focusToken;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(inner);
+    };
+  }, [focusToken, focusKey, title, shown]);
   return (
     <>
       <div className="process-tabs" role="tablist">
@@ -161,7 +216,10 @@ export function SettingsPages({
             role="tab"
             aria-selected={page === current}
             className={page === current ? "process-tab active" : "process-tab"}
-            onClick={() => setTitle(page.title)}
+            onClick={() => {
+              setTitle(page.title);
+              if (focusToken !== undefined) clearOptionJump(focusToken);
+            }}
           >
             {page.title}
           </button>
@@ -170,7 +228,9 @@ export function SettingsPages({
       {!context && empty && <div className="side-empty">{empty}</div>}
       {context && switched(current) && switcher}
       {context &&
-        current.groups.map((group, index) => <Group key={index} group={group} context={context} mode={mode} />)}
+        current.groups.map((group, index) => (
+          <Group key={index} group={group} context={context} mode={mode} focusKey={focusKey} />
+        ))}
     </>
   );
 }

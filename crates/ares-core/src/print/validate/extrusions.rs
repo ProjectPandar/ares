@@ -1,7 +1,12 @@
 //! `Print.cpp:1993-2011`: used-extruder and filament flow-ratio admission.
-use crate::{Nullable, OrcaFloat, PrintValidationKind, ProjectSettings, SliceError};
+use crate::{Nullable, OrcaFloat, PrintValidationKind, ProjectSettings, SliceError, WarningLink};
 
-fn invalid(settings: &ProjectSettings, message: String, plate: usize) -> SliceError {
+fn invalid(
+    settings: &ProjectSettings,
+    message: String,
+    plate: usize,
+    link: Option<WarningLink>,
+) -> SliceError {
     SliceError::Validate {
         kind: PrintValidationKind::Generic,
         message,
@@ -9,6 +14,7 @@ fn invalid(settings: &ProjectSettings, message: String, plate: usize) -> SliceEr
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(link)),
     }
 }
 
@@ -22,6 +28,7 @@ pub(super) fn validate(
             settings,
             "No extrusions under current settings.".to_owned(),
             plate,
+            None,
         ));
     }
     let flow = &settings.filament.gcode.filament_flow_ratio;
@@ -49,6 +56,7 @@ pub(super) fn validate(
                 filament_id + 1
             ),
             plate,
+            Some(WarningLink::option("filament_flow_ratio")),
         ));
     }
     Ok(())

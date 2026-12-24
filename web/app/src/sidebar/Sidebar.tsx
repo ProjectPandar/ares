@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ObjectIcon } from "../shell/icons";
 import { useApp } from "../state/store";
+import { clearOptionJump } from "../state/warningLinks";
 import { FilamentSection } from "./FilamentSection";
 import { ObjectList } from "./ObjectList";
 import { ObjectManipulation } from "./ObjectManipulation";
@@ -17,8 +18,22 @@ export function Sidebar() {
   const settings = scene?.settings ?? null;
   const selection = useApp((state) => state.presetSelection);
   const [tab, setTab] = useState<SettingsTab | null>(null);
+  const optionJump = useApp((state) => state.optionJump);
   // Phones show the sidebar as a drawer over the viewport; wider layouts always show it.
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!optionJump) return;
+    queueMicrotask(() => {
+      setOpen(true);
+      if (optionJump.scope === "printer") setTab({ kind: "printer" });
+      else if (optionJump.scope === "filament") setTab({ kind: "filament", slot: 0 });
+      else setTab(null);
+    });
+  }, [optionJump]);
+  const openTab = (next: SettingsTab) => {
+    clearOptionJump();
+    setTab(next);
+  };
   return (
     <>
       <button
@@ -31,8 +46,8 @@ export function Sidebar() {
         <span aria-hidden>{open ? "\u2715" : "\u2630"}</span>
       </button>
       <aside className="sidebar" id="sidebar" data-open={open} data-testid="sidebar">
-        <PrinterSection settings={settings} openTab={setTab} />
-        <FilamentSection settings={settings} openTab={setTab} />
+        <PrinterSection settings={settings} openTab={openTab} />
+        <FilamentSection settings={settings} openTab={openTab} />
         <Section
           icon={<ObjectIcon />}
           title="Objects"
@@ -44,7 +59,16 @@ export function Sidebar() {
         <ProcessSection settings={settings} />
         {tab && (settings || (tab.kind === "filament" && selection)) && (
           <Suspense>
-            <SettingsDialog tab={tab} settings={settings} onClose={() => setTab(null)} />
+            <SettingsDialog
+              tab={tab}
+              settings={settings}
+              focusKey={optionJump?.scope === tab.kind ? optionJump.optionKey : undefined}
+              focusToken={optionJump?.scope === tab.kind ? optionJump.token : undefined}
+              onClose={() => {
+                clearOptionJump();
+                setTab(null);
+              }}
+            />
           </Suspense>
         )}
       </aside>
