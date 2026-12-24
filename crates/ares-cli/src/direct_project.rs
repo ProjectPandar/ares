@@ -15,6 +15,7 @@ mod context;
 mod errors;
 mod guards;
 mod presets;
+mod repetitions;
 mod replacement;
 mod slicedata;
 mod time_limit;
@@ -173,6 +174,10 @@ pub(super) async fn run(
         files,
         #[cfg(target_os = "linux")]
         &output,
+    )?;
+    repetitions::admit_non_bbl(
+        (project.is_bbl_family_3mf(), args.repetitions, selection),
+        (&output, &mut args.diagnostics),
     )?;
     let context = context
         .with_cli_manual_filament_check()

@@ -60,8 +60,9 @@ pub(super) fn validate(
     let count = project
         .objects()
         .iter()
-        .map(|o| o.instances().len())
-        .sum::<usize>();
+        .flat_map(|o| o.instances())
+        .filter(|instance| instance.is_printable())
+        .count();
     if count < 2 {
         return Ok(());
     }
@@ -240,6 +241,9 @@ fn instances(project: &Project, scale: CoordinateScale) -> Result<Vec<Instance<'
             .iter()
             .map(move |instance| (object, instance))
     }) {
+        if !instance.is_printable() {
+            continue;
+        }
         let transform = instance.transform();
         let mut points = Vec::new();
         let mut min_z = f64::INFINITY;

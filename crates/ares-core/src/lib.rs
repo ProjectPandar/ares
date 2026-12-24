@@ -197,9 +197,9 @@ pub use project::{
     export_stls_arranged_with_source_paths,
     export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
     export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
-    import_three_mf, is_saved_project_input, load_project, paint_summary, paint_summary_json,
-    print_object_id, project_config_substitutions, replace_invalid_utf8, saved_project_is_empty,
-    validate_project_version, validate_stl_preset_stages,
+    import_three_mf, is_saved_project_input, load_project, pad_wipe_tower_positions, paint_summary,
+    paint_summary_json, print_object_id, project_config_substitutions, replace_invalid_utf8,
+    saved_project_is_empty, validate_project_version, validate_stl_preset_stages,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,

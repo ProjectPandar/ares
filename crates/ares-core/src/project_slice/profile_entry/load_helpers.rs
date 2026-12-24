@@ -151,13 +151,14 @@ pub(super) fn arrange_profile_loaded(
         && replacement_arrange.is_some()
         && (matches!(replacement_arrange, Some(crate::CliArrangeMode::Force))
             || project.input.duplicate_count() > 0);
+    let mut arranged_without_rotations = false;
     if let crate::project_slice::ProjectInput::ReplacementCliBytes {
         allow_rotations, ..
     } = project.input
         && arrange_project
         && let Some(plate) = project.plate.filter(|&plate| plate > 0)
     {
-        loaded = crate::plater::arrange_cli_project_plate(
+        let (arranged_project, arranged) = crate::plater::arrange_cli_project_plate(
             loaded,
             plate,
             (allow_rotations, None, None),
@@ -165,9 +166,12 @@ pub(super) fn arrange_profile_loaded(
                 project.input.duplicate_count(),
                 project.input.skip_objects(),
             ),
+            matches!(replacement_arrange, Some(crate::CliArrangeMode::Force)),
         )?;
+        loaded = arranged_project;
+        arranged_without_rotations = arranged && !allow_rotations;
     }
-    match project.input {
+    let (loaded, matched_without_rotations) = match project.input {
         crate::project_slice::ProjectInput::Assembly(assembly) => match &assembly.source {
             crate::project::assembly::AssemblySource::List(_, placement) => Ok((
                 crate::plater::place_cli_assembly_list(
@@ -206,5 +210,9 @@ pub(super) fn arrange_profile_loaded(
             crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)
         }
         _ => Ok((loaded, placed_without_rotations)),
-    }
+    }?;
+    Ok((
+        loaded,
+        arranged_without_rotations || matched_without_rotations,
+    ))
 }
