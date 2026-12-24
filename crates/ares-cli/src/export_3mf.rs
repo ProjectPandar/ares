@@ -169,14 +169,18 @@ pub(super) async fn run_direct(
         None
     };
     let files = if stl {
-        ExportPresets::load_stl(args, &version_report)?
+        ExportPresets::load_stl(args, &version_report, Some(&mut *warnings))?
     } else {
+        let mut ctx = crate::preset_sources::PresetReadContext::new(
+            &version_report,
+            Some(&mut args.diagnostics),
+            Some(&mut *warnings),
+        );
         ExportPresets::load(
             args.datadir.as_deref(),
             args.load_settings.as_deref().unwrap_or_default(),
             args.load_filaments.as_deref().unwrap_or_default(),
-            &version_report,
-            Some(&mut args.diagnostics),
+            &mut ctx,
         )?
     };
     let overrides = take_cli_config_overrides(args)?;
@@ -316,10 +320,10 @@ pub(super) async fn run_direct(
                 stl::retained_gcode_failure(err, loose_gcode.as_deref(), &version_report)
             }
             SliceError::InvalidValuesInProject(_) if unsliced_export => {
-                slice_failure(err, &output, 0)
+                slice_failure(err, &version_report, 0)
             }
             SliceError::InvalidValuesInProject(_) if sliced && !stl => {
-                slice_failure(err, &output, 0)
+                slice_failure(err, &version_report, 0)
                     .with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),

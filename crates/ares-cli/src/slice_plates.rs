@@ -42,7 +42,7 @@ pub(super) fn run(
         .map(fs::read_to_string)
         .transpose()?;
     let technology = admitted.printer_technology(overrides);
-    let (settings_files, filament_files) = args.read_setting_files(&result_path, technology)?;
+    let (settings_files, filament_files) = args.read(&result_path, technology, Some(warnings))?;
     #[cfg(target_os = "linux")]
     let pipe = std::mem::take(&mut args.pipe);
     let settings = as_load_settings_files(&settings_files);

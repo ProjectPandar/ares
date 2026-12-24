@@ -9,12 +9,14 @@ use crate::{
     failure::CliFailure,
     native_refresh,
     preset_sources::{
-        as_load_settings_files, read_filament_files, read_setting_files, sources_for_slice,
+        PresetReadContext, as_load_settings_files, read_filament_files, read_setting_files,
+        sources_for_slice,
     },
 };
 
 pub(super) struct Options<'a> {
     pub diagnostics: &'a std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
+    pub warnings: &'a mut crate::PositionalWarnings,
     pub settings: &'a [String],
     pub filaments: Option<&'a [String]>,
     pub datadir: Option<&'a Path>,
@@ -31,10 +33,14 @@ pub(super) fn slice(
     record_moves: bool,
 ) -> Result<Result<Option<ProcessedGCode>, SliceError>, CliFailure> {
     let mut log = options.diagnostics.borrow_mut();
-    let settings_files = read_setting_files(options.settings, output, Some(&mut *log))?;
     let filaments = options.filaments.unwrap_or_default();
     let mut technology = admitted.printer_technology(options.overrides);
-    let filament_files = read_filament_files(filaments, output, Some(&mut *log), &mut technology)?;
+    let (settings_files, filament_files) = {
+        let mut ctx = PresetReadContext::new(output, Some(&mut *log), Some(&mut *options.warnings));
+        let settings_files = read_setting_files(options.settings, &mut ctx)?;
+        let filament_files = read_filament_files(filaments, &mut technology, &mut ctx)?;
+        (settings_files, filament_files)
+    };
     drop(log);
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);

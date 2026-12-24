@@ -104,7 +104,9 @@ fn decode_borrowed_value<'a>(
     }
 }
 
-pub(crate) use super::model_config_deserialize::wire::decode_document_scalar_strings;
+pub(crate) use super::model_config_deserialize::wire::{
+    decode_document_scalar_strings, validate_document_scalars,
+};
 
 /// Validates a scalar numeric/percent wire token at the preset document load
 /// boundary (`Config.cpp:918-990`, `set_deserialize_raw`).

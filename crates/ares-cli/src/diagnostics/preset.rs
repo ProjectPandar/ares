@@ -1,6 +1,13 @@
 use super::DiagnosticLog;
 
 impl DiagnosticLog {
+    pub(crate) fn preset_invalid_json_type(&mut self, file: &str, key: &str) {
+        // Config.cpp:1170-1175 logs the skipped non-string/non-array value.
+        self.error(format_args!(
+            "load_from_json: parse {file} error, invalid json type for {key}"
+        ));
+    }
+
     pub(crate) fn malformed_setting_file(&mut self, file: &str, reason: &str) {
         // Config.cpp:1162 logs the parse error, then OrcaSlicer.cpp:2218 the failed load.
         self.error(format_args!(

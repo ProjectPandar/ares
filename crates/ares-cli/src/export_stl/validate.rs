@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use ares_core::{ConfigOverrides, UpwardMachineInput, UpwardMachineSource};
 
+use crate::preset_sources::PresetReadContext;
+
 const UNKNOWN_FORMAT: &str =
     "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
 const LOAD_FAILED: &str = "Loading of a model file failed.";
@@ -129,16 +131,11 @@ pub(super) fn load_presets(
     report: &Path,
     diagnostics: &mut DiagnosticLog,
 ) -> Result<ExportPresets, CliFailure> {
+    let mut ctx = PresetReadContext::new(report, Some(diagnostics), None);
     let presets = if adopt_stl {
-        ExportPresets::load_stl_files(
-            datadir,
-            settings,
-            filaments,
-            (overrides, diagnostics),
-            report,
-        )?
+        ExportPresets::load_stl_files(datadir, settings, filaments, overrides, &mut ctx)?
     } else {
-        ExportPresets::load(datadir, settings, filaments, report, Some(diagnostics))?
+        ExportPresets::load(datadir, settings, filaments, &mut ctx)?
     };
     presets.validate(report)?;
     Ok(presets)

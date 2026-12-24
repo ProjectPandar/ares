@@ -17,7 +17,8 @@ mod export;
 mod mtl;
 mod vendor;
 pub(super) use export::{
-    ExportPresets, read_filament_files, read_setting_files, read_stl_preset_files,
+    ExportPresets, PresetReadContext, read_filament_files, read_setting_files,
+    read_stl_preset_files,
 };
 pub(crate) use mtl::resolve_obj_mtl;
 
@@ -62,15 +63,12 @@ pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Resul
             .map_err(invalid)?,
         None => overrides,
     };
-    // OrcaSlicer.cpp:1344-1350: a saved-project slice (--slice 0 or a
-    // selected plate) runs with the filament switch flags off unless
-    // they were given explicitly.
-    let overrides = match args.selection {
-        Some(_) => overrides
-            .with_saved_switcher_flags_cleared()
-            .map_err(invalid)?,
-        None => overrides,
-    };
+    // OrcaSlicer.cpp:1344-1350: the CLI defaults the filament switch flags
+    // off unless they were given explicitly, on every route including
+    // saved-project settings and 3MF export.
+    let overrides = overrides
+        .with_saved_switcher_flags_cleared()
+        .map_err(invalid)?;
     Ok(overrides.with_cli_print_overrides(print))
 }
 

@@ -68,6 +68,10 @@ pub(crate) fn saved_export_from_project(
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }
+    // OrcaSlicer.cpp:4276–4284 validates before export transforms.
+    project
+        .settings()
+        .validate_loaded_config(&project.documents().project_settings_raw, true)?;
     // OrcaSlicer.cpp applies convert_unit before repair, orient and arrange.
     if options.convert_unit {
         project
