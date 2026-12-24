@@ -5,6 +5,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { normalize } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
+import type { InstanceKey } from "@ares-slicer/wasm";
 import { type PublicScene } from "./planarCutOracle";
 import {
   cloneProbeForLane,
@@ -23,6 +24,9 @@ const fixtures = {
   multivolume: fileURLToPath(new URL("../../tests/parity/planar-cut/clone-multivolume.3mf", import.meta.url)),
   configured: fileURLToPath(new URL("../../tests/parity/planar-cut/clone-configured.3mf", import.meta.url)),
   painted: fileURLToPath(new URL("../../tests/parity/planar-cut/clone-painted.3mf", import.meta.url)),
+  twoObjects: fileURLToPath(new URL("../../tests/parity/planar-cut/align-front-two-objects.3mf", import.meta.url)),
+  nineteen: fileURLToPath(new URL("../../tests/parity/planar-cut/clone-nineteen.3mf", import.meta.url)),
+  scaled: fileURLToPath(new URL("../../tests/parity/planar-cut/clone-two-instance-scaled.3mf", import.meta.url)),
 };
 const lanes = ["official", "seeded"] as const;
 type Lane = (typeof lanes)[number];
@@ -33,16 +37,46 @@ type Case = {
   mode: CloneMode;
   count: number;
   arrange: boolean;
+  selection?: InstanceKey[];
 };
 
 const cases: Record<string, Case> = {
   "clone once": { fixture: fixtures.single, mode: "clone1", count: 1, arrange: false },
   "clone twice": { fixture: fixtures.single, mode: "clone2", count: 2, arrange: false },
-  "clone a two-instance object": { fixture: fixtures.twoInstance, mode: "clone1", count: 1, arrange: false },
+  "clone a two-instance object": {
+    fixture: fixtures.twoInstance,
+    mode: "clone1",
+    count: 1,
+    arrange: false,
+    selection: [
+      [0, 0],
+      [0, 1],
+    ],
+  },
   "clone a multi-volume object": { fixture: fixtures.multivolume, mode: "clone1", count: 1, arrange: false },
   "clone a configured object": { fixture: fixtures.configured, mode: "clone1", count: 1, arrange: false },
   "clone a painted object": { fixture: fixtures.painted, mode: "clone1", count: 1, arrange: false },
   "clone twice and arrange the plate": { fixture: fixtures.single, mode: "clone2", count: 2, arrange: true },
+  "clone a group once": {
+    fixture: fixtures.twoObjects,
+    mode: "group1",
+    count: 1,
+    arrange: false,
+    selection: [
+      [0, 0],
+      [1, 0],
+    ],
+  },
+  "clone a group twice": {
+    fixture: fixtures.twoObjects,
+    mode: "group2",
+    count: 2,
+    arrange: false,
+    selection: [
+      [0, 0],
+      [1, 0],
+    ],
+  },
 };
 
 let server: PreviewServer;
@@ -84,7 +118,7 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane, name: string) 
 
   const before = await load(page, testCase.fixture);
   const settings = await call(page, "defaultArrangeSettings");
-  await call(page, "cloneObject", 0, testCase.count, testCase.arrange, settings);
+  await call(page, "cloneObjects", testCase.selection ?? [[0, 0]], testCase.count, testCase.arrange, settings);
   const after = await call<PublicScene>(page, "scene");
   writeScene(info, lane, name, before, after);
 
@@ -119,6 +153,38 @@ for (const lane of lanes) {
   for (const name of Object.keys(cases)) {
     test(`Clone selection ${name} matches the ${lane} Native source probe`, async ({ page }, info) => {
       await expectLane(page, info, lane, name);
+    });
+  }
+}
+
+const probeCases = [
+  {
+    name: "paste after delete",
+    fixture: fixtures.single,
+    mode: "paste_after_delete" as const,
+    expected: [[80, 65, 6]],
+  },
+  {
+    name: "paste after cut",
+    fixture: fixtures.twoObjects,
+    mode: "paste_after_cut" as const,
+    expected: [
+      [80, 109, 6],
+      [200, 139, 6],
+    ],
+  },
+  { name: "build volume epsilon", fixture: fixtures.nineteen, mode: "clone1" as const, expected: [[90, 110, 5]] },
+  { name: "first instance hull", fixture: fixtures.scaled, mode: "clone1" as const, expected: [[80, 35, 6]] },
+];
+
+for (const lane of lanes) {
+  for (const probeCase of probeCases) {
+    test(`Clone selection ${probeCase.name} matches the ${lane} Native source probe`, async ({ page }, info) => {
+      void page;
+      const probe = cloneProbeForLane(lane);
+      test.skip(probe === null, `The ${lane} clone-selection probe was not provisioned`);
+      const { receipt } = runCloneProbe(probe!, lane, probeCase.mode, probeCase.fixture, info);
+      expect(receipt.action?.displacements).toEqual(probeCase.expected);
     });
   }
 }

@@ -13,6 +13,7 @@ use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
 use crate::{SceneData, SliceOutput};
 
+mod clipboard;
 mod custom_gcodes;
 mod filament;
 mod flushing_volumes;
@@ -44,6 +45,7 @@ pub use stl_files::{
     create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
 };
 
+pub use clipboard::PlaterClipboard;
 pub use snapshot::PlaterSnapshot;
 
 #[wasm_bindgen]

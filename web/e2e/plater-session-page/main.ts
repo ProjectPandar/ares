@@ -1,6 +1,6 @@
 // The @ares-slicer/wasm PlaterSession client driven from the test: each call is one session
 // method, and edits return the session layout (instance matrices and plates).
-import { AresSlicer, type PlaterSession } from "@ares-slicer/wasm";
+import { AresSlicer, type InstanceKey, type PlaterSession } from "@ares-slicer/wasm";
 import AresWorker from "@ares-slicer/wasm/worker?worker";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 
@@ -190,12 +190,21 @@ const plater = {
       objects,
       value,
     ),
-  cloneObject: (object: number, count: number, arrange: boolean, settings: unknown) =>
+  cloneObjects: (selection: InstanceKey[], count: number, arrange: boolean, settings: unknown) =>
     (
       session as unknown as {
-        cloneObject: (object: number, count: number, arrange: boolean, settings: unknown) => Promise<unknown>;
+        cloneObjects: (
+          selection: InstanceKey[],
+          count: number,
+          arrange: boolean,
+          settings: unknown,
+        ) => Promise<unknown>;
       }
-    ).cloneObject(object, count, arrange, settings),
+    ).cloneObjects(selection, count, arrange, settings),
+  copySelection: (selection: InstanceKey[]) => session.copySelection(selection),
+  cutSelection: (selection: InstanceKey[]) => session.cutSelection(selection),
+  deleteSelection: (selection: InstanceKey[]) => session.deleteSelection(selection),
+  pasteClipboard: () => session.pasteClipboard(),
   defaultArrangeSettings: async () => (await session.arrangeSettings()).defaults,
   translate: (object: number, instance: number, displacement: [number, number, number]) =>
     session.translate(object, instance, displacement),

@@ -89,6 +89,8 @@ mod placement_scene;
 mod planar_cut_snap_mesh;
 #[path = "plateless_instances_hit_no_suitable_objects_gate.rs"]
 mod plateless_instances_hit_no_suitable_objects_gate;
+#[path = "plater_copy_paste.rs"]
+mod plater_copy_paste;
 #[path = "plater_filament_device_vectors.rs"]
 mod plater_filament_device_vectors;
 #[path = "plater_filament_slot_colour.rs"]

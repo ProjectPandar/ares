@@ -7,6 +7,7 @@ import type {
   ConfigOverrides,
   CoordinateType,
   FilamentSlotState,
+  InstanceKey,
   InstalledPrinters,
   NozzleCountState,
   ParsedPresetBundle,
@@ -146,6 +147,10 @@ export interface AppState {
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
+  /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
+  clipboardFilled: boolean;
+  /** Open Clone dialog: the selected instances, or null. */
+  cloneDialog: InstanceKey[] | null;
   importMessage?: string;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
@@ -240,6 +245,8 @@ export const useApp = create<AppState>(() => ({
   selectedInstance: null,
   filamentSelection: [],
   coordinates: "world",
+  clipboardFilled: false,
+  cloneDialog: null,
   overrides: {},
   processDraft: {},
   confirmProcessDiscard: null,

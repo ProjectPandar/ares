@@ -6,7 +6,8 @@ import { expect, type TestInfo } from "@playwright/test";
 import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
 import { oraclePath } from "./oracleEnv";
 
-export type CloneMode = "control" | "clone1" | "clone2";
+export type CloneMode =
+  "control" | "clone1" | "clone2" | "group1" | "group2" | "paste_after_delete" | "paste_after_cut";
 
 export type CloneObjectReceipt = {
   name: string;

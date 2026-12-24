@@ -1,0 +1,158 @@
+import type { InstanceKey } from "@ares-slicer/wasm";
+import type { FilamentSelection } from "./filamentAssignment";
+import { applyLayout } from "./plates";
+import { useApp, type AppState } from "./store";
+import { takeSnapshot } from "./undoRedo";
+
+/**
+ * The selected whole instances as `(object, instance)` pairs in scene order. An object row
+ * selects every instance of the object (Selection::add_object); an instance row selects just
+ * that instance. Empty for a part selection, whose volumes are not whole instances.
+ */
+export function selectedInstanceKeys(
+  state: Pick<AppState, "scene" | "filamentSelection"> = useApp.getState(),
+): InstanceKey[] {
+  const { scene, filamentSelection } = state;
+  if (!scene || filamentSelection.length === 0 || filamentSelection.some((target) => target.volume !== undefined))
+    return [];
+  const keys: [number, number][] = [];
+  for (const target of filamentSelection) {
+    const object = scene.objects.findIndex(({ id }) => id === target.object);
+    if (object < 0) continue;
+    const count = scene.objects[object].instances.length;
+    if (target.instance !== undefined) {
+      if (target.instance >= 0 && target.instance < count) keys.push([object, target.instance]);
+    } else {
+      for (let instance = 0; instance < count; instance++) keys.push([object, instance]);
+    }
+  }
+  keys.sort((left, right) => left[0] - right[0] || left[1] - right[1]);
+  return keys.filter((key, index) => index === 0 || key[0] !== keys[index - 1][0] || key[1] !== keys[index - 1][1]);
+}
+
+/** Every instance of the object at scene index `object`. */
+export function objectInstanceKeys(object: number, state: Pick<AppState, "scene"> = useApp.getState()): InstanceKey[] {
+  const count = state.scene?.objects[object]?.instances.length ?? 0;
+  return Array.from({ length: count }, (_, instance): [number, number] => [object, instance]);
+}
+
+/** `Selection::get_mode() == Instance`: no selected volume rows (an empty selection is Instance). */
+export const instanceSelection = (targets: readonly FilamentSelection[]) =>
+  targets.every((target) => target.volume === undefined);
+
+export const canCopyObjects = (state: AppState = useApp.getState()) =>
+  state.plater !== null && state.slice.status !== "slicing" && selectedInstanceKeys(state).length > 0;
+
+export const canPasteClipboard = (state: AppState = useApp.getState()) =>
+  state.plater !== null &&
+  state.clipboardFilled &&
+  state.slice.status !== "slicing" &&
+  instanceSelection(state.filamentSelection);
+
+export const canCloneObjects = (state: AppState = useApp.getState()) =>
+  state.plater !== null && state.slice.status !== "slicing" && selectedInstanceKeys(state).length > 0;
+
+export const canDeleteSelection = (state: AppState = useApp.getState()) =>
+  state.plater !== null &&
+  state.slice.status !== "slicing" &&
+  state.filamentSelection.length > 0 &&
+  state.filamentSelection.every((target) => target.volume === undefined) &&
+  selectedInstanceKeys(state).length > 0;
+
+function selectObjects(ids: readonly number[]) {
+  useApp.setState({
+    selectedObject: ids.at(-1) ?? null,
+    selectedInstance: null,
+    filamentSelection: ids.map((object) => ({ object })),
+  });
+}
+
+// Worker messages run in order; queuing the UI follow-up keeps each selection and `before`
+// snapshot read after the previous answer, as Native's synchronous clipboard does.
+let clipboardQueue: Promise<void> = Promise.resolve();
+function serialize(task: () => Promise<void>): Promise<void> {
+  const run = clipboardQueue.then(task);
+  clipboardQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/** `Plater::copy_selection_to_clipboard`: no snapshot; a successful copy fills the clipboard. */
+export function copyObjects(selection?: readonly InstanceKey[]) {
+  return serialize(async () => {
+    const state = useApp.getState();
+    const keys = selection ?? selectedInstanceKeys(state);
+    if (!state.plater || state.slice.status === "slicing" || keys.length === 0) return;
+    await state.plater.copySelection(keys);
+    useApp.setState({ clipboardFilled: true });
+  });
+}
+
+/** `Plater::cut_selection_to_clipboard`: one "Cut Selected Objects" snapshot, copy, erase; selection clears. */
+export function cutObjects(selection?: readonly InstanceKey[]) {
+  return serialize(async () => {
+    const state = useApp.getState();
+    const keys = selection ?? selectedInstanceKeys(state);
+    if (!state.plater || state.slice.status === "slicing" || keys.length === 0) return;
+    takeSnapshot("Cut Selected Objects");
+    const layout = await state.plater.cutSelection(keys);
+    useApp.setState({
+      clipboardFilled: true,
+      selectedObject: null,
+      selectedInstance: null,
+      filamentSelection: [],
+    });
+    applyLayout(layout, state.currentPlate);
+  });
+}
+
+/** `Plater::paste_from_clipboard`: one "Paste From Clipboard" snapshot; pasted objects become the selection. */
+export function pasteClipboard() {
+  return serialize(async () => {
+    const state = useApp.getState();
+    if (!canPasteClipboard(state)) return;
+    const { plater, scene, currentPlate } = state;
+    const before = new Set(scene?.objects.map(({ id }) => id) ?? []);
+    takeSnapshot("Paste From Clipboard");
+    const layout = await plater!.pasteClipboard();
+    const refreshed = await plater!.scene();
+    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+    selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
+  });
+}
+
+/** Clone through the dialog/shortcut: one "Selection-clone" snapshot around copy + count pastes. */
+export function cloneObjects(selection?: readonly InstanceKey[], count = 1, arrangeAfter = false) {
+  return serialize(async () => {
+    const state = useApp.getState();
+    const keys = selection ?? selectedInstanceKeys(state);
+    const { plater, currentPlate, arrange, scene, slice } = state;
+    if (!plater || !scene || slice.status === "slicing" || keys.length === 0) return;
+    const settings = arrange?.settings ?? (await plater.arrangeSettings()).defaults;
+    const before = new Set(scene.objects.map(({ id }) => id));
+    takeSnapshot("Selection-clone");
+    const layout = await plater.cloneObjects(keys, count, arrangeAfter, settings);
+    const refreshed = await plater.scene();
+    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+    useApp.setState({ clipboardFilled: true });
+    selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
+  });
+}
+
+/** The Edit menu's "Delete Selected" and ObjectList's Delete/Backspace: the selected instances. */
+export function deleteSelection() {
+  return serialize(async () => {
+    const state = useApp.getState();
+    if (!canDeleteSelection(state)) return;
+    const { plater, currentPlate } = state;
+    if (!plater) return;
+    const selection = selectedInstanceKeys(state);
+    if (selection.length === 0) return;
+    takeSnapshot("Delete selected");
+    const layout = await plater.deleteSelection(selection);
+    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+    applyLayout(layout, currentPlate);
+  });
+}

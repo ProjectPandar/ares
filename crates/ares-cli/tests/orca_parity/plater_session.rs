@@ -12,6 +12,8 @@ use crate::runner::{OrcaRunner, repo_root};
 mod align_parts;
 #[path = "plater_brim_plate_origin.rs"]
 mod brim_plate_origin;
+#[path = "plater_copy_paste.rs"]
+mod copy_paste;
 #[path = "plater_cut.rs"]
 mod cut;
 #[path = "plater_delete_all.rs"]
