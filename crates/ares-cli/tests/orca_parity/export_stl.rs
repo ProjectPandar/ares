@@ -85,6 +85,8 @@ mod raw_orient;
 mod raw_single_matrix;
 #[path = "export_stl/repair_degenerate.rs"]
 mod repair_degenerate;
+#[path = "export_stl/repair_dt3.rs"]
+mod repair_dt3;
 #[path = "export_stl/repair_flat.rs"]
 mod repair_flat;
 #[path = "export_stl/repair_flat_legalize.rs"]

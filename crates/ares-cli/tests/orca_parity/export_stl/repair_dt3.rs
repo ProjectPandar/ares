@@ -1,0 +1,80 @@
+//! DT3 hole filling: address-dependent spike loops are refused by name;
+//! a non-degenerate large hole matches Native's triangles and order.
+
+use ares_core::export_stl;
+
+use super::repair_route::{compare_synthetic_covered, soup_stl};
+
+/// `gen/gen4.py` bucket loop with the alternating radius/z spike top.
+fn spikes3d(n: usize) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let mut vertices = Vec::new();
+    for j in 0..n {
+        let a = std::f64::consts::TAU * j as f64 / n as f64;
+        vertices.push([(10.0 * a.cos()) as f32, (10.0 * a.sin()) as f32, 0.0]);
+    }
+    for j in 0..n {
+        let a = std::f64::consts::TAU * j as f64 / n as f64;
+        let r = if j % 2 == 1 { 10.0 } else { 0.5 };
+        let z = 15.0 + (j % 3) as f64;
+        vertices.push([(r * a.cos()) as f32, (r * a.sin()) as f32, z as f32]);
+    }
+    let center = vertices.len();
+    vertices.push([0.0, 0.0, 0.0]);
+    let mut faces = Vec::new();
+    for j in 0..n {
+        let k = (j + 1) % n;
+        faces.extend([[center, k, j], [j, k, n + k], [j, n + k, n + j]]);
+    }
+    (vertices, faces)
+}
+
+fn assert_named_error(model: &str, n: usize) {
+    let (vertices, faces) = spikes3d(n);
+    let error = export_stl(&soup_stl(&vertices, &faces), model, true).unwrap_err();
+    assert_eq!(format!("{error:?}"), "StlRepairOrderDependentHole");
+    assert_eq!(
+        error.to_string(),
+        "STL repair requires a hole triangulation independent of memory layout"
+    );
+}
+
+#[test]
+fn export_stl_repair_dt3_spikes3d_102_fails_named_error() {
+    assert_named_error("Spikes3d102.stl", 102);
+}
+
+#[test]
+fn export_stl_repair_dt3_spikes3d_150_fails_named_error() {
+    assert_named_error("Spikes3d150.stl", 150);
+}
+
+/// Non-planar open fan loops with no equal weights: the DT3 patch must
+/// have the same triangles in the same order as Native.
+fn stable_hole(n: usize) -> (Vec<[f32; 3]>, Vec<[usize; 3]>) {
+    let mut vertices = vec![[0.0, 0.0, 8.0]];
+    for i in 0..n {
+        let a = std::f64::consts::TAU * i as f64 / n as f64;
+        let r = 10.0 * (1.0 + 0.35 * (((i * 37) % 101) as f64 / 50.5 - 1.0));
+        let z = 2.0 * (((i * 53) % 97) as f64 / 48.5 - 1.0);
+        vertices.push([(r * a.cos()) as f32, (r * a.sin()) as f32, z as f32]);
+    }
+    let mut faces = Vec::new();
+    for i in 0..n {
+        let a = 1 + i;
+        let b = 1 + (i + 1) % n;
+        faces.push([0, b, a]);
+    }
+    (vertices, faces)
+}
+
+#[test]
+fn export_stl_repair_dt3_stable_hole_150_matches_native() {
+    let (vertices, faces) = stable_hole(150);
+    compare_synthetic_covered("Dt3Stable150.stl", &vertices, &faces);
+}
+
+#[test]
+fn export_stl_repair_dt3_stable_hole_250_matches_native() {
+    let (vertices, faces) = stable_hole(250);
+    compare_synthetic_covered("Dt3Stable250.stl", &vertices, &faces);
+}
