@@ -230,16 +230,6 @@ impl Mesh {
         out
     }
 
-    pub(super) fn is_border_vertex(&self, vertex: usize) -> bool {
-        self.around_target_vertex(vertex)
-            .into_iter()
-            .any(|h| self.face(h) == NULL)
-    }
-
-    pub(super) fn degree(&self, vertex: usize) -> usize {
-        self.around_target_vertex(vertex).len()
-    }
-
     pub(super) fn around_target_vertex(&self, vertex: usize) -> Vec<usize> {
         let start = self.vertex_halfedge[vertex];
         if start == NULL {

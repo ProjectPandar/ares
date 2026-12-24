@@ -74,42 +74,6 @@ impl Mesh {
         hnew
     }
 
-    pub(super) fn remove_center_vertex(&mut self, vertex: usize) -> usize {
-        let hs = self.around_target_vertex(vertex);
-        assert_eq!(hs.len(), 3);
-        let h = self.vertex_halfedge[vertex];
-        let k = hs.iter().position(|&x| x == h).unwrap();
-        let (h0, h1, h2) = match k {
-            0 => (hs[0], hs[1], hs[2]),
-            1 => (hs[1], hs[2], hs[0]),
-            _ => (hs[2], hs[0], hs[1]),
-        };
-        let keep = self.face(h0);
-        let drop1 = self.face(h1);
-        let drop2 = self.face(h2);
-        let e0 = self.prev(h0);
-        let e1 = self.prev(h1);
-        let e2 = self.prev(h2);
-        let (a, b, c) = (self.target(e0), self.target(e1), self.target(e2));
-        self.set_next(e0, e2);
-        self.set_next(e2, e1);
-        self.set_next(e1, e0);
-        for e in [e0, e1, e2] {
-            self.set_face(e, keep);
-        }
-        self.set_face_anchor(keep, e0);
-        self.set_vertex_halfedge_for(a, e0);
-        self.set_vertex_halfedge_for(b, e1);
-        self.set_vertex_halfedge_for(c, e2);
-        for hx in [h0, h1, h2] {
-            self.remove_edge(hx);
-        }
-        self.remove_face(drop1);
-        self.remove_face(drop2);
-        self.remove_vertex(vertex);
-        keep
-    }
-
     pub(super) fn flip_edge(&mut self, h: usize) {
         let s = self.source(h);
         let t = self.target(h);

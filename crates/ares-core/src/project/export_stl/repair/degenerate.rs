@@ -4,8 +4,10 @@
 //! isolated interior degenerate face is flipped across its longest
 //! edge, and connected degenerate strips are collapsed
 //! (`repair_degeneracies.h:2018-2825`).
+//!
+//! The degree-3 vertices of a cap (`:2183-2216`) stay: CGAL compares the
+//! optional halfedge of `is_border` with a null one, which is never equal.
 
-mod cap;
 mod euler;
 mod mesh;
 mod strip;
@@ -55,7 +57,6 @@ pub(super) fn remove(
         (Surface::with_links(faces, edges, next), kept)
     } else {
         let mut mesh = mesh::Mesh::from_surface(vertices, surface, &dropped);
-        cap::remove(&mut mesh, &mut candidates);
         strip::process(&mut mesh, &mut candidates);
         mesh.into_surface()
     };
