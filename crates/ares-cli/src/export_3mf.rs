@@ -238,7 +238,17 @@ pub(super) async fn run_direct(
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
         let request = saved_export(args, &version_report, &overrides);
-        let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
+        let explicit_bbl = project.is_bbl_family_3mf()
+            && !args.uptodate
+            && (!presets.settings.is_empty() || !presets.filaments.is_empty());
+        let (refresh, catalog) = if explicit_bbl {
+            (
+                crate::native_refresh::load_for_explicit_saved(&request, source, &presets)?,
+                None,
+            )
+        } else {
+            load_for_saved_export(&request, source, &presets)?
+        };
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
             source,

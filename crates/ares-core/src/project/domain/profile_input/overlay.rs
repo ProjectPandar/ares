@@ -206,6 +206,20 @@ pub(super) fn merged_profile_raw(
         inserts.push(((*key).clone(), RawConfigValue::List(values)));
     }
 
+    // `OrcaSlicer.cpp:3776-3793`: per-variant keys the loaded preset omits keep
+    // the old variants mapped onto the new layout.
+    if !filament_raws.is_empty() {
+        for key in crate::options::registry::filament_options_with_variant() {
+            if filament_keys.iter().any(|loaded| loaded.as_str() == *key)
+                || embedded_raw.get(key).is_none()
+            {
+                continue;
+            }
+            let values = sparse_variants.values(embedded_raw, key);
+            inserts.push(((*key).to_owned(), RawConfigValue::List(values)));
+        }
+    }
+
     // Settings IDs (`:2048,:2088,:3155-3158`) carry the selected names into
     // the covered slots; the tail keeps embedded entries. A not-loaded
     // kind keeps its empty name (`:2009-2106` arms run per loaded file),
@@ -303,10 +317,9 @@ pub(super) fn merged_profile_raw(
     // The selected CLI filament path rebuilds this index after variant replacement
     // (`OrcaSlicer.cpp:3510–3545`, final reconstruction at `3823–3845`).
     if selected > 0 {
-        let indices = sparse_variants.self_index();
         inserts.push((
             "filament_self_index".to_owned(),
-            RawConfigValue::List(indices),
+            RawConfigValue::List(sparse_variants.self_index()),
         ));
     }
     let loaded_kinds = (

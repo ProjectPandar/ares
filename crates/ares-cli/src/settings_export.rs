@@ -210,7 +210,7 @@ fn export_json(
     upward: bool,
     preloaded: Option<CliPresetProject>,
 ) -> Result<(Vec<u8>, Vec<String>), CliFailure> {
-    let opened = match preloaded {
+    let mut opened = match preloaded {
         Some(project) => project,
         None => {
             let project = fs::read(request.input)?;
@@ -248,9 +248,12 @@ fn export_json(
     if explicit {
         post_process?;
     }
+    opened
+        .apply_uptodate_compatible_printers((request.uptodate, request.load_settings.is_some()))
+        .map_err(io::Error::other)?;
     let source = opened.upward_source().map_err(io::Error::other)?;
     let mut upward_report = Vec::new();
-    let json = if explicit && opened.is_bbl_family_3mf() {
+    let json = if explicit {
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, None)?;
         }
@@ -307,11 +310,19 @@ fn export_explicit(
     )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
+    let load_request = files.request(&settings, &filaments, request.overrides);
+    let refresh = if project.is_bbl_family_3mf() && !request.uptodate {
+        let source = project.upward_source().map_err(io::Error::other)?;
+        crate::native_refresh::load_for_explicit_saved(request, source, &load_request)?
+    } else {
+        None
+    };
     project
         .export_settings_with_load_settings(
-            &files.request(&settings, &filaments, request.overrides),
+            &load_request,
             request.enable_timelapse,
             request.overrides,
+            refresh.as_ref().map(|presets| (presets, false)),
         )
         .map_err(|error| match error {
             SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {

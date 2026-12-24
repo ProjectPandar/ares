@@ -98,6 +98,26 @@ impl LoadedProfileProject {
         }
     }
 
+    /// `OrcaSlicer.cpp:1895,3213,3344-3381`: an unmarked project under
+    /// `--uptodate` writes the empty captured compatibility list.
+    pub(crate) fn clear_print_compatible_printers(&mut self) -> Result<(), SliceError> {
+        let mut raw = match self.embedded_raw.clone() {
+            Some(raw) => raw,
+            None => self.project.documents().project_settings_raw.clone(),
+        };
+        raw.insert_strings("print_compatible_printers", &[]);
+        self.sparse_settings
+            .insert_strings("print_compatible_printers", &[]);
+        let (resolved, settings) = settings::resolve(
+            raw.clone(),
+            &crate::ConfigOverrides::empty(),
+            Some(self.connection_fields),
+        )?;
+        self.embedded_raw = Some(raw);
+        self.project.set_embedded_settings(resolved, settings);
+        Ok(())
+    }
+
     pub(crate) fn validate_post_process(&self) -> Result<(), SliceError> {
         crate::project_slice::validate_post_process(&self.project)
     }

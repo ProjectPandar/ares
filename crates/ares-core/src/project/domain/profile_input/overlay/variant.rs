@@ -4,75 +4,106 @@ use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
 use super::FilamentSlots;
 
-/// Embedded variant segments in filament slot order (OrcaSlicer.cpp:3512-3561).
-pub(super) struct SparseVariants<'a>(Vec<(Range<usize>, Option<&'a ProjectSettingsRaw>)>);
+const DEFAULT_VARIANT: &str = "Direct Drive Standard";
+
+struct Slot<'a> {
+    old: Range<usize>,
+    old_variants: Vec<String>,
+    loaded: Option<&'a ProjectSettingsRaw>,
+    loaded_variants: Vec<String>,
+    count: usize,
+}
+
+/// Per-slot variant layout from `OrcaSlicer.cpp:3512-3561,3836-3845`.
+pub(super) struct SparseVariants<'a> {
+    slots: Vec<Slot<'a>>,
+    trailing: Range<usize>,
+    length: usize,
+}
 
 impl<'a> SparseVariants<'a> {
     pub(super) fn new(
         embedded: &ProjectSettingsRaw,
         loaded: &'a [ProjectSettingsRaw],
-        count: usize,
+        filament_count: usize,
         slots: FilamentSlots<'_>,
     ) -> Self {
-        let mut counts = vec![0; count];
-        let ids = embedded
-            .get("filament_self_index")
-            .into_iter()
-            .flat_map(|ids| (0..ids.len()).filter_map(|index| ids.element(index)));
-        for id in ids {
-            if let Some(slot_count) = id
-                .token()
-                .and_then(|token| token.parse::<usize>().ok())
-                .and_then(|id| id.checked_sub(1))
-                .and_then(|slot| counts.get_mut(slot))
-            {
-                *slot_count += 1;
-            }
-        }
-        let mut start = 0;
-        Self(
-            counts
-                .into_iter()
-                .enumerate()
-                .map(|(slot, len)| {
-                    let range = start..start + len;
-                    start = range.end;
-                    (range, slots.source(slot).map(|source| &loaded[source]))
+        let old_variants = variant_strings(embedded.get("filament_extruder_variant"));
+        let (starts, counts, total) = variant_ranges(embedded, filament_count);
+        let mut entries = Vec::with_capacity(filament_count);
+        let mut new_total = 0;
+        for slot in 0..filament_count {
+            let old = starts[slot]..starts[slot] + counts[slot];
+            let loaded = slots.source(slot).map(|source| &loaded[source]);
+            let loaded_variants = loaded.map_or_else(
+                || vec![DEFAULT_VARIANT.to_owned()],
+                |raw| variant_strings(raw.get("filament_extruder_variant")),
+            );
+            let count = loaded.map_or(counts[slot], |raw| {
+                raw.get("filament_extruder_variant")
+                    .map_or(1, RawConfigValue::len)
+            });
+            let old_variants = old
+                .clone()
+                .map(|index| {
+                    old_variants
+                        .get(index)
+                        .cloned()
+                        .unwrap_or_else(|| DEFAULT_VARIANT.to_owned())
                 })
-                .collect(),
-        )
+                .collect();
+            new_total += count;
+            entries.push(Slot {
+                old,
+                old_variants,
+                loaded,
+                loaded_variants,
+                count,
+            });
+        }
+        let old_len = old_variants.len().max(total);
+        let trailing = total..old_len;
+        let length = new_total + trailing.len();
+        Self {
+            slots: entries,
+            trailing,
+            length,
+        }
     }
 
     pub(super) fn values(&self, embedded: &ProjectSettingsRaw, key: &str) -> Vec<RawConfigValue> {
-        let embedded = embedded.get(key);
+        let embedded_value = embedded.get(key);
         let mut values = Vec::new();
-        for (segment, loaded) in &self.0 {
-            let count = Self::variant_count(segment, *loaded);
-            if let Some(value) = loaded.and_then(|raw| raw.get(key)) {
-                values.extend(Self::expanded(value, 0..count));
-                continue;
-            }
-            let first = values.first().cloned();
-            Self::extend_embedded(&mut values, segment, embedded, first);
+        for slot in &self.slots {
+            let slot_values = match slot.loaded {
+                Some(loaded) => match loaded.get(key) {
+                    Some(value) => Self::expanded(value, 0..slot.count).collect(),
+                    None => kept_values(slot, embedded_value, values.first()),
+                },
+                None => existing_values(slot, embedded_value),
+            };
+            values.extend(slot_values);
         }
+        if let Some(embedded_value) = embedded_value {
+            values.extend(
+                self.trailing
+                    .clone()
+                    .filter_map(|index| embedded_value.element(index).cloned()),
+            );
+        }
+        values.truncate(self.length);
         values
     }
 
     pub(super) fn self_index(&self) -> Vec<RawConfigValue> {
-        self.0
-            .iter()
-            .enumerate()
-            .flat_map(|(slot, (segment, loaded))| {
-                let count = Self::variant_count(segment, *loaded);
-                std::iter::repeat_n(RawConfigValue::Text((slot + 1).to_string()), count)
-            })
-            .collect()
-    }
-
-    fn variant_count(segment: &Range<usize>, loaded: Option<&ProjectSettingsRaw>) -> usize {
-        loaded
-            .and_then(|raw| raw.get("filament_extruder_variant"))
-            .map_or_else(|| segment.len(), RawConfigValue::len)
+        let mut indices = vec![RawConfigValue::Text("1".to_owned()); self.length];
+        let mut cursor = 0;
+        for (slot, entry) in self.slots.iter().enumerate() {
+            let end = (cursor + entry.count).min(indices.len());
+            indices[cursor..end].fill_with(|| RawConfigValue::Text((slot + 1).to_string()));
+            cursor += entry.count;
+        }
+        indices
     }
 
     fn expanded(
@@ -81,22 +112,104 @@ impl<'a> SparseVariants<'a> {
     ) -> impl Iterator<Item = RawConfigValue> + '_ {
         indices.filter_map(move |index| value.element(index).or_else(|| value.element(0)).cloned())
     }
+}
 
-    fn extend_embedded(
-        values: &mut Vec<RawConfigValue>,
-        segment: &Range<usize>,
-        embedded: Option<&RawConfigValue>,
-        first: Option<RawConfigValue>,
-    ) {
-        // `get_at` falls back to the first value past a short or absent vector
-        // (`Config.hpp:676-680`); earlier slots carry that first value after the
-        // loaded vector replaces its slot.
-        values.extend(segment.clone().filter_map(|index| {
-            embedded
-                .and_then(|value| value.element(index))
-                .cloned()
-                .or(first.clone())
-                .or_else(|| embedded.and_then(|value| value.element(0)).cloned())
-        }));
+fn existing_values(slot: &Slot<'_>, embedded: Option<&RawConfigValue>) -> Vec<RawConfigValue> {
+    let Some(embedded) = embedded else {
+        return Vec::new();
+    };
+    slot.old
+        .clone()
+        .filter_map(|index| embedded.element(index).cloned())
+        .collect()
+}
+
+fn kept_values(
+    slot: &Slot<'_>,
+    embedded: Option<&RawConfigValue>,
+    fallback: Option<&RawConfigValue>,
+) -> Vec<RawConfigValue> {
+    let Some(embedded_value) = embedded else {
+        return Vec::new();
+    };
+    if embedded_value.len() < slot.old.end {
+        return Vec::new();
     }
+    let first = embedded
+        .and_then(|value| value.element(slot.old.start))
+        .cloned()
+        .or_else(|| fallback.cloned());
+    let empty = || RawConfigValue::Text(String::new());
+    let mut kept = Vec::with_capacity(slot.count);
+    for variant in slot.loaded_variants.iter().take(slot.count) {
+        let value = slot
+            .old_variants
+            .iter()
+            .position(|old| old == variant)
+            .and_then(|index| embedded.and_then(|value| value.element(slot.old.start + index)))
+            .cloned()
+            .or_else(|| first.clone());
+        kept.push(value.unwrap_or_else(empty));
+    }
+    kept.resize(slot.count, first.unwrap_or_else(empty));
+    kept
+}
+
+fn variant_ranges(
+    embedded: &ProjectSettingsRaw,
+    filament_count: usize,
+) -> (Vec<usize>, Vec<usize>, usize) {
+    let mut ids = embedded
+        .get("filament_self_index")
+        .into_iter()
+        .flat_map(|ids| (0..ids.len()).filter_map(|index| ids.element(index)))
+        .filter_map(|value| value.token()?.parse::<i32>().ok())
+        .collect::<Vec<_>>();
+    let max = ids.iter().copied().max().unwrap_or(0);
+    let min = ids.iter().copied().min().unwrap_or(1);
+    let valid = ids.len() >= filament_count && max == filament_count as i32 && min >= 1;
+    if !valid {
+        ids = (1..=filament_count as i32).collect();
+    }
+    let mut starts = vec![0usize; filament_count];
+    let mut counts = vec![1usize; filament_count];
+    let mut current = 0i32;
+    let mut group = 0usize;
+    for (index, &id) in ids.iter().enumerate() {
+        let opens = id > current;
+        if opens {
+            current = id;
+        }
+        if opens && group < filament_count {
+            starts[group] = index;
+            counts[group] = 1;
+        }
+        if !opens && group > 0 {
+            counts[group - 1] += 1;
+        }
+        if opens {
+            group += 1;
+        }
+    }
+    let total = starts
+        .iter()
+        .zip(&counts)
+        .map(|(start, count)| start + count)
+        .max()
+        .unwrap_or(0);
+    (starts, counts, total)
+}
+
+fn variant_strings(value: Option<&RawConfigValue>) -> Vec<String> {
+    let Some(value) = value else {
+        return vec![DEFAULT_VARIANT.to_owned()];
+    };
+    (0..value.len())
+        .map(|index| {
+            value
+                .element(index)
+                .and_then(RawConfigValue::token)
+                .unwrap_or_else(|| DEFAULT_VARIANT.to_owned())
+        })
+        .collect()
 }

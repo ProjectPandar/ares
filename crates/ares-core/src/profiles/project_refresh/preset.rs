@@ -196,9 +196,13 @@ pub(super) fn refresh(
             }
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
+    let self_source = match &scope {
+        RefreshScope::Filaments(Some(loaded)) => loaded.saved,
+        _ => project,
+    };
     filament::apply(
         &mut result,
-        project,
+        (project, self_source),
         &mut filaments,
         (&dirty, &mut dirty_out, &mut dirty_changed),
         (refresh_unlisted, lookup.skip_modified_gcodes()),
