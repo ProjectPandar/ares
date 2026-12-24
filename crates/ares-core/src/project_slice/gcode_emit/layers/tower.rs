@@ -57,6 +57,7 @@ pub(super) fn emit(
     {
         view.support_islands = Some(motion::LayerAreas {
             scaled_default_perimeter_spacing: None,
+            slices: &support.slices,
             normal_support_below: None,
             islands: &support.support_islands,
             tree_base: support.tree_base_areas.as_deref(),
