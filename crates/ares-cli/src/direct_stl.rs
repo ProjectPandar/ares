@@ -66,7 +66,7 @@ pub(super) async fn run(
         )
         .into());
     }
-    if args.inputs.len() == 1 && args.inputs[0].extension().is_some_and(|ext| ext == "3mf") {
+    if args.inputs.len() == 1 && crate::input_extension(&args.inputs[0]).as_deref() == Some("3mf") {
         if saved_slice && let Some(message) = args.saved_transform.take_ground_error() {
             args.diagnostics.error(format_args!("{message}"));
             return Err(CliFailure::invalid_parameters(
