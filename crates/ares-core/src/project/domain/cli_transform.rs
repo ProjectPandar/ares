@@ -8,8 +8,12 @@ use crate::{
     },
 };
 
+pub(crate) fn convert_cli_objects_units(objects: &mut [crate::ProjectObject]) {
+    convert_unit::convert_objects(objects);
+}
+
 impl Project {
-    pub(crate) fn apply_cli_saved_transforms(
+    pub fn apply_cli_saved_transforms(
         &mut self,
         plate: Option<u32>,
         transforms: &[CliSavedProjectTransform],

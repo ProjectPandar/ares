@@ -2,7 +2,7 @@
 use crate::{
     ConfigOverrides, GenerationMetadata, LoadSettingsFile, LoadSettingsSliceRequest, Placement,
     ProfileSliceRequest, SliceError, SlicedPlate, SlicerContext,
-    profiles::entry::{load_settings::with_load_settings_source, with_profile_source},
+    profiles::entry::{load_settings::with_load_settings_source, with_edited_profile_source},
 };
 
 use super::{
@@ -258,21 +258,30 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 cli_mixed_filament_checks: true,
                 ..ProjectSource::from(input)
             }),
-            CliPlatesSettings::Catalog { json, uptodate } => with_profile_source(
-                input,
-                ProfileSliceRequest {
-                    filename,
-                    catalog_json: json,
-                    selection_json: if uptodate {
-                        r#"{"from_project":true,"uptodate":true}"#
-                    } else {
-                        r#"{"from_project":true,"uptodate":false}"#
+            CliPlatesSettings::Catalog { json, uptodate } => with_edited_profile_source(
+                profile_entry::cli_loaded_input(
+                    input,
+                    placement.map(|_| (arrange, allow_rotations, align)),
+                    transforms,
+                    skip_objects,
+                    repetitions,
+                ),
+                (
+                    ProfileSliceRequest {
+                        filename,
+                        catalog_json: json,
+                        selection_json: if uptodate {
+                            r#"{"from_project":true,"uptodate":true}"#
+                        } else {
+                            r#"{"from_project":true,"uptodate":false}"#
+                        },
+                        plate: selected,
+                        overrides,
+                        placement: Placement::None,
                     },
-                    plate: selected,
-                    overrides,
-                    placement: Placement::None,
-                },
-                crate::Composition::Cli,
+                    crate::Composition::Cli,
+                ),
+                &crate::plater::NO_EDITS,
                 run,
             ),
             CliPlatesSettings::Files {
@@ -289,6 +298,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                         profile_entry::cli_loaded_input(
                             input,
                             placement.map(|_| (arrange, allow_rotations, align)),
+                            transforms,
                             skip_objects,
                             repetitions,
                         ),

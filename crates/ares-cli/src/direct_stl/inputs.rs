@@ -158,6 +158,7 @@ pub(super) fn load_models(
         && !args.info
         && args.selection.is_some()
         && args.load_settings.is_some() == args.load_filaments.is_some();
+    let model_loading = fresh || args.convert_unit;
     let mut models = Vec::new();
     let mut imported = None;
     let mut staged = Vec::new();
@@ -185,10 +186,11 @@ pub(super) fn load_models(
             return Err(CliFailure::Legacy(Box::new(error)));
         }
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
-        let read_obj = fresh && ext.as_deref() == Some("obj");
-        let read_drc = fresh && ext.as_deref() == Some("drc");
-        let read_archive = fresh && multiple && ext.as_deref() == Some("3mf");
-        let read_amf = fresh && ext.as_deref() == Some("amf");
+        let read_obj = model_loading && ext.as_deref() == Some("obj");
+        let read_drc = model_loading && ext.as_deref() == Some("drc");
+        let read_archive =
+            model_loading && (multiple || args.convert_unit) && ext.as_deref() == Some("3mf");
+        let read_amf = model_loading && ext.as_deref() == Some("amf");
         if !read_obj
             && !read_drc
             && !read_archive
@@ -235,20 +237,19 @@ pub(super) fn load_models(
         if read_archive {
             let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
             let archive =
-                ares_core::CliModel::plain_3mf_selected(&bytes, name, index == 0, selection);
-            staged.push(StagedModel::Ready(archive.map_err(
-                |error| match error {
-                    ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
-                        path,
-                        #[cfg(target_os = "linux")]
-                        output,
-                    ),
-                    ares_core::SliceError::FileListInvalidOrder => {
-                        CliFailure::invalid_file_list_order(output)
-                    }
-                    error => io::Error::other(error).into(),
-                },
-            )?));
+                ares_core::CliModel::plain_3mf_selected(&bytes, name, index == 0, selection)
+                    .map_err(|error| match error {
+                        ares_core::SliceError::ModelRead(_) => CliFailure::invalid_model_input(
+                            path,
+                            #[cfg(target_os = "linux")]
+                            output,
+                        ),
+                        ares_core::SliceError::FileListInvalidOrder => {
+                            CliFailure::invalid_file_list_order(output)
+                        }
+                        error => io::Error::other(error).into(),
+                    })?;
+            staged.push(StagedModel::Ready(archive));
         } else if read_obj {
             let model = ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
                 crate::preset_sources::resolve_obj_mtl(path, mtl)
@@ -302,6 +303,14 @@ pub(super) fn load_models(
             single_input = bytes;
         }
     }
+    for model in &mut staged {
+        if let StagedModel::Ready(model) = model {
+            model.ensure_on_bed();
+            if args.convert_unit {
+                model.convert_cli_units();
+            }
+        }
+    }
     if !stl_models.is_empty() {
         apply_transforms(&mut stl_models, transforms, output, &mut args.diagnostics)?;
     }
@@ -322,7 +331,10 @@ pub(super) fn load_models(
     Ok(LoadedModels {
         mesh: matches!(
             models.as_slice(),
-            [ares_core::CliModel::Obj(_) | ares_core::CliModel::Drc(_)]
+            [ares_core::CliModel::Obj(_)
+                | ares_core::CliModel::Drc(_)
+                | ares_core::CliModel::Amf(_)
+                | ares_core::CliModel::Plain(_)]
         ),
         models,
         imported,

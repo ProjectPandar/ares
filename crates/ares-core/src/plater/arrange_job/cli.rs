@@ -182,20 +182,27 @@ fn pack_cli_plate(
 }
 
 pub(crate) fn arrange_cli_project_plate(
-    mut project: Project,
+    project: Project,
     plate: u32,
     options: (bool, Option<bool>, Option<bool>),
     repetitions: (u32, &[i32]),
 ) -> Result<Project, SliceError> {
     let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
     let (duplicate_count, skip_objects) = repetitions;
+    let has_plate_data = !project.plates().is_empty();
+    let mut project = crate::plater::initialize_slice_plates(project);
     let index = project
         .plates()
         .iter()
         .position(|saved| saved.id() == plate)
         .ok_or(SliceError::MissingProjectPlate(plate))?;
     project.prepare_import_scope(Some(plate));
-    project.duplicate_plate_instances(index, duplicate_count, skip_objects);
+    // OrcaSlicer.cpp:4699-4701 loads plate membership only for a non-empty
+    // plate_data_src; a plain 3MF plate's obj_to_instance_set stays empty, so
+    // PartPlate::duplicate_all_instance copies nothing.
+    if has_plate_data {
+        project.duplicate_plate_instances(index, duplicate_count, skip_objects);
+    }
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.arrange_saved_plate(
         index,

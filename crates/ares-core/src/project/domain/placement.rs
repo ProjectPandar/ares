@@ -157,7 +157,7 @@ impl Project {
     }
 }
 
-fn ground_object(object: &mut super::ProjectObject) {
+pub(super) fn ground_object(object: &mut super::ProjectObject) {
     let Some(first) = object.instances.first() else {
         return;
     };

@@ -30,6 +30,7 @@ pub(crate) fn validate_profile_source(
 pub(crate) fn cli_loaded_input<'a>(
     bytes: &'a [u8],
     mode: Option<(crate::CliArrangeMode, bool, Option<bool>)>,
+    transforms: &'a [crate::CliSavedProjectTransform],
     skip_objects: &'a [i32],
     repetitions: i32,
 ) -> crate::project_slice::ProjectInput<'a> {
@@ -41,6 +42,7 @@ pub(crate) fn cli_loaded_input<'a>(
                 allow_rotations,
                 align_to_y_axis,
                 plain_load: true,
+                transforms,
                 skip_objects,
                 repetitions,
             }
@@ -115,4 +117,94 @@ pub(crate) fn bed_center(printable_area: &crate::Point2dList) -> [f64; 2] {
         },
     );
     [(min_x + max_x) * 0.5, (min_y + max_y) * 0.5]
+}
+
+pub(super) fn arrange_profile_loaded(
+    mut loaded: Project,
+    project: &crate::project_slice::ProjectSource<'_>,
+    preparation: &crate::options::flush_matrix::PreparationContext,
+    placement: crate::profiles::Placement,
+    (
+        allow_rotations,
+        align_to_y_axis,
+        plain_cli_input,
+        bbl_family,
+        plain_model,
+        placed_without_rotations,
+    ): (bool, Option<bool>, bool, bool, bool, bool),
+) -> Result<(Project, bool), crate::SliceError> {
+    let replacement_arrange = match project.input {
+        crate::project_slice::ProjectInput::ReplacementCliBytes { arrange, .. } => Some(arrange),
+        _ => None,
+    };
+    let plain_arranger =
+        plain_cli_input && (!bbl_family || (plain_model && project.plate.is_none()));
+    let arrange_plain = plain_arranger
+        && match replacement_arrange {
+            Some(crate::CliArrangeMode::Force) => true,
+            Some(crate::CliArrangeMode::Disable) => false,
+            Some(crate::CliArrangeMode::Auto) | None => {
+                !bbl_family || project.input.duplicate_count() > 0
+            }
+        };
+    let arrange_project = !plain_arranger
+        && replacement_arrange.is_some()
+        && (matches!(replacement_arrange, Some(crate::CliArrangeMode::Force))
+            || project.input.duplicate_count() > 0);
+    if let crate::project_slice::ProjectInput::ReplacementCliBytes {
+        allow_rotations, ..
+    } = project.input
+        && arrange_project
+        && let Some(plate) = project.plate.filter(|&plate| plate > 0)
+    {
+        loaded = crate::plater::arrange_cli_project_plate(
+            loaded,
+            plate,
+            (allow_rotations, None, None),
+            (
+                project.input.duplicate_count(),
+                project.input.skip_objects(),
+            ),
+        )?;
+    }
+    match project.input {
+        crate::project_slice::ProjectInput::Assembly(assembly) => match &assembly.source {
+            crate::project::assembly::AssemblySource::List(_, placement) => Ok((
+                crate::plater::place_cli_assembly_list(
+                    loaded,
+                    placement,
+                    assembly.arrange_options,
+                    (preparation, project.overrides),
+                )?,
+                !placement.arranged.is_empty() && !assembly.arrange_options.allow_rotations,
+            )),
+            crate::project::assembly::AssemblySource::Model(_)
+                if placement == crate::profiles::Placement::Arrange =>
+            {
+                crate::plater::arrange_cli_assembly(loaded, assembly.arrange_options)
+            }
+            _ => Ok((loaded, false)),
+        },
+        crate::project_slice::ProjectInput::SavedModel(..)
+            if placement == crate::profiles::Placement::Arrange =>
+        {
+            Ok((
+                crate::plater::arrange_cli_saved_project(loaded, allow_rotations, None)?,
+                false,
+            ))
+        }
+        crate::project_slice::ProjectInput::Model(_)
+            if placement == crate::profiles::Placement::Arrange =>
+        {
+            crate::plater::arrange_cli_stl(loaded, allow_rotations, align_to_y_axis)
+        }
+        crate::project_slice::ProjectInput::ReplacementCliBytes {
+            allow_rotations: plain_rotations,
+            align_to_y_axis: plain_align,
+            ..
+        } if arrange_plain => {
+            crate::plater::arrange_cli_plain_project(loaded, plain_rotations, plain_align)
+        }
+        _ => Ok((loaded, placed_without_rotations)),
+    }
 }
