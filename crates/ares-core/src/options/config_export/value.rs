@@ -132,10 +132,9 @@ impl Serializer for ConfigValueSerializer {
 
     fn serialize_i32(self, value: i32) -> Result<Self::Ok, Self::Error> {
         if matches!(self.sequence_kind, SequenceKind::Ints) && value == i32::MAX {
-            return Ok(SerializedConfigValue {
-                token: value.to_string(),
-                is_nil: true,
-            });
+            return Err(ConfigValueError(
+                crate::options::nil_sentinel_serialization_error(None),
+            ));
         }
         Ok(token(value.to_string()))
     }
@@ -187,11 +186,12 @@ impl Serializer for ConfigValueSerializer {
     }
 
     fn serialize_str(self, value: &str) -> Result<Self::Ok, Self::Error> {
-        if matches!(self.sequence_kind, SequenceKind::Ints) && value == i32::MAX.to_string() {
-            return Ok(SerializedConfigValue {
-                token: value.to_owned(),
-                is_nil: true,
-            });
+        if matches!(self.sequence_kind, SequenceKind::Ints)
+            && value == crate::options::INTEGER_NIL_SENTINEL
+        {
+            return Err(ConfigValueError(
+                crate::options::nil_sentinel_serialization_error(None),
+            ));
         }
         Ok(token(escape_scalar_string(value)))
     }

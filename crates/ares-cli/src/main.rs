@@ -88,6 +88,12 @@ async fn main() {
     }
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict_enabled();
+    if let Some(message) = cli.filament_map_sentinel_error() {
+        CliFailure::refusal(message).report(
+            #[cfg(target_os = "linux")]
+            strict_mode,
+        );
+    }
     let mut warnings = PositionalWarnings::default();
     let preflight = match &cli.command {
         Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(args) => {

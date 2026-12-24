@@ -143,6 +143,16 @@ impl CliPresetProject {
         project.validate_plate_selection(selection, self.is_bbl_family_3mf())
     }
 
+    /// Loaded config validation before CLI actions (`OrcaSlicer.cpp:4277`).
+    pub fn validate_loaded_config(&self) -> Result<(), SliceError> {
+        let Some(project) = self.project() else {
+            return Ok(());
+        };
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)
+    }
+
     /// `OrcaSlicer.cpp:4229-4240` over the loaded project's original filament count.
     pub fn check_mixed_filament_load(&self) -> Result<(), SliceError> {
         self.loaded

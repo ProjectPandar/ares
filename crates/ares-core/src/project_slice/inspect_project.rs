@@ -127,6 +127,11 @@ pub fn load_cli_inspect_project_with_options(
             Ok,
         )?
     };
+    crate::ProjectSettings::validate_loaded_config(
+        project.settings(),
+        &project.documents().project_settings_raw,
+        true,
+    )?;
     project.apply_cli_saved_transforms(None, options.transforms)?;
     if options.repair {
         project.repair_volumes()?;

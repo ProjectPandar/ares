@@ -22,6 +22,10 @@ pub(crate) use booleans::native_bool;
 pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
 
+fn cli_map_int(value: &str) -> Result<i32, String> {
+    ares_core::cli_int_vector_element(value)
+}
+
 pub(crate) fn parse() -> Cli {
     let command = print_options::command();
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
@@ -98,6 +102,25 @@ pub(crate) struct Cli {
     pub(crate) command: Option<Commands>,
     #[command(flatten)]
     pub(crate) direct: DirectSliceArgs,
+}
+
+impl Cli {
+    pub(crate) fn filament_map_sentinel_error(&self) -> Option<String> {
+        let maps = [
+            self.direct.filament_map.as_deref(),
+            self.direct.filament_nozzle_map.as_deref(),
+            self.direct.filament_volume_map.as_deref(),
+        ];
+        for (key, values) in ["filament_map", "filament_nozzle_map", "filament_volume_map"]
+            .into_iter()
+            .zip(maps)
+        {
+            if values.is_some_and(|values| values.contains(&i32::MAX)) {
+                return Some(ares_core::nil_sentinel_serialization_error(Some(key)));
+            }
+        }
+        None
+    }
 }
 
 #[derive(Subcommand)]
@@ -257,13 +280,13 @@ pub(crate) struct DirectSliceArgs {
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) load_filament_ids: Vec<i32>,
     /// One-based extruder assignments in filament order.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, value_parser = cli_map_int)]
     pub(crate) filament_map: Option<Vec<i32>>,
     /// Nozzle group labels in filament order.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, value_parser = cli_map_int)]
     pub(crate) filament_nozzle_map: Option<Vec<i32>>,
     /// Nozzle volume types in filament order.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, value_parser = cli_map_int)]
     pub(crate) filament_volume_map: Option<Vec<i32>>,
     /// Comma-separated nozzle volume types in physical head order for project slicing.
     #[arg(long, allow_hyphen_values = true)]

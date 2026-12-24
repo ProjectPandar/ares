@@ -187,6 +187,14 @@ fn info_text(
                     )
                     .map_err(load_error)?,
                 };
+                opened.validate_loaded_config().map_err(|error| {
+                    slice_error_to_failure(
+                        error,
+                        &report,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                })?;
                 let source = opened.upward_source().map_err(|error| {
                     slice_error_to_failure(
                         error,
