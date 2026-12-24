@@ -15,7 +15,7 @@ use super::{
 use crate::runner::repo_root;
 use support::{
     EMPTY, FIXTURE0, FIXTURE1, FIXTURE2, INFO, SENTINEL, SETTINGS, SLICE_0, SLICE_1, THREE_MF,
-    assert_preset_refusal, compare_preset_slice,
+    assert_preset_refusal, compare_cli_filament_map, compare_preset_slice,
 };
 
 #[test]
@@ -136,6 +136,179 @@ fn empty_float_numeric_element_is_typed_refusal() {
         &preset_support::SLICE,
         "filament_diameter",
     );
+}
+#[test]
+fn integer_sentinel_parses_but_refuses_at_serialization() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = fixture_root("numeric-vector-integer-sentinel");
+    for (label, fixture, value) in [
+        ("overflow", FIXTURE0, json!(["1", "99999999999"])),
+        ("int-max", FIXTURE1, json!(["1", i32::MAX.to_string()])),
+        ("overflow-wide", FIXTURE2, json!(["1", "99999999999"])),
+    ] {
+        for (route_label, route) in [("slice0", SLICE_0), ("slice1", SLICE_1), ("info", INFO)] {
+            check_project_fixture(
+                &runner,
+                &root,
+                &format!("{label}-{route_label}"),
+                (fixture, &[("filament_map", value.clone())]),
+                route,
+            );
+        }
+        refuse_project_code(
+            &runner,
+            &root,
+            &format!("{label}-settings-refusal"),
+            (fixture, &[("filament_map", value.clone())]),
+            (SETTINGS, 1, SENTINEL),
+        );
+        refuse_project_code(
+            &runner,
+            &root,
+            &format!("{label}-3mf-refusal"),
+            (fixture, &[("filament_map", value.clone())]),
+            (THREE_MF, 243, SENTINEL),
+        );
+    }
+    refuse_project_code(
+        &runner,
+        &root,
+        "embedded-overflow-settings",
+        (FIXTURE0, &[("filament_map", json!(["1", "99999999999"]))]),
+        (SETTINGS, 1, SENTINEL),
+    );
+    refuse_project_code(
+        &runner,
+        &root,
+        "embedded-overflow-3mf",
+        (FIXTURE2, &[("filament_map", json!(["1", "99999999999"]))]),
+        (THREE_MF, 243, SENTINEL),
+    );
+    compare_preset_slice(
+        &runner,
+        &root,
+        "preset-machine-slice-ender",
+        (
+            FIXTURE0,
+            &[("machine.json", "filament_map", json!(["1", "99999999999"]))],
+        ),
+        false,
+    );
+    for (label, route) in [
+        ("preset-machine-slice-two", SLICE_1),
+        ("preset-machine-info-two", INFO),
+    ] {
+        preset_support::check(
+            &runner,
+            &root,
+            label,
+            Some(("machine.json", "filament_map", json!(["1", "99999999999"]))),
+            route,
+        );
+    }
+    preset_support::check(
+        &runner,
+        &root,
+        "preset-pla-nozzle-temperature-settings",
+        Some((
+            "pla.json",
+            "nozzle_temperature",
+            json!(["220", "99999999999"]),
+        )),
+        &preset_support::SETTINGS,
+    );
+    preset_support::check(
+        &runner,
+        &root,
+        "preset-pla-nozzle-temperature-slice",
+        Some((
+            "pla.json",
+            "nozzle_temperature",
+            json!(["220", "99999999999"]),
+        )),
+        &preset_support::SLICE,
+    );
+    preset_support::check(
+        &runner,
+        &root,
+        "preset-pla-nozzle-temperature-3mf",
+        Some((
+            "pla.json",
+            "nozzle_temperature",
+            json!(["220", "99999999999"]),
+        )),
+        &preset_support::THREE_MF,
+    );
+    for (label, route) in [
+        ("nozzle-temperature-info", INFO),
+        ("nozzle-temperature-slice", SLICE_0),
+    ] {
+        refuse_project_code(
+            &runner,
+            &root,
+            label,
+            (
+                FIXTURE0,
+                &[("nozzle_temperature", json!(["220", "99999999999"]))],
+            ),
+            (route, 1, SENTINEL),
+        );
+    }
+    let cwd = root.join("cli-override");
+    fs::create_dir_all(cwd.join("out")).unwrap();
+    fs::write(
+        cwd.join("input.3mf"),
+        fs::read(repo_root().join(FIXTURE0)).unwrap(),
+    )
+    .unwrap();
+    let output = Command::new(Path::new(env!("CARGO_BIN_EXE_ares")))
+        .current_dir(&cwd)
+        .args([
+            "--filament-map",
+            "1,99999999999",
+            "--slice",
+            "0",
+            "--outputdir",
+            "out",
+            "input.3mf",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains(SENTINEL));
+    check_project_fixture(
+        &runner,
+        &root,
+        "nil-prefix-export",
+        (FIXTURE2, &[("filament_map", json!(["+1", "nil", ""]))]),
+        THREE_MF,
+    );
+}
+
+#[test]
+fn cli_filament_map_uses_native_integer_prefix_parsing() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = fixture_root("numeric-vector-cli-map-prefix");
+    for (row_label, row) in [
+        ("decimal", "1.5,1"),
+        ("suffix", "1abc,2"),
+        ("plus", "+1,1"),
+        ("word", "abc,1"),
+        ("negative-overflow", "2,-99999999999"),
+    ] {
+        for (route_label, route) in [("slice0", SLICE_0), ("settings", SETTINGS)] {
+            compare_cli_filament_map(
+                &runner,
+                &root,
+                &format!("{row_label}-{route_label}"),
+                (FIXTURE1, row, route),
+            );
+        }
+    }
 }
 
 #[test]
