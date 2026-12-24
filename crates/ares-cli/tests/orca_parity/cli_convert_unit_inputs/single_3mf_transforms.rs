@@ -1,4 +1,4 @@
-use super::{compare_case, compare_case_without_stdout};
+use super::{compare_case, compare_case_result_only, compare_case_without_stdout};
 
 #[test]
 fn single_3mf_transform_admission_rows_match_native() {
@@ -91,6 +91,56 @@ fn plain_3mf_scaled_arrange_failure_matches_native() {
             "--scale",
             "20",
         ],
+        true,
+    );
+}
+
+#[test]
+fn plain_3mf_repetitions_print_single_copy_like_native() {
+    for (label, flags) in [
+        (
+            "plain-repetitions-2",
+            &["--slice", "1", "--outputdir", "out", "--repetitions", "2"][..],
+        ),
+        (
+            "plain-repetitions-3-scale-3",
+            &[
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                "--scale",
+                "3",
+                "--repetitions",
+                "3",
+            ],
+        ),
+    ] {
+        compare_case(label, &["tiny.3mf"], flags, true);
+    }
+}
+
+#[test]
+fn repetitions_controls_match_native() {
+    compare_case(
+        "direct-stl-repetitions-control",
+        &["inch.stl"],
+        &[
+            "--slice",
+            "1",
+            "--arrange",
+            "1",
+            "--outputdir",
+            "out",
+            "--repetitions",
+            "2",
+        ],
+        true,
+    );
+    compare_case_result_only(
+        "saved-project-repetitions-control",
+        &["saved.3mf"],
+        &["--slice", "1", "--outputdir", "out", "--repetitions", "2"],
         true,
     );
 }
