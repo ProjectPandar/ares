@@ -99,6 +99,8 @@ mod repair_remesh;
 pub(super) mod repair_route;
 #[path = "export_stl/repair_self_intersection.rs"]
 mod repair_self_intersection;
+#[path = "export_stl/repair_snap.rs"]
+mod repair_snap;
 #[path = "export_stl/repair_units.rs"]
 mod repair_units;
 #[path = "export_stl/repeated_corner_closed.rs"]
