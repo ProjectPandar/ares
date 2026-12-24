@@ -15,12 +15,6 @@ pub(super) struct Tags {
     custom_code: &'static str,
 }
 
-impl Tags {
-    pub(super) fn is_layer_change(&self, raw: &str) -> bool {
-        raw.len() > 2 && &raw[1..] == self.layer_change
-    }
-}
-
 /// `Reserved_Tags` / `Reserved_Tags_compatible` (`GCodeProcessor.cpp:57-102`).
 pub(super) const BBL_TAGS: Tags = Tags {
     role: " FEATURE: ",
@@ -176,15 +170,9 @@ fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {
 }
 
 impl MoveRecorder<'_> {
-    pub(super) fn tag(
-        &mut self,
-        source: usize,
-        line: ParsedLine<'_>,
-        g1_line_id: usize,
-        position: [f64; 4],
-    ) {
-        let comment = &line.raw[1..];
-        let custom = line.custom;
+    /// Reserved comment tags update timing and geometry state even when
+    /// move vertices are not recorded (`GCodeProcessor.cpp:5030-5050`).
+    pub(super) fn tag_state(&mut self, comment: &str, g1_line_id: usize) -> bool {
         let tags = self.tags;
         if let Some(role) = comment.strip_prefix(tags.role) {
             self.role = ExtrusionRole::from_name(role);
@@ -208,7 +196,27 @@ impl MoveRecorder<'_> {
             if let Ok(angle) = angle.parse::<f32>() {
                 self.belt_tilt_angle = angle.abs();
             }
-        } else if let Some(CustomTag::ColorChange { filament, color }) = custom {
+        } else if comment == tags.layer_change {
+            self.layer_id += 1;
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn tag(
+        &mut self,
+        source: usize,
+        line: ParsedLine<'_>,
+        g1_line_id: usize,
+        position: [f64; 4],
+    ) {
+        let comment = &line.raw[1..];
+        let custom = line.custom;
+        if self.tag_state(comment, g1_line_id) {
+            return;
+        }
+        if let Some(CustomTag::ColorChange { filament, color }) = custom {
             self.color_change(source, filament, color, position);
         } else if matches!(custom, Some(CustomTag::PausePrint)) {
             self.store(source, EMoveType::PausePrint, [position; 2], 0.0);
@@ -234,8 +242,6 @@ impl MoveRecorder<'_> {
                 });
             }
             self.set_option();
-        } else if comment == tags.layer_change {
-            self.layer_id += 1;
         }
     }
 
