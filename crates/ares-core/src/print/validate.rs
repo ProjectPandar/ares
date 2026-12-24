@@ -124,6 +124,14 @@ pub(crate) fn validate_applied_project(
     selected_printer: Option<&str>,
     allow_mix_temp: bool,
 ) -> Result<Vec<ValidationWarning>, SliceError> {
+    // Print.cpp:1990-1991: no print objects means validate returns before the checks.
+    if resolved
+        .objects
+        .iter()
+        .all(|object| object.print_objects.is_empty())
+    {
+        return Ok(Vec::new());
+    }
     let mut warnings = Vec::new();
     let result: Result<(), SliceError> = (|| {
         let settings = &resolved.views.full;
