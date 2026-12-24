@@ -95,9 +95,6 @@ fn parse_points(entries: Vec<String>) -> Result<Vec<(f64, f64)>, SmallAreaFlowEr
             continue;
         }
         let second = rest.split_once(',').map_or(rest, |(second, _)| second);
-        if second.is_empty() {
-            continue;
-        }
         let factor = crate::stod::parse_stod(second).ok_or_else(|| parse_error(&line))?;
         points.push((length, factor));
     }
