@@ -103,8 +103,7 @@ pub fn export_arranged_sliced_3mf(
     let loaded_metadata = &model.metadata;
     write_package(
         &model.objects,
-        archives[0].1.project_settings.clone(),
-        &[],
+        (archives[0].1.project_settings.clone(), &[]),
         Some(Sliced {
             members: sliced,
             plate_count: None,

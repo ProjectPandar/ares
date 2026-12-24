@@ -127,8 +127,7 @@ type PackageMetadata<'a> = (
 
 fn write_package(
     objects: &[geometry::Object],
-    settings: Vec<u8>,
-    mesh_metadata: &[(String, String)],
+    (settings, mesh_metadata): (Vec<u8>, &[(String, String)]),
     mut sliced: Option<Sliced>,
     (
         loaded_metadata,

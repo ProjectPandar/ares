@@ -201,9 +201,9 @@ impl<'a> CliUnsliced3mf<'a> {
                 archive,
                 self.filename,
                 (&project, saved_plates),
-                &self.model_metadata,
                 &preparation,
                 SavedExportContext {
+                    mesh_metadata: &self.model_metadata,
                     overrides,
                     preview_policy,
                     min_save: self.min_save,
@@ -285,8 +285,7 @@ impl<'a> CliUnsliced3mf<'a> {
         let saved_plates = loaded.plates;
         write_package(
             &objects,
-            settings,
-            &self.model_metadata,
+            (settings, &self.model_metadata),
             None,
             (
                 &loaded_metadata,
@@ -306,6 +305,7 @@ impl<'a> CliUnsliced3mf<'a> {
 }
 
 struct SavedExportContext<'a> {
+    mesh_metadata: &'a [(String, String)],
     overrides: &'a ConfigOverrides,
     preview_policy: PreviewPolicy,
     min_save: bool,
@@ -316,7 +316,6 @@ fn export_saved(
     archive: ProjectArchive<'_>,
     filename: &str,
     (project, saved_plates): (&crate::Project, Option<Vec<SavedPlate>>),
-    mesh_metadata: &[(String, String)],
     preparation: &PreparationContext,
     context: SavedExportContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
@@ -366,8 +365,7 @@ fn export_saved(
     let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
     write_package(
         &saved.objects,
-        settings,
-        mesh_metadata,
+        (settings, context.mesh_metadata),
         None,
         (
             &project.documents().model_metadata,

@@ -126,14 +126,17 @@ pub(crate) fn exclude_wipe_tower_bbox(members: &mut [Member]) {
         let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&member.bytes) else {
             continue;
         };
-        if let Some(objects) = value.get_mut("bbox_objects").and_then(|v| v.as_array_mut()) {
-            for object in objects {
-                if object.get("name").and_then(|v| v.as_str()) == Some("wipe_tower")
-                    && let Some(map) = object.as_object_mut()
-                {
-                    map.remove("area");
-                    map.remove("layer_height");
-                }
+        let objects = value
+            .get_mut("bbox_objects")
+            .and_then(|v| v.as_array_mut())
+            .into_iter()
+            .flatten();
+        for object in objects {
+            if object.get("name").and_then(|v| v.as_str()) == Some("wipe_tower")
+                && let Some(map) = object.as_object_mut()
+            {
+                map.remove("area");
+                map.remove("layer_height");
             }
         }
         member.bytes = serde_json::to_vec(&value).unwrap();

@@ -219,6 +219,7 @@ impl CliFailure {
             wall_loops: 0,
             #[cfg(target_os = "linux")]
             sparse_infill_density: 0.0,
+            #[cfg(target_os = "linux")]
             error_string: "The input model file to the slicer can not be parsed.".to_owned(),
             upward_machines: Vec::new(),
             downward_machines: Vec::new(),

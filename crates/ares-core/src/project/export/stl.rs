@@ -204,8 +204,7 @@ pub fn export_imported_stl_models_3mf(
         let loaded_metadata: BTreeMap<String, String> = model_metadata.iter().cloned().collect();
         write_package(
             &model.objects,
-            settings,
-            model_metadata,
+            (settings, model_metadata),
             None,
             (
                 &loaded_metadata,
