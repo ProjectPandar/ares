@@ -277,6 +277,14 @@ pub(in crate::project_slice) fn order_island(
 }
 
 impl ChainEntity for IslandPrintEntity {
+    fn is_loop(&self) -> bool {
+        match self {
+            Self::Fill(entity) => entity.is_loop(),
+            Self::Thin(entity) => entity.is_loop(),
+            _ => false,
+        }
+    }
+
     fn first_point(&self) -> Point {
         match self {
             Self::Fill(entity) => entity.first_point(),
