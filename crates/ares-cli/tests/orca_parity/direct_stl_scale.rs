@@ -87,6 +87,8 @@ mod direct_stl_repeated_refresh_target_lists;
 mod direct_stl_rotation;
 #[path = "direct_stl_skip_objects.rs"]
 mod direct_stl_skip_objects;
+#[path = "filament_dev_options.rs"]
+mod filament_dev_options;
 
 const ORIENT: &[&str] = &["--orient", "1"];
 
