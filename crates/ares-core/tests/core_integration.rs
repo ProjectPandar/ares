@@ -1,7 +1,5 @@
 #[path = "../../../tests/support/direct_catalog.rs"]
 pub(crate) mod direct_catalog;
-#[path = "../../../tests/support/native_environment.rs"]
-pub(crate) mod native_environment;
 pub(crate) mod plugin_perimeter_copies;
 pub(crate) mod plugin_project;
 #[path = "../../../tests/support/slice_project_plate.rs"]
@@ -61,8 +59,6 @@ mod gcode_thumbnail_images;
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 #[path = "gcode_thumbnail_render.rs"]
 mod gcode_thumbnail_render;
-#[path = "glu_tessellation_native_oracle.rs"]
-mod glu_tessellation_native_oracle;
 #[path = "installed_printers.rs"]
 mod installed_printers;
 #[path = "k2_legacy_alias.rs"]
@@ -187,8 +183,6 @@ mod qhull_qt_facet_repair;
 mod slice_bed_type_default;
 #[path = "slice_bed_type_initialization.rs"]
 mod slice_bed_type_initialization;
-#[path = "slicing_status.rs"]
-mod slicing_status;
 #[path = "template_errors_surface_upstream_format.rs"]
 mod template_errors_surface_upstream_format;
 #[path = "three_mf_import.rs"]

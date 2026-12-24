@@ -75,6 +75,15 @@ mod aligned_template_identity;
 #[path = "gcode_moves_oracle.rs"]
 mod gcode_moves_oracle;
 
+#[path = "../../../../tests/support/direct_catalog.rs"]
+mod direct_catalog;
+#[path = "gcode_thumbnail_images.rs"]
+mod gcode_thumbnail_images;
+#[path = "glu_tessellation_native_oracle.rs"]
+mod glu_tessellation_native_oracle;
+#[path = "slicing_status.rs"]
+mod slicing_status;
+
 #[path = "runner/stock_project_native_stream.rs"]
 mod stock_project_native_stream;
 

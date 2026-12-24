@@ -1,4 +1,4 @@
-use crate::direct_catalog;
+use super::direct_catalog;
 
 pub async fn slice_project(
     input: impl AsRef<[u8]>,
