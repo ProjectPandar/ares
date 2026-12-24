@@ -287,7 +287,8 @@ impl CliPresetProject {
             skip_objects: context.cli_skip_objects,
             repetitions: context.cli_repetitions,
         };
-        load_settings::with_load_settings_source(
+        let arrange_disabled = context.cli_arrange.disabled();
+        let mut processed = load_settings::with_load_settings_source(
             (input, bytes, None),
             request,
             None,
@@ -301,7 +302,11 @@ impl CliPresetProject {
                     Some(ArchiveSource::PlainThreeMf),
                 )
             },
-        )
+        )?;
+        if arrange_disabled && let Some(archive) = processed.archive.as_mut() {
+            archive.plate_instances.clear();
+        }
+        Ok(processed)
     }
 
     pub fn slice_with_load_settings_processed(

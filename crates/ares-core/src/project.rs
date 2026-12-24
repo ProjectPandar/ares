@@ -3,8 +3,8 @@ mod brim_ear_points;
 mod cut_information;
 
 mod domain;
-pub(crate) use domain::ConfigComposer;
 pub(crate) use domain::assembly;
+pub(crate) use domain::{ConfigComposer, ProjectPreset, ProjectPresetKind};
 pub(crate) mod amf;
 pub(crate) mod drc;
 pub(crate) mod effective_config;
@@ -62,8 +62,9 @@ pub use export::{
     export_arranged_sliced_3mf, export_imported_stl_3mf,
     export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
     export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
-    export_project_3mf, export_saved_sliced_3mf, export_saved_sliced_3mf_with_gcode,
-    export_sliced_3mf, print_object_id, validate_stl_preset_stages,
+    export_imported_stl_models_3mf, export_project_3mf, export_saved_sliced_3mf,
+    export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
+    validate_stl_preset_stages,
 };
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project,

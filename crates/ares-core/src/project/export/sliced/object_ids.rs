@@ -15,15 +15,12 @@ pub(super) fn saved_print_object_id(
     project: &Project,
     plate_members: bool,
 ) -> Result<u32, &'static str> {
-    if project.plates().len() != 1 {
-        return Err("sliced export requires one saved plate");
-    }
     let (volumes, instances) = validate_saved_objects(project, plate_members)?;
     Ok(print_object_id_for_plates(
         project.objects().len() as u32,
         volumes,
         instances,
-        1,
+        project.plates().len() as u32,
     ))
 }
 

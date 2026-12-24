@@ -224,6 +224,10 @@ pub(super) fn load(
         } else if name == "Metadata/layer_config_ranges.xml" {
             // Already loaded into the objects (`layer_config_ranges::load`);
             // regenerated from them on export.
+        } else if crate::project::load::is_member(&name) {
+            // Parsed into `ProjectDocuments::project_presets` and rewritten
+            // through `save_to_json` (`bbs_3mf.cpp:2824-2918,8208-8245`);
+            // invalid, empty and nameless members are skipped like Native.
         } else if name.eq_ignore_ascii_case(cut_information::PATH) {
             // Regenerated from loaded cut identity/connectors on export
             // (`bbs_3mf.cpp:7883-7944`).

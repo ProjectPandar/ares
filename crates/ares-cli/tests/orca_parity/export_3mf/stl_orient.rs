@@ -23,6 +23,8 @@ mod ground;
 mod ground_transforms;
 #[path = "stl_orient/multi_transform.rs"]
 mod multi_transform;
+#[path = "stl_orient/native_cases.rs"]
+mod native_cases;
 #[path = "stl_orient/refresh.rs"]
 mod refresh;
 #[path = "stl_orient/rotation.rs"]
@@ -141,86 +143,6 @@ fn assert_pose_change(before: &Success, after: &Success, root: &Path) {
     assert_eq!(
         changed,
         ["3D/3dmodel.model", "Metadata/model_settings.config"],
-        "{root:?}"
-    );
-}
-
-#[test]
-fn cli_export_3mf_unsliced_stl_auto_orient_keeps_other_rejections() {
-    let root = artifacts_dir();
-    let model = root.join("fresh.stl");
-    let second_model = root.join("other.stl");
-    fs::write(&model, STL).unwrap();
-    fs::write(&second_model, STL).unwrap();
-    let (settings, filament) = presets(&root);
-    let files = Some((settings.as_str(), filament.as_str()));
-    let cases = [
-        (
-            "sliced",
-            args(Some("1"), Some("0"), files, &["--slice", "0"], &[&model]),
-        ),
-        (
-            "refresh-without-loads",
-            args(
-                Some("1"),
-                Some("0"),
-                None,
-                &[
-                    "--uptodate",
-                    "--uptodate-settings",
-                    &settings,
-                    "--uptodate-filaments",
-                    &filament,
-                ],
-                &[&model],
-            ),
-        ),
-        ("auto", args(Some("2"), Some("0"), files, &[], &[&model])),
-    ];
-    for (case, argv) in cases {
-        let output = invoke(ares_bin(), &root, case, &argv);
-        let out = root.join(case).join("cwd/out");
-        assert_eq!(output.status.code(), Some(254), "{out:?}: {output:?}");
-        assert!(
-            String::from_utf8_lossy(&output.stderr)
-                .contains("unsupported 3MF export option --orient"),
-            "{out:?}: {output:?}"
-        );
-        assert_eq!(cli_inventory(&out), ["result.json"], "{out:?}");
-        let report: Value =
-            serde_json::from_slice(&fs::read(out.join("result.json")).unwrap()).unwrap();
-        assert_eq!(report["return_code"], -2, "{out:?}");
-    }
-    for mode in ["0", "1"] {
-        let case = format!("multiple-{mode}");
-        let argv = args(Some(mode), Some("0"), files, &[], &[&model, &second_model]);
-        let output = invoke(ares_bin(), &root, &case, &argv);
-        let out = root.join(case).join("cwd/out");
-        assert_eq!(output.status.code(), Some(243), "{out:?}: {output:?}");
-        assert!(
-            String::from_utf8_lossy(&output.stderr)
-                .contains("3MF export requires exactly one input model"),
-            "{out:?}: {output:?}"
-        );
-        assert_eq!(cli_inventory(&out), ["result.json"], "{out:?}");
-    }
-    let rotate = args(
-        Some("1"),
-        Some("0"),
-        files,
-        &["--rotate-x", "10"],
-        &[&model],
-    );
-    let output = invoke(ares_bin(), &root, "rotate", &rotate);
-    assert_eq!(output.status.code(), Some(2), "{root:?}: {output:?}");
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains(
-            "--rotate-x requires a saved 3MF with --slice and --outputdir, without preset replacement, refresh, or export, or one STL with loaded presets, --slice 0 and --outputdir, without export, unit conversion, or ground-face selection"
-        ),
-        "{root:?}: {output:?}"
-    );
-    assert!(
-        cli_inventory(&root.join("rotate/cwd/out")).is_empty(),
         "{root:?}"
     );
 }

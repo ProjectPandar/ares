@@ -26,7 +26,8 @@ pub use sliced::{
 pub use stl::{
     export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
-    export_imported_stl_3mf_with_refresh, validate_stl_preset_stages,
+    export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
+    validate_stl_preset_stages,
 };
 
 use std::collections::BTreeMap;
@@ -38,7 +39,10 @@ use zip::ZipWriter;
 use crate::{LoadSettingsRequest, SliceError};
 pub(crate) use geometry::{SavedModel, placed_plain_model, placed_stl_model};
 use mesh_resources::{MeshResources, ObjectEntry, object_entries};
-pub(crate) use project_settings::{direct_stl_settings, erase_private_print_host_fields};
+pub(crate) use project_settings::{
+    append_auto_process_preset, direct_stl_settings, erase_private_print_host_fields,
+    write_preset_config, write_process_preset,
+};
 use saved_assets::{
     AUXILIARY_COVER, PlatePreviews, PreviewPolicy, plate_gcode_checksum_name, plate_gcode_name,
     plate_json_name,
@@ -90,14 +94,6 @@ pub fn export_3mf(
     CliUnsliced3mf::admit(input, filename)?.export(presets)
 }
 
-/// The one loaded item the CLI and sliced exports keep: the opened file's `OrcaSlicer` tag.
-fn orca_tag(version: Option<&str>) -> BTreeMap<String, String> {
-    version
-        .map(|version| ("OrcaSlicer".to_owned(), version.to_owned()))
-        .into_iter()
-        .collect()
-}
-
 type PlateMaps = (Option<Vec<i32>>, Option<String>);
 
 fn map_values(values: &[i32]) -> String {
@@ -125,6 +121,7 @@ type PackageMetadata<'a> = (
     Option<MeshResources>,
     Option<String>,
     Option<(String, Vec<u8>)>,
+    Vec<crate::project::ProjectPreset>,
     Option<(String, Vec<u8>)>,
 );
 
@@ -141,16 +138,17 @@ fn write_package(
         saved_sharing,
         plate_bed_type,
         custom_member,
+        project_presets,
         cut_information,
     ): PackageMetadata<'_>,
-    scene: Option<&scene::SceneLayout<'_>>,
+    (scene, skip_model): (Option<&scene::SceneLayout<'_>>, bool),
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
         .and_then(|s| s.mesh_resources.take())
         .or(saved_sharing);
     let objects = object_entries(objects, sharing.as_ref());
-    let skip_model = sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
+    let skip_model = skip_model || sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
     let svg_members = if skip_model {
         Vec::new()
     } else {
@@ -242,6 +240,20 @@ fn write_package(
     // bbs_3mf.cpp:6749: the custom G-codes go in before the project settings.
     entries.extend(scene.and_then(scene::SceneLayout::custom_gcodes));
     entries.push((SETTINGS.to_owned(), settings));
+    let mut preset_counts = [0usize; 3];
+    for preset in project_presets {
+        let (prefix, slot) = match preset.kind {
+            crate::project::ProjectPresetKind::Print => ("process_settings", &mut preset_counts[0]),
+            crate::project::ProjectPresetKind::Filament => {
+                ("filament_settings", &mut preset_counts[1])
+            }
+            crate::project::ProjectPresetKind::Printer => {
+                ("machine_settings", &mut preset_counts[2])
+            }
+        };
+        *slot += 1;
+        entries.push((format!("Metadata/{prefix}_{slot}.config"), preset.bytes));
+    }
     let (slice_info, filament_sequence) = if let Some(sliced) = sliced {
         let slice_info = xml::slice_info_many(&sliced).into_bytes();
         let filament_sequence =

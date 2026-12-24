@@ -7,7 +7,7 @@ use super::object_ids::{
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
     PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SliceError, Sliced, SlicedPlate,
-    SlicerContext, custom_gcodes, geometry, invalid, orca_tag, sliced_member, write_package,
+    SlicerContext, custom_gcodes, geometry, invalid, sliced_member, write_package,
 };
 use crate::{
     CliPlateFailure, CliUpwardMachine,
@@ -50,7 +50,7 @@ impl CliSavedSlicedProject<'_> {
     pub(super) fn export_selection(
         mut self,
         filename: &str,
-        selection: i32,
+        (selection, min_save): (i32, bool),
         (catalog, refresh, upward): (
             Option<&PresetCatalogHandle>,
             Option<&NativeRefreshPresets>,
@@ -75,7 +75,9 @@ impl CliSavedSlicedProject<'_> {
         {
             return Err(SliceError::MissingProjectPlate(id).into());
         }
-        let mut scoped = full.copy_for_slice();
+        let oriented = super::oriented_export_project(full, context.cli_orient, selected)?;
+        let export_full = oriented.as_ref().unwrap_or(full);
+        let mut scoped = export_full.copy_for_slice();
         scoped.prepare_import_scope(selected);
         let plate_count = full.plates().len();
         let object_ids = scoped
@@ -108,6 +110,10 @@ impl CliSavedSlicedProject<'_> {
             .map(|object| object.instances().len() as u32)
             .sum();
         let is_bbl = self.loaded.is_bbl_family_3mf();
+        // `OrcaSlicer.cpp:5620-5622` (arrange branch) default-constructs
+        // `Model original_model`; its `Model` (`Model.hpp:1704`) and
+        // `ModelWipeTower` (`Model.hpp:1753`) ObjectBase allocations shift
+        // the following `PrintObject` IDs by two.
         let mut first_id = print_object_id_for_plates(
             full.objects().len() as u32,
             volumes,
@@ -132,8 +138,13 @@ impl CliSavedSlicedProject<'_> {
             .paths()
             .map(|path| path.as_str().to_owned())
             .collect();
-        let (model, extras) =
-            geometry::from_saved_selection(self.archive, (full, &scoped), filename, true, false)?;
+        let (mut model, extras) = geometry::from_saved_selection(
+            self.archive,
+            (export_full, &scoped),
+            filename,
+            true,
+            false,
+        )?;
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
         // `model.thumbnails` by `cover_thumbnails`).
@@ -151,22 +162,24 @@ impl CliSavedSlicedProject<'_> {
             .custom_gcodes
             .then(|| custom_gcodes::write(full))
             .flatten();
+        let mut project_presets = Vec::new();
         let refresh = refresh
             .filter(|_| is_bbl)
             .map(|presets| ProjectPresetRefresh::native(presets, false));
         let mut members = Vec::new();
         let mut settings = Vec::new();
+        let mut placed_transforms = Vec::new();
         slice_saved_archive_plates(
             ProjectSource {
                 loaded: Some(Box::new(self.loaded)),
                 input: ProjectInput::SavedCliBytes {
                     bytes: self.input,
                     placement: None,
-                    arrange: crate::CliArrangeMode::Auto,
-                    allow_rotations: false,
-                    allow_multicolor_oneplate: None,
-                    align_to_y_axis: None,
-                    transforms: &[],
+                    arrange: context.cli_arrange,
+                    allow_rotations: context.cli_arrange_rotations,
+                    allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
+                    align_to_y_axis: context.cli_align_to_y_axis,
+                    transforms: context.cli_saved_transforms,
                     ensure_on_bed: false,
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,
@@ -182,6 +195,7 @@ impl CliSavedSlicedProject<'_> {
                 validate_loaded_config: true,
                 cli: true,
                 cli_mixed_filament_checks: true,
+                orient: context.cli_orient,
                 ..ProjectSource::from(self.input)
             },
             SavedArchiveConfig::CliRefreshed,
@@ -191,12 +205,18 @@ impl CliSavedSlicedProject<'_> {
                     .archive
                     .take()
                     .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
+                project_presets = archive.project_presets.clone();
                 for instance in &mut archive.plate_instances {
                     instance.model_index = membership
                         .get(&id)
                         .and_then(|indices| indices.get(instance.model_index))
                         .copied()
                         .ok_or_else(missing)?;
+                    placed_transforms.push((
+                        instance.model_index,
+                        instance.instance_index,
+                        instance.transform,
+                    ));
                 }
                 let count = archive.objects.len() as u32;
                 publish(&processed.gcode, &report)?;
@@ -205,10 +225,11 @@ impl CliSavedSlicedProject<'_> {
                     archive,
                     (id, first_id),
                     (
-                        true,
-                        sliced_paths.iter().any(|path| {
-                            super::super::saved_assets::is_saved_sliced_member(path, id)
-                        }),
+                        !min_save,
+                        !min_save
+                            && sliced_paths.iter().any(|path| {
+                                super::super::saved_assets::is_saved_sliced_member(path, id)
+                            }),
                         catalog,
                         EffectivePlate::find(&plate_settings, id),
                     ),
@@ -220,6 +241,21 @@ impl CliSavedSlicedProject<'_> {
                 Ok(())
             },
         )?;
+        for (model_index, instance_index, transform) in placed_transforms {
+            if let Some(instance) = model
+                .objects
+                .get_mut(model_index)
+                .and_then(|object| object.instances.get_mut(instance_index as usize))
+            {
+                instance.transform = transform;
+            }
+        }
+        let loaded_metadata = &model.metadata;
+        let plate_count = if selected.is_none() {
+            members.len()
+        } else {
+            plate_count
+        };
         write_package(
             &model.objects,
             settings,
@@ -229,12 +265,12 @@ impl CliSavedSlicedProject<'_> {
                 custom_gcodes,
                 cover_targets,
                 model_metadata,
-                skip_model: false,
+                skip_model: min_save,
                 mesh_resources,
                 plate_settings,
             }),
             (
-                &orca_tag(model.orca_version.as_deref()),
+                loaded_metadata,
                 Vec::new(),
                 extras
                     .previews
@@ -244,9 +280,10 @@ impl CliSavedSlicedProject<'_> {
                 None,
                 None,
                 None,
+                project_presets,
                 model.cut_information,
             ),
-            None,
+            (None, false),
         )
         .map_err(Into::into)
     }

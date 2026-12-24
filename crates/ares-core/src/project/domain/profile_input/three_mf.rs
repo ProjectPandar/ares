@@ -148,6 +148,12 @@ impl Project {
             load_names,
             (project.documents.bbl_family_3mf, cli_bbl_3mf),
         )?;
+        let auto_process = switch.is_some();
+        let switch_system_name = switch.as_ref().map(|switch| switch.system_name.clone());
+        let current_process_name = embedded_raw
+            .get("print_settings_id")
+            .and_then(super::RawConfigValue::token)
+            .unwrap_or_default();
         let mut merge_base = match retained_refresh {
             Some(refresh) => refresh.retained(&embedded_raw, settings)?,
             None => embedded_raw.clone(),
@@ -196,6 +202,52 @@ impl Project {
         preparation.bind_loaded_nozzle_count(&merged)?;
         // User overrides apply last (`Config.cpp:461`).
         overrides.apply(&mut merged)?;
+        // OrcaSlicer.cpp:3009-3054 creates the retained process preset for a
+        // BBL machine switch before the later prime-tower mapping mutates the
+        // live config.
+        let mut project_presets = project.documents().project_presets.clone();
+        if auto_process {
+            let name = merged
+                .get("print_settings_id")
+                .and_then(super::RawConfigValue::token)
+                .unwrap_or_default();
+            if let Some(existing) = project_presets.iter().find(|preset| {
+                preset.kind == crate::project::ProjectPresetKind::Print
+                    && preset.name == current_process_name
+            }) {
+                let new_name = format!("{}(auto)", existing.name);
+                let bytes = crate::project::export::append_auto_process_preset(
+                    &existing.bytes,
+                    &new_name,
+                    switch_system_name.as_deref().unwrap_or_default(),
+                )?;
+                project_presets.push(crate::project::ProjectPreset {
+                    kind: crate::project::ProjectPresetKind::Print,
+                    name: new_name,
+                    bytes,
+                });
+            } else {
+                let compatible = merged
+                    .get("print_compatible_printers")
+                    .cloned()
+                    .unwrap_or_else(|| super::RawConfigValue::List(Vec::new()));
+                let inherits = merged
+                    .get("inherits")
+                    .and_then(super::RawConfigValue::token)
+                    .unwrap_or_default();
+                let bytes = crate::project::export::write_process_preset(
+                    &merged,
+                    &name,
+                    &compatible,
+                    &inherits,
+                )?;
+                project_presets.push(crate::project::ProjectPreset {
+                    kind: crate::project::ProjectPresetKind::Print,
+                    name,
+                    bytes,
+                });
+            }
+        }
         // The one-colour prime-tower rule is CLI::run's alone (OrcaSlicer.cpp:2531-2535,
         // 4316-4343); the plater applies full_fff_config as it is (Plater.cpp:11429-11442).
         // It needs a BBL-family 3MF (`is_bbl_3mf`, :2531).
@@ -244,6 +296,7 @@ impl Project {
         project.settings = resolved;
         project.documents.project_settings_raw = merged;
         project.apply_legacy_bbl_wrapping_disable();
+        project.documents.project_presets = project_presets;
         if project.merged_saved_first {
             project = crate::plater::reload_slice_plate_membership(project);
         }

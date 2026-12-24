@@ -47,7 +47,6 @@ impl ProfileSelection {
         let filaments = filaments.into_iter().map(Into::into).collect::<Vec<_>>();
         if process.as_ref().is_some_and(String::is_empty)
             || machine.as_ref().is_some_and(String::is_empty)
-            || filaments.is_empty()
             || filaments.iter().any(String::is_empty)
         {
             return Err(SliceError::InvalidInput(

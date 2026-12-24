@@ -106,19 +106,23 @@ pub(crate) fn export_settings(
                         .unwrap_or_else(|| RawConfigValue::List(Vec::new())),
                 );
             }
-            _ => {
-                return Err(invalid(
-                    "3MF export requires one machine and one process preset".to_owned(),
-                ));
-            }
+            _ => {}
         }
     }
-    let (_, filament) = parse_file(&request.filaments[0], request.loaded_sources)?;
-    raw.insert_strings(
-        "filament_ids",
-        &[super::catalog::document_text(&filament, "filament_id")],
-    );
-    raw.insert_strings("filament_settings_id", &[filament.name]);
+    let mut filament_ids = Vec::new();
+    let mut filament_names = Vec::new();
+    for file in request.filaments {
+        if file.json.is_empty() {
+            continue;
+        }
+        let (_, filament) = parse_file(file, request.loaded_sources)?;
+        filament_ids.push(super::catalog::document_text(&filament, "filament_id"));
+        filament_names.push(filament.name);
+    }
+    raw.insert_strings("filament_ids", &filament_ids);
+    if !filament_names.is_empty() {
+        raw.insert_strings("filament_settings_id", &filament_names);
+    }
     Ok(raw)
 }
 
@@ -253,7 +257,7 @@ fn compose_with_project(
         match kind.as_str() {
             "machine" => {
                 if machine.is_some() {
-                    return Err(invalid(format!(
+                    return Err(SliceError::InvalidPresetFile(format!(
                         "duplicate machine config file: {}",
                         file.label
                     )));
@@ -263,7 +267,7 @@ fn compose_with_project(
             }
             "process" => {
                 if process.is_some() {
-                    return Err(invalid(format!(
+                    return Err(SliceError::InvalidPresetFile(format!(
                         "duplicate process config file: {}",
                         file.label
                     )));

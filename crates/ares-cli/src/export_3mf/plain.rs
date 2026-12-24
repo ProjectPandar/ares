@@ -43,6 +43,9 @@ pub(super) fn export(
     if !project.is_plain_3mf() || ares_core::is_saved_project_input(project.input(), filename) {
         return Err(super::unsupported_option(report, "--slice"));
     }
+    if args.load_settings.is_some() && args.load_filaments.is_none() {
+        return Err(super::unsupported_option(report, "--load-settings"));
+    }
     if args.repair == Some(true)
         && let Err(error) = project.repair_volumes()
     {
@@ -52,6 +55,16 @@ pub(super) fn export(
         return Err(super::unsupported_option(report, "--slice"));
     };
     let count = model.objects().len() as u32;
+    if let Some(selection) = args.selection
+        && selection < 0
+    {
+        args.diagnostics
+            .invalid_plate_selection(selection, model.objects().len());
+        return Ok(Err(SliceError::InvalidPlateSelection {
+            selection,
+            total: model.objects().len(),
+        }));
+    }
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
     let context = SlicerContext::new(0)
@@ -59,6 +72,7 @@ pub(super) fn export(
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_cli_load_placement(true)
+        .with_enable_timelapse(args.enable_timelapse)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     let processed = project.slice_plain_3mf_for_export(
         LoadSettingsSliceRequest {
@@ -77,23 +91,27 @@ pub(super) fn export(
         context,
     );
     Ok(processed.and_then(|processed| {
-        let path = report.with_file_name("plate_1.gcode");
-        if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
-            None,
-            &path,
-            &processed.gcode,
-            plate,
-            &mut args.diagnostics,
-        ) {
-            args.diagnostics.project_slice_error(None, 1, &error);
-            return Err(error);
+        if args.outputdir.is_some() {
+            let path = report.with_file_name("plate_1.gcode");
+            if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
+                None,
+                &path,
+                &processed.gcode,
+                plate,
+                &mut args.diagnostics,
+            ) {
+                args.diagnostics.project_slice_error(None, 1, &error);
+                return Err(error);
+            }
         }
+        let first_object_id = ares_core::print_object_id(count, count, false)
+            - u32::from(args.arrange.disabled()) * 2;
         ares_core::export_sliced_3mf(
             &[],
             filename,
             processed,
-            ares_core::print_object_id(count, count, false),
-            (false, catalog.as_ref(), &args.model_metadata()),
+            first_object_id,
+            (args.min_save, catalog.as_ref(), &args.model_metadata()),
         )
     }))
 }

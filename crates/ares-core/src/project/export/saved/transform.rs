@@ -23,9 +23,7 @@ pub(super) fn supports_build_transform(
         let [volume] = volumes else {
             return false;
         };
-        if volume.transform() != Transform3d::IDENTITY
-            || volume.source_transform().without_translation() != Transform3d::IDENTITY
-        {
+        if volume.source_transform().without_translation() != Transform3d::IDENTITY {
             return false;
         }
     }

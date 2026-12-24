@@ -89,8 +89,29 @@ pub(crate) fn load_and_place_with_arrange_options(
     profile: crate::project_slice::source::ProfileInput<'_>,
     arrange: (bool, Option<bool>, bool, Option<bool>),
 ) -> Result<crate::Project, crate::SliceError> {
-    super::load_and_place_with_preparation(project, profile, None, None, (project.orient, arrange))
-        .map(|(loaded, _, _)| loaded)
+    super::load_and_place_with_preparation(
+        project,
+        profile,
+        None,
+        None,
+        ((project.orient, false), arrange),
+    )
+    .map(|(loaded, _, _)| loaded)
+}
+
+pub(crate) fn load_and_place_export_models(
+    project: &crate::project_slice::ProjectSource<'_>,
+    profile: crate::project_slice::source::ProfileInput<'_>,
+    arrange: (bool, Option<bool>, bool, Option<bool>),
+) -> Result<crate::Project, crate::SliceError> {
+    super::load_and_place_with_preparation(
+        project,
+        profile,
+        None,
+        None,
+        ((project.orient, true), arrange),
+    )
+    .map(|(loaded, _, _)| loaded)
 }
 
 pub(crate) fn arrange_cli_stl_for_profile(
@@ -256,9 +277,9 @@ pub(crate) fn load_and_place_with_preparation(
     upward_report: Option<&mut Vec<String>>,
     loaded: Option<Box<crate::project::LoadedProfileProject>>,
     (
-        orient_before_placement,
+        (orient_before_placement, arrange_model),
         (allow_rotations, align_to_y_axis, avoid_extrusion_cali_region, allow_multicolor_oneplate),
-    ): (bool, (bool, Option<bool>, bool, Option<bool>)),
+    ): ((bool, bool), (bool, Option<bool>, bool, Option<bool>)),
 ) -> Result<
     (
         crate::Project,
@@ -278,11 +299,12 @@ pub(crate) fn load_and_place_with_preparation(
         loaded.center_instances_around_point(bed);
         loaded.drop_instances_to_ground();
     } else if profile.placement == crate::profiles::Placement::Arrange
-        && matches!(
+        && (matches!(
             project.input,
             crate::project_slice::ProjectInput::ImportedStl(_)
                 | crate::project_slice::ProjectInput::ImportedObj(_)
-        )
+        ) || (arrange_model
+            && matches!(project.input, crate::project_slice::ProjectInput::Model(_))))
     {
         let (arranged, without_rotations) = arrange_cli_stl_for_profile(
             loaded,

@@ -139,9 +139,10 @@ pub(crate) fn write(
             None,
             None,
             None,
+            project.documents().project_presets.clone(),
             scene.cut_information()?,
         ),
-        Some(&scene),
+        (Some(&scene), false),
     )
 }
 

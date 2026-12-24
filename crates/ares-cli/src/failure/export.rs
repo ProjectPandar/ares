@@ -15,6 +15,20 @@ impl CliFailure {
         destination: &Path,
         #[cfg(target_os = "linux")] report: &Path,
     ) -> Self {
+        if matches!(error, ares_core::SliceError::FileListInvalidOrder) {
+            return CliFailure::invalid_file_list_order(destination);
+        }
+        if matches!(
+            error,
+            ares_core::SliceError::InvalidPresetFile(_) | ares_core::SliceError::PresetAdmission(_)
+        ) {
+            return crate::failure::slice_error_to_failure(
+                error,
+                destination,
+                #[cfg(target_os = "linux")]
+                0,
+            );
+        }
         if matches!(error, ares_core::SliceError::ModelRead(_))
             && let [input] = inputs
             && matches!(

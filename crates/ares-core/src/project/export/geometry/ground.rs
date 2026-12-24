@@ -3,6 +3,7 @@ use crate::SliceError;
 
 pub(crate) fn placed_plain_model(project: &crate::Project) -> Result<SavedModel, SliceError> {
     let mut model = placed_stl_model(project, None, true)?;
+    model.metadata = project.documents().model_metadata.clone();
     for (index, (object, placed)) in model.objects.iter_mut().zip(project.objects()).enumerate() {
         let part = &mut object.parts[0];
         let volume = &placed.volumes()[0];
@@ -26,7 +27,7 @@ pub(crate) fn placed_stl_model(
             .iter()
             .map(|object| Object::from_placed_stl_object(object, source_offset, keep_instance_pose))
             .collect::<Result<_, _>>()?,
-        orca_version: None,
+        metadata: std::collections::BTreeMap::new(),
         thumbnails: Vec::new(),
         cut_information: crate::project::cut_information::write(project.objects())?,
     })

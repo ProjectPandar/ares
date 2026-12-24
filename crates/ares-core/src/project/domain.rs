@@ -46,6 +46,7 @@ use import_scope::ImportScope;
 pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
+mod mesh_keys;
 mod preset_refresh;
 mod print_info;
 mod profile_input;
@@ -59,7 +60,7 @@ use super::model_settings::{EmbossShape, TextConfiguration};
 use super::transform::Transform3d;
 use crate::{ProjectSettings, options::RegionOptionOverrides};
 pub use documents::PlateMetadata;
-pub(crate) use documents::{ConfigComposer, ProjectDocuments};
+pub(crate) use documents::{ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind};
 pub use object::{ProjectModel, ProjectObject};
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
@@ -354,16 +355,6 @@ impl ProjectVolume {
     /// The original unit if this volume was converted to millimeters.
     pub fn converted_from(&self) -> Option<StlUnit> {
         self.stl_conversion.map(|(unit, _)| unit)
-    }
-
-    pub(crate) fn stl_source_offset(&self) -> [f32; 3] {
-        self.stl_conversion.map_or_else(
-            || {
-                let m = self.transform.to_column_major();
-                [m[12] as f32, m[13] as f32, m[14] as f32]
-            },
-            |(_, offset)| offset,
-        )
     }
 
     pub fn source_transform(&self) -> Transform3d {

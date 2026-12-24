@@ -114,9 +114,7 @@ pub(in crate::project::export) fn assign_geometric(
     let height = settings.printer.remaining.printable_height.0 as i32;
     for (index, object) in project.objects().iter().enumerate() {
         for instance in object.instances() {
-            let Some(bbox) = instance_bbox(object, instance) else {
-                continue;
-            };
+            let bbox = instance_bbox(object, instance);
             let target = (0..plates.len()).find(|&plate_index| {
                 let (x, y) = plate_origin_at(plate_index, cols, size);
                 let volume = plate_bounds::build_volume(shape, [x, y], height);
@@ -135,6 +133,13 @@ pub(in crate::project::export) fn assign_geometric(
     }
 }
 
+fn merge_point(bounds: &mut plate_bounds::BoundingBox, point: [f64; 3]) {
+    for (axis, value) in point.into_iter().enumerate() {
+        bounds.0[axis] = bounds.0[axis].min(value);
+        bounds.1[axis] = bounds.1[axis].max(value);
+    }
+}
+
 /// The instance's model-space box over its model-part volumes' vertices
 /// (`ModelObject::instance_convex_hull_bounding_box` merges only
 /// `is_model_part()` volumes, `Model.cpp:1803-1813`; the transformed
@@ -142,9 +147,13 @@ pub(in crate::project::export) fn assign_geometric(
 fn instance_bbox(
     object: &crate::ProjectObject,
     instance: &crate::ProjectInstance,
-) -> Option<plate_bounds::BoundingBox> {
+) -> plate_bounds::BoundingBox {
     let instance = instance.transform();
-    let mut bounds: Option<plate_bounds::BoundingBox> = None;
+    // `ModelObject::instance_convex_hull_bounding_box` (`Model.cpp:1803-1813`)
+    // starts from the default zero box (`BoundingBox.hpp:24`): an object with
+    // no model-part volumes keeps that zero box independent of the instance.
+    let mut bounds: plate_bounds::BoundingBox = ([0.0; 3], [0.0; 3]);
+    let mut any = false;
     for volume in object
         .volumes()
         .iter()
@@ -153,21 +162,12 @@ fn instance_bbox(
         for vertex in volume.mesh().vertices() {
             let point = instance.transform_point(volume.transform().transform_point(*vertex));
             let point = [point.x, point.y, point.z];
-            bounds = Some(match bounds {
-                Some((min, max)) => (
-                    [
-                        min[0].min(point[0]),
-                        min[1].min(point[1]),
-                        min[2].min(point[2]),
-                    ],
-                    [
-                        max[0].max(point[0]),
-                        max[1].max(point[1]),
-                        max[2].max(point[2]),
-                    ],
-                ),
-                None => (point, point),
-            });
+            if any {
+                merge_point(&mut bounds, point);
+            } else {
+                bounds = (point, point);
+                any = true;
+            }
         }
     }
     bounds
