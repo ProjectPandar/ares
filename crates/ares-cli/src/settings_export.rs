@@ -303,7 +303,10 @@ fn settings_export_failure(
     match error {
         SliceError::PresetAdmission(_)
         | SliceError::ProcessNotCompatible
-        | SliceError::InvalidValuesInProject(_) => {
+        | SliceError::InvalidValuesInProject(_)
+        | SliceError::FilamentSupportCount { .. }
+        | SliceError::FilamentSupportPaletteMismatch { .. }
+        | SliceError::UnsupportedPresetSource { .. } => {
             if matches!(error, SliceError::ProcessNotCompatible)
                 && let Some(log) = log
             {
