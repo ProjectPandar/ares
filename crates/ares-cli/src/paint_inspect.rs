@@ -15,8 +15,6 @@ pub(super) fn run(
     mut args: DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
-    #[cfg(target_os = "linux")]
-    let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
     let output = args.outputdir.clone().unwrap_or_default();
     let output = output.as_path();
     #[cfg(target_os = "linux")]
@@ -24,8 +22,6 @@ pub(super) fn run(
     #[cfg(target_os = "linux")]
     let upward = crate::compatible_machine::admitted_upward(admission)?;
     let (project, sources) = crate::inspect_load::load(&mut args, output, admission)?;
-    #[cfg(target_os = "linux")]
-    pipe.loading_finished();
     crate::direct_stl::repetitions::admit(&mut args, &output.join("result.json"))?;
     write_summary(&project, &sources, output)?;
     #[cfg(target_os = "linux")]
@@ -36,8 +32,6 @@ pub(super) fn run(
         &upward,
         &[],
     );
-    #[cfg(target_os = "linux")]
-    pipe.finish_project();
     Ok(())
 }
 

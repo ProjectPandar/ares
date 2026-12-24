@@ -128,6 +128,8 @@ pub(super) fn load_models_with(
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
         preloaded: None,
+        clone_objects: &args.clone_objects,
+        load_filament_ids: &args.load_filament_ids,
     };
     let project = ares_core::load_cli_inspect_project_from_models(
         models,

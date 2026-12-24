@@ -9,11 +9,13 @@ mod app_config;
 mod log;
 pub(crate) use log::log_preset_option_failure;
 mod bundles;
+mod cache;
 mod export;
 mod mtl;
 mod resolve;
 mod user;
 mod vendor;
+use cache::read_preset_source;
 pub(super) use export::{
     ExportPresets, PresetReadContext, read_filament_files, read_setting_files,
     read_stl_preset_files,
@@ -45,18 +47,24 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
 }
 
 pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Result<ConfigOverrides> {
-    let print = std::mem::take(&mut args.print_overrides);
+    let print = args.print_overrides.clone();
     let maps = CliFilamentMaps {
-        extruders: args.filament_map.take().map(|value| value.values),
-        nozzles: args.filament_nozzle_map.take().map(|value| value.values),
-        volumes: args.filament_volume_map.take().map(|value| value.values),
+        extruders: args.filament_map.as_ref().map(|value| value.values.clone()),
+        nozzles: args
+            .filament_nozzle_map
+            .as_ref()
+            .map(|value| value.values.clone()),
+        volumes: args
+            .filament_volume_map
+            .as_ref()
+            .map(|value| value.values.clone()),
     };
     let invalid = |error| io::Error::new(io::ErrorKind::InvalidInput, error);
     let overrides = match args.selection {
         Some(plate) => ConfigOverrides::for_cli_filament_maps(plate != 0, maps),
         None => ConfigOverrides::for_cli_map_overlay(&maps).map_err(invalid)?,
     };
-    let overrides = match args.nozzle_volume_type.take() {
+    let overrides = match args.nozzle_volume_type.clone() {
         Some(types) => overrides
             .with_cli_nozzle_volume_type(types)
             .map_err(invalid)?,
@@ -153,15 +161,6 @@ fn read_file_with_identity(path: &Path) -> io::Result<(Vec<u8>, SourceIdentity)>
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     Ok((bytes, identity))
-}
-
-fn read_preset_source(path: &Path) -> io::Result<(String, SourceIdentity)> {
-    use std::io::Read;
-    let mut file = fs::File::open(path)?;
-    let identity = source_identity(&file)?;
-    let mut json = String::new();
-    file.read_to_string(&mut json)?;
-    Ok((json, identity))
 }
 
 /// Reads all vendor sub-path files referenced by `manifest` under `root/<id>/`.

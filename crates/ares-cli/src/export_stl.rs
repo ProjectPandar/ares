@@ -13,8 +13,8 @@ mod inputs;
 mod routes;
 mod saved;
 mod validate;
+pub(crate) use routes::requested;
 pub(super) use routes::run_direct_with_report;
-pub(crate) use routes::{requested, run_direct};
 use validate::{
     ExportRequest, load_presets, reject_unloadable_inputs, reject_unsupported, stl_failure,
 };
@@ -27,6 +27,8 @@ pub(super) fn run(
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
+    let clone_objects = args.clone_objects.clone();
+    let load_filament_ids = args.load_filament_ids.clone();
     reject_unloadable_inputs(&args.inputs, outputdir)?;
     let unsupported = [
         (
@@ -69,6 +71,8 @@ pub(super) fn run(
             },
             arrange_options: (args.allow_rotations, args.align_to_y_axis),
             allow_multicolor_oneplate: args.allow_multicolor_oneplate,
+            clone_objects,
+            load_filament_ids,
             allow_newer_file: args.allow_newer_file,
             load_settings: args
                 .load_settings
@@ -201,16 +205,21 @@ fn export(
                 },
             )
         } else {
-            ares_core::export_stls_arranged_with_source_paths(
+            ares_core::export_stls_arranged_cli_with_source_paths(
                 inputs_paths.clone(),
                 presets,
-                args.arrange,
                 ares_core::StlArrangeOptions {
                     orient: args.orient,
                     repair: args.repair,
                     allow_rotations: args.arrange_options.0,
                     align_to_y_axis: args.arrange_options.1,
                 },
+                (
+                    args.arrange,
+                    args.convert_unit,
+                    &args.clone_objects,
+                    &args.load_filament_ids,
+                ),
             )
         }
     } else if args.convert_unit {

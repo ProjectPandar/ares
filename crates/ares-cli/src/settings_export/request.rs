@@ -2,10 +2,7 @@ use std::path::Path;
 
 use ares_core::ConfigOverrides;
 
-use crate::{
-    args::{DirectSliceArgs, ProjectActionArgs},
-    slice_plates::PlateOptions,
-};
+use crate::args::{DirectSliceArgs, ProjectActionArgs};
 
 pub(crate) struct SavedExport<'a> {
     pub input: &'a Path,
@@ -47,28 +44,6 @@ pub(crate) fn saved_export<'a>(
         uptodate: args.uptodate,
         uptodate_settings: args.uptodate_settings.as_deref(),
         uptodate_filaments: args.uptodate_filaments.as_deref(),
-        enable_timelapse: args.enable_timelapse,
-        overrides,
-    }
-}
-
-pub(super) fn saved_export_from_plates<'a>(
-    args: &'a PlateOptions<'a>,
-    report: &'a Path,
-    overrides: &'a ConfigOverrides,
-) -> SavedExport<'a> {
-    SavedExport {
-        input: args.input,
-        followed: false,
-        report,
-        allow_newer_file: args.allow_newer_file,
-        load_settings: args.load_settings.clone(),
-        load_filaments: args.load_filaments.clone(),
-        datadir: args.datadir,
-        actions: args.actions,
-        uptodate: args.uptodate,
-        uptodate_settings: args.uptodate_settings,
-        uptodate_filaments: args.uptodate_filaments,
         enable_timelapse: args.enable_timelapse,
         overrides,
     }

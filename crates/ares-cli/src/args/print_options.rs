@@ -179,19 +179,7 @@ fn saved_project_route(args: &super::DirectSliceArgs) -> bool {
         .and_then(|input| crate::input_extension(input))
         .as_deref()
         == Some("3mf");
-    let saved_project = matches!(
-        args.inputs.as_slice(),
-        [input] if crate::input_extension(input).as_deref() == Some("3mf")
-    );
-    (saved_project
-        && ((args.selection.is_some_and(|plate| plate >= 0) && args.outputdir.is_some())
-            || (args.selection.is_some_and(|plate| plate > 0)
-                && !args.uptodate
-                && !args.arrange.requested()
-                && !args.convert_unit
-                && args.mtcpp.is_none())
-            || args.export_3mf.is_some()
-            || args.export_settings.is_some()))
+    (first_is_3mf && args.inputs.len() == 1)
         || (first_is_3mf && args.inputs.len() > 1 && args.export_settings.is_some())
 }
 
@@ -235,79 +223,10 @@ fn all_stl_inputs(args: &super::DirectSliceArgs) -> bool {
             .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
 }
 
-fn stl_slice_route(args: &super::DirectSliceArgs) -> bool {
-    all_stl_inputs(args)
-        && args.selection.is_some()
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-}
-
-fn stl_metadata_route(args: &super::DirectSliceArgs) -> bool {
-    let actions = usize::from(args.info)
-        + usize::from(args.inspect_mesh.is_some())
-        + usize::from(args.inspect_paint.is_some());
-    all_stl_inputs(args)
-        && args.selection.is_none()
-        && args.export_3mf.is_none()
-        && args.export_settings.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-        && actions == 1
-}
-
-fn stl_model_export_route(args: &super::DirectSliceArgs) -> bool {
-    let actions = usize::from(args.export_stl)
-        + usize::from(args.export_stls.is_some())
-        + usize::from(args.export_3mf.is_some());
-    all_stl_inputs(args)
-        && args.selection.is_none()
-        && args.export_settings.is_none()
-        && !args.info
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && actions == 1
-}
-
-fn stl_export_settings_route(args: &super::DirectSliceArgs) -> bool {
-    all_stl_inputs(args)
-        && args.export_settings.is_some()
-        && !args.info
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && args.export_3mf.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-}
-
-fn stl_sliced_export_3mf_route(args: &super::DirectSliceArgs) -> bool {
-    all_stl_inputs(args)
-        && args.export_3mf.is_some()
-        && args.export_settings.is_none()
-        && !args.export_stl
-        && args.export_stls.is_none()
-        && !args.info
-        && args.inspect_mesh.is_none()
-        && args.inspect_paint.is_none()
-        && match args.inputs.len() {
-            1 => matches!(args.selection, Some(0 | 1)),
-            _ => args.selection == Some(0) && args.arrange.forced(),
-        }
-}
-
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
     let direct_print = cli.command.is_none()
-        && (args.assemble
-            || args.load_assemble_list.is_some()
-            || stl_slice_route(args)
-            || stl_metadata_route(args)
-            || stl_model_export_route(args)
-            || stl_export_settings_route(args)
-            || stl_sliced_export_3mf_route(args));
+        && (args.assemble || args.load_assemble_list.is_some() || all_stl_inputs(args));
     let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.

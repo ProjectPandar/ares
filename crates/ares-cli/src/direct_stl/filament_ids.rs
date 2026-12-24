@@ -23,7 +23,7 @@ pub(crate) struct FilamentIds {
     preset_count: usize,
 }
 
-pub(super) fn preset_count(args: &DirectSliceArgs) -> usize {
+pub(crate) fn preset_count(args: &DirectSliceArgs) -> usize {
     match args.load_filaments.as_deref().unwrap_or_default() {
         [label] if label.trim_matches([' ', '\t']).is_empty() => 0,
         labels => labels.len(),

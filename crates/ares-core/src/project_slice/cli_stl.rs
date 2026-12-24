@@ -299,6 +299,7 @@ fn precheck(
 /// (which carries CLI orientation, since orientation rotates volumes
 /// rather than instances).
 pub struct ArrangedInstancePlacement {
+    pub source_index: usize,
     pub name: String,
     pub instances: Vec<ArrangedInstanceTransform>,
 }
@@ -351,6 +352,7 @@ pub fn arranged_instance_placements(
                 }
                 if !instances.is_empty() {
                     placements.push(ArrangedInstancePlacement {
+                        source_index: object.id() as usize - 1,
                         name: object.name().to_owned(),
                         instances,
                     });

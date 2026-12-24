@@ -11,12 +11,12 @@ mod slice_args;
 mod strings;
 
 use clap::{
-    ArgGroup, FromArgMatches, Parser, Subcommand,
+    FromArgMatches, Parser, Subcommand,
     builder::{OsStringValueParser, TypedValueParser},
 };
 use std::path::PathBuf;
 
-pub(crate) use action_order::{Action, ActionOrder, ConflictTiming};
+pub(crate) use action_order::{Action, ActionOrder};
 pub(crate) use booleans::action_bool;
 pub(crate) use booleans::native_bool;
 pub(crate) use project_actions::ProjectActionArgs;
@@ -86,17 +86,6 @@ pub(crate) fn parse() -> Cli {
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
-    if cli.command.is_none()
-        && cli.direct.inspect_mesh.is_none()
-        && cli.direct.inspect_paint.is_none()
-        && !cli.direct.info
-        && cli.direct.needs_slice_destination()
-    {
-        // Keep clap's missing-argument diagnostic for the other direct slice routes.
-        command_matches(
-            print_options::command().mut_arg("selection", |arg| arg.requires("slice_destination")),
-        );
-    }
     crate::direct_stl::time_limit::resolve_actions(&mut cli.direct);
     cli
 }
@@ -164,9 +153,6 @@ pub(crate) enum Commands {
 }
 
 #[derive(clap::Args)]
-#[command(group(ArgGroup::new("slice_destination").args(["outputdir", "export_3mf"]).multiple(true)))]
-#[command(group(ArgGroup::new("slice_or_project").args(["selection", "export_3mf"]).multiple(true)))]
-#[command(group(ArgGroup::new("model_export").args(["export_3mf", "export_stl", "export_stls"])))]
 pub(crate) struct DirectSliceArgs {
     #[command(flatten)]
     pub(crate) diagnostics: crate::diagnostics::DiagnosticLog,
@@ -183,23 +169,13 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long)]
     pub(crate) info: bool,
     /// Slice all plates (0) or the given one-based plate number.
-    #[arg(
-        long = "slice",
-        required_unless_present_any = ["export_settings", "export_3mf", "export_stl", "export_stls", "inspect_mesh", "inspect_paint", "info", "help", "strict", "load_slicedata"],
-        allow_hyphen_values = true
-    )]
+    #[arg(long = "slice", allow_hyphen_values = true)]
     pub(crate) selection: Option<i32>,
     /// Repeat the model COUNT times. Counts at or below 1 leave it unchanged.
     #[arg(long, allow_hyphen_values = true, overrides_with = "repetitions")]
     pub(crate) repetitions: Option<i32>,
     /// Skip direct STL instances matching these loaded object IDs.
-    #[arg(
-        long,
-        value_delimiter = ',',
-        allow_hyphen_values = true,
-        requires = "slice_or_project",
-        conflicts_with = "export_settings"
-    )]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) skip_objects: Vec<i32>,
     /// One signed object count per STL input for direct slicing.
     #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
@@ -214,7 +190,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true, value_name = "3MF")]
     pub(crate) export_3mf: Option<PathBuf>,
     /// Export positional STLs as binary STLs without slicing.
-    #[arg(long, conflicts_with_all = ["export_stls"])]
+    #[arg(long)]
     pub(crate) export_stl: bool,
     /// Directory to export per-plate slicing cache data after the G-code is written.
     #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
@@ -233,7 +209,7 @@ pub(crate) struct DirectSliceArgs {
         default_value = "false", default_missing_value = "true", value_parser = clap::builder::BoolishValueParser::new())]
     pub(crate) allow_mix_temp: bool,
     /// Export each loaded object as a binary STL under the given directory.
-    #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY", conflicts_with_all = ["selection", "export_settings"])]
+    #[arg(long, allow_hyphen_values = true, value_name = "DIRECTORY")]
     pub(crate) export_stls: Option<PathBuf>,
     /// Load a saved 3MF whose producer version is newer than this CLI.
     #[arg(
@@ -269,8 +245,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) mtcpp: Option<i32>,
     /// Maximum slicing time in seconds per direct STL plate (0 means unlimited).
-    #[arg(long, allow_hyphen_values = true, requires = "selection",
-        conflicts_with_all = ["export_3mf", "export_stl"])]
+    #[arg(long, allow_hyphen_values = true)]
     pub(crate) mstpp: Vec<i32>,
     /// Directory for plate_<n>.gcode and the slice result.
     #[arg(long, allow_hyphen_values = true)]
@@ -314,8 +289,7 @@ pub(crate) struct DirectSliceArgs {
     #[arg(long, action = clap::ArgAction::Append, value_delimiter = ';', allow_hyphen_values = true)]
     pub(crate) load_filaments: Option<Vec<String>>,
     /// One signed filament slot per STL input. Positive slots are one-based.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true, requires = "selection",
-        conflicts_with_all = ["export_3mf", "export_settings"])]
+    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
     pub(crate) load_filament_ids: Vec<i32>,
     /// One-based extruder assignments in filament order.
     #[arg(long, allow_hyphen_values = true)]
