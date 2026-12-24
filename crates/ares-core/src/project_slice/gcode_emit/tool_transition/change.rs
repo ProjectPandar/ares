@@ -59,6 +59,7 @@ pub(super) fn append(
     let mut per_call = value::Config::from_shared_base(std::sync::Arc::default(), None);
     dynamic::insert(&mut per_call, state, old, filament, context)?;
     dynamic::insert_retractions(&mut per_call, state, old, filament, context);
+    super::temperature::insert_override(&mut per_call, filament, context);
     let mut injected = Vec::new();
     motion::retract_for_custom_toolchange(&mut injected, state);
     motion::refresh_writer_state(&mut config, state);
