@@ -8,7 +8,7 @@ pub(super) struct Component {
 }
 
 pub(super) fn split_mesh(mesh: &ProjectMesh) -> Result<Vec<Component>, SliceError> {
-    if mesh.triangles().len() < 3 {
+    if mesh.triangles().is_empty() {
         return Ok(Vec::new());
     }
     let topology = index_mesh_edges(mesh.triangles())?;
@@ -22,9 +22,6 @@ pub(super) fn split_mesh(mesh: &ProjectMesh) -> Result<Vec<Component>, SliceErro
             continue;
         }
         let faces = collect_component_faces(first, &neighbors, &mut visited);
-        if faces.len() < 3 {
-            continue;
-        }
         components.push(component(mesh, &faces));
     }
     Ok(components)

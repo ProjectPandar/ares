@@ -11,6 +11,41 @@ use crate::runner::repo_root;
 
 const MULTIVOLUME: &str = "tests/parity/planar-cut/clone-multivolume.3mf";
 const DISCONNECTED: &str = "tests/parity/planar-cut/split-disconnected.3mf";
+const NONMODEL: &[(&str, &str)] = &[
+    (
+        "modifier",
+        "tests/parity/planar-cut/split-nonmodel-modifier.3mf",
+    ),
+    (
+        "negative",
+        "tests/parity/planar-cut/split-nonmodel-negative.3mf",
+    ),
+    (
+        "support-blocker",
+        "tests/parity/planar-cut/split-nonmodel-blocker.3mf",
+    ),
+    (
+        "support-enforcer",
+        "tests/parity/planar-cut/split-nonmodel-enforcer.3mf",
+    ),
+];
+const FLAT_PARTS: &[(&str, &str)] = &[
+    (
+        "flat-solid-sheet2",
+        "tests/parity/planar-cut/split-flat-solid-sheet2.3mf",
+    ),
+    (
+        "flat-solid-sheet4",
+        "tests/parity/planar-cut/split-flat-solid-sheet4.3mf",
+    ),
+    (
+        "flat-two-solids-sheet",
+        "tests/parity/planar-cut/split-flat-two-solids-sheet.3mf",
+    ),
+];
+const FLOATING_AUTO: &str = "tests/parity/planar-cut/split-floating-auto.3mf";
+const FLOATING_OFF: &str = "tests/parity/planar-cut/split-floating-off.3mf";
+const FLOATING_SECOND: &str = "tests/parity/planar-cut/split-floating-second.3mf";
 
 fn read(path: &str) -> Vec<u8> {
     std::fs::read(repo_root().join(path)).unwrap()
@@ -76,7 +111,7 @@ fn plater_split_multivolume_two_instances_like_native() {
         .collect::<Vec<_>>();
     assert_eq!(source_offsets, vec![[80.0, 50.0, 6.0], [93.5, 63.5, 6.0]]);
 
-    session.split_to_objects(0).unwrap();
+    session.split_to_objects(0, false).unwrap();
 
     let objects = session.project().objects();
     assert_eq!(objects.len(), 2);
@@ -136,7 +171,7 @@ fn plater_split_multivolume_two_instances_like_native() {
 fn plater_split_disconnected_two_instances_like_native() {
     let mut session = PlaterSession::load(read(DISCONNECTED)).unwrap();
     session.increase_instances(0, 1).unwrap();
-    session.split_to_objects(0).unwrap();
+    session.split_to_objects(0, false).unwrap();
     let objects = session.project().objects();
     assert!(objects.len() > 1);
     for object in objects {
@@ -155,11 +190,52 @@ fn plater_split_refuses_a_single_model_part_with_modifier() {
     // and leaves the object unchanged.
     let mut session = PlaterSession::load(read(MULTIVOLUME)).unwrap();
     assert!(matches!(
-        session.split_to_objects(0),
+        session.split_to_objects(0, false),
         Err(SliceError::InvalidInput(_))
     ));
     assert!(matches!(
-        session.split_to_objects(9),
+        session.split_to_objects(9, false),
         Err(SliceError::InvalidInput(_))
     ));
+}
+
+#[test]
+fn plater_split_to_parts_non_model_volumes_like_native() {
+    for (label, path) in NONMODEL {
+        let mut session = PlaterSession::load(read(path)).unwrap();
+        session
+            .split_to_parts(0, 1)
+            .unwrap_or_else(|error| panic!("{label}: {error}"));
+        let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
+        assert_oracle_like_native(&format!("split-parts-{label}"), &session, oracle, 1);
+    }
+}
+
+#[test]
+fn plater_split_to_objects_auto_drop_answers_like_native() {
+    for (label, path, keep_z) in [
+        ("floating-yes", FLOATING_AUTO, true),
+        ("floating-no", FLOATING_AUTO, false),
+        ("floating-off", FLOATING_OFF, false),
+        ("floating-second", FLOATING_SECOND, false),
+    ] {
+        let mut session = PlaterSession::load(read(path)).unwrap();
+        session
+            .split_to_objects(0, keep_z)
+            .unwrap_or_else(|error| panic!("{label}: {error}"));
+        let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
+        assert_oracle_like_native(&format!("split-objects-{label}"), &session, oracle, 1);
+    }
+}
+
+#[test]
+fn plater_split_to_parts_flat_sheets_like_native() {
+    for (label, path) in FLAT_PARTS {
+        let mut session = PlaterSession::load(read(path)).unwrap();
+        session
+            .split_to_parts(0, 0)
+            .unwrap_or_else(|error| panic!("{label}: {error}"));
+        let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
+        assert_oracle_like_native(&format!("split-parts-{label}"), &session, oracle, 1);
+    }
 }
