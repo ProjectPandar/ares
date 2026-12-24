@@ -168,7 +168,7 @@ pub use profiles::{
     printer_technology_byte, profile_placed_project, profile_settings,
     slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
     slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
-    validate_stl_export_presets, validate_with_profiles,
+    validate_preset_document, validate_stl_export_presets, validate_with_profiles,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};

@@ -1,0 +1,39 @@
+use super::DiagnosticLog;
+
+impl DiagnosticLog {
+    pub(crate) fn malformed_setting_file(&mut self, file: &str, reason: &str) {
+        // Config.cpp:1162 logs the parse error, then OrcaSlicer.cpp:2218 the failed load.
+        self.error(format_args!(
+            "load_from_json: parse {file} got a nlohmann::detail::parse_error, reason = {reason}"
+        ));
+        self.error(format_args!(
+            "operator():Can not load config from file {file}"
+        ));
+    }
+
+    pub(crate) fn preset_generic_error(&mut self, file: &str, reason: &str) {
+        // Config.cpp:1145-1165 logs the generic parse exception, then
+        // OrcaSlicer.cpp:2218 streams the failed load through the log.
+        self.error(format_args!(
+            "load_from_json: parse {file} got a generic exception, reason = {reason}"
+        ));
+        self.error(format_args!(
+            "operator():Can not load config from file {file}"
+        ));
+    }
+
+    pub(crate) fn filament_printer_technology(&mut self, technology: u8, file: &str) {
+        // OrcaSlicer.cpp:2441 streams the `unsigned char` enum as a raw byte.
+        self.error(format_args!(
+            "invalid printer_technology {}, from filament file {file}",
+            technology as char
+        ));
+    }
+
+    pub(crate) fn unknown_config_type_in_filaments(&mut self, kind: &str, file: &str) {
+        // OrcaSlicer.cpp:2431 logs before CLI_CONFIG_FILE_ERROR.
+        self.error(format_args!(
+            "run: unknown config type {kind} of file {file} in load-filaments"
+        ));
+    }
+}

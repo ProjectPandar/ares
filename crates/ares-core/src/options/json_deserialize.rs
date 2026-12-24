@@ -106,6 +106,13 @@ fn decode_borrowed_value<'a>(
 
 pub(crate) use super::model_config_deserialize::wire::decode_document_scalar_strings;
 
+/// Validates a scalar numeric/percent wire token at the preset document load
+/// boundary (`Config.cpp:918-990`, `set_deserialize_raw`).
+pub(crate) fn validate_scalar_number(kind: OptionValueKind, value: &str) -> Result<(), String> {
+    let normalized = scalar::normalize(kind, value)?;
+    wire::validate_lexical(kind, &normalized).map_err(|error| error.to_string())
+}
+
 fn decode_preset_values(
     input: RawConfigValue,
 ) -> Result<BTreeMap<String, RawConfigValue>, SliceError> {
