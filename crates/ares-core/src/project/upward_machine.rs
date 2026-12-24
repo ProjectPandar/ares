@@ -44,19 +44,10 @@ pub struct SavedPrinterIdentity {
 impl SavedPrinterIdentity {
     pub(crate) fn from_raw_settings(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
         let fields = fields_from_raw(raw)?;
-        let group = fields
-            .inherits_group
-            .as_deref()
-            .filter(|group| group.len() >= 2)
-            .unwrap_or_default();
-        let system_name = group
-            .last()
-            .filter(|name| !name.is_empty())
-            .cloned()
-            .unwrap_or(fields.printer_settings_id);
+        let inherited = crate::profiles::SystemNames::from_raw(raw)?;
         Ok(Self {
             model: fields.printer_model,
-            system_name,
+            system_name: inherited.printer(&fields.printer_settings_id).to_owned(),
         })
     }
 }
@@ -68,7 +59,6 @@ struct MachineFields {
     printer_settings_id: String,
     print_settings_id: String,
     filament_settings_id: Vec<String>,
-    inherits_group: Option<Vec<String>>,
     upward_compatible_machine: Vec<String>,
 }
 
@@ -98,31 +88,14 @@ impl UpwardMachineSource {
 
     pub(super) fn from_raw_settings(raw: &ProjectSettingsRaw) -> Result<Self, SliceError> {
         let fields = fields_from_raw(raw)?;
-        let group = fields
-            .inherits_group
-            .as_deref()
-            .filter(|group| group.len() >= 2)
-            .unwrap_or_default();
-        let system_name = |identity, inherited: Option<&String>| {
-            inherited
-                .filter(|name| !name.is_empty())
-                .cloned()
-                .unwrap_or(identity)
-        };
-        let system_printer = system_name(fields.printer_settings_id.clone(), group.last());
-        let system_process = system_name(fields.print_settings_id, group.first());
+        let inherited = crate::profiles::SystemNames::from_raw(raw)?;
+        let system_printer = inherited.printer(&fields.printer_settings_id).to_owned();
+        let system_process = inherited.process(&fields.print_settings_id).to_owned();
         let system_filaments = fields
             .filament_settings_id
-            .into_iter()
+            .iter()
             .enumerate()
-            .map(|(slot, name)| {
-                system_name(
-                    name,
-                    group
-                        .get(1..group.len().saturating_sub(1))
-                        .and_then(|group| group.get(slot)),
-                )
-            })
+            .map(|(slot, name)| inherited.filament(slot, name).to_owned())
             .collect();
         Ok(Self {
             process_compatible: crate::project_slice::compatibility::reject_incompatible_process(

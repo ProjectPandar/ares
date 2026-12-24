@@ -1,7 +1,9 @@
 //! Retained CLI bed placement (`OrcaSlicer.cpp:4426–4436,4539–4713`).
 
 mod direct;
+mod saved_plates;
 mod shared;
+use saved_plates::translate_saved_plates;
 
 use std::collections::BTreeMap;
 
@@ -262,43 +264,28 @@ fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) 
     shift_stored_plate_anchors(project, std::iter::repeat_n(center, count), true);
 }
 
-fn translate_saved_plates(project: &mut Project, shifts: impl Iterator<Item = [f64; 2]>) {
-    project.cli_plate_placement = CliPlatePlacement::Translated;
-    let offsets: BTreeMap<_, _> = project
-        .plates
-        .iter()
-        .zip(shifts)
-        .flat_map(|(plate, [x, y])| {
-            let shift = Point3d::new(x, y, 0.0);
-            plate
-                .instances()
-                .iter()
-                .copied()
-                .map(move |identity| (identity, shift))
-        })
-        .collect();
-    let instances = project.objects.iter_mut().flat_map(|object| {
-        object
-            .instances
-            .iter_mut()
-            .chain(&mut object.import_instances)
-    });
-    for instance in instances {
-        let Some(label) = instance.saved_identify_id() else {
-            continue;
-        };
-        let identity = [instance.object_id(), instance.instance_id(), label];
-        if let Some(&shift) = offsets.get(&identity) {
-            instance.transform = instance.transform.pretranslated(shift);
-        }
-    }
-}
-
 fn shift_stored_plate_anchors(
     project: &mut Project,
     offsets: impl Iterator<Item = [f64; 2]>,
     extend: bool,
 ) {
+    let raw = &mut project.documents.project_settings_raw;
+    let print = &mut project.settings.project.print;
+    for (key, positions) in [
+        ("wipe_tower_x", &mut print.wipe_tower_x.0),
+        ("wipe_tower_y", &mut print.wipe_tower_y.0),
+    ] {
+        if !raw.contains_key(key) {
+            if positions.is_empty() {
+                continue;
+            }
+            let initial = positions
+                .iter()
+                .map(|position| position.0.to_string())
+                .collect::<Vec<_>>();
+            raw.insert_strings(key, &initial);
+        }
+    }
     for (index, offset) in offsets.enumerate() {
         let needs_slot = {
             let raw = &project.documents.project_settings_raw;
@@ -352,12 +339,15 @@ fn translate_plate(project: &mut Project, offset: [f64; 2]) {
     let raw = &mut project.documents.project_settings_raw;
     shift_wipe_tower(raw, offset);
     let print = &mut project.settings.project.print;
-    for (positions, delta) in [
-        (&mut print.wipe_tower_x.0, offset[0]),
-        (&mut print.wipe_tower_y.0, offset[1]),
+    for (key, positions, delta) in [
+        ("wipe_tower_x", &mut print.wipe_tower_x.0, offset[0]),
+        ("wipe_tower_y", &mut print.wipe_tower_y.0, offset[1]),
     ] {
         if let Some(position) = positions.first_mut() {
             position.0 += delta;
+            if !raw.contains_key(key) {
+                raw.insert_strings(key, &[position.0.to_string()]);
+            }
         }
     }
     crate::project::pad_wipe_tower_positions(project, 1);
