@@ -81,7 +81,11 @@ fn best_patch(
 
 /// Q[i] is the opposite point on the mesh side of the edge from P[i]
 /// to P[i+1] (Triangulate_hole_polygon_mesh.h:128–139).
-fn opposite_points(vertices: &[Vertex], faces: &[Face], ring: &[usize]) -> Option<Vec<Point>> {
+pub(super) fn opposite_points(
+    vertices: &[Vertex],
+    faces: &[Face],
+    ring: &[usize],
+) -> Option<Vec<Point>> {
     let mut edges: HashMap<_, _> = ring
         .iter()
         .enumerate()
@@ -108,7 +112,7 @@ fn scalar(a: Point, b: Point) -> f64 {
 
 /// Kernel/function_objects.h:1021–1082 and the normal-angle conversion
 /// in Triangulate_hole_polyline.h:275–299.
-fn bend(a: Point, b: Point, c: Point, d: Point) -> f64 {
+pub(super) fn bend(a: Point, b: Point, c: Point, d: Point) -> f64 {
     let ab = minus(b, a);
     let abac = cross(ab, minus(c, a));
     let abad = cross(ab, minus(d, a));

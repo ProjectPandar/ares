@@ -296,6 +296,9 @@ fn export(
                 #[cfg(target_os = "linux")]
                 0,
             ),
+            SliceError::StlRepairOrderDependentHole => {
+                failure(StlExportFailure::Unsupported, err.to_string())
+            }
             _ => failure(StlExportFailure::Input, err.to_string()),
         }
     })?;

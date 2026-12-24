@@ -3,22 +3,34 @@
 use std::collections::HashMap;
 
 use super::self_intersection::exact::{exact_incircle_f64, exact_orient2d_f64};
-use super::{Face, Vertex, cdt, cross, cubic, dot, minus, quad};
+use super::{Face, Failure, Vertex, cdt, cross, cubic, dot, minus, quad};
 
-pub(super) fn hole_patch(vertices: &[Vertex], faces: &[Face], ring: &[usize]) -> Option<Vec<Face>> {
+pub(super) fn hole_patch(
+    vertices: &[Vertex],
+    faces: &[Face],
+    ring: &[usize],
+) -> Result<Option<Vec<Face>>, Failure> {
     let points: Vec<_> = ring.iter().map(|&v| vertices[v].map(f64::from)).collect();
     let existing = quad::existing_edges(faces, ring);
     let valid = |&[i, j, k]: &Face| quad::triangle_valid_sorted(&points, &existing, (i, j, k));
     if let Some(patch) = projected_patch(&points).filter(|patch| patch.iter().all(valid)) {
         let mut apex: HashMap<_, _> = patch.into_iter().map(|[i, j, k]| ((i, k), j)).collect();
-        let faces = trace(ring, |i, k| apex.remove(&(i, k)))?;
-        return apex.is_empty().then_some(faces);
+        if let Some(faces) = trace(ring, |i, k| apex.remove(&(i, k)))
+            && apex.is_empty()
+        {
+            return Ok(Some(faces));
+        }
     }
-    // Larger holes first require the 3D Delaunay search (MeshRepair.cpp:825–833).
     if ring.len() > 100 {
-        return None;
+        if let Some(patch) = super::dt3::hole_patch(vertices, faces, ring)? {
+            return Ok(Some(patch));
+        }
+        if ring.len() <= 200 {
+            return Ok(cubic::fill(vertices, faces, ring, &points, &existing));
+        }
+        return Ok(None);
     }
-    cubic::fill(vertices, faces, ring, &points, &existing)
+    Ok(cubic::fill(vertices, faces, ring, &points, &existing))
 }
 
 fn projected_patch(points: &[[f64; 3]]) -> Option<Vec<Face>> {

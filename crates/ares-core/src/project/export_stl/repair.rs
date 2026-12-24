@@ -8,6 +8,7 @@ mod cdt2;
 mod cracks;
 mod cubic;
 mod degenerate;
+mod dt3;
 mod merge_vertices;
 mod multi;
 mod orient;
