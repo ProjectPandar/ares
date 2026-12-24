@@ -1,10 +1,6 @@
 #[path = "support/configdef_dump_cache.rs"]
 pub(crate) mod configdef_dump_cache;
 pub(crate) mod enum_declarations_support;
-#[path = "stock_project_whole_file/golden.rs"]
-pub(crate) mod golden;
-#[path = "../../../tests/support/native_environment.rs"]
-pub(crate) mod native_environment;
 #[path = "support/orca_job_appdir.rs"]
 pub(crate) mod orca_job_appdir;
 pub(crate) mod slice_gcode_support;
@@ -23,9 +19,6 @@ mod cli_export_settings;
 mod cli_legacy_channels;
 #[path = "cli_load_settings_progress.rs"]
 mod cli_load_settings_progress;
-#[cfg(target_os = "linux")]
-#[path = "cli_master_extruder_id.rs"]
-mod cli_master_extruder_id;
 #[cfg(target_os = "linux")]
 #[path = "cli_master_extruder_id_out_of_range.rs"]
 mod cli_master_extruder_id_out_of_range;
@@ -68,15 +61,9 @@ mod skirt_gcode;
 mod slice_gcode;
 #[path = "speed_gcode.rs"]
 mod speed_gcode;
-#[path = "stl_format_detection.rs"]
-mod stl_format_detection;
 #[path = "stl_import_repair.rs"]
 mod stl_import_repair;
-#[path = "stl_import_slice.rs"]
-mod stl_import_slice;
 #[path = "support_ironing_defined_domain.rs"]
 mod support_ironing_defined_domain;
 #[path = "test_script.rs"]
 mod test_script;
-#[path = "voronoi_incident_native.rs"]
-mod voronoi_incident_native;

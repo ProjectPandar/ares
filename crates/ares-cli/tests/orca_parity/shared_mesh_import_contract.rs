@@ -1,6 +1,13 @@
 //! bbs_3mf.cpp:2058-2082/3851-3872/4867-4891, approved SPEC415d796bd.
 use crate::shared_mesh_centering::compare_scope;
 
+#[path = "stl_format_detection.rs"]
+mod stl_format_detection;
+#[path = "stl_import_repair.rs"]
+mod stl_import_repair;
+#[path = "stl_import_slice.rs"]
+mod stl_import_slice;
+
 const MANIFEST: &str =
     include_str!("../../../../tests/parity/shared-mesh-centering/import-contract-provenance.json");
 const DEFAULT: &[u8] =

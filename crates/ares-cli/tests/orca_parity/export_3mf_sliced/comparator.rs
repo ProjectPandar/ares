@@ -123,20 +123,28 @@ pub(crate) fn exclude_wipe_tower_bbox(members: &mut [Member]) {
         .iter_mut()
         .filter(|member| member.name == "Metadata/plate_1.json")
     {
-        let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&member.bytes) else {
-            continue;
-        };
-        if let Some(objects) = value.get_mut("bbox_objects").and_then(|v| v.as_array_mut()) {
-            for object in objects {
-                if object.get("name").and_then(|v| v.as_str()) == Some("wipe_tower")
-                    && let Some(map) = object.as_object_mut()
-                {
-                    map.remove("area");
-                    map.remove("layer_height");
-                }
+        clear_wipe_tower_bbox(&mut member.bytes);
+    }
+}
+
+fn clear_wipe_tower_bbox(bytes: &mut Vec<u8>) {
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return;
+    };
+    if let Some(objects) = value.get_mut("bbox_objects").and_then(|v| v.as_array_mut()) {
+        for object in objects {
+            if object.get("name").and_then(|v| v.as_str()) == Some("wipe_tower") {
+                remove_wipe_tower_bbox_fields(object);
             }
         }
-        member.bytes = serde_json::to_vec(&value).unwrap();
+    }
+    *bytes = serde_json::to_vec(&value).unwrap();
+}
+
+fn remove_wipe_tower_bbox_fields(object: &mut serde_json::Value) {
+    if let Some(map) = object.as_object_mut() {
+        map.remove("area");
+        map.remove("layer_height");
     }
 }
 

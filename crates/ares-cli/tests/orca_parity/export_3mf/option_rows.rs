@@ -182,6 +182,8 @@ fn settings_only_and_machine_only_sliced_plain_match_native() {
     );
 }
 
+type MetadataCase<'a> = (&'a str, Vec<&'a str>, Vec<(&'a str, &'a [u8])>);
+
 #[test]
 fn metadata_name_unsliced_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -203,7 +205,7 @@ fn metadata_name_unsliced_matches_native() {
     plain_args.extend(meta);
     let mut saved_args = Vec::new();
     saved_args.extend(meta);
-    let cases: Vec<(&str, Vec<&str>, Vec<(&str, &[u8])>)> = vec![
+    let cases: Vec<MetadataCase<'_>> = vec![
         (
             "plain-meta",
             plain_args,
