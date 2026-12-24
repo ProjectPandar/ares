@@ -107,7 +107,7 @@ impl HubAmsSync<'_> {
             &baseline,
             &mut replacements,
             (&[], &mut [], &mut false),
-            (true, false),
+            (true, false, &[]),
         )?;
         raw.insert_strings("filament_ids", &ids);
         Ok(())

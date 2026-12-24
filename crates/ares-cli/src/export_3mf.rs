@@ -237,8 +237,14 @@ pub(super) async fn run_direct(
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
+        let mut log = std::mem::replace(
+            &mut args.diagnostics,
+            crate::diagnostics::DiagnosticLog::silent(),
+        );
         let request = saved_export(args, &version_report, &overrides);
-        let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
+        let loaded = load_for_saved_export(&request, source, &presets, Some(&mut log));
+        args.diagnostics = log;
+        let (refresh, catalog) = loaded?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
             source,

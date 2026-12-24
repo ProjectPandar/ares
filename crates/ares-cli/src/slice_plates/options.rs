@@ -5,6 +5,7 @@ use crate::{
     args::ProjectActionArgs,
     diagnostics::DiagnosticLog,
     failure::CliFailure,
+    native_refresh,
     preset_sources::{ReadPresetFile, read_filament_files, read_setting_files},
 };
 
@@ -143,4 +144,25 @@ pub(super) fn prepare_parent(
     diagnostics: &RefCell<Option<&mut DiagnosticLog>>,
 ) -> Result<(), io::Error> {
     crate::gcode_file_sink::prepare_parent(directory, diagnostics.borrow_mut().as_deref_mut())
+}
+
+pub(super) fn load_retained_refresh(
+    args: &mut PlateOptions<'_>,
+    source: &ares_core::UpwardMachineSource,
+    result_path: &Path,
+) -> Result<ares_core::NativeRefreshPresets, CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = result_path;
+    native_refresh::load_for_project(
+        native_refresh::RefreshInputs {
+            datadir: args.datadir,
+            resources_dir: args.resources_dir,
+            settings: args.uptodate_settings,
+            filaments: args.uptodate_filaments,
+            #[cfg(target_os = "linux")]
+            output: result_path,
+        },
+        source,
+        args.diagnostics.as_deref_mut(),
+    )
 }

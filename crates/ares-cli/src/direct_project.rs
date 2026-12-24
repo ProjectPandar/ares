@@ -31,6 +31,7 @@ pub(super) async fn run(
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(args);
     let overrides = take_cli_config_overrides(args)?;
+    let mut refresh_log = presets::take_diagnostics(args);
     let directory = args.outputdir.as_deref();
     let statistics = args.export_statistics;
     let output = guards::output_path(args, selection);
@@ -146,13 +147,16 @@ pub(super) async fn run(
         Err(error) => {
             let upward_report =
                 if let SliceError::InvalidPlateSelection { selection, total } = &error {
-                    let presets = presets::load(
+                    let loaded = presets::load(
                         &mut project,
                         args,
                         files,
                         #[cfg(target_os = "linux")]
                         &output,
-                    )?;
+                        Some(&mut refresh_log),
+                    );
+                    args.diagnostics = refresh_log;
+                    let presets = loaded?;
                     let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
                     presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
                 } else {
@@ -167,13 +171,16 @@ pub(super) async fn run(
             .with_upward_report(upward_report));
         }
     };
-    let presets = presets::load(
+    let loaded = presets::load(
         &mut project,
         args,
         files,
         #[cfg(target_os = "linux")]
         &output,
-    )?;
+        Some(&mut refresh_log),
+    );
+    args.diagnostics = refresh_log;
+    let presets = loaded?;
     let context = context
         .with_cli_manual_filament_check()
         .with_cli_saved_transforms(args.saved_transform.ordered())

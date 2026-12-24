@@ -116,7 +116,7 @@ impl ExportPresets {
 }
 
 impl ReadPresetFile {
-    pub(super) fn read(label: &str) -> io::Result<Self> {
+    pub(crate) fn read(label: &str) -> io::Result<Self> {
         let (json, source_identity) = if label.is_empty() {
             (String::new(), None)
         } else {

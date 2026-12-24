@@ -175,13 +175,26 @@ pub(super) fn merged_profile_raw(
     // no filament supplies; Orca-exported projects embed the full config,
     // so that case is bounded to synthetic inputs.
     let mut inserts: Vec<(String, RawConfigValue)> = Vec::new();
-    for key in &filament_keys {
-        if device::is_key(key) {
-            continue;
-        }
+    let loaded_or_embedded_variant = |key: &str| {
+        embedded_raw.contains_key(key) || filament_raws.iter().any(|raw| raw.contains_key(key))
+    };
+    let missing_variant_keys = crate::filament_options_with_variant()
+        .iter()
+        .copied()
+        .filter(|key| {
+            !filament_raws.is_empty()
+                && !filament_keys.iter().any(|loaded| loaded.as_str() == *key)
+                && loaded_or_embedded_variant(key)
+        });
+    for key in filament_keys
+        .iter()
+        .filter_map(|key| (!device::is_key(key)).then_some(key.as_str()))
+        .chain(missing_variant_keys)
+    {
+        let key = key.to_owned();
         let values =
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
-                sparse_variants.values(embedded_raw, key)
+                sparse_variants.values(embedded_raw, &key)
             } else {
                 let embedded_len = embedded_raw
                     .get(key.as_str())
@@ -191,7 +204,7 @@ pub(super) fn merged_profile_raw(
                 } else {
                     let source = filament_raws
                         .iter()
-                        .rposition(|raw| raw.get(key).is_some())
+                        .rposition(|raw| raw.get(key.as_str()).is_some())
                         .expect("each filament key comes from at least one loaded file");
                     slots.filament_indices[source] + 1
                 };
@@ -199,11 +212,11 @@ pub(super) fn merged_profile_raw(
                 (0..len)
                     .map(|index| {
                         let loaded = slots.source(index).map(|source| &filament_raws[source]);
-                        filament_slot(embedded_raw, loaded, key, index)
+                        filament_slot(embedded_raw, loaded, &key, index)
                     })
                     .collect::<Result<Vec<_>, _>>()?
             };
-        inserts.push(((*key).clone(), RawConfigValue::List(values)));
+        inserts.push((key, RawConfigValue::List(values)));
     }
 
     // Settings IDs (`:2048,:2088,:3155-3158`) carry the selected names into
@@ -254,6 +267,17 @@ pub(super) fn merged_profile_raw(
         let values = (0..len)
             .map(|index| {
                 let name = slots.source(index).and_then(|source| loaded.get(source));
+                if key == "filament_ids" && name.is_none() {
+                    // OrcaSlicer.cpp:3616-3622 sets filament_ids from
+                    // load_filaments_id for each loaded/refreshed entry only; a
+                    // slot without a loaded profile keeps the value already in
+                    // m_print_config (including a retained refresh's id).
+                    return merged
+                        .get(key)
+                        .and_then(|value| value.element(index))
+                        .cloned()
+                        .unwrap_or_else(|| name_slot(embedded_raw, key, name, index));
+                }
                 name_slot(embedded_raw, key, name, index)
             })
             .collect();
@@ -304,6 +328,11 @@ pub(super) fn merged_profile_raw(
     // (`OrcaSlicer.cpp:3510–3545`, final reconstruction at `3823–3845`).
     if selected > 0 {
         let indices = sparse_variants.self_index();
+        let variant_len = sparse_variants
+            .values(embedded_raw, "filament_extruder_variant")
+            .len();
+        let mut indices = indices;
+        indices.resize(variant_len, RawConfigValue::Text("1".to_owned()));
         inserts.push((
             "filament_self_index".to_owned(),
             RawConfigValue::List(indices),

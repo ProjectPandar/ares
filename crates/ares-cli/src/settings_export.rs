@@ -205,7 +205,7 @@ pub(super) fn run(
 
 fn export_json(
     request: &SavedExport<'_>,
-    diagnostics: Option<&mut DiagnosticLog>,
+    mut diagnostics: Option<&mut DiagnosticLog>,
     warnings: Option<&mut crate::PositionalWarnings>,
     upward: bool,
     preloaded: Option<CliPresetProject>,
@@ -268,8 +268,12 @@ fn export_json(
             loaded_sources: None,
             overrides: request.overrides,
         };
-        let (refresh, catalog) =
-            crate::native_refresh::load_for_saved_export(request, source, &presets)?;
+        let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
+            request,
+            source,
+            &presets,
+            diagnostics.as_deref_mut(),
+        )?;
         if upward {
             upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         }
@@ -307,11 +311,26 @@ fn export_explicit(
     )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
+    let load_request = files.request(&settings, &filaments, request.overrides);
+    // OrcaSlicer.cpp:3197-3199 still refreshes retained machine/process values
+    // when --load-filaments supplies explicit filament files.
+    let source = project.upward_source().map_err(io::Error::other)?;
+    let (refresh, _) = crate::native_refresh::load_for_saved_export(
+        request,
+        source,
+        &load_request,
+        log.as_deref_mut(),
+    )?;
     project
         .export_settings_with_load_settings(
-            &files.request(&settings, &filaments, request.overrides),
+            &load_request,
             request.enable_timelapse,
             request.overrides,
+            (
+                refresh.as_ref(),
+                request.uptodate,
+                request.actions.skip_modified_gcodes,
+            ),
         )
         .map_err(|error| match error {
             SliceError::PresetAdmission(_) | SliceError::ProcessNotCompatible => {

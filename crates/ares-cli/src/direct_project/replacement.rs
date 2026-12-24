@@ -46,18 +46,22 @@ pub(super) fn slice(
         #[cfg(target_os = "linux")]
         plate,
     )?;
-    let (refresh, uptodate) = native_refresh::load_for_replacement(
-        native_refresh::RefreshInputs {
-            datadir: options.datadir,
-            resources_dir: None,
-            settings: options.refresh_settings,
-            filaments: None,
-            #[cfg(target_os = "linux")]
-            output,
-        },
-        &mut admitted,
-        (&settings, &filaments, &loaded_sources),
-    )?;
+    let (refresh, uptodate) = {
+        let mut log = options.diagnostics.borrow_mut();
+        native_refresh::load_for_replacement(
+            native_refresh::RefreshInputs {
+                datadir: options.datadir,
+                resources_dir: None,
+                settings: options.refresh_settings,
+                filaments: None,
+                #[cfg(target_os = "linux")]
+                output,
+            },
+            &mut admitted,
+            (&settings, &filaments, &loaded_sources),
+            Some(&mut *log),
+        )?
+    };
     options.diagnostics.borrow_mut().project_vendors(
         admitted.upward_source().ok().flatten(),
         (&settings, &filaments, Some(&loaded_sources)),

@@ -120,6 +120,7 @@ pub(super) fn export(
                     output: version_report,
                 },
                 source,
+                Some(&mut args.diagnostics),
             )
         })
         .transpose()?;

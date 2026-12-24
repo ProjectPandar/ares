@@ -80,6 +80,7 @@ pub(super) fn run(
                 &filaments,
                 &loaded_sources,
             ),
+            args.diagnostics.as_deref_mut(),
         )?;
         (
             CliPlatesSettings::Files {
@@ -112,17 +113,7 @@ pub(super) fn run(
         if args.uptodate
             && let Some(source) = source
         {
-            refresh = native_refresh::load_for_project(
-                native_refresh::RefreshInputs {
-                    datadir: args.datadir,
-                    resources_dir: args.resources_dir,
-                    settings: args.uptodate_settings,
-                    filaments: args.uptodate_filaments,
-                    #[cfg(target_os = "linux")]
-                    output: &result_path,
-                },
-                &source,
-            )?;
+            refresh = options::load_retained_refresh(&mut args, &source, &result_path)?;
             (
                 CliPlatesSettings::RetainedRefresh(&refresh),
                 Some(source),

@@ -26,8 +26,10 @@ const GCODES_KEY_SET: [&str; 12] = [
 const MACHINE_GCODES: &[&str] = GCODES_KEY_SET.split_at(10).0;
 
 mod resolved;
+mod size;
 
 pub(in crate::profiles) use resolved::{resolved_preset_config, system_config};
+pub(in crate::profiles) use size::printable_size;
 
 pub(super) fn is_gcode_key(key: &str) -> bool {
     GCODES_KEY_SET.contains(&key)
@@ -105,6 +107,10 @@ pub(super) fn refresh(
         } else {
             dirty_keys(&dirty, slot)?
         };
+        let explicit_count_changed = native_file_name.is_some()
+            && super::super::project_selection::variants::variant_count_changed(
+                project, &system, kind,
+            );
         if let Some(config_name) = native_file_name {
             // CLI:2561,2615,2644,2684 stage `config_name` onto the preset's
             // settings ID before `update_full_config` (`:3099-3161`).
@@ -132,9 +138,19 @@ pub(super) fn refresh(
         }
         let mut released = false;
         for (key, value) in system.entries() {
-            let skip_bookkeeping =
-                bookkeeping(key) && !(native_file_name.is_some() && key == identity_key);
-            if skip_bookkeeping || connection(key) {
+            let skip_bookkeeping = if native_file_name.is_some() {
+                matches!(
+                    key.as_str(),
+                    "inherits"
+                        | "compatible_printers"
+                        | "compatible_prints"
+                        | "model_id"
+                        | "dev_model_name"
+                )
+            } else {
+                bookkeeping(key)
+            };
+            if skip_bookkeeping || (connection(key) && native_file_name.is_none()) {
                 continue;
             }
             if skip_gcodes && is_gcode_key(key) {
@@ -145,12 +161,39 @@ pub(super) fn refresh(
             } else {
                 project.contains_key(key) && (!refresh_unlisted || protected.contains(key.as_str()))
             };
+            // OrcaSlicer.cpp:3118-3131: set_with_restore then falls through
+            // to the target copy when the variant layout changed.
+            if kept
+                && explicit_count_changed
+                && super::super::project_selection::variants::is_variant_key(kind, key)
+            {
+                result.insert(key.clone(), value.clone());
+            }
             if kept {
                 continue;
             }
             // CLI:3188–3193 compares loaded options, not archive strings.
             retained_thumbnails |= kind == ProfileKind::Machine && key == "thumbnails";
             result.insert(key.clone(), value.clone());
+        }
+        if native_file_name.is_none() {
+            super::super::project_selection::variants::merge_dirty_variants(
+                &mut result,
+                project,
+                &system,
+                &protected,
+                kind,
+            )?;
+        } else if kind == ProfileKind::Process {
+            // OrcaSlicer.cpp:2611-2612,3366 copies the refreshed process's
+            // compatible_printers into the print_compatible_printers column.
+            result.insert(
+                "print_compatible_printers".to_owned(),
+                system
+                    .get("compatible_printers")
+                    .cloned()
+                    .unwrap_or(RawConfigValue::List(Vec::new())),
+            );
         }
         if released {
             // CLI:3244–3253,3394–3403 serialize the remaining authored set.
@@ -196,12 +239,19 @@ pub(super) fn refresh(
             }
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
+    let filament_ids = (0..filaments.len())
+        .map(|slot| lookup.filament_id(slot).map(str::to_owned))
+        .collect::<Vec<_>>();
     filament::apply(
         &mut result,
         project,
         &mut filaments,
         (&dirty, &mut dirty_out, &mut dirty_changed),
-        (refresh_unlisted, lookup.skip_modified_gcodes()),
+        (
+            refresh_unlisted,
+            lookup.skip_modified_gcodes(),
+            &filament_ids,
+        ),
     )?;
     if let RefreshScope::Filaments(Some(loaded)) = scope {
         loaded.apply_devices(&mut result, &filaments)?;
@@ -213,7 +263,7 @@ pub(super) fn refresh(
 }
 
 // Config.cpp:1149 converts authored JSON before preset defaults and inheritance.
-pub(super) fn normalize_authored_thumbnails(
+pub(in crate::profiles) fn normalize_authored_thumbnails(
     raw: &mut ProjectSettingsRaw,
 ) -> Result<(), SliceError> {
     let Some(value) = raw.get("thumbnails") else {
@@ -241,47 +291,6 @@ pub(super) fn system_name<'a>(name: &'a str, inherited: &'a [String], slot: usiz
         .map(String::as_str)
         .filter(|value| !value.is_empty())
         .unwrap_or(name)
-}
-
-/// `OrcaSlicer.cpp:1899-1909,2563-2593`: the three dimensions used by the
-/// retained-machine admission, with the same bounding-box and integer truncation.
-pub(super) fn printable_size(raw: &ProjectSettingsRaw) -> [i32; 3] {
-    let points = raw
-        .get("printable_area")
-        .map(point_pairs)
-        .unwrap_or_default();
-    let (width, depth) = if points.len() >= 4 {
-        let (min_x, max_x, min_y, max_y) = points.iter().skip(1).fold(
-            (points[0].0, points[0].0, points[0].1, points[0].1),
-            |(min_x, max_x, min_y, max_y), &(x, y)| {
-                (min_x.min(x), max_x.max(x), min_y.min(y), max_y.max(y))
-            },
-        );
-        ((max_x - min_x) as i32, (max_y - min_y) as i32)
-    } else {
-        (0, 0)
-    };
-    let height = raw
-        .get("printable_height")
-        .and_then(|value| value.token())
-        .and_then(|value| value.trim().parse::<f64>().ok())
-        .map_or(0, |value| value as i32);
-    [width, depth, height]
-}
-
-fn point_pairs(value: &RawConfigValue) -> Vec<(f64, f64)> {
-    let tokens: Vec<String> = match value {
-        RawConfigValue::List(values) => values.iter().filter_map(|value| value.token()).collect(),
-        RawConfigValue::Text(value) => value.split(';').map(str::to_owned).collect(),
-        _ => Vec::new(),
-    };
-    tokens
-        .iter()
-        .filter_map(|token| {
-            let (x, y) = token.trim().split_once('x')?;
-            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
-        })
-        .collect()
 }
 
 pub(in crate::profiles) fn strings(raw: &ProjectSettingsRaw, key: &str) -> Vec<String> {
