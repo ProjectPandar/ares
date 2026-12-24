@@ -177,6 +177,18 @@ pub(super) fn cli_used_filaments(models: &[CliModel]) -> std::collections::BTree
         .collect()
 }
 
+/// Whether the last 3MF has plates, and their count. Every 3MF read replaces `plate_data_src`
+/// (`OrcaSlicer.cpp:1757`).
+pub(super) fn last_plain_plates(models: &[CliModel]) -> Option<(bool, usize)> {
+    models.iter().rev().find_map(|model| match model {
+        CliModel::Plain(project, _) if project.cli_plate_data_src_present => {
+            Some((true, project.plates.len()))
+        }
+        CliModel::Plain(..) => Some((false, 1)),
+        _ => None,
+    })
+}
+
 fn set_cli_filament_slot(objects: &mut [ProjectObject], slot: Option<OrcaInt>) {
     let Some(slot) = slot else {
         return;
@@ -216,18 +228,8 @@ impl Project {
             return Self::merge_saved_project(*project, models);
         }
         let cli_used_filaments = cli_used_filaments(&models);
-        let last_plain = models.iter().rev().find_map(|model| match model {
-            CliModel::Plain(project, _) => {
-                Some((project.cli_plate_data_src_present, project.plates.len()))
-            }
-            _ => None,
-        });
-        let plate_data_src_present = last_plain.is_some_and(|(present, _)| present);
-        let plate_count = if plate_data_src_present {
-            last_plain.unwrap().1
-        } else {
-            1
-        };
+        let (plate_data_src_present, plate_count) =
+            last_plain_plates(&models).unwrap_or((false, 1));
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)

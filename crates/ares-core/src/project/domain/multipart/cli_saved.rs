@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    Project, ProjectInstance,
-    cli_stl::{CliModel, cli_used_filaments},
+    PlateMetadata, Project, ProjectInstance,
+    cli_stl::{CliModel, cli_used_filaments, last_plain_plates},
 };
 use crate::project::domain::object_id::ObjectIdCounter;
 
@@ -20,6 +20,14 @@ impl Project {
         // `Model::add_object` clones saved objects without carrying per-plate custom G-code.
         project.plates_custom_gcodes.clear();
         let count = models.len() as u32 + 1;
+        if let Some((present, plates)) = last_plain_plates(&models) {
+            project.cli_plate_data_src_present = present;
+            project.plates = (1..=plates as u32)
+                .map(|id| PlateMetadata::new(id, Vec::new()))
+                .collect();
+            project.documents.model_settings.plates.clear();
+            project.documents.plate_documents.clear();
+        }
         let saved_object_ids: Vec<u32> = project.objects.iter().map(|object| object.id).collect();
         let saved_plates: Vec<Vec<[u32; 3]>> = project
             .plates
