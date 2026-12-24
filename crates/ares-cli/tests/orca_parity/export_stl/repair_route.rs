@@ -324,7 +324,7 @@ fn compare_soup(name: &str, bytes: &[u8]) {
 }
 
 /// Raw `--repair` export bytes equal Native's on both routes.
-fn compare_covered(relative: &str) {
+pub(in crate::case_support) fn compare_covered(relative: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };

@@ -89,7 +89,13 @@ pub(super) fn projections(
         }
     }
     let span = minus(hi, lo);
-    let axis = (0..3).max_by(|&a, &b| span[a].total_cmp(&span[b])).unwrap();
+    let axis = (1..3).fold(0usize, |best, index| {
+        if span[index] > span[best] {
+            index
+        } else {
+            best
+        }
+    });
     let coord = |s: &Source| points[s.vertex][axis];
     queries.sort_by(|s, t| coord(s).total_cmp(&coord(t)));
     for (index, edge) in edges.iter().enumerate() {

@@ -18,6 +18,20 @@ fn decompose(x: f32) -> (i128, i32) {
     }
 }
 
+fn shl_fit(x: i128, bits: u32) -> Option<i128> {
+    if x == 0 {
+        return Some(0);
+    }
+    if bits >= 128 {
+        return None;
+    }
+    let width = 128 - x.unsigned_abs().leading_zeros();
+    if width + bits > 126 {
+        return None;
+    }
+    Some(x << bits)
+}
+
 pub(super) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i32> {
     let diff = |p: Point, q: Point| -> Option<[(i128, i32); 3]> {
         let mut out = [(0i128, 0i32); 3];
@@ -26,8 +40,7 @@ pub(super) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i
             let (mq, eq) = decompose(q[k]);
             let e = ep.min(eq);
             out[k] = (
-                mp.checked_shl((ep - e) as u32)?
-                    .checked_sub(mq.checked_shl((eq - e) as u32)?)?,
+                shl_fit(mp, (ep - e) as u32)?.checked_sub(shl_fit(mq, (eq - e) as u32)?)?,
                 e,
             );
         }
@@ -43,7 +56,7 @@ pub(super) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i
     let aligned = |rows: [(i128, i32); 3]| -> Option<[i128; 3]> {
         let mut out = [0i128; 3];
         for k in 0..3 {
-            out[k] = rows[k].0.checked_shl((rows[k].1 - common) as u32)?;
+            out[k] = shl_fit(rows[k].0, (rows[k].1 - common) as u32)?;
         }
         Some(out)
     };
@@ -66,8 +79,7 @@ pub(super) fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i3
             let (mr, er) = decompose(r[k]);
             let e = eq.min(er);
             out[k] = (
-                mq.checked_shl((eq - e) as u32)?
-                    .checked_sub(mr.checked_shl((er - e) as u32)?)?,
+                shl_fit(mq, (eq - e) as u32)?.checked_sub(shl_fit(mr, (er - e) as u32)?)?,
                 e,
             );
         }
@@ -77,8 +89,8 @@ pub(super) fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i3
     let common = u.iter().chain(v.iter()).map(|&(_, e)| e).min()?;
     let aligned = |rows: [(i128, i32); 2]| -> Option<[i128; 2]> {
         Some([
-            rows[0].0.checked_shl((rows[0].1 - common) as u32)?,
-            rows[1].0.checked_shl((rows[1].1 - common) as u32)?,
+            shl_fit(rows[0].0, (rows[0].1 - common) as u32)?,
+            shl_fit(rows[1].0, (rows[1].1 - common) as u32)?,
         ])
     };
     let (u, v) = (aligned(u)?, aligned(v)?);
