@@ -6,7 +6,7 @@
 
 use std::{ffi::OsString, path::Path};
 
-use super::{OrcaRunner, sweep_cli_support::compare_cli_keep_dev};
+use super::{OrcaRunner, sweep_cli_support::compare_cli};
 
 const FIXTURE: &str = "tests/parity/stl-filament-dev-options";
 
@@ -47,5 +47,5 @@ fn stl_filament_dev_options_match_native() {
         OsString::from("--prime-volume=60"),
         repo.join(FIXTURE).join("hole.stl").into_os_string(),
     ];
-    compare_cli_keep_dev(Path::new(&root), &argv, &runner);
+    compare_cli(Path::new(&root), &argv, &runner);
 }
