@@ -11,7 +11,9 @@ use super::super::plate_selection::{compute_colum_count, plate_origin_at};
 use super::{
     Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
 };
-use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
+use crate::project::{
+    CliPlatePlacement, effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue,
+};
 use crate::{
     Point2d, Point3d, SliceError,
     plater::{cli_recenter_bounds, cli_shrink_tower_bounds},
@@ -261,6 +263,7 @@ fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) 
 }
 
 fn translate_saved_plates(project: &mut Project, shifts: impl Iterator<Item = [f64; 2]>) {
+    project.cli_plate_placement = CliPlatePlacement::Translated;
     let offsets: BTreeMap<_, _> = project
         .plates
         .iter()
@@ -344,6 +347,7 @@ fn shift_stored_plate_anchors(
 }
 
 fn translate_plate(project: &mut Project, offset: [f64; 2]) {
+    project.cli_plate_placement = CliPlatePlacement::Translated;
     project.translate_all_instances(offset);
     let raw = &mut project.documents.project_settings_raw;
     shift_wipe_tower(raw, offset);

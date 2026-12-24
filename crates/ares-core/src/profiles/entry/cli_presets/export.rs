@@ -63,12 +63,8 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
+        retained: Option<(&NativeRefreshPresets, bool)>,
     ) -> Result<Vec<u8>, SliceError> {
-        if !self.is_bbl_family_3mf() {
-            return Err(SliceError::InvalidInput(
-                "expected a BBL-family 3MF".to_owned(),
-            ));
-        }
         let (input, loaded) = self.into_parts();
         let (composed, names) = {
             let embedded_raw = loaded
@@ -80,6 +76,10 @@ impl CliPresetProject {
                 false,
             )?
         };
+        let retained_refresh = retained.map(|(presets, uptodate)| {
+            crate::profiles::ProjectPresetRefresh::native(presets, false)
+                .with_cli_uptodate(uptodate)
+        });
         let profile = SelectedProfile {
             settings: composed.profile.settings(),
             profile_raw: &composed.raw,
@@ -87,7 +87,7 @@ impl CliPresetProject {
             validate_post_process: false,
             enable_timelapse,
             load_names: Some(&names),
-            retained_refresh: None,
+            retained_refresh,
             full_fff_config: None,
         };
         let (project, preparation) = Project::from_3mf_with_profiles(
