@@ -252,3 +252,23 @@ fn compare_two_filaments(
         &[model],
     );
 }
+
+/// Only an all-inner wall collection takes the inner wall filament
+/// (`ToolOrdering.cpp:144-165`), so a soluble one leaves mixed walls overridable.
+#[test]
+fn soluble_inner_wall_filament_keeps_mixed_walls_overridable() {
+    if OrcaRunner::from_env().unwrap().is_none() {
+        return;
+    }
+    compare_two_filaments(
+        "sweep-soluble-inner-wall-",
+        &[
+            ("flush_into_objects", json!("1")),
+            ("enable_prime_tower", json!("1")),
+            ("inner_wall_filament_id", json!("2")),
+            ("sparse_infill_filament_id", json!("2")),
+        ],
+        &[("filament_soluble", json!(["1"]))],
+        "20mm_cube.obj",
+    );
+}
