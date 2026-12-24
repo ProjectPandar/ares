@@ -254,6 +254,8 @@ mod preset_scalar_string_vectors;
 mod preset_vector_scalar_export;
 #[path = "third_party_files.rs"]
 mod third_party_files;
+#[path = "third_party_lift.rs"]
+mod third_party_lift;
 #[path = "third_party_orient.rs"]
 mod third_party_orient;
 
