@@ -15,6 +15,8 @@ mod cli_thumbnail_edges;
 mod cli_thumbnails;
 #[path = "cli_vendor_manifest_errors.rs"]
 mod cli_vendor_manifest_errors;
+#[path = "export_settings_variant_layout.rs"]
+mod export_settings_variant_layout;
 #[path = "filament_overlay_slots.rs"]
 mod filament_overlay_slots;
 #[path = "input_file_errors.rs"]
