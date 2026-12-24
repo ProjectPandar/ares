@@ -87,6 +87,8 @@ mod plain_multi_routes;
 mod plain_multi_support;
 #[path = "plain_slice_routes.rs"]
 mod plain_slice_routes;
+#[path = "plate_failures.rs"]
+mod plate_failures;
 #[path = "route_regressions.rs"]
 mod route_regressions;
 #[path = "saved_metadata_routes.rs"]
