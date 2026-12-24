@@ -1,6 +1,11 @@
 //! `docs/architecture/web-plate-assemble.md`: Assemble (`ObjectList::merge(true)`).
 
-use ares_core::{CutDowel, CutDowelShape, PlaterSession, SliceError};
+use std::io::{Cursor, Read};
+
+use ares_core::{
+    Clipboard, ConfigOverrides, CutDowel, CutDowelShape, FilamentTarget, PlaterSession,
+    ProjectVolumeType, SliceError, StlFile, StlImportOptions,
+};
 
 /// Two 50 x 14 x 12 prisms at (80, 50, 6) and (200, 80, 6) on a 270 x 270 bed.
 const TWO_OBJECTS: &[u8] =
@@ -13,6 +18,21 @@ const LAYER_RANGES: &[u8] =
     include_bytes!("../../../tests/parity/object-layer-profiles/transform-group-ranges.3mf");
 /// Ender-3 cube at (110, 110, 5).
 const CUBE: &[u8] = include_bytes!("../../../tests/parity/orca_cli_ender3.3mf");
+/// Two objects with wall_loops 3 (upper id 2) and 5 (lower id 4) and distinct part names.
+const ORDER: &[u8] = include_bytes!("../../../tests/parity/planar-cut/assemble-order.3mf");
+/// Object A = part + modifier, object B = one part with extruder 2.
+const FILAMENT_MODIFIER: &[u8] =
+    include_bytes!("../../../tests/parity/planar-cut/assemble-filament-modifier.3mf");
+/// Object A = part + support blocker, object B = one part with extruder 2.
+const FILAMENT_BLOCKER: &[u8] =
+    include_bytes!("../../../tests/parity/planar-cut/assemble-filament-blocker.3mf");
+const CUBE_STL: &[u8] = include_bytes!("../../../tests/parity/cube10.stl");
+/// Object 1 has layer range 5..8 (0.3), object 2 has 2..6 (0.15).
+const LAYER_RANGES_OVERLAP: &[u8] =
+    include_bytes!("../../../tests/parity/planar-cut/assemble-layer-ranges.3mf");
+/// Three objects ids 2, 3, 4; deleted object id 4 has wall_loops 5.
+const DELETED_ID: &[u8] =
+    include_bytes!("../../../tests/parity/planar-cut/assemble-deleted-id.3mf");
 
 fn load(bytes: &[u8]) -> PlaterSession {
     PlaterSession::load(bytes.to_vec()).unwrap()
@@ -173,4 +193,187 @@ fn assemble_refuses_invalid_selection_and_cut_objects() {
         cut.assemble(&objects, &[]),
         Err(SliceError::InvalidInput(_))
     ));
+}
+
+fn saved_model_settings(session: &PlaterSession) -> String {
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(saved)).unwrap();
+    let mut settings = String::new();
+    archive
+        .by_name("Metadata/model_settings.config")
+        .unwrap()
+        .read_to_string(&mut settings)
+        .unwrap();
+    settings
+}
+
+#[test]
+fn object_rows_merge_in_list_order_so_the_first_object_wins() {
+    let mut session = load(ORDER);
+    // The browser may pass the clicked lower row before the upper row.
+    session.assemble(&[1, 0], &[]).unwrap();
+    let assembly = &session.project().objects()[0];
+    let options = session.project().object_options(0);
+    assert_eq!(options.get("wall_loops").map(String::as_str), Some("3"));
+    assert_eq!(
+        assembly
+            .volumes()
+            .iter()
+            .map(|volume| volume.name())
+            .collect::<Vec<_>>(),
+        vec!["upper-part", "lower-part"]
+    );
+}
+
+#[test]
+fn filament_applies_after_each_member_sort() {
+    let mut modifier = load(FILAMENT_MODIFIER);
+    modifier.assemble(&[0, 1], &[]).unwrap();
+    let volumes = modifier.project().objects()[0].volumes();
+    assert_eq!(
+        volumes
+            .iter()
+            .map(|volume| volume.volume_type())
+            .collect::<Vec<_>>(),
+        vec![
+            ProjectVolumeType::ModelPart,
+            ProjectVolumeType::ModelPart,
+            ProjectVolumeType::ParameterModifier,
+        ]
+    );
+    assert_eq!(
+        volumes
+            .iter()
+            .map(|volume| volume.filament())
+            .collect::<Vec<_>>(),
+        vec![Some(1), Some(2), Some(2)]
+    );
+
+    let mut blocker = load(FILAMENT_BLOCKER);
+    blocker.assemble(&[0, 1], &[]).unwrap();
+    let volumes = blocker.project().objects()[0].volumes();
+    assert_eq!(
+        volumes
+            .iter()
+            .map(|volume| volume.volume_type())
+            .collect::<Vec<_>>(),
+        vec![
+            ProjectVolumeType::ModelPart,
+            ProjectVolumeType::ModelPart,
+            ProjectVolumeType::SupportBlocker,
+        ]
+    );
+    assert_eq!(
+        volumes
+            .iter()
+            .map(|volume| volume.filament())
+            .collect::<Vec<_>>(),
+        vec![Some(1), Some(2), Some(2)]
+    );
+}
+
+#[test]
+fn a_single_part_keeps_its_own_extruder_when_its_object_has_none() {
+    let files = [
+        StlFile {
+            name: "first.stl",
+            bytes: CUBE_STL,
+        },
+        StlFile {
+            name: "second.stl",
+            bytes: CUBE_STL,
+        },
+    ];
+    let mut session = PlaterSession::load_stl_files(
+        &files,
+        StlImportOptions {
+            as_multipart: false,
+            auto_drop: true,
+        },
+    )
+    .unwrap();
+    let object = &session.project().objects()[0];
+    assert_eq!(object.filament(), None);
+    let part = FilamentTarget {
+        object: object.id(),
+        volume: Some(object.volumes()[0].id()),
+    };
+    session.set_filament(&[part], (2, 2)).unwrap();
+    session.assemble(&[0, 1], &[]).unwrap();
+    let volumes = session.project().objects()[0].volumes();
+    assert_eq!(
+        volumes
+            .iter()
+            .map(|volume| volume.filament())
+            .collect::<Vec<_>>(),
+        vec![Some(2), None]
+    );
+}
+
+#[test]
+fn overlapping_layer_ranges_are_stored_sorted_by_bounds() {
+    let mut session = load(LAYER_RANGES_OVERLAP);
+    session.assemble(&[0, 1], &[]).unwrap();
+    let ranges = session.project().objects()[0].layer_config_ranges();
+    assert_eq!(
+        ranges
+            .iter()
+            .map(|range| (range.min_z(), range.max_z()))
+            .collect::<Vec<_>>(),
+        vec![(2.0, 6.0), (5.0, 8.0)]
+    );
+}
+
+#[test]
+fn deleting_the_highest_object_does_not_reuse_its_loaded_settings() {
+    let fixture = DELETED_ID;
+    let mut assemble = load(fixture);
+    assemble.delete_object(2).unwrap();
+    assemble.assemble(&[0, 1], &[]).unwrap();
+    assert_eq!(
+        assemble
+            .project()
+            .objects()
+            .iter()
+            .map(|object| object.id())
+            .collect::<Vec<_>>(),
+        vec![5]
+    );
+    let settings = saved_model_settings(&assemble);
+    assert!(!settings.contains("wall_loops"));
+
+    let mut paste = load(fixture);
+    paste.delete_object(2).unwrap();
+    let mut clipboard = Clipboard::default();
+    paste.copy_objects(&[(0, 0)], &mut clipboard).unwrap();
+    paste.paste_objects(&clipboard).unwrap();
+    assert_eq!(
+        paste
+            .project()
+            .objects()
+            .iter()
+            .map(|object| object.id())
+            .collect::<Vec<_>>(),
+        vec![2, 3, 5]
+    );
+    let settings = saved_model_settings(&paste);
+    assert!(!settings.contains("wall_loops"));
+
+    let mut clone = load(fixture);
+    clone.delete_object(2).unwrap();
+    let mut clipboard = Clipboard::default();
+    clone
+        .clone_objects(&[(0, 0)], 1, None, &mut clipboard)
+        .unwrap();
+    assert_eq!(
+        clone
+            .project()
+            .objects()
+            .iter()
+            .map(|object| object.id())
+            .collect::<Vec<_>>(),
+        vec![2, 3, 5]
+    );
+    let settings = saved_model_settings(&clone);
+    assert!(!settings.contains("wall_loops"));
 }
