@@ -183,7 +183,7 @@ fn compare(label: &str, root: &Path, native: &Outcome, ares: &Outcome) {
     }
 }
 
-pub(super) fn check(
+pub(crate) fn check(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
@@ -194,7 +194,7 @@ pub(super) fn check(
     check_edits(runner, root, label, &edits, route);
 }
 
-pub(super) fn check_edits(
+pub(crate) fn check_edits(
     runner: &OrcaRunner,
     root: &Path,
     label: &str,
