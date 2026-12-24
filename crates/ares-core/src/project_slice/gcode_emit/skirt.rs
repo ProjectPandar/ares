@@ -106,21 +106,6 @@ impl SkirtPlan {
         self.occupied_hull.iter().flat_map(Polygon::points).copied()
     }
 
-    pub(super) fn covered_bounds(&self, scale: CoordinateScale) -> Option<(f64, f64, f64, f64)> {
-        let mut bounds = None::<(f64, f64, f64, f64)>;
-        for point in self.covered_points() {
-            let x = scale.unscale(point.x());
-            let y = scale.unscale(point.y());
-            bounds = Some(match bounds {
-                Some((min_x, min_y, max_x, max_y)) => {
-                    (min_x.min(x), min_y.min(y), max_x.max(x), max_y.max(y))
-                }
-                None => (x, y, x, y),
-            });
-        }
-        bounds
-    }
-
     /// Emits the loops for `layer_index`, split at the seam point
     /// (`GCode.cpp:4334-4359`, `GCode.cpp:4435-4441`).
     pub(super) fn emit(
