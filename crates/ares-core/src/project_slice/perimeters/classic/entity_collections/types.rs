@@ -53,7 +53,8 @@ impl ExtrusionEntity {
     pub(in crate::project_slice) const fn inset_idx(&self) -> i32 {
         match self {
             Self::Loop(loop_) => loop_.inset_idx,
-            Self::MultiPath(_) | Self::Path(_) => -1,
+            Self::MultiPath(multi) => multi.inset_idx,
+            Self::Path(_) => -1,
         }
     }
 
@@ -108,4 +109,7 @@ pub(in crate::project_slice) struct OrderedExtrusionLoop {
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::project_slice) struct ExtrusionMultiPath {
     pub(in crate::project_slice) paths: Vec<ExtrusionPath>,
+    /// `ExtrusionEntity::inset_idx` (`PerimeterGenerator.cpp:595`): open
+    /// Arachne wall lines keep their source inset index; slicedata has none.
+    pub(in crate::project_slice) inset_idx: i32,
 }

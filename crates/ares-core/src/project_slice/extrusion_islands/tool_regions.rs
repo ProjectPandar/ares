@@ -50,6 +50,13 @@ pub(in crate::project_slice) fn wall_role(entity: &ExtrusionEntity) -> Extrusion
     }
 }
 
+pub(in crate::project_slice) fn is_inner_wall(entity: &ExtrusionEntity) -> bool {
+    match entity.inset_idx() {
+        inset if inset >= 0 => inset > 0,
+        _ => wall_role(entity) == ExtrusionRole::Perimeter,
+    }
+}
+
 pub(super) fn collect(layer: &LayerFillEntities) -> Vec<RegionToolUsage> {
     let mut regions = layer
         .perimeter_ranges
@@ -59,10 +66,7 @@ pub(super) fn collect(layer: &LayerFillEntities) -> Vec<RegionToolUsage> {
             inner_wall: layer.perimeters[range.clone()]
                 .iter()
                 .flat_map(|collection| &collection.entities)
-                .any(|entity| match entity.inset_idx() {
-                    ..0 => wall_role(entity) == ExtrusionRole::Perimeter,
-                    inset => inset > 0,
-                }),
+                .any(is_inner_wall),
             ..RegionToolUsage::default()
         })
         .collect::<Vec<_>>();

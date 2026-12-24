@@ -210,7 +210,7 @@ pub(in crate::project_slice) fn traverse_extrusions(
                     .windows(2)
                     .all(|pair| pair[0].polyline.points.last() == pair[1].polyline.points.first())
             );
-            append_open_multi_path(&mut collection, paths);
+            append_open_multi_path(&mut collection, paths, extrusion.inset_index as i32);
         }
     }
 
@@ -224,7 +224,11 @@ pub(in crate::project_slice) fn traverse_extrusions(
 /// Open wall lines append `ExtrusionMultiPath` entities, splitting into a new
 /// entity when consecutive sub-paths do not chain end-to-start
 /// (`PerimeterGenerator.cpp:546-566`).
-fn append_open_multi_path(collection: &mut ExtrusionEntityCollection, paths: Vec<ExtrusionPath>) {
+fn append_open_multi_path(
+    collection: &mut ExtrusionEntityCollection,
+    paths: Vec<ExtrusionPath>,
+    inset_idx: i32,
+) {
     let mut paths = paths.into_iter();
     let mut current = vec![paths.next().expect("an open wall line has a path")];
     for path in paths {
@@ -240,6 +244,7 @@ fn append_open_multi_path(collection: &mut ExtrusionEntityCollection, paths: Vec
                 .entities
                 .push(ExtrusionEntity::MultiPath(ExtrusionMultiPath {
                     paths: std::mem::take(&mut current),
+                    inset_idx,
                 }));
         }
         current.push(path);
@@ -248,6 +253,7 @@ fn append_open_multi_path(collection: &mut ExtrusionEntityCollection, paths: Vec
         .entities
         .push(ExtrusionEntity::MultiPath(ExtrusionMultiPath {
             paths: current,
+            inset_idx,
         }));
 }
 
