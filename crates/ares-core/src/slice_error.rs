@@ -149,6 +149,13 @@ pub enum SliceError {
         wall_loops: i32,
         sparse_infill_density: f64,
     },
+    /// Bed exclusion polygons cover the whole printable bed (`Model.cpp:3263`).
+    BedExcludeCoversBed {
+        plate_index: u32,
+        layer_height: f64,
+        wall_loops: i32,
+        sparse_infill_density: f64,
+    },
     /// The motion writer cannot encode a non-finite feedrate.
     NonFiniteFeedrate {
         plate_index: u32,
@@ -311,6 +318,7 @@ impl fmt::Display for SliceError {
                 let head = if *extruder == 0 { "left" } else { "right" };
                 write!(f, "Grouping error: {filament_type} cannot be placed in the {head} nozzle")
             }
+            Self::BedExcludeCoversBed { .. } => f.write_str("bed exclusion leaves no printable area"),
             Self::NonFiniteFeedrate { .. } => f.write_str("non-finite feedrate cannot be emitted"),
             Self::EmptyFirstLayers { object_names, .. } => write_empty_first_layers(f, object_names),
             Self::Validate { message, .. }

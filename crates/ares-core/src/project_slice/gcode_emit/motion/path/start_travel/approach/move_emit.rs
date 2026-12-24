@@ -230,7 +230,7 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                (first_travel_comment, z_travel_precision),
+                (first_travel_comment, z_travel_precision.clone()),
             );
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
@@ -309,7 +309,7 @@ pub(super) fn emit_approach_move(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                (first_travel_comment, z_travel_precision),
+                (first_travel_comment, z_travel_precision.clone()),
             );
             let z_feedrate = travel::lift_z_feedrate(state);
             output.extend_from_slice(
@@ -359,7 +359,7 @@ pub(super) fn emit_approach_move(
             (travel_x, travel_y),
             xy_feedrate,
             if split_position {
-                (first_travel_comment, z_travel_precision)
+                (first_travel_comment, z_travel_precision.clone())
             } else {
                 ("", xy_travel_precision)
             },

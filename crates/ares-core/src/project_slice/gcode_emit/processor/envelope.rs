@@ -8,6 +8,7 @@ impl ProcessorLimits {
         bbl_printer: bool,
     ) -> Self {
         Self {
+            plate_index: traversal.project.first_plate_id(),
             ..Self::from_config(
                 &traversal.resolved.views.full.printer.machine,
                 traversal.resolved.views.full.printer.gcode.gcode_flavor,
@@ -37,6 +38,7 @@ impl ProcessorLimits {
             &defaults
         };
         Self {
+            plate_index: 1,
             print_acceleration: normal(&machine.machine_max_acceleration_extruding),
             retract_acceleration: normal(&machine.machine_max_acceleration_retracting),
             travel_acceleration: if gcode_flavor.supports_separate_travel_acceleration() {

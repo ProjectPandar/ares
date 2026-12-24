@@ -196,7 +196,13 @@ fn travel_to_origin(output: &mut Vec<u8>, state: &mut EmitState) {
             for &(x, y) in &gcode[2..] {
                 let live_z = state.writer_z.unwrap_or(nominal_z);
                 let feedrate = origin_feedrate(state, x, y, live_z);
-                path::xy_with_comment(output, state, (x, y), feedrate, (comment, precision));
+                path::xy_with_comment(
+                    output,
+                    state,
+                    (x, y),
+                    feedrate,
+                    (comment, precision.clone()),
+                );
                 state.x = x;
                 state.y = y;
                 state.current_feedrate = feedrate;
