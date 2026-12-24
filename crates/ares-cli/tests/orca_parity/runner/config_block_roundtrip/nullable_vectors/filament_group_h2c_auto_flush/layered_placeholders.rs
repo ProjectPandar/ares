@@ -258,3 +258,16 @@ fn h2c_layered_first_filaments_of_each_object_match_native() {
     let native = compare_layered("h2c-layered-first-filaments-by-object-", &project);
     assert_eq!(values(&native, "FILE", "ff"), ["0,1"]);
 }
+
+#[test]
+fn generic_two_heads_tower_interface_temperature_matches_native() {
+    let updates = json!({
+        "printer_model": "Generic Two Head",
+        "extruder_max_nozzle_count": ["1", "1"],
+        "enable_prime_tower": "1",
+    });
+    let project = cubes(updates, SHORT_LAST_TWO);
+    let native = compare_static("generic-two-heads-interface-temperature-", &project);
+    assert!(values(&native, "CF", "nt").len() > 1);
+    assert!(values(&native, "FS", "nt").len() > 1);
+}
