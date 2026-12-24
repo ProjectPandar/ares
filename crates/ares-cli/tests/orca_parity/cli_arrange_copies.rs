@@ -384,5 +384,5 @@ fn plate_gcodes(cwd: &Path) -> Vec<String> {
     plates
 }
 
-#[path = "cli_arrange_copies/rr2.rs"]
-mod rr2;
+#[path = "cli_arrange_copies/edge_cases.rs"]
+mod edge_cases;

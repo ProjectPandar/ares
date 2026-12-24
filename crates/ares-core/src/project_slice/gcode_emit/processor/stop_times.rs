@@ -2,6 +2,7 @@
 //! GCodeProcessor.cpp:576-579,1098-1101,1260-1293,5715.
 
 use super::time::minutes;
+use crate::SliceError;
 
 struct StopTime {
     g1_id: usize,
@@ -36,24 +37,32 @@ impl StopTimes {
         self.stops.is_empty()
     }
 
-    pub(super) fn exporter(&self, total: f64) -> StopExport<'_> {
-        StopExport {
+    pub(super) fn exporter(
+        &self,
+        total: f64,
+        nonfinite: SliceError,
+    ) -> Result<StopExport<'_>, SliceError> {
+        Ok(StopExport {
             stops: &self.stops,
-            last: minutes(total),
-        }
+            last: minutes(total).map_err(|()| nonfinite.clone())?,
+            nonfinite,
+        })
     }
 }
 
 pub(super) struct StopExport<'a> {
     stops: &'a [StopTime],
     last: u64,
+    nonfinite: SliceError,
 }
 
 impl StopExport<'_> {
-    pub(super) fn initial(&mut self, emit_integer: bool) -> Option<String> {
-        let first = self.stops.first()?;
-        self.last = minutes(f64::from(first.elapsed));
-        emit_integer.then(|| format!("M73 C{}\n", self.last))
+    pub(super) fn initial(&mut self, emit_integer: bool) -> Result<Option<String>, SliceError> {
+        let Some(first) = self.stops.first() else {
+            return Ok(None);
+        };
+        self.last = minutes(f64::from(first.elapsed)).map_err(|()| self.nonfinite.clone())?;
+        Ok(emit_integer.then(|| format!("M73 C{}\n", self.last)))
     }
 
     pub(super) fn progress(
@@ -61,13 +70,15 @@ impl StopExport<'_> {
         elapsed: f32,
         next: Option<f32>,
         emit_integer: bool,
-    ) -> Option<String> {
+    ) -> Result<Option<String>, SliceError> {
         let index = self.upper_bound(elapsed);
-        let stop = self.stops.get(index)?;
+        let Some(stop) = self.stops.get(index) else {
+            return Ok(None);
+        };
         let remaining = stop.elapsed - elapsed;
-        let to_export = minutes(f64::from(remaining));
+        let to_export = minutes(f64::from(remaining)).map_err(|()| self.nonfinite.clone())?;
         if self.last == to_export {
-            return None;
+            return Ok(None);
         }
         if to_export == 0 {
             let is_last = match next {
@@ -84,16 +95,16 @@ impl StopExport<'_> {
                 }
             };
             if !is_last {
-                return None;
+                return Ok(None);
             }
             if index + 1 != self.stops.len() {
                 // The fractional formatter bypasses disable_m73 (:1242-1246, :1504).
                 self.last = to_export;
-                return Some(format!("M73 C{}\n", fraction(remaining)));
+                return Ok(Some(format!("M73 C{}\n", fraction(remaining))));
             }
         }
         self.last = to_export;
-        emit_integer.then(|| format!("M73 C{to_export}\n"))
+        Ok(emit_integer.then(|| format!("M73 C{to_export}\n")))
     }
 
     // Preserve std::upper_bound's traversal: a SYNC-flushed registration may

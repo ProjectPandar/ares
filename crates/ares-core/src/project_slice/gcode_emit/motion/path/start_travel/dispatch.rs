@@ -113,7 +113,7 @@ pub(super) fn emit_retracted_first_travel(
                 state,
                 (travel_x, travel_y),
                 state.travel_feedrate,
-                (first_travel_comment, precision),
+                (first_travel_comment, precision.clone()),
             );
             // `_travel_to_z(.., comment)` repeats the travel comment on the
             // re-statement (`GCodeWriter.cpp:777`).
@@ -150,7 +150,7 @@ pub(super) fn emit_retracted_first_travel(
             state,
             (travel_x, travel_y),
             state.travel_feedrate,
-            (first_travel_comment, precision),
+            (first_travel_comment, precision.clone()),
         );
         output.extend_from_slice(
             format!(
