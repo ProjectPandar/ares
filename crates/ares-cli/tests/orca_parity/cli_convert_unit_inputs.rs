@@ -72,6 +72,9 @@ const FIXTURES: &[(&str, &[u8])] = &[
 #[path = "cli_convert_unit_inputs/single_3mf_transforms.rs"]
 mod single_3mf_transforms;
 
+#[path = "cli_convert_unit_inputs/settings_only.rs"]
+mod settings_only;
+
 #[test]
 fn obj_inch_convert_unit_slices_like_native() {
     compare("obj-inch", &["inch.obj"]);
