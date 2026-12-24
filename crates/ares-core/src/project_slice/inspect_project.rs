@@ -13,6 +13,8 @@ pub struct CliInspectOptions<'a> {
     pub ensure_on_bed: bool,
     pub repair: bool,
     pub preloaded: Option<Project>,
+    pub clone_objects: &'a [i32],
+    pub load_filament_ids: &'a [i32],
 }
 
 /// Loads one or more direct inputs for CLI inspection without slicing them:
@@ -85,7 +87,16 @@ pub fn load_cli_inspect_project_with_options(
                 }
             }
             Some(ext) if ext.eq_ignore_ascii_case("obj") => crate::CliModel::obj(input, filename)?,
-            _ => crate::ImportedStl::read(input, filename)?.into(),
+            _ => {
+                let mut stl = crate::ImportedStl::read(input, filename)?;
+                if let Some(&slot) = options.load_filament_ids.get(index).filter(|&&id| id > 0) {
+                    stl = stl.with_cli_filament_slot(Some(slot));
+                }
+                if let Some(&count) = options.clone_objects.get(index).filter(|&&count| count > 1) {
+                    stl = stl.with_cli_clone_count(count as u16);
+                }
+                stl.into()
+            }
         };
         models.push(model);
     }

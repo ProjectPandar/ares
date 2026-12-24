@@ -364,7 +364,7 @@ mod mapping;
 pub(crate) mod plate;
 mod preset_stages;
 mod report;
-mod slicedata;
+pub(crate) mod slicedata;
 pub(crate) mod slicing;
 mod technology;
 pub(super) use exit::substitution_warnings;

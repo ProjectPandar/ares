@@ -259,6 +259,8 @@ fn inspect_options<'a>(
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
         preloaded,
+        clone_objects: &args.clone_objects,
+        load_filament_ids: &args.load_filament_ids,
     }
 }
 
