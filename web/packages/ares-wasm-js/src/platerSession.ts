@@ -7,6 +7,7 @@ import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.
 import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
+  CoordinateType,
   ArrangeSettingsModel,
   FilamentTarget,
   FlushingVolumes,
@@ -148,23 +149,38 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     objects: readonly number[],
     parent: "selection" | "plate" = "selection",
   ): Promise<PlaterLayout> => this.edit({ op: "align", alignType, parent, objects });
+  alignInstances = (
+    instances: readonly (readonly [number, number])[],
+    alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
+    parent: "selection" | "plate",
+    coordinates: CoordinateType,
+  ): Promise<PlaterLayout> => this.edit({ op: "align", alignType, parent, instances, coordinates });
   distribute = (distributeType: "x" | "y" | "z", objects: readonly number[]): Promise<PlaterLayout> =>
     this.edit({ op: "distribute", distributeType, objects });
+  distributeInstances = (
+    instances: readonly (readonly [number, number])[],
+    distributeType: "x" | "y" | "z",
+    coordinates: CoordinateType,
+  ): Promise<PlaterLayout> => this.edit({ op: "distribute", distributeType, instances, coordinates });
   alignParts = (
     object: number,
     instance: number,
     volumes: readonly number[],
     mode: "instance" | "volume",
     alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
-    parent: "selection" | "plate" = "selection",
-  ): Promise<PlaterLayout> => this.edit({ op: "alignParts", object, instance, volumes, mode, alignType, parent });
+    parent: "selection" | "plate",
+    coordinates: CoordinateType,
+  ): Promise<PlaterLayout> =>
+    this.edit({ op: "alignParts", object, instance, volumes, mode, alignType, parent, coordinates });
   distributeParts = (
     object: number,
     instance: number,
     volumes: readonly number[],
     mode: "instance" | "volume",
     distributeType: "x" | "y" | "z",
-  ): Promise<PlaterLayout> => this.edit({ op: "distributeParts", object, instance, volumes, mode, distributeType });
+    coordinates: CoordinateType,
+  ): Promise<PlaterLayout> =>
+    this.edit({ op: "distributeParts", object, instance, volumes, mode, distributeType, coordinates });
   fillBedWithCopies = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>
     this.edit({ op: "fillBedWithCopies", object, instance, settings });
   fillBedWithInstances = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>

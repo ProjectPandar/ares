@@ -38,7 +38,7 @@ export function partsSelection(scene: Scene | null, targets: readonly FilamentSe
           .map((target) => object.volumes.findIndex(({ id }) => id === target.volume))
           .filter((index) => index >= 0),
       ),
-    ];
+    ].sort((a, b) => a - b);
     if (volumes.length === 0) return null;
     return {
       object: objectIndex,

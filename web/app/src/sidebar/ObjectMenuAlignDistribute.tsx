@@ -89,7 +89,7 @@ export function ObjectMenuAlignDistribute(props: Props) {
           disabled={disabled || !distributeEnabled || (type === "z" && !zAllowed)}
           onClick={() => {
             onClose();
-            if (parts) void distributeParts(parts.object, parts.instance, parts.volumes, parts.mode, type);
+            if (parts) void distributeParts(parts.object, parts.instance, parts.volumes, parts.mode, type, "world");
             else if (object) void OBJECT_DISTRIBUTE[type](object.objects);
           }}
         >
@@ -105,7 +105,8 @@ export function ObjectMenuAlignDistribute(props: Props) {
           disabled={disabled || !alignEnabled || (!!z && !zAllowed)}
           onClick={() => {
             onClose();
-            if (parts) void alignParts(parts.object, parts.instance, parts.volumes, parts.mode, type, "selection");
+            if (parts)
+              void alignParts(parts.object, parts.instance, parts.volumes, parts.mode, type, "selection", "world");
             else if (object) void OBJECT_ALIGN[type](object.objects);
           }}
         >
