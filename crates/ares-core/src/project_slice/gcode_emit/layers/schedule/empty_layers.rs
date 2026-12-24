@@ -202,6 +202,7 @@ pub(super) fn collect(
             level: WarningLevel::Critical,
             message_type: SlicingNotificationType::EmptyGcodeLayers,
             message,
+            link: None,
         };
         // PrintBase.hpp:305–330 sends another print-step status only if this warning changed.
         if warnings.last() != Some(&warning) {

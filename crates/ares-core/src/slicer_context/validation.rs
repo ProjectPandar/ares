@@ -1,4 +1,5 @@
 use super::SlicerContext;
+use crate::ValidationWarning;
 
 impl<'a> SlicerContext<'a> {
     /// Receives a selected saved CLI plate's successful validation advisories before slicing.
@@ -8,16 +9,16 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
-    pub(crate) fn report_validation_warnings(&mut self, warnings: &[String]) {
+    pub(crate) fn report_validation_warnings(&mut self, warnings: &[ValidationWarning]) {
         for warning in warnings {
             self.validation_warnings.push(warning.clone());
             if let Some(callback) = &mut self.validation_warning {
-                callback(warning);
+                callback(&warning.message);
             }
         }
     }
 
-    pub(crate) fn take_validation_warnings(&mut self) -> Vec<String> {
+    pub(crate) fn take_validation_warnings(&mut self) -> Vec<ValidationWarning> {
         std::mem::take(&mut self.validation_warnings)
     }
 }

@@ -3,8 +3,8 @@
 //! keep-outs and per-extruder collision volumes, first hit returns.
 
 use crate::{
-    DynamicPrintConfig, Project, ProjectFilamentMapMode, ProjectObject, ProjectVolumeType,
-    SliceError,
+    DynamicPrintConfig, ObjectRef, Project, ProjectFilamentMapMode, ProjectObject,
+    ProjectVolumeType, SliceError, WarningLink,
     bed_exclusion::{
         BedExcludeRegion, ExclusionFilamentMap, bed_exclusion_extruder_for_filament,
         get_bed_excluded_regions_by_extruder, model_part_intersects_region,
@@ -76,6 +76,7 @@ impl Exclusion {
         let settings = &resolved.views.full;
         let source = &project.objects()[object.source_object_index];
         let instance = &source.instances()[instance_index];
+        let link = WarningLink::object(ObjectRef::from_instance(source, instance));
         if self.automatic && self.is_bbl {
             if intersects_any(source, instance.transform(), &self.groups[0], false) {
                 return Err(super::layered_clearance::collision(
@@ -85,6 +86,7 @@ impl Exclusion {
                         "{} is too close to exclusion area. There may be collisions when printing.\n",
                         source.name()
                     ),
+                    Some(link.clone()),
                 ));
             }
             if self
@@ -99,6 +101,7 @@ impl Exclusion {
                         "{} intersects collision volumes for every available extruder.\n",
                         source.name()
                     ),
+                    Some(link.clone()),
                 ));
             }
             return Ok(());
@@ -139,6 +142,7 @@ impl Exclusion {
                     "{} is too close to exclusion area. There may be collisions when printing.\n",
                     source.name()
                 ),
+                Some(link),
             ));
         }
         if let Some(extruder) =
@@ -152,6 +156,7 @@ impl Exclusion {
                     source.name(),
                     extruder
                 ),
+                Some(link),
             ));
         }
         Ok(())

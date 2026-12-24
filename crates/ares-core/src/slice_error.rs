@@ -3,7 +3,9 @@ use std::fmt;
 mod slicing;
 mod support;
 mod types;
+mod validation;
 pub use types::*;
+pub use validation::ValidationData;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SliceError {
@@ -108,6 +110,7 @@ pub enum SliceError {
         layer_height: f64,
         wall_loops: i32,
         sparse_infill_density: f64,
+        validation: Box<ValidationData>,
     },
     SequentialPrintCollision {
         message: String,
@@ -115,6 +118,7 @@ pub enum SliceError {
         layer_height: f64,
         wall_loops: i32,
         sparse_infill_density: f64,
+        validation: Box<ValidationData>,
     },
     FilamentsDifferentTemperature {
         message: String,
@@ -122,6 +126,7 @@ pub enum SliceError {
         layer_height: f64,
         wall_loops: i32,
         sparse_infill_density: f64,
+        validation: Box<ValidationData>,
     },
     LayeredPrintCollision {
         message: String,
@@ -129,6 +134,7 @@ pub enum SliceError {
         layer_height: f64,
         wall_loops: i32,
         sparse_infill_density: f64,
+        validation: Box<ValidationData>,
     },
     CustomGCode {
         message: String,

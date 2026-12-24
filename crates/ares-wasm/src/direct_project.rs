@@ -1,7 +1,7 @@
 use ares_core::{GenerationMetadata, PresetCatalogHandle, SlicerContext};
 use wasm_bindgen::prelude::*;
 
-use crate::{PresetCatalog, SliceOutput, parse_overrides};
+use crate::{PresetCatalog, SliceFailure, SliceOutput, parse_overrides};
 
 #[wasm_bindgen(js_name = sliceProjectPlateWithCatalog)]
 pub async fn slice_project_plate_with_catalog(
@@ -28,7 +28,7 @@ pub async fn slice_project_plate_with_catalog(
         SlicerContext::new(0),
     )
     .await
-    .map_err(crate::slice_error_js)
+    .map_err(crate::slice_failure_js)
 }
 
 #[wasm_bindgen(js_name = sliceProjectPlateProcessedWithCatalog)]
@@ -38,14 +38,14 @@ pub async fn slice_project_plate_processed_with_catalog(
     overrides_json: Option<String>,
     catalog_json: Option<String>,
 ) -> Result<SliceOutput, JsValue> {
-    slice_project_plate_processed_with_catalog_bytes(
+    slice_project_plate_processed_with_catalog_failure_bytes(
         input,
         plate,
         overrides_json.as_deref(),
         catalog_json.as_deref(),
     )
     .await
-    .map_err(|error| JsValue::from_str(&error))
+    .map_err(|error| error.js_value())
 }
 
 /// Reuses a loaded `PresetCatalog` handle directly without re-parsing `catalog_json`.
@@ -63,8 +63,9 @@ pub fn slice_project_plate_processed_with_catalog_handle(
         Some(&catalog.handle),
         SlicerContext::new(0),
     ))
+    .map_err(SliceFailure::from)
     .and_then(|res| res)
-    .map_err(|error| JsValue::from_str(&error))
+    .map_err(|error| error.js_value())
 }
 
 pub async fn slice_project_plate_processed_with_catalog_bytes(
@@ -73,10 +74,28 @@ pub async fn slice_project_plate_processed_with_catalog_bytes(
     overrides_json: Option<&str>,
     catalog_json: Option<&str>,
 ) -> Result<SliceOutput, String> {
+    slice_project_plate_processed_with_catalog_failure_bytes(
+        input,
+        plate,
+        overrides_json,
+        catalog_json,
+    )
+    .await
+    .map_err(|failure| failure.message)
+}
+
+/// Same as `slice_project_plate_processed_with_catalog_bytes`, keeping the
+/// validation link target and warnings collected before the error.
+pub async fn slice_project_plate_processed_with_catalog_failure_bytes(
+    input: Vec<u8>,
+    plate: Option<u32>,
+    overrides_json: Option<&str>,
+    catalog_json: Option<&str>,
+) -> Result<SliceOutput, SliceFailure> {
     let catalog = catalog_json
         .map(PresetCatalogHandle::from_json)
         .transpose()
-        .map_err(|error| error.to_string())?;
+        .map_err(SliceFailure::from)?;
     slice_project_plate_processed_with_handle(
         &input,
         plate,
@@ -161,8 +180,9 @@ fn slice_with_plugin(
         catalog,
         SlicerContext::new(0).with_plugin_session(&mut session),
     ))
+    .map_err(SliceFailure::from)
     .and_then(|result| result)
-    .map_err(|error| js_sys::Error::new(&error).into())
+    .map_err(|error| error.js_value())
 }
 
 async fn slice_project_plate_processed_with_handle(
@@ -171,8 +191,8 @@ async fn slice_project_plate_processed_with_handle(
     overrides_json: Option<&str>,
     catalog: Option<&PresetCatalogHandle>,
     context: SlicerContext<'_>,
-) -> Result<SliceOutput, String> {
-    let overrides = parse_overrides(overrides_json)?;
+) -> Result<SliceOutput, SliceFailure> {
+    let overrides = parse_overrides(overrides_json).map_err(SliceFailure::from)?;
     let (output, custom_gcodes) =
         ares_core::slice_project_plate_processed_validated_with_custom_gcodes(
             input,
@@ -185,6 +205,6 @@ async fn slice_project_plate_processed_with_handle(
             context,
         )
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(SliceFailure::from_error)?;
     Ok(SliceOutput::from_processed(output).with_custom_gcodes(&custom_gcodes))
 }

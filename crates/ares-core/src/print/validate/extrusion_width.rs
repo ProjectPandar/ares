@@ -1,34 +1,56 @@
 //! Print.cpp:1524-1556,1627-1692: nozzle-dependent height/width bounds.
 use crate::print::nozzle_diameters::NozzleDiameters;
-use crate::project::effective_config::{
-    types::{BoundedProjectUsage, BoundedResolvedProjectConfig},
-    usage,
-};
+use crate::project::effective_config::types::BoundedResolvedProjectConfig;
 use crate::project_slice::support_and_interface_widths;
 use crate::{
-    FloatOrPercent, ObjectOptions, OrcaInts, ProcessSupportStyle, ProcessSupportType,
-    ProjectSettings, RegionOptions, SliceError,
+    FloatOrPercent, ObjectOptions, ObjectRef, OrcaInts, PrintValidationKind, ProcessSupportStyle,
+    ProcessSupportType, Project, ProjectSettings, RegionOptions, SliceError, WarningLink,
 };
 
-const ORGANIC_SUPPORT_DIAMETER_EPSILON: f64 = 1e-4;
+mod flat;
 
-macro_rules! region_widths {
-    ($region:expr) => {
-        [
-            $region.inner_wall_line_width,
-            $region.outer_wall_line_width,
-            $region.sparse_infill_line_width,
-            $region.internal_solid_infill_line_width,
-            $region.top_surface_line_width,
-            $region.skin_infill_line_width,
-            $region.skeleton_infill_line_width,
-        ]
-    };
+pub(super) use flat::{flat_usage, flat_validate};
+
+const ORGANIC_SUPPORT_DIAMETER_EPSILON: f64 = 1e-4;
+pub(super) const REGION_WIDTH_KEYS: [&str; 7] = [
+    "inner_wall_line_width",
+    "outer_wall_line_width",
+    "sparse_infill_line_width",
+    "internal_solid_infill_line_width",
+    "top_surface_line_width",
+    "skin_infill_line_width",
+    "skeleton_infill_line_width",
+];
+
+struct WidthContext<'a> {
+    settings: &'a ProjectSettings,
+    plate: u32,
+    link: Option<&'a ObjectRef>,
+}
+
+impl WidthContext<'_> {
+    fn error(&self, option_key: Option<&'static str>, message: impl Into<String>) -> SliceError {
+        let link = match (self.link, option_key) {
+            (Some(object), Some(key)) => Some(WarningLink::object_option(object.clone(), key)),
+            (Some(object), None) => Some(WarningLink::object(object.clone())),
+            (None, Some(key)) => Some(WarningLink::option(key)),
+            (None, None) => None,
+        };
+        super::validation_error_link(
+            self.settings,
+            PrintValidationKind::Generic,
+            message.into(),
+            self.plate,
+            link,
+        )
+    }
 }
 
 pub(super) fn applied(
+    project: &Project,
     resolved: &BoundedResolvedProjectConfig,
     is_bbl: bool,
+    plate: u32,
 ) -> Result<(), SliceError> {
     let settings = &resolved.views.full;
     let nozzle_diameters = NozzleDiameters {
@@ -46,67 +68,47 @@ pub(super) fn applied(
         .iter()
         .filter(|object| !object.print_objects.is_empty())
     {
-        check_organic_support(nozzle_diameters, &object.object)?;
-        layer_heights(settings, &object.object, nozzles.0)?;
-        object_widths(&object.object, nozzles)?;
+        let link = ObjectRef::from_object(&project.objects()[object.source_object_index]);
+        let context = WidthContext {
+            settings,
+            plate,
+            link: Some(&link),
+        };
+        check_organic_support(nozzle_diameters, &object.object, &context)?;
+        layer_heights(settings, &object.object, nozzles.0, &context)?;
+        object_widths(&object.object, nozzles, &context)?;
         // Upstream iterates keys before regions, not regions before keys.
-        for index in 0..7 {
+        for (index, key) in REGION_WIDTH_KEYS.iter().enumerate() {
             for region in &object.all_regions {
                 width(
-                    region_widths!(region)[index],
+                    region_widths(region)[index],
                     object.object.layer_height.0,
                     nozzles,
+                    &context,
+                    Some(*key),
                 )?;
             }
         }
-        bridge_widths(nozzle_diameters, &object.object, &object.all_regions)?;
+        bridge_widths(
+            nozzle_diameters,
+            &object.object,
+            &object.all_regions,
+            &context,
+        )?;
     }
     Ok(())
 }
 
-pub(super) fn flat_usage(settings: &ProjectSettings) -> BoundedProjectUsage {
-    let object = ObjectOptions::from_base(&settings.process.object);
-    let region = RegionOptions::from_base(&settings.process.region);
-    usage::collect_usage(
-        &[usage::ObjectUsageInput {
-            object: &object,
-            regions: std::slice::from_ref(&region),
-            object_extruder: None,
-            model_part_extruders: vec![None],
-            layer_range_extruders: Vec::new(),
-            has_brim_points: false,
-        }],
-        settings,
-        settings.filament.gcode.filament_diameter.0.len(),
-        &[],
-    )
-}
-
-pub(super) fn flat_validate(
-    settings: &ProjectSettings,
-    used: &BoundedProjectUsage,
-    is_bbl: bool,
-) -> Result<(), SliceError> {
-    let nozzle_diameters = NozzleDiameters {
-        by_extruder: &settings.project.print.nozzle_diameter,
-        filament_map: &settings.project.gcode.filament_map,
-        is_bbl,
-    };
-    let object = ObjectOptions::from_base(&settings.process.object);
-    let region = RegionOptions::from_base(&settings.process.region);
-    let nozzles = nozzle_bounds(
-        settings,
-        &settings.project.gcode.filament_map,
-        &used.supported_used_filaments,
-    )?;
-    check_organic_support(nozzle_diameters, &object)?;
-    layer_heights(settings, &object, nozzles.0)?;
-    object_widths(&object, nozzles)?;
-    for value in region_widths!(region) {
-        width(value, object.layer_height.0, nozzles)?;
-    }
-    bridge_widths(nozzle_diameters, &object, std::slice::from_ref(&region))?;
-    Ok(())
+fn region_widths(region: &RegionOptions) -> [FloatOrPercent; 7] {
+    [
+        region.inner_wall_line_width,
+        region.outer_wall_line_width,
+        region.sparse_infill_line_width,
+        region.internal_solid_infill_line_width,
+        region.top_surface_line_width,
+        region.skin_infill_line_width,
+        region.skeleton_infill_line_width,
+    ]
 }
 
 fn nozzle_bounds(
@@ -140,6 +142,7 @@ fn layer_heights(
     settings: &ProjectSettings,
     object: &ObjectOptions,
     minimum_nozzle: f64,
+    context: &WidthContext<'_>,
 ) -> Result<(), SliceError> {
     let first_layer_nozzle = if object.raft_layers.0 > 0 {
         let selector = if object.raft_layers.0 == 1 {
@@ -163,13 +166,15 @@ fn layer_heights(
         minimum_nozzle
     };
     if settings.process.print.initial_layer_print_height.0 > first_layer_nozzle {
-        return Err(SliceError::InvalidInput(
-            "Layer height cannot exceed nozzle diameter.".to_owned(),
+        return Err(context.error(
+            Some("initial_layer_print_height"),
+            "Layer height cannot exceed nozzle diameter.",
         ));
     }
     if object.layer_height.0 > minimum_nozzle {
-        return Err(SliceError::InvalidInput(
-            "Layer height cannot exceed nozzle diameter.".to_owned(),
+        return Err(context.error(
+            Some("layer_height"),
+            "Layer height cannot exceed nozzle diameter.",
         ));
     }
     Ok(())
@@ -179,6 +184,7 @@ fn bridge_widths(
     nozzles: NozzleDiameters<'_>,
     object: &ObjectOptions,
     regions: &[RegionOptions],
+    context: &WidthContext<'_>,
 ) -> Result<(), SliceError> {
     let allow_thin = object.thick_bridges.0 && object.thick_internal_bridges.0;
     for region in regions {
@@ -199,12 +205,13 @@ fn bridge_widths(
                 continue;
             }
             if width > nozzle {
-                return Err(SliceError::InvalidInput(
-                    "Bridge line width must not exceed nozzle diameter".to_owned(),
+                return Err(context.error(
+                    Some("bridge_line_width"),
+                    "Bridge line width must not exceed nozzle diameter",
                 ));
             }
             if !allow_thin && width <= object.layer_height.0 {
-                return Err(SliceError::InvalidInput("Line width too small".to_owned()));
+                return Err(context.error(Some("bridge_line_width"), "Line width too small"));
             }
         }
     }
@@ -218,6 +225,7 @@ fn has_support(object: &ObjectOptions) -> bool {
 fn check_organic_support(
     nozzles: NozzleDiameters<'_>,
     object: &ObjectOptions,
+    context: &WidthContext<'_>,
 ) -> Result<(), SliceError> {
     if !has_support(object) {
         return Ok(());
@@ -236,32 +244,48 @@ fn check_organic_support(
     let (base, interface) = support_and_interface_widths(nozzles, object, object.layer_height.0)?;
     let extrusion_width = f64::from(base.min(interface));
     if object.tree_support_tip_diameter.0 < extrusion_width - ORGANIC_SUPPORT_DIAMETER_EPSILON {
-        return Err(SliceError::InvalidInput(
-            "Organic support tree tip diameter must not be smaller than support material extrusion width."
-                .to_owned(),
+        return Err(context.error(
+            Some("tree_support_tip_diameter"),
+            "Organic support tree tip diameter must not be smaller than support material extrusion width.",
         ));
     }
     if object.tree_support_branch_diameter_organic.0
         < 2.0 * extrusion_width - ORGANIC_SUPPORT_DIAMETER_EPSILON
     {
-        return Err(SliceError::InvalidInput(
-            "Organic support branch diameter must not be smaller than 2x support material extrusion width."
-                .to_owned(),
+        return Err(context.error(
+            Some("tree_support_branch_diameter_organic"),
+            "Organic support branch diameter must not be smaller than 2x support material extrusion width.",
         ));
     }
     if object.tree_support_branch_diameter_organic.0 < object.tree_support_tip_diameter.0 {
-        return Err(SliceError::InvalidInput(
-            "Organic support branch diameter must not be smaller than support tree tip diameter."
-                .to_owned(),
+        return Err(context.error(
+            Some("tree_support_branch_diameter_organic"),
+            "Organic support branch diameter must not be smaller than support tree tip diameter.",
         ));
     }
     Ok(())
 }
 
-fn object_widths(object: &ObjectOptions, nozzles: (f64, f64)) -> Result<(), SliceError> {
-    width(object.line_width, object.layer_height.0, nozzles)?;
+fn object_widths(
+    object: &ObjectOptions,
+    nozzles: (f64, f64),
+    context: &WidthContext<'_>,
+) -> Result<(), SliceError> {
+    width(
+        object.line_width,
+        object.layer_height.0,
+        nozzles,
+        context,
+        Some("line_width"),
+    )?;
     if has_support(object) {
-        width(object.support_line_width, object.layer_height.0, nozzles)?;
+        width(
+            object.support_line_width,
+            object.layer_height.0,
+            nozzles,
+            context,
+            Some("support_line_width"),
+        )?;
     }
     Ok(())
 }
@@ -270,6 +294,8 @@ fn width(
     value: FloatOrPercent,
     layer_height: f64,
     (minimum_nozzle, maximum_nozzle): (f64, f64),
+    context: &WidthContext<'_>,
+    option_key: Option<&'static str>,
 ) -> Result<(), SliceError> {
     let minimum_width = match value {
         FloatOrPercent::Float(value) => value,
@@ -279,14 +305,14 @@ fn width(
         return Ok(());
     }
     if minimum_width <= layer_height {
-        return Err(SliceError::InvalidInput("Line width too small".to_owned()));
+        return Err(context.error(option_key, "Line width too small"));
     }
     let maximum_width = match value {
         FloatOrPercent::Float(value) => value,
         FloatOrPercent::Percent(value) => maximum_nozzle * value.0 / 100.0,
     };
     if maximum_width > maximum_nozzle * 5.0 {
-        return Err(SliceError::InvalidInput("Line width too large".to_owned()));
+        return Err(context.error(option_key, "Line width too large"));
     }
     Ok(())
 }

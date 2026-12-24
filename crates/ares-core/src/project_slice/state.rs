@@ -35,7 +35,7 @@ pub(super) struct ProjectSliceState {
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) looped_objects: Vec<LoopedPrintObject>,
-    pub(super) validation_warnings: Vec<String>,
+    pub(super) validation_warnings: Vec<crate::ValidationWarning>,
     pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
     report_config: ReportConfig,
 }
@@ -197,7 +197,7 @@ pub(super) fn load_project_source(
 pub(super) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
-    validation_warnings: Vec<String>,
+    validation_warnings: Vec<crate::ValidationWarning>,
     report_config: ReportConfig,
 }
 

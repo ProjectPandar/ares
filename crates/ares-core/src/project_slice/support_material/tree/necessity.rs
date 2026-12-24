@@ -1,7 +1,8 @@
 //! `PrintObject::is_support_necessary:5289-5303`; check-only return at TreeSupport:1083.
 use super::overhangs::SmartOverhangs;
 use crate::{
-    CancelToken, ObjectOptions, PrintWarning, SliceError, SlicingNotificationType, WarningLevel,
+    CancelToken, ObjectOptions, ObjectRef, PrintWarning, SliceError, SlicingNotificationType,
+    WarningLevel, WarningLink,
     geometry::{ClipperError, CoordinateScale},
     project_slice::{
         belt::floor_context::BeltFloorContext, support_material::layer_input::LayerInput,
@@ -9,7 +10,7 @@ use crate::{
 };
 
 pub(in crate::project_slice::support_material) fn is_support_necessary(
-    (object, name): (&ObjectOptions, &str),
+    (object, link_object): (&ObjectOptions, ObjectRef),
     layers: &[LayerInput<'_>],
     (extrusion_width, scale, tilt_slope): (f64, CoordinateScale, [f64; 2]),
     floor_at: impl Fn(usize) -> Option<(BeltFloorContext, f64)>,
@@ -34,8 +35,10 @@ pub(in crate::project_slice::support_material) fn is_support_necessary(
         level: WarningLevel::NonCritical,
         message_type: SlicingNotificationType::NeedSupportOn,
         message: format!(
-            "It seems object {name} has {feature}. Please re-orient the object or enable support generation."
+            "It seems object {} has {feature}. Please re-orient the object or enable support generation.",
+            link_object.name
         ),
+        link: Some(WarningLink::object(link_object)),
     }))
 }
 

@@ -3,7 +3,7 @@
 //! proximity warning.
 use crate::ProjectObject;
 use crate::{
-    ProcessPrintSequence, Project, ProjectSettings, SliceError,
+    ObjectRef, ProcessPrintSequence, Project, ProjectSettings, SliceError, WarningLink,
     geometry::{CoordinateScale, Polygon},
     project::effective_config::types::{BoundedResolvedProjectConfig, ResolvedProjectObject},
 };
@@ -30,7 +30,11 @@ pub(super) fn applies(resolved: &BoundedResolvedProjectConfig) -> bool {
 }
 
 impl Context<'_> {
-    pub(super) fn validate(&self, warning: &mut String) -> Result<Vec<Polygon>, SliceError> {
+    pub(super) fn validate(
+        &self,
+        warning: &mut String,
+        warning_link: &mut Option<ObjectRef>,
+    ) -> Result<Vec<Polygon>, SliceError> {
         let settings = &self.resolved.views.full;
         let wrapping = if settings.process.gcode.enable_wrapping_detection.0 {
             Some(super::layered_wrapping::area(
@@ -48,6 +52,7 @@ impl Context<'_> {
             wrapping,
             exclusion,
             warning,
+            warning_link,
             previous: Vec::new(),
         };
         walk.run()
@@ -59,6 +64,7 @@ struct Walk<'a, 'b> {
     wrapping: Option<Polygon>,
     exclusion: Option<super::layered_exclusion::Exclusion>,
     warning: &'b mut String,
+    warning_link: &'b mut Option<ObjectRef>,
     previous: Vec<Polygon>,
 }
 
@@ -98,18 +104,26 @@ impl Walk<'_, '_> {
             return Ok(());
         }
         let hulls = super::layered_wrapping::instance_hulls(source, instance, context.scale)?;
-        self.check_wrapping(source, &hulls)?;
+        self.check_wrapping(source, instance, &hulls)?;
         if let Some(exclusion) = &self.exclusion {
             exclusion.check(context, object, index)?;
         }
         if super::layered_wrapping::intersects(&self.previous, &hulls)? {
+            if self.warning_link.is_none() {
+                *self.warning_link = Some(ObjectRef::from_instance(source, instance));
+            }
             append_warning(self.warning, source.name());
         }
         self.previous.extend(hulls);
         Ok(())
     }
 
-    fn check_wrapping(&self, source: &ProjectObject, hulls: &[Polygon]) -> Result<(), SliceError> {
+    fn check_wrapping(
+        &self,
+        source: &ProjectObject,
+        instance: &crate::ProjectInstance,
+        hulls: &[Polygon],
+    ) -> Result<(), SliceError> {
         let Some(area) = &self.wrapping else {
             return Ok(());
         };
@@ -123,6 +137,9 @@ impl Walk<'_, '_> {
                 "{} is too close to the clumping detection area. There may be collisions when printing.\n",
                 source.name()
             ),
+            Some(WarningLink::object(ObjectRef::from_instance(
+                source, instance,
+            ))),
         ))
     }
 }
@@ -136,12 +153,18 @@ fn append_warning(warning: &mut String, name: &str) {
     ));
 }
 
-pub(super) fn collision(settings: &ProjectSettings, plate_index: u32, text: &str) -> SliceError {
+pub(super) fn collision(
+    settings: &ProjectSettings,
+    plate_index: u32,
+    text: &str,
+    link: Option<WarningLink>,
+) -> SliceError {
     SliceError::LayeredPrintCollision {
         message: text.to_owned(),
         plate_index,
         layer_height: f64::from(settings.process.object.layer_height.0 as f32),
         wall_loops: settings.process.region.wall_loops.0,
         sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(link)),
     }
 }

@@ -294,7 +294,7 @@ impl PlaterSession {
             crate::status::context(0, report.as_mut()).with_gui_path_conflict_check(),
         )
         .await
-        .map_err(js_error)?;
+        .map_err(crate::slice_failure_js)?;
         Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
     }
 
@@ -331,7 +331,7 @@ impl PlaterSession {
                 .with_render_thumbnails(options.render_thumbnails),
         )
         .await
-        .map_err(js_error)?;
+        .map_err(crate::slice_failure_js)?;
         Ok(SliceOutput::from_processed(output)
             .with_custom_gcodes(&self.custom_gcodes(options.plate)))
     }

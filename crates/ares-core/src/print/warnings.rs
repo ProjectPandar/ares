@@ -116,6 +116,7 @@ pub struct PrintWarning {
     pub level: WarningLevel,
     pub message_type: SlicingNotificationType,
     pub message: String,
+    pub link: Option<WarningLink>,
 }
 
 impl PrintWarning {

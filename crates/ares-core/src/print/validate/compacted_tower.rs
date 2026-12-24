@@ -7,7 +7,7 @@ mod geometry;
 pub(crate) use actual::{ActualLayer, ActualTowerInput, validate_actual};
 
 use crate::{
-    Project, SliceError,
+    ObjectRef, Project, SliceError, WarningLink,
     geometry::{CoordinateScale, Point, Polygon},
     project::effective_config::types::BoundedResolvedProjectConfig,
 };
@@ -55,6 +55,8 @@ pub(super) fn validate(
     let Some(zone) = geometry::zone(settings, scale, hull)? else {
         return Ok(());
     };
+    let mut offenders = 0usize;
+    let mut link = None;
     for object in &resolved.objects {
         let source = &project.objects()[object.source_object_index];
         // PrintObject::max_z is measured from the bed using the model object's first instance.
@@ -64,24 +66,41 @@ pub(super) fn validate(
             .iter()
             .flat_map(|object| &object.instance_indices)
         {
-            let instance =
-                geometry::instance_hull(source, source.instances()[*index].transform(), scale)?;
+            let source_instance = &source.instances()[*index];
+            let instance = geometry::instance_hull(source, source_instance.transform(), scale)?;
             if instance.points().is_empty() {
                 continue;
             }
             let allowed = geometry::allowed_rise(&zone, &instance, top, scale)?;
             if top > allowed + EPSILON {
-                return Err(SliceError::LayeredPrintCollision {
-                    message: MESSAGE.to_owned(),
-                    plate_index,
-                    layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-                    wall_loops: settings.process.region.wall_loops.0,
-                    sparse_infill_density: f64::from(
-                        settings.process.region.sparse_infill_density.0 as f32,
-                    ),
-                });
+                offenders += 1;
+                link = offender_link(offenders, source, source_instance);
             }
         }
     }
-    Ok(())
+    if offenders == 0 {
+        return Ok(());
+    }
+    Err(SliceError::LayeredPrintCollision {
+        message: MESSAGE.to_owned(),
+        plate_index,
+        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+        wall_loops: settings.process.region.wall_loops.0,
+        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
+        validation: Box::new(crate::ValidationData::new(link)),
+    })
+}
+
+fn offender_link(
+    offenders: usize,
+    source: &crate::ProjectObject,
+    instance: &crate::ProjectInstance,
+) -> Option<WarningLink> {
+    if offenders == 1 {
+        Some(WarningLink::object(ObjectRef::from_instance(
+            source, instance,
+        )))
+    } else {
+        None
+    }
 }

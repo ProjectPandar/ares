@@ -58,7 +58,7 @@ pub struct SlicerContext<'a> {
     status: Option<&'a mut dyn FnMut(&SlicingStatus<'_>)>,
     include_warning_statuses: bool,
     pending_export_warnings: Vec<crate::PrintWarning>,
-    validation_warnings: Vec<String>,
+    validation_warnings: Vec<crate::ValidationWarning>,
     validation_warning: Option<&'a mut dyn FnMut(&str)>,
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
