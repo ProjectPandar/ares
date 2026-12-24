@@ -68,20 +68,18 @@ pub(crate) fn has_tilted_belt(settings: &ProjectSettings) -> bool {
         && (BELT_BRIM_MIN_TILT_DEG..=BELT_BRIM_MAX_TILT_DEG).contains(&angle)
 }
 
-pub(crate) fn wants_belt_brim(settings: &ProjectSettings, options: &ObjectOptions) -> bool {
-    let leading = settings.process.object.leading_brim_length.0;
-    let lateral = settings.process.object.extra_brim_width.0;
+pub(crate) fn wants_belt_brim(options: &ObjectOptions) -> bool {
     options.brim_type != ProcessBrimType::NoBrim
         && (options.brim_width.0 > 0.0
             || (options.brim_type != ProcessBrimType::InnerOnly
-                && (leading > 0.0 || lateral > 0.0)))
+                && (options.leading_brim_length.0 > 0.0 || options.extra_brim_width.0 > 0.0)))
 }
 
 pub(crate) fn has_belt_brim(settings: &ProjectSettings, options: &ObjectOptions) -> bool {
     // PrintObject::has_belt_brim excludes the marked mesh independently of purge enable.
     has_tilted_belt(settings)
         && !options.belt_purge_tower_object.0
-        && wants_belt_brim(settings, options)
+        && wants_belt_brim(options)
         && options.raft_layers.0 <= 0
 }
 
@@ -166,8 +164,8 @@ fn generate(
     let printer = &full.printer.remaining;
     let object = &traversal.objects[owner];
     let options = &traversal.print_object_config(owner).0.object;
-    let leading = full.process.object.leading_brim_length.0;
-    let lateral = full.process.object.extra_brim_width.0;
+    let leading = options.leading_brim_length.0;
+    let lateral = options.extra_brim_width.0;
     if !has_belt_brim(full, options) {
         return Ok(None);
     }

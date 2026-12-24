@@ -1,7 +1,8 @@
 //! `Print.cpp:2177-2210`: belt-brim warnings, emitted in object order.
 
+use crate::{ObjectRef, ValidationWarning};
 use crate::{
-    ObjectRef, ProcessBrimType, Project, ValidationWarning,
+    ProcessBrimType, Project,
     project::effective_config::types::BoundedResolvedProjectConfig,
     project_slice::belt::brim::{
         BELT_BRIM_MAX_TILT_DEG, has_belt_brim, has_tilted_belt, wants_belt_brim,
@@ -28,18 +29,16 @@ fn tilt_warning(tilt: f64, source: &crate::ProjectObject) -> Option<ValidationWa
 }
 
 fn gap_warning(
-    settings: &crate::ProjectSettings,
     options: &crate::ObjectOptions,
     source: &crate::ProjectObject,
 ) -> Option<ValidationWarning> {
-    (settings.process.object.leading_brim_length.0 > 0.0 && options.brim_object_gap.0 > 0.0)
-        .then(|| {
-            ValidationWarning::from_check(
-                "Brim-object gap separates the leading brim from the object's leading edge, which is the edge it is meant to anchor. Set the gap to 0 when using leading brim length.",
-                Some("brim_object_gap"),
-                Some(ObjectRef::from_object(source)),
-            )
-        })
+    (options.leading_brim_length.0 > 0.0 && options.brim_object_gap.0 > 0.0).then(|| {
+        ValidationWarning::from_check(
+            "Brim-object gap separates the leading brim from the object's leading edge, which is the edge it is meant to anchor. Set the gap to 0 when using leading brim length.",
+            Some("brim_object_gap"),
+            Some(ObjectRef::from_object(source)),
+        )
+    })
 }
 
 pub(super) fn warnings(
@@ -64,7 +63,7 @@ pub(super) fn warnings(
     if belt_printer {
         for (object, source) in print_objects() {
             let options = &object.object;
-            if !wants_belt_brim(settings, options) {
+            if !wants_belt_brim(options) {
                 continue;
             }
             if !tilted && let Some(warning) = tilt_warning(tilt, source) {
@@ -80,7 +79,7 @@ pub(super) fn warnings(
                     Some(ObjectRef::from_object(source)),
                 ));
             }
-            if let Some(warning) = gap_warning(settings, options, source) {
+            if let Some(warning) = gap_warning(options, source) {
                 out.push(warning);
             }
         }
