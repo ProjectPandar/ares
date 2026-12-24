@@ -12,10 +12,11 @@ use crate::{
 pub(super) fn slice(
     (input, loaded): (&[u8], Box<LoadedProfileProject>),
     (filename, crate::SavedSlicedReplacement { presets, uptodate }): ArchiveReplacement<'_>,
-    (upward, refresh, plate): (
+    (upward, refresh, plate, overrides): (
         Option<CliUpwardMachine<'_>>,
         Option<ProjectPresetRefresh<'_>>,
         Option<&mut SlicedPlate>,
+        &ConfigOverrides,
     ),
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,
@@ -32,7 +33,7 @@ pub(super) fn slice(
             settings: presets.settings,
             filaments: presets.filaments,
             plate: Some(1),
-            overrides: &ConfigOverrides::empty(),
+            overrides,
             placement: Placement::None,
             orient,
             sliced_plate: plate.unwrap_or(&mut SlicedPlate::default()),
