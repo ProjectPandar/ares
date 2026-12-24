@@ -157,3 +157,19 @@ fn tree_support_crossing_boundary_uses_support_slices() {
         &["extruder_idler.obj"],
     );
 }
+
+/// A routed travel that collapses to its start writes no XY move, so the layer
+/// Z stays pending (`Polyline::append`, `GCode::travel_to`).
+#[test]
+fn collapsed_support_travel_keeps_layer_z_pending() {
+    compare(
+        "sweep-collapsed-travel-z-",
+        &[("z_hop", json!(["0.4"]))],
+        &[
+            ("enable_support", json!("1")),
+            ("raft_layers", json!("2")),
+            ("reduce_crossing_wall", json!("1")),
+        ],
+        &["extruder_idler.obj", "V.obj"],
+    );
+}
