@@ -316,6 +316,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(sessions.get(request.sessionId)!.plateFilamentGrouping(request.index)), []];
     case "platerShowsFlushOptions":
       return [sessions.get(request.sessionId)!.showsFlushOptions(request.object), []];
+    case "platerWouldSplitLeaveFloatingParts":
+      return [sessions.get(request.sessionId)!.wouldSplitLeaveFloatingParts(request.object), []];
     case "platerCanDropObjects":
       return [sessions.get(request.sessionId)!.canDropObjects(Uint32Array.from(request.selection.flat())), []];
     case "platerCanDropParts":

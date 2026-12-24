@@ -15,17 +15,18 @@ type SplitVolumeReceipt = {
 
 export type SplitObjectReceipt = {
   name: string;
+  auto_drop: boolean;
   instances: number[][][];
   volumes: SplitVolumeReceipt[];
 };
 
 export type SplitReceipt = {
   source_pin: string;
-  mode: "objects" | "parts";
+  mode: "objects" | "objects-keep-z" | "parts";
   ok: boolean;
   after_split: { object_count: number; volume_count: number; objects: SplitObjectReceipt[] };
   reopened: { object_count: number; volume_count: number; objects: SplitObjectReceipt[] };
-  slices: { label: string; path: string; bytes: number; sha1: string }[];
+  slices: { label: string; path?: string; bytes?: number; sha1?: string; error?: string }[];
 };
 
 const sourcePin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
@@ -80,6 +81,7 @@ export function expectSplitScene(scene: PublicScene, objects: SplitObjectReceipt
   for (const [index, object] of scene.objects.entries()) {
     const expected = objects[index];
     expect(object.name).toBe(expected.name);
+    expect(object.instances[0]?.auto_drop ?? true).toBe(expected.auto_drop);
     expect(object.instances).toHaveLength(expected.instances.length);
     for (const [instanceIndex, instance] of object.instances.entries()) {
       expect(instance.matrix).toEqual(closeMatrix(expected.instances[instanceIndex]));
