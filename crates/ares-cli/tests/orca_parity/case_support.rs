@@ -18,6 +18,8 @@ pub(crate) mod smoke_overrides;
 #[path = "vendor_inventory.rs"]
 pub(crate) mod vendor_inventory;
 
+#[path = "avoid_crossing_collinear.rs"]
+mod avoid_crossing_collinear;
 #[cfg(target_os = "linux")]
 #[path = "cli_bbl_old_wrapping.rs"]
 mod cli_bbl_old_wrapping;
