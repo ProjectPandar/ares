@@ -97,6 +97,9 @@ mod plain_multi_support;
 #[path = "plain_slice_routes.rs"]
 mod plain_slice_routes;
 #[cfg(target_os = "linux")]
+#[path = "plate_failures.rs"]
+mod plate_failures;
+#[cfg(target_os = "linux")]
 #[path = "route_regressions.rs"]
 mod route_regressions;
 #[cfg(target_os = "linux")]
