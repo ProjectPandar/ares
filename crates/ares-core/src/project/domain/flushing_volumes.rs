@@ -29,11 +29,13 @@ impl Project {
         context: &crate::options::flush_matrix::PreparationContext,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(), SliceError> {
+        let filament_count = self.cli_filament_count();
         crate::options::flush_matrix::prepare(
             &mut self.settings,
             &self.documents.project_settings_raw,
             context,
             overrides,
+            filament_count,
         )
     }
 
