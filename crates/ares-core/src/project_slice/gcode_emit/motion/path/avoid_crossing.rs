@@ -29,6 +29,7 @@ pub(super) struct Request<'a> {
     /// the emission `offset` minus the extruder offset. Only the external
     /// planner consumes it (`AvoidCrossingPerimeters.cpp:1237-1240`).
     pub(super) origin: (f64, f64),
+    pub(super) extruder_offset: (f64, f64),
     /// `m_use_external_mp_once` — route along the chunk-wide hole boundary
     /// (`AvoidCrossingPerimeters.cpp:1553-1556`).
     pub(super) use_external: bool,
@@ -69,6 +70,7 @@ pub(super) fn route(
         geometry,
         offset,
         origin,
+        extruder_offset,
         use_external,
         max_detour,
     } = request;
@@ -212,10 +214,11 @@ pub(super) fn route(
     if path.len() < 2 {
         return Ok(output);
     }
+    // `point_to_gcode` (`GCode.cpp:11644-11648`) subtracts the extruder offset last.
     for point in &path[1..path.len() - 1] {
         output.push(arc::Point {
-            x: scale.unscale(point.x()) + offset.0,
-            y: scale.unscale(point.y()) + offset.1,
+            x: scale.unscale(point.x()) + origin.0 - extruder_offset.0,
+            y: scale.unscale(point.y()) + origin.1 - extruder_offset.1,
         });
     }
     output.push(end);

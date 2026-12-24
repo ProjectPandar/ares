@@ -6,7 +6,7 @@ mod route;
 
 use super::PathProperties;
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, LayerGeometry, append_object_start, features,
+    EmitState, LayerGeometry, append_object_start, exclusion, features,
 };
 
 pub(in crate::project_slice::gcode_emit::motion) enum TowerTravelZ {
@@ -23,8 +23,11 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
     geometry: LayerGeometry<'_>,
     z: TowerTravelZ,
 ) -> Result<(), crate::SliceError> {
-    let first_x = geometry.scale.unscale(first_scaled.0) + state.offset.0;
-    let first_y = geometry.scale.unscale(first_scaled.1) + state.offset.1;
+    let (first_x, first_y) = exclusion::point_to_gcode(
+        crate::geometry::Point::new(first_scaled.0, first_scaled.1),
+        state,
+        geometry.scale,
+    );
     let comment = if state.options.gcode_comments {
         " ; Travel to a Wipe Tower"
     } else {

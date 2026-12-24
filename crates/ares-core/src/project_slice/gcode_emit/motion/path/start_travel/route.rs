@@ -73,6 +73,7 @@ fn route_from_cursor(
                 geometry: *geometry,
                 offset: state.offset,
                 origin: state.origin,
+                extruder_offset: state.extruder_offset,
                 // `AvoidCrossingPerimeters.cpp:1259–1262`, OrcaSlicer 2.5.0:
                 // `m_use_external_mp || m_use_external_mp_once`.
                 use_external: state.use_external_mp || state.use_external_mp_once,
