@@ -12,9 +12,9 @@ mod travel_emit;
 pub(super) use travel_emit::{xy_with_comment, xyz_with_comment};
 mod variable;
 
-pub(in crate::project_slice::gcode_emit) use avoid_crossing::Boundary;
 #[allow(unused_imports)]
 pub(super) use avoid_crossing::build_boundary;
+pub(in crate::project_slice::gcode_emit) use avoid_crossing::{Boundary, route_origin_external};
 pub(super) use belt_split::WipeMode;
 use belt_split::{populate_gcode_points, record_wipe};
 

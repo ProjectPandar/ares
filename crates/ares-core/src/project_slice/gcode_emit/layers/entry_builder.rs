@@ -114,6 +114,15 @@ impl<'a> EntryBuilder<'a> {
         }
     }
 
+    pub(super) fn origin_boundary(
+        &self,
+        traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
+        entries: &[super::schedule::LayerToPrint],
+        chunk_spacing: f64,
+    ) -> super::super::motion::OriginBoundary {
+        super::group::origin_boundary(traversal, entries, &self.boundary_slices, chunk_spacing)
+    }
+
     pub(super) fn geometry(
         &mut self,
         object_index: usize,
