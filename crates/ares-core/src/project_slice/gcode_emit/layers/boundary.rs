@@ -244,11 +244,8 @@ pub(super) fn append<'a>(
     // previous writer z, so `advance_for_layer` below owns the record.
     // A deferred previous-layer retraction lifts above the new layer's
     // print Z (`GCodeWriter::travel_to_z` during layer transition).
-    // The lift gate evaluates at the writer's z before the layer move
-    // (`GCode.cpp:5690` change_layer retract precedes travel_to_z;
-    // `GCodeWriter.cpp:633-639` gates on `m_pos.z()`).
-    // The `retract_lift_above/below` gate reads the LIVE writer Z at
-    // retract time — including any `position[2]` assigned by the
+    // The `retract_lift_above/below` gate reads the LIVE writer Z before the
+    // layer move — including any `position[2]` assigned by the
     // before-layer template (`GCodeWriter.cpp:633-639` reads `m_pos(2)`).
     let live_writer_z = state.writer_z.unwrap_or(state.layer_z);
     advance_for_layer(
@@ -262,6 +259,9 @@ pub(super) fn append<'a>(
         layer_retract_pending,
     );
     motion::flush_pending_retract_lift(output, state, live_writer_z, will_move_z);
+    if !belt_prologue {
+        state.install_layer_heads(); // GCode.cpp:6733
+    }
     if timelapse_at_layer_change {
         // Non-BBL render (`GCode.cpp:6710`): no position-clear, no Z adoption
         // — those belong to `generate_timelapse_gcode` only. It runs AFTER
