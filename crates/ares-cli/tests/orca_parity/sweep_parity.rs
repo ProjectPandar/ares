@@ -83,6 +83,9 @@ mod c10_fan_support_layer;
 #[path = "sweep_parity/c11_toolchanges_tower.rs"]
 mod c11_toolchanges_tower;
 
+#[path = "sweep_parity/c12_exhaust_fan_comment.rs"]
+mod c12_exhaust_fan_comment;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
