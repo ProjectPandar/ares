@@ -104,7 +104,7 @@ fn export(
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         && let Err(error @ SliceError::FileVersionNotSupported) =
-            ares_core::validate_project_version(bytes, args.allow_newer_file)
+            ares_core::validate_project_version(bytes.as_slice(), args.allow_newer_file)
         && !(saved_any && ares_core::saved_project_is_empty(bytes, filename))
     {
         return Err(crate::failure::slice_error_to_failure(

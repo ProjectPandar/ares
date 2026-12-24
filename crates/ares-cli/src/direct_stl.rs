@@ -246,7 +246,7 @@ pub(super) async fn run(
         }
         if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(
-                &single_input,
+                single_input.as_slice(),
                 filename,
                 LoadSettingsRequest {
                     loaded_sources: Some(&loaded_sources),
@@ -318,7 +318,7 @@ pub(super) async fn run(
                 ));
             } else {
                 ares_core::slice_with_load_settings_processed(
-                    &single_input,
+                    single_input.as_slice(),
                     request,
                     GenerationMetadata::default(),
                     context,

@@ -11,7 +11,7 @@ use crate::failure::{CliFailure, mixed_filament_load_failure, slice_error_to_fai
 pub(super) struct LoadedInput {
     pub(super) path: PathBuf,
     pub(super) filename: String,
-    pub(super) bytes: Vec<u8>,
+    pub(super) bytes: Arc<Vec<u8>>,
     pub(super) model: Option<CliModel>,
 }
 
@@ -150,13 +150,13 @@ pub(super) fn admit_direct(
             admission.inputs.push(LoadedInput {
                 path: path.clone(),
                 filename,
-                bytes: project.shared_input().as_ref().clone(),
+                bytes: project.shared_input(),
                 model: None,
             });
             continue;
         }
         let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
+            Ok(bytes) => Arc::new(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Err(CliFailure::missing_input(
                     path,

@@ -129,7 +129,7 @@ enum StagedModel {
 pub(super) struct LoadedModels {
     pub(super) models: Vec<ares_core::CliModel>,
     pub(super) imported: Option<ImportedStl>,
-    pub(super) single_input: Vec<u8>,
+    pub(super) single_input: std::sync::Arc<Vec<u8>>,
     pub(super) mesh: bool,
     pub(super) filename: String,
 }
@@ -198,7 +198,7 @@ pub(super) fn load_models(
     let mut imported = None;
     let mut staged = Vec::new();
     let mut stl_models = Vec::new();
-    let mut single_input = Vec::new();
+    let mut single_input = std::sync::Arc::new(Vec::new());
     let mut filename = String::new();
     for (index, path) in args.inputs.iter().enumerate() {
         let ext = crate::input_extension(path);
@@ -260,7 +260,7 @@ pub(super) fn load_models(
         }
         let (bytes, loaded_model) = match loaded_inputs.next() {
             Some(crate::first_3mf::LoadedInput { bytes, model, .. }) => (bytes, model),
-            None => (read(path, output)?, None),
+            None => (std::sync::Arc::new(read(path, output)?), None),
         };
         if let Some(ext) = ext.as_deref() {
             crate::ensure_cad_bytes_match(

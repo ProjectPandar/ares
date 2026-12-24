@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use ares_core::ImportedStl;
@@ -13,7 +14,7 @@ use crate::{
 };
 
 pub(super) struct ReadInputs<'a> {
-    pub(super) files: Vec<(Vec<u8>, &'a str)>,
+    pub(super) files: Vec<(Arc<Vec<u8>>, &'a str)>,
     pub(super) stl_models: Vec<Option<ImportedStl>>,
 }
 
@@ -51,7 +52,11 @@ pub(super) fn take_inputs<'a>(
         }
         return Ok(ReadInputs { files, stl_models });
     }
-    let files = read_inputs(inputs, report_path, allow_newer_file, admission.is_open())?;
+    let files: Vec<(Arc<Vec<u8>>, &'a str)> =
+        read_inputs(inputs, report_path, allow_newer_file, admission.is_open())?
+            .into_iter()
+            .map(|(bytes, filename)| (Arc::new(bytes), filename))
+            .collect();
     let count = files.len();
     Ok(ReadInputs {
         files,
@@ -120,7 +125,7 @@ fn read_inputs<'a>(
 
 pub(super) fn export_loaded_stls(
     stl_models: Vec<Option<ImportedStl>>,
-    files: &[(Vec<u8>, &str)],
+    files: &[(Arc<Vec<u8>>, &str)],
     source_paths: &[String],
     presets: ares_core::LoadSettingsRequest<'_>,
     (arrange, convert_unit, orient, repair, arrange_options): (
