@@ -247,6 +247,7 @@ impl Project {
             next_object_id: self.next_object_id,
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
+            cli_filament_count: self.cli_filament_count,
         })
     }
 }
