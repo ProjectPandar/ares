@@ -112,6 +112,10 @@ pub(super) fn refresh(
         } else {
             dirty_keys(&dirty, slot)?
         };
+        let explicit_count_changed = native_file_name.is_some()
+            && super::super::project_selection::variants::variant_count_changed(
+                project, &system, kind,
+            );
         if let Some(config_name) = native_file_name {
             // CLI:2561,2615,2644,2684 stage `config_name` onto the preset's
             // settings ID before `update_full_config` (`:3099-3161`).
@@ -139,9 +143,19 @@ pub(super) fn refresh(
         }
         let mut released = false;
         for (key, value) in system.entries() {
-            let skip_bookkeeping =
-                bookkeeping(key) && !(native_file_name.is_some() && key == identity_key);
-            if skip_bookkeeping || connection(key) {
+            let skip_bookkeeping = if native_file_name.is_some() {
+                matches!(
+                    key.as_str(),
+                    "inherits"
+                        | "compatible_printers"
+                        | "compatible_prints"
+                        | "model_id"
+                        | "dev_model_name"
+                )
+            } else {
+                bookkeeping(key)
+            };
+            if skip_bookkeeping || (connection(key) && native_file_name.is_none()) {
                 continue;
             }
             if skip_gcodes && is_gcode_key(key) {
@@ -152,12 +166,39 @@ pub(super) fn refresh(
             } else {
                 project.contains_key(key) && (!refresh_unlisted || protected.contains(key.as_str()))
             };
+            // OrcaSlicer.cpp:3118-3131: set_with_restore then falls through
+            // to the target copy when the variant layout changed.
+            if kept
+                && explicit_count_changed
+                && super::super::project_selection::variants::is_variant_key(kind, key)
+            {
+                result.insert(key.clone(), value.clone());
+            }
             if kept {
                 continue;
             }
             // CLI:3188–3193 compares loaded options, not archive strings.
             retained_thumbnails |= kind == ProfileKind::Machine && key == "thumbnails";
             result.insert(key.clone(), value.clone());
+        }
+        if native_file_name.is_none() {
+            super::super::project_selection::variants::merge_dirty_variants(
+                &mut result,
+                project,
+                &system,
+                &protected,
+                kind,
+            )?;
+        } else if kind == ProfileKind::Process {
+            // OrcaSlicer.cpp:2611-2612,3366 copies the refreshed process's
+            // compatible_printers into the print_compatible_printers column.
+            result.insert(
+                "print_compatible_printers".to_owned(),
+                system
+                    .get("compatible_printers")
+                    .cloned()
+                    .unwrap_or(RawConfigValue::List(Vec::new())),
+            );
         }
         if released {
             // CLI:3244–3253,3394–3403 serialize the remaining authored set.
@@ -207,12 +248,19 @@ pub(super) fn refresh(
         RefreshScope::Filaments(Some(loaded)) => loaded.saved,
         _ => project,
     };
+    let filament_ids = (0..filaments.len())
+        .map(|slot| lookup.filament_id(slot).map(str::to_owned))
+        .collect::<Vec<_>>();
     filament::apply(
         &mut result,
         (project, self_source),
         &mut filaments,
         (&dirty, &mut dirty_out, &mut dirty_changed),
-        (refresh_unlisted, lookup.skip_modified_gcodes()),
+        (
+            refresh_unlisted,
+            lookup.skip_modified_gcodes(),
+            &filament_ids,
+        ),
     )?;
     if let RefreshScope::Filaments(Some(loaded)) = scope {
         loaded.apply_devices(&mut result, &filaments)?;
@@ -224,7 +272,7 @@ pub(super) fn refresh(
 }
 
 // Config.cpp:1149 converts authored JSON before preset defaults and inheritance.
-pub(super) fn normalize_authored_thumbnails(
+pub(in crate::profiles) fn normalize_authored_thumbnails(
     raw: &mut ProjectSettingsRaw,
 ) -> Result<(), SliceError> {
     let Some(value) = raw.get("thumbnails") else {

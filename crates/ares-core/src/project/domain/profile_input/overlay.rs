@@ -5,6 +5,7 @@ mod cli_bookkeeping;
 mod device;
 mod filament_slot;
 mod identity_slots;
+mod machine_switch;
 mod variant;
 
 use crate::{
@@ -12,9 +13,11 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
+pub(super) use self::machine_switch::machine_switch;
 use cli_bookkeeping::{DifferentSettingsContext, expression_group_slot};
 use filament_slot::filament_slot;
 use identity_slots::{inherits_group, name_slot};
+use machine_switch::MachineSwitch;
 use variant::SparseVariants;
 
 /// The selected profile's composed pieces shared by the STL and 3MF
@@ -31,79 +34,6 @@ pub(crate) struct SelectedProfile<'a> {
     pub(crate) load_names: Option<&'a crate::project_slice::compatibility::LoadedPresetNames>,
     pub(crate) retained_refresh: Option<crate::profiles::ProjectPresetRefresh<'a>>,
     pub(crate) full_fff_config: Option<&'a crate::profiles::FullFffGroups>,
-}
-
-/// The selected-profile overlay onto a raw settings view:
-/// non-filament keys overwrite, filament keys fill per loaded slot, and
-/// the identity/dynamic-group keys are rebuilt (`OrcaSlicer.cpp:2750-2812,
-/// 3155-3161,3259-3271,3301`). `merged` seeds from the embedded view and
-/// is returned with every profile-supplied key applied.
-/// The `machine_switch` state the merge consumes
-/// (`OrcaSlicer.cpp:2622-2640`): an incompatible loaded machine with no
-/// loaded process forces compatibility, and the config-application stage
-/// records the switch. `rename_process` carries the `is_bbl_3mf` gate of
-/// the `"(auto)"` preset rename (`:2660-2702`).
-pub(super) struct MachineSwitch {
-    pub(super) system_name: String,
-    pub(super) rename_process: bool,
-}
-
-/// `OrcaSlicer.cpp:2622-2640,2585-2596`: the merge-side machine-switch —
-/// a loaded machine (typed `printer_settings_id` non-empty) with no
-/// loaded process, differing from the embedded printer, and not already
-/// listed in the embedded `print_compatible_printers`. The `-17`
-/// rejection adjudication itself stays in `project_slice/compatibility.rs`.
-pub(super) fn machine_switch(
-    embedded_raw: &ProjectSettingsRaw,
-    settings: &ProjectSettings,
-    profile_raw: &ProjectSettingsRaw,
-    load_names: Option<&crate::project_slice::compatibility::LoadedPresetNames>,
-    (bbl_family_3mf, cli_bbl_3mf): (bool, bool),
-) -> Result<Option<MachineSwitch>, SliceError> {
-    if !bbl_family_3mf {
-        return Ok(None);
-    }
-    let loaded_process = load_names.map_or(
-        !settings.project.preset.print_settings_id.0.is_empty(),
-        |names| names.process.is_some(),
-    );
-    if loaded_process {
-        return Ok(None);
-    }
-    let embedded_printer = embedded_raw
-        .get("printer_settings_id")
-        .and_then(|value| value.element(0))
-        .and_then(|value| match value {
-            crate::project::raw_settings::RawConfigValue::Text(text) => Some(text.as_str()),
-            _ => None,
-        })
-        .unwrap_or_default();
-    if embedded_printer.is_empty() {
-        return Ok(None);
-    }
-    let (loaded_machine, system_name) = match load_names.and_then(|names| names.machine.as_ref()) {
-        Some(machine) => (machine.name.as_str(), machine.system_name()),
-        None => {
-            let name = settings.project.preset.printer_settings_id.0.as_str();
-            (name, name)
-        }
-    };
-    if loaded_machine.is_empty() || loaded_machine == embedded_printer {
-        return Ok(None);
-    }
-    // `OrcaSlicer.cpp:2941`: the embedded process must be compatible with the
-    // loaded machine via `is_compatible_with_printer`, not just by name.
-    if crate::project_slice::compatibility::retained_process_compatible(
-        embedded_raw,
-        profile_raw,
-        system_name,
-    )? {
-        return Ok(None);
-    }
-    Ok(Some(MachineSwitch {
-        system_name: system_name.to_owned(),
-        rename_process: cli_bbl_3mf,
-    }))
 }
 
 /// The counts and machine-switch state the overlay needs beyond the
@@ -196,7 +126,7 @@ pub(super) fn merged_profile_raw(
         }
         let values =
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
-                sparse_variants.values(embedded_raw, key)
+                sparse_variants.values(embedded_raw, key.as_str())
             } else {
                 let embedded_len = embedded_raw
                     .get(key.as_str())
@@ -206,7 +136,7 @@ pub(super) fn merged_profile_raw(
                 } else {
                     let source = filament_raws
                         .iter()
-                        .rposition(|raw| raw.get(key).is_some())
+                        .rposition(|raw| raw.get(key.as_str()).is_some())
                         .expect("each filament key comes from at least one loaded file");
                     slots.filament_indices[source] + 1
                 };
@@ -214,7 +144,7 @@ pub(super) fn merged_profile_raw(
                 (0..len)
                     .map(|index| {
                         let loaded = slots.source(index).map(|source| &filament_raws[source]);
-                        filament_slot(embedded_raw, loaded, key, index)
+                        filament_slot(embedded_raw, loaded, key.as_str(), index)
                     })
                     .collect::<Result<Vec<_>, _>>()?
             };
@@ -226,7 +156,8 @@ pub(super) fn merged_profile_raw(
     if !filament_raws.is_empty() {
         for key in crate::options::registry::filament_options_with_variant() {
             if filament_keys.iter().any(|loaded| loaded.as_str() == *key)
-                || embedded_raw.get(key).is_none()
+                || (!embedded_raw.contains_key(key)
+                    && !filament_raws.iter().any(|raw| raw.contains_key(key)))
             {
                 continue;
             }
@@ -281,6 +212,17 @@ pub(super) fn merged_profile_raw(
         let values = (0..len)
             .map(|index| {
                 let name = slots.source(index).and_then(|source| loaded.get(source));
+                if key == "filament_ids" && name.is_none() {
+                    // OrcaSlicer.cpp:3616-3622 sets filament_ids from
+                    // load_filaments_id for each loaded/refreshed entry only; a
+                    // slot without a loaded profile keeps the value already in
+                    // m_print_config (including a retained refresh's id).
+                    return merged
+                        .get(key)
+                        .and_then(|value| value.element(index))
+                        .cloned()
+                        .unwrap_or_else(|| name_slot(embedded_raw, key, name, index));
+                }
                 name_slot(embedded_raw, key, name, index)
             })
             .collect();

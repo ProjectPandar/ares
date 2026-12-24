@@ -230,18 +230,27 @@ pub(super) async fn run_direct(
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
+        let mut log = std::mem::replace(
+            &mut args.diagnostics,
+            crate::diagnostics::DiagnosticLog::silent(),
+        );
         let request = saved_export(args, &version_report, &overrides);
         let explicit_bbl = project.is_bbl_family_3mf()
             && !args.uptodate
             && (!presets.settings.is_empty() || !presets.filaments.is_empty());
-        let (refresh, catalog) = if explicit_bbl {
-            (
-                crate::native_refresh::load_for_explicit_saved(&request, source, &presets)?,
-                None,
+        let loaded = if explicit_bbl {
+            crate::native_refresh::load_for_explicit_saved(
+                &request,
+                source,
+                &presets,
+                Some(&mut log),
             )
+            .map(|refresh| (refresh, None))
         } else {
-            load_for_saved_export(&request, source, &presets)?
+            load_for_saved_export(&request, source, &presets, Some(&mut log))
         };
+        args.diagnostics = log;
+        let (refresh, catalog) = loaded?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
             source,
