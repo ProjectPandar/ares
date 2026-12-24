@@ -110,6 +110,8 @@ mod empty_tools;
 #[cfg(test)]
 #[path = "empty_zip_member.rs"]
 mod empty_zip_member;
+#[path = "export_stl_lost_models.rs"]
+mod export_stl_lost_models;
 #[cfg(test)]
 #[path = "extra_solid_infills_pattern.rs"]
 mod extra_solid_infills_pattern;
@@ -122,6 +124,19 @@ mod filament_map_tests;
 #[cfg(test)]
 #[path = "filament_self_index.rs"]
 mod filament_self_index;
+#[path = "first_3mf_bbl_identity.rs"]
+mod first_3mf_bbl_identity;
+#[cfg(test)]
+#[path = "first_3mf_missing_keys.rs"]
+mod first_3mf_missing_keys;
+#[path = "first_3mf_missing_option_keys.rs"]
+mod first_3mf_missing_option_keys;
+#[cfg(test)]
+#[path = "first_3mf_open_errors.rs"]
+mod first_3mf_open_errors;
+#[cfg(test)]
+#[path = "first_3mf_recenter_cli.rs"]
+mod first_3mf_recenter_cli;
 #[cfg(test)]
 #[path = "first_non_support_hotend.rs"]
 mod first_non_support_hotend;
@@ -265,6 +280,12 @@ mod seam_visibility_eigen_distance;
 #[cfg(test)]
 #[path = "seam_visibility_search_radius.rs"]
 mod seam_visibility_search_radius;
+#[cfg(test)]
+#[path = "second_input_open_errors.rs"]
+mod second_input_open_errors;
+#[cfg(test)]
+#[path = "second_input_order.rs"]
+mod second_input_order;
 #[cfg(test)]
 #[path = "separated_infills.rs"]
 mod separated_infills;
