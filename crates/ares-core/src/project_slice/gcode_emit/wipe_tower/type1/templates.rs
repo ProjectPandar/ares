@@ -83,9 +83,10 @@ pub(super) fn end(
     // `GCode.cpp:1189-1191`: the dyn config names the outgoing filament
     // and its nozzle explicitly.
     config.insert("current_filament_id", Value::Integer(tool as i64));
+    let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
     config.insert(
         "current_nozzle_id",
-        Value::Integer(state.initial_filaments.nozzle_id(tool)),
+        Value::Integer(state.placeholder_nozzle_id(tool, layer_id)),
     );
     config.insert("filament_extruder_id", Value::Integer(tool as i64));
     let mask = state.filament_instances_code.take();
