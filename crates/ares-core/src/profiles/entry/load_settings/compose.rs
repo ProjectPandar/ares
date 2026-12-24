@@ -17,7 +17,7 @@ pub(crate) fn compose_project_for_model<T>(
     with_load_settings_source(
         (crate::project_slice::ProjectInput::Model(model), &[], None),
         request,
-        None,
+        (None, None),
         false,
         |source| {
             let project = if has_presets {

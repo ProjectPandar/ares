@@ -36,6 +36,7 @@ pub(crate) struct ExportPresets {
     pub settings: Vec<ReadPresetFile>,
     pub filaments: Vec<ReadPresetFile>,
     pub(crate) sources: LoadedPresetSources,
+    resources_root: String,
 }
 
 impl ExportPresets {
@@ -56,10 +57,14 @@ impl ExportPresets {
             #[cfg(target_os = "linux")]
             0,
         )?;
+        let resources_root = crate::installed_resources::resolve(None)
+            .map(|path| path.display().to_string())
+            .unwrap_or_default();
         Ok(Self {
             settings,
             filaments,
             sources,
+            resources_root,
         })
     }
 
@@ -110,6 +115,7 @@ impl ExportPresets {
             settings,
             filaments,
             overrides,
+            resources_root: Some(&self.resources_root),
         }
     }
 

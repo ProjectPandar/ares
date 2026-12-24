@@ -41,6 +41,7 @@ pub(crate) fn project_for_3mf_export(
                 direct_stl_machine: None,
                 filament_indices: Vec::new(),
                 filament_different: Vec::new(),
+                resources_root: None,
             },
         )
     } else {

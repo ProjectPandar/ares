@@ -334,7 +334,7 @@ impl CliPresetProject {
         let mut processed = load_settings::with_load_settings_source(
             (input, bytes, None),
             request,
-            None,
+            (None, None),
             false,
             |source| {
                 slice_source_with_archive(

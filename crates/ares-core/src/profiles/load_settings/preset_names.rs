@@ -98,6 +98,7 @@ pub(super) fn load_settings_preset_names(
         direct_stl_machine,
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
+        resources_root: request.resources_root.map(str::to_owned),
     })
 }
 

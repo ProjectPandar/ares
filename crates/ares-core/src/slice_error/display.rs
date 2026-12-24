@@ -46,6 +46,7 @@ impl fmt::Display for SliceError {
             Self::ModelRead(error) => fmt::Display::fmt(error, f),
             Self::PresetAdmission(error) => error.fmt(f),
             Self::InvalidPresetFile(failure) => f.write_str(failure.text()),
+            Self::PresetFileNotFound { .. } => f.write_str("The input files to the slicer are not found."),
             Self::UnsupportedPresetSource {
                 file,
                 from: Some(from),

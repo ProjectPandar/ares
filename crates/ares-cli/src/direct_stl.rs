@@ -215,14 +215,7 @@ pub(super) async fn run(
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
         if args.load_defaultfila && !filaments.is_empty() {
-            let first = filaments
-                .iter()
-                .copied()
-                .find(|file| !file.label.is_empty())
-                .ok_or_else(|| CliFailure::invalid_preset_file(&output))?;
-            for file in filaments.iter_mut().filter(|file| file.label.is_empty()) {
-                *file = first;
-            }
+            inputs::fill_default_filaments(&mut filaments, &output)?;
         }
         let loaded_sources = crate::preset_sources::sources_for_slice(
             args.datadir.as_deref(),
@@ -240,6 +233,7 @@ pub(super) async fn run(
                 &single_input,
                 filename,
                 LoadSettingsRequest {
+                    resources_root: None,
                     loaded_sources: Some(&loaded_sources),
                     settings: &settings,
                     filaments: &filaments,

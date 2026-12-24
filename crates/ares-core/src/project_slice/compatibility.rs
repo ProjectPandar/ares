@@ -71,6 +71,7 @@ pub(crate) struct LoadedPresetNames {
     pub filament_indices: Vec<usize>,
     /// One diff string per loaded filament file, in loaded order.
     pub filament_different: Vec<String>,
+    pub resources_root: Option<String>,
 }
 
 /// Ports `OrcaSlicer.cpp:2922–3004` across all four machine/process branches.

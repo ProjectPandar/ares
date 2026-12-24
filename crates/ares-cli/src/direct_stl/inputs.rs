@@ -1,6 +1,6 @@
 use std::{fs, io, path::Path};
 
-use ares_core::{CliSavedProjectTransform, ImportedStl};
+use ares_core::{CliSavedProjectTransform, ImportedStl, LoadSettingsFile};
 
 use crate::args::DirectSliceArgs;
 use crate::failure::CliFailure;
@@ -359,6 +359,22 @@ pub(super) fn load_models(
         single_input,
         filename,
     })
+}
+
+/// `--load-defaultfila` fills the empty slots with the first loaded filament.
+pub(super) fn fill_default_filaments(
+    filaments: &mut [LoadSettingsFile<'_>],
+    output: &Path,
+) -> Result<(), CliFailure> {
+    let first = filaments
+        .iter()
+        .copied()
+        .find(|file| !file.label.is_empty())
+        .ok_or_else(|| CliFailure::invalid_preset_file(output))?;
+    for file in filaments.iter_mut().filter(|file| file.label.is_empty()) {
+        *file = first;
+    }
+    Ok(())
 }
 
 pub(super) fn read_presets(

@@ -66,6 +66,11 @@ pub enum SliceError {
     /// Model admission failed before any CLI action (`OrcaSlicer.cpp:1999–2002`).
     ModelRead(Box<SliceError>),
     PresetAdmission(PresetAdmissionError),
+    /// `CLI_FILE_NOTFOUND` (`-3`): a machine-switch default process file is absent.
+    PresetFileNotFound {
+        path: String,
+        upward: Vec<String>,
+    },
     /// `CLI_FILE_VERSION_NOT_SUPPORTED` (`Utils.hpp:67`): a BBL project
     /// whose effective major/minor version is newer than the CLI.
     FileVersionNotSupported,

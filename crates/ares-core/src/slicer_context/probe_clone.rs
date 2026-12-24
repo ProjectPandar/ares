@@ -46,6 +46,7 @@ impl<'a> SlicerContext<'a> {
             skip_modified_gcodes: self.skip_modified_gcodes,
             allow_mix_temp: self.allow_mix_temp,
             model_metadata: self.model_metadata,
+            installed_resources: self.installed_resources.clone(),
         }
     }
 }

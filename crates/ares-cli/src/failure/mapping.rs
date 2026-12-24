@@ -117,6 +117,12 @@ pub(crate) fn slice_error_to_failure_staged(
             output,
             String::new(),
         ),
+        SliceError::PresetFileNotFound { path, upward } => CliFailure::missing_switch_process(
+            #[cfg(target_os = "linux")]
+            output,
+            &path,
+        )
+        .with_upward_report(upward),
         SliceError::InvalidPrinterTechnology => family(
             -7,
             #[cfg(target_os = "linux")]

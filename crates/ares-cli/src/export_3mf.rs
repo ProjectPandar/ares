@@ -322,6 +322,7 @@ pub(super) async fn run_direct(
             }
             SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(stl)),
             SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
+            SliceError::PresetFileNotFound { .. } => slice_failure(err, &output, 0),
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();
                 slice_failure(err, &output, 0)
@@ -339,6 +340,7 @@ pub(super) async fn run_direct(
                 slice_failure(err, &output, 0)
             }
             SliceError::PresetAdmission(_)
+            | SliceError::LoadedFilamentsExceedProject { .. }
             | SliceError::FileVersionNotSupported
             | SliceError::PostProcessNotSupported
             | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(
