@@ -27,6 +27,7 @@ pub(in crate::project_slice::gcode_emit) fn begin_layer(
         first_layer,
         second_layer_reset,
     } = begin;
+    state.layer_lift_mode = super::super::auto_lift_type(state.options.z_hop_type);
     state.layer_change_travel_pending = true;
     state.avoid_boundary = None;
     state.last_height = Some(layer_height as f32);

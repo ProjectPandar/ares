@@ -1,11 +1,11 @@
 use super::{
-    EmitState, append_spiral, height_is_allowed_at, is_allowed_at, z_feedrate, z_feedrate_at,
+    EmitState, LiftMode, append_spiral, height_is_allowed_at, is_allowed_at, mode::auto_lift_mode,
+    z_feedrate, z_feedrate_at,
 };
 
 pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
     output: &mut Vec<u8>,
     state: &mut EmitState,
-    force_spiral: bool,
 ) {
     // Upstream `eager_lift` (`GCodeWriter.cpp:652-681`) gates and targets
     // the CURRENT writer position `m_pos.z()` — a second eager lift stacks
@@ -21,15 +21,15 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
     let current_z = state.writer_z.map_or(state.layer_z, f64::from);
     // Skip rather than defer unknown-position belt lifts (`GCodeWriter.cpp:967–976`).
     let skip_unknown_belt_lift = state.belt.is_some() && !state.positioned;
+    let mode = auto_lift_mode(state);
     if skip_unknown_belt_lift
         || state.options.z_hop <= 0.0
         || !height_is_allowed_at(state, current_z)
     {
-        if skip_unknown_belt_lift || force_spiral {
-            state.lifted_amount = 0.0;
-            state.lifted = false;
-            state.pending_lift = None;
-        }
+        // A lift of zero still replaces the recorded one (`GCodeWriter.cpp:975-976`).
+        state.lifted_amount = 0.0;
+        state.lifted = false;
+        state.pending_lift = None;
         return;
     }
     let raised_z = current_z + state.options.z_hop;
@@ -40,11 +40,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
     // (`GCode.cpp:4657-4660`), so the BBL eager layer-start lift takes the
     // spiral form for all three.
     if state.belt.is_none()
-        && (force_spiral
-            || matches!(
-                state.options.z_hop_type,
-                crate::ZHopType::Spiral | crate::ZHopType::Auto | crate::ZHopType::Slope
-            ))
+        && mode == LiftMode::Spiral
         && state.options.travel_slope_radians > 0.0
         && state.positioned
     {
