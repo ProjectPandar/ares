@@ -38,6 +38,17 @@ pub(crate) fn default_value(key: &str) -> Result<Option<RawConfigValue>, SliceEr
     parsed(key, definition.kind, wire).map(Some)
 }
 
+/// The PrintConfigDef default (`config.option(key, true)`), without the default
+/// filament preset's nullable override nils (`PresetBundle.cpp:508-518`).
+pub(in crate::profiles) fn definition_default(
+    key: &str,
+) -> Result<Option<RawConfigValue>, SliceError> {
+    let Some(definition) = option_definition(key) else {
+        return Ok(None);
+    };
+    parsed(key, definition.kind, definition.default_wire_value).map(Some)
+}
+
 /// The value `FullPrintConfig::defaults()` holds for `key`, the option default; None outside it.
 pub(crate) fn full_config_value(key: &str) -> Result<Option<RawConfigValue>, SliceError> {
     option_definition(key)

@@ -2,7 +2,8 @@ use crate::SliceError;
 use crate::options::format_number;
 
 use super::{
-    complete_preset_groups, complete_print_compatible_printers, resize_flush_vectors, write_raw,
+    complete_preset_groups, complete_print_compatible_printers, normalize_export_settings,
+    resize_flush_vectors, write_raw,
 };
 
 pub(in crate::project::export) fn write_embedded(
@@ -63,5 +64,6 @@ pub(in crate::project::export) fn write_embedded(
             &typed.printer.remaining.upward_compatible_machine.0,
         );
     }
+    normalize_export_settings(&mut materialized);
     write_raw(&materialized)
 }

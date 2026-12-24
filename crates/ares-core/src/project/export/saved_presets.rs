@@ -110,6 +110,12 @@ impl<'a> CliUnsliced3mf<'a> {
         }
     }
 
+    pub fn is_bbl_family_3mf(&self) -> bool {
+        self.saved
+            .as_ref()
+            .is_some_and(|(_, loaded)| loaded.is_bbl_family_3mf())
+    }
+
     pub fn export(self, presets: LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceError> {
         self.export_with_refresh(presets, None, None, (false, false))
     }
@@ -150,12 +156,15 @@ impl<'a> CliUnsliced3mf<'a> {
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
         });
-        if let Some((archive, loaded)) = self.saved {
+        if let Some((archive, mut loaded)) = self.saved {
             let loaded_filament_count = presets
                 .filaments
                 .iter()
                 .filter(|file| !file.json.is_empty())
                 .count();
+            if uptodate && presets.settings.is_empty() && !loaded.is_bbl_family_3mf() {
+                loaded.clear_print_compatible_printers()?;
+            }
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)

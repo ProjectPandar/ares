@@ -4,9 +4,13 @@ use std::{
 };
 
 use ares_core::{
-    CliPresetProject, LoadSettingsFile, LoadSettingsRequest, LoadedPresetSources,
-    NativeRefreshFile, NativeRefreshPresets, PresetCatalogHandle, ProfileKind, UpwardMachineSource,
+    CliPresetProject, LoadSettingsFile, LoadedPresetSources, NativeRefreshFile,
+    NativeRefreshPresets, ProfileKind, UpwardMachineSource,
 };
+
+#[path = "native_refresh/saved.rs"]
+mod saved;
+pub(super) use saved::{load_for_explicit_saved, load_for_saved_export};
 
 use crate::{
     SliceArgs,
@@ -78,12 +82,16 @@ pub(super) fn load_for_replacement(
         &LoadedPresetSources,
     ),
 ) -> Result<(Option<NativeRefreshPresets>, bool), CliFailure> {
-    let mut refresh = if inputs.settings.is_some()
+    let bbl_explicit =
+        admitted.is_bbl_family_3mf() && (!settings.is_empty() || !filaments.is_empty());
+    let mut refresh = if (inputs.settings.is_some() || bbl_explicit)
         && let Some(source) = admitted
             .upward_source()
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?
     {
-        inputs.filaments = None;
+        if inputs.settings.is_none() {
+            inputs.filaments = None;
+        }
         Some(load(&inputs, source, &replacement_mask(filaments))?)
     } else {
         None
@@ -93,9 +101,10 @@ pub(super) fn load_for_replacement(
         inputs.resources_dir,
         refresh.as_ref(),
     )?;
-    let uptodate = refresh.is_some();
+    let uptodate = inputs.settings.is_some();
     // CLI::run:2793–2817 still resolves the saved filament when only a process is supplied.
-    if inputs.settings.is_none()
+    if refresh.is_none()
+        && inputs.settings.is_none()
         && admitted.is_bbl_family_3mf()
         && filaments.is_empty()
         && let [file] = settings
@@ -116,46 +125,7 @@ pub(super) fn load_for_replacement(
     Ok((refresh, uptodate))
 }
 
-pub(super) fn load_for_saved_export(
-    args: &crate::settings_export::SavedExport<'_>,
-    source: Option<&UpwardMachineSource>,
-    presets: &LoadSettingsRequest<'_>,
-) -> Result<(Option<NativeRefreshPresets>, Option<PresetCatalogHandle>), CliFailure> {
-    if !args.uptodate && !args.actions.skip_modified_gcodes {
-        // The plain saved route complement-fills machine/process from the
-        // installed catalog for every family (`OrcaSlicer.cpp:3197-3200`);
-        // the filament catalog application keeps its own gate in core.
-        let catalog = if presets.settings.is_empty() && presets.filaments.is_empty() {
-            let resources = crate::installed_resources::resolve(None)?;
-            Some(crate::project_presets::load_system_catalog(
-                &resources,
-                args.datadir,
-                source,
-            )?)
-        } else {
-            None
-        };
-        return Ok((None, catalog));
-    }
-    let Some(source) = source else {
-        return Ok((None, None));
-    };
-    let filaments = presets.filaments;
-    let inputs = RefreshInputs {
-        datadir: args.datadir,
-        resources_dir: None,
-        settings: args.uptodate_settings.filter(|_| args.uptodate),
-        filaments: args
-            .uptodate_filaments
-            .filter(|_| args.uptodate && filaments.is_empty()),
-        #[cfg(target_os = "linux")]
-        output: args.report,
-    };
-    let refresh = load(&inputs, source, &replacement_mask(filaments))?;
-    Ok((Some(refresh), None))
-}
-
-fn replacement_mask(filaments: &[LoadSettingsFile<'_>]) -> Vec<bool> {
+pub(super) fn replacement_mask(filaments: &[LoadSettingsFile<'_>]) -> Vec<bool> {
     filaments
         .iter()
         .map(|file| !file.label.is_empty())

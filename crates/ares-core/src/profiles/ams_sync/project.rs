@@ -104,7 +104,7 @@ impl HubAmsSync<'_> {
         let baseline = raw.clone();
         filament::apply(
             raw,
-            &baseline,
+            (&baseline, &baseline),
             &mut replacements,
             (&[], &mut [], &mut false),
             (true, false),

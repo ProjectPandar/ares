@@ -1,6 +1,6 @@
 use quick_xml::{Reader, events::Event};
 
-pub(super) fn object_record_permutation(name: &str, left: &[u8], right: &[u8]) -> bool {
+pub(crate) fn object_record_permutation(name: &str, left: &[u8], right: &[u8]) -> bool {
     name == "Metadata/model_settings.config"
         && model_settings_parts(left)
             .zip(model_settings_parts(right))

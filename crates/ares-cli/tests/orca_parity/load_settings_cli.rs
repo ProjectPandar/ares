@@ -36,6 +36,10 @@ mod nullable_metadata;
 mod numeric_prefix_c_locale;
 #[path = "load_settings_cli/point_vector_wire_whitespace.rs"]
 mod point_vector_wire_whitespace;
+#[path = "load_settings_cli/project_preset_support.rs"]
+pub(crate) mod project_preset_support;
+#[path = "load_settings_cli/project_presets_saved_export.rs"]
+mod project_presets_saved_export;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
