@@ -128,6 +128,35 @@ fn embedded_filament_count_comes_from_project_names() {
 }
 
 #[test]
+fn empty_layer_warning_rejects_saved_slice_export() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("empty-layer-warning-");
+    let cant = fixture("ordered-slicing-warnings/cantilever-with-gap.3mf");
+    check(
+        &root,
+        (
+            "cant-warning-mach",
+            "sl3",
+            &presets("core", "mach", 1),
+            &cant,
+            false,
+        ),
+    );
+    check(
+        &root,
+        (
+            "cant-warning-fil",
+            "sl3",
+            &presets("h2d", "fil", 1),
+            &cant,
+            false,
+        ),
+    );
+}
+
+#[test]
 fn machine_switch_process_full_lookup_matches_native() {
     let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
