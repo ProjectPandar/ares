@@ -196,6 +196,8 @@ mod cli_preset_parents;
 mod cli_retract_templates;
 #[path = "cli_third_party_copies.rs"]
 mod cli_third_party_copies;
+#[path = "cli_thumbnails.rs"]
+mod cli_thumbnails;
 #[cfg(target_os = "linux")]
 pub(super) use self::{
     cli_no_check::{inventory as cli_inventory, run as cli_run},
