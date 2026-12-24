@@ -82,7 +82,58 @@ fn mixed_walls_split_by_inset_index_matches_native() {
         OsString::from(settings),
         OsString::from("--load-filaments"),
         OsString::from(filaments),
-        repo.join("tests/parity/wall-mixed-inset-id/magicmaker_hotend.stl")
+        repo.join("OrcaSlicer/resources/profiles/MagicMaker/magicmaker_hotend.stl")
+            .into_os_string(),
+    ];
+    compare_cli(Path::new(&root), &argv, &runner);
+}
+
+#[test]
+fn fixed_order_surface_gap_fill_collection_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("sweep-tool-ordering-gap-fill-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let repo = super::repo_root();
+    let profiles = repo.join("OrcaSlicer/resources/profiles");
+    let machine = profiles.join("Elegoo/machine/ECC/Elegoo Centauri Carbon 0.4 nozzle.json");
+    let settings = format!(
+        "{};{}",
+        machine.display(),
+        repo.join("tests/parity/tool-ordering-gap-fill-collection/process.json")
+            .display()
+    );
+    let filaments = [
+        "Elegoo PLA @ECC.json",
+        "Elegoo PLA Marble @ECC.json",
+        "Elegoo PLA @ECC.json",
+        "Elegoo PLA @ECC.json",
+        "Elegoo PLA @ECC.json",
+    ]
+    .map(|path| {
+        profiles
+            .join("Elegoo/filament/ECC")
+            .join(path)
+            .display()
+            .to_string()
+    })
+    .join(";");
+    let argv = vec![
+        OsString::from("--outputdir"),
+        OsString::from("out"),
+        OsString::from("--slice"),
+        OsString::from("0"),
+        OsString::from("--load-settings"),
+        OsString::from(settings),
+        OsString::from("--load-filaments"),
+        OsString::from(filaments),
+        OsString::from("--arrange"),
+        OsString::from("1"),
+        repo.join("tests/parity/gap-fill-surface-filament/two_color_sphere_textured.obj")
             .into_os_string(),
     ];
     compare_cli(Path::new(&root), &argv, &runner);
