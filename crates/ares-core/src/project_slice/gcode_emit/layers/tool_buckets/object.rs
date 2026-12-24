@@ -4,7 +4,7 @@ use crate::project_slice::gcode_emit::tool_ordering::{LayerTools, wiping::Collec
 use std::collections::BTreeMap;
 
 use crate::project_slice::{
-    extrusion_islands::{fill_role, gap_role, is_inner_wall},
+    extrusion_islands::{fill_collection_usage, fill_role, gap_role, is_inner_wall},
     island_print_order::{IslandPrintEntity, OrderedExtrusionIsland, OrderedExtrusionLayer},
     perimeters::classic::entity_collections::ExtrusionEntityCollection,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -246,21 +246,8 @@ fn entity_kind(entity: &IslandPrintEntity) -> (ExtrusionRole, bool, bool) {
     let role = match entity {
         IslandPrintEntity::Fill(entity) => fill_role(entity),
         IslandPrintEntity::FillCollection(collection) => {
-            let mut role = ExtrusionRole::None;
-            let mut infill = false;
-            let mut solid = false;
-            for entity in &collection.entities {
-                let next = fill_role(entity);
-                role = match (role, next) {
-                    (_, ExtrusionRole::GapFill) => role,
-                    (ExtrusionRole::None, _) => next,
-                    _ if role == next => role,
-                    _ => ExtrusionRole::Mixed,
-                };
-                infill |= next.is_infill();
-                solid |= next.is_solid_infill();
-            }
-            return (role, infill, solid);
+            let usage = fill_collection_usage(collection);
+            return (usage.role, usage.has_infill, usage.has_solid_infill);
         }
         IslandPrintEntity::Thin(entity) => gap_role(entity),
         IslandPrintEntity::Perimeter(_) => unreachable!("wall dispatch uses collection roles"),
