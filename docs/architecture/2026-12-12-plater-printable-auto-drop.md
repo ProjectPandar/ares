@@ -90,7 +90,11 @@ the web session state layer carry the four operations beside the Drop
 and Center operations. The web object menu shows both check items in
 the single-target branch (checked from the target instance, instance 0
 for an object item) and in the multi-object branch (checked from the
-all-selected values). Each invocation is one web undo step through the
+all-selected values). For a multi-volume selection the menu shows the
+multi-selection Auto Drop setter only (not Printable, and the single part
+menu has no Auto Drop item), computed over the unique selected objects
+and applied through `set_auto_drop`; it takes the upstream snapshot
+`"Set Selection Auto-Drop Enabled"` or `"Set Selection Auto-Drop Disabled"`. Each invocation is one web undo step through the
 existing snapshot pattern. The `V` shortcut calls the object-menu
 toggle for the current web selection target, matching its 3D-scene
 binding to the same body; `D` is not bound, matching its
@@ -120,7 +124,5 @@ variant, and a one-object two-instance variant.
 
 ## Deferred scope
 
-- Volume (part) targets of both toggles and their menu items.
 - The `D` shortcut (object-list-only upstream).
-- GUI snapshot naming, selection and notification work around the
-  actions beyond the web undo step.
+- GUI selection and notification work beyond the web undo step.
