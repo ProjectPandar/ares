@@ -180,6 +180,7 @@ pub(super) fn export(
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
     let context = SlicerContext::new(0)
+        .with_normative_check(false)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
