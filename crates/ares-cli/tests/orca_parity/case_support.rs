@@ -182,6 +182,9 @@ mod cli_inspect_paint;
 mod cli_load_custom_gcodes;
 #[path = "cli_load_defaultfila.rs"]
 mod cli_load_defaultfila;
+#[cfg(target_os = "linux")]
+#[path = "cli_loose_printer_switch.rs"]
+mod cli_loose_printer_switch;
 #[path = "cli_mtcpp.rs"]
 mod cli_mtcpp;
 #[path = "cli_no_check.rs"]
