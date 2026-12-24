@@ -135,8 +135,8 @@ pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList}
 pub use project::obj::MtlLookup;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
-    CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_with_options,
-    load_cli_inspect_project_with_overrides,
+    CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_from_models,
+    load_cli_inspect_project_with_options, load_cli_inspect_project_with_overrides,
 };
 pub use project_slice::option_stl::{
     slice_cli_stl_with_defaults, slice_cli_stl_with_defaults_processed,

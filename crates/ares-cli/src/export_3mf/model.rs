@@ -8,7 +8,10 @@ use crate::CliFailure;
 pub(super) fn read_model<'a>(
     path: &'a Path,
     output: &Path,
+    report: &Path,
 ) -> Result<(Vec<u8>, &'a str), CliFailure> {
+    #[cfg(not(target_os = "linux"))]
+    let _ = report;
     let failed = |detail| CliFailure::project_export(output, false, detail);
     let input = match fs::read(path) {
         Ok(bytes) => bytes,
@@ -16,7 +19,7 @@ pub(super) fn read_model<'a>(
             return Err(CliFailure::missing_input(
                 path,
                 #[cfg(target_os = "linux")]
-                output,
+                report,
             ));
         }
         Err(err) => return Err(failed(err.to_string())),
