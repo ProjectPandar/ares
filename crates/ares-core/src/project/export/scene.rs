@@ -90,8 +90,9 @@ pub(crate) fn write(
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, settings);
                     }
+                    let part_options = settings.map_or(&[][..], |part| &part.options);
                     part.metadata
-                        .extend(geometry::volume_config_metadata(volume)?);
+                        .extend(geometry::volume_config_metadata(volume, part_options)?);
                     if object.multi_groove {
                         part.mesh.use_f32_vertices = true;
                     }
@@ -294,9 +295,6 @@ impl<'a> SceneLayout<'a> {
 /// A plater plate's keys: its dialogs' filament grouping and filament sequences over the source
 /// plate's (`bbs_3mf.cpp:8456-8482`, `:8507-8530`).
 fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Cow<'a, [Metadata]> {
-    if plate.grouping.is_none() && plate.sequences.is_none() {
-        return Cow::Borrowed(source);
-    }
     let mut owned = source.to_vec();
     if let Some(grouping) = &plate.grouping {
         grouping.apply(&mut owned);
@@ -304,5 +302,6 @@ fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Co
     if let Some(sequences) = &plate.sequences {
         sequences.apply(&mut owned);
     }
+    crate::project::plate_config::write_plate_spiral_mode(&mut owned, plate.spiral_mode);
     Cow::Owned(owned)
 }
