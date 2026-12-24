@@ -151,26 +151,28 @@ impl CoolingState {
                                     .slow_down_for_layer_cooling
                                     .0
                                     .get(id)
-                                    .unwrap_or(&filament.slow_down_for_layer_cooling.0[0])
-                                    .0,
+                                    .or_else(|| filament.slow_down_for_layer_cooling.0.first())
+                                    .is_none_or(|value| value.0),
                                 target_time: filament
                                     .slow_down_layer_time
                                     .0
                                     .get(id)
-                                    .unwrap_or(&filament.slow_down_layer_time.0[0])
-                                    .0 as f32,
+                                    .or_else(|| filament.slow_down_layer_time.0.first())
+                                    .map_or(5.0, |value| value.0)
+                                    as f32,
                                 minimum_speed: filament
                                     .slow_down_min_speed
                                     .0
                                     .get(id)
-                                    .unwrap_or(&filament.slow_down_min_speed.0[0])
-                                    .0 as f32,
+                                    .or_else(|| filament.slow_down_min_speed.0.first())
+                                    .map_or(10.0, |value| value.0)
+                                    as f32,
                                 keep_outer_wall_speed: filament
                                     .dont_slow_down_outer_wall
                                     .0
                                     .get(id)
-                                    .unwrap_or(&filament.dont_slow_down_outer_wall.0[0])
-                                    .0,
+                                    .or_else(|| filament.dont_slow_down_outer_wall.0.first())
+                                    .is_some_and(|value| value.0),
                                 relative_e: runtime.use_relative_e_distances.0,
                                 keep_markers: slope > 0.0,
                             },

@@ -1,4 +1,3 @@
-use crate::profiles::project_refresh::keys;
 use crate::{SliceError, project::raw_settings::RawConfigValue};
 
 pub(super) fn variant_counts(
@@ -49,16 +48,7 @@ pub(super) fn replace_variants(
     }
     if old.len() < start + old_count {
         // `ConfigOptionVector::resize` (`Config.hpp:698-715`) extends with its own front value.
-        let pad = old
-            .first()
-            .cloned()
-            .or_else(|| {
-                keys::definition_default(key)
-                    .ok()
-                    .flatten()
-                    .and_then(|value| value.element(0).cloned())
-            })
-            .unwrap_or_else(|| source[0].clone());
+        let pad = old.first().cloned().unwrap_or_else(|| source[0].clone());
         old.resize(start + old_count, pad);
     }
     let inserted = source

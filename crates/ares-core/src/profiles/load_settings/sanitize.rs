@@ -45,6 +45,22 @@ fn legacy_preset_field(
     (!target_key.is_empty()).then_some((target_key, value))
 }
 
+fn normalize_preset_scalar(
+    kind: crate::options::registry::OptionValueKind,
+    text: &str,
+) -> Result<Option<String>, String> {
+    use crate::options::registry::OptionValueKind as Kind;
+    match kind {
+        Kind::Float | Kind::Int | Kind::Percent | Kind::FloatOrPercent => {
+            crate::options::json_deserialize::normalize_scalar_number(kind, text).map(Some)
+        }
+        Kind::String => crate::options::model_config_deserialize::wire::decode_scalar_string(text)
+            .map(Some)
+            .map_err(|_| String::new()),
+        _ => Ok(None),
+    }
+}
+
 /// Runs the preset `load_from_json` scalar boundary in one pass, returning the
 /// normalized JSON for the core loader plus warnings/log events for the CLI.
 pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, String> {
@@ -52,8 +68,6 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         String,
         crate::project::raw_settings::RawConfigValue,
     > = serde_json::from_str(json).map_err(|error| error.to_string())?;
-    let mut scalar_check = fields.clone();
-    crate::options::json_deserialize::validate_document_scalars(&mut scalar_check)?;
     let mut invalid_json_types = Vec::new();
     fields.retain(|key, value| {
         if !preset_metadata_key(key)
@@ -78,6 +92,24 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
         }
     }
     let mut fields = legacy_fields;
+    for (key, value) in fields.iter_mut() {
+        let Some(definition) = crate::options::registry::option_definition(key) else {
+            continue;
+        };
+        if let crate::project::raw_settings::RawConfigValue::Text(text) = value {
+            let original = text.clone();
+            if let Some(updated) = normalize_preset_scalar(definition.kind, &original)
+                .map_err(|_| format!("Invalid value provided for parameter {key}: {original}"))?
+            {
+                *text = updated;
+            }
+        }
+        if let Some(error) =
+            crate::options::json_deserialize::bool_vector_wire_error(definition, value)
+        {
+            return Err(error);
+        }
+    }
     let substitutions =
         crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
     let json = serde_json::to_string(&fields).map_err(|error| error.to_string())?;

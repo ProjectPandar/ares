@@ -82,19 +82,21 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         ("z_after_toolchange", state.writer_z.unwrap_or(0.0)),
         (
             "old_retract_length",
-            old.map_or(0.0, |id| float(&runtime.retraction_length, id)),
+            old.map_or(0.0, |id| float(&runtime.retraction_length, id, 0.8)),
         ),
         (
             "new_retract_length",
-            float(&runtime.retraction_length, filament),
+            float(&runtime.retraction_length, filament, 0.8),
         ),
         (
             "old_retract_length_toolchange",
-            old.map_or(0.0, |id| float(&runtime.retract_length_toolchange, id)),
+            old.map_or(0.0, |id| {
+                float(&runtime.retract_length_toolchange, id, 10.0)
+            }),
         ),
         (
             "new_retract_length_toolchange",
-            float(&runtime.retract_length_toolchange, filament),
+            float(&runtime.retract_length_toolchange, filament, 10.0),
         ),
     ] {
         config.insert(name, Value::number(number));
@@ -112,14 +114,14 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
     };
     config.insert(
         "old_filament_temp",
-        Value::Integer(old.map_or(0, |id| int(temps, id))),
+        Value::Integer(old.map_or(0, |id| int(temps, id, 200))),
     );
     config.insert(
         "new_filament_temp",
         Value::Integer(
             context
                 .temperature_override
-                .map_or_else(|| int(new_temps, filament), i64::from),
+                .map_or_else(|| int(new_temps, filament, 200), i64::from),
         ),
     );
     let diameter = runtime
@@ -199,8 +201,14 @@ pub(super) fn insert_retractions(
     );
 }
 
-fn float(values: &crate::OrcaFloats, id: usize) -> f64 {
-    f64::from(values.0.get(id).unwrap_or(&values.0[0]).0 as f32)
+fn float(values: &crate::OrcaFloats, id: usize, default: f64) -> f64 {
+    f64::from(
+        values
+            .0
+            .get(id)
+            .or_else(|| values.0.first())
+            .map_or(default, |value| value.0) as f32,
+    )
 }
 
 /// `GCode.cpp:11232-11237`: the mapped extruder's variant string, or
@@ -223,6 +231,12 @@ pub(super) fn extruder_of(map: &[crate::OrcaInt], filament: usize) -> usize {
     }
 }
 
-fn int(values: &crate::OrcaInts, id: usize) -> i64 {
-    i64::from(values.0.get(id).unwrap_or(&values.0[0]).0)
+fn int(values: &crate::OrcaInts, id: usize, default: i32) -> i64 {
+    i64::from(
+        values
+            .0
+            .get(id)
+            .or_else(|| values.0.first())
+            .map_or(default, |value| value.0),
+    )
 }

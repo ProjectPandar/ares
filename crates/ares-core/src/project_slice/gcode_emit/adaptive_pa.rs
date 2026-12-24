@@ -19,21 +19,28 @@ pub(super) struct Options {
 
 impl Options {
     pub(super) fn new(full: &ProjectSettings, tool: usize) -> Self {
-        Self {
-            enabled: enabled(full, tool),
-            overhangs: at(
+        let enabled = enabled(full, tool);
+        // GCode.cpp:9790 short-circuits before reading overhangs.
+        let overhangs = enabled
+            && bool_at(
                 &full.filament.gcode.adaptive_pressure_advance_overhangs.0,
                 tool,
-            )
-            .0,
-        }
+            );
+        Self { enabled, overhangs }
     }
 }
 
 pub(super) fn enabled(full: &ProjectSettings, tool: usize) -> bool {
     let filament = &full.filament.gcode;
-    at(&filament.enable_pressure_advance.0, tool).0
-        && at(&filament.adaptive_pressure_advance.0, tool).0
+    bool_at(&filament.enable_pressure_advance.0, tool)
+        && bool_at(&filament.adaptive_pressure_advance.0, tool)
+}
+
+fn bool_at(values: &[crate::OrcaBool], tool: usize) -> bool {
+    values
+        .get(tool)
+        .or_else(|| values.first())
+        .is_some_and(|value| value.0)
 }
 
 // `ConfigOptionVector::get_at` broadcasts the first value for a short vector.
@@ -69,10 +76,14 @@ pub(super) fn process_into(
             .map(|tool| {
                 (
                     tool,
-                    model::Model::parse(at::<String>(
-                        &filament.adaptive_pressure_advance_model.0,
-                        tool,
-                    )),
+                    model::Model::parse(
+                        filament
+                            .adaptive_pressure_advance_model
+                            .0
+                            .get(tool)
+                            .or_else(|| filament.adaptive_pressure_advance_model.0.first())
+                            .map_or("", String::as_str),
+                    ),
                 )
             })
             .collect(),
@@ -177,7 +188,7 @@ impl Processor<'_> {
         let speeds = scan::lookahead(following, self.current_speed, self.modal_speed);
         self.current_speed = speeds.current;
         let filament = &self.full.filament.gcode;
-        let default = if at(&filament.enable_pressure_advance.0, tool).0 {
+        let default = if bool_at(&filament.enable_pressure_advance.0, tool) {
             at(&filament.pressure_advance.0, tool).0
         } else {
             0.0

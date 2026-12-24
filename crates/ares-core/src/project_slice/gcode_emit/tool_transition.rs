@@ -242,7 +242,11 @@ pub(super) fn set_extruder(
         } else {
             &filament_settings.nozzle_temperature
         };
-        let temperature = values.0.get(filament).unwrap_or(&values.0[0]).0;
+        let temperature = values
+            .0
+            .get(filament)
+            .or_else(|| values.0.first())
+            .map_or(200, |value| value.0);
         super::temperature::append(
             output,
             context.traversal.resolved.views.runtime_gcode.gcode_flavor,
@@ -286,7 +290,9 @@ fn append_filament(
     } else {
         ("filament_end_gcode", &runtime.filament_end_gcode.0)
     };
-    let source = sources.get(filament).unwrap_or(&sources[0]);
+    let Some(source) = sources.get(filament).or_else(|| sources.first()) else {
+        return Ok(false);
+    };
     if source.is_empty() {
         return Ok(false);
     }

@@ -61,11 +61,14 @@ pub(super) fn append(
     let will_go_down = (z - current_z).abs() >= 1e-4;
     let settings = &context.traversal.resolved.views.full;
     let ramming = settings.printer.gcode.single_extruder_multi_material.0
-        || at(
-            &settings.filament.gcode.filament_multitool_ramming.0,
-            result.initial_tool,
-        )
-        .0;
+        || settings
+            .filament
+            .gcode
+            .filament_multitool_ramming
+            .0
+            .get(result.initial_tool)
+            .or_else(|| settings.filament.gcode.filament_multitool_ramming.0.first())
+            .is_some_and(|value| value.0);
     let should_travel = !result.priming
         && (result.force_travel
             || !needs_change
@@ -110,21 +113,21 @@ pub(super) fn append(
         }
         let tool = new_tool.expect("priming retains the new tool");
         if settings.process.print.enable_tower_interface_features.0 && result.contact {
-            let temperature = at(
-                &settings
-                    .filament
-                    .gcode
-                    .filament_tower_interface_print_temp
-                    .0,
-                tool,
-            )
-            .0;
+            let interface = &settings
+                .filament
+                .gcode
+                .filament_tower_interface_print_temp
+                .0;
+            let temperature = interface
+                .get(tool)
+                .or_else(|| interface.first())
+                .map_or(-1, |value| value.0);
             let temperature = if temperature == -1 {
-                at(
-                    &settings.filament.print.nozzle_temperature_range_high.0,
-                    tool,
-                )
-                .0
+                let range = &settings.filament.print.nozzle_temperature_range_high.0;
+                range
+                    .get(tool)
+                    .or_else(|| range.first())
+                    .map_or(240, |value| value.0)
             } else {
                 temperature
             };

@@ -94,9 +94,20 @@ pub(super) fn insert(
         &filament.print.nozzle_temperature.0
     };
     let interface = &filament.gcode;
-    let temperature = at(&interface.filament_tower_interface_print_temp.0, tool).0;
+    let temperature = interface
+        .filament_tower_interface_print_temp
+        .0
+        .get(tool)
+        .or_else(|| interface.filament_tower_interface_print_temp.0.first())
+        .map_or(-1, |value| value.0);
     let temperature = if temperature == -1 {
-        at(&filament.print.nozzle_temperature_range_high.0, tool).0
+        filament
+            .print
+            .nozzle_temperature_range_high
+            .0
+            .get(tool)
+            .or_else(|| filament.print.nozzle_temperature_range_high.0.first())
+            .map_or(240, |value| value.0)
     } else {
         temperature
     };
@@ -106,7 +117,10 @@ pub(super) fn insert(
         Value::Integer(i64::from(if contact {
             temperature
         } else {
-            at(temps, tool).0
+            temps
+                .get(tool)
+                .or_else(|| temps.first())
+                .map_or(200, |value| value.0)
         })),
     );
     if contact {

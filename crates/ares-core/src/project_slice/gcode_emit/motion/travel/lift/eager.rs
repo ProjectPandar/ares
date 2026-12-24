@@ -6,6 +6,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     force_spiral: bool,
+    toolchange: bool,
 ) {
     // Upstream `eager_lift` (`GCodeWriter.cpp:652-681`) gates and targets
     // the CURRENT writer position `m_pos.z()` — a second eager lift stacks
@@ -15,7 +16,10 @@ pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
     // `needs_lift` (`GCode.cpp:7678-7681,7693-7696`): eager lifts only
     // exist under a real retraction — a retracted flag set by the
     // wrapping insert with zero retraction length must not produce a hop.
-    if state.options.retraction_length <= 0.0 && !state.options.use_firmware_retraction {
+    if !toolchange
+        && state.options.retraction_length <= 0.0
+        && !state.options.use_firmware_retraction
+    {
         return;
     }
     let current_z = state.writer_z.map_or(state.layer_z, f64::from);
