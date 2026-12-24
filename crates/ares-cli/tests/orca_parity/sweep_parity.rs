@@ -74,6 +74,9 @@ mod c7_adhesiveness_category;
 #[path = "sweep_parity/c8_zaa_seam.rs"]
 mod c8_zaa_seam;
 
+#[path = "sweep_parity/c9_first_layer_center.rs"]
+mod c9_first_layer_center;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
