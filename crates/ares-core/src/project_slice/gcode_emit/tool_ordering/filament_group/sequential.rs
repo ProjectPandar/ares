@@ -70,10 +70,13 @@ pub(in crate::project_slice::gcode_emit) fn plan(
             &status,
         )?;
         status = next_status;
-        let finished = finish_layers(traversal, collected, (true, seeded), Some(&order.sequences))?;
+        let mut finished =
+            finish_layers(traversal, collected, (true, seeded), Some(&order.sequences))?;
         if let Some(last) = finished.last_extruder() {
             seed_extruder = Some(last);
         }
+        // Print.cpp:3745-3775 caches each object's ordering with its own plan.
+        finished.layered_group = Some(order.layered.clone());
         if object_count == 1 {
             single_order = Some(order);
         } else {
