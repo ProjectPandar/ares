@@ -199,3 +199,6 @@ mod plater_unique_ids;
 
 #[path = "plater_drop.rs"]
 mod plater_drop;
+
+#[path = "plater_center_ground.rs"]
+mod plater_center_ground;
