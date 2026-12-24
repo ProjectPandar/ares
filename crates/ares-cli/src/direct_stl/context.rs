@@ -43,6 +43,7 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
         .with_no_check(args.no_check)
         .with_allow_mix_temp(args.allow_mix_temp)
+        .with_enable_timelapse(args.enable_timelapse)
         .with_slicedata_capture(args.export_slicedata.is_some())
         .with_slicedata_load(crate::slice_cache::load_payload(
             args.load_slicedata.as_deref(),

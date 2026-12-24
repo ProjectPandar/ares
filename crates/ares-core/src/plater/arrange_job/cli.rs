@@ -331,7 +331,8 @@ impl PlaterSession {
         (xs, ys): &mut super::TowerPositions,
     ) -> Result<Option<ArrangePolygon>, SliceError> {
         let printer = self.project.settings();
-        let smooth = config.option("timelapse_type").key() == "1";
+        let smooth =
+            self.project.cli_enable_timelapse && config.option("timelapse_type").key() == "1";
         if printer.printer.remaining.belt_printer.0 || (sequential_multi_object && !smooth) {
             return Ok(None);
         }

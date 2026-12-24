@@ -139,6 +139,7 @@ pub(super) fn load_with_profile_preparation(
             })
         }
     }?;
+    loaded.cli_enable_timelapse = profile.enable_timelapse;
     loaded.apply_purge_mode(project.edits.purge_mode);
     loaded.apply_nozzle_stats(project.edits.nozzle_stats.clone());
     loaded.replay_slot_options(&project.edits.slot_changes)?;

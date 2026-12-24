@@ -146,6 +146,13 @@ pub(super) fn load_project_source(
     if source.skip_modified_gcodes {
         project.remove_custom_plate_gcodes();
     }
+    if let ProjectInput::SavedCliBytes {
+        placement: Some(options),
+        ..
+    } = source.input
+    {
+        project.cli_enable_timelapse = options.enable_timelapse;
+    }
     // CLI::run translates once before transforms and any forced arrangement.
     let change = old_bed.and_then(|bed| bed.change(&project));
     let old_clearance = old_clearance.filter(|_| change.is_none());

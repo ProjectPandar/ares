@@ -106,7 +106,8 @@ impl PlaterSession {
         };
         let max_count = counts.iter().copied().max().unwrap_or(0);
         let settings = self.project.settings();
-        let smooth = settings.process.print.timelapse_type == ProcessTimelapseType::Smooth;
+        let smooth = self.project.cli_enable_timelapse
+            && settings.process.print.timelapse_type == ProcessTimelapseType::Smooth;
         let by_object = settings.process.print.print_sequence == ProcessPrintSequence::ByObject;
         let allowed = config.option("enable_prime_tower").bool() && (smooth || !by_object);
         let needs = |filament_count: i32| {

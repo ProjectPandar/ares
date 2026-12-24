@@ -180,6 +180,7 @@ impl Project {
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);
         project.cli_plate_data_src_present = self.cli_plate_data_src_present;
+        project.cli_enable_timelapse = self.cli_enable_timelapse;
         project
     }
 

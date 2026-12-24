@@ -237,8 +237,14 @@ impl<'a> ProjectPresetRefresh<'a> {
             _ => None,
         };
         let cli_policy = (validate_post_process, connection_fields);
-        let (project, preparation) =
+        let (mut project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
+        if let RefreshSource::Native {
+            enable_timelapse, ..
+        } = self.source
+        {
+            project.cli_enable_timelapse = enable_timelapse;
+        }
         let project = match saved_bed {
             Some((bed, plate, enable_timelapse)) => {
                 bed.recenter(project, plate, enable_timelapse)?

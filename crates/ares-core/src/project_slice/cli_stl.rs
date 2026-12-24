@@ -192,7 +192,8 @@ fn precheck(
     context: &mut SlicerContext<'_>,
     (current, print_settings): (&mut u32, &mut Option<(f64, i32, f64)>),
 ) -> Result<PrecheckResult, SliceError> {
-    let profile = source.profile.expect("loaded settings supply a profile");
+    let mut profile = source.profile.expect("loaded settings supply a profile");
+    profile.enable_timelapse = context.enable_timelapse;
     let mut upward = Vec::new();
     let state::LoadedSlice {
         mut project,

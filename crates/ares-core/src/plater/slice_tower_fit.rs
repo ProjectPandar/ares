@@ -58,6 +58,7 @@ pub(crate) fn fit_slice_wipe_tower(
 /// unfitted tower estimate in the saved plate's object bounds.
 pub(crate) fn cli_recenter_bounds(
     project: Project,
+    enable_timelapse: bool,
 ) -> Result<(Project, Option<BoundingBox>), SliceError> {
     if !has_cli_recenter_inputs(&project) {
         return Ok((project, None));
@@ -82,7 +83,8 @@ pub(crate) fn cli_recenter_bounds(
         object_bounds
     } else {
         let config = tower_config(&session.project, None)?;
-        let smooth_timelapse = config.option("timelapse_type").key() == "1";
+        // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
+        let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
         session.cli_tower_bounds(&config, [Some(object_bounds)], smooth_timelapse)?[0]
             .unwrap_or(object_bounds)
     };
@@ -97,7 +99,6 @@ pub(crate) fn cli_shrink_tower_bounds(
     enable_timelapse: bool,
 ) -> Result<(Project, Vec<Option<BoundingBox>>), SliceError> {
     let config = tower_config(&project, None)?;
-    // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
     let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
     let session = PlaterSession::from_source_with_grid(
         SessionInput::Bytes(Vec::new()),

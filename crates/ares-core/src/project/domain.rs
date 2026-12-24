@@ -103,6 +103,8 @@ pub struct Project {
     pub(in crate::project) cli_used_filaments: std::collections::BTreeSet<i32>,
     /// `plate_data_src`: the last 3MF read had `<plate>` entries (`OrcaSlicer.cpp:4699`).
     pub(crate) cli_plate_data_src_present: bool,
+    /// `--enable-timelapse`: a smooth timelapse reserves towers (`OrcaSlicer.cpp:4303-4306`).
+    pub(crate) cli_enable_timelapse: bool,
 }
 
 impl Project {
@@ -140,6 +142,7 @@ impl Project {
             next_volume_id,
             cli_used_filaments: Default::default(),
             cli_plate_data_src_present: false,
+            cli_enable_timelapse: false,
         }
     }
 
