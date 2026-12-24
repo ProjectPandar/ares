@@ -108,6 +108,8 @@ export interface ScenePlate {
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
 export interface PlaterLayout {
   filamentSlots: FilamentSlots;
+  /** Notices for objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
+  spiralVaseNotices?: SpiralVaseNotice[];
   filamentSettings?: OptionMap;
   /**
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
@@ -122,6 +124,20 @@ export interface PlaterLayout {
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
   wipeTower: [number[], number[]];
+}
+
+export interface PlateSpiralMode {
+  choice: "same" | "enable" | "disable";
+  effective: boolean;
+  /** The spiral-mode notice text, including the I3 suffix when the printer is I3. */
+  notice: string;
+}
+
+export interface SpiralVaseNotice {
+  objectId: number;
+  objectIndex: number;
+  objectName: string;
+  text: string;
 }
 
 export type LayerHeightProfileEdit =

@@ -13,6 +13,7 @@ import type {
   ParsedPresetBundle,
   SliceResult,
   PlaterSession,
+  SpiralVaseNotice,
   PlateSliderTicks,
   Scene,
   SelectablePrinter,
@@ -161,6 +162,8 @@ export interface AppState {
   stepImport: { id: number; name: string; bytes: Uint8Array } | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
   pendingImportFile: File | null;
+  /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
+  spiralVasePrompt: SpiralVaseNotice[] | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -260,6 +263,7 @@ export const useApp = create<AppState>(() => ({
   stlImport: null,
   stepImport: null,
   pendingImportFile: null,
+  spiralVasePrompt: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],
