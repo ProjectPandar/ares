@@ -2,7 +2,11 @@ use super::{
     EmitState, append_spiral, height_is_allowed_at, is_allowed_at, z_feedrate, z_feedrate_at,
 };
 
-pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_spiral: bool) {
+pub(in crate::project_slice::gcode_emit::motion) fn append_eager(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    force_spiral: bool,
+) {
     // Upstream `eager_lift` (`GCodeWriter.cpp:652-681`) gates and targets
     // the CURRENT writer position `m_pos.z()` — a second eager lift stacks
     // on the already-raised z, not the nominal layer z (`0.6` then `1.0`,
@@ -35,11 +39,12 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
     // Slope hop types onto SpiralLift for the layer-chunk retract
     // (`GCode.cpp:4657-4660`), so the BBL eager layer-start lift takes the
     // spiral form for all three.
-    if (force_spiral
-        || matches!(
-            state.options.z_hop_type,
-            crate::ZHopType::Spiral | crate::ZHopType::Auto | crate::ZHopType::Slope
-        ))
+    if state.belt.is_none()
+        && (force_spiral
+            || matches!(
+                state.options.z_hop_type,
+                crate::ZHopType::Spiral | crate::ZHopType::Auto | crate::ZHopType::Slope
+            ))
         && state.options.travel_slope_radians > 0.0
         && state.positioned
     {
@@ -70,7 +75,10 @@ pub(super) fn append_eager(output: &mut Vec<u8>, state: &mut EmitState, force_sp
     state.pending_lift = None;
 }
 
-pub(super) fn append_spiral_vase(output: &mut Vec<u8>, state: &mut EmitState) {
+pub(in crate::project_slice::gcode_emit::motion) fn append_spiral_vase(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+) {
     if state.options.z_hop <= 0.0
         || !(state.options.retraction_length > 0.0 || state.options.use_firmware_retraction)
         || !is_allowed_at(state, state.writer_z.unwrap_or(state.layer_z))
@@ -89,7 +97,12 @@ pub(super) fn append_spiral_vase(output: &mut Vec<u8>, state: &mut EmitState) {
 }
 
 // GCodeWriter::_travel_to_z also emits the remapped fallback for a spiral.
-fn append_linear(output: &mut Vec<u8>, state: &mut EmitState, raised_z: f64, comment: &str) {
+pub(in crate::project_slice::gcode_emit::motion) fn append_linear(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    raised_z: f64,
+    comment: &str,
+) {
     let feedrate = z_feedrate_at(state, raised_z);
     let comment = if state.options.gcode_comments {
         comment

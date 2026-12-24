@@ -109,8 +109,8 @@ pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    let bands = state.belt_bands.take();
     let on_first_layer = std::mem::replace(&mut state.on_first_layer, true);
+    state.belt_brim_emit = true;
     let travel_speed = std::mem::replace(
         &mut state.travel_feedrate,
         state.options.first_layer_travel_feedrate,
@@ -145,7 +145,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_belt_brim(
     state.avoid_crossing_disabled_once = true;
     state.travel_feedrate = travel_speed;
     state.on_first_layer = on_first_layer;
-    state.belt_bands = bands;
+    state.belt_brim_emit = false;
     result
 }
 

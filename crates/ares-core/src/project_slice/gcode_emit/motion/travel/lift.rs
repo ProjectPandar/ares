@@ -86,7 +86,9 @@ pub(super) fn schedule_for_toolchange(state: &mut EmitState) {
 /// `Auto` read as Spiral, once a filament is selected and the head position is clear;
 /// otherwise `NormalLift`.
 pub(in crate::project_slice::gcode_emit::motion) fn schedule_tower_approach(state: &mut EmitState) {
-    let mode = if state.extruder_selected && state.positioned {
+    let mode = if state.belt.is_some() {
+        LiftMode::Normal
+    } else if state.extruder_selected && state.positioned {
         match state.options.z_hop_type {
             crate::ZHopType::Normal => LiftMode::Normal,
             crate::ZHopType::Slope => LiftMode::Slope,
@@ -180,7 +182,7 @@ pub(in crate::project_slice::gcode_emit) fn z_feedrate(state: &EmitState) -> f64
 pub(in crate::project_slice::gcode_emit) fn z_feedrate_at(state: &EmitState, z: f64) -> f64 {
     if state.options.z_travel_feedrate > 0.0 {
         state.options.z_travel_feedrate
-    } else if state.belt_bands.is_some() {
+    } else if state.belt.is_some() {
         state.pointwise_travel_feedrate([state.x, state.y, z])
     } else if state.on_first_layer {
         state.options.first_layer_travel_feedrate
