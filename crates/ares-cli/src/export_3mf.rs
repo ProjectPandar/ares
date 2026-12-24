@@ -20,8 +20,6 @@ mod stl;
 use model::version_report;
 use options::unsupported_option;
 use preflight::read_models_ordered;
-#[cfg(target_os = "linux")]
-use preflight::write_success_report;
 
 pub(super) async fn run_direct(
     args: &mut DirectSliceArgs,
@@ -103,13 +101,7 @@ pub(super) async fn run_direct(
         crate::check_positional_project_version(input, args.allow_newer_file, &version_report)?;
     }
     let import_error = |error, inputs: &[std::path::PathBuf]| {
-        CliFailure::import_or_export_error(
-            error,
-            inputs,
-            &output,
-            #[cfg(target_os = "linux")]
-            &version_report,
-        )
+        model::import_error(error, inputs, &output, &version_report)
     };
     let saved_input = !stl
         && models.len() == 1
@@ -246,7 +238,17 @@ pub(super) async fn run_direct(
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
         let request = saved_export(args, &version_report, &overrides);
-        let (refresh, catalog) = load_for_saved_export(&request, source, &presets)?;
+        let explicit_bbl = project.is_bbl_family_3mf()
+            && !args.uptodate
+            && (!presets.settings.is_empty() || !presets.filaments.is_empty());
+        let (refresh, catalog) = if explicit_bbl {
+            (
+                crate::native_refresh::load_for_explicit_saved(&request, source, &presets)?,
+                None,
+            )
+        } else {
+            load_for_saved_export(&request, source, &presets)?
+        };
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         args.diagnostics.project_vendors(
             source,
@@ -376,7 +378,7 @@ pub(super) async fn run_direct(
         );
     }
     #[cfg(target_os = "linux")]
-    write_success_report(
+    model::finish_success(
         args,
         &version_report,
         warnings,
