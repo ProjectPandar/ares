@@ -21,7 +21,7 @@ pub(super) fn emit(
     raft_index: usize,
     labels: Option<&ObjectLabels>,
     emit_labels: bool,
-    traditional_interlude: bool,
+    traditional_timelapse: bool,
     timelapse_context: timelapse_core::Context<'_>,
     is_group_end: bool,
 ) -> Result<(), SliceError> {
@@ -66,7 +66,7 @@ pub(super) fn emit(
         object_index,
         motion::SharedLayerId::Raft(raft_index),
     );
-    motion::emit_layer(
+    let timelapse_inserted = motion::emit_layer(
         output,
         (layer, visit, None),
         (
@@ -91,20 +91,21 @@ pub(super) fn emit(
             },
         ),
         state,
-        |output, state| {
-            timelapse_core::append_traditional(
-                traditional_interlude,
-                output,
-                state,
-                timelapse_context,
-            )
-        },
+        |_, _| Ok(false),
     )?;
     if let Some(labels) = labels {
         labels.queue_stop(output, state, emit_labels);
     }
-    if is_group_end && !layer_end::append_farthest_fallback(output, state, timelapse_context)? {
-        motion::end_layer_for_timelapse(output, state);
+    if is_group_end {
+        layer_end::emit(
+            output,
+            state,
+            layer_end::LayerTimelapse {
+                timelapse_inserted,
+                traditional_timelapse,
+            },
+            timelapse_context,
+        )?;
     }
     Ok(())
 }

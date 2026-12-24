@@ -1,6 +1,9 @@
 //! Active layer id and flush flag of `GCode.cpp::process_layer` LayerResult.
 
-use super::schedule::LayerToPrint;
+use super::{
+    super::{cooling::CoolingState, fan_chunks::LayerChunks},
+    schedule::LayerToPrint,
+};
 use crate::project_slice::{
     perimeters::classic::traversal::PreparedPostClassicTraversal,
     support_material::InstalledSupportLayer,
@@ -35,4 +38,26 @@ pub(super) fn metadata(
         },
     );
     (layer_id, object.is_some() || raft || last_layer)
+}
+
+pub(super) fn finish_layer(
+    cooling: &mut CoolingState,
+    fan_chunks: &mut LayerChunks,
+    output: &mut Vec<u8>,
+    layer_start: usize,
+    flush: bool,
+) {
+    cooling.finish_layer(output, layer_start, flush);
+    fan_chunks.record_flush(output.len());
+}
+
+pub(super) fn empty_layer(
+    cooling: &mut CoolingState,
+    fan_chunks: &mut LayerChunks,
+    output: &mut Vec<u8>,
+    layer_index: usize,
+    last_layer: bool,
+) {
+    cooling.empty_layer(output, layer_index, last_layer);
+    fan_chunks.record_flush(output.len());
 }

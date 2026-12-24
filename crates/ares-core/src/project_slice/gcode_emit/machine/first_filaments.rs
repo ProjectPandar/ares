@@ -319,7 +319,10 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         used_extruders: used_mask::resolve(traversal, prepared, schedule)?,
         // Sequential upstream leaves the global Print tool ordering empty.
         total_toolchanges: match settings.process.print.print_sequence {
-            ProcessPrintSequence::ByLayer => ordering.total_toolchanges(),
+            ProcessPrintSequence::ByLayer => schedule.tower.as_ref().map_or_else(
+                || ordering.total_toolchanges(),
+                |tower| tower.tool_changes(),
+            ),
             ProcessPrintSequence::ByObject => 0,
         },
     })

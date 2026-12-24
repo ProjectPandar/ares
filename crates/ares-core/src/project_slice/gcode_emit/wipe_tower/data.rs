@@ -26,6 +26,10 @@ pub(in crate::project_slice::gcode_emit) struct Data {
 }
 
 impl Data {
+    pub(in crate::project_slice::gcode_emit) fn tool_changes(&self) -> usize {
+        self.tool_changes
+    }
+
     /// WipeTower.hpp:258–263 and WipeTower2.hpp:91–97.
     pub(super) fn bounding_box_mm(&self, scale: CoordinateScale) -> [[f64; 2]; 2] {
         if let Some(bounds) = self.first_layer_bounds {
