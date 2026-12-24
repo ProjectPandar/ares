@@ -57,6 +57,7 @@ export function applyLayout(
       filamentSettings: layout.filamentSettings,
     },
     currentPlate,
+    ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
     ...invalidatedSlices(slice),
   }));
 }

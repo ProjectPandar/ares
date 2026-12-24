@@ -15,6 +15,19 @@ struct Layout<'a> {
     filament_slots: ares_core::FilamentSlots,
     #[serde(rename = "filamentSettings", skip_serializing_if = "Option::is_none")]
     filament_settings: Option<&'a ares_core::FilamentOptions>,
+    #[serde(rename = "spiralVaseNotices", skip_serializing_if = "Vec::is_empty")]
+    spiral_vase_notices: Vec<NoticeJson>,
+}
+
+#[derive(Serialize)]
+struct NoticeJson {
+    #[serde(rename = "objectId")]
+    object_id: u32,
+    #[serde(rename = "objectIndex")]
+    object_index: usize,
+    #[serde(rename = "objectName")]
+    object_name: String,
+    text: String,
 }
 
 /// An object's instances; the id follows an object an arrange sorts (`PartPlate.cpp:8389`).
@@ -84,8 +97,19 @@ impl PlaterSession {
 
     /// The edited instance matrices, plates and tower positions as JSON
     /// `{objects: [{instances}], plates, wipeTower: [x, y]}`.
-    pub fn layout(&self) -> String {
+    pub fn layout(&mut self) -> String {
         let filament_slots = self.session.filament_slots();
+        let spiral_vase_notices = self
+            .session
+            .take_spiral_vase_notices()
+            .into_iter()
+            .map(|notice| NoticeJson {
+                object_id: notice.object_id,
+                object_index: notice.object_index,
+                object_name: notice.object_name,
+                text: notice.text,
+            })
+            .collect();
         let project = self.session.project();
         let layout = Layout {
             objects: project
@@ -119,6 +143,7 @@ impl PlaterSession {
                 .edited
                 .then_some(&self.session.project().settings().filament),
             filament_slots,
+            spiral_vase_notices,
         };
         serde_json::to_string(&layout).expect("plater layout serializes")
     }

@@ -46,5 +46,6 @@ impl PlaterSession {
         self.arrange_orders.clone_from(&snapshot.arrange_orders);
         self.wipe_tower.clone_from(&snapshot.wipe_tower);
         self.current_plate = snapshot.current_plate;
+        self.spiral_vase_notices.clear();
     }
 }

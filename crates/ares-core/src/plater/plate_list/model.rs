@@ -19,6 +19,8 @@ pub(in crate::plater) struct Plate {
     pub(in crate::plater) grouping: Option<super::super::PlateGrouping>,
     /// The filament sequences the plate's dialog set, over the source plate's keys.
     pub(in crate::plater) sequences: Option<super::super::PlateSequences>,
+    /// The plate's own `spiral_mode` key (`PartPlate::m_config`; `PartPlate.cpp:575-596`).
+    pub(in crate::plater) spiral_mode: Option<bool>,
 }
 
 impl Plate {
@@ -32,6 +34,7 @@ impl Plate {
             locked: false,
             grouping: None,
             sequences: None,
+            spiral_mode: None,
         }
     }
 }

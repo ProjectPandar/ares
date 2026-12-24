@@ -4,7 +4,6 @@
 
 use super::super::PlaterSession;
 use super::super::plate_list::BoundingBox;
-use super::super::session::Model;
 use super::frame;
 use super::{AlignParent, AlignType, DistributeType, MIN_DISPLACEMENT};
 use crate::CoordinateType;
@@ -310,8 +309,7 @@ impl PlaterSession {
         }
         let instances = self.project.objects()[object].instances().len();
         for instance in 0..instances {
-            self.plates
-                .notify_instance_update(&Model(&mut self.project), (object, instance));
+            self.notify_instance_update((object, instance), false);
         }
     }
 }
