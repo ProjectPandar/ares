@@ -281,6 +281,14 @@ fn read_files(
             }
             return Err(CliFailure::invalid_preset_file(report));
         }
+        if !label.is_empty()
+            && let Err(reason) = ares_core::validate_preset_document(json)
+        {
+            if let Some(log) = log.as_deref_mut() {
+                log.preset_generic_error(label, &reason);
+            }
+            return Err(CliFailure::invalid_preset_file(report));
+        }
         check(label, json, log.as_deref_mut())?;
         files.push(file);
     }

@@ -179,11 +179,26 @@ pub(crate) fn decode_document_scalar_strings(
         let Some(definition) = crate::options::registry::option_definition(&target_key) else {
             continue;
         };
-        if definition.kind != OptionValueKind::String {
-            continue;
+        match definition.kind {
+            OptionValueKind::String => {
+                *text = decode_scalar_string(&target_text).map_err(|_| {
+                    format!("Invalid value provided for parameter {key}: {target_text}")
+                })?;
+            }
+            OptionValueKind::Float
+            | OptionValueKind::FloatOrPercent
+            | OptionValueKind::Percent
+            | OptionValueKind::Int => {
+                crate::options::json_deserialize::validate_scalar_number(
+                    definition.kind,
+                    &target_text,
+                )
+                .map_err(|_| {
+                    format!("Invalid value provided for parameter {key}: {target_text}")
+                })?;
+            }
+            _ => {}
         }
-        *text = decode_scalar_string(&target_text)
-            .map_err(|error| format!("invalid Orca option {key}: {error}"))?;
     }
     Ok(())
 }

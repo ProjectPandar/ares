@@ -125,9 +125,10 @@ impl Project {
             ));
         }
         if selected > filament_count {
-            return Err(SliceError::InvalidInput(format!(
-                "selection has {selected} filaments but the project embeds {embedded_count}"
-            )));
+            return Err(SliceError::LoadedFilamentsExceedProject {
+                loaded: selected,
+                embedded: filament_count,
+            });
         }
 
         let filament_indices =
@@ -135,10 +136,10 @@ impl Project {
         if let Some(&last) = filament_indices.last()
             && last >= filament_count
         {
-            return Err(SliceError::InvalidInput(format!(
-                "selection targets filament slot {} but the project embeds {embedded_count}",
-                last + 1
-            )));
+            return Err(SliceError::LoadedFilamentsExceedProject {
+                loaded: last + 1,
+                embedded: filament_count,
+            });
         }
         let switch = machine_switch(
             &embedded_raw,

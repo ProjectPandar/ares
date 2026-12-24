@@ -52,6 +52,15 @@ pub struct LoadSettingsRequest<'a> {
     pub overrides: &'a crate::ConfigOverrides,
 }
 
+/// Parses one preset JSON document through the same `ConfigBase::load_from_json`
+/// boundary used for `--load-settings`/`--load-filaments`, returning the
+/// upstream scalar/deserialization reason without the CLI file wrapper.
+pub fn validate_preset_document(json: &str) -> Result<(), String> {
+    metadata::parse(json)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 fn invalid(message: String) -> SliceError {
     SliceError::InvalidInput(message)
 }
