@@ -2,3 +2,5 @@
 
 #[path = "third_party_files.rs"]
 mod files;
+#[path = "third_party_lift.rs"]
+mod lift;
