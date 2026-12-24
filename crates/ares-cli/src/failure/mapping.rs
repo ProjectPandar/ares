@@ -314,6 +314,8 @@ pub(crate) fn slice_error_to_failure_staged(
             output,
             if error.to_string().starts_with("operator():file ") {
                 error.to_string()
+            } else if error.to_string().is_empty() {
+                String::new()
             } else {
                 format!("{error}\n")
             },

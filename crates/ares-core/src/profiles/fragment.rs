@@ -131,6 +131,9 @@ impl ProfileFragment {
         >(input)
         .map_err(|error| match error {
             SliceError::PresetScalarOverflow(_) => error,
+            _ if error.to_string().contains("invalid Orca option thumbnails") => {
+                SliceError::InvalidPresetFile(String::new())
+            }
             _ => SliceError::InvalidInput(format!("profile option JSON is invalid: {error}")),
         })?;
         let (authored_printer, authored_process, authored_filament, authored_runtime) =

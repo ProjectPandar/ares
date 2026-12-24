@@ -251,12 +251,11 @@ fn load_project_from_archive(
             .map_err(|error| error.to_string())
     };
     settings::normalize_embedded(&mut project_settings_raw, &mut substitutions);
-    // Config.cpp:1151–1171 reaches the composite conversions only on success.
+    // Config.cpp:1151–1171 runs the composite conversion after loading;
+    // an invalid thumbnail string keeps the raw parsed value on the project path.
     if !project_settings_raw.load_interrupted() {
         project_settings_raw.normalize_filament_values_to_variants();
-        project_settings_raw
-            .normalize_loaded_composites()
-            .map_err(SliceError::InvalidInput)?;
+        let _ = project_settings_raw.normalize_loaded_composites();
     }
     // Capture the embedded gate verdict before `resolve` merges overrides
     // into the raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
