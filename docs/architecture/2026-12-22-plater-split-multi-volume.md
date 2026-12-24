@@ -54,19 +54,108 @@ OrcaSlicer v2.5.0 at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
   remove-then-load order; model object ids and every plate identity are
   rewritten, and all live plate/unprintable instance memberships move to every
   result. Results are grounded by Native `ensure_on_bed(false)` semantics.
+- Split to parts accepts every volume type; each result keeps the source type,
+  config, region overrides, linear transform/offset and `name_N` suffix, sets
+  the resolved source extruder, clears facet annotations, and leaves the other
+  object volumes in place.
+- Split-to-objects exposes `would_split_leave_floating_parts` (early false
+  when the source object Auto Drop is off; otherwise `get_instance_min_z(0) >=
+  0.05` on any result) and takes `keep_z` for the Yes answer. Yes disables
+  Auto Drop on all results and lifts only below-bed results; No follows
+  `load_model_objects` `ensure_on_bed(false)`. The web shows the upstream
+  title/message Yes/No dialog (close/Escape counts No) and surfaces split
+  refusals instead of swallowing them.
 - Native-backed parity tests in `crates/ares-cli/tests/orca_parity/plater_split.rs`
-  cover multi-volume + multi-instance and single-volume + multi-instance split,
-  asserting result count, ids, names, centered meshes, transforms and plate
-  membership, and comparing Native slicing of the saved post-split project with
-  Ares slicing the session edits.
+  cover multi-volume + multi-instance, single-volume + multi-instance,
+  non-model split-to-parts and both split-to-objects answers; probe
+  `split.cpp` adds `objects-keep-z` and non-model `parts` fixtures.
 
 ## Deferred
 
 - GUI selection, snapshots, undo, notifications, and printability refresh.
-- Painted facet remapping for single-volume splits (`saved_painting`,
-  `restore_painting`), text/SVG volume reset, and source provenance reload.
+- Painted facet remapping for single-volume splits with keeping painting on
+  (`saved_painting`, `restore_painting`; the current split path clears facet
+  annotations), text/SVG volume reset, and source provenance reload.
 - Assembly-transform adjustment (`Model.cpp:2330-2338`); no witness fixture
   carries an assembly frame.
 - Modifier/negative retention (Native drops non-MODEL_PART volumes from
   results).
-- Partial-instance selection and the interactive “disable auto-drop” dialog.
+- Partial-instance selection.
+
+## Chain 5: non-model split-to-parts and split-to-objects Auto Drop
+
+### Source boundaries
+
+- `ModelVolume::is_splittable` (`Model.cpp:2703-2710`): cached
+  `its_is_splittable(this->mesh().its)` (`MeshSplitImpl.hpp:203`), a
+  disconnected-patch test on the mesh independent of `ModelVolumeType`.
+- `ModelVolume::split` (`Model.cpp:2965-3027`) and `ObjectList::split`
+  (`GUI_ObjectList.cpp:3075-3130`).
+- `Plater::priv::split_object` (`Plater.cpp:10987-11045`),
+  `load_model_objects` (`Plater.cpp:10316-10400`), and
+  `ModelObject::ensure_on_bed` (`Model.cpp:1896-1921`); prompt threshold
+  `SINKING_MIN_Z_THRESHOLD = 0.05` (`Model.hpp:1968`).
+
+### Per-type split-to-parts behavior
+
+`ModelVolume::is_splittable` has no volume-type gate: every type is gated only
+by the mesh's disconnected-patch test. `ModelVolume::split` also has no
+volume-type gate; when the mesh has fewer than two non-empty parts with a
+non-empty 3D convex hull it returns `1` without changing the object.
+
+For every split part, `ModelVolume(object, *this, mesh)` copies the source
+`ModelVolumeType` (`MODEL_PART`, `NEGATIVE_VOLUME`, `PARAMETER_MODIFIER`,
+`SUPPORT_BLOCKER`, `SUPPORT_ENFORCER`), `config` (with a fresh config id),
+linear `m_transformation`, `material_id`, `cut_info`, `emboss_shape`, and the
+`name` base. The loop then sets `source = Source()`, zeros the volume offset,
+recenters the new mesh with `center_geometry_after_creation()` and translates
+it back by the original `get_offset()`, names it `name + "_" + (idx + 1)`,
+sets `config["extruder"] = this->extruder_id()` (the volume's own nonzero
+extruder, else the object's extruder, else 1) for every part without
+incrementing, clears `m_is_splittable`, and resets the object volume's unique
+id for the first part. `text_configuration` is reset. Paint annotations are not
+copied by the new-mesh constructor: `save_painting()` returns data only when
+`remap_paint`/`keep_painting` is true, the source `is_model_part()` and the
+source is painted, and `restore_painting` remaps it for single-volume splits;
+non-model volumes are never saved, so their paint annotations are cleared even
+with keeping painting on. `max_extruders` is unused.
+
+Chain 5 removes the former non-MODEL_PART refusal in `Project::split_volume`
+and follows the source behavior for
+`ParameterModifier`, `NegativeVolume`, `SupportEnforcer`, and `SupportBlocker`
+(the existing model-part path stays unchanged).
+
+`ModelVolume::split` drops split pieces whose convex hull has no vertices or
+indices (flat sheets), then returns without changing the volume when no solid
+piece remains. `is_splittable` remains the GUI refusal gate for “The target
+object contains only one part and can not be split.”; it is not the count of
+kept solid pieces, so one solid plus a flat sheet still splits to one named
+`<name>_1` part, and two flat sheets leave the volume unchanged.
+
+`ModelObject::split` keeps every piece with at least 3 triangles, so a flat
+sheet with 4+ triangles becomes its own object. One resulting object only warns
+and leaves the source object unchanged; zero resulting objects takes the
+`Plater::priv::split_object` else branch and removes the source object.
+
+### Split-to-objects Auto Drop answer
+
+`Plater::priv::split_object` asks the GUI question only when the source object's
+`auto_drop` is true and any result of `ModelObject::split` has
+`get_instance_min_z(0) >= 0.05`. The message is “Disable Auto-Drop to preserve
+Z positioning?\n”, caption “Object with floating parts was detected”, buttons
+Yes/No; only `wxID_YES` sets `split_auto_drop = false` (No and closing the
+dialog leave it true).
+
+- Yes (`split_auto_drop = false`): `load_model_objects` sets `auto_drop = false`
+  on every result and translates every instance by `-min(min_z(), 0)`, lifting
+  only results below the bed; floating Z is kept.
+- No/default (`split_auto_drop = true`): `load_model_objects` calls
+  `ensure_on_bed(false)` on every result, translating all instances by
+  `-min_z()` (the first instance's model-part minimum), grounding it.
+- `ModelObject::split` creates each result through `Model::add_object()`, whose
+  `auto_drop` default is true (`Model.hpp:405`), and `split_object` sets
+  `auto_drop = true` on every result; No therefore always grounds every result.
+- Core exposes a query that returns false without splitting when the source
+  object's `auto_drop` is off, otherwise answers whether any result instance 0
+  has `get_instance_min_z(0) >= 0.05`; the web app owns the Yes/No dialog and
+  passes the answer to `split_to_objects`.

@@ -49,7 +49,7 @@ fn cut_clone_paste_and_assemble_keep_object_and_volume_ids_unique() {
 fn split_paths_keep_object_and_volume_ids_unique() {
     let bytes = include_bytes!("../../../tests/parity/planar-cut/split-disconnected.3mf");
     let mut session = PlaterSession::load(bytes.to_vec()).unwrap();
-    session.split_to_objects(0).unwrap();
+    session.split_to_objects(0, false).unwrap();
     assert_unique(&session, "split_to_objects");
 
     let mut parts = PlaterSession::load(bytes.to_vec()).unwrap();

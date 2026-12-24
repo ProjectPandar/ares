@@ -140,7 +140,10 @@ export class PlaterSession extends PlaterNozzleCountMethods {
    * model and its plates; later objects move up one index.
    */
   deleteObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteObject", object });
-  splitToObjects = (object: number): Promise<PlaterLayout> => this.edit({ op: "splitToObjects", object });
+  splitToObjects = (object: number, keepZ = false): Promise<PlaterLayout> =>
+    this.edit({ op: "splitToObjects", object, keepZ });
+  wouldSplitLeaveFloatingParts = async (object: number): Promise<boolean> =>
+    (await this.request({ kind: "platerWouldSplitLeaveFloatingParts", sessionId: this.sessionId, object })) as boolean;
   splitToParts = (object: number, volume: number): Promise<PlaterLayout> =>
     this.edit({ op: "splitToParts", object, volume });
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });

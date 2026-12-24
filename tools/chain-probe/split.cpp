@@ -110,7 +110,7 @@ static Json object_json(const ModelObject &object)
     for (const ModelInstance *instance : object.instances)
         instances.push_back(matrix_json(instance->get_matrix()));
     return {{"name", object.name}, {"volumes", volumes}, {"instances", instances},
-            {"bed_z_min", object.min_z()}, {"bed_z_max", object.max_z()}};
+            {"auto_drop", object.auto_drop}, {"bed_z_min", object.min_z()}, {"bed_z_max", object.max_z()}};
 }
 
 static void store_project(const char *path, Model &model, DynamicPrintConfig &config)
@@ -118,7 +118,8 @@ static void store_project(const char *path, Model &model, DynamicPrintConfig &co
     PlateData plate;
     plate.plate_index = 0;
     for (int object = 0; object < static_cast<int>(model.objects.size()); ++object)
-        plate.objects_and_instances.emplace_back(object, 0);
+        for (int instance = 0; instance < static_cast<int>(model.objects[object]->instances.size()); ++instance)
+            plate.objects_and_instances.emplace_back(object, instance);
     StoreParams params;
     params.path = path;
     params.model = &model;
@@ -145,7 +146,7 @@ static Model load_model(const char *path, DynamicPrintConfig &config, En3mfType 
     return model;
 }
 
-static void split_objects(Model &model, bool remap_paint)
+static void split_objects(Model &model, bool remap_paint, bool auto_drop)
 {
     // Plater.cpp:10992-10999 clones the model, calls ModelObject::split, and replaces the source object.
     Model split_model = model;
@@ -157,12 +158,22 @@ static void split_objects(Model &model, bool remap_paint)
     // and resets the source before returning each object.
     current->split(&new_objects, remap_paint);
 
-    // Plater.cpp:11030-11035 removes the source and reloads all resulting objects together.
+    // Plater.cpp:11002-11035: one result only warns and leaves the source; zero results
+    // enter the else branch, remove the source and load no result objects.
+    if (new_objects.size() == 1)
+        return;
     model.delete_object(size_t(0));
     for (const ModelObject *object : new_objects) {
-        // Plater.cpp:10382-10390 preserves the non-auto-drop branch. This probe follows
-        // the default auto_drop=true path and applies ensure_on_bed(false).
-        model.add_object(*object)->ensure_on_bed(false);
+        ModelObject *added = model.add_object(*object);
+        if (!auto_drop) {
+            // Plater.cpp:10382-10388: set auto_drop=false and lift only below-bed results.
+            added->auto_drop = false;
+            const double dist_to_bed = std::min(added->min_z(), 0.0);
+            added->translate_instances(Vec3d(0.0, 0.0, -dist_to_bed));
+        } else {
+            // Plater.cpp:10389-10391: ensure_on_bed(false), which skips auto_drop=false objects.
+            added->ensure_on_bed(false);
+        }
     }
 
     // Plater.cpp:11037-11043 updates printable state and selection. Those operations are
@@ -174,6 +185,11 @@ static void split_parts(Model &model, unsigned int filament_count, bool remap_pa
     // GUI_ObjectList.cpp:3082-3100 checks the selected volume and calls ModelVolume::split.
     ModelObject *object = model.objects.front();
     ModelVolume *volume = object->volumes.front();
+    for (ModelVolume *candidate : object->volumes)
+        if (!candidate->is_model_part()) {
+            volume = candidate;
+            break;
+        }
     if (!volume->is_splittable())
         throw std::runtime_error("fixture volume is not splittable");
     // Model.cpp:2962-3027 splits the volume, assigns names and extruder config, resets
@@ -206,6 +222,7 @@ static Json slice_isolated(const ModelObject &source_object,
     Model isolated;
     ModelObject *object = isolated.add_object();
     object->name = source_object.name;
+    object->auto_drop = source_object.auto_drop;
     object->config.assign_config(source_object.config);
     for (const ModelInstance *instance : source_object.instances)
         object->add_instance(*instance);
@@ -252,7 +269,7 @@ int main(int argc, char **argv)
     }
     const tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 4);
     const std::string mode = argv[1];
-    if (mode != "objects" && mode != "parts")
+    if (mode != "objects" && mode != "objects-keep-z" && mode != "parts")
         return 2;
     Json result = {{"schema", 1}, {"source_pin", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"},
                    {"mode", mode}, {"ok", false}};
@@ -265,12 +282,14 @@ int main(int argc, char **argv)
         En3mfType origin = En3mfType::From_Other;
         Semver version;
         Model model = load_model(argv[2], config, origin, version);
-        if (config.empty() || model.objects.size() != 1 || model.objects.front()->instances.size() != 1 ||
-            model.objects.front()->volumes.size() != 1 || !model.objects.front()->volumes.front()->is_model_part())
-            throw std::runtime_error("fixture must contain one object, one instance, and one model volume");
+        if (config.empty() || model.objects.size() != 1 || model.objects.front()->instances.empty() ||
+            model.objects.front()->volumes.empty())
+            throw std::runtime_error("fixture must contain one object with instances and volumes");
         const bool remap_paint = false;
         if (mode == "objects")
-            split_objects(model, remap_paint);
+            split_objects(model, remap_paint, true);
+        else if (mode == "objects-keep-z")
+            split_objects(model, remap_paint, false);
         else {
             const auto *colors = config.option<ConfigOptionStrings>("filament_colour", false);
             const unsigned int filament_count = colors == nullptr ? 1U : static_cast<unsigned int>(colors->values.size());
@@ -300,10 +319,14 @@ int main(int argc, char **argv)
                 : std::string(argv[6]) + "." + std::to_string(slice_index);
             const std::string label = mode + ".object-" + std::to_string(object_index);
             std::cerr << "stage=print.process " << label << '\n';
-            result["slices"].push_back(slice_isolated(object, stored_config, path, label));
+            try {
+                result["slices"].push_back(slice_isolated(object, stored_config, path, label));
+            } catch (const std::exception &error) {
+                result["slices"].push_back({{"label", label}, {"error", error.what()}});
+            }
             ++slice_index;
         }
-        result["ok"] = slice_index > 0;
+        result["ok"] = true;
     } catch (const std::exception &error) {
         result["exception"] = error.what();
         std::cerr << error.what() << '\n';

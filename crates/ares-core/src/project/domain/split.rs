@@ -7,32 +7,59 @@ use super::{
 use crate::{SliceError, options::OrcaInt};
 
 mod components;
+mod preview;
 use components::{Component, split_mesh, whole_component};
+pub(crate) use preview::SplitPreview;
 
 impl Project {
-    pub(crate) fn split_object(&mut self, object: usize) -> Result<Vec<ProjectObject>, SliceError> {
+    /// `Plater::priv::split_object` answer handling (`Plater.cpp:10382-10391`):
+    /// `keep_z` is Yes (`split_auto_drop=false`), which disables Auto Drop on
+    /// every result and lifts only below-bed results; No/`true` follows
+    /// `load_model_objects`'s `ensure_on_bed(false)`, grounding every result by
+    /// instance 0's model-part min Z (`split_object` sets `auto_drop = true` on
+    /// every result, matching `Model::add_object()`'s default).
+    pub(crate) fn settle_split_objects(&mut self, first: usize, keep_z: bool) {
+        for object in &mut self.objects[first..] {
+            settle_split_result(object, keep_z);
+        }
+    }
+
+    pub(crate) fn split_object(
+        &mut self,
+        object: usize,
+        preview: Option<&SplitPreview>,
+    ) -> Result<Vec<ProjectObject>, SliceError> {
         let source = self
             .objects
             .get(object)
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?
             .clone();
-        let model_parts = source
+        if !source
             .volumes
             .iter()
-            .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
-            .collect::<Vec<_>>();
-        if model_parts.is_empty() {
+            .any(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+        {
             return Err(SliceError::InvalidInput(
                 "split requires a model-part volume".to_owned(),
             ));
         }
         let source_metadata = self.object_metadata(object);
         let multi_volume = source.volumes.len() > 1;
+        let preview = preview.filter(|preview| preview.matches(&source));
         let mut results = Vec::new();
         let mut object_counter = 1;
 
-        for volume in model_parts {
-            let components = split_components(&volume.mesh, multi_volume)?;
+        for (volume_index, volume) in source.volumes.iter().enumerate() {
+            if volume.volume_type != ProjectVolumeType::ModelPart {
+                continue;
+            }
+            let components = if let Some(components) =
+                preview.and_then(|preview| preview.components.get(volume_index))
+            {
+                components.clone()
+            } else {
+                object_split_components(&volume.mesh, multi_volume)?
+            };
             if components.is_empty() {
                 continue;
             }
@@ -45,12 +72,14 @@ impl Project {
                 object_counter += 1;
                 let (new_volume, shift) =
                     split_volume_geometry(volume, component, volume_id, false, false);
-                let instances = shifted_instances(&source.instances, shift, object_id);
-                let import_instances = instances.clone();
+                let mut instances = shifted_instances(&source.instances, shift, object_id);
+                let mut import_instances = instances.clone();
                 let mut result = source.clone();
                 result.id = object_id;
                 result.name = name;
                 result.volumes = vec![new_volume];
+                set_split_auto_drop(&mut instances, true);
+                set_split_auto_drop(&mut import_instances, true);
                 result.instances = instances;
                 result.import_instances = import_instances;
                 result.cut_identity = None;
@@ -59,9 +88,9 @@ impl Project {
                 results.push(result);
             }
         }
-        if results.len() < 2 {
+        if results.len() == 1 {
             return Err(SliceError::InvalidInput(
-                "the object does not contain multiple splittable components".to_owned(),
+                "The selected object couldn't be split.".to_owned(),
             ));
         }
         let old_id = source.id;
@@ -80,16 +109,17 @@ impl Project {
         let source_volume = source.volumes.get(volume).ok_or_else(|| {
             SliceError::InvalidInput(format!("there is no volume {volume} of object {object}"))
         })?;
-        if source_volume.volume_type != ProjectVolumeType::ModelPart {
+        if !source_volume.is_splittable() {
             return Err(SliceError::InvalidInput(
-                "split to parts requires a model-part volume".to_owned(),
+                "The target object contains only one part and can not be split.".to_owned(),
             ));
         }
-        let components = split_mesh(&source_volume.mesh)?;
-        if components.len() < 2 {
-            return Err(SliceError::InvalidInput(
-                "the volume does not contain multiple splittable components".to_owned(),
-            ));
+        let components: Vec<Component> = split_mesh(&source_volume.mesh)?
+            .into_iter()
+            .filter(|component| component.mesh.convex_hull_vertices().is_some())
+            .collect();
+        if components.is_empty() {
+            return Ok(());
         }
         let source_volume = source_volume.clone();
         // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
@@ -104,6 +134,14 @@ impl Project {
                     split_volume_geometry(&source_volume, component, id, true, true);
                 volume.region_overrides.extruder = Some(OrcaInt(extruder));
                 volume.name = format!("{}_{}", source_volume.name, index + 1);
+                // `ModelVolume::split` constructs each part with the new-mesh
+                // constructor (no facet annotations copied) and then
+                // `restore_painting(saved_painting)` resets them; saved paint is
+                // only kept for model parts with keep_painting on.
+                volume.mesh.supported_facets = Default::default();
+                volume.mesh.mmu_segmentation_facets = Default::default();
+                volume.mesh.fuzzy_skin_facets = Default::default();
+                volume.mesh.seam_facets = Default::default();
                 volume
             })
             .collect::<Vec<_>>();
@@ -139,6 +177,70 @@ impl Project {
             }
         }
     }
+}
+
+fn settle_split_result(object: &mut ProjectObject, keep_z: bool) {
+    if keep_z {
+        for instance in object
+            .instances
+            .iter_mut()
+            .chain(&mut object.import_instances)
+        {
+            instance.auto_drop = false;
+        }
+        let min_z = split_result_min_z(&object.volumes, object.instances.first());
+        if min_z < 0.0 {
+            translate_split_result_z(object, -min_z);
+        }
+    } else {
+        let min_z = split_result_min_z(&object.volumes, object.instances.first());
+        if min_z != 0.0 {
+            translate_split_result_z(object, -min_z);
+        }
+    }
+}
+
+fn set_split_auto_drop(instances: &mut [ProjectInstance], value: bool) {
+    for instance in instances {
+        instance.auto_drop = value;
+    }
+}
+
+fn split_result_min_z(volumes: &[ProjectVolume], instance: Option<&ProjectInstance>) -> f64 {
+    let Some(instance) = instance else {
+        return 0.0;
+    };
+    let mut min_z = f64::INFINITY;
+    for volume in volumes
+        .iter()
+        .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
+    {
+        let matrix = instance.transform.then(volume.transform);
+        for vertex in volume.mesh.vertices() {
+            min_z = min_z.min(matrix.transform_point(*vertex).z);
+        }
+    }
+    if min_z.is_finite() { min_z } else { 0.0 }
+}
+
+fn translate_split_result_z(object: &mut ProjectObject, dz: f64) {
+    for instance in object
+        .instances
+        .iter_mut()
+        .chain(&mut object.import_instances)
+    {
+        instance.transform = instance.transform.pretranslated(Point3d::new(0.0, 0.0, dz));
+    }
+}
+
+fn object_split_components(
+    mesh: &ProjectMesh,
+    multi_volume: bool,
+) -> Result<Vec<Component>, SliceError> {
+    let mut components = split_components(mesh, multi_volume)?;
+    // `ModelObject::split` (`Model.cpp:2246`) drops pieces under 3 triangles.
+    components.retain(|component| component.mesh.triangles().len() >= 3);
+    Ok(components)
 }
 
 fn split_components(mesh: &ProjectMesh, multi_volume: bool) -> Result<Vec<Component>, SliceError> {

@@ -52,10 +52,58 @@ async function setupOraclePage(page: Page, name: string, bytes: Uint8Array) {
   return oracleScene(page);
 }
 
+function withoutIds(probe: ReturnType<typeof normalizedProbe>) {
+  return {
+    ...probe,
+    objects: probe.objects.map((object) => ({
+      ...object,
+      id: 0,
+      instances: object.instances.map((instance) => ({ ...instance, id: [0, ...instance.id.slice(1)] })),
+      volumes: object.volumes.map((volume) => ({ ...volume, id: 0 })),
+    })),
+    plates: probe.plates.map((plate) => ({
+      ...plate,
+      instances: plate.instances.map(([, ...rest]) => [0, ...rest]),
+    })),
+  };
+}
+
 async function waitProbe(page: Page, expected: ReturnType<typeof normalizedProbe>) {
   await expect.poll(async () => normalizedProbe(await uiProbe(page)), { timeout: 30_000 }).toEqual(expected);
 }
 
+async function waitProbeLayout(page: Page, expected: ReturnType<typeof normalizedProbe>) {
+  await expect
+    .poll(async () => withoutIds(normalizedProbe(await uiProbe(page))), { timeout: 30_000 })
+    .toEqual(withoutIds(expected));
+}
+
+function objectIds(probe: ReturnType<typeof normalizedProbe>) {
+  return probe.objects.map((object) => object.id);
+}
+
+function volumeIds(probe: ReturnType<typeof normalizedProbe>) {
+  return probe.objects.flatMap((object) => object.volumes.map((volume) => volume.id));
+}
+
+function expectFreshIds(previous: number[], next: number[]) {
+  const used = new Set(previous);
+  for (const id of next) expect(used.has(id), `id ${id} reused from ${previous.join(",")}`).toBe(false);
+}
+
+async function waitSecondSplit(
+  page: Page,
+  before: ReturnType<typeof normalizedProbe>,
+  after: ReturnType<typeof normalizedProbe>,
+  splitObjects: boolean,
+) {
+  await waitProbeLayout(page, after);
+  const second = normalizedProbe(await uiProbe(page));
+  if (splitObjects) expectFreshIds([...objectIds(before), ...objectIds(after)], objectIds(second));
+  else expect(objectIds(second)).toEqual(objectIds(before));
+  expectFreshIds([...volumeIds(before), ...volumeIds(after)], volumeIds(second));
+  return second;
+}
 const objectRows = (page: Page) => page.getByTestId("object-list").getByRole("treeitem");
 const mainToolbar = (page: Page) => page.getByRole("toolbar", { name: "Main toolbar" });
 
@@ -110,11 +158,11 @@ test("Split to objects from the context menu on a multi-volume multi-instance ob
     await page.keyboard.press("ControlOrMeta+z");
     await waitProbe(page, before);
     await mainToolbar(page).getByRole("button", { name: "Split to objects", exact: true }).click();
-    await waitProbe(page, after);
+    const second = await waitSecondSplit(page, before, after, true);
     await page.keyboard.press("ControlOrMeta+z");
     await waitProbe(page, before);
     await page.keyboard.press("ControlOrMeta+y");
-    await waitProbe(page, after);
+    await waitProbe(page, second);
   } finally {
     await oracle.close();
   }
@@ -152,11 +200,11 @@ test("Split to parts from the context menu on a multi-instance splittable object
     await page.keyboard.press("ControlOrMeta+z");
     await waitProbe(page, before);
     await mainToolbar(page).getByRole("button", { name: "Split to parts", exact: true }).click();
-    await waitProbe(page, after);
+    const second = await waitSecondSplit(page, before, after, false);
     await page.keyboard.press("ControlOrMeta+z");
     await waitProbe(page, before);
     await page.keyboard.press("ControlOrMeta+y");
-    await waitProbe(page, after);
+    await waitProbe(page, second);
   } finally {
     await oracle.close();
   }

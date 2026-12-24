@@ -208,3 +208,12 @@ mod plater_drop;
 
 #[path = "plater_center_ground.rs"]
 mod plater_center_ground;
+
+#[path = "plater_split_nonmodel.rs"]
+mod plater_split_nonmodel;
+
+#[path = "plater_split_auto_drop.rs"]
+mod plater_split_auto_drop;
+
+#[path = "plater_split_flat.rs"]
+mod plater_split_flat;

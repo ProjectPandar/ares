@@ -73,7 +73,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "deleteObject":
       return session.deleteObject(edit.object);
     case "splitToObjects":
-      return session.splitToObjects(edit.object);
+      return session.splitToObjects(edit.object, edit.keepZ);
     case "splitToParts":
       return session.splitToParts(edit.object, edit.volume);
     case "centerObject":
