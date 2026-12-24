@@ -4,6 +4,7 @@ use crate::SliceError;
 
 pub(in crate::project::export) fn saved_part(
     volume: &crate::ProjectVolume,
+    options: &[Metadata],
     full_cli_slice: bool,
     seed_source_offsets: bool,
 ) -> Result<Part, SliceError> {
@@ -21,7 +22,7 @@ pub(in crate::project::export) fn saved_part(
         return Err(deferred("expected ordinary model parts"));
     }
     let mut saved = model_part(volume);
-    let config_metadata = volume_config_metadata(volume)?;
+    let config_metadata = volume_config_metadata(volume, options)?;
     // bbs_3mf.cpp:7781-7786: the writer emits the volume's mmu
     // segmentation facets as paint_color.
     saved.mesh.paint_color = volume.mesh().mmu_segmentation_facets.clone();
@@ -58,10 +59,15 @@ pub(in crate::project::export) fn saved_part(
 /// keys are stored dormant, prefixed.
 pub(in crate::project::export) fn volume_config_metadata(
     volume: &crate::ProjectVolume,
+    options: &[Metadata],
 ) -> Result<Vec<Metadata>, SliceError> {
-    Ok(volume
-        .region_overrides()
-        .serialized_options()?
+    let mut config = volume.region_overrides().serialized_options()?;
+    for entry in options {
+        config
+            .entry(entry.key.clone())
+            .or_insert_with(|| entry.value.clone());
+    }
+    Ok(config
         .into_iter()
         .map(|(key, value)| Metadata {
             key: if volume.precise_seam().is_some() {

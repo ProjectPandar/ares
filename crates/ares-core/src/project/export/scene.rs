@@ -90,8 +90,9 @@ pub(crate) fn write(
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, settings);
                     }
+                    let part_options = settings.map_or(&[][..], |part| &part.options);
                     part.metadata
-                        .extend(geometry::volume_config_metadata(volume)?);
+                        .extend(geometry::volume_config_metadata(volume, part_options)?);
                     if object.multi_groove {
                         part.mesh.use_f32_vertices = true;
                     }
