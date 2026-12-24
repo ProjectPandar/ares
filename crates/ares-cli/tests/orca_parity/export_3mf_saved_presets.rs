@@ -6,6 +6,166 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use super::export_3mf::{archive_members, synthetic_3mf};
 use crate::OrcaRunner;
 
+const SAVED_PROJECT: &[u8] =
+    include_bytes!("../../../../tests/parity/interface-shells/two-region-prism.3mf");
+
+#[test]
+fn saved_project_without_project_settings_config_matches_native() {
+    compare_rewritten_saved_project(
+        "missing-project-settings",
+        SAVED_PROJECT,
+        |members| members.retain(|(name, _)| name != "Metadata/project_settings.config"),
+        &[],
+        true,
+    );
+}
+
+#[test]
+fn saved_project_without_printable_area_and_loaded_machine_matches_native() {
+    let machine = crate::runner::repo_root()
+        .join("OrcaSlicer/resources/profiles/Creality/machine/Creality Ender-3 V3 0.4 nozzle.json");
+    compare_rewritten_saved_project(
+        "missing-printable-area",
+        SAVED_PROJECT,
+        |members| {
+            for (name, bytes) in members.iter_mut() {
+                if name == "Metadata/project_settings.config" {
+                    let mut config: Value = serde_json::from_slice(bytes).unwrap();
+                    config.as_object_mut().unwrap().remove("printable_area");
+                    *bytes = serde_json::to_vec(&config).unwrap();
+                }
+            }
+        },
+        &["--load-settings", machine.to_str().unwrap()],
+        false,
+    );
+}
+
+fn compare_rewritten_saved_project(
+    name: &str,
+    source: &[u8],
+    edit: impl FnOnce(&mut Vec<(String, Vec<u8>)>),
+    extra_args: &[&str],
+    compare_export_3mf: bool,
+) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let work = runner.work_dir();
+    let mut members = archive_members_bytes(source);
+    edit(&mut members);
+    let project = work.join(format!("{name}.3mf"));
+    write_archive(&project, members);
+    let run = |side: &str, binary: &Path, args: &[&str]| {
+        let cwd = work.join(side);
+        fs::create_dir_all(cwd.join("out")).unwrap();
+        let result = Command::new(binary)
+            .current_dir(&cwd)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(args)
+            .arg(&project)
+            .output()
+            .unwrap();
+        (cwd, result)
+    };
+    let modes: &[&str] = if compare_export_3mf {
+        &["settings", "3mf"]
+    } else {
+        &["settings"]
+    };
+    for &mode in modes {
+        let suffix = format!("{name}-{mode}");
+        let (native_cwd, native) = run(
+            &format!("native-{suffix}"),
+            runner.bin().as_path(),
+            &mode_args(mode, extra_args),
+        );
+        let (ares_cwd, ares) = run(
+            &format!("ares-{suffix}"),
+            Path::new(env!("CARGO_BIN_EXE_ares")),
+            &mode_args(mode, extra_args),
+        );
+        assert_eq!(native.status.code(), Some(0), "{suffix}: {work:?}");
+        assert_eq!(
+            ares.status.code(),
+            native.status.code(),
+            "{suffix}: {work:?}"
+        );
+        assert_eq!(ares.stdout, native.stdout, "{suffix}: {work:?}");
+        assert_eq!(ares.stderr, native.stderr, "{suffix}: {work:?}");
+        assert_eq!(
+            crate::native_wall_clock::result_comparison_bytes(
+                &fs::read(ares_cwd.join("result.json")).unwrap()
+            ),
+            crate::native_wall_clock::result_comparison_bytes(
+                &fs::read(native_cwd.join("result.json")).unwrap()
+            ),
+            "result.json differs: {suffix}: {work:?}"
+        );
+        if mode == "settings" {
+            assert_eq!(
+                fs::read(ares_cwd.join("out/settings.json")).unwrap(),
+                fs::read(native_cwd.join("out/settings.json")).unwrap(),
+                "settings differ: {suffix}: {work:?}"
+            );
+        } else {
+            let native_members =
+                archive_members_bytes(&fs::read(native_cwd.join("out/export.3mf")).unwrap());
+            let ares_members =
+                archive_members_bytes(&fs::read(ares_cwd.join("out/export.3mf")).unwrap());
+            for member in ["Metadata/project_settings.config", "3D/3dmodel.model"] {
+                assert_eq!(
+                    ares_members.iter().find(|(name, _)| name == member),
+                    native_members.iter().find(|(name, _)| name == member),
+                    "{member} differs: {suffix}: {work:?}"
+                );
+            }
+        }
+    }
+}
+
+fn mode_args<'a>(mode: &str, extra: &'a [&'a str]) -> Vec<&'a str> {
+    match mode {
+        "settings" => {
+            let mut args = vec!["--debug", "0", "--export-settings", "out/settings.json"];
+            args.extend_from_slice(extra);
+            args
+        }
+        "3mf" => {
+            let mut args = vec!["--debug", "0", "--export-3mf", "out/export.3mf"];
+            args.extend_from_slice(extra);
+            args
+        }
+        _ => unreachable!(),
+    }
+}
+
+fn archive_members_bytes(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    (0..archive.len())
+        .map(|index| {
+            let mut file = archive.by_index(index).unwrap();
+            (file.name().to_owned(), {
+                let mut data = Vec::new();
+                std::io::Read::read_to_end(&mut file, &mut data).unwrap();
+                data
+            })
+        })
+        .collect()
+}
+
+fn write_archive(path: &Path, members: Vec<(String, Vec<u8>)>) {
+    let mut archive = ZipWriter::new(fs::File::create(path).unwrap());
+    for (name, bytes) in members {
+        archive
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        std::io::Write::write_all(&mut archive, &bytes).unwrap();
+    }
+    archive.finish().unwrap();
+}
+
 #[test]
 fn export_3mf_replaces_presets_in_saved_bbl_project() {
     export_with_explicit_presets(true);

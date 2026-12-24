@@ -217,16 +217,31 @@ fn point_pairs(value: &RawConfigValue) -> Vec<(f64, f64)> {
 }
 
 /// `OrcaSlicer.cpp:4038-4048`: the plate-0 wipe tower rides the
-/// re-centering delta (`set_at(…, 0)`); absent keys stay absent.
-fn shift_wipe_tower(raw: &mut ProjectSettingsRaw, [offset_x, offset_y]: [f64; 2]) {
-    for (key, offset) in [("wipe_tower_x", offset_x), ("wipe_tower_y", offset_y)] {
-        let Some(value) = raw.get(key).cloned() else {
+/// re-centering delta (`set_at(…, 0)`). The upstream config already holds
+/// the FullPrintConfig defaults (`:4251-4253`), so an absent sparse raw key
+/// materializes the shifted default position.
+fn shift_wipe_tower(
+    raw: &mut ProjectSettingsRaw,
+    [offset_x, offset_y]: [f64; 2],
+    defaults: [f64; 2],
+) {
+    for (axis, (key, offset)) in [("wipe_tower_x", offset_x), ("wipe_tower_y", offset_y)]
+        .into_iter()
+        .enumerate()
+    {
+        if let Some(value) = raw.get(key).cloned() {
+            if let Some(shifted) = shift_first_slot(&value, offset) {
+                raw.insert(key.to_owned(), shifted);
+            }
             continue;
-        };
-        let Some(shifted) = shift_first_slot(&value, offset) else {
-            continue;
-        };
-        raw.insert(key.to_owned(), shifted);
+        }
+        raw.insert(
+            key.to_owned(),
+            RawConfigValue::List(vec![RawConfigValue::Text(format!(
+                "{}",
+                defaults[axis] + offset
+            ))]),
+        );
     }
 }
 
