@@ -48,8 +48,10 @@ part separate and printed a brim around it.
   `support_material::overhangs::overlaps` (the existing `ExPolygon.cpp:164` port) with the
   upstream argument order for all layers plus the adjacent layer indices. The group's
   first-layer slices, negative volume subtraction and `reGroupingLayerPolygons` stay on the
-  first layer as before. `brim/auto.rs` keeps the hole and island forbidden masks from
-  `Brim.cpp:609-615` even when an automatic group's width rounds to zero.
+  first layer as before. Negative first-layer slices are borrowed as sliced, without
+  `Douglas-Peucker`; only the difference result is simplified, as in `applyNegtiveVolumes`
+  (`PrintObjectSlice.cpp:676-693`). `brim/auto.rs` keeps the hole and island forbidden masks
+  from `Brim.cpp:609-615` even when an automatic group's width rounds to zero.
 
 ## Included and deferred behavior
 
@@ -72,4 +74,5 @@ touches C only on upper layers, in every part order. Controls: `brim_type = oute
 (both print a brim), a part separated from the first on every layer (both print a brim), a
 raft (neither prints one), by-object printing, multiple instances, a gap one scaled unit
 smaller or larger, a part completely inside the other, a part with an empty first layer, and
-modifier, support blocker and negative volumes (not affected).
+modifier, support blocker and negative volumes (not affected), and a cube with a many-segment
+negative cylinder through the bottom face under automatic and outer brim.
