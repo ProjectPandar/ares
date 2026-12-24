@@ -66,6 +66,7 @@ pub(crate) fn direct_stl_settings(
     project: &crate::Project,
 ) -> crate::project::raw_settings::ProjectSettingsRaw {
     let mut raw = project.documents().project_settings_raw.clone();
+    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
     let print = &project.settings().project.print;
     let count = project.cli_filament_count();
     if count != 0 && !raw.contains_key("flush_volumes_matrix") {
@@ -94,6 +95,7 @@ pub(super) fn unsliced_stl_settings(
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut raw = project.documents().project_settings_raw.clone();
+    crate::options::project_fdm_normalization::normalize_fdm(&mut raw);
     let count = project.cli_filament_count();
     complete_preset_groups(&mut raw, count);
     if uptodate {

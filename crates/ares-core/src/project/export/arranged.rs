@@ -9,6 +9,7 @@ pub fn export_arranged_sliced_3mf(
 ) -> Result<Vec<u8>, SliceError> {
     let mut archives = Vec::with_capacity(plates.len());
     let mut model: Option<SavedModel> = None;
+    let mut model_bases = Vec::with_capacity(plates.len());
     for plate in &mut plates {
         let mut archive = plate
             .processed
@@ -20,6 +21,7 @@ pub fn export_arranged_sliced_3mf(
         {
             archive.filament_color.clone_from(color);
         }
+        let base = model.as_ref().map_or(0, |model| model.objects.len());
         if let Some(plate_model) = archive.stl_model.take() {
             if let Some(model) = &mut model {
                 model.objects.extend(plate_model.objects);
@@ -27,17 +29,20 @@ pub fn export_arranged_sliced_3mf(
                 model = Some(plate_model);
             }
         }
+        model_bases.push(base);
         archives.push((plate.id, archive));
     }
     let model = model.ok_or_else(|| invalid("sliced export requires captured STL model"))?;
     let mut identify_ids = vec![None; model.objects.len()];
-    for (_, archive) in &archives {
+    for ((_, archive), base) in archives.iter().zip(&model_bases) {
         for object in &archive.objects {
-            let model_index = model
-                .objects
-                .iter()
-                .position(|candidate| candidate.name == object.name)
+            let model_index = base
+                .checked_add(object.model_index)
+                .filter(|&index| index < model.objects.len())
                 .ok_or_else(|| invalid("captured plate does not match model objects"))?;
+            if model.objects[model_index].name != object.name {
+                return Err(invalid("captured plate does not match model objects"));
+            }
             let id = identify_ids
                 .get_mut(model_index)
                 .ok_or_else(|| invalid("captured plate does not match model objects"))?;
@@ -68,17 +73,14 @@ pub fn export_arranged_sliced_3mf(
     let sliced = archives
         .iter()
         .zip(&plates)
-        .map(|((plate, archive), source)| SlicedMembers {
+        .zip(&model_bases)
+        .map(|(((plate, archive), source), base)| SlicedMembers {
             plate: *plate,
             object_ids: archive
                 .objects
                 .iter()
                 .flat_map(|object| {
-                    let model_index = model
-                        .objects
-                        .iter()
-                        .position(|candidate| candidate.name == object.name)
-                        .expect("captured plate object has a model geometry");
+                    let model_index = base + object.model_index;
                     object.identify_ids.iter().enumerate().map(
                         move |(instance_index, identify_id)| {
                             (model_index, instance_index as u32, *identify_id)

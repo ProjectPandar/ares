@@ -13,9 +13,11 @@ use std::{
 };
 
 mod bundles;
+mod cache;
 mod export;
 mod mtl;
 mod vendor;
+use cache::read_preset_source;
 pub(super) use export::{
     ExportPresets, read_filament_files, read_setting_files, read_stl_preset_files,
 };
@@ -156,15 +158,6 @@ fn read_file_with_identity(path: &Path) -> io::Result<(Vec<u8>, SourceIdentity)>
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     Ok((bytes, identity))
-}
-
-fn read_preset_source(path: &Path) -> io::Result<(String, SourceIdentity)> {
-    use std::io::Read;
-    let mut file = fs::File::open(path)?;
-    let identity = source_identity(&file)?;
-    let mut json = String::new();
-    file.read_to_string(&mut json)?;
-    Ok((json, identity))
 }
 
 /// Reads all vendor sub-path files referenced by `manifest` under `root/<id>/`.
