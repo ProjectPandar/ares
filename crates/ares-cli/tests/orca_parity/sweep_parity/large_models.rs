@@ -2,7 +2,7 @@
 
 use std::{ffi::OsString, fs};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{compare_slice, temp_root};
 use crate::{
@@ -12,34 +12,62 @@ use crate::{
 
 #[path = "large_models/arachne_zero_min_length_factor.rs"]
 mod arachne_zero_min_length_factor;
+#[path = "large_models/short_travel_acceleration.rs"]
+mod short_travel_acceleration;
 #[path = "large_models/steep_overhang.rs"]
 mod steep_overhang;
+
+/// Position of a preset in the list `preset_files` returns.
+#[derive(Clone, Copy, PartialEq)]
+enum Preset {
+    Process = 1,
+    Filament = 2,
+}
 
 /// Slices an upstream test model with the printer's stock presets and the
 /// given process keys changed, and compares the complete output.
 fn compare_changed_process(
     runner: &OrcaRunner,
     label: &str,
-    (vendor, printer): (&str, &str),
+    printer: (&str, &str),
     changes: &[(&str, &str)],
     model: &str,
 ) {
+    let changes = changes
+        .iter()
+        .map(|(key, value)| (Preset::Process, *key, json!(value)))
+        .collect::<Vec<_>>();
+    compare_changed_presets(runner, label, printer, &changes, model);
+}
+
+/// Like `compare_changed_process`, with keys of the process and of the first
+/// filament preset.
+fn compare_changed_presets(
+    runner: &OrcaRunner,
+    label: &str,
+    (vendor, printer): (&str, &str),
+    changes: &[(Preset, &str, Value)],
+    model: &str,
+) {
     let root = temp_root(&format!("sweep-large-{label}-"));
-    let presets = preset_files(&root, vendor, printer);
-    let mut process: serde_json::Value =
-        serde_json::from_slice(&fs::read(&presets[1]).unwrap()).unwrap();
-    for (key, value) in changes {
-        process[*key] = json!(value);
+    let mut presets = preset_files(&root, vendor, printer);
+    for preset in [Preset::Process, Preset::Filament] {
+        let mut fields: Value =
+            serde_json::from_slice(&fs::read(&presets[preset as usize]).unwrap()).unwrap();
+        for (_, key, value) in changes.iter().filter(|(owner, ..)| *owner == preset) {
+            fields[*key] = value.clone();
+        }
+        let path = root.join(format!("changed-{}.json", preset as usize));
+        fs::write(&path, serde_json::to_vec(&fields).unwrap()).unwrap();
+        presets[preset as usize] = path.to_str().unwrap().to_owned();
     }
-    let process_path = root.join("process-changed.json");
-    fs::write(&process_path, serde_json::to_vec(&process).unwrap()).unwrap();
     let argv = [
         "--slice".into(),
         "0".into(),
         "--outputdir".into(),
         "out".into(),
         "--load-settings".into(),
-        format!("{};{}", presets[0], process_path.display()).into(),
+        format!("{};{}", presets[0], presets[1]).into(),
         "--load-filaments".into(),
         presets[2].clone().into(),
         repo_root()
