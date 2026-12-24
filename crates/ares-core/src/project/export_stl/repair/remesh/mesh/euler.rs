@@ -171,7 +171,7 @@ impl Mesh {
         self.vertex_halfedge[v] = h;
     }
 
-    fn remove_tip(&mut self, h: usize) {
+    pub(super) fn remove_tip(&mut self, h: usize) {
         let next = self.next(self.next(h) ^ 1);
         self.set_next(h, next);
     }
@@ -335,6 +335,7 @@ impl Mesh {
         self.insert_tip(ohnew, h1);
         let face = self.face(h1);
         self.set_face(hnew, face);
+        self.origins[fnew] = self.origins[face];
         let mut cur = ohnew;
         loop {
             self.set_face(cur, fnew);

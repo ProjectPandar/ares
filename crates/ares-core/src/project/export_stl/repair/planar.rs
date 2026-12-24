@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::{Face, Failure, Vertex, cdt, cdt2, cross, dot, find, surface::add_vertex, union};
+use super::{Face, Failure, Vertex, cdt, cdt2, cross, dot, find, remesh::mesh::Mesh, union};
 
 type Point = [f64; 3];
 
@@ -14,20 +14,24 @@ struct Border {
 }
 
 /// `tolerance` comes from the whole input soup, not from this unit.
-pub(super) fn fill_holes(
-    vertices: &mut Vec<Vertex>,
-    free_vertices: &mut Vec<usize>,
-    faces: &mut Vec<Face>,
-    (rings, tolerance): (Vec<Vec<usize>>, f64),
-) -> Result<(), Failure> {
-    let borders: Vec<_> = rings
-        .into_iter()
-        .map(|r| Border::new(vertices, r, tolerance))
+pub(super) fn fill_holes(mesh: &mut Mesh, tolerance: f64) -> Result<(), Failure> {
+    let cycles = mesh.boundary_cycles();
+    let borders: Vec<_> = cycles
+        .iter()
+        .map(|cycle| {
+            let ring = cycle.iter().map(|&h| mesh.target(h)).collect();
+            Border::new(&mesh.points, ring, tolerance)
+        })
         .collect();
+    let live = mesh.live_faces().into_iter();
+    let mut faces: Vec<Face> = live.map(|f| mesh.face_vertices(f)).collect();
     let mut done = vec![false; borders.len()];
-    for members in groups(vertices, &borders, tolerance) {
-        match region(vertices, faces, &borders, &members) {
+    for members in groups(&mesh.points, &borders, tolerance) {
+        match region(&mesh.points, &faces, &borders, &members) {
             Region::Patch(patch) => {
+                for face in &patch {
+                    mesh.add_face(face);
+                }
                 faces.extend(patch);
                 for index in members {
                     done[index] = true;
@@ -37,41 +41,41 @@ pub(super) fn fill_holes(
             Region::KeepInput => return Err(Failure::NoVolume),
         }
     }
-    let mut left = borders.iter().zip(done).filter(|(_, done)| !done);
+    let holes = borders.iter().zip(cycles).zip(done);
+    let mut left = holes.filter_map(|(hole, done)| (!done).then_some(hole));
     // CGAL fills no loop that visits a vertex twice, and the fan cannot use
     // the edge from that vertex to its centroid twice: the unit stays open.
     if left.clone().any(|(border, _)| border.repeats_vertex()) {
         return Err(Failure::NoVolume);
     }
-    left.try_for_each(|(border, _)| {
-        match cdt2::hole_patch(vertices, faces, &border.ring)? {
-            Some(patch) => faces.extend(patch),
-            None => faces.extend(centroid_fan(vertices, free_vertices, &border.ring)),
+    left.try_for_each(|(border, cycle)| {
+        if let Some(patch) = cdt2::hole_patch(&mesh.points, &faces, &border.ring)? {
+            mesh.fill_hole(&cycle, &patch);
+            faces.extend(patch);
+        } else {
+            faces.extend(centroid_fan(mesh, &border.ring));
         }
         Ok(())
     })
 }
 
 /// Last-resort fan around the loop centroid (`MeshRepair.cpp:751-759`).
-fn centroid_fan(
-    vertices: &mut Vec<Vertex>,
-    free_vertices: &mut Vec<usize>,
-    ring: &[usize],
-) -> Vec<Face> {
+fn centroid_fan(mesh: &mut Mesh, ring: &[usize]) -> Vec<Face> {
     let count = ring.len();
     let mut sum = [0.0; 3];
     for &index in ring[count - 1..].iter().chain(&ring[..count - 1]) {
-        let point = vertices[index];
+        let point = mesh.point(index);
         for axis in 0..3 {
             sum[axis] += point[axis];
         }
     }
-    let center = sum.map(|value| value / count as f64);
-    let center_id = add_vertex(vertices, free_vertices, center);
+    let center = mesh.add_vertex();
+    mesh.set_point(center, sum.map(|value| value / count as f64));
     (0..count)
         .map(|k| {
-            let previous = ring[(k + count - 1) % count];
-            [previous, ring[k], center_id]
+            let face = [ring[(k + count - 1) % count], ring[k], center];
+            mesh.add_face(&face);
+            face
         })
         .collect()
 }
@@ -213,7 +217,7 @@ fn region(vertices: &[Vertex], faces: &[Face], borders: &[Border], members: &[us
             [dot(p, e1), dot(p, e2)]
         })
         .collect();
-    let Some(patch) = cdt::triangulate(&projected, &ranges) else {
+    let Some(patch) = cdt::triangulate(projected.as_slice(), &ranges) else {
         return Region::Rejected;
     };
     let patch: Vec<_> = patch.into_iter().map(|f| f.map(|i| index[i])).collect();

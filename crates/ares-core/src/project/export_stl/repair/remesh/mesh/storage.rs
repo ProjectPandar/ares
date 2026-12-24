@@ -33,6 +33,8 @@ pub(crate) struct Mesh {
     pub(crate) edges_removed: Vec<bool>,
     pub(crate) faces: Vec<usize>,
     pub(crate) faces_removed: Vec<bool>,
+    /// The input face each face comes from, or `NULL`.
+    pub(crate) origins: Vec<usize>,
     pub(crate) vertices_freelist: Vec<usize>,
     pub(crate) edges_freelist: Vec<usize>,
     pub(crate) faces_freelist: Vec<usize>,
@@ -49,6 +51,7 @@ impl Mesh {
             edges_removed: Vec::new(),
             faces: Vec::new(),
             faces_removed: Vec::new(),
+            origins: Vec::new(),
             vertices_freelist: Vec::new(),
             edges_freelist: Vec::new(),
             faces_freelist: Vec::new(),
@@ -127,11 +130,13 @@ impl Mesh {
         if let Some(f) = self.faces_freelist.pop() {
             self.faces[f] = NULL;
             self.faces_removed[f] = false;
+            self.origins[f] = NULL;
             f
         } else {
             let f = self.faces.len();
             self.faces.push(NULL);
             self.faces_removed.push(false);
+            self.origins.push(NULL);
             f
         }
     }

@@ -59,6 +59,7 @@ impl Mesh {
         self.edges_removed.truncate(ne);
         self.faces.truncate(nf);
         self.faces_removed.truncate(nf);
+        self.origins.truncate(nf);
         self.vertices_freelist.clear();
         self.edges_freelist.clear();
         self.faces_freelist.clear();
@@ -115,6 +116,7 @@ impl Mesh {
             }
             self.faces.swap(i0, i1);
             self.faces_removed.swap(i0, i1);
+            self.origins.swap(i0, i1);
             fmap.swap(i0, i1);
         }
         if self.faces_removed[i0] { i0 } else { i0 + 1 }

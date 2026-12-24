@@ -3,7 +3,7 @@
 use super::{
     Face, Failure, OPEN_SHELL, cracks, degenerate, merge_vertices, orient, oriented_manifold,
     planar,
-    shells::split_shells,
+    shells::{compact_faces, split_shells},
     soup::{Shell, extract_group},
     surface::Surface,
     unsupported,
@@ -32,32 +32,28 @@ pub(super) fn repair_unit(
             tolerance,
         );
     }
-    degenerate::remove(&mesh.vertices, &mut surface, &mut mesh.sources);
-    if !surface.borders.is_empty() {
-        let loops = merge_vertices::rejoin(&mesh.vertices, &mut surface);
-        let target = |edge: usize| surface.ends(edge).1;
-        let rings = loops
-            .into_iter()
-            .map(|cycle| cycle.into_iter().map(target).collect())
-            .collect();
-        let Surface {
-            mut faces,
-            mut free_vertices,
-            ..
-        } = surface;
-        planar::fill_holes(
-            &mut mesh.vertices,
-            &mut free_vertices,
-            &mut faces,
-            (rings, tolerance),
-        )?;
-        mesh.sources.resize_with(faces.len(), Vec::new);
-        surface = Surface::new(faces).ok_or_else(open_shell)?;
-        degenerate::remove(&mesh.vertices, &mut surface, &mut mesh.sources);
+    if surface.borders.is_empty() && !degenerate::any(&mesh.vertices, &surface.faces) {
+        mesh.faces = surface.faces;
+        return split_shells(mesh);
     }
-    if !surface.borders.is_empty() {
+    let mut work = surface.to_mesh(std::mem::take(&mut mesh.vertices));
+    degenerate::remove(&mut work);
+    if !work.is_closed() {
+        merge_vertices::rejoin(&mut work);
+        planar::fill_holes(&mut work, tolerance)?;
+        degenerate::remove(&mut work);
+    }
+    if !work.is_closed() {
         return Err(open_shell());
     }
-    mesh.faces = surface.faces;
+    let mut slots = work.live_faces();
+    compact_faces(&mut slots);
+    let source = |&f: &usize| mesh.sources.get(work.origins[f]).cloned();
+    mesh.sources = slots
+        .iter()
+        .map(|f| source(f).unwrap_or_default())
+        .collect();
+    mesh.faces = slots.into_iter().map(|f| work.face_vertices(f)).collect();
+    mesh.vertices = work.points;
     split_shells(mesh)
 }

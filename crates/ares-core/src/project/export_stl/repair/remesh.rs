@@ -1,18 +1,17 @@
 //! `PMP::experimental::remove_self_intersections`
 //! (`repair_self_intersections.h:2310-2540`).
 
-mod degenerate;
 mod fill;
 mod geom;
 mod intersect;
 mod manifold;
-mod mesh;
+pub(super) mod mesh;
 mod patch;
 mod project;
 mod projector;
 mod refine;
 mod replace;
-mod selection;
+pub(super) mod selection;
 mod validate;
 
 use std::collections::BTreeSet;

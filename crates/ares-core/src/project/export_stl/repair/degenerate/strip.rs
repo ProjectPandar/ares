@@ -1,11 +1,11 @@
-//! CGAL `PMP::remove_degenerate_faces` interior loop
-//! (`repair_degeneracies.h:2230-2825`): isolated flips and connected
-//! degenerate strip collapse on the halfedge mesh.
+//! The last loop of `remove_degenerate_faces` (`repair_degeneracies.h:2230-2820`):
+//! flip the longest edge of a lone face, collapse a connected strip.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use super::mesh::{Mesh, NULL};
+use super::super::self_intersection::exact_distance::exact_compare_distance;
+use super::{Mesh, NULL};
 
 fn point_cmp(a: [f64; 3], b: [f64; 3]) -> Ordering {
     for k in 0..3 {
@@ -17,24 +17,15 @@ fn point_cmp(a: [f64; 3], b: [f64; 3]) -> Ordering {
     Ordering::Equal
 }
 
-fn distance_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (0..3)
-        .map(|k| {
-            let d = b[k] - a[k];
-            d * d
-        })
-        .sum()
-}
-
 fn sorted_points(points: &mut [[f64; 3]]) {
     points.sort_by(|a, b| point_cmp(*a, *b));
 }
 
 pub(super) fn process(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>) {
     while let Some(&fd) = degenerate.iter().next() {
-        let anchor = mesh.face_anchor(fd).expect("live degenerate face");
+        let anchor = mesh.face_anchor(fd);
         let connected = mesh.around_face(anchor).into_iter().any(|h| {
-            let adjacent = mesh.face(mesh.opposite(h));
+            let adjacent = mesh.face(h ^ 1);
             adjacent != NULL && degenerate.contains(&adjacent)
         });
         if connected {
@@ -47,28 +38,24 @@ pub(super) fn process(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>) {
 }
 
 fn flip_or_remove(mesh: &mut Mesh, fd: usize) {
-    let h = mesh.face_anchor(fd).expect("live degenerate face");
+    let h = mesh.face_anchor(fd);
     let p1 = mesh.point(mesh.target(h));
     let p2 = mesh.point(mesh.target(mesh.next(h)));
     let p3 = mesh.point(mesh.source(h));
-    let d12 = distance_sq(p1, p2);
-    let d13 = distance_sq(p1, p3);
-    let d23 = distance_sq(p2, p3);
-    let edge_to_flip = if d12 >= d13 {
-        if d12 >= d23 {
+    let edge_to_flip = if exact_compare_distance(p1, p2, p3) >= 0 {
+        if exact_compare_distance(p2, p1, p3) >= 0 {
             mesh.next(h)
         } else {
             mesh.prev(h)
         }
-    } else if d13 >= d23 {
+    } else if exact_compare_distance(p3, p1, p2) >= 0 {
         h
     } else {
         mesh.prev(h)
     };
-    let oh = mesh.opposite(edge_to_flip);
+    let oh = edge_to_flip ^ 1;
     if mesh.face(oh) == NULL {
-        // Euler::remove_face would drop a degenerate border face; the
-        // border pass above already removed every such face.
+        mesh.remove_face(edge_to_flip);
         return;
     }
     let u = mesh.target(mesh.next(edge_to_flip));
@@ -93,9 +80,9 @@ fn visit_face(
 ) -> (Vec<usize>, Vec<usize>) {
     let mut boundary = Vec::new();
     let mut inside = Vec::new();
-    let anchor = mesh.face_anchor(top).expect("live degenerate face");
+    let anchor = mesh.face_anchor(top);
     for hd in mesh.around_face(anchor) {
-        let adjacent = mesh.face(mesh.opposite(hd));
+        let adjacent = mesh.face(hd ^ 1);
         if adjacent == NULL || !degenerate.contains(&adjacent) {
             boundary.push(hd);
             continue;
@@ -103,7 +90,7 @@ fn visit_face(
         if cc_faces.insert(adjacent) {
             queue.push(adjacent);
         }
-        if hd < mesh.opposite(hd) {
+        if hd < (hd ^ 1) {
             inside.push(hd);
         }
     }
@@ -237,7 +224,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
     }
     side_two.reverse();
     for h in &mut side_two {
-        *h = mesh.opposite(*h);
+        *h ^= 1;
     }
     for side in [&side_one, &side_two] {
         let mut points: Vec<[f64; 3]> = vec![mesh.point(mesh.source(side[0]))];
@@ -268,7 +255,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
                 mesh.target(side_two[side_two_it])
             };
             let v2 = if target_two {
-                let next = mesh.next(mesh.opposite(side_one[side_one_it]));
+                let next = mesh.next(side_one[side_one_it] ^ 1);
                 mesh.target(next)
             } else {
                 let next = mesh.next(side_two[side_two_it]);
@@ -302,14 +289,13 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
     for &h in &boundary_hedges {
         let mut candidate = mesh.next(h);
         while mesh.face(candidate) != NULL {
-            let opposite = mesh.opposite(candidate);
-            candidate = mesh.next(opposite);
+            candidate = mesh.next(candidate ^ 1);
         }
         mesh.set_next(h, candidate);
     }
     for &face in &cc_faces {
         degenerate.remove(&face);
-        mesh.remove_face(face);
+        mesh.remove_face_low(face);
     }
     for &h in &inside_hedges {
         mesh.remove_edge(h);
@@ -322,7 +308,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
     for &point in sorted.iter().skip(1) {
         let h = side_one[hi];
         if point != mesh.point(mesh.target(h)) {
-            let h1 = mesh.next(mesh.opposite(h));
+            let h1 = mesh.next(h ^ 1);
             let split = mesh.split_edge(h);
             let new_vertex = mesh.target(split);
             mesh.set_point(new_vertex, point);
@@ -331,8 +317,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
                 mesh.set_vertex_halfedge_for(ref_first, prev);
             }
             if mesh.face(h1) != NULL {
-                let opposite = mesh.opposite(h);
-                mesh.split_face(h1, opposite);
+                mesh.split_face(h1, h ^ 1);
             }
         } else {
             hi += 1;
@@ -346,8 +331,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
             let new_vertex = mesh.target(split);
             mesh.set_point(new_vertex, point);
             if mesh.source(split) == ref_first {
-                let opposite = mesh.opposite(split);
-                mesh.set_vertex_halfedge_for(ref_first, opposite);
+                mesh.set_vertex_halfedge_for(ref_first, split ^ 1);
             }
             if mesh.face(split) != NULL {
                 let next = mesh.next(h);
@@ -369,7 +353,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
             }
         }
         let h_side2_next = mesh.prev(h_side2);
-        let opposite_h_side1 = mesh.opposite(h_side1);
+        let opposite_h_side1 = h_side1 ^ 1;
         let the_face = mesh.face(opposite_h_side1);
         mesh.set_face(h_side2, the_face);
         if the_face != NULL {
@@ -383,8 +367,7 @@ fn collapse_component(mesh: &mut Mesh, degenerate: &mut BTreeSet<usize>, start: 
         h_side1 = mesh.next(h_side1);
         mesh.remove_edge(edge_halfedge);
         if vertex_to_remove == ref_second {
-            let opposite = mesh.opposite(h_side2);
-            mesh.set_vertex_halfedge_for(vertex_to_remove, opposite);
+            mesh.set_vertex_halfedge_for(vertex_to_remove, h_side2 ^ 1);
             break;
         }
         mesh.remove_vertex(vertex_to_remove);

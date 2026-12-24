@@ -158,7 +158,7 @@ pub(super) fn adapt_patch(point_patch: &mut Vec<Vec<Point>>, projector: &Project
             return !has_si;
         }
     }
-    if !super::degenerate::remove_degenerate_faces(&mut local) {
+    if !super::super::degenerate::remove(&mut local) {
         return !has_si;
     }
     let live = local.live_faces();

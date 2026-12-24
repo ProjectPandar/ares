@@ -207,7 +207,10 @@ fn expand_removal_at_vertex(
 }
 
 /// `euler_characteristic_of_selection` (`selection.h:1126-1145`).
-pub(super) fn euler_characteristic_of_selection(selection: &BTreeSet<usize>, mesh: &Mesh) -> i32 {
+pub(in super::super) fn euler_characteristic_of_selection(
+    selection: &BTreeSet<usize>,
+    mesh: &Mesh,
+) -> i32 {
     let mut vertices = BTreeSet::new();
     let mut edges = BTreeSet::new();
     for &f in selection {

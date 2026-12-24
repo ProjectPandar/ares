@@ -1,6 +1,7 @@
 //! Exact EPICK-style geometry for the remesher's f64 coordinates.
 
 use super::super::self_intersection::exact::{exact_orient2d_f64, exact_orient3d_f64};
+use super::super::self_intersection::exact_distance::exact_collinear_f64;
 use super::mesh::Mesh;
 
 pub(super) type Point = [f64; 3];
@@ -36,7 +37,7 @@ pub(super) fn orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> i32 {
 }
 
 pub(super) fn collinear(a: Point, b: Point, c: Point) -> bool {
-    cross(sub(b, a), sub(c, a)) == [0.0; 3]
+    exact_collinear_f64(a, b, c)
 }
 
 pub(super) fn coplanar_orientation(a: Point, b: Point, c: Point, d: Point) -> i32 {

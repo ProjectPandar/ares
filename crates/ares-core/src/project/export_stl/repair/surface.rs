@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::Face;
 
+mod mesh;
+
 #[derive(Default)]
 pub(super) struct Surface {
     pub(super) faces: Vec<Face>,
@@ -104,43 +106,6 @@ impl Surface {
             surface.link(edge, next(edge));
         }
         surface
-    }
-
-    /// `Euler::remove_face` (Euler_operations.h:520-563) from its first border
-    /// edge after the closing one. `across` holds the faces behind the edges.
-    /// The slot in `faces` stays for the caller to drop.
-    pub(super) fn remove_face(&mut self, face: usize, across: [usize; 3]) {
-        let edges = self.edges[face];
-        let old = edges.map(|edge| self.borders.get(&edge).copied());
-        let start = [2, 0, 1].into_iter().find(|&k| old[k].is_some());
-        let start = start.expect("border face");
-        let mut links = Vec::new();
-        for i in [start, (start + 1) % 3, (start + 2) % 3] {
-            let j = (i + 1) % 3;
-            let incoming = old[i].map_or(edges[i], |border| border.prev);
-            let outgoing = old[j].map_or(edges[j], |border| border.next);
-            if incoming == edges[j] {
-                self.free_vertices.push(self.faces[face][j]);
-            } else {
-                links.push((incoming, outgoing));
-            }
-        }
-        for k in [(start + 1) % 3, (start + 2) % 3, start] {
-            if old[k].is_some() {
-                self.borders.remove(&edges[k]);
-                self.free_edges.push(edges[k]);
-            } else {
-                let border = Border::alone(across[k], edges[k]);
-                self.borders.insert(edges[k], border);
-            }
-        }
-        for (incoming, outgoing) in links {
-            self.link(incoming, outgoing);
-        }
-    }
-
-    pub(super) fn edge_count(&self) -> usize {
-        self.edge_count
     }
 
     pub(super) fn add_edge(&mut self) -> usize {
