@@ -99,6 +99,8 @@ mod plateless_instances_hit_no_suitable_objects_gate;
 mod plater_assemble;
 #[path = "plater_copy_paste.rs"]
 mod plater_copy_paste;
+#[path = "plater_erased_overrides.rs"]
+mod plater_erased_overrides;
 #[path = "plater_filament_device_vectors.rs"]
 mod plater_filament_device_vectors;
 #[path = "plater_filament_slot_colour.rs"]
