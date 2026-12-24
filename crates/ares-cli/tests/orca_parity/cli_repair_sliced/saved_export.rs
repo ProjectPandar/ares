@@ -99,3 +99,24 @@ fn compare_cube_export(mesh: Mesh, repair: bool, expected_faces: usize) {
     assert_eq!(read_mesh(&ares), expected, "{root:?}");
     assert_eq!(model_member(&ares), model_member(&native), "{root:?}");
 }
+
+/// The unit has unused vertices when its smaller shell is copied out.
+#[test]
+fn saved_3mf_export_numbers_split_shell_vertices_after_compaction() {
+    let vertices = vec![
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 1.0],
+        [0.0, 1.0, 0.0],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [3, 2, 0],
+        [2, 1, 4],
+        [2, 4, 0],
+        [1, 0, 3],
+        [4, 0, 1],
+    ];
+    compare_cube_export((vertices, triangles), true, 4);
+}

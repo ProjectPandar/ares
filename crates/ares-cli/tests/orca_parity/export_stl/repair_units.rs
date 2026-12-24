@@ -235,3 +235,28 @@ fn export_stl_repair_tied_diagonal_depends_on_edge_order() {
     ];
     compare_mesh("TiedDiagonal.3mf", (vertices, triangles));
 }
+
+/// The volume of a flat shell is rounding noise, and the limit is just as small.
+/// The order of the sums decides whether the shell stays.
+#[test]
+fn export_stl_repair_keeps_flat_shell_above_the_volume_limit() {
+    let vertices = vec![
+        [1.8, 1.2, 0.0],
+        [1.8, 0.6, 0.0],
+        [1.8, 1.8, 0.0],
+        [1.8, 0.0, 0.0],
+        [0.6, 0.0, 1.2],
+        [1.2, 1.2, 0.0],
+        [0.0, 0.0, 0.0],
+    ];
+    let triangles = vec![
+        [0, 1, 2],
+        [3, 1, 0],
+        [4, 5, 1],
+        [0, 3, 5],
+        [6, 2, 0],
+        [0, 2, 3],
+        [2, 1, 3],
+    ];
+    compare_synthetic_covered("FlatShellNoise.stl", &vertices, &triangles);
+}
