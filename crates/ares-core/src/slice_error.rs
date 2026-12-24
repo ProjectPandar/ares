@@ -73,6 +73,8 @@ pub enum SliceError {
     /// empty or has no object fully inside it. The payload keeps the
     /// model-read detail for the stderr channel.
     NoSuitableObjects(String),
+    /// Selected saved-project plate has no objects (`Model.cpp:500-501`).
+    EmptySelectedImport,
     /// No instance was fully inside the selected plate before print application.
     EmptyVolumeBeforeApply,
     /// The first unskipped instance crossing the plate boundary, by object name.
@@ -294,6 +296,9 @@ impl fmt::Display for SliceError {
                 "Printer Settings: the printable size {{{width}, {depth}, {height}}} exceeds the default size."
             ),
             Self::NoSuitableObjects(message) => f.write_str(message),
+            Self::EmptySelectedImport => {
+                f.write_str("The supplied file couldn't be read because it's empty.")
+            }
             Self::EmptyVolumeBeforeApply => f.write_str(Self::EMPTY_PLATE_REASON),
             Self::PartlyOutside(_) => f.write_str("Some objects are located over the boundary of the heated bed."),
             Self::NoPrintableObjectsAfterSkip { .. } => {

@@ -170,6 +170,19 @@ pub(crate) fn slice_error_to_failure_staged(
             depth,
             height,
         ),
+        SliceError::EmptySelectedImport => family(
+            -6,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            #[cfg(target_os = "linux")]
+            0,
+            #[cfg(target_os = "linux")]
+            0.0,
+            "The input model file to the slicer can not be parsed.",
+            String::new(),
+        ),
         SliceError::NoSuitableObjects(_) | SliceError::EmptyVolumeBeforeApply => {
             volume_failure(-50, SliceError::EMPTY_PLATE_REASON.to_owned())
         }

@@ -132,9 +132,11 @@ pub(super) fn retained_config(
     request: &LoadSettingsRequest<'_>,
     names: &LoadedPresetNames,
 ) -> Result<Option<ProjectSettingsRaw>, SliceError> {
+    let no_loaded_filaments = request.filaments.iter().all(|file| file.json.is_empty());
+    let no_loaded_presets = request.settings.is_empty() && no_loaded_filaments;
     if format != InputFormat::ThreeMf
-        || !request.filaments.iter().all(|file| file.json.is_empty())
-        || (names.machine.is_none() && names.process.is_none())
+        || !no_loaded_filaments
+        || (names.machine.is_none() && names.process.is_none() && !no_loaded_presets)
     {
         return Ok(None);
     }

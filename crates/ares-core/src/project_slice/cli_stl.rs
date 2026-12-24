@@ -79,6 +79,13 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         .any(|model| matches!(model, CliModel::Stl(stl) if stl.cli_skip_fresh_stl));
     let all_stl = models.iter().all(|model| matches!(model, CliModel::Stl(_)));
     let saved_first = matches!(models.first(), Some(CliModel::Saved(_)));
+    if saved_first
+        && selection > 0
+        && let Some(CliModel::Saved(saved)) = models.first()
+        && let Err(error) = saved.check_selected_import(selection)
+    {
+        return Err(StlPlateFailure::before_process(error, 0, None, Vec::new()));
+    }
     let project;
     let mut cli_bbl_3mf = false;
     let mut embedded_raw: Option<&crate::project::raw_settings::ProjectSettingsRaw> = None;
@@ -87,7 +94,9 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     } else {
         project = Project::from_cli_models(models);
         if saved_first {
-            cli_bbl_3mf = project.documents().bbl_family_3mf;
+            // OrcaSlicer.cpp:1740 resets `is_bbl_3mf` before every input;
+            // a later non-3MF read leaves it false.
+            cli_bbl_3mf = single_input && project.documents().bbl_family_3mf;
             embedded_raw = Some(&project.documents().project_settings_raw);
             ProjectInput::SavedModel(&project, cli_bbl_3mf)
         } else {
