@@ -1,5 +1,7 @@
 use super::{keys, preset};
+use variant::{variant_counts, vector};
 mod slot;
+mod variant;
 
 use crate::{
     SliceError,
@@ -8,7 +10,7 @@ use crate::{
 
 pub(in crate::profiles) fn apply(
     result: &mut ProjectSettingsRaw,
-    project: &ProjectSettingsRaw,
+    (project, self_source): (&ProjectSettingsRaw, &ProjectSettingsRaw),
     filaments: &mut [Option<ProjectSettingsRaw>],
     (dirty, dirty_out, dirty_changed): (&[String], &mut [String], &mut bool),
     (refresh_unlisted, skip_modified_gcodes): (bool, bool),
@@ -21,7 +23,7 @@ pub(in crate::profiles) fn apply(
     }
     let count = filaments.len();
     let last_id = i32::try_from(count).unwrap();
-    let mut ids = preset::strings(project, "filament_self_index")
+    let mut ids = preset::strings(self_source, "filament_self_index")
         .iter()
         .map(|value| {
             value
@@ -61,12 +63,26 @@ pub(in crate::profiles) fn apply(
         .enumerate()
         .map(|(slot, length)| ((slot + 1) as i32, length))
         .collect();
-    normalize_variants(result, filaments)?;
+    let variant_len = self_source
+        .get("filament_extruder_variant")
+        .map_or(0, RawConfigValue::len);
+    let trailing = variant_len.saturating_sub(groups.iter().map(|(_, len)| *len).sum::<usize>());
+    let result_counts = variant_counts(result, count, trailing);
+    // `OrcaSlicer.cpp:3626-3635`: a project without a variant name for every filament gets one
+    // before its values are matched to the preset's variants.
+    let mut names = preset::strings(result, "filament_extruder_variant");
+    if names.len() < count {
+        names.resize(count, "Direct Drive Standard".to_owned());
+        result.insert_strings("filament_extruder_variant", &names);
+    }
+
     let mut start = 0;
     for (slot, config) in filaments.iter().enumerate() {
         let old_count = groups[slot].1;
         let Some(config) = config else {
-            start += old_count;
+            let current = result_counts.get(slot).copied().unwrap_or(old_count);
+            groups[slot].1 = current;
+            start += current;
             continue;
         };
         let mut protected = preset::dirty_keys(dirty, slot + 1)?;
@@ -86,7 +102,7 @@ pub(in crate::profiles) fn apply(
             .collect::<Vec<_>>();
         let released = slot::apply(
             result,
-            project,
+            self_source,
             config,
             slot::Slot {
                 index: slot,
@@ -276,70 +292,6 @@ const SKIPPED_BY_SET_AT: &[&str] = &[
     "dev_model_name",
     "filament_settings_id",
 ];
-
-fn normalize_variants(
-    result: &mut ProjectSettingsRaw,
-    filaments: &[Option<ProjectSettingsRaw>],
-) -> Result<(), SliceError> {
-    for key in crate::filament_options_with_variant() {
-        if filaments
-            .iter()
-            .flatten()
-            .any(|config| config.contains_key(key))
-            && !result.contains_key(key)
-            && let Some(value) = keys::default_value(key)?
-        {
-            result.insert((*key).to_owned(), value);
-        }
-    }
-    result.normalize_filament_values_to_variants();
-    Ok(())
-}
-
-fn replace_variants(
-    mut old: Vec<RawConfigValue>,
-    mut source: Vec<RawConfigValue>,
-    (restore, pad): (&[Option<usize>], bool),
-    (start, old_count, new_count): (usize, usize, usize),
-    key: &str,
-) -> Result<Vec<RawConfigValue>, SliceError> {
-    if source.len() != new_count {
-        if !pad {
-            return Err(SliceError::InvalidInput(format!(
-                "filament preset {key} has {} values for {new_count} variants",
-                source.len()
-            )));
-        }
-        source.resize(new_count, source[0].clone());
-    }
-    if old.len() < start + old_count {
-        // `ConfigOptionVector::resize` (`Config.hpp:698-715`) extends with its own front value.
-        let pad = old.first().unwrap_or(&source[0]).clone();
-        old.resize(start + old_count, pad);
-    }
-    let inserted = source
-        .into_iter()
-        .enumerate()
-        .map(|(index, value)| {
-            restore
-                .get(index)
-                .copied()
-                .flatten()
-                .and_then(|restore| old.get(restore))
-                .cloned()
-                .unwrap_or(value)
-        })
-        .collect::<Vec<_>>();
-    old.splice(start..start + old_count, inserted);
-    Ok(old)
-}
-
-fn vector(value: &RawConfigValue) -> Vec<RawConfigValue> {
-    match value {
-        RawConfigValue::List(values) => values.clone(),
-        _ => unreachable!("preset vectors have been normalized before application"),
-    }
-}
 
 pub(in crate::profiles) fn is_vector(kind: crate::OptionValueKind) -> bool {
     use crate::OptionValueKind as K;
