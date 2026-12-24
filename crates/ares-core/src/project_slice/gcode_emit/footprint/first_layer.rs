@@ -126,6 +126,9 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     }
     let bounds = match bounds {
         Some((x0, y0, x1, y1)) => [x0 - plate_x, y0 - plate_y, x1 - plate_x, y1 - plate_y],
+        // Belt plates keep the old printable-instance refusal when no
+        // first-layer outline exists; flat plates write the empty footprint.
+        None if !flat_plate => return Ok(None),
         None => [0.0; 4],
     };
     let scaled_area = first_slice.iter().fold(0_f32, |area, polygon| {

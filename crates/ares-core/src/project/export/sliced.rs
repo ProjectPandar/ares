@@ -336,7 +336,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             model_metadata: context.model_metadata().to_vec(),
             catalog: system_catalog,
             mesh_resources: full_saved_cli_slice
-                .then(|| MeshResources::for_selection(loaded.project()))
+                .then(|| MeshResources::for_project(loaded.project(), true))
                 .flatten(),
             arranged: context.cli_arrange.forced(),
             stored_members,
