@@ -3,8 +3,6 @@ pub(super) use super::{export_3mf, export_3mf_sliced};
 
 #[path = "cli_preset_admission.rs"]
 mod cli_preset_admission;
-#[path = "cli_preset_parents.rs"]
-mod cli_preset_parents;
 #[path = "cli_retract_templates.rs"]
 mod cli_retract_templates;
 #[path = "cli_saved_arrange.rs"]

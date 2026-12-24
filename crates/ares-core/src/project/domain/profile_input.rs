@@ -152,10 +152,22 @@ fn bed_center_offset(center: [f64; 2], (min, max): ([f64; 3], [f64; 3])) -> [f64
 }
 
 fn saved_bed_size(raw: &ProjectSettingsRaw) -> [f64; 3] {
-    let (width, depth) = raw
-        .get("printable_area")
-        .map_or((0.0, 0.0), printable_bed_size);
+    let (width, depth) = match raw.get("printable_area") {
+        Some(area) => printable_bed_size(area),
+        None => default_printable_area_size(),
+    };
     [width, depth, printable_height(raw).unwrap_or(0.0)]
+}
+
+/// `OrcaSlicer.cpp:1899`: `option<ConfigOptionPoints>("printable_area", true)`
+/// creates the definition default 200x200 when the key is missing.
+pub(super) fn default_printable_area_size() -> (f64, f64) {
+    let definition = crate::option_definition("printable_area")
+        .expect("printable_area has a definition default");
+    let value =
+        crate::options::json_deserialize::decode(definition.kind, definition.default_wire_value)
+            .expect("printable_area default decodes");
+    printable_bed_size(&value)
 }
 
 /// Old bed-size loading (`OrcaSlicer.cpp:1899-1904`): the diagonal-corner
