@@ -3,7 +3,7 @@
 use super::super::conflict::Layer;
 use super::Data;
 use crate::{
-    ProjectSettings,
+    ProcessWipeTowerWallType, ProjectSettings,
     geometry::{CoordinateScale, Point},
 };
 use std::f64::consts::PI;
@@ -45,11 +45,17 @@ impl Data {
                 (cos * p.y() as f64 + sin * p.x() as f64).round() as i64 + shift[1],
             )
         };
+        // Only a cone wall prints the stabilization cone (`Print.cpp:5605-5606`).
+        let cone_angle = if print.wipe_tower_wall_type == ProcessWipeTowerWallType::Cone {
+            f64::from(print.wipe_tower_cone_angle.0 as f32)
+        } else {
+            0.0
+        };
         let (radius, stretch) = super::geometry::cone_base(
             f64::from(self.width),
             f64::from(self.height),
             f64::from(self.depth),
-            f64::from(print.wipe_tower_cone_angle.0 as f32),
+            cone_angle,
         );
         let center = [f64::from(self.width) / 2.0, f64::from(self.depth) / 2.0];
         let mut layers = Vec::new();
