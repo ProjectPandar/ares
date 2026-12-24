@@ -52,9 +52,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
         },
         type2_entry: matches!(z, TowerTravelZ::Type2Entry),
     };
-    approach::emit_needs_travel(output, state, request)?;
-    state.layer_change_travel_pending = false;
-    Ok(())
+    approach::emit_needs_travel(output, state, request)
 }
 
 pub(super) struct Request<'a> {

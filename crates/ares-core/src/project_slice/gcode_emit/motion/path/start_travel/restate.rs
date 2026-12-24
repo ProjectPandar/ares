@@ -37,11 +37,14 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
         slope_needs_z_travel,
     } = context;
     // `GCode.cpp:9378-9383`: the forced nominal Z after the first-point
-    // travel. The condition's other operand, `m_need_change_layer_lift_z`,
-    // is already cleared here: every `travel_to` leg branch resets it
-    // (`GCode.cpp:10650-10679`).
-    if undefined_at_entry && !slope_needs_z_travel {
-        let comment = travel::gcode_comment(state, " ; ensure Z matches planned layer height");
+    // travel. `m_need_change_layer_lift_z` is only left when `travel_to` had
+    // a one-point route: every leg branch resets it (`GCode.cpp:10650-10679`).
+    if !slope_needs_z_travel && (undefined_at_entry || state.layer_change_travel_pending) {
+        let comment = if undefined_at_entry {
+            travel::gcode_comment(state, " ; ensure Z matches planned layer height")
+        } else {
+            ""
+        };
         force_z(output, state, state.layer_z, comment);
     }
     let precision = state.configured_precision();

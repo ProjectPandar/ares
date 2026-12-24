@@ -53,7 +53,8 @@ pub(in crate::project_slice::gcode_emit) fn build_boundary(
 /// Route `start`→`end` along the boundary contours, mirroring
 /// `AvoidCrossingPerimeters::travel_to`. Rebuild the cached internal boundary
 /// when either endpoint leaves its original (pre-EdgeGrid expansion) bounds.
-/// Return interior waypoints in G-code millimetres; the caller owns endpoints.
+/// Return the points after the start in G-code millimetres: none when
+/// `Polyline::append` has collapsed the route to a single point.
 /// A `BuildResult::Unavailable` internal/external boundary maps to upstream's
 /// `{start, end}` straight travel (`AvoidCrossingPerimeters.cpp:1259-1264`
 /// and `:1284-1288` — the `!boundaries.empty()` gate fails and `result_pl`
@@ -123,7 +124,7 @@ pub(super) fn route(
                     .iter()
                     .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon))));
     if !route_internal && !use_external {
-        return Ok(Vec::new());
+        return Ok(vec![end]);
     }
     if boundary
         .internal
@@ -161,7 +162,7 @@ pub(super) fn route(
             // boundary and returns {start, end}.
             Ok(boundary::BuildResult::Unavailable) | Ok(boundary::BuildResult::Empty) => {
                 boundary.internal = None;
-                return Ok(Vec::new());
+                return Ok(vec![end]);
             }
             Ok(boundary::BuildResult::Ready(internal)) => Some(internal),
         };
@@ -190,7 +191,7 @@ pub(super) fn route(
             },
         )?
         else {
-            return Ok(Vec::new());
+            return Ok(vec![end]);
         };
         path
     } else {
@@ -206,15 +207,18 @@ pub(super) fn route(
     let mut output = Vec::with_capacity(path.len());
     // Upstream restores the original endpoints after routing (which may nudge
     // them), then emits each interior point, even if formatting rounds two
-    // distinct points to the same command. The caller appends the destination.
-    // Polyline::append suppresses equal integer endpoints, yielding a singleton.
-    let interior_count = path.len().saturating_sub(2);
-    for point in path.into_iter().skip(1).take(interior_count) {
+    // distinct points to the same command. `Polyline::append` suppresses equal
+    // integer endpoints, yielding a singleton.
+    if path.len() < 2 {
+        return Ok(output);
+    }
+    for point in &path[1..path.len() - 1] {
         output.push(arc::Point {
             x: scale.unscale(point.x()) + offset.0,
             y: scale.unscale(point.y()) + offset.1,
         });
     }
+    output.push(end);
     Ok(output)
 }
 

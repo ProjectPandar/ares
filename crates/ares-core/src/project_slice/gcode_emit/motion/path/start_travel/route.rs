@@ -58,7 +58,7 @@ fn route_from_cursor(
         x: geometry.scale.unscale(cursor.x()) + state.offset.0,
         y: geometry.scale.unscale(cursor.y()) + state.offset.1,
     };
-    let mut route = if avoid {
+    if avoid {
         if state.avoid_boundary.is_none() {
             state.avoid_boundary = Some(std::rc::Rc::new(
                 avoid_crossing::build_boundary(geometry).map_err(|error| {
@@ -84,12 +84,10 @@ fn route_from_cursor(
                     .as_mut()
                     .expect("boundary initialized above"),
             ),
-        )?
+        )
     } else {
-        Vec::new()
-    };
-    route.push(end);
-    Ok(route)
+        Ok(vec![end])
+    }
 }
 
 /// Scaled-domain routed length (`GCode.cpp:7528-7533`): upstream sums the
