@@ -41,6 +41,6 @@ rows), and arachne's wall generator (spiral mode uses classic only).
 
 Both-lane parity test
 `crates/ares-cli/tests/orca_parity/runner/sweep_spiral_vase_narrow.rs` slices
-the upstream `extruder_idler.obj` with the FLSun SR 0.4 nozzle profile and
-`spiral_mode=1`, and compares the complete G-code (generator line normalized)
-against Native.
+the upstream `extruder_idler.obj` (copied from `OrcaSlicer/tests/data`, which
+CI does not check out) with the FLSun SR 0.4 nozzle profile and `spiral_mode=1`,
+and compares the complete G-code (generator line normalized) against Native.
