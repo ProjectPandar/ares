@@ -145,6 +145,14 @@ impl DynamicPrintConfig {
         Ok(())
     }
 
+    /// The serialized token of `key`, or its registry default when absent.
+    pub(crate) fn token(&self, key: &str) -> Option<&str> {
+        self.tokens
+            .get(key)
+            .map(String::as_str)
+            .or_else(|| option_definition(key).map(|definition| definition.default_wire_value))
+    }
+
     /// `option_of(config, key)`.
     pub(crate) fn option(&self, key: &str) -> ConfigValue {
         if let Some(cached) = self.cache.borrow().get(key) {

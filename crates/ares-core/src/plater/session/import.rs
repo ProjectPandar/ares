@@ -43,6 +43,7 @@ impl PlaterSession {
     fn hold_import(imported: ThreeMfImport, input: SessionInput) -> Self {
         let mut session = Self::from_source(input, imported.model);
         session.import_info = Some(imported.info);
+        session.apply_on_project_load();
         session
     }
 
