@@ -129,8 +129,7 @@ pub(super) async fn run_direct(
     }
     if sliced && !stl && !saved_input && !plain_3mf && !plain_multi {
         return Err(failed(
-            "sliced 3MF export supports only 3MF and STL inputs; OBJ slicing is deferred"
-                .to_owned(),
+            "--slice with --export-3mf supports 3MF and STL inputs, not OBJ".to_owned(),
         ));
     }
     let plain_range_unsliced = plain_3mf && args.selection.is_some_and(|plate| plate > 1);
