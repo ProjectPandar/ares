@@ -162,6 +162,8 @@ mod mixed_filament_cli_gates;
 mod mixed_filament_cli_routes;
 #[path = "mixed_first_3mf_cli.rs"]
 mod mixed_first_3mf_cli;
+#[path = "more_filament_files.rs"]
+mod more_filament_files;
 #[cfg(test)]
 #[path = "multi_object_skirt.rs"]
 mod multi_object_skirt;
