@@ -18,6 +18,7 @@ fn processed_buffers_preserve_ids_and_owned_data() {
     };
     let mut output = SliceOutput::from_processed(ProcessedGCode {
         warnings: Vec::new(),
+        validation_warnings: Vec::new(),
         gcode: b"G1 X1\n".to_vec(),
         result: GCodeProcessorResult {
             moves: vec![MoveVertex::default(), vertex].into(),
@@ -77,6 +78,7 @@ fn vertex_buffers_carry_libvgcode_layer_zs() {
     };
     let mut output = SliceOutput::from_processed(ProcessedGCode {
         warnings: Vec::new(),
+        validation_warnings: Vec::new(),
         gcode: Vec::new(),
         result: GCodeProcessorResult {
             moves: vec![
@@ -116,6 +118,7 @@ fn vertex_buffers_view_range_follows_the_layer_range() {
     };
     let mut output = SliceOutput::from_processed(ProcessedGCode {
         warnings: Vec::new(),
+        validation_warnings: Vec::new(),
         gcode: Vec::new(),
         result: GCodeProcessorResult {
             moves: vec![
