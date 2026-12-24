@@ -21,11 +21,13 @@ pub(crate) mod smoke_overrides;
 pub(crate) mod vendor_inventory;
 
 #[cfg(target_os = "linux")]
+#[path = "cli_arrange_copies.rs"]
+mod cli_arrange_copies;
+#[cfg(target_os = "linux")]
 #[path = "cli_bbl_old_wrapping.rs"]
 mod cli_bbl_old_wrapping;
 #[path = "cli_compatible_expression_group.rs"]
 pub(crate) mod cli_compatible_expression_group;
-#[cfg(target_os = "linux")]
 #[path = "cli_convert_unit_inputs.rs"]
 mod cli_convert_unit_inputs;
 #[cfg(target_os = "linux")]

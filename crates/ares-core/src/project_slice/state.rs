@@ -223,7 +223,11 @@ pub(super) fn apply_plate(
         validation.max_triangle_count,
         &validation.skip_objects,
     )?;
-    let sliced_count = validation.sliced_count;
+    let sliced_count = if project.cli_repetitions_arranged {
+        project.cli_sliced_count
+    } else {
+        validation.sliced_count
+    };
     after_volume_checks(&project);
     if validation.fresh_plate_map_mode {
         project.apply_fresh_plate_map_mode();
