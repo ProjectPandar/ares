@@ -117,13 +117,7 @@ impl Project {
             && project_embedded_count > 0;
         // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
         // count stays zero and the CLI run continues.
-        let bare_cli_load = selected == 0
-            && load_names.is_some_and(|names| names.machine.is_none() && names.process.is_none());
-        if filament_count == 0 && !non_bbl_retained_filaments && !bare_cli_load {
-            return Err(SliceError::InvalidInput(
-                "project embeds no filament selection".to_owned(),
-            ));
-        }
+        let _ = non_bbl_retained_filaments;
         if selected > filament_count {
             return Err(SliceError::LoadedFilamentsExceedProject {
                 loaded: selected,

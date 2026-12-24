@@ -327,7 +327,10 @@ impl<'a> ProjectPresetRefresh<'a> {
 
     fn reject_oversized_machine(&self, project: &Project) -> Result<(), SliceError> {
         let raw = &project.documents().project_settings_raw;
-        let inherited = preset::strings(raw, "inherits_group");
+        let mut inherited = preset::strings(raw, "inherits_group");
+        if inherited.len() < 2 {
+            inherited.clear();
+        }
         let names = preset::strings(raw, "printer_settings_id");
         let name = names.first().map(String::as_str).unwrap_or("");
         let slot = preset::strings(raw, "filament_settings_id").len() + 1;

@@ -36,6 +36,11 @@ pub enum SliceError {
     /// A packed assembly-list item landed outside its manifest plate.
     AssemblyArrangeFailed,
     InvalidPresetFile(String),
+    /// A loaded preset's `from` is neither system nor user (`OrcaSlicer.cpp:2228`).
+    UnsupportedPresetSource {
+        file: String,
+        from: Option<String>,
+    },
     /// A preset scalar stream stored a bound and set failbit before assignment.
     PresetScalarOverflow(String),
     /// The CLI flush calculation cannot index the support flags for each slot.
@@ -270,6 +275,11 @@ impl fmt::Display for SliceError {
             Self::ModelRead(error) => fmt::Display::fmt(error, f),
             Self::PresetAdmission(error) => error.fmt(f),
             Self::InvalidPresetFile(message) => f.write_str(message),
+            Self::UnsupportedPresetSource {
+                file,
+                from: Some(from),
+            } => write!(f, "operator():file {file}'s from {from} unsupported"),
+            Self::UnsupportedPresetSource { from: None, .. } => Ok(()),
             Self::PresetScalarOverflow(key) => write!(f, "invalid Orca option {key}: numeric prefix overflows"),
             Self::FileVersionNotSupported => f.write_str(
                 "Unsupported 3MF version. Please make sure the 3MF file was created with the official version of Bambu Studio, not a beta version.",

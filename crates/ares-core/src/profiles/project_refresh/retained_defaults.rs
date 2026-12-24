@@ -27,7 +27,10 @@ fn apply_retained_defaults(
     selected: Option<(&ProjectSettings, Option<ProjectPresetRefresh<'_>>)>,
     connection_fields: RetainedConnectionFields,
 ) -> Result<(), SliceError> {
-    let inherited = preset::strings(raw, "inherits_group");
+    let mut inherited = preset::strings(raw, "inherits_group");
+    if inherited.len() < 2 {
+        inherited.clear();
+    }
     let filament_count = preset::strings(raw, "filament_settings_id").len();
     let selection = selected.map(|(settings, _)| &settings.project.preset);
     let staged = selected

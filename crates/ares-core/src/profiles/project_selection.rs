@@ -86,7 +86,10 @@ pub(super) fn refresh(
             "Always selection requires an ordinary FFF project".to_owned(),
         ));
     }
-    let inherited = strings(raw, "inherits_group");
+    let mut inherited = strings(raw, "inherits_group");
+    if inherited.len() < 2 {
+        inherited.clear();
+    }
     let machine_conditions = strings(raw, "compatible_machine_expression_group");
     let process_conditions = strings(raw, "compatible_process_expression_group");
     let differences = strings(raw, "different_settings_to_system");

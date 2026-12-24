@@ -129,13 +129,27 @@ fn parse_file(
             file.label
         ))
     })?;
-    if let Some(from) = document.fields.get("from").and_then(|value| value.token())
-        && !matches!(from.as_str(), "system" | "User" | "user")
-    {
-        return Err(invalid(format!(
-            "CLI::run:file {}'s from {from} unsupported",
-            file.label
-        )));
+    match document.fields.get("from") {
+        Some(RawConfigValue::Text(from)) if matches!(from.as_str(), "system" | "User" | "user") => {
+        }
+        Some(RawConfigValue::Text(from)) => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: Some(from.clone()),
+            });
+        }
+        Some(_) => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: None,
+            });
+        }
+        None => {
+            return Err(SliceError::UnsupportedPresetSource {
+                file: file.label.to_owned(),
+                from: Some(String::new()),
+            });
+        }
     }
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";
@@ -304,7 +318,7 @@ fn compose_with_project(
     }
     let overlay = stl_slice_overlay && flattened && machine.is_some() && process.is_some();
     let selection = match embedded {
-        Some(config) => ProfileSelection::for_project_without_filaments(process, machine, config)?,
+        Some(_) => ProfileSelection::for_project_without_filaments(process, machine)?,
         None if direct_stl && request.filaments.is_empty() => {
             ProfileSelection::for_cli_stl_without_filaments(process, machine)
         }

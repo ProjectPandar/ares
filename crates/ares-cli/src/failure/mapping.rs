@@ -374,5 +374,10 @@ pub(crate) fn slice_error_to_failure_staged(
             output,
             format!("{error}\n"),
         ),
+        SliceError::UnsupportedPresetSource { .. } => CliFailure::config_file_error(
+            #[cfg(target_os = "linux")]
+            output,
+            error.to_string(),
+        ),
     }
 }

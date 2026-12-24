@@ -251,7 +251,11 @@ fn machine_condition_compatible(
 fn printer_system_name(raw: &ProjectSettingsRaw) -> String {
     raw.get("inherits_group")
         .and_then(list_texts)
-        .and_then(|group| group.into_iter().last())
+        .and_then(|group| {
+            (group.len() >= 2)
+                .then(|| group.into_iter().last())
+                .flatten()
+        })
         .filter(|name| !name.is_empty())
         .or_else(|| raw.get("printer_settings_id").and_then(scalar_text))
         .unwrap_or_default()

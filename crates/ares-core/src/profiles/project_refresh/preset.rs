@@ -46,7 +46,10 @@ pub(super) fn refresh(
     scope: RefreshScope<'_>,
 ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
     let names = strings(project, "filament_settings_id");
-    let inherited = strings(project, "inherits_group");
+    let mut inherited = strings(project, "inherits_group");
+    if inherited.len() < 2 {
+        inherited.clear();
+    }
     let columns = "different_settings_to_system";
     let dirty = strings(project, columns);
     let mut dirty_out = dirty.clone();

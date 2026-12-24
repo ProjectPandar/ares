@@ -19,7 +19,7 @@ pub(crate) fn project_is_bbl(
     let current = &settings.project.preset.printer_settings_id.0;
     let inherited = match raw.get("inherits_group") {
         None => None,
-        Some(RawConfigValue::List(values)) => match values.last() {
+        Some(RawConfigValue::List(values)) if values.len() >= 2 => match values.last() {
             None => None,
             // Elements are stored export-escaped (`escape_strings_cstyle`);
             // decode to the in-memory system name like the token form below.
@@ -38,6 +38,7 @@ pub(crate) fn project_is_bbl(
                 ));
             }
         },
+        Some(RawConfigValue::List(_)) => None,
         Some(RawConfigValue::Text(token)) => {
             let wire::WireValue::Sequence(values) =
                 wire::decode(OptionValueKind::Strings, token).map_err(SliceError::InvalidInput)?
