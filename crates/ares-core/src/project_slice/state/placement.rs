@@ -116,23 +116,29 @@ pub(super) fn arrange(
         }
         _ => return Ok((project, false)),
     };
-    let project = match plate.filter(|&plate| plate > 0) {
+    let force_arrange = match input {
+        ProjectInput::SavedCliBytes { arrange, .. }
+        | ProjectInput::ReplacementCliBytes { arrange, .. } => arrange.forced(),
+        _ => false,
+    };
+    let (project, arranged) = match plate.filter(|&plate| plate > 0) {
         Some(plate) => {
-            let mut project = plater::arrange_cli_project_plate(
+            let (mut project, arranged) = plater::arrange_cli_project_plate(
                 project,
                 plate,
                 (rotations, multicolor, align),
                 (input.duplicate_count(), input.skip_objects()),
-                preparation,
+                (preparation, force_arrange),
             )?;
             project.cli_plate_placement = crate::project::CliPlatePlacement::Arranged;
-            project
+            (project, arranged)
         }
         // OrcaSlicer.cpp:5688–5727,6011–6013,6089–6093: pack saved plates on the refreshed grid.
-        None if refreshed || matches!(input, ProjectInput::SavedCliBytes { .. }) => {
-            plater::arrange_cli_saved_project(project, rotations, multicolor, preparation)?
-        }
-        None => project,
+        None if refreshed || matches!(input, ProjectInput::SavedCliBytes { .. }) => (
+            plater::arrange_cli_saved_project(project, rotations, multicolor, preparation)?,
+            true,
+        ),
+        None => (project, true),
     };
-    Ok((project, !rotations))
+    Ok((project, arranged && !rotations))
 }
