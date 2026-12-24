@@ -2,7 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import {
   canCloneObjects,
-  canCopyObjects,
+  canCopySelection,
   canDeleteSelection,
   canPasteClipboard,
   copyObjects,
@@ -67,8 +67,8 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
     one("Undo", () => void undo(), prepare && canUndo(), "Z"),
     one("Redo", () => void redo(), prepare && canRedo(), "Y"),
     "-",
-    one("Cut", () => void cutObjects(), prepare && canCopyObjects(state), "X"),
-    one("Copy", () => void copyObjects(), prepare && canCopyObjects(state), "C"),
+    one("Cut", () => void cutObjects(), prepare && canCopySelection(state), "X"),
+    one("Copy", () => void copyObjects(), prepare && canCopySelection(state), "C"),
     one("Paste", () => void pasteClipboard(), prepare && canPasteClipboard(state), "V"),
     one("Delete Selected", () => void deleteSelection(), prepare && canDeleteSelection(state)),
     one(

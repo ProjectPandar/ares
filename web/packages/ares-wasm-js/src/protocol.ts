@@ -264,6 +264,7 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerLayout"; sessionId: number }
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }

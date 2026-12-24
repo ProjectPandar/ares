@@ -20,6 +20,7 @@ import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
+import { PartDeleteItem } from "./ObjectMenuPartDelete";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -156,6 +157,7 @@ export function ObjectMenu({
       {wholeObject && flush?.object === object && flush.shown && (
         <ObjectFlushOptions object={object} onClose={onClose} />
       )}
+      {volume !== undefined && <PartDeleteItem slicing={slicing} onClose={onClose} />}
       {volume === undefined && targets.length === 1 && (
         <>
           {/* MenuFactory::append_menu_item_clone (GUI_Factories.cpp:2375-2385):

@@ -147,8 +147,10 @@ export interface AppState {
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
-  /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
+  /** The worker clipboard holds a copied selection (`Plater::can_paste_from_clipboard`). */
   clipboardFilled: boolean;
+  /** Selection mode of the clipboard: whole instances or volume rows. */
+  clipboardMode: "objects" | "parts";
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
   importMessage?: string;
@@ -250,6 +252,7 @@ export const useApp = create<AppState>(() => ({
   filamentSelection: [],
   coordinates: "world",
   clipboardFilled: false,
+  clipboardMode: "objects",
   cloneDialog: null,
   overrides: {},
   processDraft: {},

@@ -9,7 +9,7 @@ import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
 import { changeInstances, deletePlate, lockPlate, selectPlate } from "../state/plates";
-import { deleteSelection, objectInstanceKeys } from "../state/clipboard";
+import { deleteSelectedRows, objectInstanceKeys } from "../state/clipboard";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
@@ -288,7 +288,7 @@ export function ObjectList() {
       if (index < 0 || slice.status === "slicing") return;
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
-        void deleteSelection();
+        void deleteSelectedRows();
         return;
       }
       if (event.key !== "+" && event.key !== "-") return;
