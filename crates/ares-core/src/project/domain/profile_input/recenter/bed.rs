@@ -13,6 +13,8 @@ use crate::project::raw_settings::ProjectSettingsRaw;
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
     exclusion: Vec<(f64, f64)>,
+    /// `OrcaSlicer.cpp:4699`: only plates that come from the file are moved.
+    has_plates: bool,
 }
 
 impl Project {
@@ -42,6 +44,7 @@ impl Project {
             exclusion: raw
                 .get("bed_exclude_area")
                 .map_or_else(Vec::new, point_pairs),
+            has_plates: !self.plates.is_empty(),
         })
     }
 }
@@ -79,6 +82,7 @@ impl SavedCliBed {
                 ChangedBed {
                     new: dimensions,
                     exclusion: exclude,
+                    has_plates: self.has_plates,
                 },
                 enable_timelapse,
                 plate,
@@ -89,8 +93,11 @@ impl SavedCliBed {
         }
         let exclude = exclusion_span_or_zero(exclusion);
         let bed = [dimensions[0], dimensions[1]];
+        project.cli_plate_placement = crate::project::CliPlatePlacement::Translated;
+        if !self.has_plates {
+            return Ok(project);
+        }
         if project.plates.len() == 1 {
-            project.cli_plate_placement = crate::project::CliPlatePlacement::Translated;
             let (mut project, bounds) = cli_recenter_bounds(project)?;
             if let Some(bounds) = bounds {
                 let shared = SharedCenter::from_project(&project, bed);
@@ -99,7 +106,6 @@ impl SavedCliBed {
             }
             return Ok(project);
         }
-        project.cli_plate_placement = crate::project::CliPlatePlacement::Translated;
         project.prepare_import_scope(plate);
         recenter_shrunk_bed(project, dimensions, bed, exclude, enable_timelapse)
     }
