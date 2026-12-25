@@ -6,7 +6,6 @@ import {
   changeInstances,
   deleteInstance,
   deleteObject,
-  mirrorInstance,
   scaleToFit,
 } from "../state/plates";
 import { assembleAvailability, assembleSelection } from "../state/assemble";
@@ -19,16 +18,11 @@ import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
+import { ObjectMenuMirror } from "./ObjectMenuMirror";
+import { ObjectMenuSettings } from "./ObjectMenuSettings";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 import { PartDeleteItem } from "./ObjectMenuPartDelete";
 import { InvalidateCutItem } from "./ObjectCut";
-
-/** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
-const MIRROR = [
-  { label: "Along X Axis", tooltip: "Mirror along the X axis" },
-  { label: "Along Y Axis", tooltip: "Mirror along the Y axis" },
-  { label: "Along Z Axis", tooltip: "Mirror along the Z axis" },
-] as const;
 
 /**
  * `can_increase_instances` / `can_decrease_instances` (Plater.cpp:15097-15118): "Add instance" needs
@@ -160,6 +154,8 @@ export function ObjectMenu({
         <ObjectFlushOptions object={object} onClose={onClose} />
       )}
       {volume !== undefined && <PartDeleteItem slicing={slicing} onClose={onClose} />}
+      {/* The instance menu has no such items (GUI_Factories.cpp:2100-2110). */}
+      {instance === undefined && <ObjectMenuSettings targets={targets} disabled={slicing} onClose={onClose} />}
       {volume === undefined && targets.length === 1 && (
         <>
           {/* MenuFactory::append_menu_item_clone (GUI_Factories.cpp:2375-2385):
@@ -228,24 +224,7 @@ export function ObjectMenu({
             disabled={busy || object < 0 || !edits.add || sceneObjects?.[object]?.isCut === true}
             onClose={onClose}
           />
-          <div className="context-menu-label" role="presentation">
-            Mirror:
-          </div>
-          {MIRROR.map(({ label, tooltip }, axis) => (
-            <button
-              key={label}
-              type="button"
-              role="menuitem"
-              title={tooltip}
-              disabled={slicing || object < 0}
-              onClick={() => {
-                onClose();
-                void mirrorInstance({ object, instance: 0 }, axis as 0 | 1 | 2);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          <ObjectMenuMirror object={object} disabled={slicing || object < 0} onClose={onClose} />
           {/* MenuFactory::append_menu_item_center (GUI_Factories.cpp:2401-2420). */}
           <button
             type="button"

@@ -84,6 +84,12 @@ export interface SceneInstance {
   matrix: Matrix4;
 }
 
+/** The limits of a height range, in millimetres. */
+export type LayerRange = readonly [min: number, max: number];
+
+/** An object, or its part `volume`, as scene indices. */
+export type SettingsRow = readonly [object: number, volume: number | null];
+
 export interface SceneObject {
   filament: number | null;
   enableSupport?: boolean | null;
@@ -99,6 +105,8 @@ export interface SceneObject {
   mmPainted: boolean;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** `ModelObject::layer_config_ranges`, with the filament each sets. */
+  layerRanges?: readonly { limits: LayerRange; filament: number | null }[];
 }
 
 export interface ScenePlate {

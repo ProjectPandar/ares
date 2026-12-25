@@ -212,7 +212,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerPlateTicks":
       return [JSON.parse(sessions.get(request.sessionId)!.plateTicks(request.plate)), []];
     case "platerEdit":
-      return [JSON.parse(editPlater(request, sessions.get(request.sessionId)!)), []];
+      return [JSON.parse(editPlater(request, sessions.get(request.sessionId)!, catalogs)), []];
     case "platerLayout":
       return [JSON.parse(sessions.get(request.sessionId)!.layout()), []];
     case "platerTakeSnapshot":

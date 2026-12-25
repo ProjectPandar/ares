@@ -1,7 +1,5 @@
 import type { LayerHeightProfileEdit, PlaterSession } from "@ares-slicer/wasm";
-import { presetCatalog } from "./presetCatalog";
-import { overrideTokens, profileSliceRequest } from "./presetSlice";
-import { FROM_PROJECT } from "./projectPresets";
+import { editedSettings } from "./presetSlice";
 import { invalidatedSlices, useApp } from "./store";
 import { takeSnapshot } from "./undoRedo";
 
@@ -11,7 +9,6 @@ const snapshotNames = {
   reset: "Variable layer height - Reset",
 };
 
-type Settings = Parameters<PlaterSession["editLayerHeightProfile"]>[2];
 export type LayerHeightDialogEdit = Extract<LayerHeightProfileEdit, { op: "adaptive" | "smooth" }>;
 export type LayerHeightReset = { run(): Promise<void> };
 export type LayerHeightBrushStamp = Extract<LayerHeightProfileEdit, { op: "brushStamp" }>;
@@ -19,17 +16,7 @@ export type LayerHeightBrushStamp = Extract<LayerHeightProfileEdit, { op: "brush
 async function target() {
   const { plater, scene, selectedObject, file, overrides, presetSelection, processDraft } = useApp.getState();
   if (!plater || !file || !scene || selectedObject === null) return;
-  let settings: Settings;
-  if (presetSelection) {
-    const { profiles, request } = await profileSliceRequest(scene, presetSelection, processDraft);
-    settings = [await presetCatalog(), profiles, request];
-  } else {
-    const tokens = await overrideTokens(overrides);
-    settings =
-      file.kind === "stl-batch" || file.kind === "step"
-        ? tokens
-        : [await presetCatalog(), FROM_PROJECT, { seed: 0, placement: "none", overrides: tokens }];
-  }
+  const settings = await editedSettings();
   const isCurrent = () => {
     const current = useApp.getState();
     return (

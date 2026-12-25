@@ -1,4 +1,4 @@
-import { CutPartError } from "./clipboardProtocol.js";
+import { CutPartError, type SettingsPayload } from "./clipboardProtocol.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
 import type {
@@ -159,15 +159,19 @@ export function sliceRequest(
   return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides) } as const;
 }
 
+export function settingsPayload(settings: LayerHeightProfileSettings): SettingsPayload {
+  return Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+}
+
 export function layerHeightProfileRequest(
   sessionId: number,
   object: number,
   edit: LayerHeightProfileEdit,
   settings: LayerHeightProfileSettings,
 ) {
-  const payload = Array.isArray(settings)
-    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
-    : { overrides: JSON.stringify(settings) };
+  const payload = settingsPayload(settings);
   return { kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload } as const;
 }
 

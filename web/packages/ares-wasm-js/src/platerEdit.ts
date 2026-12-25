@@ -1,9 +1,15 @@
 import type { PlaterEdit, WorkerRequest } from "./protocol.js";
-import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
+import type { PlaterClipboard, PlaterSession, PlaterSnapshot, PresetCatalog } from "./wasm/ares_wasm.js";
+import { catalogHandleFor } from "./workerCatalog.js";
 import { dropPlateViewers } from "./workerViewer.js";
 
 /** Applies one `platerEdit` request to its session. */
-export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: PlaterClipboard) {
+export function applyEdit(
+  session: PlaterSession,
+  edit: PlaterEdit,
+  clipboard: PlaterClipboard,
+  catalogs: Map<number, PresetCatalog>,
+) {
   switch (edit.op) {
     case "autoOrient":
       return session.autoOrient(edit.selectedObject, edit.currentPlate);
@@ -160,6 +166,24 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.invalidateCutInfo(edit.object);
     case "deleteAllConnectors":
       return session.deleteAllConnectors(edit.object);
+    case "copySettings":
+      return session.copySettings(edit.object, edit.volume, clipboard);
+    case "pasteSettings": {
+      const { settings } = edit;
+      const rows = JSON.stringify(edit.rows);
+      return "overrides" in settings
+        ? session.pasteSettings(rows, clipboard, settings.overrides)
+        : session.pasteSettingsWithProfiles(
+            rows,
+            clipboard,
+            catalogHandleFor(settings.catalog, catalogs),
+            JSON.stringify([settings.selection, settings.options]),
+          );
+    }
+    case "copyLayerRanges":
+      return session.copyLayerRanges(edit.object, edit.ranges && Float64Array.from(edit.ranges.flat()), clipboard);
+    case "pasteLayerRanges":
+      return session.pasteLayerRanges(edit.object, clipboard);
     case "cloneObjects":
       return session.cloneObjects(
         Uint32Array.from(edit.selection.flat()),

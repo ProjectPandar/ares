@@ -159,6 +159,8 @@ const SHELL_ICONS = [
   "printer", "filament", "process", "edit", "settings", ...THEMED_ICONS,
   // MenuFactory ADD_VOLUME_MENU_ITEMS: ObjectList volume icons.
   "menu_add_part", "menu_add_negative", "menu_add_modifier", "menu_support_blocker", "menu_support_enforcer",
+  // ObjectDataViewModel LayerRootIcon and LayerIcon.
+  "height_range_modifier", "height_range_layer",
   // GLCanvas3D::_init_main_toolbar, GLGizmosManager::init and _init_assemble_view_toolbar icons.
   ...[
     "toolbar_open", "toolbar_add_plate", "toolbar_orient", "toolbar_arrange", "instance_add", "instance_remove",

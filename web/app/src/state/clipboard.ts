@@ -1,5 +1,6 @@
 import { CutPartError, type InstanceKey, type PlaterSession, type Scene, type VolumeKey } from "@ares-slicer/wasm";
 import { applyLayout } from "./plates";
+import { copySelectedRanges, pasteRows } from "./settingsClipboard";
 import { useApp, type AppState } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
@@ -100,7 +101,8 @@ function pastePartDestination(state: Pick<AppState, "scene" | "filamentSelection
 }
 
 export const canPasteClipboard = (state: AppState = useApp.getState()) => {
-  if (state.plater === null || !state.clipboardFilled || state.slice.status === "slicing") return false;
+  if (state.plater === null || state.slice.status === "slicing") return false;
+  if (!state.clipboardFilled && state.settingsCopied === null) return false;
   if (state.clipboardMode === "parts") return pastePartDestination(state) !== null;
   // `Selection::get_mode() == Instance`, which an empty selection also is.
   return selectedParts(state).length === 0;
@@ -164,23 +166,31 @@ function showRefusal(error: unknown) {
   }
 }
 
+/** A copy of objects or parts, which forgets copied settings and ranges (`ObjectList::copy_to_clipboard`). */
+const filled = (clipboardMode: AppState["clipboardMode"]) => ({
+  clipboardFilled: true,
+  clipboardMode,
+  settingsCopied: null,
+});
+
 /** `Plater::copy_selection_to_clipboard`: no snapshot; a successful copy fills the clipboard. */
 export function copyObjects(selection?: readonly InstanceKey[]) {
   return serialize(async () => {
     const state = useApp.getState();
     if (!state.plater || state.slice.status === "slicing") return;
     if (!selection) {
+      if (await copySelectedRanges(state)) return;
       const parts = selectedParts(state);
       if (parts.length > 0) {
         await state.plater.copyParts(parts);
-        useApp.setState({ clipboardFilled: true, clipboardMode: "parts" });
+        useApp.setState(filled("parts"));
         return;
       }
     }
     const keys = selection ?? selectedInstanceKeys(state);
     if (keys.length === 0) return;
     await state.plater.copySelection(keys);
-    useApp.setState({ clipboardFilled: true, clipboardMode: "objects" });
+    useApp.setState(filled("objects"));
   });
 }
 
@@ -190,6 +200,8 @@ export function cutObjects(selection?: readonly InstanceKey[]) {
     const state = useApp.getState();
     if (!state.plater || state.slice.status === "slicing") return;
     if (!selection) {
+      // `ObjectList::cut_to_clipboard` copies.
+      if (await copySelectedRanges(state)) return;
       const parts = selectedParts(state);
       if (parts.length > 0) {
         takeSnapshot("Cut Selected Objects");
@@ -197,15 +209,14 @@ export function cutObjects(selection?: readonly InstanceKey[]) {
           const layout = await state.plater.cutParts(parts);
           const refreshed = await state.plater.scene();
           useApp.setState({
-            clipboardFilled: true,
-            clipboardMode: "parts",
+            ...filled("parts"),
             selectedObject: null,
             selectedInstance: null,
             filamentSelection: [],
           });
           applyLayout(layout, state.currentPlate, refreshed.objects, refreshed);
         } catch (error) {
-          useApp.setState({ clipboardFilled: true, clipboardMode: "parts" });
+          useApp.setState(filled("parts"));
           await refreshScene(state.plater, state.currentPlate);
           showRefusal(error);
         }
@@ -217,8 +228,7 @@ export function cutObjects(selection?: readonly InstanceKey[]) {
     takeSnapshot("Cut Selected Objects");
     const layout = await state.plater.cutSelection(keys);
     useApp.setState({
-      clipboardFilled: true,
-      clipboardMode: "objects",
+      ...filled("objects"),
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
@@ -232,6 +242,7 @@ export function pasteClipboard() {
   return serialize(async () => {
     const state = useApp.getState();
     if (!canPasteClipboard(state)) return;
+    if (state.settingsCopied !== null) return pasteRows(state);
     const { plater, scene, currentPlate } = state;
     if (state.clipboardMode === "parts") {
       const [object, instance] = pastePartDestination(state)!;
@@ -285,6 +296,7 @@ export function cloneObjects(selection?: readonly InstanceKey[], count = 1, arra
  * one by one, so an object keeps a solid even with every part selected, and the object is selected after.
  */
 export function deleteSelectedRows() {
+  if (useApp.getState().filamentSelection.some(({ layers }) => layers !== undefined)) return Promise.resolve();
   if (selectedPartRows(useApp.getState()).length === 0) return deleteSelection();
   return serialize(async () => {
     const state = useApp.getState();

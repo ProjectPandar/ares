@@ -1,5 +1,5 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
-import type { ClipboardEdit } from "./clipboardProtocol.js";
+import type { ClipboardEdit, SettingsPayload } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
 import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
@@ -275,7 +275,7 @@ export type WorkerRequest =
       sessionId: number;
       object: number;
       edit: LayerHeightProfileEdit;
-      settings: { overrides: string } | { catalog: number; selection: string; options: string };
+      settings: SettingsPayload;
     }
   | { id: number; kind: "platerLayerHeightTexture"; sessionId: number; object: number }
   | { id: number; kind: "platerPaintedFacets"; sessionId: number; object: number; volume: number }

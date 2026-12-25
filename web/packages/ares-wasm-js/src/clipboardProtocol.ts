@@ -1,4 +1,7 @@
-import type { ArrangeSettings, InstanceKey, VolumeKey } from "./types.js";
+import type { ArrangeSettings, InstanceKey, LayerRange, SettingsRow, VolumeKey } from "./types.js";
+
+/** Settings as a request names them: overrides of the loaded project, or presets of a catalog. */
+export type SettingsPayload = { overrides: string } | { catalog: number; selection: string; options: string };
 
 /** Clipboard and delete edits of whole instances and of parts. */
 export type ClipboardEdit =
@@ -18,7 +21,11 @@ export type ClipboardEdit =
   | { op: "deleteVolumes"; selection: readonly VolumeKey[] }
   | { op: "removeParts"; selection: readonly VolumeKey[] }
   | { op: "pasteParts"; object: number; instance: number }
-  | { op: "invalidateCutInfo" | "deleteAllConnectors"; object: number };
+  | { op: "invalidateCutInfo" | "deleteAllConnectors"; object: number }
+  | { op: "copySettings"; object: number; volume?: number }
+  | { op: "pasteSettings"; rows: readonly SettingsRow[]; settings: SettingsPayload }
+  | { op: "copyLayerRanges"; object: number; ranges?: readonly LayerRange[] }
+  | { op: "pasteLayerRanges"; object: number };
 
 /** A solid or negative volume of a cut object is not deleted: `object` and `volume` index the scene. */
 export class CutPartError extends Error {

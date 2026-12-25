@@ -17,6 +17,7 @@ import type {
   LayerHeightProfileEdit,
   LayOnFacePlane,
   LayerHeightProfileSettings,
+  LayerRange,
   OptionMap,
   ParsedPresetBundle,
   PlaterLayout,
@@ -24,6 +25,7 @@ import type {
   ProfileSliceOptions,
   ProjectPresetSelection,
   Scene,
+  SettingsRow,
   SlicingStatus,
 } from "./types.js";
 import * as worker from "./workerClient.js";
@@ -225,6 +227,16 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   invalidateCutInfo = (object: number): Promise<PlaterLayout> => this.edit({ op: "invalidateCutInfo", object });
   /** Deletes the connectors of every object of the same cut, with the objects left without a solid. */
   deleteAllConnectors = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteAllConnectors", object });
+  /** Copies the settings of an object, with those of its part `volume` over them. */
+  copySettings = (object: number, volume?: number): Promise<PlaterLayout> =>
+    this.edit({ op: "copySettings", object, volume });
+  /** Replaces the settings of the rows; a part keeps what makes it print like the copied row under `settings`. */
+  pasteSettings = (rows: readonly SettingsRow[], settings: LayerHeightProfileSettings): Promise<PlaterLayout> =>
+    this.edit({ op: "pasteSettings", rows, settings: worker.settingsPayload(settings) });
+  /** Copies every height range of an object, or adds `ranges` of it to the copied ones. */
+  copyLayerRanges = (object: number, ranges?: readonly LayerRange[]): Promise<PlaterLayout> =>
+    this.edit({ op: "copyLayerRanges", object, ranges });
+  pasteLayerRanges = (object: number): Promise<PlaterLayout> => this.edit({ op: "pasteLayerRanges", object });
   layout = async (): Promise<PlaterLayout> =>
     (await this.request({ kind: "platerLayout", sessionId: this.sessionId })) as PlaterLayout;
   cloneObjects = (

@@ -1,5 +1,6 @@
 import type {
   ConfigOverrides,
+  LayerHeightProfileSettings,
   OptionMap,
   OptionValue,
   ParsedPresetBundle,
@@ -10,6 +11,7 @@ import type {
 } from "@ares-slicer/wasm";
 import { extruderOverrides } from "./extruders";
 import { presetCatalog } from "./presetCatalog";
+import { FROM_PROJECT } from "./projectPresets";
 import { slicer } from "./slicer";
 import { decodeOptions } from "./typedSettings";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
@@ -72,6 +74,19 @@ export async function profileSliceRequest(
     ...extruderOverrides(selection, selection.filaments.length),
   };
   return { profiles, request: { ...options, overrides: await overrideTokens({ ...overrides, ...project }) } };
+}
+
+/** The edited presets of the open file, as a plater edit that depends on them takes them. */
+export async function editedSettings(): Promise<LayerHeightProfileSettings> {
+  const { scene, file, overrides, presetSelection, processDraft } = useApp.getState();
+  if (presetSelection) {
+    const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
+    return [await presetCatalog(), profiles, request];
+  }
+  const tokens = await overrideTokens(overrides);
+  return file!.kind === "stl-batch" || file!.kind === "step"
+    ? tokens
+    : [await presetCatalog(), FROM_PROJECT, { seed: 0, placement: "none", overrides: tokens }];
 }
 
 export async function sliceWithPresets(

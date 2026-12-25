@@ -151,6 +151,8 @@ export interface AppState {
   clipboardFilled: boolean;
   /** Selection mode of the clipboard: whole instances or volume rows. */
   clipboardMode: "objects" | "parts";
+  /** The rows whose settings or height ranges the worker clipboard holds; a paste takes them first. */
+  settingsCopied: "object" | "part" | "layers" | null;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
   importMessage?: string;
@@ -255,6 +257,7 @@ export const useApp = create<AppState>(() => ({
   coordinates: "world",
   clipboardFilled: false,
   clipboardMode: "objects",
+  settingsCopied: null,
   cloneDialog: null,
   overrides: {},
   processDraft: {},

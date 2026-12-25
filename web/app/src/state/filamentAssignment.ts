@@ -1,10 +1,18 @@
-import type { FilamentSlotEdit, FilamentSlots, FilamentTarget, ProjectSettings, Scene } from "@ares-slicer/wasm";
+import type {
+  FilamentSlotEdit,
+  FilamentSlots,
+  FilamentTarget,
+  LayerRange,
+  ProjectSettings,
+  Scene,
+} from "@ares-slicer/wasm";
 import { filamentNames, stringList } from "../sidebar/options";
 import { applyLayout } from "./plates";
 import { useApp, type PresetSelection } from "./store";
 import { takeSnapshot } from "./undoRedo";
 
-export type FilamentSelection = FilamentTarget & { instance?: number };
+/** A row of the object list; a "Layers" row and its height ranges stand for the whole object elsewhere. */
+export type FilamentSelection = FilamentTarget & { instance?: number; layers?: "all" | LayerRange };
 
 export function filamentPalette(
   selection: PresetSelection | null,
@@ -41,15 +49,26 @@ export async function remapFilaments(object: number, targets: readonly number[])
 }
 
 export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
-  return a.object === b.object && a.volume === b.volume && a.instance === b.instance;
+  return (
+    a.object === b.object && a.volume === b.volume && a.instance === b.instance && String(a.layers) === String(b.layers)
+  );
+}
+
+/**
+ * Whether both rows can be selected at once (`ObjectList::check_last_selection`, GUI_ObjectList.cpp:5505-5560):
+ * height ranges go with others of their object only.
+ */
+function selectable(a: FilamentSelection, b: FilamentSelection) {
+  if (a.layers === undefined && b.layers === undefined) return true;
+  return a.object === b.object && Array.isArray(a.layers) && Array.isArray(b.layers);
 }
 
 export function chooseFilamentTarget(target: FilamentSelection, mode: "select" | "toggle" | "context") {
   const previous = useApp.getState().filamentSelection;
   const index = previous.findIndex((item) => sameTarget(item, target));
   if (mode === "context" && index !== -1) return;
-  const targets =
-    mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
+  const added = () => [...previous.filter((item) => selectable(item, target)), target];
+  const targets = mode === "toggle" ? (index === -1 ? added() : previous.filter((_, i) => i !== index)) : [target];
   const active = targets.at(-1);
   useApp.setState({
     filamentSelection: targets,

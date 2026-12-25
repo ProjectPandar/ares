@@ -4,9 +4,10 @@ import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
 import { CutConnectorsRow, hasConnectorsRow, partRows } from "./ObjectCut";
+import { ObjectLayerRanges } from "./ObjectLayerRanges";
 import { instanceEdits, ObjectMenu } from "./ObjectMenu";
 import { PlateMenu } from "./PlateMenu";
-import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
+import { chooseFilamentTarget, sameTarget, type FilamentSelection } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
 import { changeInstances, deletePlate, lockPlate, selectPlate } from "../state/plates";
@@ -43,7 +44,7 @@ function ObjectNode({
   const [menu, setMenu] = useState<{ at: [number, number]; instance?: number; volume?: number } | null>(null);
   const [copies, setCopies] = useState(false);
   const selection = useApp((state) => state.filamentSelection);
-  const selectedRow = (target: { volume?: number; instance?: number } = {}) =>
+  const selectedRow = (target: Omit<FilamentSelection, "object"> = {}) =>
     selection.some((item) => sameTarget(item, { object: object.id, ...target }));
   const objectSelected = selectedRow() || (selection.length === 0 && selected);
   const index = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === object.id) ?? -1);
@@ -52,7 +53,14 @@ function ObjectNode({
   const printable = object.instances.some((instance) => instance.printable);
   // ObjectDataViewModel's "Instances" node with an "Instance N" item each, for more than one.
   const instances = object.instances.length > 1 ? object.instances : [];
-  const expandable = connectors || parts.length > 0 || instances.length > 0;
+  const expandable = connectors || parts.length > 0 || instances.length > 0 || !!object.layerRanges?.length;
+  // Pasted ranges leave the "Layers" row selected (`select_item`, GUI_ObjectList.cpp:1361).
+  const layersSelected = selectedRow({ layers: "all" });
+  const [layersShown, setLayersShown] = useState(false);
+  if (layersSelected !== layersShown) {
+    setLayersShown(layersSelected);
+    if (layersSelected) setExpanded(true);
+  }
   return (
     <>
       <div
@@ -156,6 +164,7 @@ function ObjectNode({
             <span className="object-name">{`Instance ${instance + 1}`}</span>
           </div>
         ))}
+      {expanded && <ObjectLayerRanges object={object} />}
     </>
   );
 }
