@@ -156,6 +156,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     let saved_project_slice = supports_saved_slice(args);
     let inspect_route = args.inspected() || args.strict_only_route();
     if args.ensure_on_bed.is_some()
+        && args.export_3mf.is_none()
         && !args.supports_single_loaded_stl_slice()
         && !supports_saved_slice(args)
         && !inspect_route
@@ -204,10 +205,14 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         matches,
         ground,
         args.convert_unit
-            && (saved_project_slice || inspect_route || single_3mf_slice || single_3mf_info),
+            && (saved_project_slice
+                || inspect_route
+                || single_3mf_slice
+                || single_3mf_info
+                || args.export_3mf.is_some()),
     );
     let transforms = args.saved_transform.ordered();
-    if inspect_route {
+    if inspect_route || args.export_3mf.is_some() {
         return;
     }
     if transforms

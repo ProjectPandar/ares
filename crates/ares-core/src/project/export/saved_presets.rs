@@ -5,13 +5,15 @@ use super::{
     MeshResources, SavedPlate, deferred, geometry, invalid, project_settings, write_package,
 };
 use crate::{
-    ConfigOverrides, ConfigSubstitution, LoadSettingsRequest, NativeRefreshPresets,
-    PresetCatalogHandle, SliceError, UpwardMachineSource,
+    CliSavedProjectTransform, ConfigOverrides, ConfigSubstitution, LoadSettingsRequest,
+    NativeRefreshPresets, PresetCatalogHandle, SliceError, UpwardMachineSource,
     options::flush_matrix::{self, PreparationContext},
     profiles::ProjectPresetRefresh,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
 
+#[path = "saved_presets/options.rs"]
+mod options;
 #[path = "saved_presets/orient.rs"]
 mod orient;
 #[path = "saved_presets/plates.rs"]
@@ -27,6 +29,8 @@ pub struct CliUnsliced3mf<'a> {
     many: Option<Vec<(&'a [u8], &'a str)>>,
     repair: bool,
     min_save: bool,
+    transforms: Vec<CliSavedProjectTransform>,
+    ensure_on_bed: bool,
     model_metadata: Vec<(String, String)>,
 }
 
@@ -56,6 +60,8 @@ impl<'a> CliUnsliced3mf<'a> {
             many: None,
             repair: false,
             min_save: false,
+            transforms: Vec::new(),
+            ensure_on_bed: false,
             model_metadata: Vec::new(),
         })
     }
@@ -82,29 +88,10 @@ impl<'a> CliUnsliced3mf<'a> {
             many: Some(inputs.to_vec()),
             repair: false,
             min_save: false,
+            transforms: Vec::new(),
+            ensure_on_bed: false,
             model_metadata: Vec::new(),
         })
-    }
-
-    /// Add CLI `--metadata-name` entries to the exported model metadata.
-    #[must_use]
-    pub fn with_model_metadata(mut self, metadata: &[(String, String)]) -> Self {
-        self.model_metadata.extend_from_slice(metadata);
-        self
-    }
-
-    /// Repair the composed saved project's volumes before orientation and arrangement.
-    #[must_use]
-    pub fn with_volume_repair(mut self, repair: bool) -> Self {
-        self.repair = repair;
-        self
-    }
-
-    /// Omit the model members from an unsliced export (`--min-save`).
-    #[must_use]
-    pub fn with_min_save(mut self, min_save: bool) -> Self {
-        self.min_save = min_save;
-        self
     }
 
     pub fn substitutions(&self) -> &[ConfigSubstitution] {
@@ -195,14 +182,18 @@ impl<'a> CliUnsliced3mf<'a> {
                     .model_metadata
                     .extend(self.model_metadata.iter().cloned());
             }
+            project.apply_cli_saved_transforms(None, &self.transforms)?;
             let image_changes = ImageChanges {
                 selected: None,
                 oriented: orient,
                 arranged: arrange.0,
                 recoloured,
             };
-            let (project, saved_plates) =
+            let (mut project, saved_plates) =
                 orient::apply(project, orient, arrange, (&preparation, overrides))?;
+            if self.ensure_on_bed {
+                project.ensure_import_objects_on_bed();
+            }
             return export_saved(
                 archive,
                 self.filename,
@@ -228,6 +219,8 @@ impl<'a> CliUnsliced3mf<'a> {
             align_to_y_axis: None,
             orient,
             repair: self.repair,
+            transforms: &self.transforms,
+            ensure_on_bed: self.ensure_on_bed,
         };
         let loaded = if let Some(many) = self.many.as_ref() {
             geometry::load_many_with_presets(many, options, &presets, overrides)?

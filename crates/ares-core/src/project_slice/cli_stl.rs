@@ -73,7 +73,9 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     }
     let single_input = models.len() == 1;
     let models: Vec<_> = models.into_iter().map(Into::into).collect();
-    let ensure_on_bed = matches!(models.as_slice(), [CliModel::Stl(stl)] if stl.cli_ensure_on_bed);
+    let ensure_on_bed = models
+        .iter()
+        .any(|model| matches!(model, CliModel::Stl(stl) if stl.cli_ensure_on_bed));
     let skip_fresh_stl = models
         .iter()
         .any(|model| matches!(model, CliModel::Stl(stl) if stl.cli_skip_fresh_stl));

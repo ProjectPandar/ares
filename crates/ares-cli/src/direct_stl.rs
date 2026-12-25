@@ -106,7 +106,7 @@ pub(super) async fn run(
         return Ok(());
     }
     crate::failure::technology_without_presets(args, &output)?;
-    repetitions::admit(args.repetitions, &output)?;
+    repetitions::admit(args, &output)?;
     if args.repair == Some(true) {
         let repair_error = |error| {
             slice_error_to_failure(

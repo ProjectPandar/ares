@@ -223,11 +223,8 @@ fn convert_unit_and_rotate_orders_match_native() {
 }
 
 #[test]
-fn single_3mf_export_transforms_are_refused() {
+fn single_3mf_stl_export_transforms_are_refused() {
     for flags in [
-        &["--export-3mf", "out/x.3mf", "--scale", "20"][..],
-        &["--export-3mf", "out/x.3mf", "--rotate", "30"],
-        &["--export-3mf", "out/x.3mf", "--rotate-x", "90"],
         &["--export-stl", "--outputdir", "out", "--scale", "20"],
         &["--export-stl", "--outputdir", "out", "--rotate", "30"],
         &["--export-stl", "--outputdir", "out", "--rotate-x", "90"],
@@ -249,7 +246,6 @@ fn single_3mf_export_transforms_are_refused() {
             .collect();
         let code = super::invoke_cli(Path::new(env!("CARGO_BIN_EXE_ares")), &cwd, &argv);
         assert_eq!(code, Some(2), "{flags:?} at {root:?}");
-        assert!(!cwd.join("out/x.3mf").exists(), "{flags:?} at {root:?}");
         assert!(
             !cwd.join("out/stl/obj_1_two-region-prism.stl").exists(),
             "{flags:?} at {root:?}"

@@ -43,6 +43,22 @@ Upstream: OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`),
   including empty, invalid, nameless and skipped ones. An empty
   `filament_settings_id` array is a typed refusal (`EmbeddedFilamentPresetEmptyId`,
   ARD-0124) because Native indexes `values[0]` on the empty list.
+- **Object options**: `--clone-objects` (`OrcaSlicer.cpp:1677-1690`,
+  `:1743-1749`, `:1940-1967`), `--repetitions` (`:4938-4958`,
+  `PartPlate.cpp:4785-4849`), `--skip-objects` (`:6584-6680`) and
+  `--ensure-on-bed` (`:6275-6281`). Clones share the mesh member of the first
+  object. Copied instances carry the `ObjectBase` ids Native assigns
+  (`Model.cpp:1267-1354`), counted by `ObjectIdCounter`.
+- **Volume transforms**: `--scale`, `--rotate`, `--rotate-x`, `--rotate-y`
+  (`:5069-5160`) and `--convert-unit`, in command-line order, on every input
+  route. Plain inputs are grounded at load (`:1969-1978`), so a transform
+  leaves their height unless `--ensure-on-bed` is given. A converted volume
+  keeps the source offset of its unconverted mesh and is marked with
+  `source_in_meters` or `source_in_inches` (`Model.cpp:1003-1043`). A scale
+  factor that is not positive is `CLI_INVALID_PARAMS` (`:5143-5149`).
+- **Object order**: an arrangement sorts the model's objects by packing order
+  (`PartPlate.cpp:8381`). A sliced saved export writes its objects, plate
+  members and stored members in that order.
 
 ## Deferred and handed over
 
@@ -53,9 +69,12 @@ Upstream: OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`),
   load-filaments gate) stay with their owning chain.
 - Saved volume-less `--orient 1` is a typed refusal instead of Native's
   SIGSEGV; see `docs/architecture/ard-0124-export-3mf-saved-no-volumes-orient-ub.md`.
-- `Metadata/print_setting_N.config` (legacy INI, `load_from_ini`) is not
-  parsed; no existing INI reader in the crate fits, so the member is skipped
-  and the row remains open.
-- OBJ with `--slice 1 --export-3mf` is refused with clear text ("OBJ slicing
-  is deferred") instead of Native success; the OBJ path through the saved
-  sliced pipeline needs a dedicated model input route.
+- Several plain 3MF inputs with `--slice`, and a saved project followed by
+  other models: Ares refuses the export, Native writes it.
+- A plain 3MF with a Bambu `Application` entry and `--slice` 0 or 1.
+- `--load-filament-ids` together with `--export-3mf`.
+- `--repetitions` with `--skip-objects` and replacement presets on a saved
+  project.
+- Replacement presets with `--slice` 0 or above 1 on a project of several
+  plates: `export_selection` does not receive them, so the archive holds
+  G-code of the saved settings.
