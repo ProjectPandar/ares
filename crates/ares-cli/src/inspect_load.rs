@@ -5,7 +5,7 @@ use ares_core::{CliInspectOptions, CliModel, Project};
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, preset_stage_failure},
-    preset_sources::{ExportPresets, as_load_settings_files, read_preset_files, sources_for_slice},
+    preset_sources::{ExportPresets, PresetReadContext, as_load_settings_files},
 };
 
 pub(super) fn load(
@@ -14,8 +14,8 @@ pub(super) fn load(
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(Project, Vec<String>), CliFailure> {
     let report = output.join("result.json");
-    let presets = read_presets(args, output)?;
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
+    let presets = load_presets(args, &report)?;
     let models = admission.take_models(args, &report, has_presets.then_some(&presets))?;
     load_models_with(args, &report, models, &presets)
 }
@@ -25,29 +25,41 @@ pub(super) fn load_models(
     output: &Path,
     models: Vec<CliModel>,
 ) -> Result<(Project, Vec<String>), CliFailure> {
-    let presets = read_presets(args, output)?;
-    load_models_with(args, &output.join("result.json"), models, &presets)
+    let report = output.join("result.json");
+    let presets = load_presets(args, &report)?;
+    load_models_with(args, &report, models, &presets)
 }
 
-fn read_presets(args: &mut DirectSliceArgs, output: &Path) -> Result<ExportPresets, CliFailure> {
-    let settings = read_preset_files(args.load_settings.as_deref().unwrap_or_default())?;
-    let filaments = read_preset_files(args.load_filaments.as_deref().unwrap_or_default())?;
-    let sources = sources_for_slice(
-        args.datadir.as_deref(),
-        (
-            &as_load_settings_files(&settings),
-            &as_load_settings_files(&filaments),
-        ),
-        Some(&mut args.diagnostics),
-        output,
-        #[cfg(target_os = "linux")]
-        0,
-    )?;
-    Ok(ExportPresets {
-        settings,
-        filaments,
-        sources,
-    })
+pub(super) fn load_optional_presets(
+    args: &mut DirectSliceArgs,
+    report: &Path,
+) -> Result<Option<ExportPresets>, CliFailure> {
+    if args.load_settings.is_none() && args.load_filaments.is_none() {
+        return Ok(None);
+    }
+    load_presets(args, report).map(Some)
+}
+
+fn load_presets(args: &mut DirectSliceArgs, report: &Path) -> Result<ExportPresets, CliFailure> {
+    let has_stl = args
+        .inputs
+        .iter()
+        .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
+    let presets = if has_stl {
+        ExportPresets::load_stl(args, report, None)?
+    } else {
+        let mut ctx = PresetReadContext::new(report, Some(&mut args.diagnostics), None);
+        ExportPresets::load(
+            args.datadir.as_deref(),
+            args.load_settings.as_deref().unwrap_or_default(),
+            args.load_filaments.as_deref().unwrap_or_default(),
+            &mut ctx,
+        )?
+    };
+    if args.load_settings.is_some() || args.load_filaments.is_some() {
+        presets.validate(report)?;
+    }
+    Ok(presets)
 }
 
 /// Load the models with preset files that are already read. A saved first project comes

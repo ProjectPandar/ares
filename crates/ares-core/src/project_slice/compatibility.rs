@@ -101,6 +101,7 @@ pub(crate) fn reject_incompatible_load_settings(
     names: &LoadedPresetNames,
     machine_config: &ProjectSettingsRaw,
     bbl_family_3mf: bool,
+    upward_printers: &[String],
 ) -> Result<(), SliceError> {
     let Some(machine) = &names.machine else {
         if let Some(process) = &names.process {
@@ -170,8 +171,9 @@ pub(crate) fn reject_incompatible_load_settings(
     if compatible {
         return Ok(());
     }
-    // `OrcaSlicer.cpp:2972-2976`: machine switch only applies when no process
-    // was loaded and the BBL archive carried a different current printer name.
+    // `OrcaSlicer.cpp:2972-2992`: machine switch accepts when no new process was
+    // loaded or when `upward_compatible_printers` names the new system printer;
+    // otherwise a non-empty upward list refuses with `CLI_3MF_NEW_MACHINE_NOT_SUPPORTED`.
     let current_printer_name = if bbl_family_3mf {
         raw.get("printer_settings_id")
             .and_then(scalar_text)
@@ -179,12 +181,25 @@ pub(crate) fn reject_incompatible_load_settings(
     } else {
         String::new()
     };
-    if names.process.is_none()
-        && !machine.name.is_empty()
+    if !machine.name.is_empty()
         && !current_printer_name.is_empty()
         && machine.name != current_printer_name
     {
-        return Ok(());
+        if names.process.is_none() {
+            return Ok(());
+        }
+        if !upward_printers.is_empty() {
+            if upward_printers
+                .iter()
+                .any(|entry| entry == new_printer_system_name)
+            {
+                return Ok(());
+            }
+            return Err(SliceError::NewMachineNotSupported {
+                printer_name: machine.name.clone(),
+                system_name: new_printer_system_name.to_owned(),
+            });
+        }
     }
     Err(SliceError::ProcessNotCompatible)
 }

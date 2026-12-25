@@ -76,6 +76,9 @@ impl fmt::Display for SliceError {
             Self::PostProcessNotSupported => {
                 f.write_str("post_process is not supported under CLI.")
             }
+            Self::NewMachineNotSupported { .. } => {
+                f.write_str("The selected printer is not compatible with the 3mf.")
+            }
             Self::ProcessNotCompatible => f.write_str(
                 "The selected printer is not compatible with the process preset in the 3mf.",
             ),

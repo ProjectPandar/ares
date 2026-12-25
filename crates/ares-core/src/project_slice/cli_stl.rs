@@ -209,13 +209,7 @@ fn precheck(
 ) -> Result<PrecheckResult, SliceError> {
     let profile = source.profile.expect("loaded settings supply a profile");
     let mut upward = Vec::new();
-    let state::LoadedSlice {
-        mut project,
-        preparation,
-        arranged_without_rotations,
-        fit_tower,
-        ..
-    } = profile_entry::load_profile_slice(
+    let loaded = profile_entry::load_profile_slice(
         &mut source,
         profile,
         Some(&mut upward),
@@ -224,10 +218,17 @@ fn precheck(
             context.cli_align_to_y_axis.filter(|_| !single_input),
             ensure_on_bed,
         ),
-    )?;
+    );
     if let Some(report) = source.sliced_plate.as_deref_mut() {
         report.upward_machines.clone_from(&upward);
     }
+    let state::LoadedSlice {
+        mut project,
+        preparation,
+        arranged_without_rotations,
+        fit_tower,
+        ..
+    } = loaded?;
     let selected_printer = single_input.then_some(profile.printer_name());
     let plates = project
         .plates()

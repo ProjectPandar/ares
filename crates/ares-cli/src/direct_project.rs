@@ -162,15 +162,23 @@ pub(super) async fn run(
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {
-            let upward_report = if let SliceError::InvalidPlateSelection { selection, total } =
-                &error
-            {
-                let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
-                let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
-                presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
-            } else {
-                Vec::new()
-            };
+            let upward_report =
+                if let SliceError::InvalidPlateSelection { selection, total } = &error {
+                    presets::admit_invalid_plate(
+                        project,
+                        refresh,
+                        files,
+                        (
+                            &mut args.diagnostics,
+                            &output,
+                            &overrides,
+                            replacement_refresh_settings,
+                        ),
+                        ((*selection, *total), args.repetitions.unwrap_or(1) > 1),
+                    )?
+                } else {
+                    Vec::new()
+                };
             return Err(slice_error_to_failure(
                 error,
                 &output,

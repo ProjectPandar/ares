@@ -6,8 +6,11 @@ use ares_core::{CliPresetProject, UpwardMachineInput, UpwardMachineSource};
 use crate::{
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
-    failure::{CliFailure, slice_error_to_failure},
+    failure::{
+        CliFailure, mixed_filament_load_failure, preset_stage_failure, slice_error_to_failure,
+    },
     native_refresh,
+    preset_sources::{ExportPresets, PresetReadContext, as_load_settings_files},
 };
 
 pub(super) enum ProjectPresets<'a> {
@@ -158,4 +161,69 @@ pub(super) fn load<'a>(
         }
         (settings, filaments) => ProjectPresets::Replace(settings.unwrap_or_default(), filaments),
     })
+}
+
+/// `OrcaSlicer.cpp:2280-3005,4228-4242` run before `:5291-5299` plate selection.
+pub(super) fn admit_invalid_plate(
+    mut project: CliPresetProject,
+    refresh: (bool, native_refresh::RefreshInputs<'_>),
+    files: (Option<&[String]>, Option<&[String]>),
+    (diagnostics, output, overrides, refresh_settings): (
+        &mut DiagnosticLog,
+        &Path,
+        &ares_core::ConfigOverrides,
+        Option<&str>,
+    ),
+    (invalid, repetitions): ((i32, usize), bool),
+) -> Result<Vec<String>, CliFailure> {
+    let datadir = refresh.1.datadir;
+    if files == (None, None) {
+        let presets = load(&mut project, refresh, files, diagnostics)?;
+        if let Err(mixed) = project.check_mixed_filament_load() {
+            let upward = presets.upward_report(output)?;
+            return Err(mixed_filament_load_failure(mixed, output, upward));
+        }
+        return presets.invalid_plate(diagnostics, (invalid, repetitions), output);
+    }
+    let loaded = {
+        let mut ctx = PresetReadContext::new(output, Some(diagnostics), None);
+        ExportPresets::load(
+            datadir,
+            files.0.unwrap_or_default(),
+            files.1.unwrap_or_default(),
+            &mut ctx,
+        )?
+    };
+    loaded.validate(output)?;
+    let settings = as_load_settings_files(&loaded.settings);
+    let filaments = as_load_settings_files(&loaded.filaments);
+    let (native_refresh, _) = if project.is_cli_bbl_3mf() {
+        native_refresh::load_for_replacement(
+            native_refresh::RefreshInputs {
+                datadir,
+                resources_dir: None,
+                settings: refresh_settings,
+                filaments: None,
+                #[cfg(target_os = "linux")]
+                output,
+            },
+            &mut project,
+            (&settings, &filaments, &loaded.sources),
+            Some(diagnostics),
+        )?
+    } else {
+        (None, false)
+    };
+    let upward = crate::compatible_machine::project_upward(&project, native_refresh.as_ref())?;
+    let request = loaded.request(&settings, &filaments, overrides);
+    if let Err(error) = project.into_refreshed_project(&request, native_refresh.as_ref(), None) {
+        return Err(match error {
+            ares_core::SliceError::MixedFilamentInvalid { .. } => {
+                mixed_filament_load_failure(error, output, upward)
+            }
+            error => preset_stage_failure(error, diagnostics, output),
+        });
+    }
+    let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
+    presets.invalid_plate(diagnostics, (invalid, repetitions), output)
 }

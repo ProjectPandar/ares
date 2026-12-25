@@ -115,8 +115,7 @@ pub(super) fn load_models(
     let needs_import = plate_batch || stl_actions || loaded_stl;
     let mut loaded_inputs = loaded_inputs.into_iter();
     // Model.cpp:357–360,467–472 reads each input before the action selects plates.
-    let fresh =
-        args.selection.is_some() && args.load_settings.is_some() == args.load_filaments.is_some();
+    let fresh = args.selection.is_some();
     let model_loading = fresh || args.convert_unit;
     let mut models = Vec::new();
     let mut imported = None;

@@ -83,6 +83,13 @@ pub enum SliceError {
     /// embedded `post_process` array is non-empty is rejected under the CLI
     /// (`OrcaSlicer.cpp:1682-1690`).
     PostProcessNotSupported,
+    /// `CLI_3MF_NEW_MACHINE_NOT_SUPPORTED` (`Utils.hpp:59`): a loaded machine
+    /// differs from the saved BBL printer and is absent from `upward_compatible_machine`
+    /// (`OrcaSlicer.cpp:2972-2992`).
+    NewMachineNotSupported {
+        printer_name: String,
+        system_name: String,
+    },
     /// `CLI_PROCESS_NOT_COMPATIBLE` (`Utils.hpp:42`): a plain CLI 3MF slice
     /// whose embedded process `print_compatible_printers` does not contain
     /// the current printer's system name (`OrcaSlicer.cpp:2653-2654`).
