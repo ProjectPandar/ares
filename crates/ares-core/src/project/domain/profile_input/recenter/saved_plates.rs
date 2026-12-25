@@ -29,9 +29,9 @@ pub(super) fn translate_saved_plates(
             .chain(&mut object.import_instances)
     });
     for instance in instances {
-        let Some(label) = instance.saved_identify_id() else {
-            continue;
-        };
+        let label = instance
+            .saved_identify_id()
+            .unwrap_or_else(|| instance.labeled_id());
         let identity = [instance.object_id(), instance.instance_id(), label];
         if let Some(&shift) = offsets.get(&identity) {
             instance.transform = instance.transform.pretranslated(shift);
