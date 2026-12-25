@@ -61,3 +61,26 @@ pub(super) fn empty_layer(
     cooling.empty_layer(output, layer_index, last_layer);
     fan_chunks.record_flush(output.len());
 }
+
+/// `GCode.cpp:4670-4714,5268` + `3359-3367`: drain the finished sequential
+/// object's `PressureEqualizer` before disabling power-loss recovery and
+/// emitting the inter-object transition.
+pub(super) fn finish_object(
+    cooling: &mut CoolingState,
+    fan_chunks: &mut LayerChunks,
+    state: &mut super::super::motion::EmitState,
+    output: &mut Vec<u8>,
+) {
+    cooling.finish(output);
+    fan_chunks.record_flush(output.len());
+    output.extend_from_slice(
+        crate::gcode_power_loss_recovery::finish_command(
+            state.tags.is_bbl(),
+            state.options.gcode_flavor,
+            state.options.gcode_comments,
+            state.power_loss_recovery,
+        )
+        .as_bytes(),
+    );
+    state.power_loss_recovery = Default::default();
+}
