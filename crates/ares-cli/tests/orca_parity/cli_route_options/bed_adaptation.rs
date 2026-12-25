@@ -39,8 +39,7 @@ fn bed_override_recenters_saved_project_across_export_stl_info_and_inspect_mesh(
                 compare_parity(
                     &runner,
                     &format!("{src_label}-{act_label}-{opt_label}"),
-                    action,
-                    opts,
+                    (action, opts),
                     std::slice::from_ref(src),
                     0,
                 );
@@ -65,8 +64,7 @@ fn bed_override_recenters_saved_project_across_export_stl_info_and_inspect_mesh(
         compare_parity(
             &runner,
             &format!("smooth-tl-{act_label}"),
-            action,
-            tl_opts,
+            (action, tl_opts),
             std::slice::from_ref(&smooth_tl),
             0,
         );
@@ -89,8 +87,7 @@ fn uptodate_and_machine_switch_adapt_bed_on_export_stl_and_inspect_mesh() {
         compare_parity(
             &runner,
             &format!("uptodate-{act_label}"),
-            action,
-            &["--uptodate"],
+            (action, &["--uptodate"]),
             std::slice::from_ref(&mod_bed),
             0,
         );
@@ -106,21 +103,22 @@ fn uptodate_and_machine_switch_adapt_bed_on_export_stl_and_inspect_mesh() {
         compare_parity(
             &runner,
             &format!("a1m-{act_label}"),
-            action,
-            &["--load-settings", &a1m_str],
+            (action, &["--load-settings", &a1m_str]),
             std::slice::from_ref(&prism),
             0,
         );
         compare_parity(
             &runner,
             &format!("ender-area-{act_label}"),
-            action,
-            &[
-                "--load-settings",
-                &ender_str,
-                "--printable-area",
-                "0x0,180x0,180x180,0x180",
-            ],
+            (
+                action,
+                &[
+                    "--load-settings",
+                    &ender_str,
+                    "--printable-area",
+                    "0x0,180x0,180x180,0x180",
+                ],
+            ),
             std::slice::from_ref(&prism),
             0,
         );
