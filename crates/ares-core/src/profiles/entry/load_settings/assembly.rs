@@ -127,7 +127,7 @@ pub fn export_assembly_stls(
     let bytes = assembly.archive().map_or(&[][..], |file| file.bytes);
     with_load_settings_source((input, bytes, None), request, None, false, |source| {
         let project = crate::project_slice::load_assembly_project_for_export(source)?;
-        crate::project::export_project_stls(&project)
+        crate::project::export_project_stls(&project, "")
     })
 }
 

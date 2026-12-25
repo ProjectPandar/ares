@@ -70,9 +70,17 @@ pub(crate) fn run_direct_with_report(
         crate::direct_stl::repetitions::admit(args, &report)?;
     }
     args.saved_transform.validate_scale(&report)?;
+    if let Some(message) = args.saved_transform.take_ground_error() {
+        return Err(crate::direct_stl::ground::parse_failure_logged(
+            message,
+            &report,
+            &mut args.diagnostics,
+        ));
+    }
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let overrides = args.print_overrides.clone();
     let strict_mode = args.strict_enabled();
+    let orient = args.effective_orient();
     super::export(
         ExportRequest {
             diagnostics: &mut args.diagnostics,
@@ -83,7 +91,8 @@ pub(crate) fn run_direct_with_report(
             datadir: args.datadir.as_deref(),
             repair: args.repair == Some(true),
             convert_unit: args.convert_unit,
-            orient: args.orient == Some(1),
+            orient,
+            ensure_on_bed: args.ensure_on_bed == Some(true),
             arrange: args.arrange.core_mode(),
             arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
             allow_multicolor_oneplate: args.arrange.allow_multicolor_oneplate,

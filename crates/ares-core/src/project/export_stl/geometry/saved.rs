@@ -91,6 +91,9 @@ pub(crate) fn saved_export_from_project(
             Some((&preparation, &overrides)),
         )?;
     }
+    if options.ensure_on_bed {
+        project.ensure_import_objects_on_bed();
+    }
     saved_meshes(&project, input_path)
 }
 
