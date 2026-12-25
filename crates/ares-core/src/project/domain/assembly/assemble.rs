@@ -52,7 +52,26 @@ impl Project {
             )],
         ));
         self.models = vec![ProjectModel::new(String::new(), vec![1])];
-        self.initialize_plate(vec![identity]);
+        // OrcaSlicer.cpp:4911-4935 replaces m_models[0] without shrinking partplate_list;
+        // a single-plate import keeps the assembled object on the selected plate.
+        let plate_count = self.plates.len().max(1);
+        let owner_plate = match self.import_scope {
+            super::super::ImportScope::Plate(id) if (1..=plate_count as u32).contains(&id) => id,
+            _ => 1,
+        };
+        let plates = (1..=plate_count as u32)
+            .map(|id| {
+                super::super::PlateMetadata::new(
+                    id,
+                    if id == owner_plate {
+                        vec![identity]
+                    } else {
+                        Vec::new()
+                    },
+                )
+            })
+            .collect();
+        self.replace_plates(plates);
         self.documents.model_settings.plates.clear();
         self.documents.plate_documents.clear();
         self.documents.has_painted_layer_height_profile = false;
