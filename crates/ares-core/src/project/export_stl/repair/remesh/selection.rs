@@ -233,7 +233,7 @@ fn face_normal(mesh: &Mesh, f: usize) -> Point {
     let n = geom::scale(geom::cross(geom::sub(p2, p1), geom::sub(p0, p1)), 0.5);
     let norm = geom::dot(n, n).sqrt();
     if norm != 0.0 {
-        geom::scale(n, 1.0 / norm)
+        n.map(|value| value / norm)
     } else {
         n
     }

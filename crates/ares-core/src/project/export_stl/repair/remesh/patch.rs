@@ -98,7 +98,7 @@ pub(super) fn artificial_third_point(mesh: &Mesh, h: usize) -> Point {
     let mut orthogonalized = geom::add(ve2, geom::scale(ve1, -e1e2_sp));
     let norm = geom::dot(orthogonalized, orthogonalized).sqrt();
     if norm != 0.0 {
-        orthogonalized = geom::scale(orthogonalized, 1.0 / norm);
+        orthogonalized = orthogonalized.map(|value| value / norm);
     }
     let mid = [
         (p1[0] + p2[0]) / 2.0,
