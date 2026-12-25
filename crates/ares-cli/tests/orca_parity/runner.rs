@@ -201,6 +201,8 @@ mod sweep_saved_plate_sequence;
 #[path = "runner/sweep_last_digit_differences.rs"]
 mod sweep_last_digit_differences;
 
+#[path = "runner/arranged_by_object_plate.rs"]
+mod arranged_by_object_plate;
 #[path = "runner/arranged_one_colour.rs"]
 mod arranged_one_colour;
 #[path = "runner/arranged_project_support.rs"]
