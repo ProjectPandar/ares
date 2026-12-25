@@ -17,6 +17,10 @@ pub(in super::super) trait Volumes {
 
     fn next_ceil_radius(&self, radius: Coord, minimum_xy: bool) -> Coord;
 
+    fn bed_area(&self) -> &Polygon;
+
+    fn belt_floor(&self) -> &[[Polygon; 1]];
+
     fn collision(
         &mut self,
         radius: Coord,
@@ -51,6 +55,14 @@ impl Volumes for TreeModelVolumes<'_> {
 
     fn next_ceil_radius(&self, radius: Coord, minimum_xy: bool) -> Coord {
         TreeModelVolumes::next_ceil_radius(self, radius, minimum_xy)
+    }
+
+    fn bed_area(&self) -> &Polygon {
+        &self.bed_area
+    }
+
+    fn belt_floor(&self) -> &[[Polygon; 1]] {
+        &self.belt_floor
     }
 
     fn collision(
@@ -113,6 +125,14 @@ impl Volumes for Frozen<'_, '_> {
 
     fn next_ceil_radius(&self, radius: Coord, minimum_xy: bool) -> Coord {
         self.volumes.next_ceil_radius(radius, minimum_xy)
+    }
+
+    fn bed_area(&self) -> &Polygon {
+        &self.volumes.bed_area
+    }
+
+    fn belt_floor(&self) -> &[[Polygon; 1]] {
+        &self.volumes.belt_floor
     }
 
     fn collision(
@@ -198,6 +218,65 @@ pub(in super::super) fn run_items<T: LoopItem + Send>(
         }
         if let Err(Stop::Geometry(error)) = outcome {
             return Err(geometry_error(error));
+        }
+    }
+    Ok(())
+}
+
+pub(in super::super) enum Fallible<E> {
+    Volume(E),
+    Slice(SliceError),
+}
+
+impl<E: From<ClipperError>> From<ClipperError> for Fallible<E> {
+    fn from(error: ClipperError) -> Self {
+        Self::Volume(E::from(error))
+    }
+}
+
+impl<E> From<SliceError> for Fallible<E> {
+    fn from(error: SliceError) -> Self {
+        Self::Slice(error)
+    }
+}
+
+/// Like [`LoopItem`] for loops that also surface [`SliceError`] (mesh slicing or cancellation).
+pub(in super::super) trait SliceLoopItem {
+    fn run<V: Volumes>(&mut self, volumes: &mut V) -> Result<(), Fallible<V::Error>>;
+}
+
+pub(in super::super) fn run_slice_items<T: SliceLoopItem + Send>(
+    volumes: &mut TreeModelVolumes<'_>,
+    items: &mut [T],
+    cancel: &CancelToken,
+    geometry_error: fn(ClipperError) -> SliceError,
+) -> Result<(), SliceError> {
+    let shared = &*volumes;
+    let attempts =
+        crate::parallel::par_map_try(items.iter_mut().collect(), cancel, |item: &mut T| {
+            let mut frozen = Frozen {
+                volumes: shared,
+                diagnostics: Vec::new(),
+            };
+            let outcome = item.run(&mut frozen);
+            Ok((outcome, frozen.diagnostics))
+        })?;
+    for (item, (outcome, diagnostics)) in items.iter_mut().zip(attempts) {
+        if let Err(Fallible::Volume(Stop::NotCached)) = outcome {
+            match item.run(volumes) {
+                Ok(()) => continue,
+                Err(Fallible::Volume(error)) => return Err(geometry_error(error)),
+                Err(Fallible::Slice(error)) => return Err(error),
+            }
+        }
+        if let Some(report) = volumes.tree_support_diagnostic {
+            diagnostics.into_iter().for_each(report);
+        }
+        match outcome {
+            Ok(()) => {}
+            Err(Fallible::Volume(Stop::Geometry(error))) => return Err(geometry_error(error)),
+            Err(Fallible::Volume(Stop::NotCached)) => unreachable!(),
+            Err(Fallible::Slice(error)) => return Err(error),
         }
     }
     Ok(())
