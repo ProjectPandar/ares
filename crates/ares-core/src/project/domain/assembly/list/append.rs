@@ -110,6 +110,9 @@ pub(crate) fn append_plate_objects(
             );
             *volume_id += 1;
             volume.name = format!("{stem}_{}", copy + 1);
+            volume.source_provenance.input_file = basename(file.path).to_owned();
+            volume.source_provenance.object_index = objects.len() as i32;
+            volume.source_provenance.volume_index = 0;
             let group = repeat(&entry.assemble_index, copy).unwrap_or(0);
             let filament = repeat(&entry.filaments, copy).unwrap();
             if !skip_filament {
