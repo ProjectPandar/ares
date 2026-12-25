@@ -1,4 +1,4 @@
-use super::{SHORT_LAST_TWO, compare_layered, cubes, sequential_objects};
+use super::{SHORT_LAST_TWO, compare_layered, compare_static, cubes, sequential_objects};
 use serde_json::{Value, json};
 
 /// The project saves three nozzle types for the left head and two for the
@@ -74,5 +74,28 @@ fn h2c_layered_process_settings_of_each_object_match_native() {
         "h2c-layered-process-columns-by-object-",
         &sequential_objects(updates),
     );
+    assert_second_filament_moves(&native);
+}
+
+#[test]
+fn h2d_travel_speed_follows_each_filament_change() {
+    let updates = process_columns(json!({
+        "printer_model": "Bambu Lab H2D",
+        "extruder_max_nozzle_count": ["1", "1"],
+    }));
+    let native = compare_static("h2d-travel-columns-", &cubes(updates, [1.0, 1.0, 1.0, 1.0]));
+    for speed in ["F18000", "F25200"] {
+        assert!(native.lines().any(|line| line.ends_with(speed)));
+    }
+}
+
+#[test]
+fn h2c_layered_head_geometry_follows_the_moved_head() {
+    let updates = json!({
+        "extruder_offset": ["0x0", "1.5x0.7"],
+        "travel_slope": ["3", "8"],
+    });
+    let project = cubes(updates, SHORT_LAST_TWO);
+    let native = compare_layered("h2c-layered-head-geometry-", &project);
     assert_second_filament_moves(&native);
 }
