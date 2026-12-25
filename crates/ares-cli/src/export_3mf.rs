@@ -9,6 +9,7 @@ use crate::{
 };
 
 mod archive;
+mod assemble;
 mod errors;
 mod model;
 mod options;
@@ -30,6 +31,9 @@ pub(super) async fn run_direct(
     pipe: &crate::progress_pipe::ProgressPipe,
 ) -> Result<(), CliFailure> {
     let output = archive::destination(output, args.outputdir.as_deref());
+    if args.assemble {
+        return assemble::run_direct(args, &output, warnings, admission, pipe).await;
+    }
     crate::settings_export::reject_export_stdout_conflicts(args, &output)?;
     let route::Route {
         obj_input,

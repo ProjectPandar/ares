@@ -1,5 +1,6 @@
 //! Headless branch of `bbs_3mf.cpp:6418`, `_save_model_to_file`.
 mod arranged;
+mod assemble;
 pub(crate) mod geometry;
 mod members;
 mod mesh_resources;
@@ -15,6 +16,10 @@ mod xml;
 mod zip_records;
 
 pub use arranged::export_arranged_sliced_3mf;
+pub use assemble::{
+    AssembleExportRequest, CliAssembleExportRequest, export_assembled_project_3mf,
+    export_cli_assemble_3mf,
+};
 pub use saved_presets::CliUnsliced3mf;
 pub(crate) use saved_presets::sliced_plate_instances;
 pub use scene::export_project_3mf;

@@ -1,7 +1,7 @@
 //! Sliced 3MF export (`OrcaSlicer.cpp:8383–8405`).
 mod bbl;
 use super::super::{ArchiveLimits, LoadedProfileProject, ProjectArchive};
-use member::sliced_member;
+pub(super) use member::sliced_member;
 
 mod admit;
 mod records;
@@ -26,6 +26,7 @@ mod placed;
 mod plate_maps;
 mod selection;
 
+pub(super) use object_ids::arranged_plate_object_offset;
 pub use object_ids::print_object_id;
 use object_ids::{arranges, saved_print_object_id};
 

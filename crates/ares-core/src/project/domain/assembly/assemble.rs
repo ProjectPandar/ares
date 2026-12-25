@@ -13,6 +13,34 @@ impl Project {
         self.assemble_loaded_archive()
     }
 
+    /// Mirrors `bbs_3mf.cpp:2337-2358` for non-BBL 3MF inputs before `--assemble`:
+    /// sets `source_file`/`source_offset` and folds a sole volume's centering
+    /// shift into the instance transform so `--assemble` inherits an identity
+    /// volume matrix centered at the origin.
+    pub(in crate::project) fn normalize_plain_3mf_for_assemble(&mut self, filename: &str) {
+        for object in &mut self.objects {
+            let single = object.volumes.len() == 1;
+            for volume in &mut object.volumes {
+                if volume.source_provenance.input_file.is_empty() {
+                    volume.source_provenance.input_file = filename.to_owned();
+                }
+                let shift = volume.local_mesh_center_shift();
+                if volume.source_provenance.offset == [None, None, None] {
+                    volume.source_provenance.offset =
+                        [Some(shift[0]), Some(shift[1]), Some(shift[2])];
+                }
+                if single && shift != [0.0, 0.0, 0.0] {
+                    volume.mesh_preparation.init_shift = crate::Point3d::new(0.0, 0.0, 0.0);
+                    for instance in &mut object.instances {
+                        instance.transform = instance
+                            .transform
+                            .pretranslated(crate::Point3d::new(shift[0], shift[1], shift[2]));
+                    }
+                }
+            }
+        }
+    }
+
     pub(crate) fn assemble_loaded_archive(&mut self) -> Result<(), SliceError> {
         // Assembly constructs Model m, one ModelObject and one ModelInstance
         // after the plate list (`OrcaSlicer.cpp:4882-4893`).
