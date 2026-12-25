@@ -201,6 +201,9 @@ mod assembled_transforms;
 #[path = "runner/assembled_system_machine.rs"]
 mod assembled_system_machine;
 
+#[path = "runner/filament_support_count.rs"]
+mod filament_support_count;
+
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
