@@ -173,7 +173,12 @@ fn fill_surface(
             as i64;
         count += 1;
     }
-    populate_vertical_lines(&mut slice, count, x0, line_spacing)?;
+    if !populate_vertical_lines(&mut slice, count, x0, line_spacing)? {
+        return Ok(MonotonicFillOutput {
+            polylines: Vec::new(),
+            spacing: flow_spacing,
+        });
+    }
     let link_max_length = checked_scale(scale, params.link_max_length)? as f64;
     connect_contours(&mut slice, params.anchor_length_max < 0.05, link_max_length);
     let generated = if monotonic {

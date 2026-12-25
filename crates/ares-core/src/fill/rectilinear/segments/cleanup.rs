@@ -1,4 +1,51 @@
+use super::{IntersectionKind, SegmentedLine};
 use crate::geometry::{ExPolygon, Point, Polygon};
+
+/// `slice_region_by_vertical_lines` (`FillRectilinear.cpp:938-956`): verify
+/// that every vertical scanline has an even number of intersections and that
+/// every outer span runs `OuterLow -> (InnerLow .. InnerHigh)* -> OuterHigh`
+/// at an odd closing index. Upstream throws `InfillFailedException` on any
+/// violation.
+pub(super) fn verify_vertical_lines(lines: &[SegmentedLine]) -> bool {
+    for line in lines {
+        let intersections = &line.intersections;
+        if intersections.len() & 1 != 0 {
+            return false;
+        }
+        let mut index = 0;
+        while index < intersections.len() {
+            if intersections[index].kind != IntersectionKind::OuterLow {
+                return false;
+            }
+            let mut end = index + 1;
+            if end >= intersections.len()
+                || !matches!(
+                    intersections[end].kind,
+                    IntersectionKind::InnerLow | IntersectionKind::OuterHigh
+                )
+            {
+                return false;
+            }
+            while end < intersections.len()
+                && matches!(
+                    intersections[end].kind,
+                    IntersectionKind::InnerLow | IntersectionKind::InnerHigh
+                )
+            {
+                end += 1;
+            }
+            if end >= intersections.len()
+                || end & 1 != 1
+                || intersections[end].kind != IntersectionKind::OuterHigh
+                || (index + 1 != end && intersections[end - 1].kind != IntersectionKind::InnerHigh)
+            {
+                return false;
+            }
+            index = end + 1;
+        }
+    }
+    true
+}
 
 pub(super) fn clean_expolygon(expolygon: ExPolygon) -> ExPolygon {
     let (contour, holes) = expolygon.into_parts();
