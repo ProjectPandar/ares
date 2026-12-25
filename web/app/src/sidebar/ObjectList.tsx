@@ -3,6 +3,7 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
+import { CutConnectorsRow, hasConnectorsRow, partRows } from "./ObjectCut";
 import { instanceEdits, ObjectMenu } from "./ObjectMenu";
 import { PlateMenu } from "./PlateMenu";
 import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
@@ -46,16 +47,18 @@ function ObjectNode({
     selection.some((item) => sameTarget(item, { object: object.id, ...target }));
   const objectSelected = selectedRow() || (selection.length === 0 && selected);
   const index = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === object.id) ?? -1);
-  const parts = object.volumes.length > 1 ? object.volumes : [];
+  const parts = partRows(object);
+  const connectors = hasConnectorsRow(object);
   const printable = object.instances.some((instance) => instance.printable);
   // ObjectDataViewModel's "Instances" node with an "Instance N" item each, for more than one.
   const instances = object.instances.length > 1 ? object.instances : [];
+  const expandable = connectors || parts.length > 0 || instances.length > 0;
   return (
     <>
       <div
         role="treeitem"
         aria-selected={objectSelected}
-        aria-expanded={parts.length || instances.length ? expanded : undefined}
+        aria-expanded={expandable ? expanded : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
         onClick={(event) =>
           chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select")
@@ -68,7 +71,7 @@ function ObjectNode({
         }}
       >
         <button
-          className={`object-expander${parts.length || instances.length ? "" : " hidden"}`}
+          className={`object-expander${expandable ? "" : " hidden"}`}
           aria-label="Toggle parts"
           tabIndex={-1}
           onClick={(event) => {
@@ -99,6 +102,7 @@ function ObjectNode({
       {copies && index >= 0 && (
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}
+      {expanded && connectors && <CutConnectorsRow object={object.id} />}
       {expanded &&
         parts.map((volume) => (
           <div

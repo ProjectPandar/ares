@@ -387,7 +387,9 @@ self.onmessage = async ({ data: request }: MessageEvent<WorkerRequest>) => {
     transfer = buffers;
   } catch (error) {
     if (trapped(error)) return;
-    response = { id: request.id, ok: false, error: String(error) };
+    // A refused part of a cut object (crates/ares-wasm/src/plater/clipboard.rs).
+    const cutPart = Array.isArray(error) ? (error as [number, number]) : undefined;
+    response = { id: request.id, ok: false, error: String(error), cutPart };
   }
   self.postMessage(response, transfer);
 };

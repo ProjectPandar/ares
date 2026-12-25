@@ -1,3 +1,4 @@
+import { CutPartError } from "./clipboardProtocol.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
 import type {
@@ -48,7 +49,7 @@ export class WorkerClient {
       const pending = this.#pending.get(data.id);
       this.#pending.delete(data.id);
       if (data.ok) pending?.resolve(data.value);
-      else pending?.reject(new Error(data.error));
+      else pending?.reject(data.cutPart ? new CutPartError(...data.cutPart) : new Error(data.error));
     };
     worker.onerror = (event) => {
       const error = new Error(event.message || "Ares worker failed");

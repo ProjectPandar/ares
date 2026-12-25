@@ -221,6 +221,10 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   removeParts = (selection: readonly VolumeKey[]): Promise<PlaterLayout> => this.edit({ op: "removeParts", selection });
   pasteParts = (object: number, instance: number): Promise<PlaterLayout> =>
     this.edit({ op: "pasteParts", object, instance });
+  /** Frees every object of the same cut; the connectors stay as plain parts. */
+  invalidateCutInfo = (object: number): Promise<PlaterLayout> => this.edit({ op: "invalidateCutInfo", object });
+  /** Deletes the connectors of every object of the same cut, with the objects left without a solid. */
+  deleteAllConnectors = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteAllConnectors", object });
   layout = async (): Promise<PlaterLayout> =>
     (await this.request({ kind: "platerLayout", sessionId: this.sessionId })) as PlaterLayout;
   cloneObjects = (

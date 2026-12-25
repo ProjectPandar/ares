@@ -1,4 +1,4 @@
-import type { InstanceKey, PlaterSession, Scene, VolumeKey } from "@ares-slicer/wasm";
+import { CutPartError, type InstanceKey, type PlaterSession, type Scene, type VolumeKey } from "@ares-slicer/wasm";
 import { applyLayout } from "./plates";
 import { useApp, type AppState } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -137,7 +137,7 @@ function errorMessage(error: unknown) {
 // Worker messages run in order; queuing the UI follow-up keeps each selection and `before`
 // snapshot read after the previous answer, as Native's synchronous clipboard does.
 let clipboardQueue: Promise<void> = Promise.resolve();
-function serialize(task: () => Promise<void>): Promise<void> {
+export function serialize(task: () => Promise<void>): Promise<void> {
   const run = clipboardQueue.then(task);
   clipboardQueue = run.then(
     () => undefined,
@@ -150,6 +150,18 @@ function serialize(task: () => Promise<void>): Promise<void> {
 async function refreshScene(plater: PlaterSession, currentPlate: number) {
   const [layout, refreshed] = await Promise.all([plater.layout(), plater.scene()]);
   if (useApp.getState().plater === plater) applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+}
+
+/** Shows why a part stays, or asks what to do with the cut it belongs to. */
+function showRefusal(error: unknown) {
+  if (error instanceof CutPartError) {
+    const { id, volumes } = useApp.getState().scene!.objects[error.object];
+    const { isCutConnector, type } = volumes[error.volume];
+    const part = isCutConnector ? "connector" : type === "ModelPart" ? "solid" : "negative";
+    useApp.setState({ cutPrompt: { object: id, part } });
+  } else {
+    useApp.setState({ splitMessage: errorMessage(error) });
+  }
 }
 
 /** `Plater::copy_selection_to_clipboard`: no snapshot; a successful copy fills the clipboard. */
@@ -193,8 +205,9 @@ export function cutObjects(selection?: readonly InstanceKey[]) {
           });
           applyLayout(layout, state.currentPlate, refreshed.objects, refreshed);
         } catch (error) {
-          useApp.setState({ clipboardFilled: true, clipboardMode: "parts", splitMessage: errorMessage(error) });
+          useApp.setState({ clipboardFilled: true, clipboardMode: "parts" });
           await refreshScene(state.plater, state.currentPlate);
+          showRefusal(error);
         }
         return;
       }
@@ -279,15 +292,17 @@ export function deleteSelectedRows() {
     const parts = selectedPartRows(state);
     if (!plater || !scene || parts.length === 0 || state.slice.status === "slicing") return;
     takeSnapshot("Delete selected");
+    let refusal: unknown;
     try {
       await plater.removeParts(parts);
     } catch (error) {
       // A single row's refusal comes before its snapshot.
       if (parts.length === 1) await discardSnapshot();
-      useApp.setState({ splitMessage: errorMessage(error) });
+      refusal = error;
     }
     await refreshScene(plater, currentPlate);
     selectObjects([scene.objects[parts.at(-1)![0]].id]);
+    if (refusal !== undefined) showRefusal(refusal);
   });
 }
 
@@ -307,8 +322,8 @@ export function deleteSelection() {
         useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
         applyLayout(layout, currentPlate, refreshed.objects, refreshed);
       } catch (error) {
-        useApp.setState({ splitMessage: errorMessage(error) });
         await refreshScene(plater, currentPlate);
+        showRefusal(error);
       }
       return;
     }

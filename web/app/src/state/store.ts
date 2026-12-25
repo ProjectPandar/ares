@@ -168,6 +168,8 @@ export interface AppState {
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
   /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
   splitMessage: string | null;
+  /** A refused part of the cut object with this id, until the user answers. */
+  cutPrompt: { object: number; part: "connector" | "solid" | "negative" } | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -259,6 +261,7 @@ export const useApp = create<AppState>(() => ({
   confirmProcessDiscard: null,
   splitAutoDropPrompt: null,
   splitMessage: null,
+  cutPrompt: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),

@@ -17,4 +17,15 @@ export type ClipboardEdit =
   | { op: "cutParts"; selection: readonly VolumeKey[] }
   | { op: "deleteVolumes"; selection: readonly VolumeKey[] }
   | { op: "removeParts"; selection: readonly VolumeKey[] }
-  | { op: "pasteParts"; object: number; instance: number };
+  | { op: "pasteParts"; object: number; instance: number }
+  | { op: "invalidateCutInfo" | "deleteAllConnectors"; object: number };
+
+/** A solid or negative volume of a cut object is not deleted: `object` and `volume` index the scene. */
+export class CutPartError extends Error {
+  constructor(
+    readonly object: number,
+    readonly volume: number,
+  ) {
+    super("The part belongs to a cut object");
+  }
+}

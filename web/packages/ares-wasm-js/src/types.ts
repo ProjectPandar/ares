@@ -70,6 +70,8 @@ export interface SceneVolume {
   indexCount: number;
   /** `ModelVolume::is_splittable`: the mesh holds a second disconnected patch. */
   splittable: boolean;
+  /** `ModelVolume::is_cut_connector`: a peg, hole or pin of a cut. */
+  isCutConnector: boolean;
   /** The Color Painting's timestamp: 0 unpainted as loaded, and a new value each time the painting changes. */
   paintTimestamp: number;
 }

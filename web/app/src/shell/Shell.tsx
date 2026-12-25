@@ -19,6 +19,7 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
 import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
+import { CutPartDialog } from "./CutPartDialog";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
 import { SplitMessageDialog } from "./SplitMessageDialog";
 import { StepMeshDialog } from "./StepMeshDialog";
@@ -183,6 +184,7 @@ export function Shell() {
       <DiscardProcessDialog />
       <SplitAutoDropDialog />
       <SplitMessageDialog />
+      <CutPartDialog />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

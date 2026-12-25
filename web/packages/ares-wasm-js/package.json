@@ -27,6 +27,7 @@
     "!dist/wasm",
     "!dist/archiveImport.d.ts",
     "!dist/platerEdit.d.ts",
+    "!dist/workerPlaterEdit.d.ts",
     "!dist/workerPlaterSource.d.ts",
     "!dist/workerCatalog.d.ts",
     "!dist/workerClient.d.ts",

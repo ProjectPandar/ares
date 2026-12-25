@@ -1,6 +1,7 @@
 export * from "./toolpaths.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
+export { CutPartError } from "./clipboardProtocol.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
 export { PlaterPaintMethods, type PaintedFacets, type PaintPress } from "./platerPaint.js";
 export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";

@@ -21,6 +21,7 @@ import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 import { PartDeleteItem } from "./ObjectMenuPartDelete";
+import { InvalidateCutItem } from "./ObjectCut";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -153,6 +154,7 @@ export function ObjectMenu({
         overflowY: "auto",
       }}
     >
+      {wholeObject && <InvalidateCutItem object={sceneObjects![object]} onClose={onClose} />}
       <FilamentAssignment targets={targets} onClose={onClose} />
       {wholeObject && flush?.object === object && flush.shown && (
         <ObjectFlushOptions object={object} onClose={onClose} />
