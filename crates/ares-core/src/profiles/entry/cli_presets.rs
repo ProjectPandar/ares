@@ -308,6 +308,14 @@ impl CliPresetProject {
         })
     }
 
+    /// Plain 3MF inputs without saved configuration or plate records, including
+    /// Bambu/Orca-tagged archives without `Metadata/model_settings.config`.
+    pub fn is_plain_model_3mf(&self) -> bool {
+        self.loaded.as_deref().is_some_and(|loaded| {
+            loaded.embedded_raw().is_none() && loaded.project().plates().is_empty()
+        })
+    }
+
     /// Capture the placed model and the same print as the loose G-code
     /// for OrcaSlicer.cpp:7182–7193,7340–7345.
     pub fn slice_plain_3mf_for_export(
@@ -330,7 +338,14 @@ impl CliPresetProject {
             skip_objects: context.cli_skip_objects,
             repetitions: context.cli_repetitions,
         };
-        let arrange_disabled = context.cli_arrange.disabled();
+        let is_bbl = loaded
+            .as_deref()
+            .is_some_and(LoadedProfileProject::is_bbl_family_3mf);
+        let arranged = match context.cli_arrange {
+            crate::CliArrangeMode::Disable => false,
+            crate::CliArrangeMode::Force => true,
+            crate::CliArrangeMode::Auto => !is_bbl,
+        };
         let mut processed = load_settings::with_load_settings_source(
             (input, bytes, None),
             request,
@@ -346,7 +361,7 @@ impl CliPresetProject {
                 )
             },
         )?;
-        if arrange_disabled && let Some(archive) = processed.archive.as_mut() {
+        if !arranged && let Some(archive) = processed.archive.as_mut() {
             archive.plate_instances.clear();
         }
         Ok(processed)

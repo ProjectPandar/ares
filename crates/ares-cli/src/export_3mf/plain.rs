@@ -20,9 +20,11 @@ pub(super) fn export(
             Err(error) => return Ok(Err(error)),
         },
     };
-    if !project.is_plain_3mf() || ares_core::is_saved_project_input(project.input(), filename) {
+    if !project.is_plain_model_3mf() || ares_core::is_saved_project_input(project.input(), filename)
+    {
         return Err(super::unsupported_option(report, "--slice"));
     }
+    let is_bbl_family = project.is_bbl_family_3mf();
     if args.repair == Some(true)
         && let Err(error) = project.repair_volumes()
     {
@@ -78,7 +80,10 @@ pub(super) fn export(
             uptodate: false,
             settings: presets.settings,
             filaments: presets.filaments,
-            plate: Some(1),
+            plate: args
+                .selection
+                .filter(|&selection| selection > 0)
+                .map(|selection| selection as u32),
             overrides,
             placement: ares_core::Placement::None,
             orient: args.orient == Some(1),
@@ -113,7 +118,13 @@ pub(super) fn export(
         plate,
         args.diagnostics.debug_level() >= 4,
     )?;
-    let first_object_id = ares_core::print_object_id(count, count, false, !args.arrange.disabled());
+    // OrcaSlicer.cpp:1767,5051-5066: BBL-family 3MFs disable auto-arrange unless forced.
+    let arranged = match args.arrange.core_mode() {
+        ares_core::CliArrangeMode::Disable => false,
+        ares_core::CliArrangeMode::Force => true,
+        ares_core::CliArrangeMode::Auto => !is_bbl_family,
+    };
+    let first_object_id = ares_core::print_object_id(count, count, false, arranged);
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

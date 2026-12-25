@@ -32,8 +32,9 @@ impl Route {
         let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
         let stl_selected = stl_unsliced || stl_invalid;
         let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
-        let arranged_stl =
-            stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
+        // OrcaSlicer.cpp:4040-4055,5051-5066,6423: multi-STL `--slice 0` runs for
+        // auto-arrange, `--arrange 1`, and `--arrange 0`.
+        let arranged_stl = stl && args.inputs.len() > 1 && args.selection == Some(0);
         let stl_multi_unsliced =
             stl && args.inputs.len() > 1 && args.selection.is_none_or(|plate| plate > 1);
         let plain_multi = !stl

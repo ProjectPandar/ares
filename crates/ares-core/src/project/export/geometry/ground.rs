@@ -7,7 +7,12 @@ pub(crate) fn placed_plain_model(project: &crate::Project) -> Result<SavedModel,
     for (index, (object, placed)) in model.objects.iter_mut().zip(project.objects()).enumerate() {
         let part = &mut object.parts[0];
         let volume = &placed.volumes()[0];
-        part.source_object = index as i32;
+        // bbs_3mf.cpp:2362-2374,8382 keeps load-order source_object_id across arrangement.
+        part.source_object = if volume.source_provenance.object_index >= 0 {
+            volume.source_provenance.object_index
+        } else {
+            index as i32
+        };
         part.mesh.source_offset = volume.local_mesh_center_shift();
         part.mesh.paint_supports = volume.mesh().supported_facets.clone();
         part.mesh.paint_seam = volume.mesh().seam_facets.clone();

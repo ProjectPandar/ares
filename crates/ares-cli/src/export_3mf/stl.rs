@@ -113,7 +113,7 @@ pub(super) async fn export_stl(
                 ),
                 stl_context(arrange, slice_options, custom_gcodes)
                     .with_cli_slicedata_fallback(&log_slicedata),
-                false,
+                (false, true),
             ) {
                 Ok(iter) => iter
                     .map(|plate| plate.map_err(|failure| *failure.error))
@@ -148,7 +148,7 @@ pub(super) async fn export_stl(
             plates,
             catalog,
             model_metadata,
-            min_save,
+            (min_save, placement == ares_core::Placement::Arrange),
         ));
     };
     if selection.is_none_or(|plate| plate > 1) {

@@ -57,7 +57,7 @@ pub(super) fn slice_arranged(
         request,
         (system_catalog, selection),
         context,
-        statistics,
+        (statistics, false),
     )
     .map_err(|error| failure(error, diagnostics, completed))?;
     for plate in plates {
