@@ -8,7 +8,7 @@ const UNKNOWN_FORMAT: &str =
     "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
 const LOAD_FAILED: &str = "Loading of a model file failed.";
 
-pub(super) fn reject_unloadable_inputs(
+pub(crate) fn reject_unloadable_inputs(
     inputs: &[PathBuf],
     outputdir: &Path,
 ) -> Result<(), CliFailure> {

@@ -229,7 +229,7 @@ pub(super) fn export(
         let error = match result {
             Ok(bytes) => {
                 completed.push((1, plate));
-                crate::settings_export::finish(pending)?;
+                crate::settings_export::finish(pending, Some(&*diagnostics))?;
                 #[cfg(target_os = "linux")]
                 pipe.plate_finished();
                 return Ok(Ok(bytes));
@@ -328,7 +328,7 @@ pub(super) fn export(
     let diagnostics = diagnostics.into_inner();
     let exported = match result {
         Ok(bytes) => {
-            crate::settings_export::finish(pending)?;
+            crate::settings_export::finish(pending, Some(&*diagnostics))?;
             #[cfg(target_os = "linux")]
             pipe.plate_finished();
             return Ok(Ok(bytes));

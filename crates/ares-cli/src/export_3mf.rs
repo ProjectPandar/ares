@@ -226,7 +226,7 @@ pub(super) async fn run_direct(
         }
     } else if let Some(project) = unsliced_project {
         let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
-        crate::settings_export::finish(pending)?;
+        crate::settings_export::finish(pending, Some(&args.diagnostics))?;
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;

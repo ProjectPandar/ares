@@ -3,6 +3,7 @@ mod refresh;
 mod vendor;
 
 use std::{
+    cell::RefCell,
     ffi::OsString,
     fmt, fs,
     io::Write,
@@ -23,7 +24,7 @@ pub(crate) struct DiagnosticLog {
     #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
     logfile: Option<OsString>,
     #[arg(skip)]
-    file: Option<fs::File>,
+    file: RefCell<Option<fs::File>>,
 }
 
 impl DiagnosticLog {
@@ -31,7 +32,7 @@ impl DiagnosticLog {
         Self {
             debug: 0,
             logfile: None,
-            file: None,
+            file: RefCell::new(None),
         }
     }
 
@@ -39,7 +40,7 @@ impl DiagnosticLog {
         Self {
             debug: 1,
             logfile: None,
-            file: None,
+            file: RefCell::new(None),
         }
     }
 
@@ -269,6 +270,12 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn error_ref(&self, message: fmt::Arguments<'_>) {
+        if self.debug != 0 {
+            self.record_ref(message);
+        }
+    }
+
     pub(crate) fn embedded_settings_parse_error(&mut self, reason: &str) {
         let path = settings_backup_path();
         self.error(format_args!(
@@ -298,10 +305,15 @@ impl DiagnosticLog {
     }
 
     fn record(&mut self, message: fmt::Arguments<'_>) {
-        if self.file.is_none() {
-            self.file = self.open_file();
+        self.record_ref(message);
+    }
+
+    fn record_ref(&self, message: fmt::Arguments<'_>) {
+        let mut file = self.file.borrow_mut();
+        if file.is_none() {
+            *file = self.open_file();
         }
-        if let Some(file) = &mut self.file {
+        if let Some(file) = file.as_mut() {
             let _ = writeln!(file, "{message}");
         }
     }

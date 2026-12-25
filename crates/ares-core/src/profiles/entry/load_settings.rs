@@ -39,8 +39,7 @@ pub fn export_stl_settings(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let model =
-        crate::ImportedStl::read(input.as_ref(), filename).map_err(SliceError::model_read)?;
+    let input = input.as_ref();
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
         filename,
@@ -55,13 +54,45 @@ pub fn export_stl_settings(
         orient: false,
         sliced_plate: &mut Default::default(),
     };
-    with_load_settings_source(
-        (ProjectInput::ImportedStl(&model), &[], None),
-        request,
-        None,
-        false,
-        |source| compose::export_stl_settings_project(&source, has_presets),
-    )
+    let extension = std::path::Path::new(filename)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase);
+    match extension.as_deref() {
+        Some("obj") => {
+            let volume =
+                crate::project::obj::read(input, filename).map_err(SliceError::model_read)?;
+            with_load_settings_source(
+                (ProjectInput::ImportedObj(&volume), &[], None),
+                request,
+                None,
+                false,
+                |source| compose::export_stl_settings_project(&source, has_presets),
+            )
+        }
+        Some("amf") => {
+            let (model, _) = crate::CliModel::amf(input, filename)?;
+            let project = crate::Project::from_cli_models(vec![model]);
+            with_load_settings_source(
+                (ProjectInput::Model(&project), &[], None),
+                request,
+                None,
+                false,
+                |source| compose::export_stl_settings_project(&source, has_presets),
+            )
+        }
+        _ => {
+            let model =
+                crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
+            with_load_settings_source(
+                (ProjectInput::ImportedStl(&model), &[], None),
+                request,
+                None,
+                false,
+                |source| compose::export_stl_settings_project(&source, has_presets),
+            )
+        }
+    }
 }
 
 /// Slices through the project Print lifecycle with the loaded preset
