@@ -3,6 +3,8 @@
 //! `bbs_3mf.cpp:2235-2238,3053-3108`).
 #![cfg(target_os = "linux")]
 
+#[path = "cli_info_substitutions/combined.rs"]
+mod combined;
 #[path = "cli_info_substitutions/support.rs"]
 mod support;
 
