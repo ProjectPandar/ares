@@ -245,17 +245,38 @@ fn insert_runtime_placeholders(
             traversal.project.current_plate_index() + 1
         )),
     );
-    let model_name = traversal
-        .project
-        .objects()
-        .first()
-        .map_or_else(String::new, |object| object.name().to_owned());
-    let input_filename = model_name
+    // `PrintBase::update_object_placeholders` (`PrintBase.cpp:37-77`): resolve
+    // object name placeholders from the first object with a printable instance.
+    let mut first_object_name: Option<&str> = None;
+    let mut input_file = "";
+    for object in traversal.project.objects() {
+        if !object
+            .instances()
+            .iter()
+            .any(|instance| instance.is_printable())
+        {
+            continue;
+        }
+        first_object_name.get_or_insert(object.name());
+        if input_file.is_empty() {
+            input_file = if object.name().is_empty() {
+                object.source_model_path()
+            } else {
+                object.name()
+            };
+        }
+    }
+    let model_name = first_object_name.unwrap_or_default();
+    let input_filename = input_file.rsplit(['/', '\\']).next().unwrap_or_default();
+    let input_filename_base = input_filename
         .rsplit_once('.')
-        .map_or(model_name.as_str(), |(stem, _)| stem)
-        .to_owned();
-    config.insert("model_name", Value::String(model_name));
-    config.insert("input_filename_base", Value::String(input_filename));
+        .map_or(input_filename, |(stem, _)| stem);
+    config.insert("model_name", Value::String(model_name.to_owned()));
+    config.insert("first_object_name", Value::String(model_name.to_owned()));
+    config.insert(
+        "input_filename_base",
+        Value::String(input_filename_base.to_owned()),
+    );
     config.insert("zhop", Value::number(0.0));
     cut_retraction::insert(config, &traversal.resolved.views.runtime_gcode);
     refresh_filament_aliases(config, 0);
