@@ -163,16 +163,7 @@ pub(super) fn set_extruder(
     let position_before_toolchange = motion::capture_toolchange_position(state);
     let output_start = output.len();
     if !state.extruders.multiple() {
-        let is_bbl = context
-            .traversal
-            .resolved
-            .views
-            .full
-            .printer
-            .remaining
-            .printer_model
-            .0
-            .starts_with("Bambu Lab");
+        let is_bbl = context.traversal.resolved.is_bbl;
         let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
         state.current_hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
         state.current_nozzle_id = state.placeholder_nozzle_id(filament, layer_id);

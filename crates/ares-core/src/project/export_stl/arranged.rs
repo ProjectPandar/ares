@@ -14,8 +14,28 @@ pub(super) struct ArrangedExportOptions {
     pub(super) repair: bool,
 }
 
+pub(super) enum ArrangedInput<'a> {
+    Loaded {
+        model: Box<ImportedStl>,
+        filename: String,
+    },
+    Bytes {
+        bytes: &'a [u8],
+        filename: &'a str,
+    },
+}
+
+impl ArrangedInput<'_> {
+    fn filename(&self) -> &str {
+        match self {
+            Self::Loaded { filename, .. } => filename,
+            Self::Bytes { filename, .. } => filename,
+        }
+    }
+}
+
 pub(super) fn export_stls_arranged_inner<'a>(
-    inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
+    inputs: impl IntoIterator<Item = ArrangedInput<'a>>,
     input_paths: &[String],
     presets: LoadSettingsRequest<'a>,
     options: ArrangedExportOptions,
@@ -27,14 +47,21 @@ pub(super) fn export_stls_arranged_inner<'a>(
         arrange_options,
         repair,
     } = options;
-    let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
+    let inputs: Vec<ArrangedInput<'a>> = inputs.into_iter().collect();
     // OrcaSlicer.cpp:4040-4055 merges every model into one before
     // dispatch, so the convert_unit transform at :4961-4972 decides
     // the unit once over all objects (meters first, else inches).
     let volumes = if convert_unit {
         let mut volumes = Vec::with_capacity(inputs.len());
-        for (input, filename) in &inputs {
-            volumes.push(geometry::solid_volumes(input, filename)?);
+        for input in &inputs {
+            match input {
+                ArrangedInput::Loaded { model, .. } => {
+                    volumes.push(model.solid_volume().into_iter().collect::<Vec<_>>());
+                }
+                ArrangedInput::Bytes { bytes, filename } => {
+                    volumes.push(geometry::solid_volumes(bytes, filename)?);
+                }
+            }
         }
         Some(volumes)
     } else {
@@ -46,10 +73,15 @@ pub(super) fn export_stls_arranged_inner<'a>(
     let merged_unit = volumes.as_ref().and_then(|volumes| {
         StlUnit::infer_from_solid_volumes(&volumes.iter().flatten().copied().collect::<Vec<_>>())
     });
+    let first_filename = inputs
+        .first()
+        .map(|input| input.filename().to_owned())
+        .unwrap_or_default();
     let mut objects = Vec::new();
     let mut models = Vec::with_capacity(inputs.len());
-    for (index, (input, filename)) in inputs.iter().enumerate() {
-        if !leaf_name(filename) {
+    for (index, input) in inputs.into_iter().enumerate() {
+        let filename = input.filename().to_owned();
+        if !leaf_name(&filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
@@ -76,34 +108,41 @@ pub(super) fn export_stls_arranged_inner<'a>(
             }
             _ => None,
         };
-        let mut input_objects = geometry::load(input, filename, unit, false, None)?;
         let input_path = input_paths
             .get(index)
             .cloned()
-            .unwrap_or_else(|| (*filename).to_owned());
+            .unwrap_or_else(|| filename.clone());
+        let mut input_objects = match input {
+            ArrangedInput::Loaded { model, .. } => {
+                let mut model = *model;
+                let mut objects = vec![geometry::load_imported_stl(&model, &filename, unit)?];
+                for mesh in &mut objects {
+                    mesh.input_file.clone_from(&input_path);
+                }
+                if repair {
+                    repair_meshes(&mut objects)?;
+                }
+                if let Some(unit) = unit {
+                    model.convert_to_millimeters(unit);
+                }
+                if repair {
+                    let mesh = objects
+                        .first()
+                        .ok_or_else(|| unsupported("arranged STL export placement"))?;
+                    model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
+                }
+                models.push(model);
+                objects
+            }
+            ArrangedInput::Bytes { bytes, .. } => {
+                let (objects, mut new_models) =
+                    load_bytes_input((bytes, &filename, &input_path), (unit, repair), is_stl)?;
+                models.append(&mut new_models);
+                objects
+            }
+        };
         for mesh in &mut input_objects {
             mesh.input_file.clone_from(&input_path);
-        }
-        if input_objects.iter().any(|mesh| mesh.from_saved_project) {
-            return Err(unsupported("saved STL export does not support arrangement"));
-        }
-        if repair {
-            repair_meshes(&mut input_objects)?;
-        }
-        if is_stl {
-            let mut model = ImportedStl::read(input, filename)?;
-            if let Some(unit) = unit {
-                model.convert_to_millimeters(unit);
-            }
-            if repair {
-                let mesh = input_objects
-                    .first()
-                    .ok_or_else(|| unsupported("arranged STL export placement"))?;
-                model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
-            }
-            models.push(model);
-        } else {
-            models.extend(input_objects.iter().map(geometry::orientation_model));
         }
         objects.extend(input_objects);
     }
@@ -115,7 +154,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
     let mut sliced_plate = SlicedPlate::default();
     let overrides = presets.overrides;
     let request = LoadSettingsSliceRequest {
-        filename: inputs.first().map_or("", |(_, name)| name),
+        filename: &first_filename,
         catalog_json: None,
         loaded_sources: presets.loaded_sources,
         uptodate: false,
@@ -180,4 +219,36 @@ pub(super) fn export_stls_arranged_inner<'a>(
         });
     }
     Ok(artifacts)
+}
+
+fn load_bytes_input(
+    (bytes, filename, input_path): (&[u8], &str, &str),
+    (unit, repair): (Option<StlUnit>, bool),
+    is_stl: bool,
+) -> Result<(Vec<geometry::Mesh>, Vec<ImportedStl>), SliceError> {
+    let mut objects = geometry::load(bytes, filename, unit, false, None)?;
+    for mesh in &mut objects {
+        mesh.input_file = input_path.to_owned();
+    }
+    if objects.iter().any(|mesh| mesh.from_saved_project) {
+        return Err(unsupported("saved STL export does not support arrangement"));
+    }
+    if repair {
+        repair_meshes(&mut objects)?;
+    }
+    if !is_stl {
+        let models = objects.iter().map(geometry::orientation_model).collect();
+        return Ok((objects, models));
+    }
+    let mut model = ImportedStl::read(bytes, filename)?;
+    if let Some(unit) = unit {
+        model.convert_to_millimeters(unit);
+    }
+    if repair {
+        let mesh = objects
+            .first()
+            .ok_or_else(|| unsupported("arranged STL export placement"))?;
+        model.replace_volume_mesh(&mesh.vertices, &mesh.faces);
+    }
+    Ok((objects, vec![model]))
 }

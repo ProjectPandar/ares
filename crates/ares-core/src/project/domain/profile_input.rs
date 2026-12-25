@@ -3,6 +3,7 @@
 mod cli_machine_limits;
 mod mapped_prime_tower;
 mod recenter;
+pub(crate) use recenter::SavedCliBed;
 mod stl;
 mod stl_settings;
 pub(super) use stl_settings::compose as compose_stl_settings;
@@ -178,9 +179,23 @@ fn printable_bed_size(area: &RawConfigValue) -> (f64, f64) {
     if points.len() < 4 {
         return (0.0, 0.0);
     }
-    let first = &points[0];
-    let diagonal = &points[2];
-    (diagonal.0 - first.0, diagonal.1 - first.1)
+    let min_x = points
+        .iter()
+        .map(|point| point.0)
+        .fold(f64::INFINITY, f64::min);
+    let max_x = points
+        .iter()
+        .map(|point| point.0)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let min_y = points
+        .iter()
+        .map(|point| point.1)
+        .fold(f64::INFINITY, f64::min);
+    let max_y = points
+        .iter()
+        .map(|point| point.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    (max_x - min_x, max_y - min_y)
 }
 
 fn printable_height(raw: &ProjectSettingsRaw) -> Option<f64> {

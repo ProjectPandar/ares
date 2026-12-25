@@ -66,7 +66,7 @@ struct Session {
 
 pub(super) async fn run(args: Args) -> Result<(), CliFailure> {
     let mut admission =
-        crate::first_3mf::admit(std::slice::from_ref(&args.input), false, true, None)?;
+        crate::first_3mf::admit(std::slice::from_ref(&args.input), false, true, None, false)?;
     let mut session = Session::open(args, &mut admission)?;
     let mut events = io::stdout().lock();
     send(&mut events, json!({"event": "ready"}))?;
