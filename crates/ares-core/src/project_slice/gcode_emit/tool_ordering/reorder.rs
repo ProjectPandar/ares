@@ -21,12 +21,7 @@ pub(super) fn apply(
     }
     let settings = &traversal.resolved.views.full;
     let ranges = print_sequence::rows(settings, traversal.project.first_plate_id())?;
-    let bbl = settings
-        .printer
-        .remaining
-        .printer_model
-        .0
-        .starts_with("Bambu Lab");
+    let bbl = traversal.resolved.is_bbl;
     let count = settings.filament.gcode.filament_colour.0.len();
     let maps = (0..count)
         .map(|id| {

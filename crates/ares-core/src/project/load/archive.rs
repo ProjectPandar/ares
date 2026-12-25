@@ -40,7 +40,7 @@ pub(in crate::project) fn read_cli_geometry(
     }
     let mut model = read_archive(input, strategy, filename, None)
         .map_err(|error| match error {
-            SliceError::UnsupportedProjectFeature(_) => error,
+            SliceError::UnsupportedProjectFeature(_) | SliceError::FileListInvalidOrder => error,
             _ => SliceError::model_read(error),
         })?
         .model;

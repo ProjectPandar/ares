@@ -36,13 +36,12 @@ impl PlaterSession {
                 _ => false,
             });
         scans
-            && project
-                .settings()
-                .printer
-                .remaining
-                .printer_model
-                .0
-                .starts_with("Bambu Lab")
+            && crate::print::validate::project_is_bbl(
+                project.settings(),
+                &project.documents().project_settings_raw,
+                None,
+            )
+            .unwrap_or(false)
     }
 
     /// `settings` as the popup leaves them (`GLCanvas3D.cpp:6712-6745`): spacing of at least 0,
