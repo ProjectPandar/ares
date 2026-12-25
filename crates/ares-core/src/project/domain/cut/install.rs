@@ -22,6 +22,10 @@ impl Project {
             let (count, pin_count) = (upper_tools.len(), pins.len());
             self.assign_cut_identity(&mut replacements, count, pin_count);
         }
+        let edits = self.object_edits(object);
+        for replacement in &mut replacements {
+            replacement.config_edits.clone_from(&edits);
+        }
         self.delete_object(object);
         self.objects.extend(replacements);
     }

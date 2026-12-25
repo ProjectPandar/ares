@@ -78,6 +78,7 @@ impl Project {
         let source_imports = self.objects[source].import_instances.clone();
         let source_id = self.objects[source].id;
         let mut clone = self.objects[source].clone();
+        clone.config_edits = self.object_edits(source);
         let object_id = self.allocate_object_id();
         let first_volume_id = self.allocate_volume_ids(clone.volumes.len());
         for (index, volume) in clone.volumes.iter_mut().enumerate() {

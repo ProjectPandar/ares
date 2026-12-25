@@ -108,6 +108,14 @@ impl Project {
         Ok(())
     }
 
+    /// All settings of an object as edits, for a copy of it: the loaded ones are found by its id only.
+    pub(super) fn object_edits(&self, object: usize) -> BTreeMap<String, Option<String>> {
+        self.object_metadata(object)
+            .into_iter()
+            .map(|item| (item.key, Some(item.value)))
+            .collect()
+    }
+
     /// The object's config as saved: the loaded metadata with the plater's edits replacing their
     /// keys in place, then the keys new to the object.
     pub(crate) fn object_metadata(&self, object: usize) -> Vec<Metadata> {
