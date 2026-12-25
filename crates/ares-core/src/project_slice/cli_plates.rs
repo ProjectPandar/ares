@@ -263,7 +263,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             CliPlatesSettings::Catalog { json, uptodate } => with_edited_profile_source(
                 profile_entry::cli_loaded_input(
                     input,
-                    placement.map(|_| (arrange, allow_rotations, align)),
+                    placement.map(|_| (arrange, allow_rotations, allow_multicolor_oneplate, align)),
                     transforms,
                     skip_objects,
                     repetitions,
@@ -299,7 +299,9 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     (
                         profile_entry::cli_loaded_input(
                             input,
-                            placement.map(|_| (arrange, allow_rotations, align)),
+                            placement.map(|_| {
+                                (arrange, allow_rotations, allow_multicolor_oneplate, align)
+                            }),
                             transforms,
                             skip_objects,
                             repetitions,

@@ -48,6 +48,7 @@ pub(super) fn export(
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
+        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
         .with_cli_load_placement(true)
         .with_enable_timelapse(args.enable_timelapse)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
