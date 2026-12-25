@@ -24,7 +24,8 @@ pub(super) fn transformed_export_project(
     let mut project = project.copy_for_slice();
     project.apply_cli_saved_transforms(plate, transforms)?;
     if context.cli_orient {
-        crate::plater::apply_cli_orientation(&mut project, plate)?;
+        // The slice orients its own copy and reports it.
+        crate::plater::apply_cli_orientation(&mut project, plate, None)?;
     }
     Ok(Some(project))
 }

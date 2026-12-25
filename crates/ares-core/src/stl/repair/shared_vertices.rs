@@ -1,5 +1,4 @@
-use super::{Facet, Neighbors, OPEN_EDGE, connectivity, coordinates};
-use crate::Triangle;
+use super::{Facet, Neighbors, OPEN_EDGE, coordinates};
 
 // admesh/shared.cpp:35-108 stl_generate_shared_vertices using the repair links.
 pub(super) fn index_linked(
@@ -8,14 +7,6 @@ pub(super) fn index_linked(
 ) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     index_with(neighbors, |facet, corner| {
         coordinates(facets[facet].vertices[corner])
-    })
-}
-
-// Non-linked fallback for plain mesh loaders that only hold a triangle soup.
-pub(crate) fn index_vertices(facets: &[Triangle]) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
-    let neighbors = connectivity::fan_neighbors(facets);
-    index_with(&neighbors, |facet, corner| {
-        coordinates(facets[facet].vertices()[corner])
     })
 }
 

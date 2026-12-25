@@ -97,7 +97,7 @@ pub(crate) fn run_direct_with_report(
             datadir: args.datadir.as_deref(),
             repair: args.repair == Some(true),
             convert_unit: args.convert_unit,
-            orient: args.orient == Some(1),
+            orient: crate::orientation::diagnostic(args.orient == Some(1)),
             arrange: args.arrange.core_mode(),
             arrange_options: (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
             allow_multicolor_oneplate: args.arrange.allow_multicolor_oneplate,

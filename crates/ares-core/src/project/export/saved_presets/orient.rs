@@ -2,6 +2,9 @@ use crate::SliceError;
 
 use super::super::SavedPlate;
 
+/// Requested, disabled, rotations and multicolor plates.
+pub(super) type ArrangeFlags = (bool, bool, bool, Option<bool>);
+
 pub(super) fn refusal(option: &str) -> SliceError {
     SliceError::InvalidInput(format!("unsupported 3MF export option {option}"))
 }
@@ -40,26 +43,26 @@ pub(super) fn arrange_supported(project: &crate::Project) -> bool {
 
 pub(super) fn apply(
     mut project: crate::Project,
-    orient: bool,
-    arrange: (bool, bool, bool, Option<bool>),
+    orient: Option<crate::OrientationDiagnostic<'_>>,
+    arrange: ArrangeFlags,
     preparation: (
         &crate::options::flush_matrix::PreparationContext,
         &crate::ConfigOverrides,
     ),
 ) -> Result<(crate::Project, Option<Vec<SavedPlate>>), SliceError> {
-    if orient && !orient_supported(&project) {
+    if orient.is_some() && !orient_supported(&project) {
         return Err(refusal("--orient"));
     }
     if arrange.0 && !arrange_supported(&project) {
         return Err(refusal("--arrange"));
     }
-    let saved_plates = if orient && !arrange.0 {
+    let saved_plates = if orient.is_some() && !arrange.0 {
         super::plates::saved_plates(&project)
     } else {
         None
     };
-    if orient {
-        crate::plater::apply_cli_orientation(&mut project, None)?;
+    if orient.is_some() {
+        crate::plater::apply_cli_orientation(&mut project, None, orient)?;
     }
     if arrange.0 {
         project = crate::plater::arrange_cli_saved_project(

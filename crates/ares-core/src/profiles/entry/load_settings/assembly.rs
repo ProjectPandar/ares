@@ -102,6 +102,7 @@ pub async fn slice_assembly(
                 downward: None,
                 hub_ams: None,
                 edits: &crate::plater::NO_EDITS,
+                orientation_diagnostic: None,
             },
             metadata,
             false,

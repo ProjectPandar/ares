@@ -147,7 +147,7 @@ pub(super) async fn export_stl(
             ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
                 &models,
                 (presets, overrides),
-                (placement, orient, uptodate),
+                (placement, crate::orientation::diagnostic(orient), uptodate),
                 (
                     arrange.allow_rotations,
                     arrange.align_to_y_axis,
@@ -182,7 +182,8 @@ pub(super) async fn export_stl(
             ),
             stl_context(arrange, slice_options, &gate, custom_gcodes)
                 .with_cli_slicedata_fallback(&log_slicedata)
-                .with_validation_warning(&mut log_warning),
+                .with_validation_warning(&mut log_warning)
+                .with_orientation_diagnostic(&crate::orientation::print),
             false,
         );
         let fail = |failure: ares_core::StlPlateFailure,
@@ -251,7 +252,7 @@ pub(super) async fn export_stl(
             ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
                 std::slice::from_ref(model),
                 (presets, overrides),
-                (placement, orient, uptodate),
+                (placement, crate::orientation::diagnostic(orient), uptodate),
                 (
                     arrange.allow_rotations,
                     arrange.align_to_y_axis,
@@ -278,7 +279,8 @@ pub(super) async fn export_stl(
             .with_cli_slicedata_fallback(&log_slicedata)
             .with_validation_warning(&mut |warning| {
                 log.warning(format_args!("got warnings: {}", warning.message));
-            }),
+            })
+            .with_orientation_diagnostic(&crate::orientation::print),
     )
     .await;
     flush_fallbacks(fallbacks.into_inner(), log);

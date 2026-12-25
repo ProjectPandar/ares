@@ -131,7 +131,7 @@ impl<'a> CliUnsliced3mf<'a> {
             (
                 refresh_options.0,
                 refresh_options.1,
-                false,
+                None,
                 (false, false, false, None),
             ),
         )
@@ -146,8 +146,8 @@ impl<'a> CliUnsliced3mf<'a> {
         (uptodate, skip_modified_gcodes, orient, arrange): (
             bool,
             bool,
-            bool,
-            (bool, bool, bool, Option<bool>),
+            Option<crate::OrientationDiagnostic<'_>>,
+            orient::ArrangeFlags,
         ),
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| {
@@ -191,7 +191,7 @@ impl<'a> CliUnsliced3mf<'a> {
             project.apply_cli_saved_transforms(None, &self.transforms)?;
             let image_changes = ImageChanges {
                 selected: None,
-                oriented: orient,
+                oriented: orient.is_some(),
                 arranged: arrange.0,
                 recoloured,
                 regenerate_thumbnails,

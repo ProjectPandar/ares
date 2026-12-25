@@ -283,7 +283,7 @@ pub(super) async fn run_direct(
             (
                 args.uptodate,
                 args.project_actions.skip_modified_gcodes,
-                orient_saved,
+                crate::orientation::diagnostic(orient_saved),
                 (
                     arrange_saved,
                     args.arrange.disabled(),

@@ -61,7 +61,7 @@ pub(super) fn run(
             datadir: args.datadir.as_deref(),
             repair: args.repair.unwrap_or_default(),
             convert_unit: args.convert_unit,
-            orient: args.orient == Some(1),
+            orient: crate::orientation::diagnostic(args.orient == Some(1)),
             arrange: match args.arrange {
                 Some(0) => ares_core::CliArrangeMode::Disable,
                 Some(1) => ares_core::CliArrangeMode::Force,
@@ -236,6 +236,15 @@ fn export(
             return preset_stage_failure(err, &mut *args.diagnostics, &report_path);
         }
         match &err {
+            SliceError::InvalidInput(_)
+                if let Some(input) = crate::project_checks::unreadable_stl(args.inputs) =>
+            {
+                CliFailure::invalid_model_input(
+                    input,
+                    #[cfg(target_os = "linux")]
+                    &report_path,
+                )
+            }
             SliceError::ModelRead(_)
                 if args.inputs.len() == 1
                     && args.inputs[0]
