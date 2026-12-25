@@ -73,6 +73,35 @@ impl MeshResources {
         Self::plan(objects, Route::Plain)
     }
 
+    /// The clones of one CLI input keep its mesh (`OrcaSlicer.cpp:1953-1967`).
+    pub(super) fn for_clones(objects: &[Object]) -> Option<Self> {
+        let mut owners = BTreeMap::new();
+        let plan: Vec<Vec<Slot>> = objects
+            .iter()
+            .enumerate()
+            .map(|(index, object)| {
+                let owned = object
+                    .parts
+                    .iter()
+                    .filter_map(|part| part.mesh.loaded.as_ref());
+                owned
+                    .map(|mesh| {
+                        let owner = *owners.entry(mesh.geometry_identity()).or_insert(index);
+                        Slot {
+                            offset: 0,
+                            fresh: owner == index,
+                            owner: (owner != index).then_some((owner, 0)),
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        plan.iter()
+            .flatten()
+            .any(|slot| !slot.fresh)
+            .then_some(Self { objects: plan })
+    }
+
     pub(super) fn for_selection(project: &Project) -> Option<Self> {
         Self::plan(project.objects().iter(), Route::Selection)
     }

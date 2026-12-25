@@ -13,7 +13,7 @@ use ares_core::{
 use context::DirectOutcome;
 use std::cell::RefCell;
 mod context;
-mod errors;
+pub(crate) mod errors;
 mod guards;
 mod outcome;
 mod presets;

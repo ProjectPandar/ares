@@ -13,6 +13,9 @@ pub(super) fn check_instances(
     for object in &archive.objects {
         *counts.get_mut(object.model_index).ok_or_else(mismatch)? += object.identify_ids.len();
     }
+    for instance in archive.plate_instances.iter().filter(|i| i.skipped) {
+        *counts.get_mut(instance.model_index).ok_or_else(mismatch)? += 1;
+    }
     if full_saved_cli_slice {
         for (object, count) in model.objects.iter().zip(counts) {
             if object.instances.iter().filter(|i| i.printable).count() != count {

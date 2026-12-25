@@ -1,9 +1,9 @@
 use super::geometry::SavedModel;
-use super::{Sliced, SlicedMembers, invalid, write_package, xml};
+use super::{MeshResources, Sliced, SlicedMembers, invalid, write_package, xml};
 use crate::{PresetCatalogHandle, SliceError};
 
 pub fn export_arranged_sliced_3mf(
-    mut plates: Vec<crate::SlicedStlPlate>,
+    (mut plates, inputs): (Vec<crate::SlicedStlPlate>, usize),
     catalog: Option<&PresetCatalogHandle>,
     model_metadata: &[(String, String)],
     min_save: bool,
@@ -57,6 +57,7 @@ pub fn export_arranged_sliced_3mf(
     // ModelInstance; the copied STL object contributes object/config/volume/
     // instance/profile IDs before the first PrintObject, and each additional
     // PartPlate plus Print costs four IDs (PartPlate.cpp:6589-6605).
+    // Only several inputs are merged into another model (OrcaSlicer.cpp:4040-4055).
     let first_print_object_id = identify_ids
         .iter()
         .flatten()
@@ -64,7 +65,7 @@ pub fn export_arranged_sliced_3mf(
         .max()
         .copied()
         .expect("arranged archive has model instances")
-        + 11
+        + if inputs > 1 { 11 } else { 9 }
         + 4 * plates.len() as u32;
     let sliced = archives
         .iter()
@@ -111,7 +112,7 @@ pub fn export_arranged_sliced_3mf(
             cover_targets: Default::default(),
             model_metadata: model_metadata.to_vec(),
             skip_model: min_save,
-            mesh_resources: None,
+            mesh_resources: MeshResources::for_clones(&model.objects),
             plate_settings: Vec::new(),
         }),
         (

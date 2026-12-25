@@ -15,13 +15,13 @@ pub(crate) fn check_instances(
         for instance_index in 0..instance_count {
             let instance = &project.objects()[object_index].instances()[instance_index];
             let print_volume_state = instance.print_volume_state();
-            let skipped = instance.saved_identify_id().is_some_and(|id| {
-                skip_objects
-                    .iter()
-                    .any(|&skip| u32::try_from(skip).ok() == Some(id))
-            });
+            // Model.hpp:1435 initializes the loaded id to zero.
+            let id = instance.saved_identify_id().unwrap_or(0);
+            let skipped = skip_objects
+                .iter()
+                .any(|&skip| u32::try_from(skip).ok() == Some(id));
             if skipped {
-                project.set_instance_printable(object_index, instance_index, false);
+                project.skip_instance(object_index, instance_index);
                 skipped_count += usize::from(print_volume_state == InstancePvs::Inside);
                 continue;
             }

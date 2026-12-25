@@ -336,11 +336,14 @@ pub(crate) struct PlateInstance {
     pub(crate) transform: Transform3d,
     pub(crate) identify_id: u32,
     pub(crate) name: String,
+    pub(crate) skipped: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlicedArchive {
     pub objects: Vec<SlicedArchiveObject>,
+    /// The ids of the sliced project's objects, in model order.
+    pub(crate) model_order: Vec<u32>,
     pub(crate) plate_instances: Vec<PlateInstance>,
     pub layer_count: usize,
     pub filament_color: String,

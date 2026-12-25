@@ -7,6 +7,7 @@ use super::super::{
 use super::object_ids::{
     arranged_plate_object_offset, arranges, print_object_id_for_plates, validate_saved_objects,
 };
+use super::repetitions::{Repetitions, next_backup_id, sort_objects};
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
     PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SavedSlicedReplacement,
@@ -74,17 +75,13 @@ impl CliSavedSlicedProject<'_> {
             )
             .into());
         }
-        let oriented = super::oriented_export_project(full, context.cli_orient, selected)?;
-        let export_full = oriented.as_ref().unwrap_or(full);
+        let transformed = super::transformed_export_project(full, &context, selected)?;
+        let export_full = transformed.as_ref().unwrap_or(full);
         let mut scoped = export_full.copy_for_slice();
         scoped.prepare_import_scope(selected);
+        let repetitions = selected.and_then(|plate| Repetitions::new(&scoped, plate, &context));
         let plate_count = full.plates().len();
-        let object_ids = scoped
-            .objects()
-            .iter()
-            .enumerate()
-            .map(|(index, object)| (object.id(), index))
-            .collect::<BTreeMap<_, _>>();
+        let copy_backup_id = repetitions.as_ref().map(|_| next_backup_id(full));
         let (volumes, _) = validate_saved_objects(&scoped, true).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
         // volume assembly to the requested plate (bbs_3mf.cpp:2202–2220).
@@ -103,23 +100,13 @@ impl CliSavedSlicedProject<'_> {
             volumes,
             instances,
             plate_count as u32,
-        );
+        ) + repetitions.as_ref().map_or(0, Repetitions::object_ids);
         let image_changes = ImageChanges {
             selected,
             oriented: context.cli_orient,
-            arranged: arranges(is_bbl, context.cli_arrange),
+            arranged: arranges(is_bbl && repetitions.is_none(), context.cli_arrange),
             recoloured: flush_matrix::recoloured(full, overrides)?,
         };
-        let mesh_resources = MeshResources::for_selection(&scoped);
-        // bbs_3mf.cpp:6689,6711,6716 write the stored members of the exported
-        // (import-scoped) objects, in the order of the single-plate export.
-        let mut stored_members = crate::project::layer_height_profiles::write(scoped.objects())
-            .into_iter()
-            .collect::<Vec<_>>();
-        stored_members.extend(crate::project::layer_config_ranges::write(
-            scoped.objects(),
-        )?);
-        stored_members.extend(crate::project::brim_ear_points::write(scoped.objects()));
         // Same sliced-member gate as the single-plate export, per plate id:
         // a plate whose sliced members are in the archive re-emits its
         // applied map (`bbs_3mf.cpp:8512-8515`).
@@ -135,6 +122,10 @@ impl CliSavedSlicedProject<'_> {
             true,
             false,
         )?;
+        if let Some(copies) = &repetitions {
+            copies.append_to(&mut model);
+        }
+        let mut export_project = repetitions.map_or(scoped, |copies| copies.project);
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
         // `model.thumbnails` by `cover_thumbnails`).
@@ -169,8 +160,24 @@ impl CliSavedSlicedProject<'_> {
             });
         let mut members = Vec::new();
         let mut settings = Vec::new();
+        let mut stored_members = Vec::new();
+        let mut mesh_resources = None;
         let placed = |project: &crate::Project| {
-            let mut placed = place_model(project, &object_ids, &mut model, overrides);
+            let order: Vec<u32> = project
+                .objects()
+                .iter()
+                .map(crate::ProjectObject::id)
+                .filter(|id| export_project.objects().iter().any(|o| o.id() == *id))
+                .collect();
+            stored_members = sort_objects(&mut export_project, &mut model, &order, copy_backup_id)?;
+            mesh_resources = MeshResources::for_selection(&export_project);
+            let object_ids: BTreeMap<u32, usize> = export_project
+                .objects()
+                .iter()
+                .enumerate()
+                .map(|(index, object)| (object.id(), index))
+                .collect();
+            let mut placed = place_model(project, object_ids, &mut model, overrides);
             placed.arranged |= image_changes.arranged;
             Ok(placed)
         };
@@ -183,7 +190,12 @@ impl CliSavedSlicedProject<'_> {
                 project_presets = archive.project_presets.clone();
                 let count = archive.objects.len() as u32;
                 publish(id, &processed.gcode, &report)?;
-                archive.plate_instances = placed.members(id, archive.gcode_object_names);
+                archive.plate_instances = placed.members(
+                    id,
+                    archive.gcode_object_names,
+                    &archive.model_order,
+                    &archive.plate_instances,
+                );
                 let (config, member) = sliced_member(
                     processed,
                     archive,
@@ -274,7 +286,7 @@ impl CliSavedSlicedProject<'_> {
                         allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
                         align_to_y_axis: context.cli_align_to_y_axis,
                         transforms: context.cli_saved_transforms,
-                        ensure_on_bed: false,
+                        ensure_on_bed: context.cli_ensure_on_bed,
                         skip_objects: context.cli_skip_objects,
                         repetitions: context.cli_repetitions,
                     },

@@ -109,6 +109,33 @@ impl ObjectIdCounter {
         }
     }
 
+    /// The ids before `PartPlate::duplicate_all_instance` (`OrcaSlicer.cpp:5677`)
+    /// for a project scoped to one saved plate.
+    pub(super) fn saved_arrange(project: &super::Project) -> Self {
+        let mut ids = Self::model_read();
+        for object in &project.objects {
+            ids.add_object_volumes(object.volumes.len());
+            ids.0 += object.instances.len() as u32;
+        }
+        ids.add_import_skips(project.import_skipped_ids.last().copied().unwrap_or(0));
+        // The read return and the vector insertion construct a wipe tower each, then
+        // PartPlateList with two plates (PartPlate.cpp:5966-5995), one plate with its
+        // Print per saved plate (:6589-6605) and `original_model` (OrcaSlicer.cpp:5620).
+        ids.0 += 2 + 6 + 4 * project.plates.len() as u32 + 2;
+        ids
+    }
+
+    /// `Model::add_object(const ModelObject&)` (`Model.cpp:649-670,1267-1354`): the copy
+    /// assigns the ids of its members and, after the instances, another layer height
+    /// profile. Returns the id of the first instance.
+    pub(super) fn copy_object(&mut self, volumes: usize, instances: usize) -> u32 {
+        self.add_object_volumes(volumes);
+        let first_instance = self.0 + 1;
+        self.0 += instances as u32;
+        self.add_layer_height_profile();
+        first_instance
+    }
+
     pub(super) fn add_import_skips(&mut self, ids: u32) {
         self.0 += ids;
     }

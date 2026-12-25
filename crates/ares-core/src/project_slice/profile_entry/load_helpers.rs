@@ -43,6 +43,7 @@ pub(crate) fn cli_loaded_input<'a>(
                 align_to_y_axis,
                 plain_load: true,
                 transforms,
+                ensure_on_bed: false,
                 skip_objects,
                 repetitions,
             }

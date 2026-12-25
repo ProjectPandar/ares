@@ -38,7 +38,7 @@ impl Project {
         // its loaded objects keep their archive roles while appended fresh models
         // receive merged model identifiers.
         let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
-        labels.add_import_skips(project.import_skipped_ids);
+        labels.add_import_skips(project.import_skipped_ids.last().copied().unwrap_or(0));
         let saved_count = saved_object_ids.len();
         let mut new_identities = Vec::with_capacity(objects.len());
         let mut volume_id = 0;

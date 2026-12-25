@@ -28,6 +28,7 @@ pub struct ProjectInstance {
     /// `ModelInstance::print_volume_state` (`Model.hpp:1430`), `Inside` until the CLI's
     /// `update_print_volume_state` stores it (`Model.hpp:1564`).
     pub(super) print_volume_state: InstancePvs,
+    pub(super) skipped: bool,
 }
 
 impl Project {
@@ -39,6 +40,14 @@ impl Project {
         state: InstancePvs,
     ) {
         self.objects[object].instances[instance].print_volume_state = state;
+    }
+
+    /// `OrcaSlicer.cpp:6584-6592`: a skipped instance is not printed; the plate lists it
+    /// when it is inside the print volume.
+    pub(crate) fn skip_instance(&mut self, object: usize, instance: usize) {
+        let instance = &mut self.objects[object].instances[instance];
+        instance.printable = false;
+        instance.skipped = instance.is_inside_print_volume();
     }
 }
 
@@ -58,6 +67,7 @@ impl ProjectInstance {
             transform,
             assemble: None,
             print_volume_state: InstancePvs::Inside,
+            skipped: false,
         }
     }
 
@@ -74,6 +84,7 @@ impl ProjectInstance {
             transform: self.transform,
             assemble: self.assemble.clone(),
             print_volume_state: InstancePvs::Inside,
+            skipped: false,
         }
     }
 
@@ -93,6 +104,7 @@ impl ProjectInstance {
             transform,
             assemble: None,
             print_volume_state: InstancePvs::Inside,
+            skipped: false,
         }
     }
 
@@ -132,6 +144,11 @@ impl ProjectInstance {
 
     pub fn printable(&self) -> bool {
         self.printable
+    }
+
+    /// Named by `--skip-objects` and inside the print volume (`OrcaSlicer.cpp:6584-6592`).
+    pub(crate) fn skipped(&self) -> bool {
+        self.skipped
     }
 
     /// `ModelInstance::is_printable()` (`Model.hpp:1514`): printable and inside the print volume.

@@ -199,7 +199,7 @@ pub(super) fn write_plate_batch(
         strict_mode,
         upward_machines,
         downward_machines,
-        sliced_count: None,
+        sliced_count: completed.last().and_then(|(_, plate)| plate.sliced_count),
         sliced_plates: &sliced_plates,
         warnings: &warnings,
     }

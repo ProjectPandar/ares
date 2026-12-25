@@ -6,6 +6,8 @@ use std::{collections::BTreeMap, sync::Arc};
 pub(super) struct MeshPreparation {
     geometry: Arc<MeshGeometry>,
     pub(super) init_shift: Point3d,
+    /// `ModelVolume::Source::mesh_offset` of a fresh mesh; a unit conversion keeps it.
+    pub(super) source_shift: Point3d,
     pub(super) component: Transform3d,
     pub(super) key: i32,
 }
@@ -15,6 +17,7 @@ impl MeshPreparation {
         Self {
             geometry: mesh.geometry.clone(),
             init_shift: Point3d::new(0.0, 0.0, 0.0),
+            source_shift: Point3d::new(0.0, 0.0, 0.0),
             component,
             key,
         }
@@ -27,7 +30,7 @@ impl MeshPreparation {
 
 impl ProjectVolume {
     pub(in crate::project) fn local_mesh_center_shift(&self) -> [f64; 3] {
-        let Point3d { x, y, z } = self.mesh_preparation.init_shift;
+        let Point3d { x, y, z } = self.mesh_preparation.source_shift;
         [x, y, z]
     }
 

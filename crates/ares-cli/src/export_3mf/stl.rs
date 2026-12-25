@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use crate::{
-    direct_stl::arrange::DirectArrangeArgs,
+    args::DirectSliceArgs,
+    direct_stl::{arrange::DirectArrangeArgs, clone_objects, skip_objects},
     failure::{
         CliFailure,
         plate::{is_plate_error, plate_failure},
@@ -63,8 +64,35 @@ pub(super) fn import_models(
             Ok(model.with_cli_source_offset(source_offset))
         })
         .collect::<Result<_, ares_core::SliceError>>()?;
-    crate::direct_stl::ground::apply_ordered(&mut models, transforms)?;
+    let transforms: Vec<_> = transforms
+        .iter()
+        .copied()
+        .filter(|transform| !matches!(transform, CliSavedProjectTransform::ConvertUnit))
+        .collect();
+    crate::direct_stl::ground::apply_ordered(&mut models, &transforms)?;
     Ok(models)
+}
+
+/// The options that change each imported model before the plates are built.
+pub(super) fn apply_object_options(
+    models: Vec<ImportedStl>,
+    args: &mut DirectSliceArgs,
+    report: &Path,
+) -> Result<Vec<ImportedStl>, CliFailure> {
+    let ensure_on_bed = args.ensure_on_bed == Some(true);
+    let skip = skip_objects::matches_fresh_stl(&args.skip_objects);
+    models
+        .into_iter()
+        .enumerate()
+        .map(|(index, model)| {
+            let clones =
+                clone_objects::count((&args.clone_objects, index), &mut args.diagnostics, report)?;
+            Ok(model
+                .with_cli_ensure_on_bed(ensure_on_bed)
+                .with_cli_skip_fresh_stl(skip)
+                .with_cli_clone_count(clones))
+        })
+        .collect()
 }
 
 pub(super) async fn export_stl(
@@ -105,7 +133,9 @@ pub(super) async fn export_stl(
             total: models.len(),
         }));
     }
-    if selection.is_none_or(|plate| plate > 1) && models.len() > 1 {
+    let inputs = models.len();
+    let several = inputs > 1 || models.iter().any(|model| model.cli_clone_count() > 1);
+    if selection.is_none_or(|plate| plate > 1) && several {
         return Ok(ares_core::export_imported_stl_models_3mf(
             &models,
             (presets, overrides),
@@ -129,7 +159,7 @@ pub(super) async fn export_stl(
         .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
         .with_cli_align_to_y_axis(arrange.align_to_y_axis)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
-    let [model] = models.as_slice() else {
+    let ([model], false) = (models.as_slice(), several) else {
         let sliced = ares_core::slice_stl_models_with_load_settings(
             models,
             stl_slice_request(
@@ -181,7 +211,7 @@ pub(super) async fn export_stl(
             *sliced_plate = plate.report.clone();
         }
         return Ok(ares_core::export_arranged_sliced_3mf(
-            plates,
+            (plates, inputs),
             catalog,
             model_metadata,
             min_save,
