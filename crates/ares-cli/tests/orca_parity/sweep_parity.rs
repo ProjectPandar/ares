@@ -174,6 +174,9 @@ mod brim_plate_frame;
 #[path = "sweep_parity/adaptive_infill_lobe_tie.rs"]
 mod adaptive_infill_lobe_tie;
 
+#[path = "sweep_parity/spiral_vase_smooth.rs"]
+mod spiral_vase_smooth;
+
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
     "Elegoo/process/EN3SERIES/0.50mm Standard @Elegoo N3Max 1.0 nozzle.json",
