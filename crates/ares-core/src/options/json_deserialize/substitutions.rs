@@ -216,100 +216,40 @@ pub(crate) fn normalize_unknown_wire_substitutions(
         let Some(definition) = option_definition(key) else {
             continue;
         };
-        match definition.kind {
-            OptionValueKind::Bool => {
-                let RawConfigValue::Text(text) = value else {
-                    continue;
-                };
-                let Some(new_value) = substitute_bool_wire(definition, text) else {
-                    continue;
-                };
-                substitutions.push(ConfigSubstitution::new(key, text, &new_value));
-                *value = RawConfigValue::Text(new_value);
+        let wire = match (definition.kind, &*value) {
+            (OptionValueKind::Bool | OptionValueKind::Enum, RawConfigValue::Text(text)) => {
+                text.clone()
             }
-            OptionValueKind::Bools | OptionValueKind::BoolsNullable => {
-                let wire = match value {
-                    RawConfigValue::Text(text) => text.clone(),
-                    RawConfigValue::List(items) if is_string_array(items) => {
-                        match encode_array(definition.kind, items) {
-                            Ok(wire) => wire,
-                            Err(_) => continue,
-                        }
-                    }
-                    _ => continue,
-                };
-                let Some(new_value) = substitute_bool_wire(definition, &wire) else {
-                    normalize_valid_vector(definition.kind, value, &wire);
-                    continue;
-                };
-                substitutions.push(ConfigSubstitution::new(key, &wire, &new_value));
-                *value = RawConfigValue::Text(new_value);
-            }
-            OptionValueKind::Enum => {
-                let RawConfigValue::Text(text) = value else {
-                    continue;
-                };
-                // Scalar coEnum substitution (`Config.cpp:657-676`): a key
-                // missing from the option's enum TYPE map
-                // (`ConfigOptionEnum::from_string`, `Config.hpp:2032-2040`)
-                // replaces the whole option with the definition default
-                // under the EnableSilent 3MF load rule. Keys valid for the
-                // type but outside the option's own `enum_values` whitelist
-                // (e.g. `monotonic` on `sparse_infill_pattern`) pass through
-                // for the `Slic3r::validate` loop to reject, like native.
-                let type_keys = definition
-                    .enum_type_keys
-                    .or_else(|| option_metadata(key).map(|metadata| metadata.enum_values));
-                if type_keys.is_none_or(|keys| keys.contains(&text.trim())) {
-                    continue;
-                }
-                substitutions.push(ConfigSubstitution::new(key, text, definition.default_value));
-                *value = RawConfigValue::Text(definition.default_value.to_owned());
-            }
-            OptionValueKind::Enums | OptionValueKind::EnumsNullable => {
-                let wire = match value {
-                    // An empty vector is a valid vector (no substitution).
-                    RawConfigValue::Text(text) if !text.is_empty() => text.clone(),
-                    RawConfigValue::List(items) if is_string_array(items) => {
-                        match encode_array(definition.kind, items) {
-                            Ok(wire) => wire,
-                            Err(_) => continue,
-                        }
-                    }
-                    _ => continue,
-                };
-                let Some(metadata) = option_metadata(key) else {
-                    continue;
-                };
-                // `ConfigOptionVector` splits the wire on commas
-                // (`Config.hpp:2156-2178`) and each entry goes through the
-                // enum key map. `nil` is only legal on the nullable kinds —
-                // on the non-nullable ones Native throws instead of
-                // substituting, so the wire passes through untouched for
-                // the typed builder to diagnose. `std::getline` emits no
-                // trailing empty item for a final comma, so the last empty
-                // segment is dropped before validation.
-                let mut entries: Vec<&str> = wire.split(',').map(str::trim).collect();
-                if entries.last() == Some(&"") {
-                    entries.pop();
-                }
-                if entries.contains(&"nil") && definition.kind != OptionValueKind::EnumsNullable {
-                    continue;
-                }
-                let type_keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
-                let entries_valid = |entry: &str| type_keys.contains(&entry) || entry == "nil";
-                if entries.iter().copied().all(entries_valid) {
-                    normalize_valid_vector(definition.kind, value, &wire);
-                    continue;
-                }
-                substitutions.push(ConfigSubstitution::new(
-                    key,
-                    &wire,
-                    definition.default_value,
-                ));
-                *value = RawConfigValue::Text(definition.default_value.to_owned());
-            }
-            _ => {}
+            (
+                OptionValueKind::Bools
+                | OptionValueKind::BoolsNullable
+                | OptionValueKind::Enums
+                | OptionValueKind::EnumsNullable,
+                RawConfigValue::Text(text),
+            ) => text.clone(),
+            (
+                OptionValueKind::Bools
+                | OptionValueKind::BoolsNullable
+                | OptionValueKind::Enums
+                | OptionValueKind::EnumsNullable,
+                RawConfigValue::List(items),
+            ) if is_string_array(items) => match encode_array(definition.kind, items) {
+                Ok(wire) => wire,
+                Err(_) => continue,
+            },
+            _ => continue,
+        };
+        if let Some((new_value, record)) = substitute_wire_value(definition, &wire) {
+            substitutions.push(record);
+            *value = RawConfigValue::Text(new_value);
+        } else if matches!(
+            definition.kind,
+            OptionValueKind::Bools
+                | OptionValueKind::BoolsNullable
+                | OptionValueKind::Enums
+                | OptionValueKind::EnumsNullable
+        ) {
+            normalize_valid_vector(definition.kind, value, &wire);
         }
     }
     substitutions
@@ -342,14 +282,65 @@ fn looks_like_enum(value: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// The bool wire substitution of `ConfigBase::set_deserialize_raw`
-/// (`Config.cpp:668-681` vectors, `:690-694` scalar fallback):
-/// `None` keeps the wire (a valid `0`/`1` wire, or an element the
-/// upstream vector rule rejects, which the typed parse then
-/// diagnoses); `Some` is the substituted `0`/`1` wire. Shared by
-/// the embedded-settings path above and the per-object/per-part
-/// model-config path (`model_config_deserialize`).
-pub(crate) fn substitute_bool_wire(definition: &OptionDefinition, value: &str) -> Option<String> {
+/// Shared `ConfigBase::set_deserialize_raw` forward-compatibility substitution
+/// (`Config.cpp:668-709`, `ForwardCompatibilitySubstitutionRule::Enable`) for
+/// `project_settings.config`, `Metadata/model_settings.config`, and
+/// `Metadata/layer_config_ranges.xml`: returns `Some((new_wire, record))` when
+/// an unrecognized enum or bool wire is substituted, or `None` when the wire is
+/// already valid or must remain for typed error diagnosis.
+pub(crate) fn substitute_wire_value(
+    definition: &OptionDefinition,
+    value: &str,
+) -> Option<(String, ConfigSubstitution)> {
+    let new_value = match definition.kind {
+        OptionValueKind::Bool | OptionValueKind::Bools | OptionValueKind::BoolsNullable => {
+            substitute_bool_wire(definition, value)?
+        }
+        OptionValueKind::Enum => substitute_enum_wire(definition, value)?,
+        OptionValueKind::Enums | OptionValueKind::EnumsNullable => {
+            substitute_enum_vector_wire(definition, value)?
+        }
+        _ => return None,
+    };
+    let record = ConfigSubstitution::new(definition.key, value, &new_value);
+    Some((new_value, record))
+}
+
+fn substitute_enum_wire(definition: &OptionDefinition, value: &str) -> Option<String> {
+    // Scalar `coEnum` (`Config.cpp:685-698`): keys outside the option's enum
+    // type map (`ConfigOptionEnum::from_string`) substitute the option default.
+    // Keys valid for the type but outside the UI `enum_values` whitelist pass
+    // through untouched, matching Native.
+    let type_keys = definition
+        .enum_type_keys
+        .or_else(|| option_metadata(definition.key).map(|metadata| metadata.enum_values))?;
+    (!type_keys.contains(&value.trim())).then(|| definition.default_value.to_owned())
+}
+
+fn substitute_enum_vector_wire(definition: &OptionDefinition, value: &str) -> Option<String> {
+    if value.is_empty() {
+        return None;
+    }
+    let metadata = option_metadata(definition.key)?;
+    // `ConfigOptionVector` splits on commas (`Config.hpp:2156-2178`) and drops
+    // a trailing empty item (`std::getline`). `nil` on a non-nullable kind
+    // throws rather than substituting, so pass it through for typed refusal.
+    let mut entries: Vec<&str> = value.split(',').map(str::trim).collect();
+    if entries.last() == Some(&"") {
+        entries.pop();
+    }
+    if entries.contains(&"nil") && definition.kind != OptionValueKind::EnumsNullable {
+        return None;
+    }
+    let type_keys = definition.enum_type_keys.unwrap_or(metadata.enum_values);
+    let all_valid = entries
+        .iter()
+        .copied()
+        .all(|entry| type_keys.contains(&entry) || entry == "nil");
+    (!all_valid).then(|| definition.default_value.to_owned())
+}
+
+fn substitute_bool_wire(definition: &OptionDefinition, value: &str) -> Option<String> {
     match definition.kind {
         OptionValueKind::Bool => {
             if matches!(

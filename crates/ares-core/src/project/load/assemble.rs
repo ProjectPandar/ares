@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{OrcaInt, SliceError};
+use crate::{ConfigSubstitution, OrcaInt, SliceError};
 
 use super::{colors, graph::ModelGraph, metadata::MetadataIndex};
 use crate::options::{ObjectOptionOverrides, RegionOptionOverrides};
@@ -33,6 +33,7 @@ pub(super) fn project_domain(
     metadata: &MetadataIndex,
     settings: &ModelSettings,
     saved_filament_limit: Option<i32>,
+    substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
     let models = graph
         .models
@@ -83,12 +84,15 @@ pub(super) fn project_domain(
                 object_ordinal,
                 &group_extruders,
             );
+            if let Some(settings) = source_settings {
+                substitutions.extend(settings.substitutions.iter().cloned());
+            }
             let (volumes, component_files) = collect_volumes(
                 graph,
                 &identity,
                 source_settings.map_or(&[], |object| object.parts.as_slice()),
-                &object_metadata.0,
-                saved_filament_limit,
+                (&object_metadata.0, saved_filament_limit),
+                substitutions,
             )?;
             entry.insert(ObjectBuilder {
                 volumes,

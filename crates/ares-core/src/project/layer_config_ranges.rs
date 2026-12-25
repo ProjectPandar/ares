@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::{
-    OrcaFloat, SliceError,
+    ConfigSubstitution, OrcaFloat, SliceError,
     options::{
         ObjectOptionOverrides, RegionOptionOverrides, deserialize_object_model_field,
         deserialize_region_model_field,
@@ -73,6 +73,7 @@ impl LayerConfigRange {
         min_z: f64,
         max_z: f64,
         options: impl IntoIterator<Item = (String, String)>,
+        mut substitutions: Option<&mut Vec<ConfigSubstitution>>,
     ) -> Result<Self, SliceError> {
         if !min_z.is_finite() || !max_z.is_finite() {
             return Err(SliceError::InvalidInput(
@@ -89,10 +90,16 @@ impl LayerConfigRange {
                     value,
                     &mut object_overrides,
                     &mut region_overrides,
+                    substitutions.as_deref_mut(),
                 )?;
                 layer_height = object_overrides.layer_height;
             } else {
-                deserialize_region_model_field(key, value, &mut region_overrides)?;
+                deserialize_region_model_field(
+                    key,
+                    value,
+                    &mut region_overrides,
+                    substitutions.as_deref_mut(),
+                )?;
             }
         }
         Ok(Self {
@@ -185,32 +192,68 @@ pub(crate) fn load(
     archive: &mut ProjectArchive<'_>,
     archive_paths: &BTreeSet<PackagePath>,
     objects: &mut [ProjectObject],
+    substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(), SliceError> {
+    let Some(document) = read_document(archive, archive_paths)? else {
+        return Ok(());
+    };
+    associate(document, objects, substitutions)
+}
+
+pub(crate) fn read_substitutions(
+    archive: &mut ProjectArchive<'_>,
+    archive_paths: &BTreeSet<PackagePath>,
+    substitutions: &mut Vec<ConfigSubstitution>,
+) -> Result<(), SliceError> {
+    let Some(document) = read_document(archive, archive_paths)? else {
+        return Ok(());
+    };
+    let mut ordinals = BTreeSet::new();
+    for object in document.objects {
+        let Some(ordinal) = object
+            .id
+            .as_deref()
+            .and_then(|id| id.parse::<i32>().ok())
+            .filter(|ordinal| *ordinal > 0)
+        else {
+            continue;
+        };
+        if !ordinals.insert(ordinal) {
+            return Err(invalid(format!("duplicate object ordinal {ordinal}")));
+        }
+        parse_ranges(object.ranges, substitutions)?;
+    }
+    Ok(())
+}
+
+fn read_document(
+    archive: &mut ProjectArchive<'_>,
+    archive_paths: &BTreeSet<PackagePath>,
+) -> Result<Option<LayerConfigDocument>, SliceError> {
     let mut paths = archive_paths
         .iter()
         .filter(|path| path.as_str().eq_ignore_ascii_case(LAYER_CONFIG_RANGES_PATH));
     let Some(path) = paths.next().cloned() else {
-        return Ok(());
+        return Ok(None);
     };
     if paths.next().is_some() {
         return Err(invalid(format!(
             "ambiguous archive path {LAYER_CONFIG_RANGES_PATH}"
         )));
     }
-
-    let document =
-        deserialize_xml::<LayerConfigDocument>(&archive.read(&path)?, XmlRole::LayerConfigRanges)
-            .map_err(|error| {
+    deserialize_xml::<LayerConfigDocument>(&archive.read(&path)?, XmlRole::LayerConfigRanges)
+        .map(Some)
+        .map_err(|error| {
             let message = error.to_string();
             let reason = message.strip_prefix(INVALID_PREFIX).unwrap_or(&message);
             invalid(bounded(reason, 416))
-        })?;
-    associate(document, objects)
+        })
 }
 
 fn associate(
     document: LayerConfigDocument,
     objects: &mut [ProjectObject],
+    substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(), SliceError> {
     let mut ordinals = BTreeSet::new();
     for object in document.objects {
@@ -230,7 +273,7 @@ fn associate(
             return Err(invalid(format!("duplicate object ordinal {ordinal}")));
         }
 
-        let ranges = parse_ranges(object.ranges)?;
+        let ranges = parse_ranges(object.ranges, substitutions)?;
         if !ranges.is_empty() {
             objects[ordinal - 1].set_layer_config_ranges(ranges);
         }
@@ -238,7 +281,10 @@ fn associate(
     Ok(())
 }
 
-fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceError> {
+fn parse_ranges(
+    source: Vec<LayerRange>,
+    substitutions: &mut Vec<ConfigSubstitution>,
+) -> Result<Vec<LayerConfigRange>, SliceError> {
     collect_decoded_ranges(source.into_iter().map(|range| {
         let min_z = parse_bound(&range.min_z, "min_z")?;
         let max_z = parse_bound(&range.max_z, "max_z")?;
@@ -253,7 +299,7 @@ fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceE
                 .collect();
             (option.key, value)
         });
-        LayerConfigRange::decode(min_z, max_z, options)
+        LayerConfigRange::decode(min_z, max_z, options, Some(substitutions))
             .map_err(|error| invalid(bounded(&error.to_string(), 416)))
     }))
 }

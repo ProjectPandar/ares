@@ -75,7 +75,7 @@ fn add_config_key(
     value: &str,
 ) -> Result<(), SliceError> {
     if let Some((key, value)) =
-        deserialize_object_model_field(key.to_owned(), value.to_owned(), object, region)?
+        deserialize_object_model_field(key.to_owned(), value.to_owned(), object, region, None)?
     {
         config.insert(key, Some(value));
     }

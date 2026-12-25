@@ -100,6 +100,7 @@ impl ProjectObject {
                     text.to_owned(),
                     &mut self.object_overrides,
                     &mut self.region_overrides,
+                    None,
                 )?
                 .ok_or_else(|| not_an_object_option(key))?;
                 self.config_edits.insert(key, Some(text));
