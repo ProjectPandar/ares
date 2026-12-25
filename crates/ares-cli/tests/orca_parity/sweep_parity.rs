@@ -123,6 +123,8 @@ mod raft_support_walls;
 
 #[path = "sweep_parity/belt_support_crossing.rs"]
 mod belt_support_crossing;
+#[path = "sweep_parity/legacy_brackets.rs"]
+mod legacy_brackets;
 
 #[path = "sweep_parity/header_print_regions.rs"]
 mod header_print_regions;
