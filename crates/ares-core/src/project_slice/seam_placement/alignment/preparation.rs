@@ -338,11 +338,13 @@ impl PerimeterAssociation<'_> {
         let mut closest_perimeter = None;
         for _ in 0..point_count {
             let point = paths[path_index].polyline.points[point_index];
+            // `SeamPlacer.cpp:2356`: `unscaled<float>(closest_point.foot_pt)` (`Point.hpp:711-714`).
+            let scale_f32 = self.scale.factor() as f32;
             candidate_index = self.point_tree.closest(
                 self.positions,
                 super::Vec3::new(
-                    self.scale.unscale(point.x) as f32,
-                    self.scale.unscale(point.y) as f32,
+                    point.x as f32 * scale_f32,
+                    point.y as f32 * scale_f32,
                     self.z,
                 ),
             );
