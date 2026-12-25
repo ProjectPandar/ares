@@ -4,3 +4,5 @@
 mod files;
 #[path = "third_party_lift.rs"]
 mod lift;
+#[path = "third_party_split.rs"]
+mod split;
