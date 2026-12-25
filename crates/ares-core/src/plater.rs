@@ -35,6 +35,7 @@ pub use cut::{
     CutSnap,
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
+mod cut_info;
 mod delete_object;
 mod drop;
 mod edits;

@@ -40,8 +40,9 @@ impl CutConnectorKind {
     }
 }
 
+/// `CutObjectBase` (`ObjectID.hpp:147-203`); `PartialEq` is `is_equal`.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-pub(super) struct CutIdentity {
+pub(crate) struct CutIdentity {
     #[serde(rename = "@id")]
     pub(super) id: u64,
     #[serde(rename = "@check_sum")]

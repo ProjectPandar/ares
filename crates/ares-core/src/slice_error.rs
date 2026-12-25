@@ -75,6 +75,12 @@ pub enum SliceError {
     NoSuitableObjects(String),
     /// No instance was fully inside the selected plate before print application.
     EmptyVolumeBeforeApply,
+    /// `ObjectList::del_from_cut_object` (`GUI_ObjectList.cpp:2969-2996`): a solid or negative volume
+    /// of a cut object, by object and part index.
+    CutCorrespondence {
+        object: usize,
+        part: usize,
+    },
     /// The first unskipped instance crossing the plate boundary, by object name.
     PartlyOutside(String),
     /// `CLI_NO_SUITABLE_OBJECTS_AFTER_SKIP` (`Utils.hpp:81`).
@@ -295,6 +301,12 @@ impl fmt::Display for SliceError {
             ),
             Self::NoSuitableObjects(message) => f.write_str(message),
             Self::EmptyVolumeBeforeApply => f.write_str(Self::EMPTY_PLATE_REASON),
+            Self::CutCorrespondence { .. } => f.write_str(
+                "This action will break a cut correspondence.\n\
+                 After that, model consistency can't be guaranteed.\n\n\
+                 To manipulate with solid parts or negative volumes you have to invalidate cut \
+                 information first.",
+            ),
             Self::PartlyOutside(_) => f.write_str("Some objects are located over the boundary of the heated bed."),
             Self::NoPrintableObjectsAfterSkip { .. } => {
                 f.write_str("No printable objects to slice after skipping.")

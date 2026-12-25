@@ -73,7 +73,26 @@ impl Project {
 
     /// `ModelObject::delete_volume`, then the step of `del_subobject_from_object` that gives the
     /// last volume's settings to the object (`GUI_ObjectList.cpp:3033-3053`).
-    pub(crate) fn delete_volume(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
+    pub(crate) fn delete_part(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
+        self.delete_volume(object, volume);
+        let object = &mut self.objects[object];
+        if let [last] = object.volumes.as_mut_slice() {
+            let overrides = std::mem::take(&mut last.region_overrides);
+            super::split::apply_split_metadata(object, &[], &overrides)?;
+        }
+        Ok(())
+    }
+
+    /// `ModelObject::delete_connectors` (`Model.cpp:2109-2115`).
+    pub(crate) fn delete_connectors(&mut self, object: usize) {
+        for volume in (0..self.objects[object].volumes.len()).rev() {
+            if self.objects[object].volumes[volume].is_cut_connector() {
+                self.delete_volume(object, volume);
+            }
+        }
+    }
+
+    fn delete_volume(&mut self, object: usize, volume: usize) {
         self.objects[object].volumes.remove(volume);
         if self.objects[object].volumes.len() == 1 {
             let id = self.allocate_volume_ids(1);
@@ -81,14 +100,11 @@ impl Project {
             let last = &mut object.volumes[0];
             last.id = id;
             let matrix = std::mem::replace(&mut last.transform, Transform3d::IDENTITY);
-            let overrides = std::mem::take(&mut last.region_overrides);
             for instance in &mut object.instances {
                 instance.transform = instance.transform.then(matrix);
             }
-            super::split::apply_split_metadata(object, &[], &overrides)?;
         }
         self.objects[object].adopt_live_frame();
-        Ok(())
     }
 }
 

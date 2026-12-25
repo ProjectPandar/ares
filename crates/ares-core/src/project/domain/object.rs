@@ -23,6 +23,19 @@ impl ProjectModel {
     }
 }
 
+impl super::Project {
+    /// `ModelObject::invalidate_cut` (`Model.cpp:2102-2107`) of every object of the cut.
+    pub(crate) fn invalidate_cut(&mut self, cut: crate::project::CutIdentity) {
+        let objects = self.objects.iter_mut();
+        for object in objects.filter(|object| object.cut_identity == Some(cut)) {
+            object.cut_identity = None;
+            for volume in &mut object.volumes {
+                volume.cut_connector = None;
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectObject {
     pub(super) source_model_path: String,
@@ -155,6 +168,10 @@ impl ProjectObject {
 
     pub(crate) fn set_layer_config_ranges(&mut self, ranges: Vec<LayerConfigRange>) {
         self.layer_config_ranges = ranges;
+    }
+
+    pub(crate) fn cut_identity(&self) -> Option<crate::project::CutIdentity> {
+        self.cut_identity
     }
 
     pub(in crate::project) fn set_cut_connector(

@@ -207,15 +207,9 @@ impl PlaterSession {
                 ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
             )
         {
-            return Err(refused(
-                "This action will break a cut correspondence.\n\
-                 After that, model consistency can't be guaranteed.\n\n\
-                 To manipulate with solid parts or negative volumes you have to invalidate cut \
-                 information first."
-                    .to_owned(),
-            ));
+            return Err(SliceError::CutCorrespondence { object, part });
         }
-        self.project.delete_volume(object, part)?;
+        self.project.delete_part(object, part)?;
         self.changed_parts(object);
         Ok(())
     }
@@ -271,7 +265,7 @@ impl PlaterSession {
     }
 
     /// `ensure_on_bed` and the plate update after an object's parts changed.
-    fn changed_parts(&mut self, object: usize) {
+    pub(super) fn changed_parts(&mut self, object: usize) {
         ensure_on_bed(&mut self.project, object);
         self.finish_parts_edit(object);
     }

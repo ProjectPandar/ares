@@ -321,6 +321,11 @@ impl ProjectVolume {
         &self.name
     }
 
+    /// `ModelVolume::is_cut_connector` (`Model.hpp:888`).
+    pub fn is_cut_connector(&self) -> bool {
+        self.cut_connector.is_some()
+    }
+
     pub fn volume_type(&self) -> ProjectVolumeType {
         self.volume_type
     }
