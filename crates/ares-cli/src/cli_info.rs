@@ -165,6 +165,29 @@ pub(super) async fn dispatch_none(
     }
 }
 
+fn apply_project_info_transforms(
+    project: &mut ares_core::Project,
+    args: &mut DirectSliceArgs,
+    report: &Path,
+) -> Result<(), CliFailure> {
+    let mut run = |res: Result<(), ares_core::SliceError>| {
+        res.map_err(|error| project_load_failure(error, &mut args.diagnostics, report))
+    };
+    if !args.saved_transform.ordered().is_empty() {
+        run(project.apply_cli_saved_transforms(None, args.saved_transform.ordered()))?;
+    }
+    if args.repair == Some(true) {
+        run(project.repair_volumes())?;
+    }
+    if args.orient == Some(1) {
+        run(project.apply_cli_orientation())?;
+    }
+    if args.ensure_on_bed == Some(true) {
+        project.ensure_import_objects_on_bed();
+    }
+    Ok(())
+}
+
 fn info_text(
     args: &mut DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
@@ -286,33 +309,10 @@ fn info_text(
                 &report,
             )
         };
-        let repair = args.repair == Some(true);
-        let orient = args.orient == Some(1);
-        let ensure_on_bed = args.ensure_on_bed == Some(true);
         match model {
             ares_core::CliModel::Saved(mut project)
             | ares_core::CliModel::Plain(mut project, _) => {
-                let transforms = args.saved_transform.ordered();
-                if !transforms.is_empty() {
-                    project
-                        .apply_cli_saved_transforms(None, transforms)
-                        .map_err(|error| {
-                            project_load_failure(error, &mut args.diagnostics, &report)
-                        })?;
-                }
-                if repair {
-                    project.repair_volumes().map_err(|error| {
-                        project_load_failure(error, &mut args.diagnostics, &report)
-                    })?;
-                }
-                if orient {
-                    project.apply_cli_orientation().map_err(|error| {
-                        project_load_failure(error, &mut args.diagnostics, &report)
-                    })?;
-                }
-                if ensure_on_bed {
-                    project.ensure_import_objects_on_bed();
-                }
+                apply_project_info_transforms(&mut project, args, &report)?;
                 for object in project.objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
@@ -322,17 +322,14 @@ fn info_text(
                     .as_ref()
                     .filter(|_| has_stl)
                     .map(|presets| (presets, &args.print_overrides));
-                let mut project = stl_info_project(
-                    (model, filename),
-                    loaded,
-                    (
-                        args.saved_transform.ordered(),
-                        repair,
-                        orient,
-                        ensure_on_bed,
-                    ),
-                )
-                .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
+                let opts = (
+                    args.saved_transform.ordered(),
+                    args.repair == Some(true),
+                    args.orient == Some(1),
+                    args.ensure_on_bed == Some(true),
+                );
+                let mut project = stl_info_project((model, filename), loaded, opts)
+                    .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
                 project.add_default_instances();
                 text.push_str(&project.print_info_text().map_err(info_error)?);
             }

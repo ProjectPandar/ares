@@ -22,16 +22,16 @@ pub(super) fn run(
     let output = output.as_path();
     #[cfg(target_os = "linux")]
     let report = output.join("result.json");
-    let (project, sources, upward_override) =
-        crate::inspect_load::load_with_upward(&mut args, output, admission)?;
+    let loaded = crate::inspect_load::load_with_upward(&mut args, output, admission)?;
     #[cfg(target_os = "linux")]
-    let upward_machines =
-        upward_override.unwrap_or_else(|| project.upward_compatible_machine().to_vec());
+    let upward_machines = loaded
+        .upward
+        .unwrap_or_else(|| loaded.project.upward_compatible_machine().to_vec());
     #[cfg(not(target_os = "linux"))]
-    let _ = upward_override;
+    let _ = loaded.upward;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
-    write_project_summary(&project, &sources)?;
+    write_project_summary(&loaded.project, &loaded.sources)?;
     #[cfg(target_os = "linux")]
     crate::result_json::write_action_result(
         &report,
