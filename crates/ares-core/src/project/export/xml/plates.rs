@@ -51,12 +51,15 @@ pub(crate) fn write_package_plates(
                 objects,
                 PlateBlock {
                     plate_id,
-                    plater_name: "",
-                    locked: false,
+                    plater_name: record.map_or("", |record| &record.name),
+                    locked: record.is_some_and(|record| record.locked),
                     bed_type: record.map_or(fallback_bed_type, |record| record.bed_type.as_deref()),
                     print_sequence: record.and_then(|record| record.print_sequence.as_deref()),
                     plate,
-                    instances: plate.map_or(&[], |plate| plate.object_ids.as_slice()),
+                    instances: plate.map_or_else(
+                        || record.map_or(&[][..], |record| &record.instances),
+                        |plate| &plate.object_ids,
+                    ),
                     preview: preview
                         .filter(|(plate, _)| *plate == plate_id as u32)
                         .map(|(_, mode)| mode),

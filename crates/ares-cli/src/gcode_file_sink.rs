@@ -281,7 +281,7 @@ pub(crate) fn open_plate(
 pub(crate) fn with_output<'a>(
     context: ares_core::SlicerContext<'a>,
     (filename, output): (&'a str, &Path),
-    name: &'a std::cell::OnceCell<Result<String, String>>,
+    name: &'a std::cell::RefCell<Option<Result<String, String>>>,
 ) -> ares_core::SlicerContext<'a> {
     if output.is_dir() {
         context.with_gcode_filename(filename, name)
@@ -313,10 +313,10 @@ pub(crate) fn write_loose_gcode(
     filename: Option<&Result<String, String>>,
     path: &Path,
     bytes: &[u8],
-    plate: &ares_core::SlicedPlate,
+    (id, plate): (u32, &ares_core::SlicedPlate),
     log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), SliceError> {
-    write_gcode(filename, path, bytes, log).map_err(|error| export_error(error, 1, plate))
+    write_gcode(filename, path, bytes, log).map_err(|error| export_error(error, id, plate))
 }
 
 pub(crate) fn export_error(

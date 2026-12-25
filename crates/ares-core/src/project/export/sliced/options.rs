@@ -3,11 +3,7 @@ use crate::SliceError;
 use crate::project::export::{EffectivePlate, MeshResources};
 
 pub(super) fn uses_selection(replacement: bool, selection: i32, plates: usize) -> bool {
-    if replacement {
-        selection != 1 && plates > 1
-    } else {
-        selection != 1 || plates > 1
-    }
+    plates > 1 || (selection != 1 && !replacement)
 }
 
 pub(super) fn oriented_export_project(

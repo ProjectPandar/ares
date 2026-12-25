@@ -353,6 +353,8 @@ pub struct SlicedArchive {
     pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
     pub(crate) project_presets: Vec<crate::project::ProjectPreset>,
     pub(crate) label_object_enabled: bool,
+    /// Object records carry the G-code object names (`bbs_3mf.cpp:8814-8824`).
+    pub(crate) gcode_object_names: bool,
     pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,

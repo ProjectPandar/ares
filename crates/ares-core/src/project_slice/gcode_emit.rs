@@ -21,6 +21,7 @@ mod file_start;
 mod filename;
 mod finish;
 pub(super) mod footprint;
+pub(crate) use footprint::instance_name;
 mod header;
 mod hybrid;
 mod klipper_acceleration;

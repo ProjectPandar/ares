@@ -160,7 +160,7 @@ pub(super) async fn run(
     let mut export_after = None;
     let mut completed = Vec::new();
     let context = context.with_cli_path_conflict_check();
-    let output_name = std::cell::OnceCell::new();
+    let output_name = std::cell::RefCell::new(None);
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let no_check = args.slice_no_check();
@@ -208,7 +208,7 @@ pub(super) async fn run(
                     &mut args.diagnostics,
                     error,
                     (1, Some(&sliced_plate)),
-                    output_name.get(),
+                    output_name.borrow().as_ref(),
                 )
             })?;
             vec![SlicedStlPlate {
@@ -331,7 +331,7 @@ pub(super) async fn run(
                     &mut args.diagnostics,
                     error,
                     (1, Some(&sliced_plate)),
-                    output_name.get(),
+                    output_name.borrow().as_ref(),
                 )
             })?;
             vec![SlicedStlPlate {

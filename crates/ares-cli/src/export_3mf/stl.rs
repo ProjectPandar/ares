@@ -157,7 +157,7 @@ pub(super) async fn export_stl(
             None,
             path,
             &processed.gcode,
-            sliced_plate,
+            (1, sliced_plate),
             log,
         )
     {

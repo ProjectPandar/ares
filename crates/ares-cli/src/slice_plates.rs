@@ -25,7 +25,7 @@ pub(super) fn run(
     (context, warnings, output_name): (
         SlicerContext<'_>,
         &mut crate::PositionalWarnings,
-        &std::cell::OnceCell<Result<String, String>>,
+        &std::cell::RefCell<Option<Result<String, String>>>,
     ),
 ) -> Result<(), CliFailure> {
     let directory = args.directory;
@@ -352,7 +352,7 @@ pub(super) fn run(
                         && let SliceError::ToolpathOutsidePrintableArea { .. } = reason.as_ref()
                         && let Some(write_error) = crate::failure::slicing::stage_retained_gcode(
                             &reason,
-                            output_name.get(),
+                            output_name.borrow().as_ref(),
                             &result_path,
                             diagnostics.as_deref_mut(),
                         )

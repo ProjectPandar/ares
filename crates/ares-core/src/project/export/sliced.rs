@@ -20,6 +20,7 @@ pub use member::export_sliced_3mf;
 mod custom_gcodes;
 mod member;
 mod object_ids;
+mod placed;
 mod plate_maps;
 mod selection;
 
@@ -143,7 +144,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             &mut Vec<(u32, SlicedPlate)>,
             &ConfigOverrides,
         ),
-        publish: impl Fn(&[u8], &SlicedPlate) -> Result<(), SliceError>,
+        publish: impl Fn(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
     ) -> Result<Vec<u8>, CliPlateFailure> {
         if options::uses_selection(
             replacement.is_some(),
@@ -153,7 +154,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             return self.export_selection(
                 filename,
                 (selection, min_save),
-                (system_catalog, refresh, upward),
+                (system_catalog, refresh, replacement, upward),
                 (context, completed, overrides, &publish),
             );
         }
@@ -291,7 +292,10 @@ impl<'a> CliSavedSlicedProject<'a> {
         options.custom_gcodes = custom_gcodes::write_for_archive(
             &custom_gcode_plates,
             (&fallback_pause, &fallback_template),
-            processed.archive.as_ref(),
+            processed
+                .archive
+                .as_ref()
+                .map(|archive| archive.project_settings.as_slice()),
         );
         let (mut model, extras) = saved_model?;
         member::apply_archive_transforms(&mut model, processed.archive.as_ref());
@@ -299,7 +303,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             processed.gcode = gcode.to_vec();
         }
         if let (Some(publish), Some(plate)) = (publish, plate) {
-            publish(&processed.gcode, plate)?;
+            publish(1, &processed.gcode, plate)?;
         }
         write_sliced_3mf_package(model, processed, first_id, options, extras)
     }

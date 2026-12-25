@@ -109,7 +109,7 @@ pub(super) async fn run(
         context.set_status_callback(&mut print_status);
     }
     if let Some(selection) = args.selection {
-        let output_name = std::cell::OnceCell::new();
+        let output_name = std::cell::RefCell::new(None);
         let output = slice_plates::output_directory(args)
             .unwrap_or_else(|| std::path::Path::new("."))
             .join("plate_1.gcode");
