@@ -84,11 +84,10 @@ impl Project {
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
         let contains = |instance: &&super::ProjectInstance| {
-            instance.saved_identify_id().is_some_and(|label| {
-                plate
-                    .instances()
-                    .contains(&[instance.object_id(), instance.instance_id(), label])
-            })
+            plate
+                .instances()
+                .iter()
+                .any(|id| id[0] == instance.object_id() && id[1] == instance.instance_id())
         };
         for object in &self.objects {
             if selected

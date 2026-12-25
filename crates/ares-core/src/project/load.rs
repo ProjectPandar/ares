@@ -236,6 +236,7 @@ fn load_project_from_archive(
     let embedded = read_project_settings(archive)?;
     let project_settings_present = embedded.is_some();
     let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
+    let embedded_config_nonempty = !project_settings_raw.as_map().is_empty();
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
@@ -364,6 +365,7 @@ fn load_project_from_archive(
             project_presets,
         },
     );
+    project.embedded_config_nonempty = embedded_config_nonempty;
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;
