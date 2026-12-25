@@ -69,6 +69,7 @@ pub(crate) fn run_direct_with_report(
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, &report)?;
     }
+    args.saved_transform.validate_scale(&report)?;
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
     let overrides = args.print_overrides.clone();
     let strict_mode = args.strict_enabled();

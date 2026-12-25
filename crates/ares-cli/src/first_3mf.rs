@@ -212,7 +212,7 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
         if args.inputs[0].exists() {
             crate::direct_stl::clone_objects::reject_first_3mf(args, &report)?;
         }
-        admit_first(
+        let admitted = admit_first(
             &args.inputs,
             (
                 args.allow_newer_file,
@@ -221,7 +221,16 @@ pub(super) fn admit_direct(args: &mut DirectSliceArgs) -> Result<Admission, CliF
             ),
             Some(&report),
             Some(&mut args.diagnostics),
-        )?
+        )?;
+        if let Some(project) = admitted.project() {
+            crate::failure::reject_technology_mismatch(
+                project,
+                &args.print_overrides,
+                &args.inputs[0],
+                &report,
+            )?;
+        }
+        admitted
     } else {
         Admission::none()
     };
@@ -313,11 +322,7 @@ fn admit_first(
     let Some(first) = inputs.first() else {
         return Ok(Admission::none());
     };
-    if !first
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    {
+    if crate::input_extension(first).as_deref() != Some("3mf") {
         return Ok(Admission::none());
     }
     let bytes = match std::fs::read(first) {
