@@ -1,7 +1,10 @@
 use super::{PlateMetadata, Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
 use crate::{
     AmfLoadError, OrcaInt, SliceError,
-    project::domain::{ImportedStl, object_id::ObjectIdCounter},
+    project::{
+        domain::{ImportedStl, object_id::ObjectIdCounter},
+        model_settings::PlateSettings,
+    },
 };
 
 /// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
@@ -177,14 +180,18 @@ pub(super) fn cli_used_filaments(models: &[CliModel]) -> std::collections::BTree
         .collect()
 }
 
-/// Whether the last 3MF has plates, and their count. Every 3MF read replaces `plate_data_src`
-/// (`OrcaSlicer.cpp:1757`).
-pub(super) fn last_plain_plates(models: &[CliModel]) -> Option<(bool, usize)> {
+/// The settings of the last 3MF's plates, empty when it has none. Every 3MF read replaces
+/// `plate_data_src` (`OrcaSlicer.cpp:1757`), whose plates `PartPlateList::load_from_3mf_structure`
+/// then loads (`PartPlate.cpp:8548-8553`).
+pub(super) fn last_plain_plates(models: &[CliModel]) -> Option<Vec<PlateSettings>> {
     models.iter().rev().find_map(|model| match model {
-        CliModel::Plain(project, _) if project.cli_plate_data_src_present => {
-            Some((true, project.plates.len()))
+        CliModel::Plain(project, _) => {
+            let mut plates = project.documents.model_settings.plates.clone();
+            for plate in &mut plates {
+                plate.model_instances.clear();
+            }
+            Some(plates)
         }
-        CliModel::Plain(..) => Some((false, 1)),
         _ => None,
     })
 }
@@ -228,8 +235,16 @@ impl Project {
             return Self::merge_saved_project(*project, models);
         }
         let cli_used_filaments = cli_used_filaments(&models);
-        let (plate_data_src_present, plate_count) =
-            last_plain_plates(&models).unwrap_or((false, 1));
+        let plate_settings = last_plain_plates(&models).unwrap_or_default();
+        // OrcaSlicer.cpp:1742-1750: a plain 3MF in the first position supplies its embedded config.
+        let first_raw = match models.first() {
+            Some(CliModel::Plain(project, _))
+                if !project.documents.project_settings_raw.is_empty() =>
+            {
+                Some(project.documents.project_settings_raw.clone())
+            }
+            _ => None,
+        };
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -301,11 +316,15 @@ impl Project {
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
         project.initialize_plate(instances);
-        for id in 2..=plate_count as u32 {
+        for id in 2..=plate_settings.len() as u32 {
             project.plates.push(PlateMetadata::new(id, Vec::new()));
         }
         project.cli_used_filaments = cli_used_filaments;
-        project.cli_plate_data_src_present = plate_data_src_present;
+        project.cli_plate_data_src_present = !plate_settings.is_empty();
+        project.documents.model_settings.plates = plate_settings;
+        if let Some(raw) = first_raw {
+            project.documents.project_settings_raw = raw;
+        }
         project
     }
 }

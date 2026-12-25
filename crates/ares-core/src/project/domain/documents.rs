@@ -1,6 +1,9 @@
 use crate::project::{
-    filament_sequence::FilamentSequences, model_settings::ModelSettings, plate::PlateJson,
-    raw_settings::ProjectSettingsRaw, slice_info::SliceInfo,
+    filament_sequence::FilamentSequences,
+    model_settings::{ModelSettings, PlateSettings},
+    plate::PlateJson,
+    raw_settings::ProjectSettingsRaw,
+    slice_info::SliceInfo,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +34,14 @@ impl PlateMetadata {
 impl super::Project {
     pub(crate) fn replace_plate_instances(&mut self, index: usize, instances: Vec<[u32; 3]>) {
         self.plates[index].instances = instances;
+    }
+
+    pub(crate) fn replace_plate_settings(&mut self, plates: Vec<PlateSettings>) {
+        self.documents.model_settings.plates = plates;
+    }
+
+    pub(crate) fn replace_project_settings_raw(&mut self, raw: ProjectSettingsRaw) {
+        self.documents.project_settings_raw = raw;
     }
 }
 

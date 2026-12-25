@@ -18,10 +18,29 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
-        let mut project = self.copy_stl_model();
-        project.settings = settings;
-        project.documents.project_settings_raw = raw;
+        let (mut project, preparation) = if !self.documents.project_settings_raw.is_empty() {
+            // OrcaSlicer.cpp:1742-1758: a plain 3MF in position 0 seeds the loaded config before
+            // presets overlay it.
+            let mut copy = self.copy_stl_model();
+            copy.documents.project_settings_raw = self.documents.project_settings_raw.clone();
+            let preparation = crate::options::flush_matrix::PreparationContext::capture(
+                &copy.documents.project_settings_raw,
+                overrides,
+            )?;
+            Self::with_3mf_profiles(
+                (copy, preparation),
+                profile,
+                overrides,
+                (None, &crate::plater::NO_EDITS),
+                (None, None, false),
+            )?
+        } else {
+            let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
+            let mut project = self.copy_stl_model();
+            project.settings = settings;
+            project.documents.project_settings_raw = raw;
+            (project, preparation)
+        };
         if project.cli_plate_data_src_present {
             project = crate::plater::reload_slice_plate_membership(project);
         }

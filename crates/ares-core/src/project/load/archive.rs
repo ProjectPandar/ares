@@ -174,9 +174,13 @@ fn read_archive(
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
         let mut model = Project::from_stl_objects(filename, objects);
+        if strategy.contains(LoadStrategy::LOAD_CONFIG) {
+            model.replace_project_settings_raw(loaded_raw);
+        }
         model.cli_plate_data_src_present = !metadata.plates.is_empty();
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);
+            model.replace_plate_settings(model_settings.plates);
         }
         return Ok(ThreeMfImport { model, info });
     };
