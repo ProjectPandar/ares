@@ -69,6 +69,10 @@ pub(crate) fn saved_export_from_project(
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }
+    // OrcaSlicer.cpp:1967-1979 grounds the objects of a third-party file at load.
+    if !project.documents().bbl_family_3mf {
+        project.ensure_import_objects_on_bed();
+    }
     // OrcaSlicer.cpp:4276–4284 validates before export transforms.
     project
         .settings()
@@ -122,7 +126,12 @@ fn load_project(
         )
         .map(|(project, _)| project)
     } else {
-        crate::project::load_project_named(input, filename)
+        crate::project::load_project_with_preparation(
+            input,
+            &crate::ConfigOverrides::default(),
+            filename,
+        )
+        .map(|(project, _)| project)
     }
 }
 

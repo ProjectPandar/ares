@@ -164,8 +164,12 @@ pub(super) async fn run(
         };
         let admitted = match preloaded_project {
             Some(project) => project,
-            None => ares_core::CliPresetProject::open_3mf(input_arc.clone(), args.allow_newer_file)
-                .map_err(map_err)?,
+            None => ares_core::CliPresetProject::open_3mf(
+                input_arc.clone(),
+                args.allow_newer_file,
+                &args.input().to_string_lossy(),
+            )
+            .map_err(map_err)?,
         };
         admitted.check_post_process(&context).map_err(map_err)?;
         failure::reject_technology_mismatch(&admitted, &overrides, args.input(), args.output())?;
@@ -229,15 +233,19 @@ pub(super) async fn run(
         )?;
     }
     if !load_settings.is_empty() || !load_filaments.is_empty() {
-        let admitted =
-            ares_core::CliPresetProject::admit(input_arc.clone(), &context).map_err(|error| {
-                slice_error_to_failure(
-                    error,
-                    args.output(),
-                    #[cfg(target_os = "linux")]
-                    args.plate.unwrap_or(1),
-                )
-            })?;
+        let admitted = ares_core::CliPresetProject::admit(
+            input_arc.clone(),
+            &context,
+            &args.input().to_string_lossy(),
+        )
+        .map_err(|error| {
+            slice_error_to_failure(
+                error,
+                args.output(),
+                #[cfg(target_os = "linux")]
+                args.plate.unwrap_or(1),
+            )
+        })?;
         return load_settings::slice(
             args,
             admitted,

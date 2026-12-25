@@ -21,7 +21,7 @@ pub(super) fn export(
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let mut project = match preloaded {
         Some(project) => project,
-        None => match CliPresetProject::open(bytes, args.allow_newer_file) {
+        None => match CliPresetProject::open(bytes, args.allow_newer_file, filename) {
             Ok(project) => project,
             Err(error) => return Ok(Err(error)),
         },
@@ -139,7 +139,7 @@ pub(super) fn export(
         plate,
         args.diagnostics.debug_level() >= 4,
     )?;
-    let first_object_id = ares_core::print_object_id(count, count, false, !args.arrange.disabled());
+    let first_object_id = ares_core::print_object_id(count, count, !args.arrange.disabled());
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

@@ -1,4 +1,4 @@
-use super::plain_labels::{PlainLoad, arranged_plates, filename_stem, identify_labels};
+use super::plain_labels::{PlainLoad, arranged_plates};
 use super::*;
 
 mod build;
@@ -112,7 +112,6 @@ pub(crate) struct PreparedPlain {
     pub(crate) project: crate::Project,
     pub(crate) bbl_family: bool,
     pub(crate) published: bool,
-    pub(crate) copy_count: usize,
     pub(crate) embedded: Option<PlainEmbedded>,
     pub(crate) settings_parse_error: Option<String>,
     pub(crate) has_model_settings: bool,
@@ -160,7 +159,6 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     // `:4361-4392`); the loaded project supplies component expansion.
     let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
     let published = crate::project::load::is_published_3mf_metadata(&doc.metadata);
-    let ground = !bbl_family;
     for item in &doc.build.items {
         if !doc
             .resources
@@ -219,39 +217,20 @@ pub(crate) fn prepare_plain(input: &[u8], filename: &str) -> Result<PreparedPlai
     // loader (the saved route's loader), which centres in double
     // (`Model.cpp:2793-2808`) and folds the volume offset into the
     // instance (`bbs_3mf.cpp:2337-2358`).
-    let mut project = crate::load_project(input)?;
+    let (project, _) = crate::project::load_project_with_preparation(
+        input,
+        &crate::ConfigOverrides::default(),
+        filename,
+    )?;
     let settings_parse_error = project
         .documents()
         .project_settings_raw
         .embedded_parse_error()
         .map(str::to_owned);
-    // Split multi-instance objects (`bbs_3mf.cpp:2140-2185`) before
-    // conversion and arrangement.
-    let copy_count = if ground
-        && !published
-        && project
-            .objects()
-            .iter()
-            .any(|object| object.instances().len() > 1)
-    {
-        let mut roots: Vec<_> = project.objects().iter().collect();
-        roots.sort_by_key(|object| object.id());
-        let labels = identify_labels(&doc, &roots, ground);
-        let xml_names = doc
-            .resources
-            .objects
-            .iter()
-            .map(|object| (object.id, object.name.clone()))
-            .collect();
-        project.split_multi_instance_objects(&filename_stem(filename), &xml_names, &labels)
-    } else {
-        0
-    };
     Ok(PreparedPlain {
         project,
         bbl_family,
         published,
-        copy_count,
         embedded,
         settings_parse_error,
         has_model_settings,
@@ -277,7 +256,6 @@ fn obj(
         ground: true,
         published: false,
         fresh: None,
-        copy_count: 0,
         obj_offsets: true,
         source_origins: None,
     })
@@ -294,7 +272,6 @@ fn plain(
         project,
         bbl_family,
         published,
-        copy_count,
         embedded,
         ..
     } = prepare_plain(input, filename)?;
@@ -308,7 +285,6 @@ fn plain(
         ground: !bbl_family,
         published,
         fresh: None,
-        copy_count,
         obj_offsets: false,
         source_origins: None,
     })
