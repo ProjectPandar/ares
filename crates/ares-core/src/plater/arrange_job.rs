@@ -218,8 +218,13 @@ impl PlaterSession {
         let zones = self.plates.imex_zones(&self.project, &full);
         let (mut prepared, uncompatible) = match current {
             None => {
-                let uncompatible =
-                    prepare::lock_uncompatible_plates(&self.project, &mut self.plates);
+                // The CLI arranges every unlocked plate (`OrcaSlicer.cpp:5692-5718`).
+                let uncompatible = match origin {
+                    ArrangeOrigin::Gui => {
+                        prepare::lock_uncompatible_plates(&self.project, &mut self.plates)
+                    }
+                    ArrangeOrigin::Cli => Vec::new(),
+                };
                 (self.prepare_all(&full), uncompatible)
             }
             Some(plate) => (self.prepare_partplate(plate, &full), Vec::new()),
