@@ -161,8 +161,8 @@ Current helper correspondence:
 
 `PolyTree::into_expolygons`, outside-in traversal and stray-hole attachment take
 an explicit `CoordinateScale`. `AABBTreeIndirect.hpp:231–237::BoundingBoxWrapper`
-uses `SCALED_EPSILON`: its integer inflation is **100** at normal scale and **10**
-at large-printer scale. Outside-in's floating bbox checks use the same project's
+uses `SCALED_EPSILON`: on the single 1e-6 coordinate scale (ARD-0130) its
+integer inflation is **100**. Outside-in's floating bbox checks use the same
 scaled epsilon (`ClipperUtils.cpp:1244–1268`). No coordinate inference, global
 state, implicit Normal default, `Option` mode, or widened tolerance is allowed.
 
@@ -177,11 +177,11 @@ project scales are passed by
 `brims/ears/paths.rs::from_area`. These are scale argument
 adapters, not changes to their support, fill, wall or brim algorithms.
 
-The following existing no-scale signatures remain **normal-only temporary
-compatibility shells** around the single C2 backend. Each conversion explicitly
-passes `CoordinateScale::Normal`; no default or fallback chooses it. Their
-large-printer attachment behavior (100 rather than upstream 10) is deferred and
-must not be claimed as parity. Do not expand project-scale plumbing here.
+The following existing no-scale signatures remain compatibility shells around
+the single C2 backend. Each conversion explicitly passes
+`CoordinateScale::Normal`; no default or fallback chooses it. With ARD-0130's
+single 1e-6 scale, their 100-unit inflated bbox/stray-hole behavior is the
+current coordinate-scale semantics. Do not expand project-scale plumbing here.
 
 | Deferred chain | Exact conversion/plumbing point |
 | --- | --- |

@@ -150,8 +150,7 @@ pub(crate) fn validate_applied_project(
         }
         // Print.cpp:2238-2276: by-object clearance, or layered clearance + compacted tower.
         sequential_clearance::validate(project, resolved, plate_number, bbl)?;
-        let scale =
-            CoordinateScale::from_printable_area(&settings.printer.remaining.printable_area);
+        let scale = CoordinateScale::Normal;
         let layered = layered_clearance::Context {
             project,
             resolved,

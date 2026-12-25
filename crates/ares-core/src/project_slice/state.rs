@@ -338,9 +338,7 @@ impl AppliedPlate {
             &mut config_block,
         )?;
         let config_block = (!config_block.is_empty()).then_some(config_block);
-        let scale = CoordinateScale::from_printable_area(
-            &resolved.views.full.printer.remaining.printable_area,
-        );
+        let scale = CoordinateScale::Normal;
         let planned_objects = plan_project(&project, &resolved, scale, |_, _, _, _| {})?;
         let layout = super::shared::SharedLayout::new(&resolved.objects, reuse_shared);
         let planned_objects = planned_objects

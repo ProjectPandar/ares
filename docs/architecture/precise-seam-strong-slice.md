@@ -74,8 +74,8 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
 
 Constants kept exactly: `PreciseSeam.cpp:74-76`
 `MACHINE_PRECISION_SQUARED = 2.5`, `TOLERANCE_LINEAR = 1000` (scaled units;
-1 µm at the normal 1e6/mm scale, 10 µm on large beds — the literal is
-scale-independent upstream), `TOLERANCE_SQUARED = TOLERANCE_LINEAR^2`.
+1 µm at the single 1e6/mm coordinate scale — the literal is scale-independent
+upstream; ARD-0130), `TOLERANCE_SQUARED = TOLERANCE_LINEAR^2`.
 All segment geometry is integer `coord_t` (Ares `Coord = i64` scaled the
 same way); Center midpoint and refine offsets use upstream's truncating
 `cast<coord_t>()` on f64 arithmetic (Ares `as Coord` on the f64 result,
