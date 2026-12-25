@@ -12,48 +12,31 @@
         if group_start >= merged.len() {
             phase_index += 1; group_start = 0; status_layer = 0;
             if let Some(phase) = phases.get(phase_index) {
-                // `GCode.cpp:3359–3367` disables power loss recovery between
-                // objects and resets the flag for the incoming second layer.
-                output.extend_from_slice(
-                    crate::gcode_power_loss_recovery::finish_command(
-                        state.tags.is_bbl(),
-                        state.options.gcode_flavor,
-                        state.options.gcode_comments,
-                        state.power_loss_recovery,
-                    )
-                    .as_bytes(),
-                );
+                // `GCode.cpp:3359–3367` disables power loss recovery between objects.
+                let plr = crate::gcode_power_loss_recovery::finish_command(
+                    state.tags.is_bbl(), state.options.gcode_flavor,
+                    state.options.gcode_comments, state.power_loss_recovery,
+                ).into_bytes();
                 state.power_loss_recovery = Default::default();
-                // `GCode.cpp:4668–4702` writes the transition directly before
-                // the next object's layer pipeline.
                 let origin = instance_origin(
-                    &instances[phase.object][phase
-                        .copy
-                        .min(instances[phase.object].len().saturating_sub(1))..],
+                    &instances[phase.object][phase.copy.min(instances[phase.object].len().saturating_sub(1))..],
                     traversal.scale.factor(),
                 );
-                let direct_start = output.len();
+                let mut transition_buf = Vec::new();
                 transition::emit(
-                    output,
-                    state,
+                    &mut transition_buf, state,
                     transition::Transition {
-                        traversal,
-                        metadata,
-                        first_layer_bounds,
+                        traversal, metadata, first_layer_bounds,
                         finished_objects: phase_index,
                         initial_extruder: phase.tool_ordering.first_extruder.unwrap_or(0),
-                        layer_num: chunk_index as i64 - 1,
-                        max_layer_z,
-                        origin,
-                        bed_cache: &mut bed_cache,
-                        previous_boundary: previous_boundary.clone(),
+                        layer_num: chunk_index as i64 - 1, max_layer_z, origin,
+                        bed_cache: &mut bed_cache, previous_boundary: previous_boundary.clone(),
                     },
                 )?;
-                fan_chunks.record_direct(
-                    direct_start..output.len(),
-                    fan_mover_handle.is_some() && !first_group,
+                cooling_result::send_transition(
+                    sink, &mut startup, first_group, (plr, transition_buf),
+                    cooling::ResetToolState::from_writer(state),
                 );
-                cooling.reset_for_object(state);
                 second_layer_done = false;
             }
             // GCode.cpp:4704–4737 resets the belt band, not m_last_layer_z.
@@ -82,7 +65,7 @@
         slicer.set_status(80, format_args!("Generating G-code: layer {status_layer}"), 0);
         slicer.check_canceled()?;
         if tool_ordering.tools_for_layer(group_z).is_empty() {
-            cooling_result::empty_layer(&mut cooling, &mut fan_chunks, output, cooling_layer_index, group_end == merged.len());
+            sink.send(Stage1Msg::EmptyLayer { layer_index: cooling_layer_index, last_layer: group_end == merged.len() });
             continue;
         }
         // GCode.cpp:4559-4594 selects the first object layer in source order,
@@ -118,9 +101,12 @@
         // off `first_group`, not `first_layer == 0`). Upstream emits the
         // filament-start g-code at the raft base, not the object base.
         if first_group {
-            fan_chunks.start = preamble::emit(output, state, traversal, metadata, first_layer_bounds)?;
+            preamble::emit(&mut startup, state, traversal, metadata, first_layer_bounds)?;
+            sink.send(Stage1Msg::Direct { bytes: std::mem::take(&mut startup), filter_fan: false });
+            sink.send(Stage1Msg::BeginFanWindow);
+            let mut tower_init = Vec::new();
             tower::emit(
-                output,
+                &mut tower_init,
                 state,
                 tower::Event::Initialize,
                 tower::Input {
@@ -144,13 +130,17 @@
                     spacing: chunk_perimeter_spacing,
                 },
             )?;
+            if !tower_init.is_empty() {
+                sink.send(Stage1Msg::Direct { bytes: tower_init, filter_fan: true });
+            }
             first_group = false;
         }
         // The cooling rewrite window opens after the preamble (the start
         // g-code is not part of the layer's buffered extrusions).
-        let layer_output_start = output.len();
-        cooling.begin_layer(output, cooling_layer_index);
-        state.part_fan_speed = cooling.provisional_part_speed();
+        let mut layer_buf = Vec::with_capacity(layer_cap);
+        layer_buf.extend_from_slice(cooling::PART_FAN_MARKER);
+        let output = &mut layer_buf;
+        let layer_output_start = 0usize;
         // `GCode.cpp:6610–6644,6732`: change_layer uses the first physical
         // object layer (or support), not the Z used to group and order the chunk.
         let slicing = traversal.objects[entries[0].object_index].slicing_parameters();
@@ -245,7 +235,7 @@
                 output, state, (timelapse_context, &instances), &layer_tools.extruders,
             )?;
             state.feedrate.check(traversal)?;
-            cooling_result::finish_layer(&mut cooling, &mut fan_chunks, output, layer_output_start, cooling_buffer_flush);
+            cooling_result::send_layer(sink, &mut layer_cap, layer_buf, (cooling_layer_index, cooling_buffer_flush), Vec::new());
             previous_layer_z = layer_z;
             chunk_index += 1;
             state.adaptive_pa_layer = chunk_index;
@@ -281,8 +271,9 @@
         let last_tool = by_tool.last().map(|(tool, _)| *tool);
         let mut final_entry = entries[0];
         let mut wrapping_inserted = false;
+        let mut extrusion_tools = Vec::new();
         for (tool, tool_entries) in &mut by_tool {
-            cooling.hybrid.extrusion(*tool);
+            if track_hybrid { extrusion_tools.push(*tool); }
             if let Some(instances) = &filament_instances {
                 state.filament_instances_code = instances.encode_skip_flush(
                     state.tags.is_bbl(),
@@ -390,7 +381,7 @@
         )?;
         layer_end::emit_if_missing(output, state, timelapse_gate.traditional_timelapse, timelapse_context)?;
         state.feedrate.check(traversal)?;
-        cooling_result::finish_layer(&mut cooling, &mut fan_chunks, output, layer_output_start, cooling_buffer_flush);
+        cooling_result::send_layer(sink, &mut layer_cap, layer_buf, (cooling_layer_index, cooling_buffer_flush), extrusion_tools);
         if state.wipe_tower.is_some() {
             final_chunk = Some((tool_ordering, final_entry, chunk_slices, chunk_perimeter_spacing));
         }

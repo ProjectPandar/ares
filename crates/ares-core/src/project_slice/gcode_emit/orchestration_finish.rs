@@ -51,36 +51,126 @@ pub(in crate::project_slice) fn final_gcode_replacement(
     Ok(replacement)
 }
 
-pub(super) fn finish_to_sink(
-    output: Vec<u8>,
-    state: &motion::EmitState,
-    traversal: &PreparedPostClassicTraversal,
-    (nozzle_groups, (record_moves, tower_statistics), hybrid): (
-        &[tool_ordering::NozzleGroup],
-        (bool, (f64, f64)),
-        &hybrid::HybridLookups,
+pub(super) struct TailInputs<'a> {
+    pub(super) traversal: &'a PreparedPostClassicTraversal,
+    pub(super) metadata: crate::GenerationMetadata,
+    pub(super) first_layer_bounds: Option<footprint::FirstLayerBounds>,
+    pub(super) max_layer_z: f64,
+    pub(super) tail_layer_count: usize,
+    pub(super) is_bbl: bool,
+    pub(super) export_config: Option<&'a [u8]>,
+}
+
+pub(super) fn emit_tail(
+    state: &mut motion::EmitState,
+    inputs: TailInputs<'_>,
+) -> Result<(Vec<u8>, (f64, f64)), SliceError> {
+    let TailInputs {
+        traversal,
+        metadata,
+        first_layer_bounds,
+        max_layer_z,
+        tail_layer_count,
+        is_bbl,
+        export_config,
+    } = inputs;
+    if state.contour_z_too_low {
+        // GCode.cpp:7025/7233, OrcaSlicer.cpp:6286-6291: export failure, not config admission.
+        let settings = &traversal.resolved.views.full;
+        return Err(SliceError::Slicing {
+            message: "GCode: very low z".to_owned(),
+            plate_index: traversal.project.first_plate_id(),
+            layer_height: f64::from(settings.process.object.layer_height.0 as f32),
+            wall_loops: settings.process.region.wall_loops.0,
+            sparse_infill_density: f64::from(
+                settings.process.region.sparse_infill_density.0 as f32,
+            ),
+        });
+    }
+    let mut tail = Vec::with_capacity(4096);
+    motion::retract_for_print_end(&mut tail, state);
+    state.feedrate.check(traversal)?;
+    motion::append_exclude_end(&mut tail, state);
+    let end_position = (state.x, state.y, state.writer_z.unwrap_or(state.layer_z));
+    finish::append(
+        &mut tail,
+        state,
+        traversal,
+        max_layer_z,
+        finish::FinishContext {
+            metadata,
+            first_layer_bounds,
+            position: end_position,
+        },
+    )?;
+    machine::append_completion_controls(&mut tail, traversal, state);
+    tail.extend_from_slice(super::processor::LAST_M73_TAG.as_bytes());
+    tail.extend_from_slice(b"\n; EXECUTABLE_BLOCK_END\n\n");
+    if !is_bbl && let Some(config) = export_config {
+        tail.extend_from_slice(config);
+    }
+    let tower_statistics = finish::append_filament_stats(&mut tail, traversal, state);
+    finish::append_compatible_stats(
+        &mut tail,
+        traversal,
+        tail_layer_count,
+        state.wipe_tower.as_ref().map_or_else(
+            || state.initial_filaments.total_toolchanges(),
+            wipe_tower::Integration::tool_changes,
+        ),
+    );
+    tail.push(b'\n');
+    Ok((tail, tower_statistics))
+}
+
+pub(super) fn build_processor_config<'a>(
+    (is_bbl, writer_extruders, layered_group): (
+        bool,
+        Vec<usize>,
+        Option<&'a tool_ordering::layered_group::LayeredNozzleGroupResult>,
     ),
-    (context, sink): (&mut crate::SlicerContext<'_>, &mut dyn crate::GCodeSink),
-) -> Result<crate::StreamedGCode, SliceError> {
+    traversal: &'a PreparedPostClassicTraversal,
+    nozzle_groups: &'a [tool_ordering::NozzleGroup],
+    nozzle_counts: &'a [i64],
+    record_moves: bool,
+) -> (processor::ProcessorLimits, processor::ProcessorConfig<'a>) {
     let settings = &traversal.resolved.views.full;
-    let nozzle_counts = super::tool_ordering::nozzle_count(traversal);
-    let load_time = settings.printer.gcode.machine_load_filament_time.0;
-    let post_process = (true, load_time);
-    let limits = processor::ProcessorLimits::from_traversal(traversal, state.tags.is_bbl());
-    let mut config = limits
+    let limits = processor::ProcessorLimits::from_traversal(traversal, is_bbl);
+    let config = limits
         .with_settings(settings)
         .retraction(processor::RetractionValues::from_gcode(
             &traversal.resolved.views.runtime_gcode,
         ))
-        .writer_extruders(state.extruders.ids().to_vec())
-        .tower_statistics(tower_statistics)
+        .writer_extruders(writer_extruders)
         .recording_moves(record_moves)
         .mass_locator(record_moves.then(|| super::object_mass::Locator::new(traversal)))
         .pre_heating(traversal.resolved.views.runtime_gcode.enable_pre_heating.0)
         .nozzle_groups(nozzle_groups)
-        .layered_group(state.layered_group.as_ref())
-        .nozzle_counts(&nozzle_counts);
-    config.diagnostics = context
+        .layered_group(layered_group)
+        .nozzle_counts(nozzle_counts);
+    (limits, config)
+}
+
+pub(super) fn finish_to_sink<'a>(
+    output: Vec<u8>,
+    state: &motion::EmitState,
+    traversal: &'a PreparedPostClassicTraversal,
+    (limits, config, precomputed, hybrid): (
+        processor::ProcessorLimits,
+        &'a processor::ProcessorConfig<'a>,
+        Option<processor::PrecomputedPass1<'a>>,
+        &hybrid::HybridLookups,
+    ),
+    ((record_moves, tower_statistics), context, sink): (
+        (bool, (f64, f64)),
+        &mut crate::SlicerContext<'_>,
+        &mut dyn crate::GCodeSink,
+    ),
+) -> Result<crate::StreamedGCode, SliceError> {
+    let settings = &traversal.resolved.views.full;
+    let load_time = settings.printer.gcode.machine_load_filament_time.0;
+    let post_process = (true, load_time, tower_statistics);
+    let diagnostics = context
         .gcode_diagnostic
         .map(|report| hybrid::ExportDiagnostics {
             report,
@@ -93,8 +183,8 @@ pub(super) fn finish_to_sink(
     // `placeholder_parser_process` `GCode.cpp:3920-3933`).
     if !state.failed_templates.is_empty() {
         // Native already processed the emitted lines before throwing (GCode.cpp:2963–2968).
-        if config.diagnostics.is_some() {
-            processor::filament_change::report_failed_export(&output, &config);
+        if let Some(diagnostics) = diagnostics {
+            processor::filament_change::report_failed_export(&output, config, diagnostics);
         }
         return Err(template_failure::from_failed_templates(
             &state.failed_templates,
@@ -116,8 +206,8 @@ pub(super) fn finish_to_sink(
         let mut result = processor::process_to_sink(
             output,
             post_process,
-            &config,
-            Some(traversal),
+            config,
+            (Some(traversal), precomputed, diagnostics),
             &mut pristine,
         )?;
         let gcode = if let Some(text) = final_gcode_replacement(&pristine, context)? {
@@ -134,7 +224,13 @@ pub(super) fn finish_to_sink(
         sink.flush()?;
         result
     } else {
-        processor::process_to_sink(output, post_process, &config, Some(traversal), sink)?
+        processor::process_to_sink(
+            output,
+            post_process,
+            config,
+            (Some(traversal), precomputed, diagnostics),
+            sink,
+        )?
     };
     result.result.extruder_colors = processor::extruder_colors(&settings.filament.gcode);
     if let Some(warning) = processor::exclusion_volume_result::export_warning(&result.result) {

@@ -187,50 +187,32 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     Ok(state)
 }
 
-pub(super) fn apply_post_filters(
-    mut output: Vec<u8>,
-    (filtered_layers_start, fan_chunks): (usize, &fan_chunks::LayerChunks),
-    fan_mover_handle: Option<&mut fan_mover::FanMover>,
+pub(super) fn uses_adaptive_pa(
     traversal: &PreparedPostClassicTraversal,
     state: &motion::EmitState,
-) -> Vec<u8> {
-    let run_adaptive_pa = !traversal.resolved.views.full.process.print.spiral_mode.0
+) -> bool {
+    !traversal.resolved.views.full.process.print.spiral_mode.0
         && state
             .extruders
             .ids()
             .iter()
-            .any(|&tool| adaptive_pa::enabled(&traversal.resolved.views.full, tool));
-    match (fan_mover_handle, run_adaptive_pa) {
-        (None, false) => {}
-        (Some(mover), false) => {
-            let mut rebuilt = Vec::with_capacity(output.len());
-            rebuilt.extend_from_slice(&output[..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, &mut rebuilt);
-            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
-            output = rebuilt;
-        }
-        (None, true) => {
-            let mut rebuilt = Vec::with_capacity(output.len());
-            rebuilt.extend_from_slice(&output[..filtered_layers_start]);
-            adaptive_pa::process_into(
-                &output[filtered_layers_start..fan_chunks.end],
-                traversal,
-                state,
-                &mut rebuilt,
-            );
-            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
-            output = rebuilt;
-        }
-        (Some(mover), true) => {
-            let mut fan_layers = Vec::with_capacity(fan_chunks.end - filtered_layers_start);
-            fan_layers.extend_from_slice(&output[filtered_layers_start..fan_chunks.start]);
-            fan_chunks.process_into(mover, &output, &mut fan_layers);
-            let mut rebuilt = Vec::with_capacity(output.len());
-            rebuilt.extend_from_slice(&output[..filtered_layers_start]);
-            adaptive_pa::process_into(&fan_layers, traversal, state, &mut rebuilt);
-            rebuilt.extend_from_slice(&output[fan_chunks.end..]);
-            output = rebuilt;
-        }
-    }
-    output
+            .any(|&tool| adaptive_pa::enabled(&traversal.resolved.views.full, tool))
+}
+
+pub(super) fn apply_adaptive_pa(
+    output: Vec<u8>,
+    (filtered_layers_start, fan_end): (usize, usize),
+    traversal: &PreparedPostClassicTraversal,
+    state: &motion::EmitState,
+) -> Vec<u8> {
+    let mut rebuilt = Vec::with_capacity(output.len());
+    rebuilt.extend_from_slice(&output[..filtered_layers_start]);
+    adaptive_pa::process_into(
+        &output[filtered_layers_start..fan_end],
+        traversal,
+        state,
+        &mut rebuilt,
+    );
+    rebuilt.extend_from_slice(&output[fan_end..]);
+    rebuilt
 }

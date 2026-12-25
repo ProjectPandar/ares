@@ -1,9 +1,6 @@
 //! Active layer id and flush flag of `GCode.cpp::process_layer` LayerResult.
 
-use super::{
-    super::{cooling::CoolingState, fan_chunks::LayerChunks},
-    schedule::LayerToPrint,
-};
+use super::schedule::LayerToPrint;
 use crate::project_slice::{
     perimeters::classic::traversal::PreparedPostClassicTraversal,
     support_material::InstalledSupportLayer,
@@ -40,24 +37,45 @@ pub(super) fn metadata(
     (layer_id, object.is_some() || raft || last_layer)
 }
 
-pub(super) fn finish_layer(
-    cooling: &mut CoolingState,
-    fan_chunks: &mut LayerChunks,
-    output: &mut Vec<u8>,
-    layer_start: usize,
-    flush: bool,
+pub(super) fn send_transition(
+    sink: &mut super::PipelineSink<'_>,
+    startup: &mut Vec<u8>,
+    first_group: bool,
+    (plr, transition_buf): (Vec<u8>, Vec<u8>),
+    reset: super::cooling::ResetToolState,
 ) {
-    cooling.finish_layer(output, layer_start, flush);
-    fan_chunks.record_flush(output.len());
+    if first_group {
+        startup.extend_from_slice(&plr);
+        startup.extend_from_slice(&transition_buf);
+    } else {
+        if !plr.is_empty() {
+            sink.send(super::Stage1Msg::Direct {
+                bytes: plr,
+                filter_fan: true,
+            });
+        }
+        if !transition_buf.is_empty() {
+            sink.send(super::Stage1Msg::Direct {
+                bytes: transition_buf,
+                filter_fan: false,
+            });
+        }
+    }
+    sink.send(super::Stage1Msg::ResetForObject(reset));
 }
 
-pub(super) fn empty_layer(
-    cooling: &mut CoolingState,
-    fan_chunks: &mut LayerChunks,
-    output: &mut Vec<u8>,
-    layer_index: usize,
-    last_layer: bool,
+pub(super) fn send_layer(
+    sink: &mut super::PipelineSink<'_>,
+    layer_cap: &mut usize,
+    raw: Vec<u8>,
+    (layer_index, flush): (usize, bool),
+    extrusion_tools: Vec<usize>,
 ) {
-    cooling.empty_layer(output, layer_index, last_layer);
-    fan_chunks.record_flush(output.len());
+    *layer_cap = (*layer_cap).max(raw.len());
+    sink.send(super::Stage1Msg::Layer {
+        raw,
+        layer_index,
+        flush,
+        extrusion_tools,
+    });
 }

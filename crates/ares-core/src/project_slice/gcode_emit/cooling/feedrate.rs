@@ -35,6 +35,31 @@ pub(super) struct Config {
     pub(super) keep_markers: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::project_slice::gcode_emit) struct ResetToolState {
+    tool: usize,
+    position: [f32; 7],
+}
+
+impl ResetToolState {
+    pub(in crate::project_slice::gcode_emit) fn from_writer(
+        writer: &super::super::motion::EmitState,
+    ) -> Self {
+        Self {
+            tool: writer.extruders.active_id(),
+            position: [
+                writer.x as f32,
+                writer.y as f32,
+                writer.writer_z.unwrap_or(writer.layer_z) as f32,
+                0.0,
+                (writer.options.travel_feedrate / 60.0) as f32,
+                0.0,
+                0.0,
+            ],
+        }
+    }
+}
+
 pub(super) struct State {
     adjustments: Vec<Adjustment>,
     sorted_lines: Vec<CoolingLine>,
@@ -81,17 +106,9 @@ impl State {
         self.toolchange_prefix
     }
 
-    pub(super) fn reset_tool(&mut self, writer: &super::super::motion::EmitState) {
-        self.current_tool = writer.extruders.active_id();
-        self.position = [
-            writer.x as f32,
-            writer.y as f32,
-            writer.writer_z.unwrap_or(writer.layer_z) as f32,
-            0.0,
-            (writer.options.travel_feedrate / 60.0) as f32,
-            0.0,
-            0.0,
-        ];
+    pub(super) fn reset_tool_state(&mut self, reset: ResetToolState) {
+        self.current_tool = reset.tool;
+        self.position = reset.position;
     }
 
     /// Accepted tool id bound, matching `parse::layer`'s

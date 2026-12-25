@@ -4,7 +4,7 @@ use super::{super::hybrid::ExportDiagnostics, GCodeFlavor, ProcessorConfig};
 
 pub(super) struct FilamentChange<'a> {
     map: &'a [crate::options::OrcaInt],
-    tools: ToolCommands<'a>,
+    tools: ToolCommands,
     physical: Option<usize>,
     current: [Option<usize>; 64],
     last: [Option<usize>; 64],
@@ -19,7 +19,7 @@ impl<'a> FilamentChange<'a> {
     pub(super) fn new(config: &ProcessorConfig<'a>, load: f64) -> Self {
         Self {
             map: &config.settings.project.gcode.filament_map.0,
-            tools: ToolCommands::new(config.settings, config.diagnostics),
+            tools: ToolCommands::new(config.settings),
             physical: None,
             current: [None; 64],
             last: [None; 64],
@@ -39,40 +39,47 @@ impl<'a> FilamentChange<'a> {
         self.physical.map_or(-1, |id| id as i32)
     }
 
-    #[inline]
-    pub(super) fn observe_non_tool_line(&mut self, line: &str) {
-        if let Some(diagnostics) = &mut self.tools.diagnostics {
-            diagnostics.line(line);
-        }
-    }
-
     /// Returns the selected filament and the change's extra time.
-    pub(super) fn command(&mut self, code: &str, line: &str) -> Option<(usize, f32)> {
+    pub(super) fn command(
+        &mut self,
+        code: &str,
+        line: &str,
+        diagnostics: Option<&ExportDiagnostics<'_>>,
+    ) -> Option<(usize, f32)> {
         let command = self.tools.command(code, line)?;
         if unloads_filament(code) {
             // Upstream sets this before consulting its unload-time getter.
             self.unloaded = true;
         }
-        let filament = match self.tools.selected_filament(command) {
+        let filament = match self.tools.selected_filament(command, diagnostics) {
             Some(filament) => filament,
             // `GCodeProcessor.cpp:1829` binds M1020 to the same
             // filament-change accounting as T (`:5444-5466`).
             None => m1020_filament(command, code, self.tools.count)?,
         };
-        self.select(filament)
+        self.select(filament, diagnostics)
     }
 
-    pub(super) fn elegoo_purge(&mut self, filament: usize, seconds: f32) -> Option<(usize, f32)> {
+    pub(super) fn elegoo_purge(
+        &mut self,
+        filament: usize,
+        seconds: f32,
+        diagnostics: Option<&ExportDiagnostics<'_>>,
+    ) -> Option<(usize, f32)> {
         self.unload = 0.0;
         self.load = seconds;
-        self.select(filament)
+        self.select(filament, diagnostics)
     }
 
     pub(super) fn physical_for(&self, filament: usize) -> usize {
         (self.map[filament].0 - 1) as usize
     }
 
-    fn select(&mut self, filament: usize) -> Option<(usize, f32)> {
+    fn select(
+        &mut self,
+        filament: usize,
+        diagnostics: Option<&ExportDiagnostics<'_>>,
+    ) -> Option<(usize, f32)> {
         let previous = self.physical.and_then(|id| self.current[id]);
         if previous == Some(filament) {
             return None;
@@ -106,7 +113,7 @@ impl<'a> FilamentChange<'a> {
                 extra += self.change;
             }
         }
-        if let Some(diagnostics) = self.tools.diagnostics {
+        if let Some(diagnostics) = diagnostics {
             diagnostics.change(filament);
         }
         Some((filament, extra))
@@ -156,27 +163,22 @@ fn m1020_filament(command: &str, code: &str, count: usize) -> Option<usize> {
         .filter(|filament| *filament < count)
 }
 
-struct ToolCommands<'a> {
+struct ToolCommands {
     count: usize,
     manual: bool,
     flavor: GCodeFlavor,
-    diagnostics: Option<ExportDiagnostics<'a>>,
 }
 
-impl<'a> ToolCommands<'a> {
-    fn new(settings: &crate::ProjectSettings, diagnostics: Option<ExportDiagnostics<'a>>) -> Self {
+impl ToolCommands {
+    fn new(settings: &crate::ProjectSettings) -> Self {
         Self {
             count: settings.filament.gcode.filament_diameter.0.len(),
             manual: settings.printer.gcode.manual_filament_change.0,
             flavor: settings.printer.gcode.gcode_flavor,
-            diagnostics,
         }
     }
 
-    fn command<'s>(&mut self, code: &'s str, line: &'s str) -> Option<&'s str> {
-        if let Some(diagnostics) = &mut self.diagnostics {
-            diagnostics.line(line);
-        }
+    fn command<'s>(&self, code: &'s str, line: &'s str) -> Option<&'s str> {
         // GCodeProcessor.cpp:4592–4598 passes the whole manual tag payload.
         if self.manual
             && let Some(tool) = line.strip_prefix("; MANUAL_TOOL_CHANGE ")
@@ -189,7 +191,11 @@ impl<'a> ToolCommands<'a> {
 
     // GCodeProcessor.cpp:2892–2920,7116–7149 registers both cases and
     // uses the unsigned prefix. Overflow leaves the initial zero unchanged.
-    fn selected_filament(&self, command: &str) -> Option<usize> {
+    fn selected_filament(
+        &self,
+        command: &str,
+        diagnostics: Option<&ExportDiagnostics<'_>>,
+    ) -> Option<usize> {
         let digits = command.strip_prefix(['T', 't'])?;
         let end = digits.bytes().take_while(u8::is_ascii_digit).count();
         if end == 0 {
@@ -200,7 +206,7 @@ impl<'a> ToolCommands<'a> {
             // Preserve the estimator's uppercase-only selection for valid changes.
             return command.starts_with('T').then_some(id as usize);
         }
-        if let Some(diagnostics) = self.diagnostics
+        if let Some(diagnostics) = diagnostics
             && !matches!(
                 (self.flavor, id),
                 (
@@ -221,14 +227,16 @@ impl<'a> ToolCommands<'a> {
 pub(in crate::project_slice::gcode_emit) fn report_failed_export(
     output: &[u8],
     config: &ProcessorConfig<'_>,
+    mut diagnostics: ExportDiagnostics<'_>,
 ) {
     let mut filaments = FilamentChange::new(config, 0.0);
     for line in std::str::from_utf8(output)
         .expect("generated G-code is UTF-8")
         .lines()
     {
+        diagnostics.line(line);
         let code = line.split(';').next().unwrap_or_default();
-        filaments.command(code, line);
+        filaments.command(code, line, Some(&diagnostics));
     }
 }
 

@@ -27,9 +27,11 @@ mod virtual_motion;
 use crate::options::GCodeFlavor;
 pub(super) use colors::extruder_colors;
 use estimate::Estimate;
-use motion_util::command_word;
+pub(super) use estimate::stream::StreamEstimate;
 use moves::{MoveRecorder, RecordMode};
 pub(super) use stats::DEFERRED_PLACEHOLDERS;
+
+pub(super) struct PrecomputedPass1<'a>(Estimate, MoveRecorder<'a>);
 
 pub(super) const FIRST_M73_TAG: &str = ";_GP_FIRST_LINE_M73_PLACEHOLDER";
 pub(super) const LAST_M73_TAG: &str = ";_GP_LAST_LINE_M73_PLACEHOLDER";
@@ -56,14 +58,12 @@ pub(super) struct ProcessorConfig<'a> {
     limits: ProcessorLimits,
     settings: &'a crate::ProjectSettings,
     pub(super) retraction: RetractionValues,
-    pub(super) diagnostics: Option<super::hybrid::ExportDiagnostics<'a>>,
     detect_layer_based_on_tag: bool,
     /// Also record `GCodeProcessorResult::moves` (`GCodeProcessor::process_file`).
     record_moves: bool,
     mass_locator: Option<super::object_mass::Locator<'a>>,
     /// `m_writer.extruders()` ids, sorted (`GCode.cpp:1904-1940`).
     writer_extruders: Vec<usize>,
-    tower_statistics: (f64, f64),
     /// `m_enable_pre_heating` of `finalize(true)` after the export (`GCodeProcessor.cpp:4000-4005`).
     pre_heating: bool,
     /// `nozzle_group_result.get_nozzle_from_id` consumed by `GCodeProcessor.cpp:2217-2223`.
@@ -80,13 +80,11 @@ impl ProcessorLimits {
             limits: self,
             settings,
             retraction: RetractionValues::from_settings(settings),
-            diagnostics: None,
             detect_layer_based_on_tag: settings.process.print.spiral_mode.0
                 || settings.project.gcode.has_scarf_joint_seam.0,
             record_moves: false,
             mass_locator: None,
             writer_extruders: Vec::new(),
-            tower_statistics: (0.0, 0.0),
             pre_heating: false,
             nozzle_group_result: &[],
             nozzle_counts: &[1],
@@ -96,51 +94,42 @@ impl ProcessorLimits {
 }
 
 impl<'a> ProcessorConfig<'a> {
-    pub(super) fn retraction(mut self, retraction: RetractionValues) -> Self {
-        self.retraction = retraction;
-        self
+    pub(super) fn retraction(self, retraction: RetractionValues) -> Self {
+        Self { retraction, ..self }
     }
-
-    pub(super) fn mass_locator(mut self, locator: Option<super::object_mass::Locator<'a>>) -> Self {
-        self.mass_locator = locator;
-        self
+    pub(super) fn mass_locator(
+        self,
+        mass_locator: Option<super::object_mass::Locator<'a>>,
+    ) -> Self {
+        Self {
+            mass_locator,
+            ..self
+        }
     }
-
     pub(super) fn recording_moves(self, record_moves: bool) -> Self {
         Self {
             record_moves,
             ..self
         }
     }
-
     pub(super) fn writer_extruders(self, writer_extruders: Vec<usize>) -> Self {
         Self {
             writer_extruders,
             ..self
         }
     }
-
-    pub(super) fn tower_statistics(self, tower_statistics: (f64, f64)) -> Self {
-        Self {
-            tower_statistics,
-            ..self
-        }
-    }
-
     pub(super) fn pre_heating(self, pre_heating: bool) -> Self {
         Self {
             pre_heating,
             ..self
         }
     }
-
     pub(super) fn nozzle_counts(self, nozzle_counts: &'a [i64]) -> Self {
         Self {
             nozzle_counts,
             ..self
         }
     }
-
     pub(super) fn nozzle_groups(
         self,
         nozzle_group_result: &'a [crate::project_slice::gcode_emit::tool_ordering::NozzleGroup],
@@ -150,7 +139,6 @@ impl<'a> ProcessorConfig<'a> {
             ..self
         }
     }
-
     pub(super) fn layered_group(
         self,
         layered_group: Option<
@@ -186,20 +174,25 @@ pub fn process_gcode(
             // `GCodeProcessor::apply_config` sets load time independently of
             // `finalize(bool)` (`GCodeProcessor.cpp:3217,3558-3560`).
             settings.printer.gcode.machine_load_filament_time.0,
+            (0.0, 0.0),
         ),
         &limits.with_settings(settings).recording_moves(true),
-        None,
+        (None, None, None),
         &mut out,
     )
     .expect("in-memory Vec<u8> GCodeSink cannot fail");
     streamed.into_processed(out)
 }
 
-pub(super) fn process_to_sink(
+pub(super) fn process_to_sink<'a>(
     output: Vec<u8>,
-    (post_process, machine_load_filament_time): (bool, f64),
-    config: &ProcessorConfig<'_>,
-    printable_area_check: Option<&super::PreparedPostClassicTraversal>,
+    (post_process, machine_load_filament_time, tower_statistics): (bool, f64, (f64, f64)),
+    config: &'a ProcessorConfig<'a>,
+    (printable_area_check, precomputed, diagnostics): (
+        Option<&super::PreparedPostClassicTraversal>,
+        Option<PrecomputedPass1<'a>>,
+        Option<super::hybrid::ExportDiagnostics<'_>>,
+    ),
     sink: &mut dyn crate::GCodeSink,
 ) -> Result<crate::StreamedGCode, crate::SliceError> {
     let limits = config.limits;
@@ -207,20 +200,24 @@ pub(super) fn process_to_sink(
     let record_moves = config.record_moves || config.pre_heating;
     let (bytes_written, processor_result, estimate, print_statistics) = {
         let text = std::str::from_utf8(&output).expect("generated G-code is UTF-8");
-        let record_mode = if record_moves {
-            RecordMode::Full
-        } else if moves::tags::text_has_custom_tag(text, limits.bbl_printer) {
-            RecordMode::CacheOnly
-        } else {
-            RecordMode::StatsOnly
-        };
-        let mut recorder = MoveRecorder::new(config, record_mode);
-        let mut estimate = Estimate::record(
-            text.lines(),
-            machine_load_filament_time,
-            config,
-            &mut recorder,
-        );
+        let PrecomputedPass1(mut estimate, recorder) = precomputed.unwrap_or_else(|| {
+            let mode = if record_moves {
+                RecordMode::Full
+            } else if moves::tags::text_has_custom_tag(text, limits.bbl_printer) {
+                RecordMode::CacheOnly
+            } else {
+                RecordMode::StatsOnly
+            };
+            let mut recorder = MoveRecorder::new(config, mode);
+            let estimate = Estimate::record(
+                text.lines(),
+                machine_load_filament_time,
+                config,
+                &mut recorder,
+                diagnostics,
+            );
+            PrecomputedPass1(estimate, recorder)
+        });
         let line_count = estimate.line_count;
         let print_statistics = summarize_estimate(&mut estimate, config.settings, |id| {
             config.writer_extruders.contains(&id)
@@ -233,7 +230,7 @@ pub(super) fn process_to_sink(
             estimate.total,
             &materials,
             config.settings.printer.gcode.time_cost.0,
-            config.tower_statistics,
+            tower_statistics,
         );
         let pass = export_stream::StreamPass {
             text,
@@ -299,6 +296,7 @@ pub(super) fn analyze_final_gcode(
         machine_load_filament_time,
         config,
         &mut recorder,
+        None,
     );
     let result = if config.record_moves {
         recorder.finish(std::convert::identity)
@@ -396,5 +394,5 @@ fn run_pass_two(
 
 fn is_progress_motion(line: &str) -> bool {
     let code = line.split(';').next().unwrap_or_default().trim();
-    matches!(command_word(code), "G0" | "G1" | "G2" | "G3")
+    matches!(motion_util::command_word(code), "G0" | "G1" | "G2" | "G3")
 }
