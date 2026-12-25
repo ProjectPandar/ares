@@ -172,6 +172,9 @@ pub(super) fn prepare_profile_slice(
         fit_tower,
     } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
+    let sliced_count = loaded
+        .cli_sliced_count
+        .unwrap_or_else(|| project.input.sliced_count());
     state::prepare_loaded_project_slice_with_validation(
         (loaded, fit_tower),
         (plate, Some(profile.printer_name())),
@@ -185,7 +188,7 @@ pub(super) fn prepare_profile_slice(
             fresh_plate_map_mode: project.uses_fresh_plate_map_mode(),
             skip_fresh_stl: project.input.skip_fresh_stl(),
             skip_objects: project.input.skip_objects().to_vec(),
-            sliced_count: project.input.sliced_count(),
+            sliced_count,
             arranged_without_rotations,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
@@ -325,13 +328,18 @@ pub(super) fn load_profile_slice(
         }
         super::ProjectInput::ReplacementCliBytes {
             arrange,
-            allow_rotations: plain_rotations,
-            align_to_y_axis: plain_align,
+            allow_rotations,
+            allow_multicolor_oneplate,
+            align_to_y_axis,
             ..
         } if plain_cli_load && !arrange.disabled() => crate::plater::arrange_cli_plain_project(
             loaded,
-            plain_rotations,
-            plain_align,
+            AssemblyArrangeOptions {
+                allow_rotations,
+                align_to_y_axis,
+                allow_multicolor_oneplate,
+                ..AssemblyArrangeOptions::default()
+            },
             Some((&preparation, project.overrides)),
         )?,
         // OrcaSlicer.cpp:5688-5727: a saved project is packed over the plates of the loaded printer.

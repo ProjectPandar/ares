@@ -187,6 +187,7 @@ pub(super) fn export(
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
+        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
         .with_model_metadata(&metadata)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default());
     #[cfg(target_os = "linux")]

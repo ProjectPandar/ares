@@ -76,7 +76,7 @@ impl Point3d {
         Self { x, y, z }
     }
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
     objects: Vec<ProjectObject>,
@@ -105,6 +105,8 @@ pub struct Project {
     pub(crate) cli_plate_data_src_present: bool,
     /// `--enable-timelapse`: a smooth timelapse reserves towers (`OrcaSlicer.cpp:4303-4306`).
     pub(crate) cli_enable_timelapse: bool,
+    /// Final `sliced_count` after repetition arrangement (`OrcaSlicer.cpp:6114,6181,6196,8130`).
+    pub(crate) cli_sliced_count: Option<Option<u32>>,
 }
 
 impl Project {
@@ -143,6 +145,7 @@ impl Project {
             cli_used_filaments: Default::default(),
             cli_plate_data_src_present: false,
             cli_enable_timelapse: false,
+            cli_sliced_count: None,
         }
     }
 

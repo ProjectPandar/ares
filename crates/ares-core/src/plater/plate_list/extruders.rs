@@ -82,6 +82,32 @@ impl PlateList {
         inputs: OutsideInputs<'_>,
         custom_gcode: bool,
     ) -> Result<Vec<i32>, SliceError> {
+        self.object_extruders(index, inputs, custom_gcode, |object| {
+            self.contains_any_totally(index, object, inputs)
+        })
+    }
+
+    /// `get_extruders_under_cli(true, config)`: also the objects that stick out of the plate
+    /// (`PartPlate.cpp:3266-3277`).
+    pub(in crate::plater) fn plate_extruders_under_cli(
+        &self,
+        index: usize,
+        inputs: OutsideInputs<'_>,
+    ) -> Result<Vec<i32>, SliceError> {
+        self.object_extruders(index, inputs, true, |object| {
+            Ok(self.plates[index].instances.iter().any(|&key| {
+                key.0 == object && inputs.0.objects()[object].instances()[key.1].is_printable()
+            }))
+        })
+    }
+
+    fn object_extruders(
+        &self,
+        index: usize,
+        inputs: OutsideInputs<'_>,
+        custom_gcode: bool,
+        counts: impl Fn(usize) -> Result<bool, SliceError>,
+    ) -> Result<Vec<i32>, SliceError> {
         let (project, config, _) = inputs;
         let mut extruders = Vec::new();
         if project.objects().is_empty() {
@@ -109,7 +135,7 @@ impl PlateList {
         };
         let support = config.option("enable_support").bool() || global("raft_layers") > 0;
         for (object_index, object) in project.objects().iter().enumerate() {
-            if !self.contains_any_totally(index, object_index, inputs)? {
+            if !counts(object_index)? {
                 continue;
             }
             for volume in object.volumes() {

@@ -34,7 +34,7 @@ impl super::Project {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ProjectDocuments {
     pub model_settings: ModelSettings,
     /// Raw `Metadata/project_settings.config` key/values, used to drive the

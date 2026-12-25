@@ -1,5 +1,8 @@
 use super::super::{ProjectInput, ProjectSource};
-use crate::{CliArrangeMode, Project, SliceError, options::ProcessPrintSequence, plater};
+use crate::{
+    CliArrangeMode, Project, SliceError, options::ProcessPrintSequence, plater,
+    project::assembly::AssemblyArrangeOptions,
+};
 
 pub(super) fn saved_project<'a>(
     source: &'a ProjectSource<'_>,
@@ -76,6 +79,7 @@ pub(super) fn arrange(
         if let ProjectInput::SavedCliBytes {
             arrange,
             allow_rotations,
+            allow_multicolor_oneplate,
             align_to_y_axis,
             ..
         } = input
@@ -83,8 +87,12 @@ pub(super) fn arrange(
         {
             return plater::arrange_cli_plain_project(
                 project,
-                allow_rotations,
-                align_to_y_axis,
+                AssemblyArrangeOptions {
+                    allow_rotations,
+                    align_to_y_axis,
+                    allow_multicolor_oneplate,
+                    ..AssemblyArrangeOptions::default()
+                },
                 preparation,
             );
         }
@@ -109,10 +117,11 @@ pub(super) fn arrange(
         ProjectInput::ReplacementCliBytes {
             arrange,
             allow_rotations,
+            allow_multicolor_oneplate,
             align_to_y_axis,
             ..
         } if matches!(arrange, CliArrangeMode::Force) || input.duplicate_count() > 0 => {
-            (allow_rotations, None, align_to_y_axis)
+            (allow_rotations, allow_multicolor_oneplate, align_to_y_axis)
         }
         _ => return Ok((project, false)),
     };

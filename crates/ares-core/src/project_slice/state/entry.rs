@@ -30,6 +30,10 @@ pub(in crate::project_slice) fn prepare_project_source(
     let loaded = load_project_source(source)?;
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
+    validation.sliced_count = loaded
+        .project
+        .cli_sliced_count
+        .unwrap_or(validation.sliced_count);
     prepare_loaded_project_slice_with_validation(
         (loaded.project, loaded.fit_tower),
         (loaded.plate, None),
