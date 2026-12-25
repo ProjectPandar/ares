@@ -120,16 +120,12 @@ pub(crate) struct OctreeMesh<'a> {
 }
 
 /// `FillAdaptive.cpp:1483-1531` — mesh already rotated into octree
-/// coordinates by the caller (`PrintObject.cpp:994-996`).
+/// coordinates in the centered `PrintObject` frame (`PrintObject.cpp:1191-1197`).
 pub(crate) fn build_octree(
     mesh: OctreeMesh<'_>,
     overhang_triangles: &[[f64; 3]],
     line_spacing: f64,
     support_overhangs_only: bool,
-    // The XY world-frame bbox center the caller subtracted before
-    // rotating the vertices (upstream `m_center_offset`,
-    // PrintObject.cpp:110); added back to the rotated cube centers.
-    world_offset: [f64; 3],
 ) -> Octree {
     // FillAdaptive.cpp:1495-1497: bbox size/center finish in Vec3f.
     let (cube_center, bbox_size) = float_bounds::of(mesh.vertices);
@@ -138,23 +134,7 @@ pub(crate) fn build_octree(
         overhang_triangles,
         line_spacing,
         support_overhangs_only,
-        (world_offset, cube_center, bbox_size),
-    )
-}
-
-// FillAdaptive.cpp:1495-1497: only the completed Vec3f bbox values widen.
-pub(crate) fn build_adaptive_octree(
-    mesh: OctreeMesh<'_>,
-    line_spacing: f64,
-    world_offset: [f64; 3],
-) -> Octree {
-    let (cube_center, bbox_size) = float_bounds::of(mesh.vertices);
-    build_octree_from_bounds(
-        mesh,
-        &[],
-        line_spacing,
-        false,
-        (world_offset, cube_center, bbox_size),
+        (cube_center, bbox_size),
     )
 }
 
@@ -163,7 +143,7 @@ fn build_octree_from_bounds(
     overhang_triangles: &[[f64; 3]],
     line_spacing: f64,
     support_overhangs_only: bool,
-    (world_offset, cube_center, bbox_size): ([f64; 3], [f64; 3], f64),
+    (cube_center, bbox_size): ([f64; 3], f64),
 ) -> Octree {
     let OctreeMesh {
         vertices: mesh_vertices,
@@ -222,29 +202,21 @@ fn build_octree_from_bounds(
                 max_depth,
             );
         }
-        // `FillAdaptive.cpp:1524-1528` — rotate the centers back to world
-        // coordinates and add the centering translation back so the cube
-        // centers share the frame of the layer surfaces.
+        // `FillAdaptive.cpp:1524-1528` — rotate the centers back into the
+        // centered `PrintObject` frame shared by the layer surfaces.
         let rot = octree_rotation_to_world();
-        let offset = world_offset;
-        transform_center(&mut octree.root_cube, rot, offset);
+        transform_center(&mut octree.root_cube, rot);
         octree.origin = rotate_point(rot, octree.origin);
     }
     octree
 }
 
-/// `FillAdaptive.cpp:1472-1480` — recursive center transform, plus the
-/// centering translation the upstream build applies through the mesh
-/// transform (the caller passed centered vertices).
-fn transform_center(cube: &mut Cube, rot: Matrix3, offset: [f64; 3]) {
-    let rotated = rotate_point(rot, cube.center);
-    cube.center = [
-        rotated[0] + offset[0],
-        rotated[1] + offset[1],
-        rotated[2] + offset[2],
-    ];
+/// `FillAdaptive.cpp:1472-1480` — recursive center rotation back to the
+/// centered `PrintObject` frame.
+fn transform_center(cube: &mut Cube, rot: Matrix3) {
+    cube.center = rotate_point(rot, cube.center);
     for child in cube.children.iter_mut().flatten() {
-        transform_center(child, rot, offset);
+        transform_center(child, rot);
     }
 }
 

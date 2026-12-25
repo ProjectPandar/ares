@@ -137,12 +137,12 @@ pub(in crate::project_slice) fn prepare_octrees(
 ) -> Result<(), crate::SliceError> {
     super::body_trees::prepare(&context)?;
     if context.spacing.body_trees.get().is_none() {
-        prepare_support(context);
+        prepare_support(context)?;
     }
     Ok(())
 }
 
-fn prepare_support(context: SupportPreparation<'_>) {
+fn prepare_support(context: SupportPreparation<'_>) -> Result<(), crate::SliceError> {
     let SupportPreparation {
         traversal,
         object_index,
@@ -160,10 +160,11 @@ fn prepare_support(context: SupportPreparation<'_>) {
         .map(f64::to_bits)
         .collect::<std::collections::BTreeSet<_>>();
     if spacings.is_empty() {
-        return;
+        return Ok(());
     }
     let mut triangles = Vec::new();
     // Source map/layer order and each candidate vector's original order.
+    // Surfaces come from `raw_intersections` in the centered `PrintObject` frame.
     for candidate in candidates.surfaces_by_layer.values().flatten() {
         let source = candidate.source;
         let slot = prelude.region_layer_record_index(RegionLayerIndex {
@@ -185,9 +186,9 @@ fn prepare_support(context: SupportPreparation<'_>) {
         ));
     }
     for bits in spacings {
-        traversal
-            .adaptive_octrees
-            .get_or_build((object_index, bits, OctreeKind::Support), || {
+        traversal.adaptive_octrees.get_or_try_build(
+            (object_index, bits, OctreeKind::Support),
+            || {
                 super::build_object_octree(
                     traversal,
                     object_index,
@@ -195,6 +196,8 @@ fn prepare_support(context: SupportPreparation<'_>) {
                     OctreeKind::Support,
                     &triangles,
                 )
-            });
+            },
+        )?;
     }
+    Ok(())
 }
