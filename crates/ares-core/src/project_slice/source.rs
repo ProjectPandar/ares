@@ -156,6 +156,7 @@ impl<'a> ProjectInput<'a> {
         match self {
             Self::ReplacementCliBytes { repetitions, .. }
             | Self::SavedCliBytes { repetitions, .. } => repetitions,
+            Self::Assembly(assembly) => assembly.repetitions,
             _ => 1,
         }
     }
@@ -216,23 +217,10 @@ impl<'a> ProjectInput<'a> {
                         None => crate::project::load_project_with_preparation(bytes, overrides)?,
                     },
                 };
-                // CLI::run collects the retained names only for BBL-family 3MFs.
-                let embedded_only = saved_cli && !project.documents().bbl_family_3mf;
-                if embedded_only && !overrides.is_empty() {
-                    preparation
-                        .bind_loaded_nozzle_count(&project.documents().project_settings_raw)?;
-                    project.apply_project_config(
-                        project.documents().project_settings_raw.clone(),
-                        overrides,
-                        false,
-                    )?;
-                } else if !embedded_only
-                    && refresh.is_none()
-                    && (saved_cli || system_catalog.is_some())
-                {
-                    input::apply_direct_catalog(
+                if refresh.is_none() {
+                    input::apply_saved_archive_catalog(
                         &mut project,
-                        (system_catalog, skip_modified_gcodes),
+                        (system_catalog, skip_modified_gcodes, saved_cli),
                         overrides,
                         connection_fields,
                         &mut preparation,
@@ -242,9 +230,19 @@ impl<'a> ProjectInput<'a> {
             }
             Self::Assembly(assembly) => match &assembly.source {
                 crate::project::assembly::AssemblySource::Archive(file) => {
-                    let (mut project, preparation) =
-                        crate::project::load_project_with_preparation(file.bytes, overrides)?;
-                    project.assemble_loaded_archive()?;
+                    // OrcaSlicer.cpp:2775-2860 refreshes retained BBL presets before :4911 assemble.
+                    let (mut project, mut preparation) =
+                        crate::project::load_project_for_profiles(file.bytes)?;
+                    if refresh.is_none() {
+                        input::apply_saved_archive_catalog(
+                            &mut project,
+                            (system_catalog, skip_modified_gcodes, true),
+                            overrides,
+                            RetainedConnectionFields::Reset,
+                            &mut preparation,
+                        )?;
+                    }
+                    project.assemble_loaded_archive(assembly.plate, self.duplicate_count())?;
                     Ok((project, preparation.for_overrides(overrides)))
                 }
                 crate::project::assembly::AssemblySource::Model(model)

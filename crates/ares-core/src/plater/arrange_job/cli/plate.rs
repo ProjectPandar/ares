@@ -1,6 +1,6 @@
 //! Arrange of one selected plate (`OrcaSlicer.cpp:5814-6093`).
 
-use super::{Prepared, cli_settings, pack_cli_plate_bed};
+use super::{Prepared, arrange_cli_assembly, cli_settings, pack_cli_plate_bed};
 use crate::arrangement::{ArrangePolygon, SCALING_FACTOR, arrange};
 use crate::geometry::{ExPolygon, Point, Polygon};
 use crate::options::PrinterStructure;
@@ -78,6 +78,52 @@ pub(crate) fn arrange_cli_project_plate(
             }
         }
     }
+}
+
+/// Arranges the object that `--assemble` made of a 3MF, with its repetitions.
+pub(crate) fn arrange_cli_assembled_archive(
+    project: Project,
+    assembly: &crate::Assembly<'_>,
+    preparation: Prepared<'_>,
+) -> Result<(Project, bool), SliceError> {
+    let options = assembly.arrange_options;
+    let Some(plate) = assembly.plate else {
+        return arrange_cli_assembly(project, options, preparation);
+    };
+    let index = plate_index(&project, plate)?;
+    let duplicate_count = u32::try_from(assembly.repetitions.saturating_sub(1)).unwrap_or(0);
+    let original = (duplicate_count > 0).then(|| {
+        let mut restored = project.clone();
+        restored.cli_sliced_count = Some(None);
+        restored
+    });
+    let project = match arrange_plate(
+        project,
+        index,
+        (
+            options.allow_rotations,
+            options.allow_multicolor_oneplate,
+            options.align_to_y_axis,
+        ),
+        duplicate_count,
+        preparation,
+    )? {
+        PlateArrangeOutcome::Fitted {
+            mut project,
+            fitted_count,
+            ..
+        } => {
+            if let Some(count) = fitted_count {
+                project.cli_sliced_count = Some(Some(count));
+            }
+            *project
+        }
+        PlateArrangeOutcome::RestoreOriginal => {
+            original.ok_or(SliceError::AssemblyArrangeFailed)?
+        }
+        PlateArrangeOutcome::Overflow => return Err(SliceError::AssemblyArrangeFailed),
+    };
+    Ok((project, !options.allow_rotations))
 }
 
 fn plate_index(project: &Project, plate: u32) -> Result<usize, SliceError> {

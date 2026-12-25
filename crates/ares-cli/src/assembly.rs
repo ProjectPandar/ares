@@ -100,11 +100,6 @@ fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
                 "Invalid params: --assemble needs at least one input model.",
             ));
         }
-        if args.orient.is_some() {
-            return Err(invalid(
-                "positional assembly requires --arrange 0 and no other transforms",
-            ));
-        }
     } else {
         return Err(invalid(
             "assembly parameters require --assemble or --load-assemble-list",
@@ -158,11 +153,6 @@ pub(super) async fn slice(
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
             })
     });
-    let placement = if directory.is_some() || (args.assemble && args.arrange != Some(0)) {
-        Placement::Arrange
-    } else {
-        Placement::None
-    };
     let destination_path = outputdir.map(|directory| directory.join("plate_1.gcode"));
     let destination = destination_path.as_deref().unwrap_or_else(|| args.output());
     let failure = |error| {
@@ -238,6 +228,31 @@ pub(super) async fn slice(
         args.allow_multicolor_oneplate,
         args.avoid_extrusion_cali_region,
     );
+    let saved = assembly
+        .archive()
+        .is_some_and(|archive| ares_core::is_bbl_family_3mf_input(archive.bytes));
+    // OrcaSlicer.cpp:2042-2046 slices every plate of the other inputs.
+    let selected = args.plate.or_else(|| {
+        let selection = args.selection.filter(|&selection| saved && selection > 0);
+        selection.map(|selection| selection as u32)
+    });
+    let destination_path =
+        outputdir.map(|directory| directory.join(format!("plate_{}.gcode", selected.unwrap_or(1))));
+    let destination = destination_path.as_deref().unwrap_or(destination);
+    let repetitions = args.repetitions.unwrap_or(1);
+    // A Bambu or Orca 3MF keeps its placement by default (`OrcaSlicer.cpp:1768,5051-5066,5325`).
+    let arrange = match args.arrange {
+        Some(0) => false,
+        Some(1) => true,
+        _ => !saved,
+    };
+    let arrange = args.assemble && (arrange || repetitions > 1);
+    let assembly = assembly.with_selected_plate(selected, repetitions, arrange);
+    let placement = if arrange {
+        Placement::Arrange
+    } else {
+        Placement::None
+    };
     if let Some(archive) = assembly.archive() {
         crate::check_positional_project_version(
             archive.bytes,
@@ -245,34 +260,44 @@ pub(super) async fn slice(
             args.output(),
         )?;
     }
-    let plate = args.plate.unwrap_or(1);
-    let upward_report = match assembly.archive() {
+    let plate = selected.unwrap_or(1);
+    let source = match assembly.archive() {
         Some(archive) => {
-            let source =
-                ares_core::UpwardMachineSource::from_project(archive.bytes).map_err(|error| {
-                    slice_error_to_failure(
-                        error,
-                        destination,
-                        #[cfg(target_os = "linux")]
-                        plate,
-                    )
-                })?;
-            match source {
-                Some(source) => source
-                    .select(ares_core::UpwardMachineInput::Embedded)
-                    .map_err(|error| {
-                        slice_error_to_failure(
-                            error,
-                            destination,
-                            #[cfg(target_os = "linux")]
-                            plate,
-                        )
-                    })?,
-                None => Vec::new(),
-            }
+            ares_core::UpwardMachineSource::from_project(archive.bytes).map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    destination,
+                    #[cfg(target_os = "linux")]
+                    plate,
+                )
+            })?
         }
+        None => None,
+    };
+    let upward_report = match source.as_ref() {
+        Some(source) => source
+            .select(ares_core::UpwardMachineInput::Embedded)
+            .map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    destination,
+                    #[cfg(target_os = "linux")]
+                    plate,
+                )
+            })?,
         None => Vec::new(),
     };
+    if repetitions > 1 && selected.is_none() {
+        diagnostics.error(format_args!(
+            "Invalid params: can not set repetitions when slice all."
+        ));
+        return Err(CliFailure::invalid_parameters(
+            #[cfg(target_os = "linux")]
+            destination,
+            String::new(),
+        )
+        .with_upward_report(upward_report));
+    }
     let settings_files = read_preset_list(args.load_settings.as_deref())?;
     let filament_files = read_preset_list(args.load_filaments.as_deref())?;
     let settings = as_load_settings_files(&settings_files);
@@ -299,6 +324,17 @@ pub(super) async fn slice(
     if args.progress {
         context.set_status_callback(&mut progress);
     }
+    let retained_catalog = if saved && settings.is_empty() && filaments.is_empty() {
+        let resources = crate::installed_resources::resolve(None)?;
+        crate::project_presets::retained_printer_catalog(
+            &resources,
+            args.datadir.as_deref(),
+            source.as_ref(),
+            false,
+        )?
+    } else {
+        None
+    };
     let output = ares_core::slice_assembly(
         &assembly,
         ares_core::LoadSettingsSliceRequest {
@@ -310,12 +346,13 @@ pub(super) async fn slice(
             catalog_json: None,
             loaded_sources: loaded_sources.as_ref(),
             uptodate: false,
-            plate: args.plate,
+            plate: selected,
             overrides: &args.print_overrides,
             placement,
-            orient: false,
+            orient: args.orient == Some(1) && args.orient_after_assemble,
             sliced_plate: &mut sliced_plate,
         },
+        retained_catalog.as_ref(),
         ares_core::GenerationMetadata::default(),
         context,
     )
@@ -328,7 +365,7 @@ pub(super) async fn slice(
             #[cfg(target_os = "linux")]
             plate,
         )
-        .with_upward_report(upward_report)
+        .with_upward_report(upward_report.clone())
     })?;
     fs::write(destination, output)?;
     let input = assembly.archive();
@@ -339,10 +376,10 @@ pub(super) async fn slice(
         crate::result_json::Success {
             strict_mode: false,
             output: destination,
-            plate: args.plate.unwrap_or(1),
-            plate_index: args.plate.unwrap_or(0),
+            plate,
+            plate_index: selected.unwrap_or(args.selection.unwrap_or(0) as u32),
             sliced_plate,
-            upward_machines: &[],
+            upward_machines: &upward_report,
             downward_machines: &[],
         },
     );

@@ -125,12 +125,17 @@ pub(super) fn load_project_source(
         )?;
     }
     use super::ProjectInput;
-    if matches!(source.input, ProjectInput::SavedCliBytes { .. })
+    let is_archive_assembly =
+        matches!(source.input, ProjectInput::Assembly(assembly) if assembly.archive().is_some());
+    if (matches!(source.input, ProjectInput::SavedCliBytes { .. }) || is_archive_assembly)
         && !project.documents().bbl_family_3mf
     {
-        // OrcaSlicer.cpp:1926,1978,2042–2046: plain inputs load grounded and unscoped.
+        // OrcaSlicer.cpp:1926,1978,2042–2046: plain inputs load grounded and unscoped;
+        // --assemble (:4925) replaces the object with a fresh Z=0 instance without re-grounding.
         source.plate = None;
-        project.ensure_import_objects_on_bed();
+        if !is_archive_assembly {
+            project.ensure_import_objects_on_bed();
+        }
         project.initialize_non_bbl_saved_cli_project_config();
     } else if matches!(
         source.input,
@@ -138,7 +143,7 @@ pub(super) fn load_project_source(
             | ProjectInput::ReplacementCliBytes { .. }
             | ProjectInput::SavedCliBytes { .. }
             | ProjectInput::ImportedThreeMf(_, crate::ThreeMfImportDecision::Project, _)
-    ) || matches!(source.input, ProjectInput::Assembly(assembly) if assembly.archive().is_some())
+    ) || is_archive_assembly
     {
         let filament_count = project.cli_filament_count();
         project.initialize_cli_loaded_project_config(filament_count, true);

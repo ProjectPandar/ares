@@ -54,7 +54,7 @@ pub(super) fn load_with_profile_preparation(
                     (None, project.edits),
                     upward_report,
                 )?;
-                loaded.assemble_loaded_archive()?;
+                loaded.assemble_loaded_archive(assembly.plate, project.input.duplicate_count())?;
                 Ok((loaded, preparation))
             }
             crate::project::assembly::AssemblySource::Model(model)
@@ -268,6 +268,7 @@ pub(super) fn load_profile_slice(
     if let super::ProjectInput::ReplacementCliBytes {
         arrange,
         allow_rotations,
+        allow_multicolor_oneplate,
         ..
     } = project.input
         && !plain_cli_load
@@ -278,7 +279,7 @@ pub(super) fn load_profile_slice(
         loaded = crate::plater::arrange_cli_project_plate(
             loaded,
             plate,
-            (allow_rotations, None, None),
+            (allow_rotations, allow_multicolor_oneplate, None),
             (
                 project.input.duplicate_count(),
                 project.input.skip_objects(),
@@ -297,6 +298,15 @@ pub(super) fn load_profile_slice(
                 )?,
                 !placement.arranged.is_empty() && !assembly.arrange_options.allow_rotations,
             ),
+            crate::project::assembly::AssemblySource::Archive(_)
+                if profile.placement == Placement::Arrange =>
+            {
+                crate::plater::arrange_cli_assembled_archive(
+                    loaded,
+                    assembly,
+                    Some((&preparation, project.overrides)),
+                )?
+            }
             crate::project::assembly::AssemblySource::Model(_)
                 if profile.placement == Placement::Arrange =>
             {

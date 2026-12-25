@@ -91,6 +91,7 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
             .index_of("export_stl")
             .zip(matches.index_of("selection"))
             .is_some_and(|(export, slice)| export < slice);
+        cli.direct.orient_after_assemble = orient_after_assemble(&matches);
     }
     if let Some(Commands::Slice(args)) = &mut cli.command
         && let Some(("slice", sub)) = matches.subcommand()
@@ -99,8 +100,18 @@ pub(crate) fn parse() -> (Cli, bool, bool) {
             .index_of("export_stl")
             .zip(sub.index_of("selection"))
             .is_some_and(|(export, slice)| export < slice);
+        args.orient_after_assemble = orient_after_assemble(sub);
     }
     (cli, export_before_slice, info_before_slice)
+}
+
+/// Transforms run in argument order, and `--assemble` replaces the objects that an earlier
+/// `--orient` marked (`OrcaSlicer.cpp:4909-4936,4988-4996,8222-8226`).
+fn orient_after_assemble(matches: &clap::ArgMatches) -> bool {
+    matches
+        .index_of("orient")
+        .zip(matches.index_of("assemble"))
+        .is_some_and(|(orient, assemble)| orient > assemble)
 }
 
 pub(crate) fn require_single_input(inputs: &[PathBuf]) {
@@ -326,6 +337,8 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) export_3mf_before_slice: bool,
     #[arg(skip)]
     pub(crate) export_stl_before_slice: bool,
+    #[arg(skip)]
+    pub(crate) orient_after_assemble: bool,
     #[arg(skip)]
     pub(crate) action_order: Vec<&'static str>,
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help", "strict", "load_assemble_list", "assemble"])]

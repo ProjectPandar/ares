@@ -152,7 +152,7 @@ impl ObjectIdCounter {
     }
 
     /// The instance that `--assemble` adds before it copies the volumes, which keep their IDs.
-    pub(super) fn assembled_instance(mut self) -> u32 {
+    pub(super) fn assembled_instance(&mut self) -> u32 {
         // The plate list, its unprintable plate, and the first plate with its print
         // (`OrcaSlicer.cpp:4348`, `PartPlate.cpp:5966-5994`).
         self.0 += 3 + PRINT;
@@ -160,6 +160,21 @@ impl ObjectIdCounter {
         self.0 += 2;
         self.add_object();
         self.add_instance()
+    }
+
+    /// The models that follow `--assemble` when its object is repeated: the backup manager's model
+    /// and wipe tower, started by the replaced model (`Model.cpp:231-237`), the vector insertion's
+    /// wipe tower, and `original_model` with its wipe tower (`OrcaSlicer.cpp:4934-4935,5627`).
+    pub(super) fn start_duplicates(&mut self) {
+        self.0 += 2 + 1 + 2;
+    }
+
+    /// `Model::add_object(const ModelObject&)` of an assembled object; returns its instance.
+    pub(super) fn add_duplicate(&mut self, volumes: usize) -> u32 {
+        self.add_object_volumes(volumes);
+        let instance = self.add_instance();
+        self.add_layer_height_profile();
+        instance
     }
 
     /// A model of its own, such as the one that reads an OBJ of an assemble list.

@@ -1,7 +1,7 @@
 mod assembly_list;
 mod plate;
 pub(crate) use assembly_list::place_cli_assembly_list;
-pub(crate) use plate::arrange_cli_project_plate;
+pub(crate) use plate::{arrange_cli_assembled_archive, arrange_cli_project_plate};
 
 use super::{ArrangeOrigin, ArrangeScope, ArrangeSettings, PlaterSession};
 use crate::arrangement::{

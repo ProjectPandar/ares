@@ -7,9 +7,10 @@
 mod belt_regions;
 mod cli;
 pub(crate) use cli::{
-    arrange_cli_assembly, arrange_cli_plain_project, arrange_cli_plain_project_with_order,
-    arrange_cli_project_plate, arrange_cli_saved_project, arrange_cli_stl,
-    arrange_cli_stl_with_options, arrange_cli_stl_with_options_prepared, place_cli_assembly_list,
+    arrange_cli_assembled_archive, arrange_cli_assembly, arrange_cli_plain_project,
+    arrange_cli_plain_project_with_order, arrange_cli_project_plate, arrange_cli_saved_project,
+    arrange_cli_stl, arrange_cli_stl_with_options, arrange_cli_stl_with_options_prepared,
+    place_cli_assembly_list,
 };
 mod finalize;
 mod imex;

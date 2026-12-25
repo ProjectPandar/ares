@@ -147,6 +147,10 @@ pub(crate) struct SliceArgs {
     #[arg(skip)]
     pub(crate) export_stl_before_slice: bool,
     #[arg(skip)]
+    pub(crate) repetitions: Option<i32>,
+    #[arg(skip)]
+    pub(crate) orient_after_assemble: bool,
+    #[arg(skip)]
     pub(crate) print_overrides: ares_core::ConfigOverrides,
     #[arg(value_name = "INPUT")]
     pub(crate) inputs: Vec<PathBuf>,
@@ -210,6 +214,8 @@ impl super::DirectSliceArgs {
             load_slicedata: self.load_slicedata,
             export_slicedata: self.export_slicedata,
             export_stl_before_slice: self.export_stl_before_slice,
+            repetitions: self.repetitions,
+            orient_after_assemble: self.orient_after_assemble,
             print_overrides: self.print_overrides,
             inputs: self.inputs,
         }

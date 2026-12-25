@@ -10,6 +10,7 @@ use crate::{GenerationMetadata, SliceError, SlicerContext};
 pub async fn slice_assembly(
     assembly: &crate::Assembly<'_>,
     request: LoadSettingsSliceRequest<'_>,
+    system_catalog: Option<&crate::PresetCatalogHandle>,
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,
 ) -> Result<Vec<u8>, SliceError> {
@@ -72,7 +73,7 @@ pub async fn slice_assembly(
         sliced_plate,
     };
     let input = ProjectInput::Assembly(assembly);
-    if request.placement != Placement::Arrange
+    if (request.placement != Placement::Arrange || assembly.archive().is_some())
         && request.settings.is_empty()
         && request.filaments.is_empty()
     {
@@ -83,7 +84,7 @@ pub async fn slice_assembly(
                 plate: request.plate,
                 profile: None,
                 refresh: None,
-                system_catalog: None,
+                system_catalog,
                 overrides: request.overrides,
                 validate_print: true,
                 validate_post_process: input.has_embedded_3mf(),
@@ -93,7 +94,7 @@ pub async fn slice_assembly(
                 allow_mix_temp: false,
                 cli: true,
                 cli_mixed_filament_checks: true,
-                orient: false,
+                orient: request.orient,
                 upward: None,
                 sliced_plate: Some(request.sliced_plate),
                 max_triangle_count: 0,

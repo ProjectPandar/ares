@@ -75,6 +75,13 @@ pub(super) fn arrange(
     input: ProjectInput<'_>,
     (plate, refreshed, old_clearance, preparation): ArrangeContext<'_>,
 ) -> Result<(Project, bool), SliceError> {
+    if let ProjectInput::Assembly(assembly) = input {
+        return if assembly.arrange {
+            plater::arrange_cli_assembled_archive(project, assembly, preparation)
+        } else {
+            Ok((project, false))
+        };
+    }
     if !project.documents().bbl_family_3mf {
         if let ProjectInput::SavedCliBytes {
             arrange,

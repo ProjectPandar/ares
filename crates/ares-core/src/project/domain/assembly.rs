@@ -78,6 +78,9 @@ pub struct AssemblyFile<'a> {
 pub struct Assembly<'a> {
     pub(crate) source: AssemblySource<'a>,
     pub(crate) arrange_options: AssemblyArrangeOptions,
+    pub(crate) plate: Option<u32>,
+    pub(crate) repetitions: i32,
+    pub(crate) arrange: bool,
     pub(crate) obj_colours: Vec<[f32; 4]>,
 }
 
@@ -117,6 +120,20 @@ impl Assembly<'_> {
             avoid_extrusion_cali_region,
         };
 
+        self
+    }
+
+    /// Assembles the objects of `plate` only and prints the result `repetitions` times on it.
+    #[must_use]
+    pub fn with_selected_plate(
+        mut self,
+        plate: Option<u32>,
+        repetitions: i32,
+        arrange: bool,
+    ) -> Self {
+        self.plate = plate;
+        self.repetitions = repetitions;
+        self.arrange = arrange;
         self
     }
 }
@@ -162,6 +179,9 @@ impl<'a> Assembly<'a> {
             return Ok(Self {
                 source: AssemblySource::Archive(*file),
                 arrange_options: AssemblyArrangeOptions::default(),
+                plate: None,
+                repetitions: 1,
+                arrange: false,
                 obj_colours: Vec::new(),
             });
         }
@@ -202,6 +222,9 @@ impl<'a> Assembly<'a> {
         Ok(Self {
             source: AssemblySource::Model(Box::new(project)),
             arrange_options: AssemblyArrangeOptions::default(),
+            plate: None,
+            repetitions: 1,
+            arrange: false,
             obj_colours: Vec::new(),
         })
     }
@@ -276,6 +299,9 @@ impl<'a> Assembly<'a> {
                 },
             ),
             arrange_options: AssemblyArrangeOptions::default(),
+            plate: None,
+            repetitions: 1,
+            arrange: false,
             obj_colours,
         })
     }
