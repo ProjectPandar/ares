@@ -1,4 +1,4 @@
-use super::{PlateMetadata, Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
+use super::{Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
 use crate::{
     AmfLoadError, OrcaInt, SliceError,
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
@@ -11,8 +11,8 @@ pub struct Prepared {
     objects: Vec<ProjectObject>,
     clones: u32,
     slot: Option<OrcaInt>,
-    /// Plate presence and count of the plain 3MF these objects come from.
-    plates: Option<(bool, usize)>,
+    /// Plate records of the plain 3MF these objects come from.
+    plates: Option<super::cli_saved::LastThreeMfPlates>,
 }
 
 /// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
@@ -152,11 +152,19 @@ impl CliModel {
         }
     }
 
-    /// Plate presence and count of a plain 3MF; no other fresh model has any.
-    pub(super) fn plain_plates(&self) -> Option<(bool, usize)> {
+    /// Plate records of a plain 3MF; no other fresh model has any.
+    pub(super) fn plain_plates(&self) -> Option<super::cli_saved::LastThreeMfPlates> {
         match self {
-            Self::Plain(project, _) => Some((project.has_plate_records, project.plates.len())),
-            Self::Prepared(prepared) => prepared.plates,
+            Self::Plain(project, _) => Some(super::cli_saved::LastThreeMfPlates {
+                has_records: project.has_plate_records,
+                plate_ids: project
+                    .plates
+                    .iter()
+                    .map(super::PlateMetadata::id)
+                    .collect(),
+                settings: project.documents.model_settings.plates.clone(),
+            }),
+            Self::Prepared(prepared) => prepared.plates.clone(),
             _ => None,
         }
     }
@@ -282,13 +290,7 @@ impl Project {
             return Self::merge_saved_project(*project, models);
         }
         let cli_used_filaments = cli_used_filaments(&models);
-        let last_plain = models.iter().rev().find_map(CliModel::plain_plates);
-        let has_plate_records = last_plain.is_some_and(|(present, _)| present);
-        let plain_plate_count = if has_plate_records {
-            last_plain.unwrap().1
-        } else {
-            1
-        };
+        let last_plates = super::cli_saved::last_plain_plates(&models);
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -358,12 +360,12 @@ impl Project {
         }
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
-        project.initialize_plate(instances);
-        for id in 2..=plain_plate_count as u32 {
-            project.plates.push(PlateMetadata::new(id, Vec::new()));
+        if let Some(last) = last_plates {
+            super::cli_saved::apply_last_plates(&mut project, last, instances);
+        } else {
+            project.initialize_plate(instances);
         }
         project.cli_used_filaments = cli_used_filaments;
-        project.has_plate_records = has_plate_records;
         project
     }
 }

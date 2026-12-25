@@ -204,6 +204,7 @@ fn read_archive(
         model.has_plate_records = !metadata.plates.is_empty();
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);
+            model.set_plate_settings(model_settings.plates);
         }
         return Ok(ThreeMfImport { model, info });
     };

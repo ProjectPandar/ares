@@ -178,6 +178,7 @@ impl Project {
             self.settings.clone(),
             self.documents.clone_shallow(),
         );
+        project.has_plate_records = self.has_plate_records;
         project
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);

@@ -58,7 +58,8 @@ pub(crate) fn arrange_cli_stl_with_options(
     project: Project,
     options: AssemblyArrangeOptions,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all(project, options, false, None)
+    let has_plate_records = project.has_plate_records;
+    arrange_cli_all(project, options, has_plate_records, None)
 }
 
 pub(crate) fn arrange_cli_stl_with_options_prepared(
@@ -66,7 +67,8 @@ pub(crate) fn arrange_cli_stl_with_options_prepared(
     options: AssemblyArrangeOptions,
     preparation: (&PreparationContext, &ConfigOverrides),
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all(project, options, false, Some(preparation))
+    let has_plate_records = project.has_plate_records;
+    arrange_cli_all(project, options, has_plate_records, Some(preparation))
 }
 
 /// CLI arrange for a loaded plain project (`OrcaSlicer.cpp:5619`): plate
@@ -78,6 +80,7 @@ pub(crate) fn arrange_cli_plain_project(
     align_to_y_axis: Option<bool>,
     preparation: Prepared<'_>,
 ) -> Result<(Project, bool), SliceError> {
+    let has_plate_records = project.has_plate_records;
     let project = crate::plater::initialize_slice_plates(project);
     arrange_cli_all(
         project,
@@ -86,7 +89,7 @@ pub(crate) fn arrange_cli_plain_project(
             align_to_y_axis,
             ..AssemblyArrangeOptions::default()
         },
-        true,
+        has_plate_records,
         preparation,
     )
 }
@@ -132,6 +135,7 @@ pub(crate) fn arrange_cli_saved_project(
     allow_multicolor_oneplate: Option<bool>,
     preparation: Prepared<'_>,
 ) -> Result<Project, SliceError> {
+    let has_plate_records = project.has_plate_records;
     arrange_cli_all(
         project,
         AssemblyArrangeOptions {
@@ -139,7 +143,7 @@ pub(crate) fn arrange_cli_saved_project(
             allow_multicolor_oneplate,
             ..AssemblyArrangeOptions::default()
         },
-        true,
+        has_plate_records,
         preparation,
     )
     .map(|(project, _)| project)
@@ -148,22 +152,28 @@ pub(crate) fn arrange_cli_saved_project(
 fn arrange_cli_all(
     project: Project,
     options: AssemblyArrangeOptions,
-    saved_project: bool,
+    has_plate_records: bool,
     preparation: Prepared<'_>,
 ) -> Result<(Project, bool), SliceError> {
-    arrange_cli_all_impl(project, options, saved_project, preparation)
+    arrange_cli_all_impl(project, options, has_plate_records, preparation)
         .map(|(project, arranged, _)| (project, arranged))
 }
 
 fn arrange_cli_all_impl(
-    project: Project,
+    mut project: Project,
     options: AssemblyArrangeOptions,
-    saved_project: bool,
+    has_plate_records: bool,
     preparation: Prepared<'_>,
 ) -> Result<(Project, bool, ArrangeOrders), SliceError> {
     let prepared_full = preparation
         .map(|(context, overrides)| super::prepared_full_config(&project, context, overrides))
         .transpose()?;
+    // `OrcaSlicer.cpp:4699-4701 -> PartPlate.cpp:8690`: when `plate_data_src`
+    // is non-empty, `load_from_3mf_structure` reloads spatial plate membership
+    // against the resolved bed grid before arrange counts plate extruders.
+    if has_plate_records {
+        project = crate::plater::reload_slice_plate_membership(project);
+    }
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.cli_arrange = true;
     let settings = cli_settings_with_options(&session, options);
@@ -176,7 +186,7 @@ fn arrange_cli_all_impl(
         },
     )?;
     // PartPlate.cpp:8384–8405 recycles trailing empty plates after reloading membership.
-    while saved_project
+    while has_plate_records
         && session.plates.plates.len() > 1
         && session.plates.plates.last().unwrap().instances.is_empty()
     {

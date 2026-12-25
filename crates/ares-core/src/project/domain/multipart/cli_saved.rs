@@ -1,22 +1,54 @@
 use std::collections::BTreeMap;
 
 use super::{
-    Project, ProjectInstance,
+    PlateMetadata, Project, ProjectInstance,
     cli_stl::{CliModel, cli_used_filaments},
 };
-use crate::project::domain::object_id::ObjectIdCounter;
+use crate::project::{domain::object_id::ObjectIdCounter, model_settings::PlateSettings};
+
+/// Plate records from the last `.3mf` in a CLI positional list (`OrcaSlicer.cpp:1758`,
+/// `bbs_3mf.cpp:2415-2423`): every `.3mf` clears and overwrites `plate_data_src`, while
+/// non-`.3mf` inputs leave it untouched.
+#[derive(Clone)]
+pub(super) struct LastThreeMfPlates {
+    pub(super) has_records: bool,
+    pub(super) plate_ids: Vec<u32>,
+    pub(super) settings: Vec<PlateSettings>,
+}
+
+pub(super) fn last_plain_plates(models: &[CliModel]) -> Option<LastThreeMfPlates> {
+    models.iter().rev().find_map(CliModel::plain_plates)
+}
+
+pub(super) fn apply_last_plates(
+    project: &mut Project,
+    last: LastThreeMfPlates,
+    instances: Vec<[u32; 3]>,
+) {
+    project.has_plate_records = last.has_records;
+    project.documents.model_settings.plates = last.settings;
+    if !last.has_records || last.plate_ids.is_empty() {
+        project.plates.clear();
+        project.initialize_plate(instances);
+        return;
+    }
+    let mut plates: Vec<PlateMetadata> = last
+        .plate_ids
+        .into_iter()
+        .map(|id| PlateMetadata::new(id, Vec::new()))
+        .collect();
+    plates[0] = PlateMetadata::new(plates[0].id(), instances);
+    project.replace_plates(plates);
+}
 
 impl Project {
     pub(crate) fn merge_saved_project(mut project: Self, models: Vec<CliModel>) -> Self {
         if models.is_empty() {
             return project;
         }
+        let trailing_plates = last_plain_plates(&models);
         let cli_used_filaments = cli_used_filaments(&models);
         project.cli_used_filaments.extend(cli_used_filaments);
-        // bbs_3mf.cpp:2417 clears plate_data_list on every later 3MF read.
-        if let Some((present, _)) = models.iter().rev().find_map(CliModel::plain_plates) {
-            project.has_plate_records = present;
-        }
         project.merged_saved_first = true;
         project.clear_cli_bbl_3mf();
         if project.documents().bbl_family_3mf && project.merged_saved_plate_size.is_none() {
@@ -95,7 +127,10 @@ impl Project {
                     .collect()
             })
             .collect();
-        if plates.is_empty() {
+        if let Some(last) = trailing_plates {
+            let all = new_identities.iter().flatten().copied().collect();
+            apply_last_plates(&mut project, last, all);
+        } else if plates.is_empty() {
             project.initialize_plate(new_identities.iter().flatten().copied().collect());
         } else {
             plates[0].extend(new_identities[saved_count..].iter().flatten().copied());
