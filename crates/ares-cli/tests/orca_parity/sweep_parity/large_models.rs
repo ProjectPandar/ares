@@ -10,6 +10,8 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+#[path = "large_models/arachne_transition_rest_rounding.rs"]
+mod arachne_transition_rest_rounding;
 #[path = "large_models/arachne_zero_min_length_factor.rs"]
 mod arachne_zero_min_length_factor;
 #[path = "large_models/gap_fill_loop_start.rs"]
@@ -94,7 +96,33 @@ fn compare_changed_presets_path(
     model_path: &Path,
 ) {
     let root = temp_root(&format!("sweep-large-{label}-"));
-    let mut presets = preset_files(&root, vendor, printer);
+    compare_changed_presets_at(runner, &root, (vendor, printer), changes, model_path);
+}
+
+/// Slices a caller-supplied model file with the printer's stock presets and
+/// the given process keys changed, and compares the complete output.
+fn compare_changed_process_file(
+    runner: &OrcaRunner,
+    root: &Path,
+    printer: (&str, &str),
+    changes: &[(&str, &str)],
+    model_path: &Path,
+) {
+    let changes = changes
+        .iter()
+        .map(|(key, value)| (Preset::Process, *key, json!(value)))
+        .collect::<Vec<_>>();
+    compare_changed_presets_at(runner, root, printer, &changes, model_path);
+}
+
+fn compare_changed_presets_at(
+    runner: &OrcaRunner,
+    root: &Path,
+    (vendor, printer): (&str, &str),
+    changes: &[(Preset, &str, Value)],
+    model_path: &Path,
+) {
+    let mut presets = preset_files(root, vendor, printer);
     for preset in [Preset::Process, Preset::Filament] {
         let mut fields: Value =
             serde_json::from_slice(&fs::read(&presets[preset as usize]).unwrap()).unwrap();
@@ -117,5 +145,5 @@ fn compare_changed_presets_path(
         model_path.as_os_str().to_os_string(),
     ]
     .map(OsString::from);
-    compare_slice(runner, &root, &argv);
+    compare_slice(runner, root, &argv);
 }
