@@ -212,11 +212,19 @@ fn info_text(
         )
     };
     let mut text = String::new();
-    if !input_paths.is_empty()
-        && input_paths
+    let merge_inspect = !input_paths.is_empty()
+        && (input_paths
             .iter()
             .all(|path| crate::input_extension(path).as_deref() == Some("stl"))
-    {
+            || (args.assemble
+                && input_paths.len() > 1
+                && input_paths.iter().all(|path| {
+                    matches!(
+                        crate::input_extension(path).as_deref(),
+                        Some("stl" | "3mf" | "obj")
+                    )
+                })));
+    if merge_inspect {
         let filenames: Vec<&str> = input_paths
             .iter()
             .map(|path| {
@@ -257,6 +265,9 @@ fn info_text(
             options,
         )
         .map_err(|error| project_load_failure(error, &mut args.diagnostics, &report))?;
+        if standalone && let Some((old, new)) = project.take_pending_bed_reduction() {
+            args.diagnostics.bed_reduction(old, new);
+        }
         project.add_default_instances();
         text.push_str(&project.print_info_text().map_err(info_error)?);
         crate::failure::technology_without_presets(args, &report)?;
