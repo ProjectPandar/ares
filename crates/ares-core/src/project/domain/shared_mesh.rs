@@ -1,6 +1,11 @@
 //! bbs_3mf.cpp:4931-5052; Model.cpp:1295-1307/2821-2824.
-use super::{Point3d, ProjectMesh, ProjectObject, ProjectVolume, Transform3d, mesh::MeshGeometry};
-use std::{collections::BTreeMap, sync::Arc};
+use super::{
+    Point3d, Project, ProjectMesh, ProjectObject, ProjectVolume, Transform3d, mesh::MeshGeometry,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct MeshPreparation {
@@ -66,4 +71,43 @@ pub(crate) fn materialize_meshes(objects: &mut [ProjectObject]) {
             }
         }
     }
+}
+
+impl Project {
+    /// Count `its_convex_hull` failures emitted during 3MF volume import:
+    /// once in `ModelVolume` construction before centering (`Model.hpp:1219-1220`,
+    /// fresh meshes with `> 1` facets) and once in `bbs_3mf.cpp:5364,5573` after
+    /// centering.
+    pub fn failed_convex_hull_count(&self) -> usize {
+        let mut seen_shared = BTreeSet::new();
+        let mut failures = 0;
+        for volume in self.objects().iter().flat_map(|object| object.volumes()) {
+            let shared = !seen_shared.insert(volume.mesh_sharing_key());
+            if volume.mesh().convex_hull_3d().is_some() {
+                continue;
+            }
+            failures += 1 + usize::from(!shared && pre_center_hull_failed(volume));
+        }
+        failures
+    }
+}
+
+fn pre_center_hull_failed(volume: &ProjectVolume) -> bool {
+    if volume.mesh().triangles().len() <= 1 {
+        return false;
+    }
+    let shift = volume.local_mesh_center_shift();
+    let pre_center: Vec<[f32; 3]> = volume
+        .mesh()
+        .vertices()
+        .iter()
+        .map(|vertex| {
+            [
+                vertex.x as f32 + shift[0] as f32,
+                vertex.y as f32 + shift[1] as f32,
+                vertex.z as f32 + shift[2] as f32,
+            ]
+        })
+        .collect();
+    crate::geometry::convex_hull_3d(&pre_center).is_none()
 }
