@@ -49,18 +49,14 @@ pub(super) fn loading(direct: &mut DirectSliceArgs, report: &Path) -> Result<(),
     if direct.load_settings.is_some() || direct.load_filaments.is_some() {
         let settings = direct.load_settings.clone().unwrap_or_default();
         let filaments = direct.load_filaments.clone().unwrap_or_default();
-        crate::preset_sources::read_setting_files(
-            &settings,
+        let mut ctx = crate::preset_sources::PresetReadContext::new(
             report,
             Some(&mut direct.diagnostics),
-        )?;
+            None,
+        );
+        crate::preset_sources::read_setting_files(&settings, &mut ctx)?;
         let mut technology = None;
-        crate::preset_sources::read_filament_files(
-            &filaments,
-            report,
-            Some(&mut direct.diagnostics),
-            &mut technology,
-        )?;
+        crate::preset_sources::read_filament_files(&filaments, &mut technology, &mut ctx)?;
     }
     Ok(())
 }

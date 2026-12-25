@@ -1,6 +1,6 @@
 use std::{fs, io, path::Path};
 
-use ares_core::{CliSavedProjectTransform, ImportedStl};
+use ares_core::ImportedStl;
 
 use crate::args::DirectSliceArgs;
 use crate::failure::CliFailure;
@@ -83,39 +83,17 @@ pub(super) fn import_stl(
     bytes: &[u8],
     name: &str,
     (path, output): (&Path, &Path),
-    convert_unit: bool,
 ) -> Result<ImportedStl, CliFailure> {
     #[cfg(not(target_os = "linux"))]
     let _ = output;
-    let mut model = ImportedStl::read(bytes, name).map_err(|_| {
+    let model = ImportedStl::read(bytes, name).map_err(|_| {
         CliFailure::invalid_model_input(
             path,
             #[cfg(target_os = "linux")]
             output,
         )
     })?;
-    if convert_unit && let Some(unit) = model.infer_unit() {
-        model.convert_to_millimeters(unit);
-    }
     Ok(model)
-}
-
-fn apply_transforms(
-    models: &mut [ImportedStl],
-    transforms: &[CliSavedProjectTransform],
-    output: &Path,
-    diagnostics: &mut crate::diagnostics::DiagnosticLog,
-) -> Result<(), CliFailure> {
-    super::ground::apply_ordered(models, transforms).map_err(|error| match error {
-        ares_core::SliceError::GroundFacePointMiss => {
-            super::ground::point_miss_failure(output, Some(diagnostics))
-        }
-        error => CliFailure::invalid_parameters(
-            #[cfg(target_os = "linux")]
-            output,
-            format!("{error}\n"),
-        ),
-    })
 }
 
 enum StagedModel {
@@ -151,10 +129,10 @@ pub(super) fn load_models(
         || skip_fresh_stl;
     let needs_import = plate_batch || stl_actions || args.export_settings.is_some();
     // Model.cpp:357–360,467–472 reads each input before the action selects plates.
-    let fresh = !args.info
+    let fresh = !stl_actions
+        && !args.info
         && args.selection.is_some()
         && args.load_settings.is_some() == args.load_filaments.is_some();
-    let model_loading = fresh || args.convert_unit;
     let mut models = Vec::new();
     let mut imported = None;
     let mut staged = Vec::new();
@@ -196,11 +174,11 @@ pub(super) fn load_models(
             return Err(CliFailure::Legacy(Box::new(error)));
         }
         let is_cad = ext.as_deref().is_some_and(crate::is_cad_extension);
-        let read_obj = model_loading && ext.as_deref() == Some("obj");
-        let read_drc = model_loading && ext.as_deref() == Some("drc");
-        let read_archive =
-            model_loading && (multiple || args.convert_unit) && ext.as_deref() == Some("3mf");
-        let read_amf = model_loading && ext.as_deref() == Some("amf");
+        let parse = fresh || needs_import;
+        let read_obj = parse && ext.as_deref() == Some("obj");
+        let read_drc = parse && ext.as_deref() == Some("drc");
+        let read_archive = parse && multiple && ext.as_deref() == Some("3mf");
+        let read_amf = parse && ext.as_deref() == Some("amf");
         if !read_obj
             && !read_drc
             && !read_archive
@@ -305,7 +283,7 @@ pub(super) fn load_models(
                 .with_cli_filament_slot(cli_slot);
             staged.push(StagedModel::Ready(model));
         } else if !is_cad && needs_import {
-            let mut model = import_stl(&bytes, name, (path, output), args.convert_unit)?
+            let mut model = import_stl(&bytes, name, (path, output))?
                 .with_cli_ensure_on_bed(ensure_on_bed)
                 .with_cli_skip_fresh_stl(skip_fresh_stl)
                 .with_cli_filament_slot(cli_slot);
@@ -320,17 +298,6 @@ pub(super) fn load_models(
         if !read_obj && !read_drc && (!multiple || index == 0) {
             single_input = bytes;
         }
-    }
-    for model in &mut staged {
-        if let StagedModel::Ready(model) = model {
-            model.ensure_on_bed();
-            if args.convert_unit {
-                model.convert_cli_units();
-            }
-        }
-    }
-    if !stl_models.is_empty() {
-        apply_transforms(&mut stl_models, transforms, output, &mut args.diagnostics)?;
     }
     let mut stl_models = stl_models.into_iter();
     for model in staged {

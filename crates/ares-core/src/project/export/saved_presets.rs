@@ -198,8 +198,7 @@ impl<'a> CliUnsliced3mf<'a> {
             let (project, saved_plates) =
                 orient::apply(project, orient, arrange, (&preparation, overrides))?;
             return export_saved(
-                archive,
-                self.filename,
+                (archive, self.filename),
                 (&project, saved_plates),
                 &self.model_metadata,
                 &preparation,
@@ -284,9 +283,8 @@ impl<'a> CliUnsliced3mf<'a> {
         loaded_metadata.extend(self.model_metadata.iter().cloned());
         let saved_plates = loaded.plates;
         write_package(
-            &objects,
+            (&objects, &self.model_metadata),
             settings,
-            &self.model_metadata,
             None,
             (
                 &loaded_metadata,
@@ -313,8 +311,7 @@ struct SavedExportContext<'a> {
 }
 
 fn export_saved(
-    archive: ProjectArchive<'_>,
-    filename: &str,
+    (archive, filename): (ProjectArchive<'_>, &str),
     (project, saved_plates): (&crate::Project, Option<Vec<SavedPlate>>),
     mesh_metadata: &[(String, String)],
     preparation: &PreparationContext,
@@ -365,9 +362,8 @@ fn export_saved(
     );
     let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
     write_package(
-        &saved.objects,
+        (&saved.objects, mesh_metadata),
         settings,
-        mesh_metadata,
         None,
         (
             &project.documents().model_metadata,

@@ -13,7 +13,6 @@ pub(crate) struct Mesh {
     pub faces: Vec<Face>,
     pub(crate) center: [f64; 3],
     pub(crate) offset: [f64; 3],
-    pub(crate) unit_converted: bool,
     /// The plain 3MF build-item instances and their object flags.
     pub(crate) plain_instances: Vec<PlainInstance>,
     /// Loaded OBJ/AMF volume and instance transforms.
@@ -56,7 +55,6 @@ impl Mesh {
             faces,
             center,
             offset,
-            unit_converted: false,
             plain_instances: Vec::new(),
             format: None,
             input_file: String::new(),
@@ -69,11 +67,13 @@ impl Mesh {
     /// A plain 3MF object from the project loader: centred vertices under
     /// the loaded instance. `ensure_on_bed` (`OrcaSlicer.cpp:1978`) grounds
     /// it with the minimum transformed Z (`Model.cpp:1644-1667,1896-1921`).
+    /// A single volume keeps its transform separate from the build-item
+    /// instances so later CLI transforms scale the volume offset.
     pub(crate) fn plain(
         name: String,
-        vertices: Vec<Vertex>,
-        faces: Vec<Face>,
+        (vertices, faces): (Vec<Vertex>, Vec<Face>),
         instances: Vec<PlainInstance>,
+        volume: Option<Transform3d>,
         ground: bool,
     ) -> Result<Self, SliceError> {
         if vertices.is_empty() || faces.is_empty() {
@@ -83,7 +83,13 @@ impl Mesh {
         let z_offset = if ground && auto_drop {
             -instances
                 .iter()
-                .map(|instance| min_transformed_z(&vertices, &instance.transform))
+                .map(|instance| {
+                    let transform = match volume {
+                        Some(volume) => instance.transform.then(volume),
+                        None => instance.transform,
+                    };
+                    min_transformed_z(&vertices, &transform)
+                })
                 .fold(f64::MAX, f64::min)
         } else {
             0.0
@@ -104,15 +110,27 @@ impl Mesh {
         } else {
             instances
         };
+        let (plain_instances, format) = match volume {
+            Some(volume) => (
+                Vec::new(),
+                Some(FormatMesh {
+                    volume,
+                    instances: instances
+                        .iter()
+                        .map(|instance| instance.transform)
+                        .collect(),
+                }),
+            ),
+            None => (instances, None),
+        };
         Ok(Self {
             name,
             vertices,
             faces,
             center: [0.0; 3],
             offset: [0.0; 3],
-            unit_converted: false,
-            plain_instances: instances,
-            format: None,
+            plain_instances,
+            format,
             input_file: String::new(),
             from_saved_project: false,
             bbl_family: !ground,
@@ -168,23 +186,6 @@ impl Mesh {
             filename.push_str(".stl");
         }
         filename
-    }
-
-    /// Vertices under an arranged instance matrix. Mirrors upstream
-    /// `ModelInstance::transform_mesh` (`Model.cpp:3184`): one path for
-    /// every matrix, acting on the raw (center-restored) vertices in
-    /// double precision with a binary32 round-trip per transform, as
-    /// `its_transform` does.
-    pub(crate) fn arranged_vertices(&self, matrix: [f64; 16]) -> Vec<Vertex> {
-        self.vertices
-            .iter()
-            .map(|point| {
-                let raw: [f64; 3] = std::array::from_fn(|i| {
-                    f64::from((f64::from(point[i]) + self.center[i]) as f32)
-                });
-                apply_column_major(&raw, &matrix)
-            })
-            .collect()
     }
 
     /// Vertices under an oriented volume transform followed by an arranged

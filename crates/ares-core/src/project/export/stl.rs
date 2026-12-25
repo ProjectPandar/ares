@@ -182,12 +182,13 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
                 assign_geometric(&project, std::slice::from_mut(&mut plate));
                 vec![plate]
             };
+            let loaded_metadata = BTreeMap::new();
             write_package(
-                &model.objects,
+                (&model.objects, &[]),
                 settings,
                 None,
                 (
-                    &BTreeMap::new(),
+                    &loaded_metadata,
                     saved_plates,
                     None,
                     Vec::new(),
@@ -195,9 +196,10 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
                     None,
                     None,
                     None,
+                    Vec::new(),
                     model.cut_information,
                 ),
-                None,
+                (None, false),
             )
         },
     )
@@ -295,9 +297,8 @@ pub fn export_imported_stl_models_3mf(
         };
         let loaded_metadata: BTreeMap<String, String> = model_metadata.iter().cloned().collect();
         write_package(
-            &model.objects,
+            (&model.objects, model_metadata),
             settings,
-            model_metadata,
             None,
             (
                 &loaded_metadata,

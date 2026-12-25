@@ -174,6 +174,7 @@ impl CliSavedSlicedProject<'_> {
         slice_saved_archive_plates(
             ProjectSource {
                 filename: "",
+                transforms: context.cli_saved_transforms().to_vec(),
                 loaded: Some(Box::new(self.loaded)),
                 input: ProjectInput::SavedCliBytes {
                     bytes: self.input,
@@ -182,7 +183,6 @@ impl CliSavedSlicedProject<'_> {
                     allow_rotations: context.cli_arrange_rotations,
                     allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
                     align_to_y_axis: context.cli_align_to_y_axis,
-                    transforms: context.cli_saved_transforms,
                     ensure_on_bed: false,
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,
@@ -263,9 +263,8 @@ impl CliSavedSlicedProject<'_> {
             plate_count
         };
         write_package(
-            &model.objects,
+            (&model.objects, &[]),
             settings,
-            &[],
             Some(Sliced {
                 members,
                 plate_count: Some(plate_count),

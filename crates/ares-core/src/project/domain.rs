@@ -56,6 +56,7 @@ mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
 mod wipe_tower_positions;
+pub use cli_transform::{CliTransformTarget, apply_cli_transforms};
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
@@ -95,8 +96,8 @@ pub struct Project {
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
-    /// Distinct positive `--load-filament-ids` slots assigned during CLI STL loading.
-    pub(crate) cli_used_filaments: usize,
+    pub(crate) cli_loaded_object_id: u32,
+    pub(crate) cli_saved_plate_count: u32,
     pub(crate) import_skipped_ids: u32,
     pub(in crate::project) unsupported_cut_information: bool,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
@@ -139,7 +140,8 @@ impl Project {
             pending_bed_reduction: None,
             merged_saved_first: false,
             merged_saved_plate_size: None,
-            cli_used_filaments: 0,
+            cli_loaded_object_id: 0,
+            cli_saved_plate_count: 0,
             import_skipped_ids: 0,
             unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
@@ -150,7 +152,6 @@ impl Project {
             cli_used_filaments: Default::default(),
         }
     }
-
     /// `OrcaSlicer.cpp:1674,1936`: filaments selected by `--load-filament-ids`.
     pub(crate) fn cli_used_filaments(&self) -> &std::collections::BTreeSet<i32> {
         &self.cli_used_filaments
@@ -165,11 +166,6 @@ impl Project {
     pub fn plates(&self) -> &[PlateMetadata] {
         &self.plates
     }
-
-    pub(crate) fn cli_used_filaments(&self) -> usize {
-        self.cli_used_filaments
-    }
-
     pub(crate) fn initialize_plate(&mut self, instances: Vec<[u32; 3]>) {
         self.plates = vec![PlateMetadata::new(1, instances)];
     }

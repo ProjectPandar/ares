@@ -92,7 +92,7 @@ fn info_text(
             .map(|(bytes, name)| (bytes.as_slice(), name.as_str()))
             .collect();
         let loaded = if has_presets {
-            let presets = ExportPresets::load_stl(args, &report)?;
+            let presets = ExportPresets::load_stl(args, &report, None)?;
             presets.validate(&report)?;
             Some((presets, args.print_overrides.clone()))
         } else {
@@ -203,6 +203,9 @@ fn info_text(
                     )
                     .map_err(load_error)?,
                 };
+                opened
+                    .apply_cli_transforms(args.saved_transform.ordered())
+                    .map_err(load_error)?;
                 let source = opened.upward_source().map_err(|error| {
                     slice_error_to_failure(
                         error,
@@ -212,14 +215,6 @@ fn info_text(
                     )
                 })?;
                 upward_report = crate::compatible_machine::export_upward(source, None)?;
-                let transforms = args.saved_transform.ordered();
-                if !transforms.is_empty() {
-                    opened
-                        .project_mut()
-                        .unwrap()
-                        .apply_cli_saved_transforms(None, transforms)
-                        .map_err(load_error)?;
-                }
                 for object in opened.project().unwrap().objects() {
                     piece.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }

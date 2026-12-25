@@ -129,9 +129,8 @@ pub(crate) fn write(
     let scene = SceneLayout::new(project, plates, raw);
     let settings = project_settings::write_secure(raw)?;
     write_package(
-        &objects,
+        (&objects, &[]),
         settings,
-        &[],
         None,
         (
             &project.documents().model_metadata,

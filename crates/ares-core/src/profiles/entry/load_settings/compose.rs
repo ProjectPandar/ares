@@ -41,7 +41,7 @@ pub(super) fn export_cli_stl_settings_project(
         profile,
         None,
         None,
-        (source.orient, (arrange.0, arrange.1, false, None)),
+        ((source.orient, false), (arrange.0, arrange.1, false, None)),
     )?;
     let project = if profile.placement == crate::profiles::Placement::Arrange
         && matches!(source.input, crate::project_slice::ProjectInput::Model(_))

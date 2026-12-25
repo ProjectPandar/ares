@@ -53,9 +53,9 @@ pub(crate) use domain::mixed_filament::{
 };
 pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
-    CliModel, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance,
-    ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit,
-    pad_wipe_tower_positions,
+    CliModel, CliTransformTarget, ImportedStl, PlateMetadata, Point3d, PreciseSeamType, Project,
+    ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    StlUnit, apply_cli_transforms, pad_wipe_tower_positions,
 };
 pub(crate) use domain::{CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
@@ -71,10 +71,9 @@ pub use export::{
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project,
     export_saved_stl_project_from_project, export_stl, export_stls_arranged_cli_with_source_paths,
-    export_stls_arranged_with_source_paths,
-    export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_presets,
-    export_stls_with_source_paths, export_stls_with_unit_conversion_and_source_paths,
-    is_saved_project_input, saved_project_is_bbl_family, saved_project_is_empty,
+    export_stls_arranged_with_source_paths, export_stls_with_presets,
+    export_stls_with_source_paths, is_saved_project_input, saved_project_is_bbl_family,
+    saved_project_is_empty,
 };
 pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,

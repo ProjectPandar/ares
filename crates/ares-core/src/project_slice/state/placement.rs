@@ -73,20 +73,28 @@ pub(super) fn arrange(
     (plate, refreshed, old_clearance, preparation): ArrangeContext<'_>,
 ) -> Result<(Project, bool), SliceError> {
     if !project.documents().bbl_family_3mf {
-        if let ProjectInput::SavedCliBytes {
-            arrange,
-            allow_rotations,
-            align_to_y_axis,
-            ..
-        } = input
-            && !arrange.disabled()
-        {
-            return plater::arrange_cli_plain_project(
-                project,
+        match input {
+            ProjectInput::SavedCliBytes {
+                arrange,
                 allow_rotations,
                 align_to_y_axis,
-                preparation,
-            );
+                ..
+            }
+            | ProjectInput::ReplacementCliBytes {
+                arrange,
+                allow_rotations,
+                align_to_y_axis,
+                plain_load: true,
+                ..
+            } if !arrange.disabled() => {
+                return plater::arrange_cli_plain_project(
+                    project,
+                    allow_rotations,
+                    align_to_y_axis,
+                    preparation,
+                );
+            }
+            _ => {}
         }
         return Ok((project, false));
     }

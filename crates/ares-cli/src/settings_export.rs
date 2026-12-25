@@ -3,7 +3,7 @@ use std::{fs, io, io::Write, path::Path};
 use ares_core::{CliPresetProject, ConfigOverrides, LoadSettingsRequest, SliceError};
 
 use crate::{
-    args::{DirectSliceArgs, ProjectActionArgs},
+    args::{Action, DirectSliceArgs, ProjectActionArgs},
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
     preset_sources::{ExportPresets, as_load_settings_files},
@@ -22,6 +22,7 @@ pub(super) struct SavedExport<'a> {
     pub uptodate_filaments: Option<&'a str>,
     pub enable_timelapse: bool,
     pub overrides: &'a ConfigOverrides,
+    pub transforms: &'a [ares_core::CliSavedProjectTransform],
 }
 
 pub(super) fn saved_export<'a>(
@@ -48,7 +49,28 @@ pub(super) fn saved_export<'a>(
         uptodate_filaments: args.uptodate_filaments.as_deref(),
         enable_timelapse: args.enable_timelapse,
         overrides,
+        transforms: args.saved_transform.ordered(),
     }
+}
+
+pub(super) fn reject_export_stdout_conflicts(
+    args: &DirectSliceArgs,
+    _output: &Path,
+) -> Result<(), CliFailure> {
+    if args.export_settings.as_deref() != Some(Path::new("-")) {
+        return Ok(());
+    }
+    // OrcaSlicer.cpp:1453–1467 checks actions in argv order before transforms.
+    let flag = if args.selection.is_some() && !args.actions.before_slice(Action::Export3mf) {
+        "slice"
+    } else {
+        "export-3mf"
+    };
+    Err(CliFailure::invalid_parameters(
+        #[cfg(target_os = "linux")]
+        _output,
+        format!("--export-settings - cannot be combined with --{flag}\n"),
+    ))
 }
 
 pub(super) fn run(
@@ -88,6 +110,7 @@ pub(super) fn run(
         uptodate_filaments: args.uptodate_filaments.as_deref(),
         enable_timelapse: args.enable_timelapse,
         overrides,
+        transforms: args.saved_transform.ordered(),
     };
     let preloaded = admission.take();
     let (json, upward) = export_json(
@@ -142,6 +165,16 @@ fn export_json(
             })?
         }
     };
+    opened
+        .apply_cli_transforms(request.transforms)
+        .map_err(|error| {
+            slice_error_to_failure(
+                error,
+                request.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        })?;
     let explicit = request.load_settings.is_some() || request.load_filaments.is_some();
     let context = request
         .actions

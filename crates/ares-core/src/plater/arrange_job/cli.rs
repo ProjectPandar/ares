@@ -186,7 +186,7 @@ fn arrange_cli_all_impl(
             &mut Model(&mut session.project),
         );
     }
-    let persist_tower = saved_project || session.project.cli_used_filaments() > 0;
+    let persist_tower = saved_project || !session.project.cli_used_filaments().is_empty();
     let mut edits = session.edits();
     // The CLI rebuilds plate membership without assigning GUI defaults to new
     // tower positions. A saved project and a fresh STL with explicit filament

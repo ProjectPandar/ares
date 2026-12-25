@@ -6,12 +6,11 @@ mod repair;
 use helpers::*;
 pub(super) use repair::{Failure as RepairFailure, repair_volume};
 
-use crate::project::{Project, ProjectVolumeType, StlUnit};
+use crate::project::{Project, ProjectVolumeType};
 use crate::{ImportedStl, LoadSettingsRequest, SliceError};
 
 pub(super) struct ExportFlags {
     pub(super) repair: bool,
-    pub(super) convert_unit: bool,
     pub(super) orient: bool,
 }
 
@@ -37,7 +36,6 @@ pub struct StlArrangeOptions {
 /// Transform options for saved-project STL export.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SavedStlExportOptions {
-    pub convert_unit: bool,
     pub repair: bool,
     pub orient: bool,
     pub arrange: bool,
@@ -59,7 +57,6 @@ pub fn export_stl(
         &[],
         ExportFlags {
             repair,
-            convert_unit: false,
             orient: false,
         },
         None,
@@ -73,16 +70,7 @@ pub fn export_stls_with_presets<'a>(
     repair: bool,
     orient: bool,
 ) -> Result<Vec<StlExport>, SliceError> {
-    export_models(
-        inputs,
-        &[],
-        ExportFlags {
-            repair,
-            convert_unit: false,
-            orient,
-        },
-        Some(presets),
-    )
+    export_models(inputs, &[], ExportFlags { repair, orient }, Some(presets))
 }
 
 /// Whether the input is a saved-project 3MF (its archive carries
@@ -106,8 +94,11 @@ pub fn export_saved_stl_project(
     presets: Option<&LoadSettingsRequest<'_>>,
     input_path: &str,
     options: SavedStlExportOptions,
+    transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<StlExport>, SliceError> {
-    finish_saved_meshes(geometry::saved_export(input, presets, input_path, options)?)
+    finish_saved_meshes(geometry::saved_export(
+        input, presets, input_path, options, transforms,
+    )?)
 }
 
 /// Export an already-opened saved project without reparsing the archive.
@@ -115,9 +106,10 @@ pub fn export_saved_stl_project_from_project(
     project: Project,
     input_path: &str,
     options: SavedStlExportOptions,
+    transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<StlExport>, SliceError> {
     finish_saved_meshes(geometry::saved_export_from_project(
-        project, input_path, options,
+        project, input_path, options, transforms,
     )?)
 }
 
@@ -140,8 +132,7 @@ fn finish_saved_meshes(meshes: Vec<geometry::Mesh>) -> Result<Vec<StlExport>, Sl
 mod source_paths;
 pub use source_paths::{
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_with_source_paths,
-    export_stls_arranged_with_unit_conversion_and_source_paths, export_stls_with_source_paths,
-    export_stls_with_unit_conversion_and_source_paths,
+    export_stls_with_source_paths,
 };
 
 pub(super) fn export_models<'a>(
@@ -150,11 +141,7 @@ pub(super) fn export_models<'a>(
     flags: ExportFlags,
     presets: Option<&LoadSettingsRequest<'_>>,
 ) -> Result<Vec<StlExport>, SliceError> {
-    let ExportFlags {
-        repair,
-        convert_unit,
-        orient,
-    } = flags;
+    let ExportFlags { repair, orient } = flags;
     let inputs: Vec<(&[u8], &str)> = inputs.into_iter().collect();
     // OrcaSlicer.cpp:8332 loops over m_models, which :1724 leaves empty for
     // zero inputs, and returns true without exporting anything.
@@ -163,38 +150,10 @@ pub(super) fn export_models<'a>(
     }
     let mut objects = Vec::new();
     let mut models = Vec::new();
-    // OrcaSlicer.cpp:4040-4055 merges every model into one before
-    // dispatch, so the convert_unit transform at :4961-4972 decides
-    // the unit once over all objects (meters first, else inches).
-    let volumes = if convert_unit {
-        let mut volumes = Vec::with_capacity(inputs.len());
-        for (input, filename) in &inputs {
-            volumes.push(geometry::solid_volumes(input, filename)?);
-        }
-        Some(volumes)
-    } else {
-        None
-    };
-    // Upstream decides the mode over every object of the model
-    // (Model.cpp:978-1028): any object below the meter threshold
-    // is meters, else any below the inch threshold is imperial.
-    let merged_unit = volumes.as_ref().and_then(|volumes| {
-        StlUnit::infer_from_solid_volumes(&volumes.iter().flatten().copied().collect::<Vec<_>>())
-    });
     for (index, (input, filename)) in inputs.iter().enumerate() {
         if !leaf_name(filename) {
             return Err(unsupported("STL export requires a safe source filename"));
         }
-        let unit = match (convert_unit, merged_unit) {
-            (true, Some(unit))
-                if StlUnit::infer_from_solid_volumes(
-                    &volumes.as_ref().expect("collected above")[index],
-                ) == Some(unit) =>
-            {
-                Some(unit)
-            }
-            _ => None,
-        };
         let extension = filename.rsplit_once('.').map(|(_, ext)| ext);
         let is_stl = extension
             .is_some_and(|ext| ext.eq_ignore_ascii_case("stl") || ext.eq_ignore_ascii_case("oltp"));
@@ -202,11 +161,8 @@ pub(super) fn export_models<'a>(
             // One parse feeds both the export mesh and the orientation
             // model, as upstream reads each STL once.
             let loaded = geometry::load_orient_model(input, filename)?;
-            let mut mesh = geometry::mesh_from_model(&loaded, filename, unit)?;
+            let mut mesh = geometry::mesh_from_model(&loaded, filename)?;
             let mut imported = ImportedStl::from_model(&loaded, filename);
-            if let Some(unit) = unit {
-                imported.convert_to_millimeters(unit);
-            }
             if repair {
                 repair_raw_mesh(&mut mesh.vertices, &mut mesh.faces)?;
                 imported.replace_volume_mesh(&mesh.vertices, &mesh.faces);
@@ -228,7 +184,7 @@ pub(super) fn export_models<'a>(
             // plain-decomposition orientation models. The inferred unit
             // converts first (`OrcaSlicer.cpp:4961-4972` before `:5278`);
             // the plain instance offset stays unscaled in the loader.
-            let mut meshes = geometry::load(input, filename, unit, false, None)?;
+            let mut meshes = geometry::load(input, filename, false, None)?;
             if meshes.iter().any(|mesh| mesh.from_saved_project) {
                 return Err(unsupported("saved STL export does not support orientation"));
             }
@@ -239,7 +195,7 @@ pub(super) fn export_models<'a>(
             models.extend(meshes.iter().map(geometry::orientation_model));
             objects.extend(meshes);
         } else {
-            let mut meshes = geometry::load(input, filename, unit, repair, presets)?;
+            let mut meshes = geometry::load(input, filename, repair, presets)?;
             geometry::set_source_path(&mut meshes, input_paths.get(index).map(String::as_str));
             objects.extend(meshes);
         }
