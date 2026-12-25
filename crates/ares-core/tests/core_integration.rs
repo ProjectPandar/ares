@@ -215,5 +215,7 @@ mod plater_split_flat;
 #[path = "plater_paste_parts.rs"]
 mod plater_paste_parts;
 
+#[path = "plater_cut_info.rs"]
+mod plater_cut_info;
 #[path = "plater_erase_parts.rs"]
 mod plater_erase_parts;

@@ -18,6 +18,8 @@ mod brim_plate_origin;
 mod copy_paste;
 #[path = "plater_cut.rs"]
 mod cut;
+#[path = "plater_cut_info.rs"]
+mod cut_info;
 #[path = "plater_delete_all.rs"]
 mod delete_all;
 #[path = "plater_delete_instance.rs"]
