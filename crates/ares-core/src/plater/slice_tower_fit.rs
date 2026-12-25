@@ -176,9 +176,9 @@ impl PlaterSession {
         if self.prints_by_object(index, config) && valid_count > 1 {
             return Ok(None);
         }
-        let extruders =
-            self.plates
-                .plate_extruders(index, (towers.project, config, towers.zones), true)?;
+        let extruders = self
+            .plates
+            .cli_plate_extruders(index, (towers.project, config));
         if extruders.len() <= 1 && !smooth_timelapse {
             return Ok(None);
         }

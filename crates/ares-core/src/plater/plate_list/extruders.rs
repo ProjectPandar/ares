@@ -5,10 +5,11 @@
 
 use super::{InstanceKey, OutsideInputs, PlateList};
 use crate::gcode_processor::CustomGCodeType;
+use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::{
     expand_mixed_filaments, has_any_mixed_filament,
 };
-use crate::{ProjectObject, ProjectVolume, ProjectVolumeType, SliceError};
+use crate::{Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError};
 
 /// `ModelVolume::get_extruders`: the painted filaments, then the volume's own one.
 pub(crate) fn volume_extruders(object: &ProjectObject, volume: &ProjectVolume) -> Vec<i32> {
@@ -82,10 +83,43 @@ impl PlateList {
         inputs: OutsideInputs<'_>,
         custom_gcode: bool,
     ) -> Result<Vec<i32>, SliceError> {
-        let (project, config, _) = inputs;
+        let mut objects = Vec::new();
+        for object in 0..inputs.0.objects().len() {
+            if self.contains_any_totally(index, object, inputs)? {
+                objects.push(object);
+            }
+        }
+        Ok(self.object_extruders(index, (inputs.0, inputs.1), &objects, custom_gcode))
+    }
+
+    /// `get_extruders_under_cli(true, config)` (`PartPlate.cpp:3247-3430`): the objects with a
+    /// printable instance on the plate, also when it lies partly outside.
+    pub(in crate::plater) fn cli_plate_extruders(
+        &self,
+        index: usize,
+        (project, config): (&Project, &DynamicPrintConfig),
+    ) -> Vec<i32> {
+        let objects: Vec<_> = self.plates[index]
+            .instances
+            .iter()
+            .filter(|&&(object, instance)| {
+                project.objects()[object].instances()[instance].printable()
+            })
+            .map(|&(object, _)| object)
+            .collect();
+        self.object_extruders(index, (project, config), &objects, true)
+    }
+
+    fn object_extruders(
+        &self,
+        index: usize,
+        (project, config): (&Project, &DynamicPrintConfig),
+        objects: &[usize],
+        custom_gcode: bool,
+    ) -> Vec<i32> {
         let mut extruders = Vec::new();
         if project.objects().is_empty() {
-            return Ok(extruders);
+            return extruders;
         }
         let global = |key: &str| config.option(key).int() as i32;
         let (mut outer_wall, mut inner_wall) = (
@@ -108,10 +142,8 @@ impl PlateList {
             id => id,
         };
         let support = config.option("enable_support").bool() || global("raft_layers") > 0;
-        for (object_index, object) in project.objects().iter().enumerate() {
-            if !self.contains_any_totally(index, object_index, inputs)? {
-                continue;
-            }
+        for &object in objects {
+            let object = &project.objects()[object];
             for volume in object.volumes() {
                 extruders.extend(volume_extruders(object, volume));
             }
@@ -196,6 +228,6 @@ impl PlateList {
                 .map(|id| id as i32 + 1)
                 .collect();
         }
-        Ok(extruders)
+        extruders
     }
 }
