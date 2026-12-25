@@ -16,6 +16,8 @@ mod list_grouped_params;
 mod list_height_ranges;
 #[path = "cli_assemble/list_multiplate.rs"]
 mod list_multiplate;
+#[path = "cli_assemble/list_object_ids.rs"]
+mod list_object_ids;
 #[path = "cli_assemble/list_object_params.rs"]
 mod list_object_params;
 #[path = "cli_assemble/list_overflow.rs"]
