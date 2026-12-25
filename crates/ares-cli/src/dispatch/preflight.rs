@@ -1,8 +1,55 @@
-use super::{DirectSliceArgs, invalid};
+use super::{Action, DirectSliceArgs, invalid};
 use crate::failure::CliFailure;
 use std::path::Path;
 
-pub(super) fn loading(direct: &mut DirectSliceArgs, report: &Path) -> Result<(), CliFailure> {
+pub(super) fn export_settings_stdout(args: &DirectSliceArgs) -> Result<(), CliFailure> {
+    if args.export_settings.as_deref() != Some(Path::new("-")) {
+        return Ok(());
+    }
+    let compatible = [
+        Action::ExportSettings,
+        Action::Uptodate,
+        Action::LoadDefaultFila,
+        Action::MinSave,
+        Action::Mtcpp,
+        Action::Mstpp,
+        Action::NoCheck,
+        Action::NormativeCheck,
+        Action::Pipe,
+    ];
+    if let Some(action) = args
+        .actions
+        .ordered()
+        .find(|action| !compatible.contains(action))
+    {
+        return Err(invalid(
+            args,
+            format!(
+                "--export-settings - cannot be combined with --{}\n",
+                action.flag()
+            ),
+        ));
+    }
+    for (present, flag) in [
+        (args.arrange.requested(), "arrange"),
+        (args.convert_unit, "convert-unit"),
+        (args.repetitions.is_some(), "repetitions"),
+    ] {
+        if present {
+            return Err(invalid(
+                args,
+                format!("--export-settings - cannot be combined with --{flag}\n"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn loading(
+    direct: &mut DirectSliceArgs,
+    report: &Path,
+    warnings: &mut crate::PositionalWarnings,
+) -> Result<(), CliFailure> {
     let preset_count = crate::direct_stl::filament_ids::preset_count(direct);
     let first_3mf = direct.inputs.first().is_some_and(|input| {
         input
@@ -53,11 +100,52 @@ pub(super) fn loading(direct: &mut DirectSliceArgs, report: &Path) -> Result<(),
             direct.datadir.as_deref(),
             report,
             Some(&mut direct.diagnostics),
-            None,
+            Some(warnings),
         );
         crate::preset_sources::read_setting_files(&settings, &mut ctx)?;
         let mut technology = None;
         crate::preset_sources::read_filament_files(&filaments, &mut technology, &mut ctx)?;
     }
     Ok(())
+}
+
+pub(super) fn saved_conflict_reports(
+    args: &mut DirectSliceArgs,
+    admission: &crate::first_3mf::Admission,
+    report: &Path,
+) -> (Vec<String>, Vec<String>) {
+    let Some(project) = admission.project() else {
+        return (Vec::new(), Vec::new());
+    };
+    let Ok(source) = project.upward_source() else {
+        return (Vec::new(), Vec::new());
+    };
+    let refresh = source.filter(|_| args.uptodate).and_then(|source| {
+        crate::native_refresh::load_for_project(
+            crate::native_refresh::RefreshInputs {
+                datadir: args.datadir.as_deref(),
+                resources_dir: None,
+                settings: args.uptodate_settings.as_deref(),
+                filaments: args.uptodate_filaments.as_deref(),
+                #[cfg(target_os = "linux")]
+                output: report,
+            },
+            source,
+            Some(&mut args.diagnostics),
+        )
+        .ok()
+    });
+    let upward =
+        crate::compatible_machine::export_upward(source, refresh.as_ref()).unwrap_or_default();
+    let identity = project.saved_printer_identity();
+    let downward = crate::downward::load(&args.project_actions, report, (identity.as_ref(), None))
+        .ok()
+        .and_then(|targets| {
+            let selection = args.selection.unwrap_or(0);
+            project
+                .project()
+                .map(|p| p.check_downward(selection, &targets))
+        })
+        .unwrap_or_default();
+    (upward, downward)
 }

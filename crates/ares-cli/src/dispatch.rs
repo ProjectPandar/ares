@@ -73,7 +73,11 @@ fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
     )
 }
 
-fn conflict_failure(args: &DirectSliceArgs, outcome: Option<&SliceOutcome>) -> CliFailure {
+fn conflict_failure(
+    args: &mut DirectSliceArgs,
+    admission: &Admission,
+    outcome: Option<&SliceOutcome>,
+) -> CliFailure {
     if let Some(outcome) = outcome {
         CliFailure::slicedata_conflict_after_slice(
             #[cfg(target_os = "linux")]
@@ -81,7 +85,15 @@ fn conflict_failure(args: &DirectSliceArgs, outcome: Option<&SliceOutcome>) -> C
             outcome,
         )
     } else {
+        let report = report_path(args);
+        let (upward, downward) = if is_saved_3mf(args) {
+            preflight::saved_conflict_reports(args, admission, &report)
+        } else {
+            (Vec::new(), Vec::new())
+        };
         invalid(args, String::new())
+            .with_upward_report(upward)
+            .with_downward_report(downward)
     }
 }
 
@@ -96,49 +108,6 @@ fn write_success(args: &DirectSliceArgs, upward: &[String], warnings: &mut Posit
         upward,
         &warnings.take(),
     );
-}
-
-fn precheck_export_settings_stdout(args: &DirectSliceArgs) -> Result<(), CliFailure> {
-    if args.export_settings.as_deref() != Some(Path::new("-")) {
-        return Ok(());
-    }
-    let compatible = [
-        Action::ExportSettings,
-        Action::Uptodate,
-        Action::LoadDefaultFila,
-        Action::MinSave,
-        Action::Mtcpp,
-        Action::Mstpp,
-        Action::NoCheck,
-        Action::NormativeCheck,
-        Action::Pipe,
-    ];
-    if let Some(action) = args
-        .actions
-        .ordered()
-        .find(|action| !compatible.contains(action))
-    {
-        return Err(invalid(
-            args,
-            format!(
-                "--export-settings - cannot be combined with --{}\n",
-                action.flag()
-            ),
-        ));
-    }
-    if args.arrange.requested() {
-        return Err(invalid(
-            args,
-            "--export-settings - cannot be combined with --arrange\n".to_owned(),
-        ));
-    }
-    if args.convert_unit {
-        return Err(invalid(
-            args,
-            "--export-settings - cannot be combined with --convert-unit\n".to_owned(),
-        ));
-    }
-    Ok(())
 }
 
 fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
@@ -270,6 +239,12 @@ async fn run_actions(
         return crate::paint_inspect::run(direct, admission);
     }
     let actions: Vec<Action> = direct.actions.ordered().collect();
+    let defer_slice_to_export_3mf = !direct.assemble
+        && actions.contains(&Action::Export3mf)
+        && !(actions.contains(&Action::ExportSlicedata)
+            && actions.contains(&Action::LoadSlicedata))
+        && !(actions.contains(&Action::LoadSlicedata)
+            && direct.repetitions.is_some_and(|count| count > 1));
     let mut slice_ran = false;
     let mut last_slice: Option<SliceOutcome> = None;
     let mut report_written = false;
@@ -282,7 +257,6 @@ async fn run_actions(
             Action::Help => crate::args::print_help(),
             Action::Info => {
                 let report = crate::cli_info::print_info_only(&mut direct, warnings, admission)?;
-                warnings.seal();
                 if upward.is_empty() {
                     upward = report;
                 }
@@ -298,20 +272,30 @@ async fn run_actions(
             Action::Export3mf => export_3mf = true,
             Action::ExportSlicedata => {
                 if load_seen {
-                    return Err(conflict_failure(&direct, last_slice.as_ref()));
+                    return Err(conflict_failure(
+                        &mut direct,
+                        admission,
+                        last_slice.as_ref(),
+                    ));
                 }
                 export_seen = true;
             }
             Action::LoadSlicedata => {
                 if export_seen || direct.repetitions.is_some_and(|count| count > 1) {
-                    return Err(conflict_failure(&direct, last_slice.as_ref()));
+                    return Err(conflict_failure(
+                        &mut direct,
+                        admission,
+                        last_slice.as_ref(),
+                    ));
                 }
                 load_seen = true;
             }
             Action::Slice => {
-                last_slice = slice_action(&mut direct, warnings, admission, pipe).await?;
-                slice_ran = true;
-                report_written = true;
+                if !defer_slice_to_export_3mf {
+                    last_slice = slice_action(&mut direct, warnings, admission, pipe).await?;
+                    slice_ran = true;
+                    report_written = true;
+                }
             }
             Action::Uptodate
             | Action::LoadDefaultFila
@@ -340,7 +324,7 @@ pub(super) async fn run(
     warnings: &mut PositionalWarnings,
     admission: &mut Admission,
 ) -> Result<(), CliFailure> {
-    precheck_export_settings_stdout(&direct)?;
+    preflight::export_settings_stdout(&direct)?;
     let actions: Vec<Action> = direct.actions.ordered().collect();
     if actions.is_empty() && !direct.assemble && direct.load_assemble_list.is_none() {
         eprintln!("Neither DISPLAY nor WAYLAND_DISPLAY set, GUI mode not available.\n");
@@ -352,7 +336,9 @@ pub(super) async fn run(
     crate::assembly::check_direct_list_conflict(&mut direct, &report)?;
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
     *admission = crate::first_3mf::admit_direct(&mut direct)?;
-    preflight::loading(&mut direct, &report)?;
+    admission.record_warnings(&report, warnings);
+    preflight::loading(&mut direct, &report, warnings)?;
+    warnings.seal();
     pipe.loading_finished();
     if !matches!(direct.selection, Some(plate) if plate > 0)
         || direct
