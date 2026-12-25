@@ -159,6 +159,26 @@ impl Project {
         plate_id: u32,
         selected_import: bool,
     ) -> Result<Self, SliceError> {
+        self.plate_view_with_scope(plate_id, selected_import, false)
+    }
+
+    /// `--slice 0` (`OrcaSlicer.cpp:1758,6560`): keep every loaded instance so
+    /// `Model::update_print_volume_state(build_volume)` classifies membership
+    /// geometrically against the plate's build volume.
+    pub(crate) fn cli_plate_view(
+        &self,
+        plate_id: u32,
+        selected_import: bool,
+    ) -> Result<Self, SliceError> {
+        self.plate_view_with_scope(plate_id, selected_import, !selected_import)
+    }
+
+    fn plate_view_with_scope(
+        &self,
+        plate_id: u32,
+        selected_import: bool,
+        all_loaded: bool,
+    ) -> Result<Self, SliceError> {
         let plate_count = self.plates.len();
         let index = self
             .plates
@@ -172,11 +192,12 @@ impl Project {
             .collect::<std::collections::BTreeSet<_>>();
         // `--slice N`: the importer keeps every instance of each object the plate lists
         // (`bbs_3mf.cpp:2215-2221` at v2.5.0-beta `345efec64`); `Print::apply`'s `is_printable()`
-        // then prints the ones inside the plate's volume. The plate-less view keeps the first
-        // plate's listed instances.
-        let mut objects = match selected_import {
-            true => self.selected_import_objects(&self.plates[index]),
-            false => self.all_import_plate_objects(index, &identity),
+        // then prints the ones inside the plate's volume. `--slice 0` keeps every loaded instance
+        // for `update_print_volume_state(build_volume)` (`OrcaSlicer.cpp:6560`).
+        let mut objects = match (selected_import, all_loaded) {
+            (true, _) => self.selected_import_objects(&self.plates[index]),
+            (false, true) => self.objects.clone(),
+            (false, false) => self.all_import_plate_objects(index, &identity),
         };
         objects.retain(|object| !object.instances.is_empty());
         // Model.cpp:500–501 rejects an empty imported model. A globally loaded
