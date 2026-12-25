@@ -16,6 +16,12 @@ impl Project {
         copied.cut_identity = None;
         copied.backup_id = None;
         copied.multi_groove = false;
+        // The loaded settings are kept by the source's id.
+        copied.config_edits = self
+            .object_metadata(source)
+            .into_iter()
+            .map(|item| (item.key, Some(item.value)))
+            .collect();
         copied.instances = instances
             .iter()
             .map(|&index| {
