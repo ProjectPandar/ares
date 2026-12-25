@@ -20,6 +20,8 @@ use crate::{
 
 #[path = "mixed_first_3mf_cli/fixtures.rs"]
 mod fixtures;
+#[path = "mixed_first_3mf_cli/second_input.rs"]
+mod second_input;
 use fixtures::{FILAMENT, Fixture, write_inputs};
 
 struct Case {
@@ -46,7 +48,7 @@ fn files(work: &Path) -> Files {
                 .into_owned();
             let input = matches!(
                 name.as_str(),
-                "orphan.3mf" | "warning.3mf" | "cube10.stl" | "filament.json"
+                "orphan.3mf" | "warning.3mf" | "cube10.stl" | "damaged.stl" | "filament.json"
             );
             if !input {
                 out.insert(name, fs::read(&path).unwrap());
@@ -56,6 +58,13 @@ fn files(work: &Path) -> Files {
     let mut out = BTreeMap::new();
     walk(work, work, &mut out);
     out
+}
+
+fn normalize_work(bytes: &[u8], work: &Path) -> Vec<u8> {
+    let prefix = work.to_string_lossy();
+    String::from_utf8_lossy(bytes)
+        .replace(prefix.as_ref(), "@work")
+        .into_bytes()
 }
 
 fn run(binary: &Path, root: &Path, lane: &str, case: &Case) -> Captured {
@@ -79,8 +88,8 @@ fn run(binary: &Path, root: &Path, lane: &str, case: &Case) -> Captured {
         .unwrap();
     (
         output.status.code(),
-        output.stdout,
-        output.stderr,
+        normalize_work(&output.stdout, &work),
+        normalize_work(&output.stderr, &work),
         files(&work),
     )
 }
