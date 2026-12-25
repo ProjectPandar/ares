@@ -62,7 +62,9 @@ pub(in crate::project::export) fn volume_config_metadata(
     options: &[Metadata],
 ) -> Result<Vec<Metadata>, SliceError> {
     let mut config = volume.region_overrides().serialized_options()?;
-    for entry in options {
+    // The load erases an only part's extruder (bbs_3mf.cpp:2389-2401), so its
+    // typed value alone decides.
+    for entry in options.iter().filter(|entry| entry.key != "extruder") {
         config
             .entry(entry.key.clone())
             .or_insert_with(|| entry.value.clone());
