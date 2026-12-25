@@ -186,13 +186,15 @@ pub(super) fn admit_direct(
 pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailure> {
     let report = args.outputdir.as_ref().map(|dir| dir.join("result.json"));
     let report = report.as_deref().unwrap_or_else(|| args.output());
-    let mut admission = admit(
+    let exports = crate::export_stl::requested(args);
+    let legacy_model_read = args.selection.is_none() && !exports && args.inputs.len() == 1;
+    let mut admission = admit_first(
         &args.inputs,
         args.allow_newer_file,
         args.project_actions.normative_check,
         Some(report),
+        legacy_model_read,
     )?;
-    let exports = crate::export_stl::requested(args);
     if exports || args.inputs.len() > 1 {
         let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
         admission.load_inputs(&args.inputs, selection, report, |path| {
@@ -210,6 +212,16 @@ pub(super) fn admit(
     allow_newer_file: bool,
     normative_check: bool,
     report: Option<&Path>,
+) -> Result<Admission, CliFailure> {
+    admit_first(inputs, allow_newer_file, normative_check, report, false)
+}
+
+fn admit_first(
+    inputs: &[PathBuf],
+    allow_newer_file: bool,
+    normative_check: bool,
+    report: Option<&Path>,
+    legacy_model_read: bool,
 ) -> Result<Admission, CliFailure> {
     let Some(first) = inputs.first() else {
         return Ok(Admission::none());
@@ -256,11 +268,21 @@ pub(super) fn admit(
             Err(error) => {
                 let path = report.unwrap_or_else(|| Path::new("result.json"));
                 let failure = match error {
-                    SliceError::ModelRead(_) => CliFailure::invalid_model_input(
-                        first,
-                        #[cfg(target_os = "linux")]
-                        path,
-                    ),
+                    SliceError::ModelRead(_) if !legacy_model_read => {
+                        CliFailure::invalid_model_input(
+                            first,
+                            #[cfg(target_os = "linux")]
+                            path,
+                        )
+                    }
+                    SliceError::EmbeddedPresetIni(detail) => {
+                        CliFailure::invalid_model_input_detail(
+                            first,
+                            #[cfg(target_os = "linux")]
+                            path,
+                            detail,
+                        )
+                    }
                     SliceError::FileVersionNotSupported
                         if ares_core::saved_project_is_empty(&bytes, filename) =>
                     {
