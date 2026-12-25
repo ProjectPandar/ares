@@ -131,9 +131,15 @@ pub(super) fn load_project_source(
     }
     crate::project::reject_empty_crash_slicing_vectors(&project)?;
     use super::ProjectInput;
-    if matches!(source.input, ProjectInput::SavedCliBytes { .. })
-        && !project.documents().bbl_family_3mf
-    {
+    let plain_cli_input = matches!(source.input, ProjectInput::SavedCliBytes { .. })
+        || matches!(
+            source.input,
+            ProjectInput::ReplacementCliBytes {
+                plain_load: true,
+                ..
+            }
+        );
+    if plain_cli_input && !project.documents().bbl_family_3mf {
         // OrcaSlicer.cpp:1926,1978,2042–2046: plain inputs load grounded and unscoped.
         source.plate = None;
         project.ensure_import_objects_on_bed();
@@ -166,10 +172,8 @@ pub(super) fn load_project_source(
         }
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
-    if let ProjectInput::SavedCliBytes { transforms, .. } = source.input
-        && !transforms.is_empty()
-    {
-        project.apply_cli_saved_transforms(source.plate, transforms)?;
+    if !source.transforms.is_empty() {
+        project.apply_cli_saved_transforms(source.plate, &source.transforms)?;
     }
     if source.orient {
         crate::plater::apply_cli_orientation(&mut project, source.plate)?;

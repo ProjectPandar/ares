@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub(crate) mod arrange;
+pub(crate) mod assemble;
 pub(crate) mod clone_objects;
 mod context;
 pub(crate) mod export_settings;
@@ -84,7 +85,8 @@ pub(super) async fn run(
     let plate_batch = multiple
         || selection > 1
         || (single_loaded_stl_slice && !args.arrange.disabled())
-        || clone_objects::active(args);
+        || clone_objects::active(args)
+        || !args.saved_transform.ordered().is_empty();
     let orient = args.orient == Some(1);
     let inputs::LoadedModels {
         mesh,
@@ -121,17 +123,27 @@ pub(super) async fn run(
     #[cfg(not(target_os = "linux"))]
     let mut log_validation_warning = validation_warnings.callback();
     let log_slicedata = validation_warnings.slicedata_fallback();
-    let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?
-        .with_validation_warning(&mut log_validation_warning)
-        .with_cli_slicedata_fallback(&log_slicedata)
-        .with_cli_path_conflict_check();
+    let ordered_transforms = args.saved_transform.ordered().to_vec();
+    let context = crate::custom_gcodes::load_direct_stl(
+        context::base(args).with_cli_saved_transforms(&ordered_transforms),
+        args,
+        &output,
+    )?
+    .with_validation_warning(&mut log_validation_warning)
+    .with_cli_slicedata_fallback(&log_slicedata)
+    .with_cli_path_conflict_check();
     let mut completed = Vec::new();
     let output_name = std::cell::RefCell::new(None);
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let no_check = args.slice_no_check();
     let mut timer = None;
-    let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
+    let plates = if models.is_empty()
+        && !has_loaded_presets
+        && !multiple
+        && !mesh
+        && args.export_settings.is_none()
+    {
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if selection > 1 {
             Vec::new()
@@ -218,6 +230,7 @@ pub(super) async fn run(
                         orient,
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                     ),
+                    args.saved_transform.ordered(),
                 )
             }
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));

@@ -36,19 +36,6 @@ impl StlUnit {
         }
     }
 
-    pub(in crate::project) fn infer_from_solid_volumes(solid_volumes: &[f32]) -> Option<Self> {
-        if solid_volumes
-            .iter()
-            .any(|volume| f64::from(*volume) < 0.008)
-        {
-            Some(Self::Meters)
-        } else if solid_volumes.iter().any(|volume| f64::from(*volume) < 8.0) {
-            Some(Self::Inches)
-        } else {
-            None
-        }
-    }
-
     /// Whether `convert_from_meters`/`convert_from_imperial_units(true)`
     /// scale an object of this volume: only objects below the mode's
     /// threshold (Model.cpp:1003-1013/:1030-1041, thresholds at
@@ -187,10 +174,6 @@ impl ImportedStl {
         self.volume.stl_source_offset()
     }
 
-    pub(crate) fn solid_volume(&self) -> Option<f32> {
-        self.solid_volume
-    }
-
     pub fn with_cli_source_offset(mut self, offset: [f32; 3]) -> Self {
         self.cli_source_offset = Some(offset);
         self
@@ -291,9 +274,13 @@ impl ImportedStl {
         &mut self,
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
-        use CliSavedProjectTransform::{ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale};
+        use CliSavedProjectTransform::{
+            Assemble, ConvertUnit, Ground, RotateX, RotateY, RotateZ, Scale,
+        };
         let (axis, degrees) = match transform {
             Scale(ratio) => return self.scale_cli_volume(ratio),
+            // The ordered route calls Project::assemble_cli after loading these models.
+            Assemble => return Ok(()),
             RotateX(degrees) => (0, degrees),
             RotateY(degrees) => (1, degrees),
             RotateZ(degrees) => (2, degrees),
@@ -365,6 +352,7 @@ impl ImportedStl {
             "STL units were already converted"
         );
         let factor = unit.millimeter_scale();
+        self.volume.mesh.scale_stats_volume(factor);
         for vertex in Arc::make_mut(&mut self.volume.mesh.geometry).vertices_mut() {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),

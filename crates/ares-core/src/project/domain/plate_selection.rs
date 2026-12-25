@@ -250,6 +250,8 @@ impl Project {
             wrapping_removed: self.wrapping_removed,
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
+            cli_loaded_object_id: self.cli_loaded_object_id,
+            cli_saved_plate_count: self.cli_saved_plate_count,
             import_skipped_ids: self.import_skipped_ids.clone(),
             plate_origin: if self.plate_view {
                 self.plate_origin

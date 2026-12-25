@@ -107,7 +107,8 @@ pub(crate) fn slice_error_to_failure_staged(
         ),
         SliceError::ColoredObjMissingFilaments
         | SliceError::ColoredObjFilamentColourOverride
-        | SliceError::InvalidScaleRatio(_) => CliFailure::invalid_parameters(
+        | SliceError::InvalidScaleRatio(_)
+        | SliceError::InvalidRotationAngle(_) => CliFailure::invalid_parameters(
             #[cfg(target_os = "linux")]
             output,
             String::new(),

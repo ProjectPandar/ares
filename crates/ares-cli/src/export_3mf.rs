@@ -192,12 +192,7 @@ pub(super) async fn run_direct(
         let load_slicedata = args.slice_load_slicedata().map(Path::to_path_buf);
         let tab_slicedata = args.diagnostics.debug_level() >= 4;
         let strict = args.strict_enabled();
-        match stl::import_models(
-            models,
-            args.convert_unit,
-            args.saved_transform.ordered(),
-            obj_input,
-        ) {
+        match stl::import_models(models, args.saved_transform.ordered(), obj_input) {
             Ok(imported) => {
                 let imported = stl::apply_object_options(imported, args, &version_report)?;
                 technology?;

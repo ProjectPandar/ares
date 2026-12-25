@@ -141,6 +141,23 @@ pub(super) fn load_with_profile_preparation(
     if profile.full_fff_config.is_some() {
         loaded.compose_as_full_fff_config();
     }
+    let plain_load = matches!(
+        project.input,
+        super::ProjectInput::ReplacementCliBytes {
+            plain_load: true,
+            ..
+        }
+    );
+    let plain_input =
+        plain_load || matches!(project.input, super::ProjectInput::SavedCliBytes { .. });
+    let ground_cli_load = (plain_input && !loaded.documents().bbl_family_3mf)
+        || (plain_load && loaded.plates().is_empty());
+    if ground_cli_load {
+        loaded.ensure_import_objects_on_bed();
+    }
+    if !project.transforms.is_empty() {
+        crate::apply_cli_transforms(&mut loaded, &project.transforms)?;
+    }
     Ok((loaded, preparation))
 }
 
@@ -234,17 +251,6 @@ pub(super) fn load_profile_slice(
     ) && project.input.has_embedded_3mf();
     let bbl_family = loaded.documents().bbl_family_3mf;
     let plain_model = loaded.plates().is_empty();
-    // OrcaSlicer.cpp:1969-1978 grounds models loaded without a BBL project at
-    // load, before transforms.
-    let ground_cli_load = plain_cli_input && (!bbl_family || plain_model);
-    if ground_cli_load {
-        loaded.ensure_import_objects_on_bed();
-    }
-    if let super::ProjectInput::ReplacementCliBytes { transforms, .. } = project.input
-        && !transforms.is_empty()
-    {
-        loaded.apply_cli_saved_transforms(project.plate, transforms)?;
-    }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }

@@ -3,6 +3,7 @@
 mod candidates;
 mod cooling;
 mod mesh;
+mod normal_key;
 mod project;
 pub(crate) use project::apply_cli_orientation;
 pub use project::{auto_orient_instance, auto_orient_object};
@@ -42,11 +43,19 @@ fn process(
     machine: Option<[f64; 3]>,
 ) -> Result<Orientation, SliceError> {
     let mesh = mesh::Mesh::new(input)?;
-    let mut results: Vec<_> = candidates::directions(&mesh)
-        .into_iter()
-        .map(|direction| score::evaluate(&mesh, direction, params, machine.is_some()))
-        .collect();
-    results.sort_by(|a, b| a.score.total_cmp(&b.score));
+    let mut map: crate::geometry::GccHashMap<normal_key::NormalKey, score::Scored> =
+        crate::geometry::GccHashMap::default();
+    for direction in candidates::directions(&mesh) {
+        let scored = score::evaluate(&mesh, direction, params, machine.is_some());
+        let key = normal_key::NormalKey::raw(direction);
+        if let Some(slot) = map.get_mut(&key) {
+            *slot = scored;
+        } else {
+            map.insert(key, scored);
+        }
+    }
+    let mut results: Vec<score::Scored> = map.iter().map(|(_, result)| result.clone()).collect();
+    crate::geometry::fixed_gcc_sort_by(&mut results, |left, right| left.score < right.score);
     let mut best = 0;
     for i in 1..results.len() - 1 {
         if f64::from((results[i].score - results[0].score).abs()) < 1e-4
