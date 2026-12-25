@@ -90,10 +90,11 @@ pub(super) fn load_models(
     args: &mut DirectSliceArgs,
     output: &Path,
     models: Vec<CliModel>,
+    orient: Option<OrientationDiagnostic<'_>>,
 ) -> Result<(Project, Vec<String>), CliFailure> {
     let report = output.join("result.json");
     let presets = load_presets(args, &report)?;
-    load_models_with(args, &report, models, &presets, None)
+    load_models_with(args, &report, models, &presets, orient)
 }
 
 pub(super) fn load_optional_presets(
@@ -123,11 +124,13 @@ fn load_presets_with_warnings(
     report: &Path,
     warnings: Option<&mut crate::PositionalWarnings>,
 ) -> Result<ExportPresets, CliFailure> {
-    let has_stl = args
-        .inputs
-        .iter()
-        .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
-    let presets = if has_stl {
+    let has_mesh = args.inputs.iter().any(|path| {
+        matches!(
+            crate::input_extension(path).as_deref(),
+            Some("stl" | "obj" | "amf")
+        )
+    });
+    let presets = if has_mesh {
         ExportPresets::load_stl(args, report, warnings)?
     } else {
         let mut ctx = PresetReadContext::new(

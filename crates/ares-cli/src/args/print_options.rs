@@ -12,6 +12,7 @@ use clap::{
 
 use super::{Cli, points_groups, preset_lists, strings};
 use legacy_scalar::{LegacyScalarParser, ScalarOperand};
+pub(super) use operands::parse_nozzle_volume_type;
 use operands::*;
 use routes::{all_stl_inputs, missing_input_route, stl_technology_route};
 
@@ -256,6 +257,12 @@ pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
                     Some((key.to_owned(), values))
                 }),
         );
+        if let Some(operands) = matches.get_many::<String>("nozzle_volume_type") {
+            entries.insert(
+                "nozzle_volume_type".to_owned(),
+                flatten_enum_operands(operands),
+            );
+        }
     }
     if entries.is_empty() {
         return ConfigOverrides::default();

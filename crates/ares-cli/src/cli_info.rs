@@ -191,7 +191,12 @@ fn info_text(
             ),
         ));
     }
+    let single_obj_or_amf = matches!(
+        args.inputs.as_slice(),
+        [path] if matches!(crate::input_extension(path).as_deref(), Some("obj" | "amf"))
+    );
     let merge_inspect = all_stl(args)
+        || single_obj_or_amf
         || (args.assemble
             && args.inputs.len() > 1
             && args.inputs.iter().all(|path| {
@@ -203,21 +208,21 @@ fn info_text(
     if merge_inspect {
         let (mut project, _) = match presets.as_ref() {
             Some(presets) => {
-                crate::inspect_load::load_models_with(args, &report, models, presets, None)?
+                crate::inspect_load::load_models_with(args, &report, models, presets, Some(orient))?
             }
-            None => crate::inspect_load::load_models(args, &output, models)?,
+            None => crate::inspect_load::load_models(args, &output, models, Some(orient))?,
         };
         if standalone && let Some((old, new)) = project.take_pending_bed_reduction() {
             args.diagnostics.bed_reduction(old, new);
         }
         project.add_default_instances();
-        let text = project.print_info_text().map_err(|error| {
-            info_failure(
-                error,
-                #[cfg(target_os = "linux")]
-                &report,
-            )
-        })?;
+        let single_source = single_obj_or_amf.then(|| {
+            args.inputs[0]
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("input.stl")
+        });
+        let text = merged_info_text(&project, single_source, &report)?;
         crate::failure::technology_without_presets(args, &report)?;
         crate::direct_stl::repetitions::admit(args, &report)?;
         return Ok((text, upward_report));
@@ -259,6 +264,29 @@ fn info_text(
     crate::direct_stl::repetitions::admit(args, &report)?;
     let text = arranged_text(args, &output, presets.as_ref(), (models, infos))?;
     Ok((text, upward_report))
+}
+
+fn merged_info_text(
+    project: &ares_core::Project,
+    single_source: Option<&str>,
+    #[cfg(target_os = "linux")] report: &Path,
+    #[cfg(not(target_os = "linux"))] _report: &Path,
+) -> Result<String, CliFailure> {
+    let map_err = |error| {
+        info_failure(
+            error,
+            #[cfg(target_os = "linux")]
+            report,
+        )
+    };
+    let Some(filename) = single_source else {
+        return project.print_info_text().map_err(map_err);
+    };
+    let mut out = String::new();
+    for object in project.objects() {
+        out.push_str(&object.print_info_for_source(filename).map_err(map_err)?);
+    }
+    Ok(out)
 }
 
 /// The info texts of one file's objects after the transforms given for a 3MF.
@@ -325,7 +353,7 @@ pub(super) fn arranged_text(
             presets,
             None,
         )?,
-        None => crate::inspect_load::load_models(args, output, models)?,
+        None => crate::inspect_load::load_models(args, output, models, None)?,
     };
     Ok(project
         .objects()
