@@ -79,6 +79,13 @@ impl fmt::Display for SliceError {
             Self::ProcessNotCompatible => f.write_str(
                 "The selected printer is not compatible with the process preset in the 3mf.",
             ),
+            Self::MachineSwitchDefaultProcess { profile } if profile.is_empty() => {
+                f.write_str("The input preset file is invalid and can not be parsed.")
+            }
+            Self::MachineSwitchDefaultProcess { profile } => write!(
+                f,
+                "machine-switch default process profile `{profile}` is not available"
+            ),
             Self::PrintableSizeExceedsDefault {
                 width,
                 depth,

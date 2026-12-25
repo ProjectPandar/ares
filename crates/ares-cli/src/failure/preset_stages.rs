@@ -11,10 +11,29 @@ pub(crate) fn is_preset_stage_error(error: &SliceError) -> bool {
     matches!(
         error,
         SliceError::ProcessNotCompatible
+            | SliceError::MachineSwitchDefaultProcess { .. }
             | SliceError::FilamentSupportCount { .. }
             | SliceError::FilamentSupportPaletteMismatch { .. }
             | SliceError::InvalidPrinterTechnology
     )
+}
+
+pub(super) fn machine_switch_default_process(profile: &str, output: &Path) -> CliFailure {
+    if profile.is_empty() {
+        return CliFailure::downward_config(output);
+    }
+    let path = match crate::installed_resources::resolve(None) {
+        Ok(resources) => resources
+            .join("profiles/BBL/process_full")
+            .join(format!("{profile}.json")),
+        Err(_) => std::path::PathBuf::from(format!("profiles/BBL/process_full/{profile}.json")),
+    };
+    if !path.exists() {
+        return CliFailure::downward_missing(&path, output);
+    }
+    CliFailure::Legacy(Box::new(SliceError::UnsupportedProjectFeature(format!(
+        "machine-switch default process variant rewrite (`{profile}`) is deferred"
+    ))))
 }
 
 pub(crate) fn preset_stage_failure(

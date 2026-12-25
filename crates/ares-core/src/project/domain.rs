@@ -68,7 +68,7 @@ use crate::{ProjectSettings, options::RegionOptionOverrides};
 pub use documents::PlateMetadata;
 pub(crate) use documents::{ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind};
 pub use object::{ProjectModel, ProjectObject};
-pub(crate) use profile_input::SelectedProfile;
+pub(crate) use profile_input::{SelectedProfile, validate_saved_machine_switch};
 pub(crate) use volume_offsets::normalize_volume_offsets;
 pub use wipe_tower_positions::pad_wipe_tower_positions;
 #[derive(Clone, Copy, Debug, PartialEq)]

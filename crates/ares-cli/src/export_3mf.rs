@@ -337,6 +337,10 @@ pub(super) async fn run_direct(
                     .filament_support_palette_mismatch(support_count, palette_count);
                 slice_failure(err, &output, 0)
             }
+            SliceError::MachineSwitchDefaultProcess { .. } => {
+                slice_failure(err, &version_report, 0)
+                    .with_upward_report(std::mem::take(&mut upward_report))
+            }
             SliceError::PresetAdmission(_)
             | SliceError::FileVersionNotSupported
             | SliceError::PostProcessNotSupported

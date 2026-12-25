@@ -157,7 +157,7 @@ fn info_text(
         .inputs
         .iter()
         .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
-    let loaded = if has_presets {
+    let (loaded, saved_presets) = if has_presets {
         let presets = if has_stl {
             ExportPresets::load_stl(args, &report, None)?
         } else {
@@ -174,9 +174,13 @@ fn info_text(
             )?
         };
         presets.validate(&report)?;
-        has_stl.then(|| (presets, args.print_overrides.clone()))
+        if has_stl {
+            (Some((presets, args.print_overrides.clone())), None)
+        } else {
+            (None, Some(presets))
+        }
     } else {
-        None
+        (None, None)
     };
     let upward_report = if let Some(project) = admission.project() {
         let source = project.upward_source().map_err(|error| {
@@ -191,6 +195,20 @@ fn info_text(
     } else {
         Vec::new()
     };
+    if let (Some(project), Some(presets)) = (admission.project(), saved_presets.as_ref()) {
+        let settings = crate::preset_sources::as_load_settings_files(&presets.settings);
+        let filaments = crate::preset_sources::as_load_settings_files(&presets.filaments);
+        let request = presets.request(&settings, &filaments, &args.print_overrides);
+        if let Err(error) = project.validate_saved_load_settings(&request) {
+            return Err(slice_error_to_failure(
+                error,
+                &report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+            .with_upward_report(upward_report));
+        }
+    }
     let models = admission.take_models(&report)?;
     let input_paths = args.inputs.clone();
     let mut text = String::new();
