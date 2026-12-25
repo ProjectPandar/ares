@@ -360,7 +360,7 @@ pub(super) async fn run(
         plate,
         &sliced_plate,
     )?;
-    crate::settings_export::finish(pending)?;
+    crate::settings_export::finish(pending, Some(&diagnostics.borrow()))?;
     crate::slice_cache::export(
         args.slice_export_slicedata(),
         plate,

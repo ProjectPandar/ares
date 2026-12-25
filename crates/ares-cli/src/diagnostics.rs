@@ -1,13 +1,11 @@
+mod backup_path;
 mod preset;
 mod refresh;
 mod vendor;
 
-use std::{
-    ffi::OsString,
-    fmt, fs,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::{cell::RefCell, ffi::OsString, fmt, fs, io::Write, path::Path};
+
+use backup_path::settings_backup_path;
 
 #[derive(clap::Args)]
 pub(crate) struct DiagnosticLog {
@@ -23,7 +21,7 @@ pub(crate) struct DiagnosticLog {
     #[arg(long, allow_hyphen_values = true, value_name = "FILE")]
     logfile: Option<OsString>,
     #[arg(skip)]
-    file: Option<fs::File>,
+    file: RefCell<Option<fs::File>>,
 }
 
 impl DiagnosticLog {
@@ -31,7 +29,7 @@ impl DiagnosticLog {
         Self {
             debug: 0,
             logfile: None,
-            file: None,
+            file: RefCell::new(None),
         }
     }
 
@@ -39,7 +37,7 @@ impl DiagnosticLog {
         Self {
             debug: 1,
             logfile: None,
-            file: None,
+            file: RefCell::new(None),
         }
     }
 
@@ -293,6 +291,12 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn error_ref(&self, message: fmt::Arguments<'_>) {
+        if self.debug != 0 {
+            self.record(message);
+        }
+    }
+
     pub(crate) fn embedded_settings_parse_error(&mut self, reason: &str) {
         let path = settings_backup_path();
         self.error(format_args!(
@@ -321,11 +325,12 @@ impl DiagnosticLog {
         }
     }
 
-    fn record(&mut self, message: fmt::Arguments<'_>) {
-        if self.file.is_none() {
-            self.file = self.open_file();
+    fn record(&self, message: fmt::Arguments<'_>) {
+        let mut file = self.file.borrow_mut();
+        if file.is_none() {
+            *file = self.open_file();
         }
-        if let Some(file) = &mut self.file {
+        if let Some(file) = file.as_mut() {
             let _ = writeln!(file, "{message}");
         }
     }
@@ -345,47 +350,6 @@ impl DiagnosticLog {
         }
         fs::File::create(path).ok()
     }
-}
-
-fn settings_backup_path() -> PathBuf {
-    let mut path = std::env::temp_dir();
-    #[cfg(target_os = "linux")]
-    let uid = unsafe { libc::getuid() };
-    #[cfg(not(target_os = "linux"))]
-    let uid = 0;
-    path.push(format!("orcaslicer_{uid}"));
-    path.push("orcaslicer_model");
-    #[cfg(target_os = "linux")]
-    let (day, month, mday, hour, minute, second) = {
-        const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        const MONTHS: [&str; 12] = [
-            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-        ];
-        let now = unsafe { libc::time(std::ptr::null_mut()) };
-        let mut tm = unsafe { std::mem::zeroed::<libc::tm>() };
-        let ok = unsafe { !libc::localtime_r(&now, &mut tm).is_null() };
-        if ok {
-            (
-                DAYS.get(tm.tm_wday as usize).copied().unwrap_or("Sun"),
-                MONTHS.get(tm.tm_mon as usize).copied().unwrap_or("Jan"),
-                tm.tm_mday,
-                tm.tm_hour,
-                tm.tm_min,
-                tm.tm_sec,
-            )
-        } else {
-            ("Sun", "Jan", 1, 0, 0, 0)
-        }
-    };
-    #[cfg(not(target_os = "linux"))]
-    let (day, month, mday, hour, minute, second) = ("Sun", "Jan", 1, 0, 0, 0);
-    path.push(format!("{day}_{month}_{mday:02}"));
-    path.push(format!(
-        "{hour:02}_{minute:02}_{second:02}#{}#3",
-        std::process::id()
-    ));
-    path.push("_temp_3.config");
-    path
 }
 
 /// Writes tree-support warnings to stdout in native emission order.

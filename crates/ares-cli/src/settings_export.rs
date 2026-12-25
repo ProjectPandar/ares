@@ -1,12 +1,14 @@
 use std::{
     fs, io,
-    io::Write,
     path::{Path, PathBuf},
 };
 
 use ares_core::{
     CliPresetProject, ConfigOverrides, LoadSettingsRequest, SettingsArrange, SliceError,
 };
+
+mod write;
+pub(super) use write::write;
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -32,7 +34,7 @@ pub(super) fn prepare(
     let request = saved_export(args, report, overrides);
     let document = export_json(&request, None, None, false, (None, None)).map(|(json, _)| json);
     if args.actions.before_slice(Action::ExportSettings) {
-        write(destination, &document?)?;
+        write(destination, &document?, Some(&args.diagnostics))?;
         Ok(None)
     } else {
         Ok(Some((destination.to_owned(), document)))
@@ -47,19 +49,21 @@ pub(super) fn prepare_plates(
     let Some(destination) = args.export_settings else {
         return Ok(None);
     };
-    let request = saved_export_from_plates(args, report, overrides);
-    let document = export_json(&request, None, None, false, (None, None)).map(|(json, _)| json);
+    let document = {
+        let request = saved_export_from_plates(args, report, overrides);
+        export_json(&request, None, None, false, (None, None)).map(|(json, _)| json)
+    };
     if args.export_before_slice {
-        write(destination, &document?)?;
+        write(destination, &document?, args.diagnostics.as_deref())?;
         Ok(None)
     } else {
         Ok(Some((destination.to_owned(), document)))
     }
 }
 
-pub(super) fn finish(pending: Pending) -> Result<(), CliFailure> {
+pub(super) fn finish(pending: Pending, log: Option<&DiagnosticLog>) -> Result<(), CliFailure> {
     if let Some((destination, document)) = pending {
-        write(&destination, &document?)?;
+        write(&destination, &document?, log)?;
     }
     Ok(())
 }
@@ -374,20 +378,4 @@ fn export_explicit(
             crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
             settings_export_failure(error, request, log, upward)
         })
-}
-
-pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
-    if destination == Path::new("-") {
-        io::stdout().lock().write_all(json)?;
-    } else {
-        // ConfigBase::save_to_json serializes before replacing the destination.
-        let parent = destination
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
-        file.write_all(json)?;
-        file.persist(destination).map_err(|error| error.error)?;
-    }
-    Ok(())
 }

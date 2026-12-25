@@ -323,7 +323,7 @@ pub(super) fn run(
             .with_upward_report(upward_report)
             .with_downward_report(downward_report));
     }
-    crate::settings_export::finish(pending_export)?;
+    crate::settings_export::finish(pending_export, diagnostics.borrow().as_deref())?;
     publication::finish(
         (args.slicedata_conflict_after_slice, args.strict, selection),
         &result_path,

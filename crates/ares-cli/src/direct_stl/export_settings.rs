@@ -49,20 +49,36 @@ pub(crate) fn write_oriented(
     if args.orient == Some(1) {
         crate::inspect_load::load_oriented(args, &crate::orientation::print)?;
     }
-    crate::settings_export::write(destination, json)
+    crate::settings_export::write(destination, json, Some(&args.diagnostics))
 }
 
-pub(super) fn admit_export_input(args: &DirectSliceArgs) -> bool {
-    if let [input] = args.inputs.as_slice()
+pub(super) fn admit_export_input(args: &DirectSliceArgs, _output: &Path) -> Result<(), CliFailure> {
+    crate::export_stl::reject_unloadable_inputs(
+        &args.inputs,
+        args.outputdir.as_deref().unwrap_or(Path::new("")),
+    )?;
+    let accepted = if let [input] = args.inputs.as_slice()
         && crate::input_extension(input).as_deref() == Some("3mf")
     {
-        return true;
+        true
+    } else {
+        !args.inputs.is_empty()
+            && args.inputs.iter().all(|input| {
+                matches!(
+                    crate::input_extension(input).as_deref(),
+                    Some("stl" | "obj" | "amf")
+                )
+            })
+    };
+    if accepted {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "--export-settings requires a saved 3MF project or STL input",
+        )
+        .into())
     }
-    !args.inputs.is_empty()
-        && args
-            .inputs
-            .iter()
-            .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
 }
 
 pub(crate) fn reject_stdout_conflicts(
