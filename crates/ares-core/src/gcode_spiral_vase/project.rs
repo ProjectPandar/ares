@@ -86,13 +86,17 @@ impl ProjectSpiralVaseRunState {
             )
         };
         let total_length = total_extrusion_length(&input, &self.reader, self.config.relative_e);
-        let minimum_segment_length = SOURCE_EPSILON_MM.max(2.0 * self.config.resolution);
+        let minimum_segment_length =
+            (SOURCE_EPSILON_MM as f32).max(2.0 * self.config.resolution as f32);
         let transition_out = layer.final_layer && self.config.relative_e;
         let smooth = self.config.smooth_xy && self.config.max_xy_smoothing > 0.0;
         let previous_index = smooth.then(|| PreviousLayerIndex::new(&self.previous_layer));
         let mut length = 0.0_f32;
         let mut current_layer = Vec::new();
-        let mut last_emitted = self.previous_layer.last().copied();
+        let mut last_emitted = self
+            .previous_layer
+            .last()
+            .map_or([0.0_f32; 2], |p| [p.x() as f32, p.y() as f32]);
         let mut transformed = String::new();
         let mut transition = String::new();
 
@@ -106,7 +110,7 @@ impl ProjectSpiralVaseRunState {
                 continue;
             }
             if movement.retracting
-                || (movement.extruding && movement.xy_distance < minimum_segment_length)
+                || (movement.extruding && (movement.xy_distance as f32) < minimum_segment_length)
             {
                 continue;
             }
@@ -127,26 +131,26 @@ impl ProjectSpiralVaseRunState {
             }
 
             length += movement.xy_distance as f32;
-            let progress = if total_length > f32::EPSILON {
-                f64::from((length / total_length).clamp(0.0, 1.0))
+            let progress = if total_length > 0.0 {
+                length / total_length
             } else {
-                1.0
+                1.0_f32
             };
             let mut normal = line.to_owned();
             if transition_in && let Some(e) = parsed.e {
                 let starting = self.config.starting_flow_ratio as f32;
-                let factor = starting + progress as f32 * (1.0 - starting);
+                let factor = starting + progress * (1.0 - starting);
                 normal = set_word(&normal, 'E', format_e(f64::from(e as f32 * factor)));
             } else if transition_out {
                 let finishing = self.config.finishing_flow_ratio as f32;
-                let factor = finishing + (1.0 - progress as f32) * (1.0 - finishing);
+                let factor = finishing + (1.0 - progress) * (1.0 - finishing);
                 let tapered = parsed.e.map_or_else(
                     || line.to_owned(),
                     |e| set_word(line, 'E', format_e(f64::from(e as f32 * factor))),
                 );
                 push_line(&mut transition, &tapered);
             }
-            let target_z = f64::from(base_z as f32 + progress as f32 * layer_height as f32);
+            let target_z = f64::from(base_z as f32 + progress * layer_height as f32);
             normal = set_word(&normal, 'Z', format_z(target_z));
             if let Some(previous_layer) = previous_index.as_ref() {
                 normal = smooth_line(
@@ -155,7 +159,7 @@ impl ProjectSpiralVaseRunState {
                         movement,
                         progress,
                         previous_layer,
-                        maximum_distance: self.config.max_xy_smoothing,
+                        maximum_distance: self.config.max_xy_smoothing as f32,
                         minimum_segment_length,
                     },
                     &mut last_emitted,
