@@ -105,6 +105,9 @@ impl PlateList {
     /// `compute_origin_for_unprintable` (`PartPlate.cpp:3942-3949`).
     fn origin_for_unprintable(&self) -> [f64; 2] {
         let count = self.plates.len();
+        if self.cols == 0 {
+            return [0.0; 2];
+        }
         let max_count = self.cols * self.cols;
         if count == max_count {
             origin(max_count + self.cols - 1, self.cols + 1, self.size)

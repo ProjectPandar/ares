@@ -159,7 +159,8 @@ impl<'a> CliUnsliced3mf<'a> {
                 .iter()
                 .filter(|file| !file.json.is_empty())
                 .count();
-            if uptodate && presets.settings.is_empty() && !loaded.is_bbl_family_3mf() {
+            let is_bbl_family = loaded.is_bbl_family_3mf();
+            if uptodate && presets.settings.is_empty() && !is_bbl_family {
                 loaded.clear_print_compatible_printers()?;
             }
             let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
@@ -174,6 +175,10 @@ impl<'a> CliUnsliced3mf<'a> {
                 retained,
                 catalog,
             )?;
+            if !is_bbl_family {
+                // OrcaSlicer.cpp:1978 grounds non-BBL 3MF objects onto the bed at load.
+                project.ensure_import_objects_on_bed();
+            }
             if self.repair {
                 project.repair_volumes()?;
             }
