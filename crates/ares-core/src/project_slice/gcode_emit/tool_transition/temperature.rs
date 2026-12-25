@@ -73,14 +73,19 @@ pub(super) fn preheat_for_tower(
     }
     let full = &context.traversal.resolved.views.full;
     let filament = &full.filament.print;
-    let ordinary = at(&filament.nozzle_temperature, incoming);
+    let fi = super::motion::tool_selection::active_filament_config_index(
+        state,
+        context.traversal,
+        incoming,
+    );
+    let ordinary = at(&filament.nozzle_temperature, fi);
     let target = context.temperature_override.unwrap_or_else(|| {
         if context.layer_num < 0
             || state.on_first_layer
             || context.print_z.abs() < 1e-4
             || ordinary <= 0
         {
-            at(&filament.nozzle_temperature_initial_layer, incoming)
+            at(&filament.nozzle_temperature_initial_layer, fi)
         } else {
             ordinary
         }
@@ -117,12 +122,18 @@ pub(super) fn post(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>
 
 /// `GCode.cpp:11283-11302,11433-11452`: the tower interface temperature
 /// replaces the incoming filament's entry in the change and start templates.
-pub(super) fn insert_override(config: &mut Config, incoming: usize, context: Context<'_>) {
+pub(super) fn insert_override(
+    config: &mut Config,
+    state: &EmitState,
+    incoming: usize,
+    context: Context<'_>,
+) {
     let Some(temperature) = context.temperature_override else {
         return;
     };
     let filament = &context.traversal.resolved.views.full.filament;
     let print = &filament.print;
+    let filaments = filament.gcode.filament_type.0.len();
     for (names, temperatures) in [
         (
             ["temperature", "nozzle_temperature"],
@@ -136,8 +147,13 @@ pub(super) fn insert_override(config: &mut Config, incoming: usize, context: Con
             &print.nozzle_temperature_initial_layer,
         ),
     ] {
-        let filaments = filament.gcode.filament_type.0.len();
-        let values = with_interface(temperatures, filaments, (incoming, temperature));
+        let values = with_interface(temperatures, filaments, (incoming, temperature), |id| {
+            super::motion::tool_selection::active_filament_config_index(
+                state,
+                context.traversal,
+                id,
+            )
+        });
         for name in names {
             config.insert(name, values.clone());
         }
@@ -150,6 +166,7 @@ pub(in crate::project_slice::gcode_emit) fn with_interface(
     temperatures: &crate::OrcaInts,
     filaments: usize,
     (incoming, temperature): (usize, i32),
+    config_index: impl Fn(usize) -> usize,
 ) -> Value {
     Value::List(
         (0..filaments)
@@ -157,7 +174,7 @@ pub(in crate::project_slice::gcode_emit) fn with_interface(
                 Value::Integer(i64::from(if filament == incoming {
                     temperature
                 } else {
-                    at(temperatures, filament)
+                    at(temperatures, config_index(filament))
                 }))
             })
             .collect(),
@@ -167,9 +184,11 @@ pub(in crate::project_slice::gcode_emit) fn with_interface(
 fn operating(state: &EmitState, context: Context<'_>) -> i32 {
     let filament = &context.traversal.resolved.views.full.filament.print;
     let id = state.extruders.active_id();
-    let ordinary = at(&filament.nozzle_temperature, id);
+    let fi =
+        super::motion::tool_selection::active_filament_config_index(state, context.traversal, id);
+    let ordinary = at(&filament.nozzle_temperature, fi);
     if context.layer_num < 0 || state.layer_index == 0 || ordinary == 0 {
-        at(&filament.nozzle_temperature_initial_layer, id)
+        at(&filament.nozzle_temperature_initial_layer, fi)
     } else {
         ordinary
     }

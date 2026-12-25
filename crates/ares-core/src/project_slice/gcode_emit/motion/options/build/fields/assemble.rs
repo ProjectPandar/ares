@@ -24,10 +24,13 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         ..
     } = prelude;
     let use_mach_limits = use_mach_limits(full.printer.gcode.gcode_flavor);
+    let fi = heads.filament;
     let mut options = MotionOptions {
         high_precision_gcode: full.process.gcode.high_precision_gcode.0,
-        adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(full, filament),
+        adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(full, fi),
         nozzle_config_index: heads.process,
+        filament_config_index: fi,
+        extruder_config_index: heads.extruder,
         // `filament_crossection` (Extruder.hpp:61): `diameter*diameter*0.25*PI`
         // — the multiplication order matters for f64 parity with upstream.
         filament_area: filament_diameter * filament_diameter * 0.25 * std::f64::consts::PI,
@@ -37,22 +40,22 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .get(filament)
             .or_else(|| gcode.filament_density.0.first())
             .map_or(0.0, |value| value.0),
-        filament_flow_ratio: nullable_float_at(&gcode.filament_flow_ratio, filament, 1.0),
+        filament_flow_ratio: nullable_float_at(&gcode.filament_flow_ratio, fi, 1.0),
         max_volumetric_speed: gcode
             .filament_max_volumetric_speed
             .0
-            .get(filament)
+            .get(fi)
             .or_else(|| gcode.filament_max_volumetric_speed.0.first())
             .map_or(0.0, |value| value.0),
         filament_adaptive_volumetric_speed: gcode
             .filament_adaptive_volumetric_speed
-            .get(filament)
+            .get(fi)
             .or_else(|| gcode.filament_adaptive_volumetric_speed.first())
             .is_some_and(|value| !matches!(value, Nullable::Value(OrcaBool(false)))),
         volumetric_speed_coefficients: gcode
             .volumetric_speed_coefficients
             .0
-            .get(filament)
+            .get(fi)
             .or_else(|| gcode.volumetric_speed_coefficients.0.first())
             .cloned()
             .unwrap_or_default(),
@@ -79,7 +82,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .print
             .enable_overhang_bridge_fan
             .0
-            .get(filament)
+            .get(fi)
             .or_else(|| full.filament.print.enable_overhang_bridge_fan.0.first())
             .is_some_and(|value| value.0),
 
@@ -87,7 +90,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .filament
             .print
             .overhang_fan_threshold
-            .get(filament)
+            .get(fi)
             .or_else(|| full.filament.print.overhang_fan_threshold.first())
             .copied()
             .unwrap_or_default(),
@@ -106,7 +109,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .print
             .support_material_interface_fan_speed
             .0
-            .get(filament)
+            .get(fi)
             .or_else(|| {
                 full.filament
                     .print
@@ -120,7 +123,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
             .print
             .ironing_fan_speed
             .0
-            .get(filament)
+            .get(fi)
             .or_else(|| full.filament.print.ironing_fan_speed.0.first())
             .and_then(|value| (value.0 >= 0).then_some(value.0 as u8)),
         max_jerk_x: if use_mach_limits {

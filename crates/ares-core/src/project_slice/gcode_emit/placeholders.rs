@@ -4,10 +4,12 @@ mod flush;
 mod manual_nozzle;
 mod retraction;
 mod timestamp;
+mod variant_params;
 mod volumetric;
 
 pub(super) use bounds::head_wrap_detect_zone;
 pub(super) use cut_retraction::insert_aliases as refresh_filament_aliases;
+pub(super) use variant_params::VariantPlaceholders;
 pub(super) use volumetric::outer_wall_volumetric_speed;
 
 use std::collections::HashMap;
@@ -258,7 +260,7 @@ fn insert_runtime_placeholders(
     config.insert("input_filename_base", Value::String(input_filename));
     config.insert("zhop", Value::number(0.0));
     cut_retraction::insert(config, &traversal.resolved.views.runtime_gcode);
-    refresh_filament_aliases(config, 0);
+    refresh_filament_aliases(config, 0, 0);
     config.insert(
         "position",
         Value::List(vec![

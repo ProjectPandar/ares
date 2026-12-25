@@ -16,6 +16,10 @@ use super::MotionOptions;
 pub(in crate::project_slice::gcode_emit) struct HeadSlots {
     /// `GCode::get_nozzle_config_index` (`GCode.cpp:5083`).
     pub(in crate::project_slice::gcode_emit) process: usize,
+    /// `GCode::get_filament_config_index` (`GCode.cpp:5067`).
+    pub(in crate::project_slice::gcode_emit) filament: usize,
+    /// `Extruder::m_config_index` (`Extruder.cpp:25,31-35`).
+    pub(in crate::project_slice::gcode_emit) extruder: usize,
     /// `Extruder::extruder_id` (`Extruder.cpp:39-46`).
     pub(in crate::project_slice::gcode_emit) live: usize,
     /// `GCodeWriter::m_cached_extruder_idx` (`GCodeWriter.cpp:810,1674`).

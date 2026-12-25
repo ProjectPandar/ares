@@ -174,6 +174,7 @@ pub(super) fn set_extruder(
         )?;
         super::pressure_advance::append_selection(output, state, context.traversal, filament);
         motion::tool_selection::toolchange(output, state, context.traversal, filament, "");
+        motion::tool_selection::sync_active_extruder_config(state, context.traversal);
         if let Some(before) = position_before_toolchange.as_ref() {
             motion::synchronize_toolchange_position(state, before, &output[output_start..]);
         }
@@ -206,6 +207,7 @@ pub(super) fn set_extruder(
     temperature::preheat_for_tower(output, state, filament, context);
     let custom = change::append(output, state, filament, context)?;
     motion::tool_selection::toolchange(output, state, context.traversal, filament, &custom);
+    motion::tool_selection::sync_active_extruder_config(state, context.traversal);
     state.bbl_init_pending = false;
     // `GCode.cpp:11399-11405` (`set_extruder` tail): SEMM without a prime
     // tower re-emits the nozzle temperature after every filament change —
@@ -230,7 +232,12 @@ pub(super) fn set_extruder(
         } else {
             &filament_settings.nozzle_temperature
         };
-        let temperature = values.0.get(filament).unwrap_or(&values.0[0]).0;
+        let new_fi = motion::tool_selection::active_filament_config_index(
+            state,
+            context.traversal,
+            filament,
+        );
+        let temperature = values.0.get(new_fi).unwrap_or(&values.0[0]).0;
         super::temperature::append(
             output,
             context.traversal.resolved.views.runtime_gcode.gcode_flavor,
@@ -303,7 +310,12 @@ fn append_filament(
     )?;
     motion::refresh_writer_state(&mut config, state);
     if start {
-        placeholders::refresh_filament_aliases(&mut config, filament);
+        let fi = motion::tool_selection::active_filament_config_index(
+            state,
+            context.traversal,
+            filament,
+        );
+        placeholders::refresh_filament_aliases(&mut config, filament, fi);
         config.insert("current_extruder", value::Value::Integer(filament as i64));
         // GCode.cpp:11409-11414 updates the hotend before `filament_start_gcode`.
         config.insert(
@@ -325,7 +337,7 @@ fn append_filament(
             "current_nozzle_id",
             value::Value::Integer(state.placeholder_nozzle_id(filament, layer_id)),
         );
-        temperature::insert_override(&mut config, filament, context);
+        temperature::insert_override(&mut config, state, filament, context);
     }
     config.insert("layer_num", value::Value::Integer(context.layer_num));
     config.insert(

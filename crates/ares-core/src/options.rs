@@ -91,14 +91,15 @@ pub(crate) use part_cooling_fan::{
     InternalBridgeFanSpeed, PartCoolingFanRamp, PartCoolingFanRampConfig,
 };
 pub(crate) use project_variants::{
-    MaterializedProjectVariants, canonical_variant, get_index_for_extruder,
-    materialize_project_variants,
+    FilamentVariantUse, NozzleInventory, ProcessNozzle, StaticFilamentMapInput,
+    filament_config_index_in, format_nozzle_counts, mapped_extruder_id, normalize_cli_filament_map,
+    parse_nozzle_counts, process_filament_config_index, process_nozzle_config_index,
+    refresh_dynamic_filament_variants, refresh_filament_map, refresh_filament_variants,
+    update_static_filament_maps,
 };
 pub(crate) use project_variants::{
-    NozzleInventory, ProcessNozzle, StaticFilamentMapInput, format_nozzle_counts,
-    mapped_extruder_id, normalize_cli_filament_map, parse_nozzle_counts,
-    process_filament_config_index, process_nozzle_config_index, refresh_filament_map,
-    refresh_filament_variants, update_static_filament_maps,
+    MaterializedProjectVariants, canonical_variant, get_index_for_extruder,
+    materialize_project_variants,
 };
 pub use region_options::RegionOptionOverrides;
 #[cfg_attr(not(test), allow(unused_imports))]

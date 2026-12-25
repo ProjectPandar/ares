@@ -78,6 +78,8 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) hold_chamber_temp_for_flat_print: bool,
     pub(in crate::project_slice::gcode_emit) first_layer_hull_placeholder:
         std::sync::Arc<std::collections::HashMap<String, super::super::value::Value>>,
+    pub(in crate::project_slice::gcode_emit) variant_placeholders:
+        Option<super::super::placeholders::VariantPlaceholders>,
     pub(in crate::project_slice::gcode_emit) in_head_wrap_detect_zone: bool,
     pub(in crate::project_slice::gcode_emit) first_layer_center: Option<[f64; 2]>,
     pub(in crate::project_slice::gcode_emit) bed_printable_area: Option<crate::geometry::Polygon>,

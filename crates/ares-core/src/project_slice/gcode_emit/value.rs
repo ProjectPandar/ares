@@ -163,6 +163,8 @@ pub(crate) struct Config {
     base: Option<Arc<HashMap<String, Value>>>,
     /// Values that stay the same for every render of one export, over `base`.
     shared: Option<Arc<HashMap<String, Value>>>,
+    /// Per-layer variant-remapped placeholder arrays (`GCode.cpp:10921-10988`).
+    shared_variants: Option<Arc<HashMap<String, Value>>>,
     values: HashMap<String, Option<Value>>,
     pub(crate) random: Option<TemplateRng>,
     pub(super) globals: Variables,
@@ -177,6 +179,7 @@ impl Config {
         Self {
             base: Some(base),
             shared: None,
+            shared_variants: None,
             values: HashMap::new(),
             random,
             globals: Variables::default(),
@@ -289,6 +292,10 @@ impl Config {
         self.shared = Some(Arc::clone(entries));
     }
 
+    pub(crate) fn share_variants(&mut self, entries: &Arc<HashMap<String, Value>>) {
+        self.shared_variants = Some(Arc::clone(entries));
+    }
+
     /// Stores an assignment target (`{var[idx] = value}`): lists grow with
     /// zero padding like the upstream per-extruder vectors.
     pub(crate) fn assign(&mut self, name: &str, index: Option<usize>, value: Value) {
@@ -325,7 +332,7 @@ impl Config {
     pub(crate) fn get(&self, key: &str) -> Option<&Value> {
         match self.values.get(key) {
             Some(value) => value.as_ref(),
-            None => [&self.shared, &self.base]
+            None => [&self.shared_variants, &self.shared, &self.base]
                 .into_iter()
                 .flatten()
                 .find_map(|map| map.get(key)),

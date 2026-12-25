@@ -17,8 +17,25 @@ pub(crate) struct ProjectConfigViews {
 pub(crate) fn resolve_project_config_views(
     full: ProjectSettings,
 ) -> Result<ProjectConfigViews, SliceError> {
+    build_views(full, None)
+}
+
+pub(crate) fn resolve_project_config_views_with_slots(
+    full: ProjectSettings,
+    slot_machine_indices: &[usize],
+) -> Result<ProjectConfigViews, SliceError> {
+    build_views(full, Some(slot_machine_indices))
+}
+
+fn build_views(
+    full: ProjectSettings,
+    slot_machine_indices: Option<&[usize]>,
+) -> Result<ProjectConfigViews, SliceError> {
     let mut runtime = full.clone();
-    retract::apply(&mut runtime, &full)?;
+    match slot_machine_indices {
+        Some(slots) => retract::apply_with_slots(&mut runtime, &full, slots)?,
+        None => retract::apply(&mut runtime, &full)?,
+    }
     let runtime_gcode = GCodeOptions::from_sources(
         &runtime.printer.gcode,
         &runtime.process.gcode,

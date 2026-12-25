@@ -21,7 +21,6 @@ pub(super) struct MoveContext<'a> {
     pub first_travel_lift: Option<LiftMode>,
     pub slope_start_z: Option<f64>,
     pub leg_z: f64,
-    pub type2_entry: bool,
 }
 
 pub(super) struct MoveOutcome {
@@ -47,7 +46,6 @@ pub(super) fn emit_approach_move(
         first_travel_lift,
         slope_start_z,
         leg_z,
-        type2_entry,
     } = ctx;
     let z_travel_precision = state.configured_precision();
     let xy_travel_precision = state.precision();
@@ -70,8 +68,10 @@ pub(super) fn emit_approach_move(
     let cancelled_lift = pending_target.is_none()
         && state.lifted_amount > 0.0
         && (state.layer_change_travel_pending || travel_will_move_z(state, leg_z));
-    let rebase_lift =
-        type2_entry && !cancelled_lift && pending_target.is_none() && state.lifted_amount > 0.0;
+    let rebase_lift = !lifted_for_travel
+        && !cancelled_lift
+        && pending_target.is_none()
+        && state.lifted_amount > 0.0;
     if cancelled_lift {
         state.lifted = false;
         state.lifted_amount = 0.0;

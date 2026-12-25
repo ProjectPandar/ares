@@ -2,21 +2,29 @@ use crate::{
     OrcaBool, OrcaInt, project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
+use super::super::motion::{EmitState, tool_selection::active_filament_config_index};
+
 // GCode.cpp:4468–4485 reduces during-print exhaust speed over eligible writer extruders.
 pub(super) fn append_print_start(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    used: &[usize],
+    state: &EmitState,
 ) {
     let views = &traversal.resolved.views;
     if !views.runtime_gcode.support_air_filtration.0 {
         return;
     }
     let filament = &views.full.filament.print;
+    let columns = state
+        .extruders
+        .ids()
+        .iter()
+        .map(|&tool| active_filament_config_index(state, traversal, tool))
+        .collect::<Vec<_>>();
     let activate = &filament.activate_air_filtration.0;
     let during_active = &filament.activate_air_filtration_during_print.0;
     let speeds = &filament.during_print_exhaust_fan_speed.0;
-    if let Some(speed) = max_during_print_speed(activate, during_active, speeds, used) {
+    if let Some(speed) = max_during_print_speed(activate, during_active, speeds, &columns) {
         append_speed(output, speed, views.full.process.print.gcode_comments.0);
     }
 }
@@ -24,18 +32,24 @@ pub(super) fn append_print_start(
 pub(super) fn append_print_end(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    used: &[usize],
+    state: &EmitState,
 ) {
     let views = &traversal.resolved.views;
     if !views.runtime_gcode.support_air_filtration.0 {
         return;
     }
     let filament = &views.full.filament.print;
+    let columns = state
+        .extruders
+        .ids()
+        .iter()
+        .map(|&tool| active_filament_config_index(state, traversal, tool))
+        .collect::<Vec<_>>();
     if let Some(speed) = max_active_speed(
         &filament.activate_air_filtration.0,
         &filament.activate_air_filtration_on_completion.0,
         &filament.complete_print_exhaust_fan_speed.0,
-        used,
+        &columns,
     ) {
         append_speed(output, speed, views.full.process.print.gcode_comments.0);
     }

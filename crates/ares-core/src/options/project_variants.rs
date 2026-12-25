@@ -1,14 +1,17 @@
 mod filament;
+mod filament_dynamic;
 mod filament_maps;
 mod filament_retract;
 mod filament_select;
 
+pub(crate) use filament_dynamic::{FilamentVariantUse, refresh_dynamic_filament_variants};
 pub(crate) use filament_maps::{StaticFilamentMapInput, update_static_filament_maps};
 mod index;
 mod nozzle;
 mod nozzle_inventory;
 pub(crate) use nozzle::{
-    ProcessNozzle, process_filament_config_index, process_nozzle_config_index,
+    ProcessNozzle, filament_config_index_in, process_filament_config_index,
+    process_nozzle_config_index,
 };
 pub(in crate::options) use nozzle_inventory::volume_variant;
 pub(crate) use nozzle_inventory::{NozzleInventory, format_nozzle_counts, parse_nozzle_counts};

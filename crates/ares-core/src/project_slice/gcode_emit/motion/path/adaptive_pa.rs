@@ -25,7 +25,7 @@ pub(super) fn tag(
     let role = role_id(properties.feature);
     marker(
         output,
-        state.extruders.active_id(),
+        state.options.filament_config_index,
         flow,
         acceleration,
         role,
@@ -73,7 +73,7 @@ pub(super) fn ramp(
     }
     marker(
         output,
-        state.extruders.active_id(),
+        state.options.filament_config_index,
         flow,
         acceleration,
         role_id(properties.feature),

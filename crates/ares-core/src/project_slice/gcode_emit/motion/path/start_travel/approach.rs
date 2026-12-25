@@ -331,7 +331,6 @@ pub(super) fn emit_needs_travel(
             first_travel_lift,
             slope_start_z: explicit_zs.as_ref().map_or(slope_start_z, |zs| Some(zs[0])),
             leg_z,
-            type2_entry,
         },
     );
     state.x = travel_x;

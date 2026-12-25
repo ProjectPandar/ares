@@ -143,8 +143,8 @@ pub(super) fn append_second_layer_transition(
     if mode.is_parallel() {
         temperature::append_imex_layer_two(
             output,
-            settings,
-            mode,
+            traversal,
+            state,
             layer_tools.extruders.first().copied(),
         );
     } else {
@@ -220,14 +220,15 @@ fn append_ordinary_layer_two(
         {
             continue;
         }
+        let fi = motion::tool_selection::active_filament_config_index(state, traversal, tool);
         let temperature = temperature::filament_int(
             &settings.filament.print.nozzle_temperature,
-            tool,
+            fi,
             "nozzle_temperature",
         );
         let initial = temperature::filament_int(
             &settings.filament.print.nozzle_temperature_initial_layer,
-            tool,
+            fi,
             "nozzle_temperature_initial_layer",
         );
         if temperature > 0 && temperature != initial {
@@ -315,7 +316,7 @@ pub(super) fn append_start(
         output.extend_from_slice(b"; MACHINE_START_GCODE_END\n");
     }
     if !super::tags::Tags::of(traversal).is_bbl() {
-        append_exhaust_and_preamble(output, traversal, state.extruders.ids());
+        append_exhaust_and_preamble(output, traversal, state);
     }
     Ok(bed_cache)
 }
@@ -341,16 +342,16 @@ pub(super) fn append_completion_controls(
     state: &motion::EmitState,
 ) {
     temperature::append_chamber_shutdown(output, traversal, state.extruders.ids());
-    exhaust_fan::append_print_end(output, traversal, state.extruders.ids());
+    exhaust_fan::append_print_end(output, traversal, state);
 }
 /// `GCode.cpp:4468–4490` emits during-print exhaust before the writer preamble.
 pub(super) fn append_exhaust_and_preamble(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    writer_ids: &[usize],
+    state: &motion::EmitState,
 ) {
     use crate::options::GCodeFlavor;
-    exhaust_fan::append_print_start(output, traversal, writer_ids);
+    exhaust_fan::append_print_start(output, traversal, state);
     let gcode = &traversal.resolved.views;
     output.extend_from_slice(b"G90\nG21\n");
     let marlin_family = matches!(

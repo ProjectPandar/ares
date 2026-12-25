@@ -11,16 +11,13 @@ pub(super) struct WipeTail {
 
 pub(super) fn tail(prelude: &Prelude<'_>) -> WipeTail {
     let Prelude {
-        full,
-        gcode,
-        filament,
-        heads,
-        ..
+        full, gcode, heads, ..
     } = prelude;
+    let fi = heads.extruder;
     let retract_before_wipe = gcode
         .retract_before_wipe
         .0
-        .get(*filament)
+        .get(fi)
         .or_else(|| gcode.retract_before_wipe.0.first())
         // `Extruder::retract_before_wipe` (`Extruder.cpp:171`):
         // `value * 0.01`, not `value / 100` — the inexact 0.01
@@ -32,7 +29,7 @@ pub(super) fn tail(prelude: &Prelude<'_>) -> WipeTail {
         retract_after_wipe: gcode
             .retract_after_wipe
             .0
-            .get(*filament)
+            .get(fi)
             .or_else(|| gcode.retract_after_wipe.0.first())
             .map_or(0.0, |value| (value.0 * 0.01).clamp(0.0, 1.0))
             .min(1.0 - retract_before_wipe),

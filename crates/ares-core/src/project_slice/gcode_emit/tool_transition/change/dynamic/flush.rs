@@ -144,12 +144,14 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
         .unwrap_or(&interface.filament_tower_interface_print_temp.0[0])
         .0;
     if interface_temp == -1 {
+        let new_fi =
+            motion::tool_selection::active_filament_config_index(state, traversal, filament);
         interface_temp = full
             .filament
             .print
             .nozzle_temperature_range_high
             .0
-            .get(filament)
+            .get(new_fi)
             .unwrap_or(&full.filament.print.nozzle_temperature_range_high.0[0])
             .0;
     }

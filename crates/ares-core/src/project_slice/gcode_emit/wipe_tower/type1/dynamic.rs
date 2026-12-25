@@ -17,11 +17,16 @@ pub(super) fn insert(
     let old = state.extruder_selected.then(|| state.extruders.active_id());
     let settings = &context.traversal.resolved.views.full;
     let filament = &settings.filament;
+    let old_fi = old.map(|id| {
+        motion::tool_selection::active_filament_config_index(state, context.traversal, id)
+    });
+    let new_fi =
+        motion::tool_selection::active_filament_config_index(state, context.traversal, tool);
     tool_transition::type1_config(config, state, (old, tool), context, result.print_z)?;
     tool_transition::bind_outgoing_nozzle_retraction(
         config,
         &filament.gcode.filament_retract_length_nc,
-        old,
+        old_fi,
     );
     config.insert(
         "new_extruder_retracted_length",
@@ -54,7 +59,7 @@ pub(super) fn insert(
     config.insert(
         "outer_wall_volumetric_speed",
         Value::number(f64::from(speed.min(
-            at(&filament.gcode.filament_max_volumetric_speed.0, tool).0 as f32,
+            at(&filament.gcode.filament_max_volumetric_speed.0, new_fi).0 as f32,
         ))),
     );
     let area = (std::f64::consts::FRAC_PI_4 * diameter.powi(2)) as f32;
@@ -96,7 +101,7 @@ pub(super) fn insert(
     let interface = &filament.gcode;
     let temperature = at(&interface.filament_tower_interface_print_temp.0, tool).0;
     let temperature = if temperature == -1 {
-        at(&filament.print.nozzle_temperature_range_high.0, tool).0
+        at(&filament.print.nozzle_temperature_range_high.0, new_fi).0
     } else {
         temperature
     };
@@ -106,9 +111,11 @@ pub(super) fn insert(
         Value::Integer(i64::from(if contact {
             temperature
         } else {
-            at(temps, tool).0
+            at(temps, new_fi).0
         })),
     );
+    let fi_of =
+        |id| motion::tool_selection::active_filament_config_index(state, context.traversal, id);
     if contact {
         for (key, temperatures) in [
             ("temperature", &filament.print.nozzle_temperature),
@@ -124,6 +131,7 @@ pub(super) fn insert(
                     temperatures,
                     filaments,
                     (tool, temperature),
+                    fi_of,
                 ),
             );
         }
@@ -136,12 +144,12 @@ pub(super) fn insert(
     config.insert(
         "filament_cooling_before_tower",
         Value::List(
-            (0..cooling.len().max(interface.filament_type.0.len()))
+            (0..interface.filament_type.0.len())
                 .map(|i| {
                     Value::number(if result.contact || context.layer.index == 0 {
                         0.0
                     } else {
-                        match at(cooling, i) {
+                        match at(cooling, fi_of(i)) {
                             crate::Nullable::Value(value) => value.0,
                             crate::Nullable::Nil => f64::NAN,
                         }

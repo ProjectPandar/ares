@@ -9,7 +9,10 @@ mod sequential;
 pub(super) use sequential::plan as plan_sequential;
 
 use super::super::{LayerTools, NozzleGroup, layered_group::LayeredNozzleGroupResult};
-use crate::options::{project_config_views::ProjectConfigViews, refresh_filament_map};
+use crate::options::{
+    FilamentVariantUse, project_config_views::ProjectConfigViews,
+    refresh_dynamic_filament_variants, refresh_filament_map,
+};
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{AmsTray, OrcaInt, OrcaInts, ProjectFilamentMapMode, ProjectSettings, SliceError};
@@ -237,12 +240,21 @@ fn apply_with(
             config.filament_nozzle_map.clone_from(&nozzles);
         }
     }
-    let mut views = refresh_filament_map(
-        checkpoint,
-        &refreshed.project.gcode.filament_map,
-        &refreshed,
-        input.raw,
-    )?;
+    let mut views = if let Some(uses) = dynamic_support
+        .then(|| {
+            collect_filament_variant_uses(&dynamic_order.as_ref().unwrap().layered, checkpoint)
+        })
+        .flatten()
+    {
+        refresh_dynamic_filament_variants(checkpoint, &refreshed, input.raw, &uses)?
+    } else {
+        refresh_filament_map(
+            checkpoint,
+            &refreshed.project.gcode.filament_map,
+            &refreshed,
+            input.raw,
+        )?
+    };
     if dynamic_support {
         views.applied_filament_map = Some(current.project.gcode.filament_map.clone());
     }
@@ -319,6 +331,43 @@ fn apply_master_extruder_preference(context: &context::Context, result: &mut [us
             next[head] += 1;
         }
     }
+}
+
+/// `Print::collect_filament_variant_uses` (`Print.cpp:4761-4801`).
+fn collect_filament_variant_uses(
+    group: &LayeredNozzleGroupResult,
+    checkpoint: &ProjectSettings,
+) -> Option<Vec<Vec<FilamentVariantUse>>> {
+    let filament_count = checkpoint.filament.gcode.filament_type.0.len();
+    let extruder_types = &checkpoint.printer.gcode.extruder_type.0;
+    if filament_count == 0 || extruder_types.is_empty() {
+        return None;
+    }
+    let add_use = |set: &mut BTreeSet<FilamentVariantUse>, nozzle: &NozzleGroup| {
+        if let Some(&extruder_type) = extruder_types.get(nozzle.extruder) {
+            set.insert(FilamentVariantUse {
+                extruder_type,
+                volume: nozzle.volume,
+                extruder_id: nozzle.extruder,
+            });
+        }
+    };
+    Some(
+        (0..filament_count)
+            .map(|filament| {
+                let mut set = BTreeSet::new();
+                for nozzle in group.nozzles_for_filament(filament) {
+                    add_use(&mut set, nozzle);
+                }
+                if set.is_empty()
+                    && let Some(nozzle) = group.nozzle_for_filament(filament, -1)
+                {
+                    add_use(&mut set, nozzle);
+                }
+                set.into_iter().collect()
+            })
+            .collect(),
+    )
 }
 
 fn sized_seed(seed: &OrcaInts, count: usize, default: i32) -> OrcaInts {

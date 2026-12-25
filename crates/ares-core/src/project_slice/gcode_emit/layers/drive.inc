@@ -144,7 +144,7 @@
                     spacing: chunk_perimeter_spacing,
                 },
             )?;
-            first_group = false;
+            first_group = false; motion::tool_selection::enter_config_layer(state, traversal, cooling_layer_index);
         }
         // The cooling rewrite window opens after the preamble (the start
         // g-code is not part of the layer's buffered extrusions).
