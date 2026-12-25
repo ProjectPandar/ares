@@ -112,7 +112,6 @@ impl Selection<'_> {
         }
         let path = offset::store(vec![params.wipe_start, destination], params)?;
         let mut geometry = self.validator.geometry(origin, direction, offset);
-        geometry.direction_start = params.wipe_start;
         geometry.require_clearance = false;
         self.validator.candidate(path, geometry)
     }

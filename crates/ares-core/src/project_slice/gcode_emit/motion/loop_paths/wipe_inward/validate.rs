@@ -17,7 +17,6 @@ pub(super) struct Candidate {
 #[derive(Clone, Copy)]
 pub(super) struct CandidateGeometry {
     pub path_start: Point,
-    pub direction_start: Point,
     pub contact_tolerance: f64,
     pub support_direction: Vector,
     pub offset: f64,
@@ -44,7 +43,7 @@ impl Validator<'_> {
         };
         let material_side = side.stays(
             &path,
-            geometry.direction_start,
+            params.wipe_start,
             geometry.support_direction,
             geometry.require_clearance && params.seam_start == params.seam_end,
         );
@@ -112,7 +111,6 @@ impl Validator<'_> {
     pub fn geometry(&self, start: Point, direction: Vector, distance: f64) -> CandidateGeometry {
         CandidateGeometry {
             path_start: start,
-            direction_start: start,
             contact_tolerance: tolerance(distance, 0.1, self.params.epsilon),
             support_direction: direction,
             offset: distance,

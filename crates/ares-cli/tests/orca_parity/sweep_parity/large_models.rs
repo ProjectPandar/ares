@@ -1,6 +1,6 @@
 //! Cases found by the option sweep over models with more than 16000 triangles.
 
-use std::{ffi::OsString, fs};
+use std::{ffi::OsString, fs, path::Path};
 
 use serde_json::{Value, json};
 
@@ -12,6 +12,8 @@ use crate::{
 
 #[path = "large_models/arachne_zero_min_length_factor.rs"]
 mod arachne_zero_min_length_factor;
+#[path = "large_models/inward_wipe_direction.rs"]
+mod inward_wipe_direction;
 #[path = "large_models/short_travel_acceleration.rs"]
 mod short_travel_acceleration;
 #[path = "large_models/steep_overhang.rs"]
@@ -24,6 +26,22 @@ enum Preset {
     Filament = 2,
 }
 
+/// Slices an upstream model path with the printer's stock presets and the
+/// given process keys changed, and compares the complete output.
+fn compare_changed_process_path(
+    runner: &OrcaRunner,
+    label: &str,
+    printer: (&str, &str),
+    changes: &[(&str, &str)],
+    model_path: &Path,
+) {
+    let changes = changes
+        .iter()
+        .map(|(key, value)| (Preset::Process, *key, json!(value)))
+        .collect::<Vec<_>>();
+    compare_changed_presets_path(runner, label, printer, &changes, model_path);
+}
+
 /// Slices an upstream test model with the printer's stock presets and the
 /// given process keys changed, and compares the complete output.
 fn compare_changed_process(
@@ -33,11 +51,13 @@ fn compare_changed_process(
     changes: &[(&str, &str)],
     model: &str,
 ) {
-    let changes = changes
-        .iter()
-        .map(|(key, value)| (Preset::Process, *key, json!(value)))
-        .collect::<Vec<_>>();
-    compare_changed_presets(runner, label, printer, &changes, model);
+    compare_changed_process_path(
+        runner,
+        label,
+        printer,
+        changes,
+        &repo_root().join("OrcaSlicer/tests/data").join(model),
+    );
 }
 
 /// Like `compare_changed_process`, with keys of the process and of the first
@@ -45,9 +65,25 @@ fn compare_changed_process(
 fn compare_changed_presets(
     runner: &OrcaRunner,
     label: &str,
-    (vendor, printer): (&str, &str),
+    printer: (&str, &str),
     changes: &[(Preset, &str, Value)],
     model: &str,
+) {
+    compare_changed_presets_path(
+        runner,
+        label,
+        printer,
+        changes,
+        &repo_root().join("OrcaSlicer/tests/data").join(model),
+    );
+}
+
+fn compare_changed_presets_path(
+    runner: &OrcaRunner,
+    label: &str,
+    (vendor, printer): (&str, &str),
+    changes: &[(Preset, &str, Value)],
+    model_path: &Path,
 ) {
     let root = temp_root(&format!("sweep-large-{label}-"));
     let mut presets = preset_files(&root, vendor, printer);
@@ -70,10 +106,7 @@ fn compare_changed_presets(
         format!("{};{}", presets[0], presets[1]).into(),
         "--load-filaments".into(),
         presets[2].clone().into(),
-        repo_root()
-            .join("OrcaSlicer/tests/data")
-            .join(model)
-            .into_os_string(),
+        model_path.as_os_str().to_os_string(),
     ]
     .map(OsString::from);
     compare_slice(runner, &root, &argv);
