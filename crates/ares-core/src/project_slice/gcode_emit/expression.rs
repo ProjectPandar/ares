@@ -14,28 +14,6 @@ pub(super) use arithmetic::to_string;
 pub(crate) use deferred::Operand;
 use parser::Parser;
 
-/// The placeholder parse path an evaluation runs under. Upstream's grammar
-/// routes the two placeholder spellings into separate resolution paths, and
-/// each path reports unknown symbols with its own message:
-/// - brace placeholders resolve symbols via `resolve_variable`, which throws
-///   "Not a variable name" (`PlaceholderParser.cpp:988-1000`);
-/// - legacy bracket placeholders expand via `legacy_variable_expansion`,
-///   which throws "Variable does not exist" (`PlaceholderParser.cpp:918-932`).
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum ParsePath {
-    Brace,
-    Legacy,
-}
-
-impl ParsePath {
-    fn unknown_variable_message(self) -> &'static str {
-        match self {
-            Self::Brace => "Not a variable name",
-            Self::Legacy => "Variable does not exist",
-        }
-    }
-}
-
 /// A located parse failure. `offset` is relative to the expression input
 /// and feeds the line/caret report (`PlaceholderParser.cpp:1895-1939`).
 pub(crate) struct ParseFailure {
@@ -80,18 +58,16 @@ impl PathError {
     }
 }
 
-/// Evaluates `input` under one of the upstream placeholder parse paths so
-/// unknown symbols surface with the path's message and identifier offset.
+/// Evaluates `input`; an unknown symbol fails with its message and identifier offset.
 /// `filament` is the process call's extruder context: the bare-vector
 /// auto-serialization of `vector_element_to_expr` selects
 /// `get_at(get_extruder_id())` (`PlaceholderParser.cpp:1191-1201`).
-pub(crate) fn evaluate_path(
+pub(crate) fn evaluate_value(
     input: &str,
     config: &Config,
-    path: ParsePath,
     filament: usize,
 ) -> Result<Value, PathError> {
-    operand(input, config, path, filament).map(|operand| operand.value)
+    operand(input, config, filament).map(|operand| operand.value)
 }
 
 /// An `{if}` or `{elsif}` condition (`bool_expr_eval`, `PlaceholderParser.cpp:2408`): it must be
@@ -101,7 +77,7 @@ pub(crate) fn evaluate_condition(
     config: &Config,
     filament: usize,
 ) -> Result<bool, PathError> {
-    let operand = operand(input, config, ParsePath::Brace, filament)?;
+    let operand = operand(input, config, filament)?;
     type_check::condition(&operand).map_err(type_failure)?;
     Ok(operand.value.as_bool())
 }
@@ -114,7 +90,7 @@ pub(crate) fn evaluate_assigned(
     filament: usize,
     variable: &Value,
 ) -> Result<Value, PathError> {
-    let operand = operand(input, config, ParsePath::Brace, filament)?;
+    let operand = operand(input, config, filament)?;
     type_check::assigned(variable, &operand).map_err(type_failure)
 }
 
@@ -124,7 +100,7 @@ pub(crate) fn evaluate_operand(
     config: &Config,
     filament: usize,
 ) -> Result<Operand, PathError> {
-    operand(input, config, ParsePath::Brace, filament)
+    operand(input, config, filament)
 }
 
 /// `operand` in the type of `variable` (`scalar_variable_assign_scalar`, `:1396-1426`, and
@@ -147,14 +123,9 @@ fn type_failure((offset, message): type_check::Failure) -> PathError {
     PathError::Parse(ParseFailure::evaluation(offset, message))
 }
 
-fn operand(
-    input: &str,
-    config: &Config,
-    path: ParsePath,
-    filament: usize,
-) -> Result<deferred::Operand, PathError> {
+fn operand(input: &str, config: &Config, filament: usize) -> Result<deferred::Operand, PathError> {
     let (tokens, offsets) = tokenize(input).map_err(PathError::Other)?;
-    let mut parser = Parser::new(tokens, offsets, config, path, filament);
+    let mut parser = Parser::new(tokens, offsets, config, filament);
     match parser.parse_or() {
         Ok(operand) if parser.index == parser.tokens.len() => Ok(operand),
         Ok(_) => Err(PathError::Other(format!(
@@ -172,7 +143,7 @@ fn operand(
                 }));
             }
             match parser.unknown_offset {
-                Some(offset) => Err(type_failure((offset, path.unknown_variable_message()))),
+                Some(offset) => Err(type_failure((offset, "Not a variable name"))),
                 None => Err(PathError::Other(error)),
             }
         }
@@ -182,7 +153,7 @@ fn operand(
 /// Evaluates the index of an assigned vector element under the brace variable semantics.
 pub(crate) fn evaluate(input: &str, config: &Config, filament: usize) -> Result<Value, String> {
     let (tokens, offsets) = tokenize(input)?;
-    let mut parser = Parser::new(tokens, offsets, config, ParsePath::Brace, filament);
+    let mut parser = Parser::new(tokens, offsets, config, filament);
     let value = parser.parse_or()?.value;
     if parser.index != parser.tokens.len() {
         return Err(format!("unexpected token in expression: {input}"));

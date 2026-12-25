@@ -161,7 +161,7 @@ fn format_number(value: f64) -> String {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Config {
     base: Option<Arc<HashMap<String, Value>>>,
-    values: HashMap<String, Option<Value>>,
+    values: HashMap<String, Value>,
     pub(crate) random: Option<TemplateRng>,
     pub(super) globals: Variables,
     pub(super) locals: Variables,
@@ -186,16 +186,7 @@ impl Config {
             .base
             .map(|base| (*base).clone())
             .unwrap_or_else(|| HashMap::with_capacity(self.values.len()));
-        for (key, value) in self.values {
-            match value {
-                Some(value) => {
-                    map.insert(key, value);
-                }
-                None => {
-                    map.remove(&key);
-                }
-            }
-        }
+        map.extend(self.values);
         Arc::new(map)
     }
 
@@ -254,14 +245,7 @@ impl Config {
     }
 
     pub(crate) fn insert(&mut self, key: impl Into<String>, value: Value) {
-        let key = key.into();
-        if let Value::List(values) = &value {
-            for (index, item) in values.iter().enumerate() {
-                self.values
-                    .insert(format!("{key}_{index}"), Some(item.clone()));
-            }
-        }
-        self.values.insert(key, Some(value));
+        self.values.insert(key.into(), value);
     }
 
     /// Stores an assignment target (`{var[idx] = value}`): lists grow with
@@ -290,18 +274,14 @@ impl Config {
         {
             variable.value = value;
         } else {
-            if index.is_none() {
-                self.remove(name);
-            }
             self.insert(name, value);
         }
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<&Value> {
-        match self.values.get(key) {
-            Some(value) => value.as_ref(),
-            None => self.base.as_deref().and_then(|base| base.get(key)),
-        }
+        self.values
+            .get(key)
+            .or_else(|| self.base.as_deref().and_then(|base| base.get(key)))
     }
 
     /// Brace resolution (`PlaceholderParser.cpp:992-1022`). Bracket expansion
@@ -334,30 +314,5 @@ impl Config {
             Scope::Local => &mut self.locals,
         };
         variables.insert(name.to_owned(), Variable { value, kind });
-    }
-
-    fn remove(&mut self, key: &str) {
-        let list_len = match self.get(key) {
-            Some(Value::List(values)) => Some(values.len()),
-            _ => None,
-        };
-        self.remove_one(key);
-        if let Some(len) = list_len {
-            for index in 0..len {
-                self.remove_one(&format!("{key}_{index}"));
-            }
-        }
-    }
-
-    fn remove_one(&mut self, key: &str) {
-        if self
-            .base
-            .as_deref()
-            .is_some_and(|base| base.contains_key(key))
-        {
-            self.values.insert(key.to_owned(), None);
-        } else {
-            self.values.remove(key);
-        }
     }
 }

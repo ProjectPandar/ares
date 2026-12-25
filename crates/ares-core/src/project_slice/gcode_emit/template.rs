@@ -3,7 +3,7 @@ use std::rc::Rc;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 
 use super::{
-    expression::{ParsePath, evaluate_condition, evaluate_path},
+    expression::{ParseFailure, evaluate_condition, evaluate_value},
     value::{Config, variables::Variables},
 };
 use parser::{Arm, Condition, Node, parse};
@@ -11,6 +11,7 @@ use parser::{Arm, Condition, Node, parse};
 mod error;
 mod imex;
 pub(super) use imex::Mode as ImexMode;
+mod legacy;
 mod macro_block;
 mod parser;
 
@@ -29,8 +30,15 @@ enum TextSegment {
     Placeholder {
         expression: String,
         start: usize,
-        path: ParsePath,
         is_block: bool,
+    },
+    Legacy {
+        variable: legacy::Variable,
+        text_offset: usize,
+    },
+    Failure {
+        failure: ParseFailure,
+        text_offset: usize,
     },
     Unclosed(String),
 }
@@ -102,15 +110,7 @@ fn compile_text(text: &str, text_offset: usize) -> Vec<TextSegment> {
     let mut index = 0;
     while index < text.len() {
         let remaining = &text[index..];
-        let next_square = remaining.find('[');
-        let next_brace = remaining.find('{');
-        let Some((offset, delimiter)) = [
-            next_square.map(|offset| (offset, '[')),
-            next_brace.map(|offset| (offset, '{')),
-        ]
-        .into_iter()
-        .flatten()
-        .min_by_key(|(offset, _)| *offset) else {
+        let Some(offset) = remaining.find(['[', '{']) else {
             segments.push(TextSegment::Literal(remaining.to_owned()));
             break;
         };
@@ -119,22 +119,36 @@ fn compile_text(text: &str, text_offset: usize) -> Vec<TextSegment> {
         }
         index += offset;
         let expression_start = index + 1;
-        let Some(relative_end) = placeholder_end(text, expression_start, delimiter) else {
+        if remaining.as_bytes()[offset] == b'[' {
+            let end = legacy::parse(text, expression_start).and_then(|(variable, end)| {
+                segments.push(TextSegment::Legacy {
+                    variable,
+                    text_offset,
+                });
+                end
+            });
+            match end {
+                Ok(end) => index = end,
+                Err(failure) => {
+                    segments.push(TextSegment::Failure {
+                        failure,
+                        text_offset,
+                    });
+                    break;
+                }
+            }
+            continue;
+        }
+        let Some(relative_end) = text[expression_start..].find('}') else {
             segments.push(TextSegment::Unclosed(text.to_owned()));
             break;
         };
         let expression = &text[expression_start..expression_start + relative_end];
-        let path = match delimiter {
-            '{' => ParsePath::Brace,
-            _ => ParsePath::Legacy,
-        };
-        let is_block = (delimiter == '{' && macro_block::is_macro_body(expression))
-            || assignment_parts(expression).is_some();
         segments.push(TextSegment::Placeholder {
             expression: expression.to_owned(),
             start: text_offset + expression_start,
-            path,
-            is_block,
+            is_block: macro_block::is_macro_body(expression)
+                || assignment_parts(expression).is_some(),
         });
         index = expression_start + relative_end + 1;
     }
@@ -221,12 +235,35 @@ impl Renderer<'_> {
             };
             if holds && chosen.is_none() {
                 chosen = Some(self.render_nodes(&arm.nodes)?);
+            } else {
+                self.check_inactive(&arm.nodes)?;
             }
         }
         if let Some(branch_out) = chosen {
             out.push_str(&branch_out);
         }
         Ok(())
+    }
+
+    /// The brackets of an arm that is not taken are still parsed, but not expanded
+    /// (`PlaceholderParser.cpp:1039,2345`).
+    fn check_inactive(&self, nodes: &[CompiledNode]) -> Result<(), String> {
+        nodes.iter().try_for_each(|node| match node {
+            CompiledNode::Text { segments } => match segments.last() {
+                Some(TextSegment::Failure {
+                    failure,
+                    text_offset,
+                }) => Err(self.bracket_failure(failure, *text_offset)),
+                _ => Ok(()),
+            },
+            CompiledNode::Branch { arms } => arms
+                .iter()
+                .try_for_each(|arm| self.check_inactive(&arm.nodes)),
+        })
+    }
+
+    fn bracket_failure(&self, failure: &ParseFailure, text_offset: usize) -> String {
+        error::report(self.template, failure, text_offset + failure.offset)
     }
 
     fn render_segments(
@@ -243,9 +280,20 @@ impl Renderer<'_> {
                 TextSegment::Placeholder {
                     expression,
                     start,
-                    path,
                     is_block,
-                } => self.render_placeholder(expression, (*start, *path, *is_block), output)?,
+                } => self.render_placeholder(expression, *start, *is_block, output)?,
+                TextSegment::Legacy {
+                    variable,
+                    text_offset,
+                } => output.push_str(
+                    &variable
+                        .expand(self.config, self.filament)
+                        .map_err(|failure| self.bracket_failure(&failure, *text_offset))?,
+                ),
+                TextSegment::Failure {
+                    failure,
+                    text_offset,
+                } => return Err(self.bracket_failure(failure, *text_offset)),
             }
         }
         Ok(())
@@ -254,7 +302,8 @@ impl Renderer<'_> {
     fn render_placeholder(
         &mut self,
         expression: &str,
-        (start, path, is_block): (usize, ParsePath, bool),
+        start: usize,
+        is_block: bool,
         output: &mut String,
     ) -> Result<(), String> {
         let template = self.template;
@@ -264,19 +313,11 @@ impl Renderer<'_> {
             output.push_str(&rendered);
             return Ok(());
         }
-        let value = evaluate_path(expression, self.config, path, self.filament)
+        let value = evaluate_value(expression, self.config, self.filament)
             .map_err(|error| error::describe(template, error.in_expression(expression), start))?;
-        let vector_index = match path {
-            ParsePath::Legacy => self.filament,
-            ParsePath::Brace => 0,
-        };
-        let value = value.index(vector_index).unwrap_or(&value);
+        let value = value.index(0).unwrap_or(&value);
         value.ensure_defined()?;
-        let rendered = match path {
-            ParsePath::Legacy => value.as_legacy_string(),
-            ParsePath::Brace => super::expression::to_string(value),
-        };
-        output.push_str(&rendered);
+        output.push_str(&super::expression::to_string(value));
         Ok(())
     }
 }
@@ -325,22 +366,6 @@ fn assignment_parts(expression: &str) -> Option<(&str, Option<&str>, &str)> {
                     return Some((name, index, rhs));
                 }
             }
-            _ => {}
-        }
-    }
-    None
-}
-
-fn placeholder_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
-    if delimiter != '[' {
-        return text[start..].find('}');
-    }
-    let mut depth = 0;
-    for (offset, character) in text[start..].char_indices() {
-        match character {
-            '[' => depth += 1,
-            ']' if depth == 0 => return Some(offset),
-            ']' => depth -= 1,
             _ => {}
         }
     }
