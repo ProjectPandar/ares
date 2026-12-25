@@ -1,17 +1,18 @@
+mod actions;
+mod slice;
+pub(crate) use actions::{check_direct_list_conflict, run_direct_list};
+use slice::slice_loaded_assembly;
+
 use std::{collections::BTreeMap, fs, path::Path};
 
 use ares_core::{Assembly, AssemblyError, AssemblyFile, AssemblyList, Placement};
 
 use crate::{
-    CliFailure, SliceArgs,
-    preset_sources::sources_for_slice,
-    preset_sources::{as_load_settings_files, read_preset_list, resolve_obj_mtl},
-    report_success, slice_error_to_failure,
-    slice_plates::output_directory,
+    CliFailure, SliceArgs, preset_sources::resolve_obj_mtl, slice_plates::output_directory,
     split_native_list,
 };
 
-const LOAD_ASSEMBLE_LIST_CONFLICT: &str = "load_assemble_list should not be used with input model files to load and should not be sued with transforms";
+pub(super) const LOAD_ASSEMBLE_LIST_CONFLICT: &str = "load_assemble_list should not be used with input model files to load and should not be sued with transforms";
 
 pub(super) fn requested(args: &SliceArgs) -> bool {
     args.assemble
@@ -44,7 +45,13 @@ fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
         }
     }
     if args.load_assemble_list.is_some() {
-        if args.assemble || count != 0 || args.arrange.is_some() || args.orient.is_some() {
+        if args.assemble
+            || count != 0
+            || args.arrange.is_some()
+            || args.orient.is_some()
+            || args.convert_unit
+            || args.repair.is_some()
+        {
             return Err(invalid(LOAD_ASSEMBLE_LIST_CONFLICT));
         }
     } else if args.assemble {
@@ -122,7 +129,7 @@ fn validate(args: &SliceArgs) -> Result<(), AssemblyError> {
     Ok(())
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, AssemblyError> {
+pub(super) fn read(path: &Path) -> Result<Vec<u8>, AssemblyError> {
     fs::read(path).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => {
             AssemblyError::Missing(format!("No such file: {}", path.display()))
@@ -131,7 +138,7 @@ fn read(path: &Path) -> Result<Vec<u8>, AssemblyError> {
     })
 }
 
-fn read_list(path: &Path) -> Result<AssemblyList, AssemblyError> {
+pub(super) fn read_list(path: &Path) -> Result<AssemblyList, AssemblyError> {
     let bytes = read(path).map_err(|error| match error {
         AssemblyError::Data(detail) => AssemblyError::Config(detail),
         error => error,
@@ -202,10 +209,11 @@ pub(super) async fn slice(
             files.insert(path, read(Path::new(path.as_ref())).map_err(failure)?);
         }
     }
+    // OrcaSlicer.cpp:1744,1767,1919: only Bambu/Orca 3MFs disable default arrange.
     let first_saved_3mf = paths.first().is_some_and(|path| {
         files
             .get(path)
-            .is_some_and(|bytes| ares_core::is_saved_project_input(bytes, path.as_ref()))
+            .is_some_and(|bytes| ares_core::is_bbl_family_3mf_input(bytes))
     });
     let placement = if directory.is_some()
         || (args.assemble
@@ -246,113 +254,13 @@ pub(super) async fn slice(
         args.allow_multicolor_oneplate,
         args.avoid_extrusion_cali_region,
     );
-    if let Some(archive) = assembly.archive() {
-        crate::check_positional_project_version(
-            archive.bytes,
-            args.allow_newer_file,
-            args.output(),
-        )?;
-    }
-    let plate = args.plate.unwrap_or(1);
-    let upward_report = match assembly.archive() {
-        Some(archive) => {
-            let source =
-                ares_core::UpwardMachineSource::from_project(archive.bytes).map_err(|error| {
-                    slice_error_to_failure(
-                        error,
-                        destination,
-                        #[cfg(target_os = "linux")]
-                        plate,
-                    )
-                })?;
-            match source {
-                Some(source) => source
-                    .select(ares_core::UpwardMachineInput::Embedded)
-                    .map_err(|error| {
-                        slice_error_to_failure(
-                            error,
-                            destination,
-                            #[cfg(target_os = "linux")]
-                            plate,
-                        )
-                    })?,
-                None => Vec::new(),
-            }
-        }
-        None => Vec::new(),
-    };
-    let settings_files = read_preset_list(args.load_settings.as_deref())?;
-    let filament_files = read_preset_list(args.load_filaments.as_deref())?;
-    let settings = as_load_settings_files(&settings_files);
-    let filaments = as_load_settings_files(&filament_files);
-    let loaded_sources = if placement == Placement::Arrange {
-        Some(sources_for_slice(
-            args.datadir.as_deref(),
-            (&settings, &filaments),
-            None,
-            destination,
-            #[cfg(target_os = "linux")]
-            0,
-        )?)
-    } else {
-        None
-    };
-    let mut sliced_plate = ares_core::SlicedPlate::default();
-    let mut progress = |status: &ares_core::SlicingStatus<'_>| {
-        eprintln!("Percent {}: {}", status.percent, status.text)
-    };
-    let mut context = ares_core::SlicerContext::new(0)
-        .with_allow_mix_temp(args.allow_mix_temp)
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
-    if args.progress {
-        context.set_status_callback(&mut progress);
-    }
-    let output = ares_core::slice_assembly(
+    slice_loaded_assembly(
         &assembly,
-        ares_core::LoadSettingsSliceRequest {
-            filename: assembly
-                .archive()
-                .map_or("Assembly", |archive| archive.path),
-            settings: &settings,
-            filaments: &filaments,
-            catalog_json: None,
-            loaded_sources: loaded_sources.as_ref(),
-            uptodate: false,
-            plate: args.plate,
-            overrides: &args.print_overrides,
-            placement,
-            orient: false,
-            sliced_plate: &mut sliced_plate,
-        },
-        ares_core::GenerationMetadata::default(),
-        context,
+        args,
+        placement,
+        diagnostics,
+        #[cfg(target_os = "linux")]
+        false,
     )
     .await
-    .map_err(|error| {
-        diagnostics.volume_error(plate, &error);
-        slice_error_to_failure(
-            error,
-            destination,
-            #[cfg(target_os = "linux")]
-            plate,
-        )
-        .with_upward_report(upward_report)
-    })?;
-    fs::write(destination, output)?;
-    let input = assembly.archive();
-    report_success(
-        input.map_or("Assembly", |file| file.path),
-        input.map_or_else(Vec::new, |file| crate::substitutions(file.bytes)),
-        #[cfg(target_os = "linux")]
-        crate::result_json::Success {
-            strict_mode: false,
-            output: destination,
-            plate: args.plate.unwrap_or(1),
-            plate_index: args.plate.unwrap_or(0),
-            sliced_plate,
-            upward_machines: &[],
-            downward_machines: &[],
-        },
-    );
-    Ok(())
 }

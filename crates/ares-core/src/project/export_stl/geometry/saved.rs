@@ -118,7 +118,10 @@ fn load_project(
     }
 }
 
-fn saved_meshes(project: &crate::Project, input_path: &str) -> Result<Vec<Mesh>, SliceError> {
+pub(crate) fn saved_meshes(
+    project: &crate::Project,
+    input_path: &str,
+) -> Result<Vec<Mesh>, SliceError> {
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
         let name = object.name().to_owned();
