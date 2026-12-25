@@ -52,6 +52,10 @@ impl Project {
             translate_old: self.is_pre_1_5_9_project(),
         })
     }
+
+    pub fn take_pending_bed_reduction(&mut self) -> Option<([i32; 3], [i32; 3])> {
+        self.pending_bed_reduction.take()
+    }
 }
 
 impl SavedCliBed {

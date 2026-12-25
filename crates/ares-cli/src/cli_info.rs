@@ -10,6 +10,9 @@ use crate::{
     preset_sources::{ExportPresets, as_load_settings_files},
 };
 
+mod presets;
+use presets::{inspect_saved_with_presets, log_standalone_vendors};
+
 pub(super) fn info_failure(
     error: ares_core::SliceError,
     #[cfg(target_os = "linux")] output: &Path,
@@ -88,6 +91,7 @@ fn info_text(
         .inputs
         .iter()
         .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
+    let standalone = args.selection.is_none() && args.export_3mf.is_none();
     let upward_report = if let Some(project) = admission.project() {
         let source = project.upward_source().map_err(|error| {
             slice_error_to_failure(
@@ -97,8 +101,19 @@ fn info_text(
                 0,
             )
         })?;
+        if standalone && !has_presets {
+            log_standalone_vendors(
+                args,
+                source,
+                #[cfg(target_os = "linux")]
+                &report,
+            )?;
+        }
         crate::compatible_machine::export_upward(source, None)?
     } else {
+        if standalone && !has_presets && args.uptodate {
+            args.diagnostics.uptodate_missing_variants(true, true);
+        }
         Vec::new()
     };
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
@@ -170,7 +185,7 @@ fn info_text(
                 flags,
             )
         };
-        let project = validated.map_err(|error| {
+        let mut project = validated.map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, Some(&mut args.diagnostics));
             with_upward(slice_error_to_failure(
                 error,
@@ -179,13 +194,14 @@ fn info_text(
                 0,
             ))
         })?;
+        if standalone && let Some((old, new)) = project.take_pending_bed_reduction() {
+            args.diagnostics.bed_reduction(old, new);
+        }
         Some(ares_core::CliModel::Saved(Box::new(project)))
     } else {
         None
     };
-    let loaded = has_stl
-        .then(|| presets.map(|presets| (presets, args.print_overrides.clone())))
-        .flatten();
+    let loaded = presets.map(|presets| (presets, args.print_overrides.clone()));
     let models = admission.take_models_with_first(validated_first, &report)?;
     let input_paths = args.inputs.clone();
     let info_error = |error| {
@@ -260,8 +276,31 @@ fn info_text(
             ))
         };
         match model {
-            ares_core::CliModel::Saved(mut project)
-            | ares_core::CliModel::Plain(mut project, _) => {
+            ares_core::CliModel::Saved(mut project) => {
+                if let Some(loaded) = loaded.as_ref() {
+                    project = inspect_saved_with_presets(
+                        project,
+                        filename,
+                        loaded,
+                        (args, standalone, &report),
+                    )?;
+                } else if !args.saved_transform.ordered().is_empty() {
+                    project
+                        .apply_cli_saved_transforms(None, args.saved_transform.ordered())
+                        .map_err(load_error)?;
+                }
+                let source = if args.saved_transform.ordered().iter().any(|transform| {
+                    matches!(transform, ares_core::CliSavedProjectTransform::Assemble)
+                }) {
+                    ""
+                } else {
+                    filename
+                };
+                for object in project.objects() {
+                    text.push_str(&object.print_info_for_source(source).map_err(info_error)?);
+                }
+            }
+            ares_core::CliModel::Plain(mut project, _) => {
                 let transforms = args.saved_transform.ordered();
                 if !transforms.is_empty() {
                     project

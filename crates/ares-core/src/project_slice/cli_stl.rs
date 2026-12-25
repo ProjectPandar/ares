@@ -125,11 +125,12 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         sliced_plate: &mut *report_target,
     };
     let retained = system_catalog.map(|catalog| {
-        if cli_bbl_3mf {
+        let refresh = if cli_bbl_3mf {
             ProjectPresetRefresh::catalog_retained_handle(catalog)
         } else {
             ProjectPresetRefresh::catalog_retained_merged_handle(catalog)
-        }
+        };
+        refresh.with_cli_uptodate(uptodate)
     });
     let (prechecked, upward) =
         with_load_settings_source((input, &[], None), request, retained, all_stl, |source| {
