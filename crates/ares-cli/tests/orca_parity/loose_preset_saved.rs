@@ -77,23 +77,12 @@ fn compare_route(label: &str, input: &[u8], preset: Option<(&str, &[u8])>, route
         args.push(path.to_string_lossy().into_owned());
     }
     args.push(input_path.to_string_lossy().into_owned());
-    let run = |bin: &Path, engine: &str| -> PathBuf {
-        let cwd = root.join(engine);
-        fs::create_dir_all(cwd.join("out")).unwrap();
-        let output = Command::new(bin)
-            .current_dir(&cwd)
-            .args(&args)
-            .env_remove("DISPLAY")
-            .env_remove("WAYLAND_DISPLAY")
-            .output()
-            .unwrap();
-        fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
-        fs::write(cwd.join("stdout"), &output.stdout).unwrap();
-        fs::write(cwd.join("stderr"), &output.stderr).unwrap();
-        cwd
-    };
-    let native = run(runner.bin(), "native");
-    let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), "ares");
+    let native = run(runner.bin(), root.join("native"), &args);
+    let ares = run(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.join("ares"),
+        &args,
+    );
     let context = format!("{label}; {root:?}");
     assert_eq!(
         fs::read(native.join("exit")).unwrap(),
@@ -170,6 +159,21 @@ fn compare_route(label: &str, input: &[u8], preset: Option<(&str, &[u8])>, route
     }
 }
 
+fn run(bin: &Path, cwd: PathBuf, args: &[String]) -> PathBuf {
+    fs::create_dir_all(cwd.join("out")).unwrap();
+    let output = Command::new(bin)
+        .current_dir(&cwd)
+        .args(args)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .output()
+        .unwrap();
+    fs::write(cwd.join("exit"), format!("{:?}\n", output.status.code())).unwrap();
+    fs::write(cwd.join("stdout"), &output.stdout).unwrap();
+    fs::write(cwd.join("stderr"), &output.stderr).unwrap();
+    cwd
+}
+
 fn walk(root: &Path, dir: &Path, files: &mut Vec<String>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -239,9 +243,81 @@ fn saved_project_inherits_group_length_warning_matches_native() {
 }
 
 #[test]
-fn saved_project_mixed_nested_and_object_settings_match_native() {
-    let mixed = project(|settings| settings["print_settings_id"] = json!(["a", 3]));
-    compare("mixed-id", &mixed, &machine("system"));
+fn saved_project_mixed_array_keeps_the_other_settings() {
+    const KEY: &str = "print_settings_id";
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("loose-preset-saved-mixed-id-")
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    fs::write(root.join("machine.json"), machine("system")).unwrap();
+    let args = "--debug 0 --slice 0 --outputdir out --load-settings ../machine.json input.3mf"
+        .split(' ')
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let ares = Path::new(env!("CARGO_BIN_EXE_ares"));
+    let [valid, cut, ares] = [
+        ("native-valid", runner.bin().as_path(), json!("")),
+        ("native-damaged", runner.bin(), json!(["a", 3])),
+        ("ares", ares, json!(["a", 3])),
+    ]
+    .map(|(name, bin, id)| {
+        let cwd = root.join(name);
+        fs::create_dir(&cwd).unwrap();
+        let input = project(|settings| {
+            settings[KEY] = id.clone();
+            settings["wall_loops"] = json!("7");
+        });
+        fs::write(cwd.join("input.3mf"), input).unwrap();
+        run(bin, cwd, &args)
+    });
+    let read = |cwd: &Path, name: &str| fs::read_to_string(cwd.join(name)).unwrap();
+    // Native drops the damaged option and the later ones, so nothing is left to compare with.
+    for (cwd, exit) in [(&valid, 0), (&cut, 239), (&ares, 0)] {
+        assert_eq!(read(cwd, "exit"), format!("Some({exit})\n"), "{cwd:?}");
+    }
+    assert_eq!(read(&valid, "stdout"), read(&ares, "stdout"), "{root:?}");
+    assert!(!cut.join("out/plate_1.gcode").exists(), "{root:?}");
+
+    let expected = fs::read(valid.join("out/plate_1.gcode")).unwrap();
+    let actual = fs::read(ares.join("out/plate_1.gcode")).unwrap();
+    compare_ordered_bytes_generator_only(&expected, &actual)
+        .unwrap_or_else(|error| panic!("{root:?}: {error}"));
+    let gcode = String::from_utf8(actual).unwrap();
+    assert!(gcode.contains("\n; wall_loops = 7\n"), "{root:?}");
+
+    assert_eq!(read(&valid, "stderr"), "", "{root:?}");
+    assert_eq!(
+        read(&ares, "stderr"),
+        format!(
+            "warning: {}: value \"[\"a\",3]\" for {KEY} is not valid, using \"\" instead\n",
+            ares.join("input.3mf").display()
+        ),
+        "{root:?}"
+    );
+    let report = |cwd: &Path| -> Value {
+        let bytes = fs::read(cwd.join("out/result.json")).unwrap();
+        serde_json::from_slice(&result_comparison_bytes(&bytes)).unwrap()
+    };
+    let mut ares_report = report(&ares);
+    let warnings = ares_report["warnings"].as_array_mut().unwrap();
+    let reset = warnings.remove(
+        warnings
+            .iter()
+            .position(|warning| warning["class"] == "config_value_substituted")
+            .unwrap(),
+    );
+    assert_eq!(reset["key"], KEY, "{root:?}");
+    assert_eq!(reset["old_value"], r#"["a",3]"#, "{root:?}");
+    assert_eq!(reset["new_value"], "", "{root:?}");
+    assert_eq!(ares_report, report(&valid), "{root:?}");
+}
+
+#[test]
+fn saved_project_nested_and_object_settings_match_native() {
     let nested = project(|settings| {
         settings["printer_settings_id"] = json!([["a", "b"], ["c"]]);
     });
