@@ -40,6 +40,23 @@ impl SavedTransformArgs {
         self.ground_error.take()
     }
 
+    /// `OrcaSlicer.cpp:5143-5148`: non-positive or non-finite `--scale` exits with `CLI_INVALID_PARAMS`.
+    pub(crate) fn validate_scale(&self, _report: &Path) -> Result<(), crate::failure::CliFailure> {
+        for transform in &self.ordered {
+            if let CliSavedProjectTransform::Scale(ratio) = *transform {
+                let ratio = ratio as f32;
+                if !ratio.is_finite() || ratio <= 0.0 {
+                    return Err(crate::failure::CliFailure::invalid_parameters(
+                        #[cfg(target_os = "linux")]
+                        _report,
+                        String::new(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn resolve_order(
         &mut self,
         matches: &ArgMatches,
@@ -282,6 +299,8 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     if !saved_project_slice
         && !single_3mf_slice
         && !single_3mf_info
+        && !args.export_stl
+        && args.export_stls.is_none()
         && !supports_stl_transforms(args)
     {
         let saved = "a saved 3MF with --slice and --outputdir, without preset replacement, refresh, or export";
@@ -360,15 +379,13 @@ fn transform_or_ground(transform: &CliSavedProjectTransform) -> bool {
 }
 
 fn supports_stl_transforms(args: &DirectSliceArgs) -> bool {
-    let direct_stl_slice = args.supports_single_loaded_stl_slice();
-    let unsliced_shape = args.supports_unsliced_stl_export();
-    let unsliced_stl_export = unsliced_shape
+    let unsliced_stl_export = args.supports_unsliced_stl_export()
         && args
             .saved_transform
             .ordered()
             .iter()
             .all(transform_or_ground);
-    (direct_stl_slice || unsliced_stl_export) && !args.convert_unit
+    (args.supports_single_loaded_stl_slice() || unsliced_stl_export) && !args.convert_unit
 }
 
 pub(crate) fn supports_saved_slice(args: &DirectSliceArgs) -> bool {

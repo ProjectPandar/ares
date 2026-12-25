@@ -37,6 +37,11 @@ pub(super) fn load(
         0,
     )?;
     let models = admission.take_models(&report)?;
+    crate::failure::technology_without_presets(args, &report)?;
+    if args.selection.is_none() {
+        crate::direct_stl::repetitions::admit(args, &report)?;
+    }
+    args.saved_transform.validate_scale(&report)?;
     let sources: Vec<String> = args
         .inputs
         .iter()

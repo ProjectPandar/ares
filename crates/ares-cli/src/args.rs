@@ -195,7 +195,6 @@ pub(crate) struct DirectSliceArgs {
         long,
         allow_hyphen_values = true,
         overrides_with = "repetitions",
-        requires = "slice_or_project",
         conflicts_with = "export_settings"
     )]
     pub(crate) repetitions: Option<i32>,
@@ -204,7 +203,6 @@ pub(crate) struct DirectSliceArgs {
         long,
         value_delimiter = ',',
         allow_hyphen_values = true,
-        requires = "slice_or_project",
         conflicts_with = "export_settings"
     )]
     pub(crate) skip_objects: Vec<i32>,
@@ -213,7 +211,6 @@ pub(crate) struct DirectSliceArgs {
         long,
         value_delimiter = ',',
         allow_hyphen_values = true,
-        requires = "slice_or_project",
         conflicts_with = "export_settings"
     )]
     pub(crate) clone_objects: Vec<i32>,

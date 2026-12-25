@@ -260,6 +260,13 @@ fn info_text(
         .then(|| presets.map(|presets| (presets, args.print_overrides.clone())))
         .flatten();
     let models = admission.take_models_with_first(validated_first, &report)?;
+    crate::failure::technology_without_presets(args, &report).map_err(with_upward)?;
+    if args.selection.is_none() {
+        crate::direct_stl::repetitions::admit(args, &report).map_err(with_upward)?;
+    }
+    args.saved_transform
+        .validate_scale(&report)
+        .map_err(with_upward)?;
     let input_paths = args.inputs.clone();
     let mut text = String::new();
     for (model, input_path) in models.into_iter().zip(input_paths.iter()).rev() {
@@ -310,7 +317,6 @@ fn info_text(
             }
         }
     }
-    crate::failure::technology_without_presets(args, &report)?;
     Ok((text, upward_report))
 }
 
