@@ -246,7 +246,7 @@ fn info_text(
         crate::failure::technology_without_presets(args, &report)?;
         return Ok((text, upward_report));
     }
-    for (model, input_path) in models.into_iter().zip(input_paths.iter()).rev() {
+    for (model, input_path) in models.into_iter().zip(input_paths.iter()) {
         let filename = input_path
             .file_name()
             .and_then(|name| name.to_str())
@@ -268,8 +268,15 @@ fn info_text(
                         .apply_cli_saved_transforms(None, transforms)
                         .map_err(load_error)?;
                 }
+                let source = if transforms.iter().any(|transform| {
+                    matches!(transform, ares_core::CliSavedProjectTransform::Assemble)
+                }) {
+                    ""
+                } else {
+                    filename
+                };
                 for object in project.objects() {
-                    text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
+                    text.push_str(&object.print_info_for_source(source).map_err(info_error)?);
                 }
             }
             model @ ares_core::CliModel::Stl(_) => {
