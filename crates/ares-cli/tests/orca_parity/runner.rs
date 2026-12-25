@@ -199,6 +199,8 @@ mod sweep_filament_dev_options;
 mod arranged_by_object_plate;
 #[path = "runner/arranged_one_colour.rs"]
 mod arranged_one_colour;
+#[path = "runner/arranged_plain_after_saved_labels.rs"]
+mod arranged_plain_after_saved_labels;
 #[path = "runner/arranged_project_support.rs"]
 mod arranged_project_support;
 
