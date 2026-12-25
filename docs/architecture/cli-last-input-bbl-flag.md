@@ -53,9 +53,17 @@ file, and the filament slot replaces the object's own one.
 - `--info` lists the objects in the order in which arranging leaves them (`PartPlate.cpp:8381`).
 - `.oltp` loads as STL. glTF, GLB, FBX and SVG keep their typed refusal, and STEP still slices,
   which Native's CLI refuses.
-- Mixed filament slots of the first 3MF are checked after every input is loaded (`:4228-4242`), so a
-  missing, unreadable or invalid later input is reported first. The `inherits_group` warning is
-  printed while the first file loads (`:1850-1856`) and stays in front of that error.
+- Mixed filament slots of the first 3MF are checked after every positional input, preset file
+  (`--load-settings`, `--load-filaments`), `--uptodate` refresh (when `cli_bbl_3mf` is still
+  true, `:2539`), and machine/process compatibility (`:2922-3005`) have been admitted
+  (`:4228-4242`). A missing, unreadable, invalid, or incompatible preset file is therefore
+  reported first without `upward_compatible_machine`, while `-69` (`CLI_MIXED_FILAMENT_INVALID`)
+  runs after `:3005` and reports `upward_compatible_machine`. The `inherits_group` warning is
+  printed while the first file loads (`:1850-1856`) and stays in front of every later error.
+- When a loaded machine differs from the saved BBL printer and a loaded process is incompatible,
+  `:2972-2992` checks `upward_compatible_machine`: a matching printer is accepted, and a non-empty
+  list that excludes the new system printer returns `-16` (`CLI_3MF_NEW_MACHINE_NOT_SUPPORTED`)
+  instead of `-17` (`CLI_PROCESS_NOT_COMPATIBLE`).
 - Every 3MF load replaces `plate_data_src` (`bbs_3mf.cpp:2417`). When the last 3MF has `<plate>`
   records, `load_from_3mf_structure` populates plate membership before arrange (`:4699-4701`), so
   `estimate_wipe_tower_footprint` (`PartPlate.cpp:3980-3983`) counts the plate's actual extruders
