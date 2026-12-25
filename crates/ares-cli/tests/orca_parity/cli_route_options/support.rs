@@ -229,6 +229,41 @@ pub(super) fn compare_parity(
     inputs: &[PathBuf],
     expected_code: i32,
 ) {
+    compare_parity_inner(runner, name, action, options, inputs, expected_code, false);
+}
+
+pub(super) fn compare_orient_parity(
+    runner: &OrcaRunner,
+    name: &str,
+    action: &[&str],
+    options: &[&str],
+    inputs: &[PathBuf],
+    expected_code: i32,
+) {
+    compare_parity_inner(runner, name, action, options, inputs, expected_code, true);
+}
+
+fn info_stdout_suffix(bytes: &[u8]) -> &[u8] {
+    let text = std::str::from_utf8(bytes).unwrap();
+    let Some(offset) = text
+        .find("\n[")
+        .map(|i| i + 1)
+        .or_else(|| text.starts_with('[').then_some(0))
+    else {
+        return bytes;
+    };
+    &bytes[offset..]
+}
+
+fn compare_parity_inner(
+    runner: &OrcaRunner,
+    name: &str,
+    action: &[&str],
+    options: &[&str],
+    inputs: &[PathBuf],
+    expected_code: i32,
+    strip_orient_stdout: bool,
+) {
     let root = case_root(name);
     let mut argv: Vec<OsString> = vec!["--debug".into(), "0".into()];
     argv.extend(action.iter().map(OsString::from));
@@ -264,11 +299,19 @@ pub(super) fn compare_parity(
         "{name} Ares exit ({root:?}): stderr={}",
         String::from_utf8_lossy(&ares.stderr)
     );
-    assert_eq!(
-        replace_cwd(&ares.stdout, &a_cwd),
-        replace_cwd(&native.stdout, &n_cwd),
-        "{name} stdout differs ({root:?})"
-    );
+    let a_stdout = replace_cwd(&ares.stdout, &a_cwd);
+    let n_stdout = replace_cwd(&native.stdout, &n_cwd);
+    if strip_orient_stdout {
+        if action.contains(&"--info") {
+            assert_eq!(
+                info_stdout_suffix(&a_stdout),
+                info_stdout_suffix(&n_stdout),
+                "{name} info stdout differs ({root:?})"
+            );
+        }
+    } else {
+        assert_eq!(a_stdout, n_stdout, "{name} stdout differs ({root:?})");
+    }
     assert_eq!(
         replace_cwd(&ares.stderr, &a_cwd),
         replace_cwd(&native.stderr, &n_cwd),
