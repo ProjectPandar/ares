@@ -176,7 +176,7 @@ pub(super) fn target_plates(
 pub(super) fn collect_plate_records(project: &Project) -> Vec<(String, Vec<(usize, u32, u32)>)> {
     let docs = &project.documents().model_settings.plates;
     let mut records = Vec::new();
-    for plate in project.plates() {
+    for (plate_idx, plate) in project.plates().iter().enumerate() {
         let name = docs
             .iter()
             .find(|record| {
@@ -187,6 +187,7 @@ pub(super) fn collect_plate_records(project: &Project) -> Vec<(String, Vec<(usiz
                     .and_then(|m| m.value.parse::<u32>().ok())
                     == Some(plate.id())
             })
+            .or_else(|| docs.get(plate_idx))
             .and_then(|record| record.metadata.iter().rfind(|m| m.key == "plater_name"))
             .map_or_else(String::new, |m| m.value.clone());
         let instances = plate

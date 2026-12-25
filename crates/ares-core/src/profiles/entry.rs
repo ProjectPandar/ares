@@ -9,9 +9,10 @@ pub(crate) mod load_settings;
 mod request;
 pub use cli_presets::{CliPresetProject, cli_printer_technology, printer_technology_byte};
 pub use load_settings::{
-    LoadSettingsSliceRequest, export_assembly_stls, export_cli_stl_settings, export_stl_settings,
-    slice_assembly, slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
-    slice_with_load_settings_and_refresh, slice_with_load_settings_processed,
+    LoadSettingsSliceRequest, export_assembly_3mf, export_assembly_stls, export_cli_stl_settings,
+    export_stl_settings, slice_assembly, slice_imported_stl_with_load_settings_processed,
+    slice_with_load_settings, slice_with_load_settings_and_refresh,
+    slice_with_load_settings_processed,
 };
 pub use request::{Composition, GuiProfileSliceRequest, ProfileRequest};
 
