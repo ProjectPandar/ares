@@ -28,6 +28,9 @@ mod placeholder_legacy_vector_suffix;
 mod placeholder_max_print_z;
 #[path = "placeholder_minmax_results.rs"]
 mod placeholder_minmax_results;
+#[cfg(target_os = "linux")]
+#[path = "placeholder_object_metadata.rs"]
+mod placeholder_object_metadata;
 #[path = "placeholder_rounding_results.rs"]
 mod placeholder_rounding_results;
 #[path = "placeholder_signed_zero.rs"]
