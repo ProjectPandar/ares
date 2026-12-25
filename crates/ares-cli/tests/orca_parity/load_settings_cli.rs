@@ -26,6 +26,8 @@ mod inherited_bookkeeping;
 mod inherited_metadata_key_case;
 #[path = "load_settings_cli/integer_vectors.rs"]
 mod integer_vectors;
+#[path = "load_settings_cli/loaded_filament_span.rs"]
+mod loaded_filament_span;
 #[path = "load_settings_cli/machine_only.rs"]
 mod machine_only;
 #[path = "load_settings_cli/metadata_collision.rs"]
