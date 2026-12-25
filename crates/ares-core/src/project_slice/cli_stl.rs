@@ -78,18 +78,30 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         .iter()
         .any(|model| matches!(model, CliModel::Stl(stl) if stl.cli_skip_fresh_stl));
     let all_stl = models.iter().all(|model| matches!(model, CliModel::Stl(_)));
-    let cli_bbl_3mf = matches!(models.as_slice(), [CliModel::Saved(_)]);
+    let saved_first = matches!(models.first(), Some(CliModel::Saved(_)));
+    if saved_first
+        && selection > 0
+        && let Some(CliModel::Saved(saved)) = models.first()
+        && let Err(error) = saved.check_selected_import(selection)
+    {
+        return Err(StlPlateFailure::before_process(error, 0, None, Vec::new()));
+    }
     let project;
     let single_obj = match models.as_slice() {
         [CliModel::Obj(volume, slot)] if slot.is_none() => Some(volume),
         _ => None,
     };
+    let (mut bbl_family_3mf, mut cli_bbl_3mf) = (false, false);
+    let mut embedded_raw: Option<&crate::project::raw_settings::ProjectSettingsRaw> = None;
     let input = if let Some(volume) = single_obj {
         ProjectInput::ImportedObj(volume)
     } else {
         project = Project::from_cli_models(models);
-        if project.documents().bbl_family_3mf {
-            ProjectInput::SavedModel(&project, cli_bbl_3mf)
+        if saved_first {
+            bbl_family_3mf = project.documents().bbl_family_3mf;
+            cli_bbl_3mf = project.documents().cli_bbl_3mf;
+            embedded_raw = Some(&project.documents().project_settings_raw);
+            ProjectInput::SavedModel(&project)
         } else {
             ProjectInput::Model(&project)
         }
@@ -113,7 +125,8 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         filename,
         catalog_json,
         loaded_sources,
-        uptodate,
+        // OrcaSlicer.cpp:2778,3510 refresh a saved project; a fresh model has no presets.
+        uptodate: uptodate && saved_first,
         settings,
         filaments,
         plate: request_plate,
@@ -122,30 +135,32 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         orient,
         sliced_plate: &mut *report_target,
     };
-    let retained = system_catalog.map(|catalog| {
-        if cli_bbl_3mf {
-            ProjectPresetRefresh::catalog_retained_handle(catalog)
-        } else {
-            ProjectPresetRefresh::catalog_retained_merged_handle(catalog)
-        }
-    });
-    let (prechecked, upward) =
-        with_load_settings_source((input, &[], None), request, retained, all_stl, |source| {
+    // OrcaSlicer.cpp:1759,1820: only a BBL-family 3MF names retained system presets.
+    let retained = system_catalog
+        .filter(|_| bbl_family_3mf)
+        .map(|catalog| ProjectPresetRefresh::saved_catalog(catalog, cli_bbl_3mf));
+    let (prechecked, upward) = with_load_settings_source(
+        (input, &[], embedded_raw),
+        request,
+        retained,
+        all_stl,
+        |source| {
             precheck(
                 source,
                 (selection, single_input, ensure_on_bed, skip_fresh_stl),
                 &mut context,
                 (&mut plate, &mut print_settings),
             )
-        })
-        .map_err(|error| {
-            StlPlateFailure::before_process(
-                error,
-                plate,
-                print_settings,
-                report_target.upward_machines.clone(),
-            )
-        })?;
+        },
+    )
+    .map_err(|error| {
+        StlPlateFailure::before_process(
+            error,
+            plate,
+            print_settings,
+            report_target.upward_machines.clone(),
+        )
+    })?;
     Ok(prechecked
         .into_iter()
         .scan(false, move |failed, (plate, state)| {

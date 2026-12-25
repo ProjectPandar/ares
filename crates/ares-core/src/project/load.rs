@@ -287,6 +287,7 @@ fn load_project_from_archive(
     let preparation = crate::options::flush_matrix::PreparationContext::capture(
         &project_settings_raw,
         overrides,
+        root_is_bbl_family,
     )?;
     let sparse_settings = if capture_cli_metadata {
         project_settings_raw.clone()
@@ -339,6 +340,7 @@ fn load_project_from_archive(
                 })
                 .and_then(super::preset_version::parse)
         });
+    let has_plate_records = !metadata.plates.is_empty();
     let mut project = Project::new(
         models,
         objects,
@@ -355,6 +357,7 @@ fn load_project_from_archive(
             plate_documents,
             has_painted_layer_height_profile,
             bbl_family_3mf,
+            cli_bbl_3mf: bbl_family_3mf,
             preset_file_version,
             model_metadata: graph.model_info(&root_relationships),
             preset_selection: None,
@@ -362,6 +365,7 @@ fn load_project_from_archive(
             project_presets,
         },
     );
+    project.has_plate_records = has_plate_records;
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;

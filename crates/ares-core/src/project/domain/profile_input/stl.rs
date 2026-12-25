@@ -22,6 +22,9 @@ impl Project {
         let mut project = self.copy_stl_model();
         project.settings = settings;
         project.documents.project_settings_raw = raw;
+        if project.has_plate_records {
+            project = crate::plater::reload_slice_plate_membership(project);
+        }
         Ok((project, preparation))
     }
 
@@ -164,6 +167,7 @@ impl Project {
                 plate_documents: Vec::new(),
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
+                cli_bbl_3mf: false,
                 preset_file_version: None,
                 model_metadata: Default::default(),
                 preset_selection: None,

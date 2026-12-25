@@ -23,7 +23,7 @@ impl CliPresetProject {
             (self.input.as_slice(), request, &ConfigOverrides::default()),
             loaded,
             retained,
-            catalog,
+            (catalog, false),
         )
         .map(|(project, _)| project)
     }
@@ -46,7 +46,7 @@ impl CliPresetProject {
         } else {
             loaded.into_unretained_project(overrides)?
         };
-        export_loaded_project_settings(project, preparation, Some(catalog))
+        export_loaded_project_settings(project, preparation, Some(catalog), self.arrange)
     }
 
     /// Refresh the original project with the same dirty columns as a 3MF export.
@@ -57,7 +57,11 @@ impl CliPresetProject {
         catalog: Option<&PresetCatalogHandle>,
         (uptodate, skip_modified_gcodes): (bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
-        let Self { input, loaded, .. } = self;
+        let Self {
+            input,
+            loaded,
+            arrange,
+        } = self;
         let loaded =
             loaded.ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
         let retained = refresh.map(|presets| {
@@ -68,11 +72,15 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            catalog,
+            (catalog, uptodate),
         )?;
+        let mut raw = project.documents().project_settings_raw.clone();
+        if let Some(arrange) = arrange {
+            arrange.store_towers(project.clone(), &mut raw, (&preparation, overrides))?;
+        }
         export_prepared_settings(
             &project,
-            project.documents().project_settings_raw.clone(),
+            raw,
             &preparation,
             overrides,
             project.cli_filament_count(),
@@ -87,13 +95,21 @@ impl CliPresetProject {
         overrides: &ConfigOverrides,
         (refresh, uptodate, skip_modified_gcodes): (Option<&NativeRefreshPresets>, bool, bool),
     ) -> Result<Vec<u8>, SliceError> {
-        let (input, loaded) = self.into_parts();
+        let Self {
+            input,
+            loaded,
+            arrange,
+        } = self;
         let (composed, names) = {
             let embedded_raw = loaded
                 .as_deref()
                 .and_then(LoadedProfileProject::embedded_raw);
             crate::profiles::load_settings::compose_project_load_settings(
-                (input.as_slice(), embedded_raw),
+                (
+                    crate::InputFormat::detect(input.as_slice()),
+                    input.as_slice(),
+                    embedded_raw,
+                ),
                 request,
                 false,
             )?
@@ -124,6 +140,9 @@ impl CliPresetProject {
         let mut raw = project.documents().project_settings_raw.clone();
         raw.normalize_wire_vector_shapes()
             .map_err(SliceError::InvalidInput)?;
+        if let Some(arrange) = arrange {
+            arrange.store_towers(project.clone(), &mut raw, (&preparation, overrides))?;
+        }
         export_prepared_settings(
             &project,
             raw,

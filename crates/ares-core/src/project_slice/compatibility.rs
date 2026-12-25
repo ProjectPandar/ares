@@ -65,12 +65,34 @@ pub(crate) struct LoadedPresetNames {
     pub machine_different: Option<String>,
     pub process: Option<PresetDescriptor>,
     pub process_different: Option<String>,
+    /// The process file's own `different_settings_to_system`, when it carries one.
+    pub process_listed: Option<Vec<String>>,
     pub embedded: Option<ProjectSettingsRaw>,
     pub direct_stl_machine: Option<ProjectSettingsRaw>,
     /// Zero-based saved-project slots in file order when the selection has holes.
     pub filament_indices: Vec<usize>,
     /// One diff string per loaded filament file, in loaded order.
     pub filament_different: Vec<String>,
+}
+
+impl LoadedPresetNames {
+    /// The process entry of `different_settings_to_system`. Unless the last input is a
+    /// BBL-family 3MF, the file's own first entry replaces the computed one
+    /// (`OrcaSlicer.cpp:2348-2351,3206-3207,3371`).
+    pub fn process_column(&self, cli_bbl_3mf: bool) -> Result<Option<&str>, SliceError> {
+        if !cli_bbl_3mf && let Some(listed) = &self.process_listed {
+            // `:2350` reads element 0 of an empty vector.
+            let first = listed.first().ok_or_else(|| {
+                SliceError::InvalidInput(
+                    "the process file has an empty different_settings_to_system list".to_owned(),
+                )
+            })?;
+            if !first.is_empty() {
+                return Ok(Some(first));
+            }
+        }
+        Ok(self.process_different.as_deref())
+    }
 }
 
 /// Ports `OrcaSlicer.cpp:2922–3004` across all four machine/process branches.

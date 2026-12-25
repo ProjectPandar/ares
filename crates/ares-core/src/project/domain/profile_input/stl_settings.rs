@@ -11,10 +11,8 @@ pub(in crate::project::domain) fn compose(
     ),
     SliceError,
 > {
-    let mut preparation = crate::options::flush_matrix::PreparationContext::capture(
-        &ProjectSettingsRaw::default(),
-        overrides,
-    )?;
+    let mut preparation =
+        crate::options::flush_matrix::PreparationContext::without_saved_project(overrides);
     // STL --load-settings is not the BBL 3MF filament-mapping branch
     // (OrcaSlicer.cpp:2275–2277); apply user edits to the composed profile.
     // CLI preset identities are injected after loading settings
@@ -42,8 +40,8 @@ pub(in crate::project::domain) fn compose(
     if let Some(names) = profile.load_names {
         let filament_count = project.preset.filament_settings_id.0.len();
         let mut columns = vec![String::new(); filament_count + 2];
-        if let Some(different) = &names.process_different {
-            columns[0] = different.clone();
+        if let Some(different) = names.process_column(false)? {
+            columns[0] = different.to_owned();
         }
         for (source, different) in names.filament_different.iter().enumerate() {
             let slot = names

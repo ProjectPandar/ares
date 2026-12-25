@@ -13,9 +13,15 @@ pub(in crate::profiles) fn apply(
     (project, self_source): (&ProjectSettingsRaw, &ProjectSettingsRaw),
     filaments: &mut [Option<ProjectSettingsRaw>],
     (dirty, dirty_out, dirty_changed): (&[String], &mut [String], &mut bool),
-    (refresh_unlisted, skip_modified_gcodes, filament_ids): (bool, bool, &[Option<String>]),
+    (refresh_unlisted, uptodate, skip_modified_gcodes, filament_ids): (
+        bool,
+        bool,
+        bool,
+        &[Option<String>],
+    ),
 ) -> Result<(), SliceError> {
-    if filaments.iter().all(Option::is_none) {
+    // OrcaSlicer.cpp:3510: --uptodate lays the slots out even with no filament config.
+    if !uptodate && filaments.iter().all(Option::is_none) {
         return Ok(());
     }
     for config in filaments.iter_mut().flatten() {
@@ -126,22 +132,27 @@ pub(in crate::profiles) fn apply(
         groups[slot].1 = variants.len();
         start += variants.len();
     }
-    let mut self_index: Vec<RawConfigValue> = groups
-        .iter()
-        .enumerate()
-        .flat_map(|(slot, (_, length))| {
-            std::iter::repeat_n(RawConfigValue::Text((slot + 1).to_string()), *length)
-        })
-        .collect();
-    // `OrcaSlicer.cpp:3839`: the index is sized to the variant list, tail
-    // entries defaulting to filament one.
-    let variant_len = result
-        .get("filament_extruder_variant")
-        .map_or(0, RawConfigValue::len);
-    self_index.resize(variant_len, RawConfigValue::Text("1".to_owned()));
+    // `OrcaSlicer.cpp:3836-3847`: the index is sized to the variant list, tail
+    // entries defaulting to filament one; without that list it stays per slot.
+    let self_index = match result.get("filament_extruder_variant") {
+        Some(variants) => {
+            let mut index: Vec<_> = groups
+                .iter()
+                .flat_map(|&(slot, length)| std::iter::repeat_n(slot, length))
+                .collect();
+            index.resize(variants.len(), 1);
+            index
+        }
+        None => ids,
+    };
     result.insert(
         "filament_self_index".to_owned(),
-        RawConfigValue::List(self_index),
+        RawConfigValue::List(
+            self_index
+                .into_iter()
+                .map(|slot| RawConfigValue::Text(slot.to_string()))
+                .collect(),
+        ),
     );
     for (slot, filament_id) in filament_ids.iter().enumerate() {
         let Some(filament_id) = filament_id else {
