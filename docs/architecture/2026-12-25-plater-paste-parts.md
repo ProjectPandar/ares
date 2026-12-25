@@ -82,7 +82,7 @@ What Native does in the cases with no solid left:
 Further rules:
 
 - A Mixed selection in an object with several instances removes the touched instances, not parts.
-- A solid or negative volume of a cut object is refused with the cut correspondence message.
+- A solid or negative volume of a cut object is refused; `2026-12-25-plater-cut-info.md` has the answers.
 - When one volume is left, its matrix moves into every instance, it gets a new id, and its settings
   replace the object's.
 - After every paste and deletion `Plater::changed_object` puts the object on the bed
@@ -102,8 +102,6 @@ A refusal can follow deletions, so the scene is read again after one.
 
 - Pasted parts and the parts of an edited object get their own mesh key, as after a split to parts, so
   a saved file stores a pasted mesh again, with 0 for a source offset the loaded file did not have.
-- "Invalidate cut info" and "Delete all connectors", the other answers for a cut object, are deferred;
-  the deletion itself is refused with every answer.
 - Copying settings and layer ranges in the object list (`GUI_ObjectList.cpp:1309-1420`, `:1778-1815`).
 - A selection of object and part rows together has no clipboard action.
 
