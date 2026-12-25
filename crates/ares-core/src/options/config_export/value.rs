@@ -69,12 +69,27 @@ pub(crate) fn serialize_config_value_with_active_count<T>(
 where
     T: Serialize + ?Sized,
 {
-    value.serialize(ConfigValueSerializer::ordinary(active_count))
+    serialize_config_value_with_active_count_mode(value, active_count, false)
+}
+
+pub(crate) fn serialize_config_value_with_active_count_mode<T>(
+    value: &T,
+    active_count: Option<usize>,
+    allow_int_sentinel: bool,
+) -> Result<SerializedConfigValue, ConfigValueError>
+where
+    T: Serialize + ?Sized,
+{
+    value.serialize(ConfigValueSerializer::ordinary(
+        active_count,
+        allow_int_sentinel,
+    ))
 }
 
 fn serialize_config_value_with_sequence_kind<T>(
     value: &T,
     sequence_kind: SequenceKind,
+    allow_int_sentinel: bool,
 ) -> Result<SerializedConfigValue, ConfigValueError>
 where
     T: Serialize + ?Sized,
@@ -82,6 +97,7 @@ where
     value.serialize(ConfigValueSerializer::with_sequence_kind(
         sequence_kind,
         None,
+        allow_int_sentinel,
     ))
 }
 
@@ -89,20 +105,27 @@ where
 struct ConfigValueSerializer {
     sequence_kind: SequenceKind,
     active_count: Option<usize>,
+    allow_int_sentinel: bool,
 }
 
 impl ConfigValueSerializer {
-    const fn ordinary(active_count: Option<usize>) -> Self {
+    const fn ordinary(active_count: Option<usize>, allow_int_sentinel: bool) -> Self {
         Self {
             sequence_kind: SequenceKind::Ordinary,
             active_count,
+            allow_int_sentinel,
         }
     }
 
-    const fn with_sequence_kind(sequence_kind: SequenceKind, active_count: Option<usize>) -> Self {
+    const fn with_sequence_kind(
+        sequence_kind: SequenceKind,
+        active_count: Option<usize>,
+        allow_int_sentinel: bool,
+    ) -> Self {
         Self {
             sequence_kind,
             active_count,
+            allow_int_sentinel,
         }
     }
 }
@@ -131,7 +154,10 @@ impl Serializer for ConfigValueSerializer {
     }
 
     fn serialize_i32(self, value: i32) -> Result<Self::Ok, Self::Error> {
-        if matches!(self.sequence_kind, SequenceKind::Ints) && value == i32::MAX {
+        if matches!(self.sequence_kind, SequenceKind::Ints)
+            && value == i32::MAX
+            && !self.allow_int_sentinel
+        {
             return Err(ConfigValueError(
                 crate::options::nil_sentinel_serialization_error(None),
             ));
@@ -188,6 +214,7 @@ impl Serializer for ConfigValueSerializer {
     fn serialize_str(self, value: &str) -> Result<Self::Ok, Self::Error> {
         if matches!(self.sequence_kind, SequenceKind::Ints)
             && value == crate::options::INTEGER_NIL_SENTINEL
+            && !self.allow_int_sentinel
         {
             return Err(ConfigValueError(
                 crate::options::nil_sentinel_serialization_error(None),
@@ -250,22 +277,27 @@ impl Serializer for ConfigValueSerializer {
             CONFIG_OPTION_NUMERIC_VECTOR => value.serialize(Self::with_sequence_kind(
                 SequenceKind::Numeric,
                 self.active_count,
+                self.allow_int_sentinel,
             )),
             CONFIG_OPTION_INTS => value.serialize(Self::with_sequence_kind(
                 SequenceKind::Ints,
                 self.active_count,
+                self.allow_int_sentinel,
             )),
             CONFIG_OPTION_STRINGS => value.serialize(Self::with_sequence_kind(
                 SequenceKind::Strings,
                 self.active_count,
+                self.allow_int_sentinel,
             )),
             CONFIG_OPTION_POINTS_GROUPS => value.serialize(Self::with_sequence_kind(
                 SequenceKind::PointGroups,
                 self.active_count,
+                self.allow_int_sentinel,
             )),
             CONFIG_OPTION_NULLABLE_VECTOR => value.serialize(Self::with_sequence_kind(
                 SequenceKind::Nullable,
                 self.active_count,
+                self.allow_int_sentinel,
             )),
             CONFIG_OPTION_NIL => Ok(SerializedConfigValue {
                 token: "nil".to_owned(),
@@ -295,6 +327,7 @@ impl Serializer for ConfigValueSerializer {
             self.sequence_kind,
             length,
             self.active_count,
+            self.allow_int_sentinel,
         ))
     }
 

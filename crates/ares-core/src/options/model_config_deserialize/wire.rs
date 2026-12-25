@@ -366,4 +366,3 @@ where
         .map(drop)
         .map_err(|error| error.to_string())
 }
-

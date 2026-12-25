@@ -23,7 +23,7 @@ pub(in crate::project_slice) fn probe_project_source(
         ..Default::default()
     };
     let overrides = source.overrides;
-    let loaded = load_project_source(source)?;
+    let loaded = load_project_source(source, None)?;
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
     let project = crate::plater::initialize_slice_plates(loaded.project);

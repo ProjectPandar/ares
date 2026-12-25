@@ -157,6 +157,7 @@ pub(super) fn prepare_profile_slice(
         Option<&crate::SliceDataLoad>,
     ),
     cancel: &crate::CancelToken,
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let state::LoadedSlice {
@@ -165,7 +166,13 @@ pub(super) fn prepare_profile_slice(
         plate,
         arranged_without_rotations,
         fit_tower,
-    } = load_profile_slice(project, profile, upward_report, (false, None, false))?;
+    } = load_profile_slice(
+        project,
+        profile,
+        upward_report,
+        (false, None, false),
+        bed_reduction,
+    )?;
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         (loaded, fit_tower),
@@ -198,6 +205,7 @@ pub(super) fn load_profile_slice(
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
+    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
@@ -259,6 +267,11 @@ pub(super) fn load_profile_slice(
     }
     if let Some(upward) = project.upward.take() {
         upward.commit()?;
+    }
+    if let Some(report) = bed_reduction
+        && let Some((old, new)) = loaded.pending_bed_reduction.take()
+    {
+        report(old, new);
     }
     if project.validate_config {
         loaded.settings().validate_loaded_config(

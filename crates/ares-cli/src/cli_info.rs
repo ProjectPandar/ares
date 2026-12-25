@@ -125,6 +125,7 @@ fn info_text(
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let mut loaded = None;
+    let mut generic_presets = None;
     let mut text = String::new();
     let mut upward_report = Vec::new();
     let input_paths = args.inputs.clone();
@@ -179,7 +180,7 @@ fn info_text(
         }
         match extension.as_deref() {
             Some("3mf") => {
-                let mut opened = match preloaded_project {
+                let opened = match preloaded_project {
                     Some(project) => project,
                     None => ares_core::CliPresetProject::open_3mf(
                         input_arc.clone(),
@@ -187,14 +188,6 @@ fn info_text(
                     )
                     .map_err(load_error)?,
                 };
-                opened.validate_loaded_config().map_err(|error| {
-                    slice_error_to_failure(
-                        error,
-                        &report,
-                        #[cfg(target_os = "linux")]
-                        0,
-                    )
-                })?;
                 let source = opened.upward_source().map_err(|error| {
                     slice_error_to_failure(
                         error,
@@ -204,15 +197,61 @@ fn info_text(
                     )
                 })?;
                 upward_report = crate::compatible_machine::export_upward(source, None)?;
-                let transforms = args.saved_transform.ordered();
-                if !transforms.is_empty() {
-                    opened
-                        .project_mut()
-                        .unwrap()
-                        .apply_cli_saved_transforms(None, transforms)
-                        .map_err(load_error)?;
+                let with_upward =
+                    |failure: CliFailure| failure.with_upward_report(upward_report.clone());
+                if has_presets && generic_presets.is_none() {
+                    let mut ctx = crate::preset_sources::PresetReadContext::new(
+                        &report,
+                        Some(&mut args.diagnostics),
+                        None,
+                    );
+                    let presets = ExportPresets::load(
+                        args.datadir.as_deref(),
+                        args.load_settings.as_deref().unwrap_or_default(),
+                        args.load_filaments.as_deref().unwrap_or_default(),
+                        &mut ctx,
+                    )
+                    .map_err(with_upward)?;
+                    presets.validate(&report).map_err(with_upward)?;
+                    generic_presets = Some(presets);
                 }
-                for object in opened.project().unwrap().objects() {
+                let project = if let Some(presets) = generic_presets.as_ref() {
+                    let settings = as_load_settings_files(&presets.settings);
+                    let filaments = as_load_settings_files(&presets.filaments);
+                    let request = presets.request(&settings, &filaments, &args.print_overrides);
+                    opened
+                        .validate_project_with_load_settings(&request, false, &args.print_overrides)
+                        .map_err(|error| with_upward(load_error(error)))?
+                } else {
+                    let request = ares_core::LoadSettingsRequest {
+                        loaded_sources: None,
+                        settings: &[],
+                        filaments: &[],
+                        overrides: &args.print_overrides,
+                    };
+                    let saved =
+                        crate::settings_export::saved_export(args, &report, &args.print_overrides);
+                    let (refresh, catalog) =
+                        crate::native_refresh::load_for_saved_export(&saved, source, &request)
+                            .map_err(with_upward)?;
+                    let project = opened
+                        .validate_project_with_refresh(
+                            (&request, &args.print_overrides),
+                            refresh.as_ref(),
+                            catalog.as_ref(),
+                            (saved.uptodate, saved.actions.skip_modified_gcodes),
+                        )
+                        .map_err(|error| with_upward(load_error(error)))?;
+                    project
+                };
+                let transforms = args.saved_transform.ordered();
+                let mut project = project;
+                if !transforms.is_empty() {
+                    project
+                        .apply_cli_saved_transforms(None, transforms)
+                        .map_err(|error| with_upward(load_error(error)))?;
+                }
+                for object in project.objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);
                 }
             }
@@ -246,7 +285,7 @@ fn info_text(
             }
         }
     }
-    if has_presets && loaded.is_none() {
+    if has_presets && loaded.is_none() && generic_presets.is_none() {
         let mut ctx = crate::preset_sources::PresetReadContext::new(
             &report,
             Some(&mut args.diagnostics),

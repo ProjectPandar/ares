@@ -4,6 +4,7 @@ use super::{
     PresetCatalogHandle, Project, SelectedProfile, SliceError, export_loaded_project_settings,
     export_prepared_settings,
 };
+use crate::options::flush_matrix::PreparationContext;
 
 impl CliPresetProject {
     /// Export saved project settings using the already-loaded 3MF and an
@@ -25,6 +26,33 @@ impl CliPresetProject {
             loaded.into_unretained_project(overrides)?
         };
         export_loaded_project_settings(project, preparation, Some(catalog))
+    }
+
+    /// Refresh and validate the loaded project with the saved-export refresh inputs.
+    pub fn validate_project_with_refresh(
+        self,
+        (request, overrides): (&LoadSettingsRequest<'_>, &ConfigOverrides),
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
+        (uptodate, skip_modified_gcodes): (bool, bool),
+    ) -> Result<Project, SliceError> {
+        let Self { input, loaded, .. } = self;
+        let loaded =
+            loaded.ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
+        let retained = refresh.map(|presets| {
+            crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
+                .with_cli_uptodate(uptodate)
+        });
+        let (project, _) = crate::profiles::project_for_3mf_export(
+            (input.as_slice(), request, overrides),
+            loaded,
+            retained,
+            catalog,
+        )?;
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+        Ok(project)
     }
 
     /// Refresh the original project with the same dirty columns as a 3MF export.
@@ -57,14 +85,32 @@ impl CliPresetProject {
         )
     }
 
-    /// Save the composed configuration of a BBL 3MF without slicing a plate.
-    pub fn export_settings_with_load_settings(
+    /// Recompose and validate a loaded 3MF with the CLI preset request.
+    pub fn validate_project_with_load_settings(
+        self,
+        request: &LoadSettingsRequest<'_>,
+        enable_timelapse: bool,
+        overrides: &ConfigOverrides,
+    ) -> Result<Project, SliceError> {
+        let (project, _) = self.project_and_preparation_with_load_settings(
+            request,
+            enable_timelapse,
+            overrides,
+            None,
+        )?;
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+        Ok(project)
+    }
+
+    fn project_and_preparation_with_load_settings(
         self,
         request: &LoadSettingsRequest<'_>,
         enable_timelapse: bool,
         overrides: &ConfigOverrides,
         retained: Option<(&NativeRefreshPresets, bool)>,
-    ) -> Result<Vec<u8>, SliceError> {
+    ) -> Result<(Project, PreparationContext), SliceError> {
         let (input, loaded) = self.into_parts();
         let (composed, names) = {
             let embedded_raw = loaded
@@ -90,12 +136,28 @@ impl CliPresetProject {
             retained_refresh,
             full_fff_config: None,
         };
-        let (project, preparation) = Project::from_3mf_with_profiles(
+        Project::from_3mf_with_profiles(
             (input.as_slice(), loaded),
             profile,
             overrides,
             (None, &crate::plater::NO_EDITS),
             None,
+        )
+    }
+
+    /// Save the composed configuration of a BBL 3MF without slicing a plate.
+    pub fn export_settings_with_load_settings(
+        self,
+        request: &LoadSettingsRequest<'_>,
+        enable_timelapse: bool,
+        overrides: &ConfigOverrides,
+        retained: Option<(&NativeRefreshPresets, bool)>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let (project, preparation) = self.project_and_preparation_with_load_settings(
+            request,
+            enable_timelapse,
+            overrides,
+            retained,
         )?;
         // Config.cpp's preset deserializer binds vector-valued preset tokens
         // as vectors before ConfigBase::save_to_json calls vserialize().
