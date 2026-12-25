@@ -123,6 +123,8 @@ mod raft_support_walls;
 
 #[path = "sweep_parity/belt_support_crossing.rs"]
 mod belt_support_crossing;
+#[path = "sweep_parity/legacy_brackets.rs"]
+mod legacy_brackets;
 
 pub(super) const N3MAX10: [&str; 3] = [
     "Elegoo/machine/EN3SERIES/Elegoo Neptune 3 Max 1.0 nozzle.json",
