@@ -30,22 +30,36 @@ pub(super) fn input_name(path: &Path) -> String {
 }
 
 pub(super) fn load_input_model(
-    path: &Path,
-    bytes: &[u8],
-    first: bool,
-    selection: Option<u32>,
+    (path, bytes): (&Path, &[u8]),
+    (first, selection): (bool, Option<u32>),
     report: &Path,
+    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
 ) -> Result<Option<CliModel>, CliFailure> {
     let ext = crate::input_extension(path).unwrap_or_default();
     let filename = input_name(path);
     let filename = filename.as_str();
+    if ext == "amf" {
+        return match CliModel::amf_with_diagnostic(bytes, filename) {
+            Ok((model, _)) => Ok(Some(model)),
+            Err(error) => {
+                if let Some(diagnostics) = diagnostics {
+                    diagnostics.amf_load_error(&error);
+                }
+                Err(CliFailure::invalid_model_input(
+                    path,
+                    #[cfg(target_os = "linux")]
+                    report,
+                )
+                .with_stderr(format!("{}: {error}\n", path.display())))
+            }
+        };
+    }
     let model = match ext.as_str() {
         "3mf" => CliModel::plain_3mf_selected(bytes, filename, first, selection),
         "stl" => ImportedStl::read(bytes, filename).map(|model| CliModel::Stl(Box::new(model))),
         "obj" => CliModel::obj_with_mtl(bytes, filename, |_, mtl| {
             crate::preset_sources::resolve_obj_mtl(path, mtl)
         }),
-        "amf" => CliModel::amf(bytes, filename).map(|(model, _)| model),
         "drc" => CliModel::drc(bytes, filename),
         _ => return Ok(None),
     };
@@ -55,7 +69,14 @@ pub(super) fn load_input_model(
         Err(error @ SliceError::EmptySelectedPlate) => {
             Err(CliFailure::empty_selected_import(path, report, error))
         }
-        Err(error) => Err(model_load_failure(path, &error, report, &ext)),
+        Err(error) => {
+            if ext == "obj"
+                && let Some(diagnostics) = diagnostics
+            {
+                diagnostics.obj_load_error(path, &error);
+            }
+            Err(model_load_failure(path, &error, report, &ext))
+        }
     }
 }
 
