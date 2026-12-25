@@ -202,6 +202,7 @@ fn load_project_from_archive(
         .transpose()?
         .unwrap_or_default();
     let mut metadata = metadata::index(&model_settings)?;
+    let saved_plate_count = metadata.plates.len() as u32;
     let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
         .map(|bytes| {
             FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))
@@ -361,6 +362,7 @@ fn load_project_from_archive(
         },
     );
     project.embedded_config_nonempty = embedded_config_nonempty;
+    project.set_cli_loaded_cursor(saved_plate_count);
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;

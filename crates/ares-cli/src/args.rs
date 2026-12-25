@@ -72,6 +72,12 @@ pub(crate) fn parse() -> Cli {
         args.actions = cli.direct.actions.clone();
     }
     if cli.command.is_none() {
+        if let Some(failure) = cli.direct.early_admission_failure() {
+            failure.report(
+                #[cfg(target_os = "linux")]
+                cli.direct.strict_enabled(),
+            );
+        }
         cli.direct.datadir = cli
             .direct
             .datadir

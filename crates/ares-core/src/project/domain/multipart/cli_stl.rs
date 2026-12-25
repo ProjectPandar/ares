@@ -363,6 +363,12 @@ impl Project {
             project.plates.push(PlateMetadata::new(id, Vec::new()));
         }
         project.cli_used_filaments = cli_used_filaments;
+        project.cli_loaded_object_id = if count == 1 {
+            ObjectIdCounter::cli_loaded(1, project.objects(), clones, first_archive)
+        } else {
+            labels.finish_merged_loaded(count, first_archive);
+            labels.value()
+        };
         project
     }
 }

@@ -48,7 +48,7 @@ pub(crate) use project_checks::{
 };
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let mut cli = args::parse();
+    let cli = args::parse();
     if cli.command.is_none() && cli.direct.selection.is_none() {
         data_dir::ensure(cli.direct.datadir.as_deref());
     }
@@ -75,7 +75,7 @@ async fn main() {
         }
         Some(Commands::Slice(args)) => first_3mf::admit_slice(args),
         Some(Commands::AresSliceSession(_)) => Ok(first_3mf::Admission::none()),
-        None => first_3mf::admit_direct(&mut cli.direct),
+        None => Ok(first_3mf::Admission::none()),
     };
     let result = match preflight {
         Err(failure) => Err(failure),

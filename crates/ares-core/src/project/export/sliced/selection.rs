@@ -238,6 +238,7 @@ impl CliSavedSlicedProject<'_> {
             };
         let source = ProjectSource {
             filename: "",
+            transforms: context.cli_saved_transforms().to_vec(),
             validate_print: true,
             validate_post_process: context.normative_check(),
             skip_modified_gcodes,
@@ -258,7 +259,6 @@ impl CliSavedSlicedProject<'_> {
                             context.cli_arrange_rotations,
                             context.cli_align_to_y_axis,
                         )),
-                        context.cli_saved_transforms,
                         context.cli_skip_objects,
                         context.cli_repetitions,
                     ),
@@ -284,6 +284,7 @@ impl CliSavedSlicedProject<'_> {
                     Ok(slice_saved_archive_plates(
                         ProjectSource {
                             filename: "",
+                            transforms: context.cli_saved_transforms().to_vec(),
                             loaded: Some(Box::new(self.loaded)),
                             upward: source.upward,
                             ..profile
@@ -306,7 +307,6 @@ impl CliSavedSlicedProject<'_> {
                         allow_rotations: context.cli_arrange_rotations,
                         allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
                         align_to_y_axis: context.cli_align_to_y_axis,
-                        transforms: context.cli_saved_transforms,
                         ensure_on_bed: context.cli_ensure_on_bed,
                         skip_objects: context.cli_skip_objects,
                         repetitions: context.cli_repetitions,

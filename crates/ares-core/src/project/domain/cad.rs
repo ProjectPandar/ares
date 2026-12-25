@@ -54,7 +54,7 @@ impl Project {
             volumes,
             vec![instance],
         );
-        Self::new(
+        let mut project = Self::new(
             vec![ProjectModel::new(filename.to_owned(), vec![1])],
             vec![object],
             vec![PlateMetadata::new(1, vec![[1, 0, label_id]])],
@@ -82,7 +82,9 @@ impl Project {
                 config_composer: super::ConfigComposer::CliRun,
                 project_presets: Vec::new(),
             },
-        )
+        );
+        project.cli_loaded_object_id = ObjectIdCounter::cli_loaded(1, project.objects(), 0, None);
+        project
     }
 
     pub(crate) fn from_cad_with_default_settings(

@@ -59,6 +59,7 @@ mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
 mod wipe_tower_positions;
+pub use cli_transform::{CliTransformTarget, apply_cli_transforms};
 pub use multipart::CliModel;
 pub use stl_units::{ImportedStl, StlUnit};
 
@@ -103,6 +104,8 @@ pub struct Project {
     pub(in crate::project) embedded_config_nonempty: bool,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
+    pub(crate) cli_loaded_object_id: u32,
+    pub(crate) cli_saved_plate_count: u32,
     pub(crate) import_skipped_ids: Vec<u32>,
     pub(in crate::project) unsupported_cut_information: bool,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
@@ -149,6 +152,8 @@ impl Project {
             embedded_config_nonempty: false,
             merged_saved_first: false,
             merged_saved_plate_size: None,
+            cli_loaded_object_id: 0,
+            cli_saved_plate_count: 0,
             import_skipped_ids: Vec::new(),
             unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
@@ -159,7 +164,6 @@ impl Project {
             cli_used_filaments: Default::default(),
         }
     }
-
     /// `OrcaSlicer.cpp:1674,1936`: filaments selected by `--load-filament-ids`.
     pub(crate) fn cli_used_filaments(&self) -> &std::collections::BTreeSet<i32> {
         &self.cli_used_filaments
@@ -311,11 +315,9 @@ impl ProjectVolume {
             text_configuration: None,
         }
     }
-
     pub fn id(&self) -> u32 {
         self.id
     }
-
     pub fn source_model_path(&self) -> &str {
         &self.source_model_path
     }
@@ -356,11 +358,9 @@ impl ProjectVolume {
     pub fn converted_from(&self) -> Option<StlUnit> {
         self.stl_conversion.map(|(unit, _)| unit)
     }
-
     pub fn source_transform(&self) -> Transform3d {
         self.source_transform
     }
-
     pub(crate) fn set_mesh_preparation(
         &mut self,
         shift: Point3d,
