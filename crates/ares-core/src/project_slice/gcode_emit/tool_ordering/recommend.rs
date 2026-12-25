@@ -66,10 +66,10 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     let automatic = manual_group.is_none()
         && filament_group::check_scope(
             current,
-            is_bbl,
+            &traversal.project.documents().project_settings_raw,
             &used,
             traversal.objects.len(),
-            multiple_nozzles,
+            (is_bbl, multiple_nozzles),
         )?;
     let master = current.printer.gcode.master_extruder_id.0;
     let head_count = current.project.print.nozzle_diameter.0.len();

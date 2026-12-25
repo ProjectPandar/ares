@@ -6,6 +6,7 @@ mod flow;
 mod kmedoids;
 mod sequence;
 mod sequential;
+pub(super) use dynamic::update_dynamic_options;
 pub(super) use sequential::plan as plan_sequential;
 
 use super::super::{LayerTools, NozzleGroup, layered_group::LayeredNozzleGroupResult};
@@ -38,32 +39,28 @@ pub(super) struct Applied {
     pub(super) dynamic: Option<DynamicOrder>,
 }
 
-pub(super) fn update_dynamic_options(
-    settings: &ProjectSettings,
-    raw: &ProjectSettingsRaw,
-    mut config: DynamicPrintConfig,
-    used: &[usize],
-) -> Result<(DynamicPrintConfig, bool), SliceError> {
-    context::apply_raw_options(raw, &mut config)?;
-    let mixed = config.option("filament_is_mixed");
-    let enabled = config.option("enable_filament_dynamic_map").bool()
-        && settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush
-        && settings.project.print.nozzle_diameter.0.len() > 1
-        && !used.iter().any(|&id| mixed.bools().get(id) == Some(&true));
-    Ok((config, enabled))
-}
-
 pub(super) fn check_scope(
     settings: &ProjectSettings,
-    is_bbl: bool,
+    raw: &ProjectSettingsRaw,
     used: &[usize],
     objects: usize,
-    multiple_nozzles: bool,
+    (is_bbl, multiple_nozzles): (bool, bool),
 ) -> Result<bool, SliceError> {
     let nozzle_diameters = settings.project.print.nozzle_diameter.0.len();
-    // ToolOrdering.cpp:1799–1805 returns the trivial map before grouping.
+    // ToolOrdering.cpp:1799–1805 returns the fixed head map before grouping;
+    // with dynamic reorder enabled (Print.cpp:5057–5072) it still runs per-range
+    // ordering. Refuse heads > 2 where Native's refine_groups_by_Nozzle_State
+    // reads unprintable_filaments[ext_id] past its size-2 vector
+    // (FilamentGroupUtils.cpp:197, ToolOrdering.cpp:1982).
     if !is_bbl && nozzle_diameters > 1 {
-        return Ok(false);
+        if !dynamic::is_dynamic_requested(settings, raw, used)? {
+            return Ok(false);
+        }
+        return if nozzle_diameters == 2 {
+            Ok(true)
+        } else {
+            Err(context::unsupported())
+        };
     }
     let single_extruder = nozzle_diameters == 1;
     let mode = settings.project.gcode.filament_map_mode;
