@@ -302,18 +302,14 @@ pub(super) async fn slice(
     let filament_files = read_preset_list(args.load_filaments.as_deref())?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
-    let loaded_sources = if placement == Placement::Arrange {
-        Some(sources_for_slice(
-            args.datadir.as_deref(),
-            (&settings, &filaments),
-            None,
-            destination,
-            #[cfg(target_os = "linux")]
-            0,
-        )?)
-    } else {
-        None
-    };
+    let loaded_sources = sources_for_slice(
+        args.datadir.as_deref(),
+        (&settings, &filaments),
+        None,
+        destination,
+        #[cfg(target_os = "linux")]
+        0,
+    )?;
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut progress = |status: &ares_core::SlicingStatus<'_>| {
         eprintln!("Percent {}: {}", status.percent, status.text)
@@ -344,7 +340,7 @@ pub(super) async fn slice(
             settings: &settings,
             filaments: &filaments,
             catalog_json: None,
-            loaded_sources: loaded_sources.as_ref(),
+            loaded_sources: Some(&loaded_sources),
             uptodate: false,
             plate: selected,
             overrides: &args.print_overrides,
