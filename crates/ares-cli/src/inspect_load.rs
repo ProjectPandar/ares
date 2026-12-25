@@ -12,6 +12,15 @@ pub(super) fn load(
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(Project, Vec<String>), CliFailure> {
+    let (project, sources, _) = load_with_upward(args, output, admission)?;
+    Ok((project, sources))
+}
+
+pub(super) fn load_with_upward(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(Project, Vec<String>, Option<Vec<String>>), CliFailure> {
     let report = output.join("result.json");
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
@@ -36,7 +45,43 @@ pub(super) fn load(
         #[cfg(target_os = "linux")]
         0,
     )?;
-    let models = admission.take_models(&report)?;
+    let mut saved_refreshed = false;
+    let mut upward_machines = None;
+    let models = if admission
+        .project()
+        .is_some_and(|project| !project.is_plain_3mf())
+    {
+        let preloaded = admission.take().expect("checked above");
+        let presets = ares_core::LoadSettingsRequest {
+            settings: &settings,
+            filaments: &filaments,
+            loaded_sources: Some(&loaded_sources),
+            overrides: &args.print_overrides,
+        };
+        let refresh_args = crate::native_refresh::SavedProjectRefresh {
+            datadir: args.datadir.as_deref(),
+            report: &report,
+            uptodate: args.uptodate,
+            uptodate_settings: args.uptodate_settings.as_deref(),
+            uptodate_filaments: args.uptodate_filaments.as_deref(),
+            enable_timelapse: args.enable_timelapse,
+            skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+        };
+        let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
+            preloaded,
+            &presets,
+            &refresh_args,
+            &mut args.diagnostics,
+        )?;
+        saved_refreshed = true;
+        upward_machines = Some(upward);
+        admission.take_models_with_first(
+            Some(ares_core::CliModel::Saved(Box::new(refreshed))),
+            &report,
+        )?
+    } else {
+        admission.take_models(&report)?
+    };
     crate::failure::technology_without_presets(args, &report)?;
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, &report)?;
@@ -71,6 +116,8 @@ pub(super) fn load(
         orient: args.orient == Some(1),
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
+        enable_timelapse: args.enable_timelapse,
+        saved_refreshed,
         preloaded: None,
     };
     let project = ares_core::load_cli_inspect_project_from_models(
@@ -92,7 +139,7 @@ pub(super) fn load(
             0,
         ),
     })?;
-    Ok((project, sources))
+    Ok((project, sources, upward_machines))
 }
 
 pub(super) fn source_string(path: &OsStr) -> String {
