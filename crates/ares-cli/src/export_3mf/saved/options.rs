@@ -20,6 +20,8 @@ pub(super) struct SavedContextOptions<'a> {
     pub(super) orient: bool,
     pub(super) enable_timelapse: bool,
     pub(super) max_triangle_count: i32,
+    pub(super) export_slicedata: Option<&'a Path>,
+    pub(super) load_slicedata: Option<&'a Path>,
 }
 
 /// Loads `--load-custom-gcodes` before upward/downward reporting (`OrcaSlicer.cpp:4102-4116`).
@@ -69,9 +71,30 @@ pub(super) fn apply_slice_options<'a>(
         .with_cli_saved_transforms(options.transforms)
         .with_enable_timelapse(options.enable_timelapse)
         .with_model_metadata(options.metadata)
-        .with_max_triangle_count(options.max_triangle_count);
+        .with_max_triangle_count(options.max_triangle_count)
+        .with_slicedata_capture(options.export_slicedata.is_some())
+        .with_slicedata_load(crate::slice_cache::load_payload(options.load_slicedata));
     match custom_gcodes {
         Some((plate, info)) => context.with_custom_gcodes(plate, info),
         None => context,
     }
+}
+
+pub(in super::super) fn auto_arrange_saved(
+    args: &DirectSliceArgs,
+    stl: bool,
+    sliced: bool,
+    models: &[(std::sync::Arc<Vec<u8>>, &str)],
+) -> bool {
+    if stl || sliced || args.inputs.len() != 1 {
+        return false;
+    }
+    let Some((input, filename)) = models.first() else {
+        return args.arrange.forced();
+    };
+    if !ares_core::is_saved_project_input(input, filename) {
+        return args.arrange.forced();
+    }
+    let marked = ares_core::saved_project_is_bbl_family(input);
+    args.arrange.forced() || (!args.arrange.disabled() && !marked)
 }

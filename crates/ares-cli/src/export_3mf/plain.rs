@@ -50,9 +50,16 @@ pub(super) fn export(
     }
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
+    let fallbacks = std::cell::RefCell::new(Vec::new());
+    let log_slicedata = |plate, ret| fallbacks.borrow_mut().push((plate, ret));
     let context = SlicerContext::new(0)
         .with_normative_check(args.project_actions.normative_check)
         .with_skip_modified_gcodes(args.project_actions.skip_modified_gcodes)
+        .with_slicedata_capture(args.slice_export_slicedata().is_some())
+        .with_slicedata_load(crate::slice_cache::load_payload(
+            args.slice_load_slicedata(),
+        ))
+        .with_cli_slicedata_fallback(&log_slicedata)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
@@ -79,28 +86,39 @@ pub(super) fn export(
         },
         context,
     );
-    Ok(processed.and_then(|processed| {
-        if args.outputdir.is_some() {
-            let path = report.with_file_name("plate_1.gcode");
-            if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
-                None,
-                &path,
-                &processed.gcode,
-                (1, plate),
-                &mut args.diagnostics,
-            ) {
-                args.diagnostics.project_slice_error(None, 1, &error);
-                return Err(error);
-            }
+    for (plate_id, ret) in fallbacks.into_inner() {
+        args.diagnostics.slicedata_load_fallback(plate_id, ret);
+    }
+    let processed = match processed {
+        Ok(processed) => processed,
+        Err(error) => return Ok(Err(error)),
+    };
+    if args.outputdir.is_some() {
+        let path = report.with_file_name("plate_1.gcode");
+        if let Err(error) = crate::gcode_file_sink::write_loose_gcode(
+            None,
+            &path,
+            &processed.gcode,
+            (1, plate),
+            &mut args.diagnostics,
+        ) {
+            args.diagnostics.project_slice_error(None, 1, &error);
+            return Ok(Err(error));
         }
-        let first_object_id =
-            ares_core::print_object_id(count, count, false, !args.arrange.disabled());
-        ares_core::export_sliced_3mf(
-            &[],
-            filename,
-            processed,
-            first_object_id,
-            (args.min_save, catalog.as_ref(), &args.model_metadata()),
-        )
-    }))
+    }
+    crate::slice_cache::export(
+        args.slice_export_slicedata(),
+        1,
+        report,
+        plate,
+        args.diagnostics.debug_level() >= 4,
+    )?;
+    let first_object_id = ares_core::print_object_id(count, count, false, !args.arrange.disabled());
+    Ok(ares_core::export_sliced_3mf(
+        &[],
+        filename,
+        processed,
+        first_object_id,
+        (args.min_save, catalog.as_ref(), &args.model_metadata()),
+    ))
 }

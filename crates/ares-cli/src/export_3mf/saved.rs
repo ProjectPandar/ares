@@ -1,6 +1,8 @@
 mod options;
 mod plates;
 
+pub(super) use options::auto_arrange_saved;
+
 use std::path::Path;
 
 use ares_core::{
@@ -148,6 +150,11 @@ pub(super) fn export(
         (project.saved_printer_identity().as_ref(), None),
         (source.as_ref(), upward_input()),
     )?;
+    if let Err(failure) = crate::slice_order::before_slice(args, version_report) {
+        return Err(failure
+            .with_upward_report(std::mem::take(upward_report))
+            .with_downward_report(project.check_downward(selection, &targets)));
+    }
     if let Err(error) = project.validate_plate_selection(selection) {
         *downward_report = project.check_downward(selection, &targets);
         if let SliceError::InvalidPlateSelection { selection, total } = &error {
@@ -164,11 +171,15 @@ pub(super) fn export(
     };
     let strict_mode = args.strict_enabled();
     let no_check = args.slice_no_check();
+    let export_slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
+    let load_slicedata = args.slice_load_slicedata().map(Path::to_path_buf);
+    let tab_slicedata = args.diagnostics.debug_level() >= 4;
     let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
     let log_gcode = |event: ares_core::GCodeDiagnostic<'_>| {
         diagnostics.borrow_mut().gcode_diagnostic(None, event)
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
+    let log_slicedata = |plate, ret| diagnostics.borrow_mut().slicedata_load_fallback(plate, ret);
     let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
         let warning = &warning.message;
         #[cfg(target_os = "linux")]
@@ -188,11 +199,14 @@ pub(super) fn export(
             orient: args.orient == Some(1),
             enable_timelapse: args.enable_timelapse,
             max_triangle_count: args.mtcpp.unwrap_or_default(),
+            export_slicedata: export_slicedata.as_deref(),
+            load_slicedata: load_slicedata.as_deref(),
         },
         &targets,
         downward_report,
         custom_gcodes,
     )
+    .with_cli_slicedata_fallback(&log_slicedata)
     .with_cli_bed_reduction(&log_bed)
     .with_gcode_diagnostic(&log_gcode)
     .with_validation_warning(&mut log_validation_warning);
@@ -221,22 +235,39 @@ pub(super) fn export(
         } else {
             context
         };
+        let cache_failure = std::cell::RefCell::new(None);
         let result = project.export_single_plate_with_gcode(
             filename,
             (catalog, upward),
             (context, &mut plate, overrides),
-            |id, bytes, plate| match &loose {
-                Some(path) => crate::gcode_file_sink::write_loose_gcode(
-                    output_name.borrow().as_ref(),
-                    path,
-                    bytes,
-                    (id, plate),
-                    &mut diagnostics.borrow_mut(),
-                ),
-                None => Ok(()),
+            |id, bytes, plate| {
+                if let Some(path) = &loose {
+                    crate::gcode_file_sink::write_loose_gcode(
+                        output_name.borrow().as_ref(),
+                        path,
+                        bytes,
+                        (id, plate),
+                        &mut diagnostics.borrow_mut(),
+                    )?;
+                }
+                crate::slice_cache::export_plate(
+                    (
+                        export_slicedata.as_deref(),
+                        id,
+                        version_report,
+                        plate,
+                        tab_slicedata,
+                    ),
+                    &mut cache_failure.borrow_mut(),
+                )
             },
         );
         let diagnostics = diagnostics.into_inner();
+        if let Some(failure) = cache_failure.into_inner() {
+            return Err(failure
+                .with_upward_report(std::mem::take(upward_report))
+                .with_downward_report(std::mem::take(downward_report)));
+        }
         if matches!(result, Ok(_) | Err(SliceError::SlicingWarningsRejected)) {
             crate::failure::slicing::check_direct(
                 (diagnostics, no_check, strict_mode),
@@ -257,57 +288,22 @@ pub(super) fn export(
             }
             Err(error) => error,
         };
-        if !matches!(
+        let error = plates::single_plate_error(
             error,
-            SliceError::GcodePathConflict(_)
-                | SliceError::NoSuitableObjects(_)
-                | SliceError::EmptySelectedPlate
-                | SliceError::EmptyVolumeBeforeApply
-                | SliceError::PartlyOutside(_)
-                | SliceError::NozzleManualAdmission
-                | SliceError::Validate { .. }
-                | SliceError::FilamentsDifferentTemperature { .. }
-                | SliceError::SequentialPrintCollision { .. }
-                | SliceError::LayeredPrintCollision { .. }
-                | SliceError::EmptyFirstLayers { .. }
-                | SliceError::Slicing { .. }
-                | SliceError::WipeTowerOutsidePrintableArea { .. }
-                | SliceError::FilamentHeadGrouping { .. }
-                | SliceError::MixedFilamentInvalid { .. }
-                | SliceError::CustomGCode { .. }
-                | SliceError::TriangleCountExceedsLimit { .. }
-                | SliceError::ToolpathOutsidePrintableArea { .. }
-        ) {
-            return Ok(Err(error));
-        }
-        #[cfg(target_os = "linux")]
-        let custom = matches!(error, SliceError::CustomGCode { .. });
-        let (failure_output, failure_directory) =
-            if matches!(error, SliceError::ToolpathOutsidePrintableArea { .. }) {
-                (
-                    loose.as_deref().unwrap_or(version_report),
-                    args.outputdir.as_deref(),
-                )
-            } else {
-                (version_report, None)
-            };
-        let failure = crate::failure::slicing::selected_failure(
-            error,
-            failure_output,
-            (1, &plate),
-            (diagnostics, failure_directory, no_check),
-            (output_name.borrow().as_ref(), true),
-        )
-        .with_upward_report(std::mem::take(upward_report))
-        .with_downward_report(std::mem::take(downward_report));
-        // Only a template exception occurs after the warning pass here (OrcaSlicer.cpp:7178–7193).
-        #[cfg(target_os = "linux")]
-        let failure = if custom {
-            failure.with_slicing_warnings(1, plate.warnings)
-        } else {
-            failure
-        };
-        return Err(failure);
+            plate,
+            (diagnostics, no_check),
+            (
+                version_report,
+                loose.as_deref(),
+                args.outputdir.as_deref(),
+                output_name.borrow().as_ref(),
+            ),
+            (
+                std::mem::take(upward_report),
+                std::mem::take(downward_report),
+            ),
+        )?;
+        return Ok(Err(error));
     }
     let output_name = std::cell::RefCell::new(None);
     let context = context.with_gcode_filename(filename, &output_name);
@@ -350,6 +346,16 @@ pub(super) fn export(
                     &mut diagnostics,
                 )?;
             }
+            crate::slice_cache::export_plate(
+                (
+                    export_slicedata.as_deref(),
+                    id,
+                    version_report,
+                    plate,
+                    tab_slicedata,
+                ),
+                &mut rejected.borrow_mut(),
+            )?;
             #[cfg(target_os = "linux")]
             {
                 pipe.plate_finished();
@@ -378,23 +384,4 @@ pub(super) fn export(
             ),
         )),
     }
-}
-
-pub(super) fn auto_arrange_saved(
-    args: &DirectSliceArgs,
-    stl: bool,
-    sliced: bool,
-    models: &[(std::sync::Arc<Vec<u8>>, &str)],
-) -> bool {
-    if stl || sliced || args.inputs.len() != 1 {
-        return false;
-    }
-    let Some((input, filename)) = models.first() else {
-        return args.arrange.forced();
-    };
-    if !ares_core::is_saved_project_input(input, filename) {
-        return args.arrange.forced();
-    }
-    let marked = ares_core::saved_project_is_bbl_family(input);
-    args.arrange.forced() || (!args.arrange.disabled() && !marked)
 }

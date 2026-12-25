@@ -89,3 +89,67 @@ pub(super) fn failure(
     let failure = failure.with_plate_batch(plate, *report, _completed);
     failure
 }
+
+/// Maps a single-plate saved sliced export error onto the CLI failure channel
+/// (`OrcaSlicer.cpp:7134-7193`).
+pub(super) fn single_plate_error(
+    error: SliceError,
+    plate: SlicedPlate,
+    (diagnostics, no_check): (&mut DiagnosticLog, bool),
+    (version_report, loose, outputdir, output_name): (
+        &Path,
+        Option<&Path>,
+        Option<&Path>,
+        Option<&Result<String, String>>,
+    ),
+    (upward, downward): (Vec<String>, Vec<String>),
+) -> Result<SliceError, CliFailure> {
+    if !matches!(
+        error,
+        SliceError::GcodePathConflict(_)
+            | SliceError::NoSuitableObjects(_)
+            | SliceError::EmptySelectedPlate
+            | SliceError::EmptyVolumeBeforeApply
+            | SliceError::PartlyOutside(_)
+            | SliceError::NozzleManualAdmission
+            | SliceError::Validate { .. }
+            | SliceError::FilamentsDifferentTemperature { .. }
+            | SliceError::SequentialPrintCollision { .. }
+            | SliceError::LayeredPrintCollision { .. }
+            | SliceError::EmptyFirstLayers { .. }
+            | SliceError::Slicing { .. }
+            | SliceError::WipeTowerOutsidePrintableArea { .. }
+            | SliceError::FilamentHeadGrouping { .. }
+            | SliceError::MixedFilamentInvalid { .. }
+            | SliceError::CustomGCode { .. }
+            | SliceError::TriangleCountExceedsLimit { .. }
+            | SliceError::ToolpathOutsidePrintableArea { .. }
+    ) {
+        return Ok(error);
+    }
+    #[cfg(target_os = "linux")]
+    let custom = matches!(error, SliceError::CustomGCode { .. });
+    let (failure_output, failure_directory) =
+        if matches!(error, SliceError::ToolpathOutsidePrintableArea { .. }) {
+            (loose.unwrap_or(version_report), outputdir)
+        } else {
+            (version_report, None)
+        };
+    let failure = slicing::selected_failure(
+        error,
+        failure_output,
+        (1, &plate),
+        (diagnostics, failure_directory, no_check),
+        (output_name, true),
+    )
+    .with_upward_report(upward)
+    .with_downward_report(downward);
+    // Only a template exception occurs after the warning pass here (OrcaSlicer.cpp:7178–7193).
+    #[cfg(target_os = "linux")]
+    let failure = if custom {
+        failure.with_slicing_warnings(1, plate.warnings)
+    } else {
+        failure
+    };
+    Err(failure)
+}

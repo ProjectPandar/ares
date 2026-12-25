@@ -9,6 +9,9 @@ use crate::{CliFailure, args::ProjectActionArgs};
 pub(super) struct ExportSliceOptions<'a> {
     pub(super) actions: &'a ProjectActionArgs,
     pub(super) report: &'a Path,
+    pub(super) export_slicedata: Option<&'a Path>,
+    pub(super) load_slicedata: Option<&'a Path>,
+    pub(super) tab_slicedata: bool,
 }
 
 /// Shared compatibility reports and completed plate list for `--export-3mf`.
