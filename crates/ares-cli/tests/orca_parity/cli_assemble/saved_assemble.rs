@@ -51,7 +51,7 @@ fn assemble_saved_two_plates_slice_2_matches_native() {
         let native = run_native(&runner, &n, args);
         let ares = run_ares(&a, None, args);
         assert_eq!(native.code, Some(expected_code), "{label}: native code");
-        assert_equal_outputs(&label, &native, &ares, false);
+        assert_equal_outputs(&label, &native, &ares);
         assert_eq!(ares.log_lines, native.log_lines, "{label}: run.log lines");
     }
 }
@@ -69,6 +69,6 @@ fn assemble_saved_two_object_arrange_1_clamps_wipe_tower() {
     let native = run_native(&runner, &n, &args);
     let ares = run_ares(&a, None, &args);
     assert_eq!(native.code, Some(0), "{label}: native code");
-    assert_equal_outputs(label, &native, &ares, false);
+    assert_equal_outputs(label, &native, &ares);
     assert_eq!(ares.log_lines, native.log_lines, "{label}: run.log lines");
 }

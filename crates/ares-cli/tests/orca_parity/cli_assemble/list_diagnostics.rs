@@ -158,7 +158,7 @@ fn load_assemble_list_defined_error_diagnostics_match_native() {
         let native = run_native(&runner, &n, &args);
         let ares = run_ares(&a, None, &args);
         assert_eq!(native.code, Some(expected_code), "{label}: native code");
-        assert_equal_outputs(&label, &native, &ares, false);
+        assert_equal_outputs(&label, &native, &ares);
         assert_eq!(ares.log_lines, native.log_lines, "{label}: run.log lines");
     }
 }
