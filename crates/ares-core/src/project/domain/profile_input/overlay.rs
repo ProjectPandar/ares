@@ -100,10 +100,9 @@ pub(super) fn merged_profile_raw(
 
     // Filament keys overlay per loaded slot (`set_at(src, index - 1, 0)`):
     // supplied slots take the filament's first element, the rest keep the
-    // embedded element (front-copy for growth, `Config.hpp:427-447`). A key
-    // absent from the embedded config leaves `Null` placeholders in slots
-    // no filament supplies; Orca-exported projects embed the full config,
-    // so that case is bounded to synthetic inputs.
+    // embedded element (or `PrintConfigDef` default when absent from the
+    // embedded config, front-copied for growth per `OrcaSlicer.cpp:3742,3769`
+    // and `Config.hpp:451-469`).
     let mut inserts: Vec<(String, RawConfigValue)> = Vec::new();
     for key in &filament_keys {
         if device::is_key(key) {
@@ -126,7 +125,7 @@ pub(super) fn merged_profile_raw(
         }
         let values =
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
-                sparse_variants.values(embedded_raw, key.as_str())
+                sparse_variants.values(embedded_raw, key.as_str())?
             } else {
                 let embedded_len = embedded_raw
                     .get(key.as_str())
@@ -161,7 +160,7 @@ pub(super) fn merged_profile_raw(
             {
                 continue;
             }
-            let values = sparse_variants.values(embedded_raw, key);
+            let values = sparse_variants.values(embedded_raw, key)?;
             inserts.push(((*key).to_owned(), RawConfigValue::List(values)));
         }
     }
