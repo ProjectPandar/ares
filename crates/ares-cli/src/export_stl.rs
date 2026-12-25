@@ -164,16 +164,15 @@ fn export(
             .any(|t| !matches!(t, ares_core::CliSavedProjectTransform::ConvertUnit));
     let input_path = source_paths.first().map_or("", String::as_str);
     let artifacts = if saved_any && let [(input, _)] = files.as_slice() {
-        let (exported, upward) = project::export_saved(
-            input.as_slice(),
-            input_path,
+        let outcome = project::export_saved(
+            (input.as_slice(), input_path),
             preloaded,
             loaded.as_ref(),
             &mut args,
             &report_path,
         )?;
-        saved_upward = upward;
-        exported
+        saved_upward = outcome.upward;
+        outcome.exported
     } else if !saved_any && has_project_transforms {
         project::export_transformed_inputs(&inputs, input_path, loaded.as_ref(), &args)
     } else if let Some(loaded) = &loaded {

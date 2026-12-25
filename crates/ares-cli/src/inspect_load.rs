@@ -7,20 +7,26 @@ use crate::{
     failure::{CliFailure, slice_error_to_failure},
 };
 
+pub(super) struct LoadedInspect {
+    pub(super) project: Project,
+    pub(super) sources: Vec<String>,
+    pub(super) upward: Option<Vec<String>>,
+}
+
 pub(super) fn load(
     args: &mut DirectSliceArgs,
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(Project, Vec<String>), CliFailure> {
-    let (project, sources, _) = load_with_upward(args, output, admission)?;
-    Ok((project, sources))
+    let loaded = load_with_upward(args, output, admission)?;
+    Ok((loaded.project, loaded.sources))
 }
 
 pub(super) fn load_with_upward(
     args: &mut DirectSliceArgs,
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
-) -> Result<(Project, Vec<String>, Option<Vec<String>>), CliFailure> {
+) -> Result<LoadedInspect, CliFailure> {
     let report = output.join("result.json");
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
@@ -139,7 +145,11 @@ pub(super) fn load_with_upward(
             0,
         ),
     })?;
-    Ok((project, sources, upward_machines))
+    Ok(LoadedInspect {
+        project,
+        sources,
+        upward: upward_machines,
+    })
 }
 
 pub(super) fn source_string(path: &OsStr) -> String {
