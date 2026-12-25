@@ -170,11 +170,16 @@ pub(super) fn append_second_layer_transition(
     // GCode.cpp:5532-5541,6958-6964: ordinary temperatures still use the
     // first-layer-used filament set, not the entire configured palette.
     let bed_temp = match settings.printer.gcode.bed_temperature_formula {
-        crate::BedTemperatureFormula::FirstFilament => {
-            temps.first().copied().unwrap_or_else(|| {
+        // GCode.cpp:6650,6963: the filament that starts this layer.
+        crate::BedTemperatureFormula::FirstFilament => layer_tools
+            .extruders
+            .first()
+            .and_then(|&tool| temps.get(tool))
+            .or_else(|| temps.first())
+            .copied()
+            .unwrap_or_else(|| {
                 temperature::bed_temperature_default(settings.project.print.curr_bed_type, false)
-            })
-        }
+            }),
         crate::BedTemperatureFormula::HighestTemp if temps.is_empty() => {
             temperature::bed_temperature_default(settings.project.print.curr_bed_type, false)
         }
