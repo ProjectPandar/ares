@@ -216,7 +216,9 @@ pub(super) fn admit_invalid_plate(
     };
     let upward = crate::compatible_machine::project_upward(&project, native_refresh.as_ref())?;
     let request = loaded.request(&settings, &filaments, overrides);
-    if let Err(error) = project.into_refreshed_project(&request, native_refresh.as_ref(), None) {
+    if let Err(error) =
+        project.into_refreshed_project(&request, native_refresh.as_ref(), None, (refresh.0, false))
+    {
         return Err(match error {
             ares_core::SliceError::MixedFilamentInvalid { .. } => {
                 mixed_filament_load_failure(error, output, upward)

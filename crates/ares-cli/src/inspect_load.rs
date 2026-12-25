@@ -13,11 +13,62 @@ pub(super) fn load(
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(Project, Vec<String>), CliFailure> {
+    let (project, sources, _) = load_with_upward(args, output, admission)?;
+    Ok((project, sources))
+}
+
+pub(super) fn load_with_upward(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    admission: &mut crate::first_3mf::Admission,
+) -> Result<(Project, Vec<String>, Option<Vec<String>>), CliFailure> {
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let presets = load_presets(args, &report)?;
-    let models = admission.take_models(args, &report, has_presets.then_some(&presets))?;
-    load_models_with(args, &report, models, &presets)
+    let (models, saved_refreshed, upward_machines) = if admission
+        .project()
+        .is_some_and(|project| !project.is_plain_3mf())
+    {
+        let preloaded = admission.take().expect("checked above");
+        let settings = as_load_settings_files(&presets.settings);
+        let filaments = as_load_settings_files(&presets.filaments);
+        let request = ares_core::LoadSettingsRequest {
+            settings: &settings,
+            filaments: &filaments,
+            loaded_sources: Some(&presets.sources),
+            overrides: &args.print_overrides,
+        };
+        let refresh_args = crate::native_refresh::SavedProjectRefresh {
+            datadir: args.datadir.as_deref(),
+            report: &report,
+            uptodate: args.uptodate,
+            uptodate_settings: args.uptodate_settings.as_deref(),
+            uptodate_filaments: args.uptodate_filaments.as_deref(),
+            enable_timelapse: args.enable_timelapse,
+            skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+        };
+        let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
+            preloaded,
+            &request,
+            &refresh_args,
+            &mut args.diagnostics,
+        )?;
+        let models = admission.take_models_with_first(
+            Some(CliModel::Saved(Box::new(refreshed))),
+            args,
+            &report,
+            has_presets.then_some(&presets),
+        )?;
+        (models, true, Some(upward))
+    } else {
+        (
+            admission.take_models(args, &report, has_presets.then_some(&presets))?,
+            false,
+            None,
+        )
+    };
+    let (project, sources) = load_models_inner(args, &report, models, &presets, saved_refreshed)?;
+    Ok((project, sources, upward_machines))
 }
 
 pub(super) fn load_models(
@@ -91,6 +142,16 @@ pub(super) fn load_models_with(
     models: Vec<CliModel>,
     presets: &ExportPresets,
 ) -> Result<(Project, Vec<String>), CliFailure> {
+    load_models_inner(args, report, models, presets, false)
+}
+
+fn load_models_inner(
+    args: &mut DirectSliceArgs,
+    report: &Path,
+    models: Vec<CliModel>,
+    presets: &ExportPresets,
+    saved_refreshed: bool,
+) -> Result<(Project, Vec<String>), CliFailure> {
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
             message,
@@ -132,6 +193,8 @@ pub(super) fn load_models_with(
         orient: args.effective_orient(),
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
+        enable_timelapse: args.enable_timelapse,
+        saved_refreshed,
         preloaded: None,
         clone_objects: &args.clone_objects,
         load_filament_ids: &args.load_filament_ids,
