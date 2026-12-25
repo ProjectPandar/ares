@@ -72,6 +72,7 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             .with_upward_report(std::mem::take(&mut ctx.upward_report)),
         SliceError::PresetAdmission(_)
         | SliceError::InvalidPresetFile(_)
+        | SliceError::LoadedFilamentsExceedProject { .. }
         | SliceError::FileVersionNotSupported
         | SliceError::PostProcessNotSupported
         | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(

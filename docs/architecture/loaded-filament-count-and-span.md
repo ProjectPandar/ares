@@ -37,6 +37,9 @@ All line references are to OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f0
   `filament_settings_id` and `filament_ids` using
   `embedded_len.max(embedded_count).max(loaded_span)` so loaded slots survive
   when `embedded_count == 0`.
+- `crates/ares-cli/src/export_3mf/errors.rs`: route `LoadedFilamentsExceedProject`
+  through `slice_error_to_failure` so `--export-3mf` and `--uptodate --export-3mf`
+  return ARD-0123 exit `1` instead of generic export failure exit `243`.
 
 ## Included vs deferred behavior
 

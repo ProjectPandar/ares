@@ -12,6 +12,7 @@ pub(crate) struct PreparationContext {
     pub(super) colour_override: bool,
     pub(super) current_volume_types: Vec<NozzleVolumeType>,
     pub(crate) sparse_filament_slots: bool,
+    pub(super) filament_count: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +59,11 @@ impl PreparationContext {
     /// (`OrcaSlicer.cpp:1544,3439-3441`).
     pub(crate) fn without_saved_project(overrides: &ConfigOverrides) -> Self {
         Self::new(1, Vec::new(), overrides)
+    }
+
+    /// Sets the project's logical filament count (`OrcaSlicer.cpp:1893,2528-2529`).
+    pub(crate) fn bind_filament_count(&mut self, count: usize) {
+        self.filament_count = Some(count);
     }
 
     /// Captures the pre-CLI-extra nozzle count (`OrcaSlicer.cpp:3337`) from
@@ -107,6 +113,7 @@ impl PreparationContext {
             colour_override: overrides.contains_key("filament_colour"),
             current_volume_types: types,
             sparse_filament_slots: false,
+            filament_count: None,
         }
     }
 }
