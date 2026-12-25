@@ -101,7 +101,9 @@ pub(super) fn load_settings_preset_names(
     })
 }
 
-fn descriptor(document: &ProfileDocument) -> crate::project_slice::compatibility::PresetDescriptor {
+pub(super) fn descriptor(
+    document: &ProfileDocument,
+) -> crate::project_slice::compatibility::PresetDescriptor {
     crate::project_slice::compatibility::PresetDescriptor {
         name: document.name.clone(),
         from: document

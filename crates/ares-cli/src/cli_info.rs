@@ -2,6 +2,8 @@
 //! prints each loaded object's `ModelObject::print_info` text
 //! (`OrcaSlicer.cpp:6335-6340`, `Model.cpp:2564-2603`) and records success.
 
+mod log;
+
 use std::{fs, io, io::Write, path::Path, sync::Arc};
 
 use crate::{
@@ -132,6 +134,7 @@ enum ParsedInfoInput {
 fn info_text(
     args: &mut DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
+    only_action: bool,
 ) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
@@ -226,7 +229,7 @@ fn info_text(
     let has_stl = parsed
         .iter()
         .any(|item| matches!(item, ParsedInfoInput::Stl { .. }));
-    let loaded = if has_presets {
+    let presets = if has_presets {
         let presets = if has_stl {
             ExportPresets::load_stl(args, &report, None)?
         } else {
@@ -243,10 +246,16 @@ fn info_text(
             )?
         };
         presets.validate(&report)?;
-        has_stl.then(|| (presets, args.print_overrides.clone()))
+        Some(presets)
     } else {
         None
     };
+    if only_action && let [item] = parsed.as_slice() {
+        log::presets(args, item, presets.as_ref(), &report)?;
+    }
+    let loaded = presets
+        .filter(|_| has_stl)
+        .map(|presets| (presets, args.print_overrides.clone()));
     let mut text = String::new();
     let mut upward_report = Vec::new();
     for item in parsed.into_iter().rev() {
@@ -333,7 +342,7 @@ pub(super) fn print_info_only(
     args: &mut DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
-    let (text, _) = info_text(args, admission)?;
+    let (text, _) = info_text(args, admission, false)?;
     print_text(&text)
 }
 
@@ -354,7 +363,7 @@ pub(super) fn run(
 ) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let (text, upward_report) = info_text(&mut args, admission)?;
+    let (text, upward_report) = info_text(&mut args, admission, true)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     print_text(&text)?;

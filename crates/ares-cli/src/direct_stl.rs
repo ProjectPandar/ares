@@ -106,7 +106,10 @@ pub(super) async fn run(
         return Ok(());
     }
     crate::failure::technology_without_presets(args, &output)?;
-    repetitions::admit(args.repetitions, &output)?;
+    if args.uptodate && args.load_settings.is_none() {
+        args.diagnostics.variant_misses(None, (&[], None));
+    }
+    repetitions::admit(args.repetitions, (&output, &mut args.diagnostics))?;
     if args.repair == Some(true) {
         let repair_error = |error| {
             slice_error_to_failure(
@@ -199,7 +202,7 @@ pub(super) async fn run(
                 plates::slice_failure(
                     (&args.inputs[0], &output),
                     &mut args.diagnostics,
-                    error,
+                    args.arrange.empty_volume(error),
                     (1, Some(&sliced_plate)),
                     output_name.get(),
                 )
@@ -232,6 +235,10 @@ pub(super) async fn run(
             #[cfg(target_os = "linux")]
             0,
         )?;
+        if args.uptodate && !settings.is_empty() {
+            let files = (&*settings, Some(&loaded_sources));
+            args.diagnostics.variant_misses(None, files);
+        }
         if single_loaded_stl_slice {
             crate::downward::load(&args.project_actions, &output, (None, None))?;
         }

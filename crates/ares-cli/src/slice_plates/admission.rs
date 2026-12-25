@@ -51,9 +51,12 @@ pub(super) fn plate_vendors(
     #[cfg(not(target_os = "linux"))]
     let _ = output;
     let original = source.or_else(|| admitted.upward_source().ok().flatten());
-    let resources = args.resources_dir;
+    let (uptodate, resources) = (
+        args.uptodate || args.replacement_refresh_settings.is_some(),
+        args.resources_dir,
+    );
     if let Some(log) = args.diagnostics.as_deref_mut() {
-        log.plate_vendors(original, settings, resources);
+        log.plate_vendors(original, settings, (uptodate, resources));
         if repetitions > 1 {
             log.error(format_args!(
                 "Invalid params: can not set repetitions when slice all."

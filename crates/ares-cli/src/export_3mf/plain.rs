@@ -71,6 +71,10 @@ pub(super) fn export(
         .with_cli_load_placement(true)
         .with_enable_timelapse(args.enable_timelapse)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+    if args.uptodate {
+        args.diagnostics
+            .variant_misses(None, (presets.settings, presets.loaded_sources));
+    }
     let processed = project.slice_plain_3mf_for_export(
         LoadSettingsSliceRequest {
             filename,
@@ -87,6 +91,10 @@ pub(super) fn export(
         },
         context,
     );
+    if let Err(error) = &processed {
+        let gcode = args.outputdir.as_ref().map(|_| report);
+        super::stl::log_slice_error(&mut args.diagnostics, gcode, 1, error);
+    }
     Ok(processed.and_then(|processed| {
         if args.outputdir.is_some() {
             let path = report.with_file_name("plate_1.gcode");

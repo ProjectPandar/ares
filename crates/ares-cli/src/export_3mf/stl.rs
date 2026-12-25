@@ -105,9 +105,11 @@ pub(super) async fn export_stl(
                 .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
             false,
         )
-        .map_err(|failure| *failure.error)?
-        .map(|plate| plate.map_err(|failure| *failure.error))
-        .collect::<Result<Vec<_>, _>>()?;
+        .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+        .map_err(|failure| {
+            log_slice_error(log, loose_gcode, failure.plate, &failure.error);
+            *failure.error
+        })?;
         for plate in &plates {
             if let Some(template) = loose_gcode {
                 write_plate_gcode(template, plate, log)?;
@@ -150,7 +152,8 @@ pub(super) async fn export_stl(
             .with_cli_align_to_y_axis(arrange.align_to_y_axis)
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
     )
-    .await?;
+    .await
+    .inspect_err(|error| log_slice_error(log, loose_gcode, 1, error))?;
     let arrange_disabled = placement == ares_core::Placement::None;
     if let Some(path) = loose_gcode
         && let Err(error) = crate::gcode_file_sink::write_loose_gcode(
@@ -179,6 +182,25 @@ pub(super) fn loose_gcode(args: &DirectSliceArgs, publish: bool) -> Option<std::
         .as_deref()
         .filter(|_| publish)
         .map(|dir| dir.join("plate_1.gcode"))
+}
+
+/// Logs a plate that failed to slice; `run_direct` logs the preset refusals.
+pub(super) fn log_slice_error(
+    log: &mut crate::diagnostics::DiagnosticLog,
+    gcode: Option<&Path>,
+    plate: u32,
+    error: &ares_core::SliceError,
+) {
+    use ares_core::SliceError;
+    if !matches!(
+        error,
+        SliceError::ProcessNotCompatible
+            | SliceError::FilamentSupportCount { .. }
+            | SliceError::FilamentSupportPaletteMismatch { .. }
+            | SliceError::GroundFacePointMiss
+    ) {
+        log.project_slice_error(gcode.and_then(Path::parent), plate, error);
+    }
 }
 
 fn write_plate_gcode(

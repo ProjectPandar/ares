@@ -115,7 +115,7 @@ pub(super) fn export(
     args.diagnostics.project_vendors(
         source.as_ref(),
         (presets.settings, presets.filaments, loaded_sources.as_ref()),
-        (refresh.as_ref(), catalog),
+        (refresh.as_ref(), catalog, args.uptodate),
         Some(&resources),
     );
     let upward_input = || {
