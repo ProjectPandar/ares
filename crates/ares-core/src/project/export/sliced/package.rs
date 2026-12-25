@@ -72,7 +72,7 @@ pub(super) fn write_sliced_3mf_package(
         Some(Sliced {
             members: vec![sliced],
             plate_count,
-            custom_gcodes: custom_gcodes.filter(|_| extras.custom_gcodes),
+            custom_gcodes,
             cover_targets: [
                 model
                     .thumbnails

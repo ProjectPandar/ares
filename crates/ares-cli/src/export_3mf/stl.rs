@@ -57,6 +57,11 @@ pub(super) async fn export_stl(
     ),
     slice_options: ExportSliceOptions<'_>,
 ) -> Result<Result<Vec<u8>, ares_core::SliceError>, CliFailure> {
+    let custom_gcodes = crate::custom_gcodes::read(
+        slice_options.actions.load_custom_gcodes.as_deref(),
+        slice_options.report,
+        slice_options.actions.skip_modified_gcodes,
+    )?;
     crate::downward::reject_stl_targets(slice_options.actions, slice_options.report)?;
     if repair {
         for model in &mut models {
@@ -75,18 +80,21 @@ pub(super) async fn export_stl(
         }));
     }
     if selection.is_none_or(|plate| plate > 1) && models.len() > 1 {
-        return Ok(ares_core::export_imported_stl_models_3mf(
-            &models,
-            (presets, overrides),
-            (placement, orient, uptodate),
-            (
-                arrange.allow_rotations,
-                arrange.align_to_y_axis,
-                arrange.avoid_extrusion_cali_region,
-                arrange.allow_multicolor_oneplate,
+        return Ok(
+            ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
+                &models,
+                (presets, overrides),
+                (placement, orient, uptodate),
+                (
+                    arrange.allow_rotations,
+                    arrange.align_to_y_axis,
+                    arrange.avoid_extrusion_cali_region,
+                    arrange.allow_multicolor_oneplate,
+                ),
+                (min_save, model_metadata),
+                custom_gcodes.as_ref(),
             ),
-            (min_save, model_metadata),
-        ));
+        );
     }
     let [model] = models.as_slice() else {
         let plates = match ares_core::slice_stl_models_with_load_settings(
@@ -103,12 +111,7 @@ pub(super) async fn export_stl(
                 // Negative selection returned above as InvalidPlateSelection.
                 selection.unwrap_or(0) as u32,
             ),
-            SlicerContext::new(0)
-                .with_cli_arrange_mode(arrange.core_mode())
-                .with_cli_arrange_rotations(arrange.allow_rotations)
-                .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
-                .with_cli_align_to_y_axis(arrange.align_to_y_axis)
-                .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
+            stl_context(arrange, slice_options, custom_gcodes),
             false,
         ) {
             Ok(iter) => match iter
@@ -139,18 +142,21 @@ pub(super) async fn export_stl(
         ));
     };
     if selection.is_none_or(|plate| plate > 1) {
-        return Ok(ares_core::export_imported_stl_3mf_with_arrange_options(
-            model,
-            (presets, overrides),
-            (placement, orient, uptodate),
-            (
-                arrange.allow_rotations,
-                arrange.align_to_y_axis,
-                arrange.avoid_extrusion_cali_region,
-                arrange.allow_multicolor_oneplate,
+        return Ok(
+            ares_core::export_imported_stl_models_3mf_with_custom_gcodes(
+                std::slice::from_ref(model),
+                (presets, overrides),
+                (placement, orient, uptodate),
+                (
+                    arrange.allow_rotations,
+                    arrange.align_to_y_axis,
+                    arrange.avoid_extrusion_cali_region,
+                    arrange.allow_multicolor_oneplate,
+                ),
+                (min_save, &[]),
+                custom_gcodes.as_ref(),
             ),
-            min_save,
-        ));
+        );
     }
     let processed = match ares_core::slice_stl_with_load_settings_for_export(
         model,
@@ -162,12 +168,7 @@ pub(super) async fn export_stl(
             overrides,
         ),
         GenerationMetadata::default(),
-        SlicerContext::new(0)
-            .with_cli_arrange_mode(arrange.core_mode())
-            .with_cli_arrange_rotations(arrange.allow_rotations)
-            .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
-            .with_cli_align_to_y_axis(arrange.align_to_y_axis)
-            .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
+        stl_context(arrange, slice_options, custom_gcodes),
     )
     .await
     {
@@ -235,6 +236,25 @@ pub(super) fn retained_gcode_failure(
     } else {
         crate::failure::slicing::retained_without_gcode(&error, version_report)
             .expect("retained G-code failure maps to -102")
+    }
+}
+
+fn stl_context<'a>(
+    arrange: &DirectArrangeArgs,
+    slice_options: ExportSliceOptions<'_>,
+    custom_gcodes: Option<ares_core::CustomGCodeInfo>,
+) -> SlicerContext<'a> {
+    let context = SlicerContext::new(0)
+        .with_normative_check(slice_options.actions.normative_check)
+        .with_skip_modified_gcodes(slice_options.actions.skip_modified_gcodes)
+        .with_cli_arrange_mode(arrange.core_mode())
+        .with_cli_arrange_rotations(arrange.allow_rotations)
+        .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
+        .with_cli_align_to_y_axis(arrange.align_to_y_axis)
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+    match custom_gcodes {
+        Some(info) => context.with_custom_gcodes(0, info),
+        None => context,
     }
 }
 

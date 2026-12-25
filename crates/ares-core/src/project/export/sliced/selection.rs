@@ -179,20 +179,18 @@ impl CliSavedSlicedProject<'_> {
                 cover_targets[slot] = Some(value);
             }
         }
-        let custom_gcodes = extras
-            .custom_gcodes
-            .then(|| custom_gcodes::archive_inputs(full));
         let mut project_presets = Vec::new();
+        let skip_modified_gcodes = context.skip_modified_gcodes();
         let refresh = refresh
             .filter(|_| is_bbl || replacement.is_some())
             .map(|presets| {
                 if replacement.is_some() {
-                    ProjectPresetRefresh::native(presets, false)
+                    ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                 } else {
                     // The refreshed bed moves the plates and their instances.
                     ProjectPresetRefresh::native_cli_slice(
                         presets,
-                        false,
+                        skip_modified_gcodes,
                         selected,
                         context.enable_timelapse,
                     )
@@ -236,6 +234,7 @@ impl CliSavedSlicedProject<'_> {
             filename: "",
             validate_print: true,
             validate_post_process: context.normative_check(),
+            skip_modified_gcodes,
             validate_config: true,
             validate_loaded_config: true,
             upward: Some(upward),
@@ -321,9 +320,9 @@ impl CliSavedSlicedProject<'_> {
                 complete,
             )?
         };
-        let custom_gcodes = custom_gcodes.and_then(|(plates, pause, template)| {
-            custom_gcodes::write_for_archive(&plates, (&pause, &template), Some(&settings))
-        });
+        let (plates, pause, template) = &placed_plates.custom_gcodes;
+        let custom_gcodes =
+            custom_gcodes::write_for_archive(plates, (pause, template), Some(&settings));
         let loaded_metadata = &model.metadata;
         let plate_count = placed_plates.settings.len();
         write_package(

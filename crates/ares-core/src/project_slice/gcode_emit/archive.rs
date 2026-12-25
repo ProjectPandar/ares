@@ -230,6 +230,9 @@ pub(super) fn facts(
         mixed_filaments_info: slice_info::mixed_filaments(settings, raw, schedule),
         project_settings,
         stl_model,
+        custom_gcodes: crate::project::export::sliced::custom_gcodes::archive_inputs(
+            &traversal.project,
+        ),
     })
 }
 
@@ -307,5 +310,6 @@ pub(super) fn sliced_archive(
             write_project_settings_raw(&raw)?
         },
         stl_model: facts.stl_model,
+        custom_gcodes: facts.custom_gcodes,
     })
 }

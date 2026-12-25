@@ -51,6 +51,11 @@ pub(super) fn export(
     let Some(model) = project.project() else {
         return Err(super::unsupported_option(report, "--slice"));
     };
+    let custom_gcodes = crate::custom_gcodes::read(
+        args.project_actions.load_custom_gcodes.as_deref(),
+        report,
+        args.project_actions.skip_modified_gcodes,
+    )?;
     crate::downward::reject_stl_targets(&args.project_actions, report)?;
     let count = model.objects().len() as u32;
     if let Some(selection) = args.selection
@@ -66,12 +71,18 @@ pub(super) fn export(
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
     let context = SlicerContext::new(0)
+        .with_normative_check(args.project_actions.normative_check)
+        .with_skip_modified_gcodes(args.project_actions.skip_modified_gcodes)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_cli_load_placement(true)
         .with_enable_timelapse(args.enable_timelapse)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+    let context = match custom_gcodes {
+        Some(info) => context.with_custom_gcodes(0, info),
+        None => context,
+    };
     let processed = project.slice_plain_3mf_for_export(
         LoadSettingsSliceRequest {
             filename,
