@@ -87,6 +87,9 @@ impl DiagnosticLog {
         ),
         resources: Option<&Path>,
     ) {
+        if let Some(source) = source {
+            self.embedded_settings_type_errors(source.settings_type_errors());
+        }
         self.preset_lookups(source, files, (refresh, catalog), resources);
         if uptodate && source.is_none_or(|source| source.keeps_compatible_process(files.0, files.2))
         {
