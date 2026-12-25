@@ -167,7 +167,7 @@ fn arrange_cli_all_impl(
         .map(|(context, overrides)| super::prepared_full_config(&project, context, overrides))
         .transpose()?;
     let mut session = PlaterSession::with_project(Vec::new(), project);
-    if saved_project {
+    if saved_project && !session.project.is_cli_assembled() {
         // PartPlate.cpp:8690 / OrcaSlicer.cpp:4701: rebuild geometric membership before CLI arrange.
         session
             .plates
@@ -248,7 +248,11 @@ pub(crate) fn arrange_cli_project_plate(
     let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
     let (requested_duplicate_count, skip_objects) = repetitions;
     let has_plate_data = !project.plates().is_empty();
-    let mut base = crate::plater::reload_slice_plate_membership(project);
+    let mut base = if project.is_cli_assembled() {
+        crate::plater::initialize_slice_plates(project)
+    } else {
+        crate::plater::reload_slice_plate_membership(project)
+    };
     let index = base
         .plates()
         .iter()

@@ -110,7 +110,12 @@ pub(super) fn load_models_with(
         .collect();
     let filenames = input_filenames(args);
     let filenames: Vec<&str> = filenames.iter().map(String::as_str).collect();
-    let options = inspect_options(args, &presets.sources, orient, None);
+    let options = inspect_options(
+        args,
+        &presets.sources,
+        orient.filter(|_| args.effective_orient()),
+        None,
+    );
     let mut project = ares_core::load_cli_inspect_project_from_models(
         models,
         &filenames,

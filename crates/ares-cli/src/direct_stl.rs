@@ -77,7 +77,7 @@ pub(super) async fn run(
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
     let single_loaded_stl_slice = has_loaded_presets && inputs::selects_single_stl(args);
-    let orient = args.orient == Some(1);
+    let orient = args.effective_orient();
     let plate_batch = multiple
         || (orient && !has_loaded_presets)
         || selection > 1
