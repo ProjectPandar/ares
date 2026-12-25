@@ -154,6 +154,41 @@ pub(super) fn write_cube_stl(root: &Path) -> PathBuf {
     path
 }
 
+pub(super) fn write_modified_settings_3mf(
+    root: &Path,
+    filename: &str,
+    src_rel: &str,
+    mutate: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> PathBuf {
+    let bytes = fs::read(saved_input(src_rel)).unwrap();
+    let mut reader = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut out = Vec::new();
+    let mut mutate = Some(mutate);
+    {
+        let mut writer = ZipWriter::new(Cursor::new(&mut out));
+        let opts = SimpleFileOptions::default();
+        for index in 0..reader.len() {
+            let mut file = reader.by_index(index).unwrap();
+            let name = file.name().to_owned();
+            let mut buf = Vec::new();
+            file.read_to_end(&mut buf).unwrap();
+            if name == "Metadata/project_settings.config"
+                && let Some(edit) = mutate.take()
+            {
+                let mut json: serde_json::Value = serde_json::from_slice(&buf).unwrap();
+                edit(json.as_object_mut().unwrap());
+                buf = serde_json::to_vec(&json).unwrap();
+            }
+            writer.start_file(name, opts).unwrap();
+            writer.write_all(&buf).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+    let path = root.join(filename);
+    fs::write(&path, out).unwrap();
+    path
+}
+
 fn walk_files(dir: &Path, base: &Path, out: &mut BTreeSet<String>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
