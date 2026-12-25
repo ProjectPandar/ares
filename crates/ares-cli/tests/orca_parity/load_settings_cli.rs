@@ -40,8 +40,12 @@ mod point_vector_wire_whitespace;
 pub(crate) mod project_preset_support;
 #[path = "load_settings_cli/project_presets_saved_export.rs"]
 mod project_presets_saved_export;
+#[path = "load_settings_cli/raft_support_precision.rs"]
+mod raft_support_precision;
 #[path = "load_settings_cli/scalar_string.rs"]
 mod scalar_string;
+#[path = "load_settings_cli/support_path_extrusion.rs"]
+mod support_path_extrusion;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
 mod vendor_duplicate_keys;
 #[path = "load_settings_cli/vendor_filament_id_admission.rs"]
