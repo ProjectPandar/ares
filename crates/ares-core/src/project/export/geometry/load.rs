@@ -273,6 +273,7 @@ fn obj(
         copy_count: 0,
         obj_offsets: true,
         source_origins: None,
+        saved_count: 0,
     })
 }
 
@@ -304,6 +305,7 @@ fn plain(
         copy_count,
         obj_offsets: false,
         source_origins: None,
+        saved_count: 0,
     })
 }
 

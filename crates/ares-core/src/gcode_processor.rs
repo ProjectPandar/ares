@@ -353,6 +353,7 @@ pub struct SlicedArchive {
     pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
     pub(crate) project_presets: Vec<crate::project::ProjectPreset>,
     pub(crate) label_object_enabled: bool,
+    pub(crate) timelapse_type: i32,
     pub(crate) support_used: bool,
     pub(crate) bbl_printer: bool,
     pub(crate) saved_single_nozzle_filament_map: Option<Vec<i32>>,

@@ -1,10 +1,10 @@
 use super::PlainLoadOptions;
 use super::load::{PreparedPlain, finish_plain_load, prepare_plain};
 use super::plain_labels::PlainLoad;
-use crate::{ConfigOverrides, LoadSettingsRequest, SliceError};
+use crate::{ConfigOverrides, ImportedStl, LoadSettingsRequest, SliceError};
 
-/// Merge several plain CLI inputs into one model before placement
-/// (`OrcaSlicer.cpp:4039-4056`), then run the single-input plain export path.
+/// Merge several CLI `.3mf`/`.stl` inputs into one model before placement
+/// (`OrcaSlicer.cpp:1728-1990,4039-4056`), then run the plain export path.
 pub(crate) fn load_many_with_presets(
     inputs: &[(&[u8], &str)],
     options: PlainLoadOptions,
@@ -15,47 +15,70 @@ pub(crate) fn load_many_with_presets(
         return Err(super::super::deferred("expected one object"));
     }
     for (_, filename) in inputs {
-        if !filename.to_ascii_lowercase().ends_with(".3mf") {
+        let lower = filename.to_ascii_lowercase();
+        if !lower.ends_with(".3mf") && !lower.ends_with(".stl") {
             return Err(super::super::deferred("expected an STL or a plain 3MF"));
         }
     }
-    let first = prepare_plain(inputs[0].0, inputs[0].1)?;
-    if first.has_model_settings {
-        return Err(super::super::deferred("multiple saved projects"));
-    }
-    let first_count = first.project.objects().len();
-    let mut origins: Vec<(String, i32)> = (0..first_count)
-        .map(|index| (inputs[0].1.to_owned(), index as i32))
-        .collect();
-    let PreparedPlain {
-        project: first_project,
-        bbl_family,
-        copy_count,
-        embedded,
-        ..
-    } = first;
-    let mut spans = vec![(first_count, copy_count)];
-    let mut last_bbl_family = bbl_family;
-    let mut input_keys: Vec<Vec<Vec<i32>>> = vec![object_sharing_keys(first_project.objects())];
-    let mut models = Vec::with_capacity(inputs.len());
-    models.push(crate::CliModel::Plain(Box::new(first_project), None));
-    for (input, filename) in &inputs[1..] {
-        let prepared = prepare_plain(input, filename)?;
-        if prepared.has_model_settings {
+    let mut origins: Vec<(String, i32)> = Vec::new();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut input_keys: Vec<Vec<Vec<i32>>> = Vec::new();
+    let mut models: Vec<crate::CliModel> = Vec::with_capacity(inputs.len());
+    let mut embedded = None;
+    let mut saved_count = 0_usize;
+    let mut last_bbl_family = false;
+
+    for (index, &(input, filename)) in inputs.iter().enumerate() {
+        if filename.to_ascii_lowercase().ends_with(".stl") {
+            let stl = ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
+            let offset = stl.source_offset();
+            let stl = stl.with_cli_source_offset(offset);
+            last_bbl_family = false;
+            spans.push((1, 0));
+            input_keys.push(vec![vec![0]]);
+            origins.push((filename.to_owned(), 0));
+            models.push(crate::CliModel::Stl(Box::new(stl)));
+            continue;
+        }
+        let PreparedPlain {
+            project,
+            bbl_family,
+            copy_count,
+            embedded: item_embedded,
+            has_model_settings,
+            ..
+        } = prepare_plain(input, filename)?;
+        if index > 0 && bbl_family {
+            return Err(SliceError::FileListInvalidOrder);
+        }
+        if index > 0 && has_model_settings {
             return Err(super::super::deferred("multiple saved projects"));
         }
-        if prepared.bbl_family {
-            return Err(crate::SliceError::FileListInvalidOrder);
+        let count = project.objects().len();
+        if index == 0 {
+            embedded = item_embedded;
+            if inputs.len() > 1
+                && let Some(entry) = embedded.as_mut()
+            {
+                // OrcaSlicer.cpp:4043-4054 merges `m_models` into a fresh `Model m;`
+                // without copying `m_models[0]`'s root `<metadata>` entries.
+                entry.metadata.clear();
+            }
+            if has_model_settings {
+                saved_count = count;
+            }
         }
-        last_bbl_family = prepared.bbl_family;
-        spans.push((prepared.project.objects().len(), prepared.copy_count));
-        input_keys.push(object_sharing_keys(prepared.project.objects()));
-        origins.extend(
-            (0..prepared.project.objects().len())
-                .map(|index| ((*filename).to_owned(), index as i32)),
-        );
-        models.push(crate::CliModel::Plain(Box::new(prepared.project), None));
+        last_bbl_family = bbl_family;
+        spans.push((count, copy_count));
+        input_keys.push(object_sharing_keys(project.objects()));
+        origins.extend((0..count).map(|offset| (filename.to_owned(), offset as i32)));
+        models.push(if index == 0 && has_model_settings {
+            crate::CliModel::Saved(Box::new(project))
+        } else {
+            crate::CliModel::Plain(Box::new(project), None)
+        });
     }
+
     let split_copies: u32 = spans.iter().map(|(_, copies)| *copies as u32).sum();
     let mut project = crate::Project::from_cli_models_with_splits(models, split_copies);
     let mut next_key = 0_i32;
@@ -85,6 +108,7 @@ pub(crate) fn load_many_with_presets(
         copy_count: 0,
         obj_offsets: false,
         source_origins: Some(&origins),
+        saved_count,
     })
 }
 

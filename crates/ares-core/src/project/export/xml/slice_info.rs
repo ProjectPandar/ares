@@ -136,7 +136,13 @@ pub(in crate::project::export) fn slice_info(
             "    <warning msg=\"smooth_timelapse_without_prime_tower\" level=\"2\" error_code =\"10018004\"  />\n",
         );
     }
-    let timelapse_type = if timelapse_code & 3 != 0 { -1 } else { 0 };
+    // bbs_3mf.cpp:8742-8746: start from config `timelapse_type`, then force -1
+    // if a `not_generate_timelapse` warning was emitted.
+    let timelapse_type = if timelapse_code & 3 != 0 {
+        -1
+    } else {
+        archive.timelapse_type
+    };
     let support_used = archive.support_used;
     let mut nozzle_lines = String::new();
     for nozzle in archive.used_nozzles.as_deref().unwrap_or(&fallback) {

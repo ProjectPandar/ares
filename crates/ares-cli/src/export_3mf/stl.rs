@@ -40,11 +40,12 @@ pub(super) fn import_models(
 pub(super) async fn export_stl(
     (filename, mut models, repair): (&str, Vec<ImportedStl>, bool),
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
-    (selection, placement, orient, arrange, uptodate): (
+    (selection, placement, orient, arrange, uptodate, enable_timelapse): (
         Option<i32>,
         ares_core::Placement,
         bool,
         &DirectArrangeArgs,
+        bool,
         bool,
     ),
     (sliced_plate, completed, loose_gcode, log): (
@@ -122,6 +123,7 @@ pub(super) async fn export_stl(
                 .with_cli_arrange_rotations(arrange.allow_rotations)
                 .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
                 .with_cli_align_to_y_axis(arrange.align_to_y_axis)
+                .with_enable_timelapse(enable_timelapse)
                 .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
             false,
         )
@@ -169,6 +171,7 @@ pub(super) async fn export_stl(
             .with_cli_arrange_rotations(arrange.allow_rotations)
             .with_cli_allow_multicolor_oneplate(arrange.allow_multicolor_oneplate)
             .with_cli_align_to_y_axis(arrange.align_to_y_axis)
+            .with_enable_timelapse(enable_timelapse)
             .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic),
     )
     .await?;
