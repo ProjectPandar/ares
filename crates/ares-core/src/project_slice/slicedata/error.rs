@@ -29,6 +29,16 @@ pub enum SliceDataError {
     },
 }
 
+impl SliceDataError {
+    /// Upstream `Print::load_cached_data` return code (`Utils.hpp:76-78`, `Print.cpp:7015-7115`).
+    pub(crate) fn cli_code(&self) -> i32 {
+        match self {
+            Self::RegionHashMismatch { .. } => -56,
+            _ => -57,
+        }
+    }
+}
+
 impl fmt::Display for SliceDataError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

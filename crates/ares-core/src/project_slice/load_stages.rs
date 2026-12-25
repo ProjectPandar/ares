@@ -13,7 +13,7 @@ pub(super) fn prepare_post_closing(
     input: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostClosing, SliceError> {
     cancel.check()?;
     let state::ProjectSliceState {
@@ -26,7 +26,10 @@ pub(super) fn prepare_post_closing(
         loaded,
         ..
     } = match input {
-        PlateInput::Applied(plate) => plate.prepare(cancel, reuse_shared)?,
+        PlateInput::Applied(plate) => {
+            plate.admit_slicedata(slicedata_load)?;
+            plate.prepare(cancel, reuse_shared)?
+        }
         PlateInput::Source {
             project: mut source,
             cli_manual_filament_check,
@@ -137,7 +140,7 @@ pub(super) fn prepare_post_largest_contours(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostClosing, SliceError> {
     let mut prepared = prepare_post_closing(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
@@ -173,7 +176,7 @@ pub(super) fn prepare_post_simplification(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostClosing, SliceError> {
     let mut prepared =
         prepare_post_largest_contours(project, cancel, reuse_shared, slicedata_load)?;
@@ -207,7 +210,7 @@ pub(super) fn prepare_post_regions(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
     let PreparedPostClosing {
         project,
@@ -305,7 +308,7 @@ pub(super) fn prepare_post_top_empty_layers(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
     let mut prepared = prepare_post_regions(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;
@@ -336,7 +339,7 @@ pub(super) fn prepare_post_conical_overhang(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
     let mut prepared =
         prepare_post_top_empty_layers(project, cancel, reuse_shared, slicedata_load)?;
@@ -357,7 +360,7 @@ pub(super) fn prepare_post_interlocking(
     project: PlateInput<'_>,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
     let mut prepared = prepare_post_painted(project, cancel, reuse_shared, slicedata_load)?;
     cancel.check()?;

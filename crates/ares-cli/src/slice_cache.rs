@@ -4,51 +4,13 @@ use ares_core::{SliceDataLoad, SliceError, SlicedPlate};
 
 use crate::failure::CliFailure;
 
-fn supported_payload(bytes: &[u8]) -> bool {
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
-        return false;
-    };
-    if !value.is_object() {
-        return false;
-    }
-    let mut supported = true;
-    check_polylines(&value, &mut supported);
-    supported
-}
-
-fn check_polylines(value: &serde_json::Value, supported: &mut bool) {
-    match value {
-        serde_json::Value::Object(map) => {
-            for (key, child) in map {
-                if key == "polyline" && !child.is_object() {
-                    *supported = false;
-                    return;
-                }
-                check_polylines(child, supported);
-                if !*supported {
-                    return;
-                }
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for item in items {
-                check_polylines(item, supported);
-                if !*supported {
-                    return;
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Reads object-form `DIR/<plate>/obj_<id>.json` payloads; malformed payloads
-/// and the raw array-form polyline layout fall back to normal slicing.
+/// Reads `DIR/<plate>/obj_<id>.json` payloads and records which plate directories
+/// exist so core can emit Native's per-plate fallback codes (`-55`/`-56`/`-57`).
 pub(crate) fn load_payload(root: Option<&Path>) -> SliceDataLoad {
     let Some(root) = root else {
         return SliceDataLoad::new();
     };
-    let mut load = SliceDataLoad::new();
+    let mut load = SliceDataLoad::active();
     let Ok(plates) = fs::read_dir(root) else {
         return load;
     };
@@ -59,6 +21,7 @@ pub(crate) fn load_payload(root: Option<&Path>) -> SliceDataLoad {
         let Ok(files) = fs::read_dir(plate_entry.path()) else {
             continue;
         };
+        load.mark_plate_present(plate);
         for file_entry in files.flatten() {
             let name = file_entry.file_name();
             let Some(id) = name
@@ -69,9 +32,7 @@ pub(crate) fn load_payload(root: Option<&Path>) -> SliceDataLoad {
             else {
                 continue;
             };
-            if let Ok(bytes) = fs::read(file_entry.path())
-                && supported_payload(&bytes)
-            {
+            if let Ok(bytes) = fs::read(file_entry.path()) {
                 load.insert(plate, id, bytes);
             }
         }

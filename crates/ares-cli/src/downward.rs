@@ -37,6 +37,22 @@ pub(super) fn load(
         .collect()
 }
 
+/// Validates explicit `--downward-settings` on STL/plain inputs and refuses
+/// valid targets instead of dereferencing empty `plate_obj_size_infos[0]`
+/// (`OrcaSlicer.cpp:4836`, ARD-0123).
+pub(super) fn reject_stl_targets(
+    args: &ProjectActionArgs,
+    output: &Path,
+) -> Result<(), CliFailure> {
+    let targets = load(args, output, (None, None))?;
+    if !targets.is_empty() {
+        return Err(CliFailure::Legacy(Box::new(
+            ares_core::SliceError::DownwardCheckRequiresSavedPlates,
+        )));
+    }
+    Ok(())
+}
+
 pub(super) fn load_with_upward(
     args: &ProjectActionArgs,
     output: &Path,
