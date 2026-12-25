@@ -27,13 +27,11 @@ pub(super) struct Approach<'a> {
     pub(super) type2_entry: bool,
 }
 
-/// Returns `(travel_set_layer_z, restate_if_undefined,
-/// consumed_change_layer_flag)`.
 pub(super) fn emit_needs_travel(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     approach: Approach<'_>,
-) -> Result<(bool, bool, bool), crate::SliceError> {
+) -> Result<(), crate::SliceError> {
     let Approach {
         first_scaled,
         first_x,
@@ -132,7 +130,7 @@ pub(super) fn emit_needs_travel(
             state,
             [
                 cursor,
-                if route.len() == 1 {
+                if route.len() < 2 {
                     destination
                 } else {
                     // Detour coordinates originate as integers; recover them
@@ -232,9 +230,13 @@ pub(super) fn emit_needs_travel(
         explicit_z,
         state.writer_z.unwrap_or(state.layer_z),
     );
-    let first_travel = route[0];
-    let (travel_x, travel_y) = (first_travel.x, first_travel.y);
     append_object_start(output, state);
+    // `GCode.cpp:10635`: a one-point polyline makes no move, so the change-layer
+    // flag stays set for the caller's restatement.
+    let Some(first_travel) = route.first() else {
+        return Ok(());
+    };
+    let (travel_x, travel_y) = (first_travel.x, first_travel.y);
     // Upstream never schedules a layer-start lift without a retraction
     // (`GCode.cpp:5692-5698`: `change_layer`'s own retract — gated on
     // `retract_when_changing_layer` — is the only deferral source; with
@@ -317,7 +319,7 @@ pub(super) fn emit_needs_travel(
         );
         None
     };
-    let move_outcome = move_emit::emit_approach_move(
+    move_emit::emit_approach_move(
         output,
         state,
         move_emit::MoveContext {
@@ -336,39 +338,24 @@ pub(super) fn emit_needs_travel(
     );
     state.x = travel_x;
     state.y = travel_y;
-    let detour_set_layer_z = if let Some(zs) = explicit_zs.as_ref() {
-        waypoints::emit_explicit_waypoints(output, state, &route, zs, first_travel_comment)
+    if let Some(zs) = explicit_zs.as_ref() {
+        waypoints::emit_explicit_waypoints(output, state, &route, zs, first_travel_comment);
     } else {
-        waypoints::emit_detour_waypoints(output, state, &route, slope_start_z, first_travel_comment)
-    };
-    let travel_set_layer_z = move_outcome.travel_set_layer_z || detour_set_layer_z;
+        waypoints::emit_detour_waypoints(
+            output,
+            state,
+            &route,
+            slope_start_z,
+            first_travel_comment,
+        );
+    }
     state.last_scaled_position = first_scaled;
     state.last_position_defined = true;
     state.pending_start_position = None;
     state.positioned = true;
+    state.layer_change_travel_pending = false;
     state.current_feedrate = state.travel_feedrate;
-
-    // The forced writer move emits even after combined XYZ reaches nominal Z
-    // (`GCodeWriter.cpp:1156–1199`).
-    let restate_if_undefined = move_outcome.combined_nominal_xyz
-        || (move_outcome.restate_if_undefined && !travel_set_layer_z);
-    // `GCode.cpp:10650-10679` clears `m_need_change_layer_lift_z` on the
-    // first `travel_to_xyz` leg whenever the routed travel reaches that
-    // call. The upstream polyline is built with the two-point constructor
-    // `Polyline(travel_start, point)` (`GCode.cpp:10449`,
-    // `Polyline.hpp:33-38`), which stores both points unconditionally, so
-    // the routed travel always has at least two points here and the flag
-    // is consumed. (Only an avoidance reroute that shrinks the polyline
-    // below two points could leave it live upstream; the routed result
-    // here starts at the cursor and ends at the destination, and a
-    // single-point route is the coincident case the constructor still
-    // counts as two upstream.)
-    let consumed_change_layer_flag = true;
-    Ok((
-        travel_set_layer_z,
-        restate_if_undefined,
-        consumed_change_layer_flag,
-    ))
+    Ok(())
 }
 
 /// `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-928`): a lifted

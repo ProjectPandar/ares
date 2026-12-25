@@ -14,9 +14,7 @@ pub(super) struct EmitStateInputs<'a> {
     pub(super) seed: u32,
     pub(super) brim: &'a [Option<brim::BrimPlan>],
     pub(super) skirt: Option<&'a skirt::SkirtPlan>,
-    pub(super) tower_corners: &'a [Point],
-    pub(super) islands: &'a footprint::FirstLayerIslands,
-    pub(super) observed_hull: Option<Vec<Point>>,
+    pub(super) first_layer_hull: Vec<Point>,
     pub(super) first_layer_bounds: Option<footprint::FirstLayerBounds>,
     pub(super) first_layer_center: Option<[f64; 2]>,
     pub(super) initial_filaments: machine::first_filaments::InitialFilaments,
@@ -33,9 +31,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         seed,
         brim,
         skirt,
-        tower_corners,
-        islands,
-        observed_hull,
+        first_layer_hull,
         first_layer_bounds,
         first_layer_center,
         initial_filaments,
@@ -81,9 +77,6 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     let extruder_offset = offset::extruder(traversal, initial_filaments.initial());
     let offset = (origin.0 - extruder_offset.0, origin.1 - extruder_offset.1);
     let extrusion_role_markers = options.extrusion_role_markers;
-    let first_layer_hull = observed_hull.unwrap_or_else(|| {
-        footprint::first_layer_convex_hull(traversal, skirt, brim, tower_corners, &islands.plate)
-    });
     let in_head_wrap_detect_zone =
         placeholders::head_wrap_detect_zone(traversal, &first_layer_hull)?;
     let runtime = &traversal.resolved.views.runtime_gcode;

@@ -17,7 +17,7 @@ pub(in crate::project_slice::gcode_emit) struct Boundary {
     internal: Option<boundary::Boundary>,
     external: Option<boundary::Boundary>,
 }
-use super::super::state::LayerGeometry;
+use super::super::state::{AvoidCrossingGeometry, LayerGeometry};
 
 pub(super) struct Request<'a> {
     pub(super) start: arc::Point,
@@ -29,6 +29,7 @@ pub(super) struct Request<'a> {
     /// the emission `offset` minus the extruder offset. Only the external
     /// planner consumes it (`AvoidCrossingPerimeters.cpp:1237-1240`).
     pub(super) origin: (f64, f64),
+    pub(super) extruder_offset: (f64, f64),
     /// `m_use_external_mp_once` — route along the chunk-wide hole boundary
     /// (`AvoidCrossingPerimeters.cpp:1553-1556`).
     pub(super) use_external: bool,
@@ -53,7 +54,8 @@ pub(in crate::project_slice::gcode_emit) fn build_boundary(
 /// Route `start`→`end` along the boundary contours, mirroring
 /// `AvoidCrossingPerimeters::travel_to`. Rebuild the cached internal boundary
 /// when either endpoint leaves its original (pre-EdgeGrid expansion) bounds.
-/// Return interior waypoints in G-code millimetres; the caller owns endpoints.
+/// Return the points after the start in G-code millimetres: none when
+/// `Polyline::append` has collapsed the route to a single point.
 /// A `BuildResult::Unavailable` internal/external boundary maps to upstream's
 /// `{start, end}` straight travel (`AvoidCrossingPerimeters.cpp:1259-1264`
 /// and `:1284-1288` — the `!boundaries.empty()` gate fails and `result_pl`
@@ -68,6 +70,7 @@ pub(super) fn route(
         geometry,
         offset,
         origin,
+        extruder_offset,
         use_external,
         max_detour,
     } = request;
@@ -123,7 +126,7 @@ pub(super) fn route(
                     .iter()
                     .any(|polygon| safe_zone::contains(scaled_start, scaled_end, polygon))));
     if !route_internal && !use_external {
-        return Ok(Vec::new());
+        return Ok(vec![end]);
     }
     if boundary
         .internal
@@ -131,12 +134,18 @@ pub(super) fn route(
         .is_none_or(|internal| !internal.contains(scaled_start) || !internal.contains(scaled_end))
         && !use_external
     {
-        let built = if let Some(spacing) = geometry
+        let built = if let Some((layer, spacing)) = geometry
             .support_islands
-            .and_then(|layer| layer.scaled_default_perimeter_spacing)
+            .and_then(|layer| Some((layer, layer.scaled_default_perimeter_spacing?)))
         {
+            // `get_boundary` (:1122-1134) insets the support layer's own slices,
+            // not those of the object layer printed with it.
+            let avoid_crossing = AvoidCrossingGeometry {
+                layer_slices: layer.slices,
+                ..geometry.avoid_crossing
+            };
             boundary::Boundary::build_with_spacing(
-                &geometry.avoid_crossing,
+                &avoid_crossing,
                 scale,
                 [scaled_start, scaled_end],
                 spacing,
@@ -155,7 +164,7 @@ pub(super) fn route(
             // boundary and returns {start, end}.
             Ok(boundary::BuildResult::Unavailable) | Ok(boundary::BuildResult::Empty) => {
                 boundary.internal = None;
-                return Ok(Vec::new());
+                return Ok(vec![end]);
             }
             Ok(boundary::BuildResult::Ready(internal)) => Some(internal),
         };
@@ -184,7 +193,7 @@ pub(super) fn route(
             },
         )?
         else {
-            return Ok(Vec::new());
+            return Ok(vec![end]);
         };
         path
     } else {
@@ -200,15 +209,19 @@ pub(super) fn route(
     let mut output = Vec::with_capacity(path.len());
     // Upstream restores the original endpoints after routing (which may nudge
     // them), then emits each interior point, even if formatting rounds two
-    // distinct points to the same command. The caller appends the destination.
-    // Polyline::append suppresses equal integer endpoints, yielding a singleton.
-    let interior_count = path.len().saturating_sub(2);
-    for point in path.into_iter().skip(1).take(interior_count) {
+    // distinct points to the same command. `Polyline::append` suppresses equal
+    // integer endpoints, yielding a singleton.
+    if path.len() < 2 {
+        return Ok(output);
+    }
+    // `point_to_gcode` (`GCode.cpp:11644-11648`) subtracts the extruder offset last.
+    for point in &path[1..path.len() - 1] {
         output.push(arc::Point {
-            x: scale.unscale(point.x()) + offset.0,
-            y: scale.unscale(point.y()) + offset.1,
+            x: scale.unscale(point.x()) + origin.0 - extruder_offset.0,
+            y: scale.unscale(point.y()) + origin.1 - extruder_offset.1,
         });
     }
+    output.push(end);
     Ok(output)
 }
 

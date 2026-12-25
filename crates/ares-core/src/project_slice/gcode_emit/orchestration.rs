@@ -177,13 +177,16 @@ pub(in crate::project_slice) fn emit_to_sink(
     } else {
         sliced_layer_count
     };
-    let first_layer_bounds = footprint::first_layer_bounds(
-        traversal,
-        skirt.as_ref(),
-        &brim,
-        &tower_corners,
-        &islands.plate,
-    );
+    let first_layer_hull = observed_hull.unwrap_or_else(|| {
+        footprint::first_layer_convex_hull(
+            traversal,
+            skirt.as_ref(),
+            &brim,
+            &tower_corners,
+            &islands.plate,
+        )
+    });
+    let first_layer_bounds = footprint::first_layer_bounds(&first_layer_hull, traversal.scale);
     let initial_filaments = machine::first_filaments::resolve(traversal, prepared, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);
     let compat_temperatures = initial_filaments.compat_temperatures(traversal);
@@ -200,9 +203,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         seed: context.seed(),
         brim: &brim,
         skirt: skirt.as_ref(),
-        tower_corners: &tower_corners,
-        islands: &islands,
-        observed_hull,
+        first_layer_hull,
         first_layer_bounds,
         first_layer_center,
         initial_filaments,

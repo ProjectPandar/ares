@@ -273,6 +273,13 @@ fn match_set_tool(line: &[u8], prefix: &[u8], current: usize, tool_bound: usize)
     (tool < tool_bound && tool != current).then_some(tool)
 }
 
+/// A line that stands for one of upstream's own cooling markers, unlike the
+/// part-fan and belt-carry placeholders.
+pub(super) fn is_native_fan_marker(line: &[u8]) -> bool {
+    line == FORCE_RESUME_FAN.as_bytes()
+        || line.starts_with(ROLE_FAN_MARKER_PREFIX.as_bytes()) && line != BELT_FAN_CARRY.as_bytes()
+}
+
 /// Finds the first cooling marker (`PART_FAN_MARKER`, `ROLE_FAN_MARKER_PREFIX`,
 /// or `FORCE_RESUME_FAN`) within a single `\n`-terminated line.
 pub(super) fn find_marker_start(line: &[u8]) -> Option<usize> {

@@ -99,26 +99,21 @@ pub(super) fn explicit_route_z(
 }
 
 /// `GCode.cpp:10642-10658`: emit `travel_to_xyz(point, z_i, false)` for each
-/// waypoint after the first leg, returning whether the final leg moved Z.
+/// waypoint after the first leg.
 pub(super) fn emit_explicit_waypoints(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     route: &[arc::Point],
     zs: &[f64],
     comment: &str,
-) -> bool {
+) {
     state.positioned = true;
-    let mut travel_set_layer_z = false;
     for (offset, point) in route[1..].iter().enumerate() {
         let index = offset + 1;
-        let moved = emit_travel_to_xyz(output, state, *point, zs[index], comment);
-        if index + 1 == route.len() && moved {
-            travel_set_layer_z = true;
-        }
+        emit_travel_to_xyz(output, state, *point, zs[index], comment);
         state.x = point.x;
         state.y = point.y;
     }
-    travel_set_layer_z
 }
 
 fn emit_travel_to_xyz(
@@ -127,7 +122,7 @@ fn emit_travel_to_xyz(
     point: arc::Point,
     z: f64,
     comment: &str,
-) -> bool {
+) {
     let live_z = state.writer_z.unwrap_or(state.layer_z);
     if !super::travel_will_move_z(state, z) {
         let feedrate = state.pointwise_travel_feedrate([point.x, point.y, live_z]);
@@ -146,7 +141,7 @@ fn emit_travel_to_xyz(
             .as_bytes(),
         );
         state.current_feedrate = feedrate;
-        return false;
+        return;
     }
     let feedrate = state.pointwise_travel_feedrate([point.x, point.y, z]);
     state.lifted = false;
@@ -182,19 +177,17 @@ fn emit_travel_to_xyz(
         state.current_feedrate = z_feedrate;
         state.record_z(z);
     }
-    true
 }
 
 /// Emit `route[1..]` — the detour waypoints after the first approach
-/// move — and return whether the final leg already consumed the layer z.
+/// move.
 pub(super) fn emit_detour_waypoints(
     output: &mut Vec<u8>,
     state: &mut EmitState,
     route: &[arc::Point],
     slope_start_z: Option<f64>,
     route_comment: &str,
-) -> bool {
-    let mut travel_set_layer_z = false;
+) {
     for (index, point) in route[1..].iter().enumerate() {
         let last = index + 1 == route.len() - 1;
         if last && let Some(z) = slope_start_z {
@@ -242,7 +235,6 @@ pub(super) fn emit_detour_waypoints(
                 state.lifted = false;
                 state.lifted_amount = 0.0;
                 state.template_lifted = false;
-                travel_set_layer_z = true;
             }
         } else {
             output.extend_from_slice(
@@ -261,5 +253,4 @@ pub(super) fn emit_detour_waypoints(
         state.x = point.x;
         state.y = point.y;
     }
-    travel_set_layer_z
 }

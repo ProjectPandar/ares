@@ -1,8 +1,9 @@
 use super::super::PART_FAN_MARKER;
-use super::super::role_fans::find_marker_start;
+use super::super::role_fans::{find_marker_start, is_native_fan_marker};
 use super::{
     Adjustment, CoolingLine, State, TYPE_ADJUSTABLE, TYPE_EXTERNAL_PERIMETER, TYPE_EXTRUDE_END,
-    TYPE_G0, TYPE_G1, TYPE_G2, TYPE_G3, TYPE_G4, TYPE_G92, TYPE_HAS_F, TYPE_SET_TOOL, TYPE_WIPE,
+    TYPE_FAN_MARKER, TYPE_G0, TYPE_G1, TYPE_G2, TYPE_G3, TYPE_G4, TYPE_G92, TYPE_HAS_F,
+    TYPE_SET_TOOL, TYPE_WIPE,
 };
 
 const SET_SPEED: &[u8] = b";_EXTRUDE_SET_SPEED";
@@ -112,6 +113,10 @@ pub(super) fn layer(gcode: &[u8], state: &mut State) -> ParseSummary {
                 .or_else(|| word_value(text, b'P').map(|value| value * 0.001))
                 .unwrap_or(0.0);
             line.maximum_time = line.time;
+        } else if is_native_fan_marker(raw_line) {
+            // CoolingBuffer.cpp:547-577 stores the marker lines too; they take
+            // part in the unstable sort and thereby in the float summation order.
+            line.kind = TYPE_FAN_MARKER;
         }
 
         if !layer_had_extrusion {

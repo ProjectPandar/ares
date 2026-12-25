@@ -20,7 +20,7 @@
 
 use crate::geometry::support_grid::SupportGridParams;
 use crate::geometry::{
-    CoordinateScale, ExPolygon, FillRule, JoinType, Polygon, offset_expolygons, union_ex,
+    CoordinateScale, ExPolygon, JoinType, Polygon, offset_paths, union_polygons_paths,
 };
 use crate::project_slice::support_material::SupportPattern;
 
@@ -75,18 +75,12 @@ pub(crate) fn raft_polygons(
 
     // 2) Expand for stability (`detect_contacts:1576`).
     let contacts_input = if params.raft_expansion > 0.0 {
-        offset_expolygons(
-            first_layer_lslices,
+        offset_paths(
+            &overhangs,
             params.raft_expansion as f32,
             JoinType::Miter,
             3.0,
         )?
-        .into_iter()
-        .flat_map(|expolygon| {
-            let (contour, holes) = expolygon.into_parts();
-            std::iter::once(contour).chain(holes)
-        })
-        .collect::<Vec<_>>()
     } else {
         overhangs
     };
@@ -96,32 +90,30 @@ pub(crate) fn raft_polygons(
     let contact =
         pattern.extract_support(&contacts_input, &[], params.grid.expansion_to_slice, true);
 
-    // 4) Interface expansion (`SupportCommon.cpp:295-331`):
-    // `inflate_factor_fine = float(scale_(0.5))` — a float lattice
-    // value, no integerization.
+    // 4) Interface expansion with `SUPPORT_SURFACES_OFFSET_PARAMETERS`
+    // (`SupportCommon.cpp:449,475-480`).
     let fine = if params.raft_layers > 1 {
-        INFLATE_FACTOR_FINE_MM * params.scale.units_per_mm
+        (INFLATE_FACTOR_FINE_MM * params.scale.units_per_mm) as f32
     } else {
         0.0
     };
     let interface = if fine > 0.0 {
-        expand_square(&contact, fine)?
+        offset_paths(&contact, fine, JoinType::Square, 0.0)?
     } else {
         contact.clone()
     };
 
-    // 5) Base = union(interface) (raft-only: no columns to merge).
-    let base = interface.clone();
+    // 5) `base = union_(base, interface_polygons)` (`SupportCommon.cpp:505`; raft-only: no columns).
+    let base = union_polygons_paths(&interface)?;
 
-    // 6) 1st layer expansion (`SupportCommon.cpp:347` uses the default
-    // `jtMiter`/`DefaultMiterLimit` `expand`, NOT `SUPPORT_SURFACES_OFFSET_PARAMETERS`
-    // — that param pair only applies to the interface/contact expands at
-    // `:308-312`).
-    let first_inflate = (params.first_layer_expansion - fine).max(0.0);
+    // 6) `first_layer = union_(first_layer, base)`, then the default `expand`
+    // (`SupportCommon.cpp:515-516`).
+    let first_layer = union_polygons_paths(&base)?;
+    let first_inflate = (params.first_layer_expansion as f32 - fine).max(0.0);
     let first_layer = if first_inflate > 0.0 {
-        expand_default(&base, first_inflate)?
+        offset_paths(&first_layer, first_inflate, JoinType::Miter, 3.0)?
     } else {
-        base.clone()
+        first_layer
     };
 
     Ok(RaftPolygons {
@@ -130,39 +122,4 @@ pub(crate) fn raft_polygons(
         interface,
         contact,
     })
-}
-
-/// `expand(polygons, delta, SUPPORT_SURFACES_OFFSET_PARAMETERS)` —
-/// square joins with no miter limit (`PrintObject.cpp:4303`).
-fn expand_square(
-    polygons: &[Polygon],
-    delta: f64,
-) -> Result<Vec<Polygon>, crate::geometry::ClipperError> {
-    expand_join(polygons, delta, JoinType::Square, 0.0)
-}
-
-/// `expand(polygons, delta)` — default `jtMiter` + `DefaultMiterLimit` (3.0)
-/// (`ClipperUtils.hpp:19,27,379`).
-fn expand_default(
-    polygons: &[Polygon],
-    delta: f64,
-) -> Result<Vec<Polygon>, crate::geometry::ClipperError> {
-    expand_join(polygons, delta, JoinType::Miter, 3.0)
-}
-
-fn expand_join(
-    polygons: &[Polygon],
-    delta: f64,
-    join_type: JoinType,
-    miter_limit: f64,
-) -> Result<Vec<Polygon>, crate::geometry::ClipperError> {
-    let expolygons = union_ex(polygons, FillRule::NonZero)?;
-    let expanded = offset_expolygons(&expolygons, delta as f32, join_type, miter_limit)?;
-    Ok(expanded
-        .into_iter()
-        .flat_map(|expolygon| {
-            let (contour, holes) = expolygon.into_parts();
-            std::iter::once(contour).chain(holes)
-        })
-        .collect())
 }

@@ -238,9 +238,9 @@ fn push_group(
             } else {
                 0.5 * (line.a_width + line.b_width)
             };
-        points.push(point3(line.a));
+        append(&mut points, line.a);
     }
-    points.push(point3(endpoint));
+    append(&mut points, endpoint);
     if length > epsilon {
         let scaled_width = sum / length;
         let width = scaled_width as f32 * scale.factor() as f32
@@ -260,6 +260,14 @@ fn push_group(
         });
     }
     Ok(())
+}
+
+/// `Polyline3::append` (`Polyline.cpp:798-812`) skips a point equal to the last one.
+fn append(points: &mut Vec<Point3>, point: Point) {
+    let point = point3(point);
+    if points.last() != Some(&point) {
+        points.push(point);
+    }
 }
 
 const fn point3(point: Point) -> Point3 {

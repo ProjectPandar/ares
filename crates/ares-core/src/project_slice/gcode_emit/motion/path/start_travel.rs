@@ -6,7 +6,7 @@ mod route;
 
 use super::PathProperties;
 use crate::project_slice::gcode_emit::motion::{
-    EmitState, LayerGeometry, append_object_start, features,
+    EmitState, LayerGeometry, append_object_start, exclusion, features,
 };
 
 pub(in crate::project_slice::gcode_emit::motion) enum TowerTravelZ {
@@ -23,8 +23,11 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
     geometry: LayerGeometry<'_>,
     z: TowerTravelZ,
 ) -> Result<(), crate::SliceError> {
-    let first_x = geometry.scale.unscale(first_scaled.0) + state.offset.0;
-    let first_y = geometry.scale.unscale(first_scaled.1) + state.offset.1;
+    let (first_x, first_y) = exclusion::point_to_gcode(
+        crate::geometry::Point::new(first_scaled.0, first_scaled.1),
+        state,
+        geometry.scale,
+    );
     let comment = if state.options.gcode_comments {
         " ; Travel to a Wipe Tower"
     } else {
@@ -52,9 +55,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn tower_travel(
         },
         type2_entry: matches!(z, TowerTravelZ::Type2Entry),
     };
-    approach::emit_needs_travel(output, state, request)?;
-    state.layer_change_travel_pending = false;
-    Ok(())
+    approach::emit_needs_travel(output, state, request)
 }
 
 pub(super) struct Request<'a> {
@@ -87,11 +88,6 @@ pub(super) fn emit(
     // `GCode.cpp:9363–9382` snapshots the generator position before travel,
     // independently of the writer's clarity flag.
     let undefined_at_entry = !state.last_position_defined;
-    // `GCode.cpp:9361`: the change-layer flag is read live at
-    // first-point-travel entry. Intervening travels clear it inside
-    // `travel_to_xyz` (`GCode.cpp:10650-10679`), which the approach
-    // reports back as consumption.
-    let need_change_layer_lift_z = state.layer_change_travel_pending;
     let layer_change_travel = state.layer_change_travel_pending && !first_position;
     let slope_start_z = properties
         .slope
@@ -123,7 +119,7 @@ pub(super) fn emit(
         || state.last_scaled_position != first_scaled
         || state.layer_change_travel_pending
         || slope_needs_z_travel;
-    let (travel_set_layer_z, restate_if_undefined, consumed_change_layer_flag) = if needs_travel {
+    if needs_travel {
         let comment = first_travel_comment(
             state.options.gcode_comments,
             force_no_extrusion,
@@ -147,10 +143,8 @@ pub(super) fn emit(
                 explicit_z: slope_start_z.or(contour_z),
                 type2_entry: false,
             },
-        )?
-    } else {
-        (false, false, false)
-    };
+        )?;
+    }
     state.belt_travel_width = 0.;
     state.belt_travel_is_brim = false;
     state.travel_feedrate = layer_travel_feedrate;
@@ -165,10 +159,7 @@ pub(super) fn emit(
             is_sloped: properties.slope.is_some(),
             contour_z,
             undefined_at_entry,
-            need_change_layer_lift_z: need_change_layer_lift_z && !consumed_change_layer_flag,
             slope_needs_z_travel,
-            travel_set_layer_z,
-            restate_if_undefined,
         },
     );
     // `GCode.cpp:9383`: `_extrude_piece` clears the flag after the

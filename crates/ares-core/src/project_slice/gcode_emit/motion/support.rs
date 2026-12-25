@@ -12,6 +12,8 @@ pub(in crate::project_slice::gcode_emit) struct LayerAreas<'a> {
     /// Regionless SupportLayer spacing, in the route's scaled units
     /// (AvoidCrossingPerimeters.cpp:480-507), without an f32 mm round-trip.
     pub(in crate::project_slice::gcode_emit) scaled_default_perimeter_spacing: Option<f32>,
+    /// The support layer's own `lslices`: empty for normal supports.
+    pub(in crate::project_slice::gcode_emit) slices: &'a [crate::geometry::ExPolygon],
     /// Present on an unpaired normal-support layer, even with no object layer below it.
     pub(in crate::project_slice::gcode_emit) normal_support_below:
         Option<&'a [crate::geometry::ExPolygon]>,

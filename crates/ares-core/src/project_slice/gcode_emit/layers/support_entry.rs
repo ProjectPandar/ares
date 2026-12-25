@@ -33,7 +33,7 @@ pub(super) fn emit(
     traditional_timelapse: bool,
     timelapse_context: timelapse::Context<'_>,
 ) -> Result<(), SliceError> {
-    let mut geometry = if let Some(index) = object_layer {
+    let geometry = if let Some(index) = object_layer {
         entry_builder.geometry(object_index, index, chunk_perimeter_spacing)
     } else {
         EntryGeometry {
@@ -47,9 +47,6 @@ pub(super) fn emit(
             chunk_perimeter_spacing,
         }
     };
-    if !layer.slices.is_empty() {
-        geometry.layer_slices = layer.slices.clone().into();
-    }
     let mut motion_geometry = if let Some(index) = object_layer {
         geometry.view(timelapse_context, object_index, index, false)
     } else {
@@ -81,19 +78,19 @@ pub(super) fn emit(
     let spacing =
         default_perimeter_spacing(&traversal.resolved.views.full, resolved, source, has_brim);
     let scale_ratio = motion_geometry.scale.checked_scale(1.0).unwrap() as f64 / 1_000_000.0;
-    let normal_support_below =
-        (state.options.reduce_crossing_wall && owner.belt_slice_transform().is_none()).then(|| {
-            // PrintObject.cpp:5547–5552 searches the owner's object layers at support Z + EPSILON.
-            let index = owner
-                .physical_layers()
-                .partition_point(|object| object.print_z < layer.print_z + 1.0e-4);
-            index
-                .checked_sub(1)
-                .and_then(|index| owner.slices(index))
-                .unwrap_or_default()
-        });
+    let normal_support_below = state.options.reduce_crossing_wall.then(|| {
+        // PrintObject.cpp:5547–5552 searches the owner's object layers at support Z + EPSILON.
+        let index = owner
+            .physical_layers()
+            .partition_point(|object| object.print_z < layer.print_z + 1.0e-4);
+        index
+            .checked_sub(1)
+            .and_then(|index| owner.slices(index))
+            .unwrap_or_default()
+    });
     motion_geometry.support_islands = Some(motion::LayerAreas {
         scaled_default_perimeter_spacing: Some((f64::from(spacing) * scale_ratio) as f32),
+        slices: &layer.slices,
         normal_support_below,
         islands: &layer.support_islands,
         tree_base: layer.tree_base_areas.as_deref(),
