@@ -381,7 +381,8 @@ pub(crate) fn slice_error_to_failure_staged(
             output,
             match failure {
                 ares_core::PresetFileFailure::Message(message) => format!("{message}\n"),
-                ares_core::PresetFileFailure::NoMessage => String::new(),
+                // The Native-argv readers log this reason and stop before the core reads the file.
+                ares_core::PresetFileFailure::Logged(reason) => format!("Error: {reason}\n"),
                 ares_core::PresetFileFailure::NoNewline(message) => message.clone(),
             },
         ),

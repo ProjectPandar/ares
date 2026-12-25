@@ -54,17 +54,45 @@ pub fn parse_thumbnail_definitions(
     thumbnails: &str,
     default_extension: Option<&str>,
 ) -> Result<Vec<GCodeThumbnailDefinition>, ThumbnailParseError> {
-    if thumbnails.is_empty() {
-        return Ok(Vec::new());
-    }
+    parse_thumbnail_entries(thumbnails, default_extension).collect()
+}
 
+/// The load error of a thumbnail list with bad entries (`PrintConfig.cpp:10058-10064`): it names
+/// every kind of error in the list (`GCode/Thumbnails.cpp:609-621`).
+pub(crate) fn thumbnail_load_error(
+    thumbnails: &str,
+    default_extension: Option<&str>,
+) -> Option<String> {
+    let errors = parse_thumbnail_entries(thumbnails, default_extension)
+        .filter_map(Result::err)
+        .collect::<Vec<_>>();
+    if errors.is_empty() {
+        return None;
+    }
+    let reasons = [
+        ThumbnailParseError::InvalidValue,
+        ThumbnailParseError::OutOfRange,
+        ThumbnailParseError::InvalidExtension,
+    ]
+    .into_iter()
+    .filter(|error| errors.contains(error))
+    .map(|error| format!("\n - {}", thumbnail_error_string(error)))
+    .collect::<String>();
+    Some(format!(
+        "\nInvalid value provided for parameter thumbnails: {thumbnails}{reasons}"
+    ))
+}
+
+fn parse_thumbnail_entries(
+    thumbnails: &str,
+    default_extension: Option<&str>,
+) -> impl Iterator<Item = Result<GCodeThumbnailDefinition, ThumbnailParseError>> {
     let default_format = default_extension
         .and_then(GCodeThumbnailFormat::from_str)
         .unwrap_or(GCodeThumbnailFormat::Png);
     thumbnails
         .split_terminator(',')
-        .map(|entry| parse_thumbnail_entry(entry, default_format))
-        .collect()
+        .map(move |entry| parse_thumbnail_entry(entry, default_format))
 }
 
 impl GCodeThumbnailFormat {
@@ -112,8 +140,11 @@ fn parse_thumbnail_entry(
 }
 
 fn parse_dimension(value: &str) -> Result<f64, ThumbnailParseError> {
-    // Thumbnails.cpp:546-594 streams a double: the numeric prefix is read
-    // and any trailing text after it is ignored.
+    if value.is_empty() {
+        return Err(ThumbnailParseError::InvalidValue);
+    }
+    // Thumbnails.cpp:546-594 streams a double: the numeric prefix is read,
+    // any trailing text after it is ignored, and text without a number is zero.
     let bytes = value.as_bytes();
     let mut start = 0;
     while bytes.get(start).is_some_and(u8::is_ascii_whitespace) {
@@ -140,7 +171,7 @@ fn parse_dimension(value: &str) -> Result<f64, ThumbnailParseError> {
         has_digit |= end != fraction_start;
     }
     if !has_digit {
-        return Err(ThumbnailParseError::InvalidValue);
+        return Err(ThumbnailParseError::OutOfRange);
     }
     if bytes
         .get(end)
@@ -158,7 +189,7 @@ fn parse_dimension(value: &str) -> Result<f64, ThumbnailParseError> {
             end += 1;
         }
         if end == exponent_start {
-            return Err(ThumbnailParseError::InvalidValue);
+            return Err(ThumbnailParseError::OutOfRange);
         }
     }
     let value = value[start..end]

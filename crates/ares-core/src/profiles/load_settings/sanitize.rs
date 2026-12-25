@@ -45,6 +45,26 @@ fn legacy_preset_field(
     (!target_key.is_empty()).then_some((target_key, value))
 }
 
+/// `Config.cpp:1151-1153`: the thumbnail list is checked after every option has loaded.
+fn thumbnail_error(
+    fields: &std::collections::BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
+) -> Option<String> {
+    use crate::{options::registry::OptionValueKind, project::raw_settings::RawConfigValue};
+
+    let thumbnails = match fields.get("thumbnails")? {
+        RawConfigValue::Text(text) => text.clone(),
+        RawConfigValue::List(values) => {
+            crate::options::json_deserialize::encode_array(OptionValueKind::String, values).ok()?
+        }
+        _ => return None,
+    };
+    let format = match fields.get("thumbnails_format") {
+        Some(RawConfigValue::Text(format)) => Some(format.as_str()),
+        _ => None,
+    };
+    crate::gcode_thumbnails::thumbnail_load_error(&thumbnails, format)
+}
+
 /// Runs the preset `load_from_json` scalar boundary in one pass, returning the
 /// normalized JSON for the core loader plus warnings/log events for the CLI.
 pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, String> {
@@ -80,6 +100,9 @@ pub fn sanitize_preset_document(json: &str) -> Result<SanitizedPresetDocument, S
     let mut fields = legacy_fields;
     let substitutions =
         crate::options::json_deserialize::normalize_unknown_wire_substitutions(&mut fields);
+    if let Some(reason) = thumbnail_error(&fields) {
+        return Err(reason);
+    }
     let json = serde_json::to_string(&fields).map_err(|error| error.to_string())?;
     Ok(SanitizedPresetDocument {
         json,

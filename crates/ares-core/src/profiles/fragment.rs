@@ -137,9 +137,12 @@ impl ProfileFragment {
                 }
                 _ => None,
             };
-            if crate::parse_thumbnail_definitions(thumbnails, format).is_err() {
+            if let Err(error) = crate::parse_thumbnail_definitions(thumbnails, format) {
                 return Err(SliceError::InvalidPresetFile(
-                    crate::PresetFileFailure::NoMessage,
+                    crate::PresetFileFailure::Logged(format!(
+                        "profile option JSON is invalid: invalid Orca option thumbnails: {}",
+                        crate::thumbnail_error_string(error)
+                    )),
                 ));
             }
         }

@@ -19,7 +19,9 @@ with that invalid composite is still refused as an invalid preset file.
   the CLI; the raw string is serialized in the config block unchanged.
 - `Preset.cpp:1883-1889` rejects a preset file whose `load_from_json` returns
   a reason, ending as `CLI_CONFIG_FILE_ERROR` (251, `result.json`, empty
-  stderr) without a message.
+  stderr). The reason goes to the log only, with one line for every kind of
+  error in the list (`PrintConfig.cpp:10058-10064`,
+  `GCode/Thumbnails.cpp:609-621`).
 
 ## Ares destination
 
@@ -27,9 +29,12 @@ with that invalid composite is still refused as an invalid preset file.
   thumbnails when the composite conversion fails on project loads; keep the
   error for preset loading.
 - `crates/ares-core/src/profiles/fragment.rs`: map an invalid preset
-  thumbnail composite to `InvalidPresetFile` with empty stderr.
-- `crates/ares-cli/src/failure/mapping.rs`: preserve an empty invalid-preset
-  message as empty stderr.
+  thumbnail composite to `InvalidPresetFile` with its reason.
+- `crates/ares-core/src/profiles/load_settings/sanitize.rs`: refuse the list
+  while the Native-style command line reads the file, so the reason is logged
+  and stderr stays empty.
+- `crates/ares-cli/src/failure/mapping.rs`: print the reason on stderr for
+  `ares slice` with `-o`, which has no log.
 
 ## Deferred
 
