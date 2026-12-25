@@ -69,6 +69,17 @@ impl Project {
         let id = selected.id();
         if self.import_scope != ImportScope::Plate(id) {
             self.import_skipped_ids = self.skipped_object_ids(selected);
+            let skipped_volumes: usize = self
+                .objects
+                .iter()
+                .filter(|object| !selected.lists_object(object.id()))
+                .map(|object| object.volumes.len())
+                .sum();
+            // `bbs_3mf.cpp:2216-2222`: objects outside the selected plate construct their
+            // ModelObject and ModelInstance but skip ModelVolume construction (14 IDs/volume).
+            self.cli_loaded_object_id = self.cli_loaded_object_id.saturating_sub(
+                super::object_id::ObjectIdCounter::volume_ids(skipped_volumes),
+            );
         }
         self.objects = self.selected_import_objects(selected);
         self.import_scope = ImportScope::Plate(id);

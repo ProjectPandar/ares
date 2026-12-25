@@ -54,6 +54,7 @@ impl Project {
             merged_saved_plate_size: self.merged_saved_plate_size,
             cli_loaded_object_id: self.cli_loaded_object_id,
             cli_saved_plate_count: self.cli_saved_plate_count,
+            cli_assembled_plate_entries: self.cli_assembled_plate_entries.clone(),
             import_skipped_ids: self.import_skipped_ids.clone(),
             unsupported_cut_information: self.unsupported_cut_information,
             plate_origin: self.plate_origin,
