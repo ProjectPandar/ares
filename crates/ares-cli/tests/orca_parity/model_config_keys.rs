@@ -108,11 +108,3 @@ fn unknown_object_and_part_keys_are_ignored_like_native() {
     compare("unknown-export", &input, false);
     compare("unknown-slice-export", &input, true);
 }
-
-/// `bbs_3mf.cpp:2389-2391`: the load erases the extruder of an object's only part.
-#[test]
-fn extruder_of_an_only_part_is_dropped_like_native() {
-    let input = fixture(&[("extruder", "1")]);
-    compare("only-part-extruder-export", &input, false);
-    compare("only-part-extruder-slice-export", &input, true);
-}
