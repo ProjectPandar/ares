@@ -137,10 +137,10 @@ fn merge_point(bounds: &mut plate_bounds::BoundingBox, point: [f64; 3]) {
     }
 }
 
-/// The instance's model-space box over its model-part volumes' vertices
-/// (`ModelObject::instance_convex_hull_bounding_box` merges only
-/// `is_model_part()` volumes, `Model.cpp:1803-1813`; the transformed
-/// vertex box equals the transformed hull box).
+/// The instance's model-space box over its model-part volumes' convex
+/// hulls (`ModelObject::instance_convex_hull_bounding_box`,
+/// `Model.cpp:1803-1813`). Volumes whose 3D convex hull failed have an
+/// empty hull and leave the box unchanged.
 fn instance_bbox(
     object: &crate::ProjectObject,
     instance: &crate::ProjectInstance,
@@ -148,7 +148,7 @@ fn instance_bbox(
     let instance = instance.transform();
     // `ModelObject::instance_convex_hull_bounding_box` (`Model.cpp:1803-1813`)
     // starts from the default zero box (`BoundingBox.hpp:24`): an object with
-    // no model-part volumes keeps that zero box independent of the instance.
+    // no model-part convex hulls keeps that zero box independent of the instance.
     let mut bounds: plate_bounds::BoundingBox = ([0.0; 3], [0.0; 3]);
     let mut any = false;
     for volume in object
@@ -156,8 +156,17 @@ fn instance_bbox(
         .iter()
         .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
     {
-        for vertex in volume.mesh().vertices() {
-            let point = instance.transform_point(volume.transform().transform_point(*vertex));
+        let Some(hull) = volume.mesh().convex_hull_3d() else {
+            continue;
+        };
+        for vertex in &hull.vertices {
+            let point = instance.transform_point(volume.transform().transform_point(
+                crate::project::Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                ),
+            ));
             let point = [point.x, point.y, point.z];
             if any {
                 merge_point(&mut bounds, point);
