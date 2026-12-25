@@ -130,7 +130,8 @@ pub(super) fn start(
     config.insert("layer_num", Value::Integer(context.layer.index as i64));
     config.insert("layer_z", Value::number(f64::from(print_z)));
     config.insert("max_layer_z", Value::number(context.layer.max_z));
-    placeholders::refresh_filament_aliases(&mut config, tool);
+    let fi = motion::tool_selection::active_filament_config_index(state, context.traversal, tool);
+    placeholders::refresh_filament_aliases(&mut config, tool, fi);
     config.insert("current_extruder", Value::Integer(tool as i64));
     config.insert("filament_extruder_id", Value::Integer(tool as i64));
     // GCode.cpp:1577-1578,1598: logical filament and its physical

@@ -34,10 +34,11 @@ pub(super) fn append_selection(
 
 pub(super) fn append_secondary_heads(
     output: &mut Vec<u8>,
-    mode: &super::template::ImexMode,
+    state: &super::motion::EmitState,
     traversal: &PreparedPostClassicTraversal,
     initial: usize,
 ) {
+    let mode = state.template_context.imex_mode();
     let settings = &traversal.resolved.views.full;
     let map = &settings.printer.gcode.physical_extruder_map.0;
     let initial_head = mode.physical_head(map, initial);
@@ -50,11 +51,14 @@ pub(super) fn append_secondary_heads(
         if let Some(slot) = mode
             .filament_for_head(map, head)
             .filter(|&slot| slot < slots)
-            && let Some(pa) = filament_pa(settings, slot)
         {
-            output.extend_from_slice(
-                command(pa, settings.printer.gcode.gcode_flavor, is_bbl, Some(head)).as_bytes(),
-            );
+            let fi =
+                super::motion::tool_selection::active_filament_config_index(state, traversal, slot);
+            if let Some(pa) = filament_pa(settings, fi) {
+                output.extend_from_slice(
+                    command(pa, settings.printer.gcode.gcode_flavor, is_bbl, Some(head)).as_bytes(),
+                );
+            }
         }
     }
 }
@@ -68,7 +72,9 @@ fn append_filament(
 ) {
     let settings = &traversal.resolved.views.full;
     let is_bbl = super::tags::Tags::of(traversal).is_bbl();
-    if let Some(pa) = filament_pa(settings, filament) {
+    let fi =
+        super::motion::tool_selection::active_filament_config_index(state, traversal, filament);
+    if let Some(pa) = filament_pa(settings, fi) {
         state.adaptive_pa_resets.push((state.adaptive_pa_layer, pa));
         output.extend_from_slice(
             command(pa, settings.printer.gcode.gcode_flavor, is_bbl, head).as_bytes(),

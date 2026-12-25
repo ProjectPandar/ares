@@ -60,10 +60,15 @@ pub(super) fn append(
     let needs_change = !state.extruder_selected || new_tool != Some(state.extruders.active_id());
     let will_go_down = (z - current_z).abs() >= 1e-4;
     let settings = &context.traversal.resolved.views.full;
+    let initial_fi = motion::tool_selection::active_filament_config_index(
+        state,
+        context.traversal,
+        result.initial_tool,
+    );
     let ramming = settings.printer.gcode.single_extruder_multi_material.0
         || crate::options::vector_at::bool_def(
             &settings.filament.gcode.filament_multitool_ramming.0,
-            result.initial_tool,
+            initial_fi,
             "filament_multitool_ramming",
         );
     let should_travel = !result.priming
@@ -120,9 +125,14 @@ pub(super) fn append(
                 "filament_tower_interface_print_temp",
             );
             let temperature = if temperature == -1 {
+                let fi = motion::tool_selection::active_filament_config_index(
+                    state,
+                    context.traversal,
+                    tool,
+                );
                 crate::options::vector_at::int_def(
                     &settings.filament.print.nozzle_temperature_range_high.0,
-                    tool,
+                    fi,
                     "nozzle_temperature_range_high",
                 )
             } else {
@@ -170,6 +180,8 @@ pub(super) fn append(
     let mut change = String::from_utf8(change).expect("toolchange G-code is UTF-8");
     if let Some(temperature) = override_temperature {
         let tool = new_tool.expect("temperature override belongs to a toolchange");
+        let fi =
+            motion::tool_selection::active_filament_config_index(state, context.traversal, tool);
         let temperatures = if state.on_first_layer || result.print_z.abs() < 1e-4 {
             &settings.filament.print.nozzle_temperature_initial_layer.0
         } else {
@@ -179,7 +191,7 @@ pub(super) fn append(
             &change,
             &code,
             tool,
-            (at(temperatures, tool).0, temperature),
+            (at(temperatures, fi).0, temperature),
             &settings.printer.gcode,
         );
     }

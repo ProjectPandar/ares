@@ -5,6 +5,59 @@ use crate::{
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
 
+pub(super) struct VariantFanLookup {
+    group: super::super::tool_ordering::layered_group::LayeredNozzleGroupResult,
+    extruder_types: Vec<crate::ExtruderType>,
+    filament_variants: Vec<String>,
+    filament_self_index: Vec<crate::OrcaInt>,
+    fan_min_speed: Vec<f64>,
+    fan_max_speed: Vec<f64>,
+    additional_fan_speed: Vec<u8>,
+}
+
+impl VariantFanLookup {
+    fn config_index(&self, tool: usize, layer_index: usize) -> usize {
+        let layer_id = i32::try_from(layer_index).unwrap_or(i32::MAX);
+        self.group
+            .nozzle_for_filament(tool, layer_id)
+            .map_or(0, |nozzle| {
+                crate::options::filament_config_index_in(
+                    &self.extruder_types,
+                    &self.filament_variants,
+                    &self.filament_self_index,
+                    nozzle.process(),
+                    tool,
+                )
+            })
+    }
+
+    pub(super) fn speeds(&self, tool: usize, layer_index: usize) -> (f64, f64) {
+        let fi = self.config_index(tool, layer_index);
+        let min = self
+            .fan_min_speed
+            .get(fi)
+            .or_else(|| self.fan_min_speed.first())
+            .copied()
+            .unwrap_or(0.0);
+        let max = self
+            .fan_max_speed
+            .get(fi)
+            .or_else(|| self.fan_max_speed.first())
+            .copied()
+            .unwrap_or(0.0);
+        (min, max)
+    }
+
+    pub(super) fn additional_speed(&self, tool: usize, layer_index: usize) -> u8 {
+        let fi = self.config_index(tool, layer_index);
+        self.additional_fan_speed
+            .get(fi)
+            .or_else(|| self.additional_fan_speed.first())
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
 impl CoolingState {
     pub(in crate::project_slice::gcode_emit) fn from_traversal(
         traversal: &PreparedPostClassicTraversal,
@@ -93,9 +146,34 @@ impl CoolingState {
                 full.process.gcode.high_precision_gcode.0,
             )
         });
+        let variant_fans = writer.layered_group.as_ref().map(|group| VariantFanLookup {
+            group: group.clone(),
+            extruder_types: full.printer.gcode.extruder_type.0.clone(),
+            filament_variants: full.filament.gcode.filament_extruder_variant.0.clone(),
+            filament_self_index: full.project.preset.filament_self_index.0.clone(),
+            fan_min_speed: filament
+                .fan_min_speed
+                .0
+                .iter()
+                .map(|value| value.0.clamp(0.0, 100.0))
+                .collect(),
+            fan_max_speed: filament
+                .fan_max_speed
+                .0
+                .iter()
+                .map(|value| value.0.clamp(0.0, 100.0))
+                .collect(),
+            additional_fan_speed: filament
+                .additional_cooling_fan_speed
+                .0
+                .iter()
+                .map(|value| value.0.clamp(0, 100) as u8)
+                .collect(),
+        });
         Self {
             hybrid,
             equalizer,
+            variant_fans,
             part_speed: None,
             current_part_speed: None,
             belt_fan_off: false,

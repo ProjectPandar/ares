@@ -178,17 +178,24 @@ fn restart_object(
         let ooze_prevention = settings.process.print.ooze_prevention.0;
         let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
         if single_extruder_multi_material {
+            let fi = motion::tool_selection::active_filament_config_index(
+                state,
+                traversal,
+                initial_extruder,
+            );
             write_nozzle_temperature(
                 output,
                 &settings.printer.gcode,
-                super::super::machine::initial_layer_nozzle_temperature(settings, initial_extruder),
+                super::super::machine::initial_layer_nozzle_temperature(settings, fi),
                 multiple_extruders.then_some(initial_extruder),
             );
         } else {
             for &tool in state.extruders.ids() {
+                let fi =
+                    motion::tool_selection::active_filament_config_index(state, traversal, tool);
                 let temperature = ooze_adjusted(
                     settings,
-                    super::super::machine::initial_layer_nozzle_temperature(settings, tool),
+                    super::super::machine::initial_layer_nozzle_temperature(settings, fi),
                     tool,
                     initial_extruder,
                     ooze_prevention,

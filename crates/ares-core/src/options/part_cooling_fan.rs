@@ -43,6 +43,12 @@ impl PartCoolingFanRamp {
         }
     }
 
+    pub(crate) const fn with_speeds(mut self, min_speed: f64, max_speed: f64) -> Self {
+        self.min_speed = min_speed;
+        self.max_speed = max_speed;
+        self
+    }
+
     pub(crate) const fn close_fan_first_layers(self) -> u32 {
         self.close_fan_first_layers
     }

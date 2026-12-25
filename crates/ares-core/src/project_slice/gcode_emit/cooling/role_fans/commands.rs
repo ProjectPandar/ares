@@ -22,18 +22,14 @@ impl CoolingState {
             layer_open,
         } = context;
         let part_speed = if layer_open {
-            self.ramp(tool)
+            self.ramp_for(tool, layer_index)
                 .speed_for_layer_time(layer_index, Some(layer_time))
                 .unwrap_or(0)
         } else {
             0
         };
         let additional_speed = if layer_open {
-            self.additional_fan_speed
-                .get(tool)
-                .or_else(|| self.additional_fan_speed.first())
-                .copied()
-                .unwrap_or(0)
+            self.additional_speed_for(tool, layer_index)
         } else {
             0
         };

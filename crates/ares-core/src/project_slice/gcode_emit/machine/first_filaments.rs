@@ -25,6 +25,7 @@ use remap::apply_physical_map;
 pub(in crate::project_slice::gcode_emit) struct InitialFilaments {
     initial: usize,
     initial_bed_temperature: i32,
+    initial_nozzle_temperature: i32,
     first_layer_tools: Vec<usize>,
     non_support: usize,
     initial_hotend: i32,
@@ -63,16 +64,14 @@ impl InitialFilaments {
         self.initial_bed_temperature
     }
 
-    // GCode.cpp:3681–3687: snapshot both values before the object loop.
-    // project_variants::materialize_project_variants has already selected
-    // source variant columns into full's logical-filament order.
+    // GCode.cpp:3681–3687,3712: snapshot both values before the object loop.
     pub(in crate::project_slice::gcode_emit) fn compat_temperatures(
         &self,
-        traversal: &PreparedPostClassicTraversal,
+        _traversal: &PreparedPostClassicTraversal,
     ) -> (i32, i32) {
         (
             self.initial_bed_temperature,
-            super::initial_layer_nozzle_temperature(&traversal.resolved.views.full, self.initial),
+            self.initial_nozzle_temperature,
         )
     }
 
@@ -324,9 +323,17 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
     };
     let initial_bed_temperature =
         super::temperature::first_layer_bed_temperature(traversal, initial, &first_layer_tools);
+    let initial_fi = super::super::motion::tool_selection::filament_config_index(
+        traversal,
+        ordering.layered_group.as_ref(),
+        initial,
+        0,
+    );
+    let initial_nozzle_temperature = super::initial_layer_nozzle_temperature(settings, initial_fi);
     Ok(InitialFilaments {
         initial,
         initial_bed_temperature,
+        initial_nozzle_temperature,
         first_layer_tools,
         non_support,
         initial_nozzle: first_nozzle(initial),

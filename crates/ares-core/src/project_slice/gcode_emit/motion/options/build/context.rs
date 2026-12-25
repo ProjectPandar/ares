@@ -35,7 +35,7 @@ pub(super) fn prelude(
         .map_or(1.75, |value| value.0);
     let travel_speed = gcode.travel_speed.get_at(heads.travel);
     let wipe_travel_speed = gcode.travel_speed.get_at(heads.process);
-    let (retraction_speed, deretraction_speed) = retraction::speeds(gcode, filament);
+    let (retraction_speed, deretraction_speed) = retraction::speeds(gcode, heads.extruder);
     Prelude {
         full,
         gcode,

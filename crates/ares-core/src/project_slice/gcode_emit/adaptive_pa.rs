@@ -31,17 +31,38 @@ impl Options {
     }
 }
 
-pub(super) fn enabled(full: &ProjectSettings, tool: usize) -> bool {
+pub(super) fn enabled(full: &ProjectSettings, column: usize) -> bool {
     let filament = &full.filament.gcode;
     vector_at::bool_def(
         &filament.enable_pressure_advance.0,
-        tool,
+        column,
         "enable_pressure_advance",
     ) && vector_at::bool_def(
         &filament.adaptive_pressure_advance.0,
-        tool,
+        column,
         "adaptive_pressure_advance",
     )
+}
+
+pub(super) fn any_enabled(full: &ProjectSettings, used_filaments: &[usize]) -> bool {
+    active_columns(full, used_filaments)
+        .into_iter()
+        .any(|column| enabled(full, column))
+}
+
+fn active_columns(full: &ProjectSettings, used_filaments: &[usize]) -> Vec<usize> {
+    let column_count = full.filament.gcode.enable_pressure_advance.0.len();
+    let self_index = &full.project.preset.filament_self_index.0;
+    if self_index.len() == column_count && column_count > full.filament.gcode.filament_type.0.len()
+    {
+        return (0..column_count)
+            .filter(|&col| {
+                usize::try_from(self_index[col].0 - 1)
+                    .is_ok_and(|filament| used_filaments.contains(&filament))
+            })
+            .collect();
+    }
+    used_filaments.to_vec()
 }
 
 // `ConfigOptionVector::get_at` broadcasts the first value for a short vector.
@@ -56,30 +77,22 @@ pub(super) fn process_into(
     out: &mut Vec<u8>,
 ) {
     let full = &traversal.resolved.views.full;
-    if !state
-        .extruders
-        .ids()
-        .iter()
-        .any(|&tool| enabled(full, tool))
-        || full.process.print.spiral_mode.0
-    {
+    let columns = active_columns(full, state.extruders.ids());
+    if !columns.iter().any(|&col| enabled(full, col)) || full.process.print.spiral_mode.0 {
         out.extend_from_slice(layers);
         return;
     }
     let filament = &full.filament.gcode;
     let mut processor = Processor {
-        models: state
-            .extruders
-            .ids()
-            .iter()
-            .copied()
-            .filter(|&tool| enabled(full, tool))
-            .map(|tool| {
+        models: columns
+            .into_iter()
+            .filter(|&col| enabled(full, col))
+            .map(|col| {
                 (
-                    tool,
+                    col,
                     model::Model::parse(vector_at::str_or(
                         &filament.adaptive_pressure_advance_model.0,
-                        tool,
+                        col,
                         "",
                     )),
                 )

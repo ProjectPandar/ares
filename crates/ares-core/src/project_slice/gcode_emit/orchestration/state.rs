@@ -70,6 +70,10 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     );
     let writer_temperatures = machine::WriterTemperatures::new(traversal, extruders.ids());
     let layered_group = schedule.tool_ordering.layered_group.clone();
+    let variant_placeholders = layered_group
+        .as_ref()
+        .map(|group| placeholders::VariantPlaceholders::new(traversal, group, non_support))
+        .transpose()?;
     let travel_head = extruders.active_physical();
     let heads = motion::HeadSlots {
         process: motion::tool_selection::nozzle_config_index(
@@ -78,6 +82,13 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             0,
             0,
         ),
+        filament: motion::tool_selection::filament_config_index(
+            traversal,
+            layered_group.as_ref(),
+            0,
+            0,
+        ),
+        extruder: extruders.active_config_index(),
         live: travel_head,
         travel: travel_head,
     };
@@ -167,6 +178,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
             .map_err(|error| SliceError::InvalidInput(format!("auto lift geometry: {error:?}")))?,
         extruders,
         layered_group,
+        variant_placeholders,
         current_nozzle_id: initial_nozzle_id,
         current_hotend: initial_hotend,
         initial_filaments,
@@ -207,11 +219,7 @@ pub(super) fn apply_post_filters(
     state: &motion::EmitState,
 ) -> Vec<u8> {
     let run_adaptive_pa = !traversal.resolved.views.full.process.print.spiral_mode.0
-        && state
-            .extruders
-            .ids()
-            .iter()
-            .any(|&tool| adaptive_pa::enabled(&traversal.resolved.views.full, tool));
+        && adaptive_pa::any_enabled(&traversal.resolved.views.full, state.extruders.ids());
     match (fan_mover_handle, run_adaptive_pa) {
         (None, false) => {}
         (Some(mover), false) => {
