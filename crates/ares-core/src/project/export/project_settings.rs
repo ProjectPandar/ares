@@ -97,7 +97,7 @@ pub(crate) fn erase_private_print_host_fields(raw: &mut ProjectSettingsRaw) {
 pub(crate) fn direct_stl_settings(
     project: &crate::Project,
 ) -> crate::project::raw_settings::ProjectSettingsRaw {
-    let mut raw = project.documents().project_settings_raw.clone();
+    let mut raw = project.cli_global_settings_raw();
     let print = &project.settings().project.print;
     let count = project.cli_filament_count();
     if count != 0 && !raw.contains_key("flush_volumes_matrix") {
