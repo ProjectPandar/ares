@@ -2,10 +2,11 @@
 
 mod roof_stack;
 
+use super::super::model_volumes::Volumes;
 use super::{
     infill_lines::{self, InfillLayer},
     initial_areas::offset_union,
-    rich_interface_placer::{RichInterfacePlacer, TipLayers},
+    rich_interface_placer::{LayerPlacer, TipLayers},
     tip_lines,
     tip_sampling::ensure_distance,
 };
@@ -22,11 +23,11 @@ pub(super) struct OverhangSample {
     pub(super) connect_length: Coord,
 }
 
-pub(super) fn sample(
+pub(super) fn sample<V: Volumes>(
     mut input: OverhangSample,
-    placer: &mut RichInterfacePlacer<'_, '_, '_>,
+    placer: &mut LayerPlacer<'_, V>,
     scale: CoordinateScale,
-) -> Result<(), ClipperError> {
+) -> Result<(), V::Error> {
     let mut lines = Vec::new();
     let mut roof_depth = 0;
     let mut generation_depth = 0;
@@ -34,13 +35,13 @@ pub(super) fn sample(
         (lines, roof_depth, generation_depth) = roof_stack::generate(&mut input, placer, scale)?;
     }
     if lines.is_empty() {
-        let config = placer.interface.config;
+        let config = placer.context.config;
         let supports_roof = roof_depth > 0;
         let continuous_tips = !supports_roof && input.large_horizontal_roof;
         let mut polylines = ensure_distance(
             infill_lines::generate(
                 &input.polygons,
-                placer.interface.parameters,
+                placer.context.parameters,
                 InfillLayer {
                     roof: supports_roof,
                     layer_index: input.layer_index - generation_depth,
@@ -113,15 +114,13 @@ pub(super) fn sample(
         )?;
     }
     if roof_depth >= input.layer_index && input.large_horizontal_roof {
-        placer
-            .interface
-            .add_roof_build_plate(input.polygons, roof_depth);
+        placer.add_roof_build_plate(input.polygons, roof_depth);
     } else {
         placer.add_points_along_lines(
             lines,
             TipLayers {
                 insert_layer: input.layer_index - roof_depth,
-                roof_tip_layers: if placer.force_tip_to_roof {
+                roof_tip_layers: if placer.context.force_tip_to_roof {
                     input.roof_layers - roof_depth
                 } else {
                     0
@@ -138,19 +137,19 @@ pub(super) fn sample(
     Ok(())
 }
 
-fn roof_lines(
+fn roof_lines<V>(
     area: &[Polygon],
-    placer: &RichInterfacePlacer<'_, '_, '_>,
+    placer: &LayerPlacer<'_, V>,
     layer_index: usize,
     scale: CoordinateScale,
 ) -> Result<Vec<Polyline>, ClipperError> {
     infill_lines::generate(
         area,
-        placer.interface.parameters,
+        placer.context.parameters,
         InfillLayer {
             roof: true,
             layer_index,
-            support_infill_distance: placer.interface.config.mesh.roof_line_distance,
+            support_infill_distance: placer.context.config.mesh.roof_line_distance,
         },
         scale,
     )
