@@ -129,7 +129,7 @@ pub(super) fn emit(
         let comment = first_travel_comment(
             state.options.gcode_comments,
             force_no_extrusion,
-            properties.feature,
+            properties.description_feature(),
         );
         approach::emit_needs_travel(
             output,
@@ -202,6 +202,8 @@ fn first_travel_comment(
             ("perimeter", false) => " ; move to first perimeter point",
             ("perimeter", true) => " ; move to first perimeter (bridge) point",
             ("ironing", false) => " ; move to first ironing point",
+            ("support ironing", false) => " ; move to first support ironing point",
+            ("support transition", false) => " ; move to first support transition point",
             ("support material", false) => " ; move to first support material point",
             ("support material interface", false) => {
                 " ; move to first support material interface point"

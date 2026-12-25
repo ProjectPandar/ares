@@ -64,7 +64,6 @@ pub(super) struct Input<'a> {
     pub(super) layer_tools: &'a super::super::tool_ordering::LayerTools,
     pub(super) objects: &'a mut [Vec<OrderedExtrusionLayer>],
     pub(super) support: &'a [Vec<InstalledSupportLayer>],
-    pub(super) raft: &'a mut [Vec<OrderedExtrusionLayer>],
 }
 
 pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::InstanceTour)> {
@@ -109,20 +108,7 @@ pub(super) fn build(input: Input<'_>) -> Vec<(usize, super::island_visits::Insta
                     .is_some();
             }
         }
-        let bodies = if let Some(index) = source.raft_layer {
-            let layer = &mut input.raft[source.object_index][index];
-            let mut repeated;
-            let layer = if replay {
-                repeated = layer.clone();
-                &mut repeated
-            } else {
-                layer
-            };
-            object::raft(layer, options, input.traversal, tools)
-                .into_iter()
-                .map(|(tool, layer)| ((tool, false), layer))
-                .collect()
-        } else if let Some(index) = source.object_layer {
+        let bodies = if let Some(index) = source.object_layer {
             let regions = input.traversal.objects[source.object_index].regions();
             let layer = &mut input.objects[source.object_index][index];
             // The consuming adapter replays additional copies, moving the last

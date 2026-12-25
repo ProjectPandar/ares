@@ -21,7 +21,6 @@ pub(super) fn layer_index(layers: &[LayerTools], z: f64) -> usize {
 pub(super) fn initialize_layers(
     traversal: &PreparedPostClassicTraversal,
     support: &[Vec<InstalledSupportLayer>],
-    raft: Option<&[Vec<crate::project_slice::raft::RaftLayerPlan>]>,
     brims: &[Option<BeltBrimPlan>],
 ) -> Vec<LayerTools> {
     let mut zs = traversal
@@ -30,9 +29,6 @@ pub(super) fn initialize_layers(
         .flat_map(|object| object.physical_layers().iter().map(|layer| layer.print_z))
         .chain(support.iter().flatten().map(|layer| layer.print_z))
         .collect::<Vec<_>>();
-    if let Some(plans) = raft {
-        zs.extend(plans.iter().flatten().map(|plan| plan.z.print_z));
-    }
     for brim in brims.iter().flatten() {
         zs.extend(brim.prologue.iter().map(|band| band.print_z));
     }
@@ -58,7 +54,6 @@ pub(super) fn collect_belt_brim(layers: &mut [LayerTools], brim: &BeltBrimPlan) 
 pub(super) fn initialize_layers_scoped(
     traversal: &PreparedPostClassicTraversal,
     support: &[Vec<InstalledSupportLayer>],
-    raft: Option<&[Vec<crate::project_slice::raft::RaftLayerPlan>]>,
     brim: Option<&BeltBrimPlan>,
     object: usize,
 ) -> Vec<LayerTools> {
@@ -68,9 +63,6 @@ pub(super) fn initialize_layers_scoped(
         .map(|layer| layer.print_z)
         .chain(support[object].iter().map(|layer| layer.print_z))
         .collect::<Vec<_>>();
-    if let Some(plans) = raft {
-        zs.extend(plans[object].iter().map(|plan| plan.z.print_z));
-    }
     if let Some(brim) = brim {
         zs.extend(brim.prologue.iter().map(|band| band.print_z));
     }

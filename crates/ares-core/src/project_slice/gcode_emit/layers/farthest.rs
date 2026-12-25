@@ -32,7 +32,6 @@ pub(super) struct LayerViews<'a> {
     pub(super) entries: &'a [LayerToPrint],
     pub(super) object_targets: Option<&'a ObjectTargets>,
     pub(super) support: &'a [Vec<InstalledSupportLayer>],
-    pub(super) raft: &'a [Vec<OrderedExtrusionLayer>],
     pub(super) instances: &'a [Vec<Instance>],
 }
 

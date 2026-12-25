@@ -92,13 +92,8 @@ pub(in crate::project_slice) fn emit_to_sink(
             )
         })
         .transpose()?;
-    let skirt = skirt::SkirtPlan::generate(
-        traversal,
-        &prepared.support_layers,
-        &brim,
-        &tower_corners,
-        schedule.raft.as_ref(),
-    )?;
+    let skirt =
+        skirt::SkirtPlan::generate(traversal, &prepared.support_layers, &brim, &tower_corners)?;
     let first_layer_center = footprint::first_layer_object_center(
         traversal,
         &schedule,
@@ -132,8 +127,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         process.gcode.enable_arc_fitting == crate::ArcFittingMode::Enabled
             && !process.print.spiral_mode.0,
     );
-    schedule.simplify_raft(traversal);
-    simplify_plugin::observe(traversal, prepared, schedule.raft.as_ref(), context)?;
+    simplify_plugin::observe(traversal, prepared, context)?;
     let path_conflict = conflict::check_print(
         traversal,
         &prepared.objects,

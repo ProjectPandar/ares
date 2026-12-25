@@ -5,15 +5,12 @@ use super::state::{EmitState, LayerGeometry};
 
 /// The existing support ledger retains orientation state per PrintObject
 /// and layer. Its ownership rewrite is separate from the infill port.
-/// Raft layers are separate upstream `Layer` entity sets: their ledger keys
-/// must not collide with the object layer keys of the same source object.
 /// Upstream layer entity set a shared-reversal ledger is keyed by: object
-/// layers, raft layers, and support layers are disjoint entity sets
+/// layers and support layers are disjoint entity sets
 /// (`PrintObject::layers()` / `m_support_layers`, Print.cpp:2103-2106).
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(in crate::project_slice::gcode_emit) enum SharedLayerId {
     Object(usize),
-    Raft(usize),
     Support(usize),
 }
 
