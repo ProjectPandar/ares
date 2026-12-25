@@ -195,6 +195,8 @@ mod sweep_stl_loaded_filament_ids_import;
 #[path = "runner/sweep_filament_dev_options.rs"]
 mod sweep_filament_dev_options;
 
+#[path = "runner/arranged_by_object_plate.rs"]
+mod arranged_by_object_plate;
 #[path = "runner/arranged_one_colour.rs"]
 mod arranged_one_colour;
 #[path = "runner/arranged_project_support.rs"]
