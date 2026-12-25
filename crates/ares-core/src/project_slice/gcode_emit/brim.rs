@@ -16,6 +16,7 @@ impl BrimPlan {
         traversal: &PreparedPostClassicTraversal,
         support: &[Vec<InstalledSupportLayer>],
         tower_exclusions: &[crate::geometry::ExPolygon],
+        print_extruders: &[usize],
         first_layer_regions: impl Fn(
             usize,
         )
@@ -63,6 +64,7 @@ impl BrimPlan {
                 traversal,
                 support,
                 first_layers[index],
+                print_extruders,
                 index,
                 owner::PlateMasks {
                     no_brim_area: &mut local_no_brim,
@@ -92,6 +94,7 @@ impl BrimPlan {
         traversal: &PreparedPostClassicTraversal,
         support: &[Vec<InstalledSupportLayer>],
         first_layer_regions: &[crate::project_slice::extrusion_islands::RegionToolUsage],
+        print_extruders: &[usize],
         object_index: usize,
         plate_masks: owner::PlateMasks<'_>,
     ) -> Result<Option<(owner::Area, Vec<crate::geometry::ExPolygon>)>, SliceError> {
@@ -218,19 +221,26 @@ impl BrimPlan {
         // Brim.cpp:497, libslic3r.h:106: double scale_ directly to float.
         let brim_width = scale.scaled_delta(brim_width_mm) as f32;
 
-        // Brim.cpp:501-508,635-665: automatic brim is an outer brim.
-        // First-layer tree contours or normal fill spacing coverage join
-        // the no-brim area independently of width selection.
-        let support_mask = if matches!(
-            options.brim_type,
-            ProcessBrimType::AutoBrim
-                | ProcessBrimType::OuterOnly
-                | ProcessBrimType::OuterAndInner
-                | ProcessBrimType::InnerOnly
-                | ProcessBrimType::BrimEars
-                | ProcessBrimType::Painted
-                | ProcessBrimType::LeadingEdgeOnly
-        ) {
+        // Brim.cpp:635-665: support no-brim mask applies only when the
+        // object's support extruder matches a resolved first-layer print
+        // extruder (virtual mixed slot IDs are absent from printExtruders).
+        let support_extruder = options.support_filament.0;
+        let support_matches = if support_extruder == 0 {
+            !print_extruders.is_empty()
+        } else {
+            usize::try_from(support_extruder - 1).is_ok_and(|id| print_extruders.contains(&id))
+        };
+        let support_mask = if support_matches
+            && matches!(
+                options.brim_type,
+                ProcessBrimType::AutoBrim
+                    | ProcessBrimType::OuterOnly
+                    | ProcessBrimType::OuterAndInner
+                    | ProcessBrimType::InnerOnly
+                    | ProcessBrimType::BrimEars
+                    | ProcessBrimType::Painted
+                    | ProcessBrimType::LeadingEdgeOnly
+            ) {
             match support.get(object_index).and_then(|layers| layers.first()) {
                 Some(first) => super::footprint::support_no_brim(first.inner_tree, first, scale)
                     .map_err(brim_geometry_error)?,
