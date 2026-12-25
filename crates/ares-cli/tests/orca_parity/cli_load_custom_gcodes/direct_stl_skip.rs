@@ -63,7 +63,16 @@ fn no_event_file_or_skip_flag_is_a_control() {
     compare(Events::None, Skip::Omitted);
 }
 
+#[test]
+fn bare_skip_with_slice_one_removes_only_custom_events() {
+    compare_selector("1", Events::Mixed, Skip::Before);
+}
+
 fn compare(events: Events, skip: Skip) {
+    compare_selector("0", events, skip);
+}
+
+fn compare_selector(selector: &str, events: Events, skip: Skip) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -72,7 +81,7 @@ fn compare(events: Events, skip: Skip) {
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let argv = fixture(&root, events, skip);
+    let argv = fixture(&root, selector, events, skip);
     fs::write(root.join("argv.json"), serde_json::to_vec(&argv).unwrap()).unwrap();
 
     let native = run(runner.bin(), &root, "native", &argv);
@@ -113,7 +122,7 @@ fn compare(events: Events, skip: Skip) {
     );
 }
 
-fn fixture(root: &Path, events: Events, skip: Skip) -> Vec<OsString> {
+fn fixture(root: &Path, selector: &str, events: Events, skip: Skip) -> Vec<OsString> {
     let presets = preset_files(root, "Creality", "Creality Ender-3 0.4 nozzle");
     let mut machine: Value = serde_json::from_slice(&fs::read(&presets[0]).unwrap()).unwrap();
     let start = machine["machine_start_gcode"].as_str().unwrap();
@@ -129,7 +138,7 @@ fn fixture(root: &Path, events: Events, skip: Skip) -> Vec<OsString> {
     if matches!(skip, Skip::Before) {
         argv.push("--skip-modified-gcodes".into());
     }
-    argv.extend(["--slice", "0"].map(OsString::from));
+    argv.extend(["--slice", selector].map(OsString::from));
     match skip {
         Skip::After => argv.push("--skip-modified-gcodes".into()),
         Skip::True => argv.push("--skip-modified-gcodes=true".into()),
