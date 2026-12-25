@@ -11,7 +11,7 @@ pub(super) fn load(
     args: &mut DirectSliceArgs,
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
-) -> Result<(Project, Vec<String>), CliFailure> {
+) -> Result<(Project, Vec<String>, Vec<String>), CliFailure> {
     let report = output.join("result.json");
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
@@ -39,6 +39,7 @@ pub(super) fn load(
     let mut inputs: Vec<(Arc<Vec<u8>>, String)> = Vec::with_capacity(args.inputs.len());
     let mut sources: Vec<String> = Vec::with_capacity(args.inputs.len());
     let mut preloaded = None;
+    let mut upward_machines = Vec::new();
     for (index, input_path) in args.inputs.iter().enumerate() {
         let (preloaded_bytes, preloaded_project) = if index == 0 {
             admission.take_saved_with_bytes()
@@ -46,6 +47,9 @@ pub(super) fn load(
             (None, None)
         };
         if let Some(project) = preloaded_project {
+            if let Some(project) = project.project() {
+                upward_machines = project.upward_compatible_machine().to_vec();
+            }
             preloaded = project.into_project().map_err(|error| {
                 slice_error_to_failure(
                     error,
@@ -126,7 +130,7 @@ pub(super) fn load(
             0,
         ),
     })?;
-    Ok((project, sources))
+    Ok((project, sources, upward_machines))
 }
 
 fn source_string(path: &OsStr) -> String {
