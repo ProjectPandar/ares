@@ -28,6 +28,8 @@ mod ordinary_arrange_modifiers;
 mod route_actions;
 #[path = "cli_assemble/route_harness.rs"]
 mod route_harness;
+#[path = "cli_assemble/saved_assemble.rs"]
+mod saved_assemble;
 
 use std::{
     fs,
