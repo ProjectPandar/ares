@@ -75,8 +75,127 @@ fn unsliced_export_drops_further_unreachable_split_members() {
     }
 }
 
+#[test]
+fn unsliced_export_and_slice_flat_sheets_use_convex_hull_plate_box_and_log_failures() {
+    let Some(runner) = runner() else {
+        return;
+    };
+    let root = runner.work_dir().join("split-flat-two-sheets");
+    let bytes =
+        fs::read(repo_root().join("tests/parity/planar-cut/split-flat-two-sheets.3mf")).unwrap();
+    assert_hull_export_and_slice(&runner, &root, &bytes, 2, true);
+}
+
+#[test]
+fn unsliced_export_and_slice_duplicate_minimal_logs_single_convex_hull_failure() {
+    let Some(runner) = runner() else {
+        return;
+    };
+    let root = runner.work_dir().join("duplicate-minimal-hull");
+    let bytes =
+        fs::read(repo_root().join("tests/parity/arrange-hull/duplicate-minimal.3mf")).unwrap();
+    assert_hull_export_and_slice(&runner, &root, &bytes, 1, false);
+}
+
 fn runner() -> Option<OrcaRunner> {
     OrcaRunner::from_env().unwrap()
+}
+
+fn assert_hull_export_and_slice(
+    runner: &OrcaRunner,
+    root: &Path,
+    input: &[u8],
+    expected_hull_lines: usize,
+    ignore_nozzle_ub: bool,
+) {
+    let export_root = root.join("export");
+    let (native_code, native_log) = run_cli_capture(
+        (&export_root, "native"),
+        runner.bin(),
+        input,
+        &["--export-3mf", "export.3mf", "--outputdir", "out"],
+        ignore_nozzle_ub,
+    );
+    let (ares_code, ares_log) = run_cli_capture(
+        (&export_root, "ares"),
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        input,
+        &["--export-3mf", "export.3mf", "--outputdir", "out"],
+        ignore_nozzle_ub,
+    );
+    assert_eq!(native_code, Some(0));
+    assert_eq!(ares_code, native_code);
+    assert_eq!(
+        native_log
+            .iter()
+            .filter(|line| line.as_str() == "its_convex_hull: Unable to create convex hull")
+            .count(),
+        expected_hull_lines,
+        "unexpected native hull failure count in {export_root:?}: {native_log:?}"
+    );
+    assert_eq!(ares_log, native_log, "export 00000.log in {export_root:?}");
+    let native_archive = archive_members(&export_root.join("native/out/export.3mf"));
+    let ares_archive = archive_members(&export_root.join("ares/out/export.3mf"));
+    compare_archive_members(
+        &native_archive,
+        &ares_archive,
+        &export_root.join("ares/out/export.3mf"),
+    );
+
+    let slice_root = root.join("slice");
+    let (native_code, native_log) = run_cli_capture(
+        (&slice_root, "native"),
+        runner.bin(),
+        input,
+        &["--slice", "0", "--outputdir", "out"],
+        ignore_nozzle_ub,
+    );
+    let (ares_code, ares_log) = run_cli_capture(
+        (&slice_root, "ares"),
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        input,
+        &["--slice", "0", "--outputdir", "out"],
+        ignore_nozzle_ub,
+    );
+    assert_eq!(ares_code, native_code, "slice exit in {slice_root:?}");
+    assert_eq!(ares_log, native_log, "slice 00000.log in {slice_root:?}");
+}
+
+fn run_cli_capture(
+    (root, label): (&Path, &str),
+    bin: &Path,
+    input: &[u8],
+    args: &[&str],
+    ignore_nozzle_ub: bool,
+) -> (Option<i32>, Vec<String>) {
+    let cwd = root.join(label);
+    fs::create_dir_all(cwd.join("out")).unwrap();
+    fs::write(cwd.join("input.3mf"), input).unwrap();
+    let result = std::process::Command::new(bin)
+        .current_dir(&cwd)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(args)
+        .arg("input.3mf")
+        .output()
+        .unwrap();
+    let log = fs::read_to_string(cwd.join("00000.log")).unwrap_or_default();
+    let lines = log
+        .lines()
+        .filter(|line| {
+            !line.contains("error_code 65550")
+                && !line.contains("error_code 65542")
+                && !line.contains("glfwInit return error")
+                && !line.contains("Failed to detect any supported platform")
+                && !line.contains("Failed to create GLFW window")
+                && !line.contains("OpenGL context unavailable")
+                && !(ignore_nozzle_ub
+                    && line
+                        .starts_with("get_extruder_variant_string, unsupported NozzleVolumeType="))
+        })
+        .map(str::to_owned)
+        .collect();
+    (result.status.code(), lines)
 }
 
 fn assert_same_export(runner: &OrcaRunner, root: &Path, input: &[u8]) {
