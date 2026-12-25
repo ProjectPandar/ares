@@ -101,6 +101,25 @@ pub(super) fn non_emitting_mask(
     Ok(mask)
 }
 
+/// `ModelVolume::extruder_id()` (`Model.cpp:2690-2701`): a missing or zero
+/// part extruder falls back to the object, whose missing value is 1 but whose
+/// explicit zero stays zero.
+fn volume_extruder(object: &crate::ProjectObject, volume: &crate::ProjectVolume) -> i32 {
+    volume
+        .region_overrides()
+        .extruder
+        .filter(|value| value.0 != 0)
+        .map_or_else(
+            || {
+                object
+                    .region_overrides()
+                    .extruder
+                    .map_or(1, |value| value.0)
+            },
+            |value| value.0,
+        )
+}
+
 pub(super) fn volume_materials(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
@@ -114,28 +133,22 @@ pub(super) fn volume_materials(
         .object
         .identity();
     let object = &traversal.project.objects()[source_index];
-    let object_extruder = object
-        .region_overrides()
-        .extruder
-        .map_or(1, |value| value.0);
     object
         .volumes()
         .iter()
         .enumerate()
-        .filter_map(|(index, volume)| {
-            let extruder = volume
-                .region_overrides()
-                .extruder
-                .map_or(object_extruder, |value| value.0);
-            (extruder > 0).then(|| {
-                (
-                    index,
-                    filament_types
-                        .get(extruder as usize - 1)
-                        .cloned()
-                        .unwrap_or_default(),
-                )
-            })
+        .map(|(index, volume)| {
+            let extruder = volume_extruder(object, volume);
+            // `Model.cpp:3292`: key 0 carries filament 1's material.
+            let filament = match extruder {
+                0 => 0,
+                value if value > 0 => value as usize - 1,
+                _ => usize::MAX,
+            };
+            (
+                index,
+                filament_types.get(filament).cloned().unwrap_or_default(),
+            )
         })
         .collect()
 }
@@ -168,19 +181,12 @@ pub(super) fn object_adhesion(
         })
         .map(|(_, region)| region.options.outer_wall_filament_id.0);
     let object = &traversal.project.objects()[input.identity().0];
-    let object_extruder = object
-        .region_overrides()
-        .extruder
-        .map_or(1, |value| value.0);
     // volume_materials retains model order. Last matching volume wins;
     // unused configured filaments and non-extruding regions do not vote.
     volume_materials
         .iter()
         .rfind(|(index, _)| {
-            let extruder = object.volumes()[*index]
-                .region_overrides()
-                .extruder
-                .map_or(object_extruder, |value| value.0);
+            let extruder = volume_extruder(object, &object.volumes()[*index]);
             extruders.clone().any(|used| used == extruder)
         })
         .map_or(1.0, |(_, name)| {
