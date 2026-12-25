@@ -13,14 +13,12 @@ mod mixed_filament;
 mod placement;
 pub(super) use placement::prints_by_object;
 mod print_volume;
-mod probe;
 mod report;
 mod validation;
 pub(super) use entry::prepare_project_source;
 pub(crate) use print_volume::{
     BedShape, Circle, PrintVolume, global_bed_points, instance_partly_outside,
 };
-pub(super) use probe::probe_project_source;
 use report::ReportConfig;
 pub(super) use validation::{PlateValidation, prepare_loaded_project_slice_with_validation};
 
