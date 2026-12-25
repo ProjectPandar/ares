@@ -14,7 +14,7 @@ pub(super) fn tail(prelude: &Prelude<'_>) -> WipeTail {
         full,
         gcode,
         filament,
-        physical,
+        heads,
         ..
     } = prelude;
     let retract_before_wipe = gcode
@@ -41,7 +41,7 @@ pub(super) fn tail(prelude: &Prelude<'_>) -> WipeTail {
             .print
             .nozzle_diameter
             .0
-            .get(*physical)
+            .get(heads.live)
             .or_else(|| full.project.print.nozzle_diameter.0.first())
             .map_or(0.4, |value| value.0),
     }

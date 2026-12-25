@@ -16,7 +16,7 @@ pub(super) fn apply(options: &mut MotionOptions, prelude: &Prelude<'_>, runtime:
     let Prelude {
         gcode,
         filament,
-        physical,
+        heads,
         retraction_speed,
         deretraction_speed,
         ..
@@ -42,7 +42,7 @@ pub(super) fn apply(options: &mut MotionOptions, prelude: &Prelude<'_>, runtime:
         .unwrap_or_default();
     // Extruder::travel_slope alone uses physical extruder_id(), not m_id.
     options.travel_slope_radians =
-        float(&gcode.travel_slope, *physical) * std::f64::consts::PI / 180.0;
+        float(&gcode.travel_slope, heads.live) * std::f64::consts::PI / 180.0;
     // The runtime view has the overrides and the filament map applied (Print.cpp:4730-4749).
     let print = &runtime.project.print;
     options.wipe = at(&print.wipe.0, filament).is_some_and(|value| value.0);
