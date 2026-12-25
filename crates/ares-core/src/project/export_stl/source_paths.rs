@@ -62,7 +62,9 @@ pub fn export_stls_arranged_with_source_paths<'a>(
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
     arranged::export_stls_arranged_inner(
-        inputs,
+        inputs
+            .into_iter()
+            .map(|(bytes, filename)| arranged::ArrangedInput::Bytes { bytes, filename }),
         &source_paths,
         presets,
         ArrangedExportOptions {
@@ -85,11 +87,39 @@ pub fn export_stls_arranged_with_unit_conversion_and_source_paths<'a>(
 ) -> Result<Vec<StlExport>, SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
     arranged::export_stls_arranged_inner(
-        inputs,
+        inputs
+            .into_iter()
+            .map(|(bytes, filename)| arranged::ArrangedInput::Bytes { bytes, filename }),
         &source_paths,
         presets,
         ArrangedExportOptions {
             convert_unit: true,
+            arrange,
+            orient: options.orient,
+            arrange_options: (options.allow_rotations, options.align_to_y_axis),
+            repair: options.repair,
+        },
+    )
+}
+
+/// Arranged export of every STL already parsed by CLI admission.
+pub fn export_stls_arranged_from_imported(
+    inputs: impl IntoIterator<Item = (crate::ImportedStl, String)>,
+    input_paths: &[String],
+    presets: LoadSettingsRequest<'_>,
+    (arrange, options, convert_unit): (crate::CliArrangeMode, StlArrangeOptions, bool),
+) -> Result<Vec<StlExport>, SliceError> {
+    arranged::export_stls_arranged_inner(
+        inputs
+            .into_iter()
+            .map(|(model, filename)| arranged::ArrangedInput::Loaded {
+                model: Box::new(model),
+                filename,
+            }),
+        input_paths,
+        presets,
+        ArrangedExportOptions {
+            convert_unit,
             arrange,
             orient: options.orient,
             arrange_options: (options.allow_rotations, options.align_to_y_axis),

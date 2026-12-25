@@ -48,6 +48,7 @@ pub(super) fn preview_box(
     config: &DynamicPrintConfig,
     (width, depth, height): (f32, f32, f32),
     brim: f32,
+    is_bbl: bool,
 ) -> Option<([f32; 2], [f32; 2], f32)> {
     if depth < 0.01 {
         return None;
@@ -57,7 +58,7 @@ pub(super) fn preview_box(
     if brim > 0.0 {
         let outline = first_layer_outline(
             config,
-            resolve_wipe_tower_type(config),
+            resolve_wipe_tower_type(config, is_bbl),
             (f64::from(width), f64::from(depth), f64::from(height)),
         );
         let delta = (brim / 1e-6_f32) as i64 as f32;

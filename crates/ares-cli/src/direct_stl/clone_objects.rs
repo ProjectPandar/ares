@@ -19,7 +19,7 @@ pub(crate) fn resolve_route(args: &DirectSliceArgs) {
     }
 }
 
-pub(super) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
+pub(crate) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<(), CliFailure> {
     // OrcaSlicer.cpp:1677–1690 checks prerequisites before reading the input files.
     if args.clone_objects.is_empty() {
         return Ok(());
@@ -39,6 +39,20 @@ pub(super) fn admit(args: &mut DirectSliceArgs, output: &Path) -> Result<(), Cli
         return Err(invalid(output));
     }
     Ok(())
+}
+
+/// OrcaSlicer.cpp:1742-1749 refuses both options once it reaches a leading 3MF.
+pub(crate) fn reject_first_3mf(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+) -> Result<(), CliFailure> {
+    if args.clone_objects.is_empty() && args.load_filament_ids.is_empty() {
+        return Ok(());
+    }
+    args.diagnostics.error(format_args!(
+        "can not load 3mf when set loaded_filament_ids or clone_objects"
+    ));
+    Err(invalid(output))
 }
 
 pub(super) fn active(args: &DirectSliceArgs) -> bool {
