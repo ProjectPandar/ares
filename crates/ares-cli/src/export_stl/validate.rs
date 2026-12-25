@@ -83,6 +83,11 @@ pub(super) struct ExportRequest<'a> {
     pub(super) arrange_options: (bool, Option<bool>),
     pub(super) allow_multicolor_oneplate: Option<bool>,
     pub(super) allow_newer_file: bool,
+    pub(super) uptodate: bool,
+    pub(super) uptodate_settings: Option<&'a str>,
+    pub(super) uptodate_filaments: Option<&'a str>,
+    pub(super) enable_timelapse: bool,
+    pub(super) skip_modified_gcodes: bool,
     pub(super) load_settings: Vec<&'a str>,
     pub(super) load_filaments: Vec<&'a str>,
     /// `OrcaSlicer.cpp:4254-4262`, due once the input files are read.

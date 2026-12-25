@@ -11,6 +11,8 @@ pub struct CliInspectOptions<'a> {
     pub orient: bool,
     pub ensure_on_bed: bool,
     pub repair: bool,
+    pub enable_timelapse: bool,
+    pub saved_refreshed: bool,
     pub preloaded: Option<Project>,
 }
 
@@ -135,7 +137,9 @@ fn build_inspect_project(
     let loaded_sources = options.loaded_sources;
     let merged = Project::from_cli_models(models);
     let saved_first = merged.merged_saved_first || merged.documents().bbl_family_3mf;
-    let mut project = if saved_first && preset_settings.is_empty() && preset_filaments.is_empty() {
+    let mut project = if saved_first
+        && (options.saved_refreshed || (preset_settings.is_empty() && preset_filaments.is_empty()))
+    {
         merged
     } else {
         let unarranged = if saved_first {
@@ -167,7 +171,12 @@ fn build_inspect_project(
             Ok,
         )?
     };
-    project = project.recenter_cli_once(None, false)?;
+    project = project.recenter_cli_once(None, options.enable_timelapse)?;
+    if options.saved_refreshed {
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+    }
     project.apply_cli_saved_transforms(None, options.transforms)?;
     if options.repair {
         project.repair_volumes()?;

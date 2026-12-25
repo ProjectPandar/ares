@@ -39,6 +39,15 @@ impl Project {
         Ok(self)
     }
 
+    /// Apply CLI bed recentering and config validation (`OrcaSlicer.cpp:4277-4284,4602-4714`)
+    /// to an already-refreshed saved project before inspection/info output.
+    pub fn prepare_cli_saved(mut self, enable_timelapse: bool) -> Result<Self, SliceError> {
+        self = self.recenter_cli_once(None, enable_timelapse)?;
+        self.settings()
+            .validate_loaded_config(&self.documents().project_settings_raw, true)?;
+        Ok(self)
+    }
+
     /// `OrcaSlicer.cpp:1899-1921`: the bed `raw` describes before presets merge into it.
     pub(crate) fn capture_cli_refresh_bed(&self, raw: &ProjectSettingsRaw) -> Option<SavedCliBed> {
         self.documents.bbl_family_3mf.then(|| SavedCliBed {

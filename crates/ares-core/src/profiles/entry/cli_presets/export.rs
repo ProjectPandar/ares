@@ -13,17 +13,23 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
+        (uptodate, enable_timelapse): (bool, bool),
     ) -> Result<Project, SliceError> {
-        let loaded = self
+        let mut loaded = self
             .loaded
             .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
-        let retained =
-            refresh.map(|presets| crate::profiles::ProjectPresetRefresh::native(presets, false));
+        if uptodate && request.settings.is_empty() && !loaded.is_bbl_family_3mf() {
+            loaded.clear_print_compatible_printers()?;
+        }
+        let retained = refresh.map(|presets| {
+            crate::profiles::ProjectPresetRefresh::native(presets, false)
+                .with_cli_uptodate(uptodate)
+        });
         crate::profiles::project_for_3mf_export(
-            (self.input.as_slice(), request, &ConfigOverrides::default()),
+            (self.input.as_slice(), request, request.overrides),
             loaded,
             retained,
-            catalog,
+            (catalog, enable_timelapse),
         )
         .map(|(project, _)| project)
     }
@@ -68,7 +74,7 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            catalog,
+            (catalog, false),
         )?;
         export_prepared_settings(
             &project,
