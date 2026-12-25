@@ -2,6 +2,9 @@
 
 use std::fs;
 
+#[path = "cli_transform_combinations/bbl_plain_and_saved_arrange.rs"]
+mod bbl_plain_and_saved_arrange;
+
 const PRESETS: [&str; 4] = [
     "--load-settings",
     "tests/parity/cli-explicit-machine-limits/machine.json;tests/parity/cli-explicit-machine-limits/process.json",
@@ -327,84 +330,6 @@ fn transform_combinations_match_native() {
             name: "inspect-plane-order-saved-rotate-y",
             args: &["--inspect-mesh", "--rotate-y", "30"],
             inputs: &[prism],
-            presets: false,
-            ignore_orientation_stdout: false,
-        },
-        Case {
-            name: "saved-assemble-arrange1-slice0",
-            args: &["--slice", "0", "--assemble", "--arrange", "1"],
-            inputs: &[(
-                "inch.3mf",
-                "tests/parity/export-stl-saved-project/saved.3mf",
-            )],
-            presets: true,
-            ignore_orientation_stdout: false,
-        },
-        Case {
-            name: "saved-assemble-scale-arrange1-slice0",
-            args: &[
-                "--assemble",
-                "--scale",
-                "0.5",
-                "--slice",
-                "0",
-                "--arrange",
-                "1",
-            ],
-            inputs: &[(
-                "inch.3mf",
-                "tests/parity/export-stl-saved-project/saved.3mf",
-            )],
-            presets: true,
-            ignore_orientation_stdout: false,
-        },
-        Case {
-            name: "saved-assemble-arrange0-slice0",
-            args: &["--slice", "0", "--assemble", "--arrange", "0"],
-            inputs: &[(
-                "inch.3mf",
-                "tests/parity/export-stl-saved-project/saved.3mf",
-            )],
-            presets: true,
-            ignore_orientation_stdout: false,
-        },
-        Case {
-            name: "saved-assemble-noarrange-slice0",
-            args: &["--slice", "0", "--assemble"],
-            inputs: &[(
-                "inch.3mf",
-                "tests/parity/export-stl-saved-project/saved.3mf",
-            )],
-            presets: true,
-            ignore_orientation_stdout: false,
-        },
-        Case {
-            name: "saved-assemble-info",
-            args: &["--info", "--assemble"],
-            inputs: &[(
-                "two.3mf",
-                "tests/parity/interface-shells/two-region-prism.3mf",
-            )],
-            presets: false,
-            ignore_orientation_stdout: false,
-        },
-        Case {
-            name: "stl-assemble-info",
-            args: &["--info", "--assemble"],
-            inputs: &[cube],
-            presets: true,
-            ignore_orientation_stdout: false,
-        },
-        Case {
-            name: "saved-stl-info-input-order",
-            args: &["--info"],
-            inputs: &[
-                (
-                    "conv.3mf",
-                    "tests/parity/interface-shells/two-region-prism.3mf",
-                ),
-                ("big.stl", "tests/parity/overhang.stl"),
-            ],
             presets: false,
             ignore_orientation_stdout: false,
         },
