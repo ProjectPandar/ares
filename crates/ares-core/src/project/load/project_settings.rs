@@ -15,17 +15,61 @@ pub(super) fn read_project_settings(
         match ProjectSettingsRaw::from_embedded_json(&bytes) {
             Ok(loaded) => loaded,
             Err(error) => {
-                let reason = if bytes.trim_ascii() == b"{" {
-                    "[json.exception.parse_error.101] parse error at line 1, column 2: syntax error while parsing object key - unexpected end of input; expected string literal".to_owned()
-                } else {
-                    format!("[json.exception.parse_error.101] parse error: {error}")
-                };
+                let reason = format_embedded_parse_error(&bytes, &error);
                 let mut raw = ProjectSettingsRaw::default();
                 raw.set_embedded_parse_error(reason);
                 (raw, Vec::new())
             }
         }
     }))
+}
+
+fn format_embedded_parse_error(bytes: &[u8], error: &dyn std::fmt::Display) -> String {
+    if bytes.trim_ascii() == b"{" {
+        return "[json.exception.parse_error.101] parse error at line 1, column 2: syntax error while parsing object key - unexpected end of input; expected string literal".to_owned();
+    }
+    if let Some(reason) = unclosed_string_error(bytes) {
+        return reason;
+    }
+    format!("[json.exception.parse_error.101] parse error: {error}")
+}
+
+/// Mirror `nlohmann::detail::lexer::scan_string` (`json.hpp`) for a JSON string
+/// truncated at EOF: report 1-based line/column of EOF and the raw slice from
+/// the opening quote to EOF.
+fn unclosed_string_error(bytes: &[u8]) -> Option<String> {
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut string_start = 0usize;
+    let mut line = 1usize;
+    let mut column = 1usize;
+    for (index, &byte) in bytes.iter().enumerate() {
+        if byte == b'\n' {
+            line += 1;
+            column = 1;
+        } else {
+            column += 1;
+        }
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+        } else if byte == b'"' {
+            in_string = true;
+            string_start = index;
+        }
+    }
+    if !in_string {
+        return None;
+    }
+    let last_read = std::str::from_utf8(&bytes[string_start..]).ok()?;
+    Some(format!(
+        "[json.exception.parse_error.101] parse error at line {line}, column {column}: syntax error while parsing value - invalid string: missing closing quote; last read: '{last_read}'"
+    ))
 }
 
 /// Read embedded project settings for paths that use the saved-export

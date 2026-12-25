@@ -290,6 +290,11 @@ fn admit_first(
             }
             Ok(project) => project,
             Err(error) => {
+                if let Some(diagnostics) = diagnostics
+                    && is_unopenable_3mf(&error)
+                {
+                    diagnostics.cannot_open_file(first);
+                }
                 let path = report.unwrap_or_else(|| Path::new("result.json"));
                 let failure = match error {
                     SliceError::ModelRead(_) if !legacy_model_read => {
@@ -326,6 +331,9 @@ fn admit_first(
     if let Some(diagnostics) = diagnostics
         && let Some(loaded) = project.project()
     {
+        if let Some(reason) = loaded.embedded_settings_parse_error() {
+            diagnostics.embedded_settings_parse_error(reason);
+        }
         for _ in 0..loaded.failed_convex_hull_count() {
             diagnostics.convex_hull_failed();
         }
@@ -370,4 +378,17 @@ fn report_failure(failure: CliFailure, report: Option<&Path>) -> Result<Admissio
         Some(_) => Err(failure),
         None => failure.report_without_result(),
     }
+}
+
+fn is_unopenable_3mf(error: &SliceError) -> bool {
+    let SliceError::ModelRead(inner) = error else {
+        return false;
+    };
+    matches!(inner.as_ref(), SliceError::EmptyInput)
+        || matches!(
+            inner.as_ref(),
+            SliceError::InvalidInput(message)
+                if message.starts_with("invalid project archive:")
+                    && !message.starts_with("invalid project archive: entry ")
+        )
 }

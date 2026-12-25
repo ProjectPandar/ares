@@ -50,4 +50,10 @@ impl DiagnosticLog {
             "its_convex_hull: Unable to create convex hull"
         ));
     }
+
+    pub(crate) fn cannot_open_file(&mut self, path: &std::path::Path) {
+        // bbs_3mf.cpp:1843 logs without a space before the resolved path.
+        let path = crate::positional_warnings::resolve_input(path);
+        self.error(format_args!("Unable to open the file{}", path.display()));
+    }
 }
