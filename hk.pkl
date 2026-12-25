@@ -9,7 +9,7 @@ local pre_commit_steps = new Mapping<String, Step> {
   ["web-fmt"] {
     dir = "web"
     glob = List("packages/**", "app/**", "e2e/**", "pages/**")
-    exclude = List("**/dist/**", "packages/ares-wasm-js/src/wasm/**")
+    exclude = List("**/dist/**", "**/*.svg", "packages/ares-wasm-js/src/wasm/**")
     check = "bun fmt --no-script --check {{files}}"
     fix = "bun fmt --no-script {{files}}"
   }
