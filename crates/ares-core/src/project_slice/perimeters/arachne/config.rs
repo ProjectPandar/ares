@@ -160,7 +160,12 @@ fn make_paths_params(
     };
     Ok(ArachneWallParams {
         min_feature_size: scaled_percent(object.min_feature_size.0)?,
-        min_length_factor: object.min_length_factor.0,
+        // `WallToolPaths.cpp:55-58`: a factor of 0 reads as unset.
+        min_length_factor: if object.min_length_factor.0 == 0.0 {
+            0.5
+        } else {
+            object.min_length_factor.0
+        },
         min_bead_width: if layer_id == 0 {
             scaled_percent(object.initial_layer_min_bead_width.0)?
         } else {
