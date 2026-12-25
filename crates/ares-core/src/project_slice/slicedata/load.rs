@@ -40,7 +40,7 @@ pub(in crate::project_slice) struct LoadedEntry {
 
 pub(in crate::project_slice) struct SliceDataAccess<'a> {
     pub(in crate::project_slice) load: Option<&'a mut SliceDataLoad>,
-    pub(in crate::project_slice) fallback: Option<&'a dyn Fn(u32, i32)>,
+    pub(in crate::project_slice) fallback: Option<&'a dyn Fn(crate::SliceDataFallback)>,
 }
 
 impl SliceDataAccess<'_> {
@@ -70,15 +70,23 @@ pub(in crate::project_slice) fn admit_plate(
     if let Some(fallback) = access.fallback
         && !load.has_plate_dir(plate)
     {
-        fallback(plate, -55);
+        fallback(crate::SliceDataFallback::PlateError { plate, ret: -55 });
         load.remove_plate(plate);
         return Ok(());
     }
     match resolve(project, resolved, Some(&*load)) {
-        Ok(_) => Ok(()),
+        Ok(entries) => {
+            if let Some(fallback) = access.fallback {
+                warn_missing_shared_objects(project, resolved, entries.as_deref(), fallback);
+            }
+            Ok(())
+        }
         Err(SliceError::SliceData(error)) => {
             if let Some(fallback) = access.fallback {
-                fallback(plate, error.cli_code());
+                fallback(crate::SliceDataFallback::PlateError {
+                    plate,
+                    ret: error.cli_code(),
+                });
                 load.remove_plate(plate);
                 Ok(())
             } else {
@@ -86,6 +94,41 @@ pub(in crate::project_slice) fn admit_plate(
             }
         }
         Err(error) => Err(error),
+    }
+}
+
+/// Emits `Print.cpp:3405` for objects without cached layers and without a shared twin.
+fn warn_missing_shared_objects(
+    project: &Project,
+    resolved: &BoundedResolvedProjectConfig,
+    entries: Option<&[LoadedEntry]>,
+    fallback: &dyn Fn(crate::SliceDataFallback),
+) {
+    let reuse_shared = !resolved.views.full.printer.remaining.belt_printer.0;
+    let layout = crate::project_slice::shared::SharedLayout::new(&resolved.objects, reuse_shared);
+    let mut loaded_owners = std::collections::BTreeSet::new();
+    for entry in entries.into_iter().flatten() {
+        if let Some(owner) = layout.owner_of((entry.source_object_index, entry.transform_index)) {
+            loaded_owners.insert(owner);
+        }
+    }
+    for resolved_object in &resolved.objects {
+        let source = &project.objects()[resolved_object.source_object_index];
+        let loaded_id = source
+            .instances()
+            .first()
+            .and_then(|instance| instance.loaded_label_id())
+            .unwrap_or(0);
+        for transform_index in 0..resolved_object.print_objects.len() {
+            let Some(owner) =
+                layout.owner_of((resolved_object.source_object_index, transform_index))
+            else {
+                continue;
+            };
+            if loaded_owners.insert(owner) {
+                fallback(crate::SliceDataFallback::MissingSharedObject { loaded_id });
+            }
+        }
     }
 }
 

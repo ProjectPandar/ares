@@ -96,7 +96,7 @@ pub(super) async fn export_stl(
     let [model] = models.as_slice() else {
         let fallbacks = std::cell::RefCell::new(Vec::new());
         let plates_result = {
-            let log_slicedata = |plate, ret| fallbacks.borrow_mut().push((plate, ret));
+            let log_slicedata = |event| fallbacks.borrow_mut().push(event);
             match ares_core::slice_stl_models_with_load_settings(
                 models,
                 stl_slice_request(
@@ -168,7 +168,7 @@ pub(super) async fn export_stl(
         );
     }
     let fallbacks = std::cell::RefCell::new(Vec::new());
-    let log_slicedata = |plate, ret| fallbacks.borrow_mut().push((plate, ret));
+    let log_slicedata = |event| fallbacks.borrow_mut().push(event);
     let processed = match ares_core::slice_stl_with_load_settings_for_export(
         model,
         stl_slice_request(
@@ -287,9 +287,12 @@ fn stl_context<'a>(
     }
 }
 
-fn flush_fallbacks(fallbacks: Vec<(u32, i32)>, log: &mut crate::diagnostics::DiagnosticLog) {
-    for (plate, ret) in fallbacks {
-        log.slicedata_load_fallback(plate, ret);
+fn flush_fallbacks(
+    fallbacks: Vec<ares_core::SliceDataFallback>,
+    log: &mut crate::diagnostics::DiagnosticLog,
+) {
+    for event in fallbacks {
+        log.slicedata_load_fallback(event);
     }
 }
 

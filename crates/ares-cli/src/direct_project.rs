@@ -221,7 +221,7 @@ pub(super) async fn run(
         diagnostics.borrow_mut().gcode_diagnostic(directory, event)
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
-    let log_slicedata = |plate, ret| diagnostics.borrow_mut().slicedata_load_fallback(plate, ret);
+    let log_slicedata = |event| diagnostics.borrow_mut().slicedata_load_fallback(event);
     let context = context
         .with_cli_slicedata_fallback(&log_slicedata)
         .with_cli_bed_reduction(&log_bed)

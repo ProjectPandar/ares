@@ -144,10 +144,10 @@ impl SliceLog<'_, '_> {
         }
     }
 
-    pub(super) fn slicedata_fallback(&self) -> impl Fn(u32, i32) + '_ {
-        move |plate, ret| {
+    pub(super) fn slicedata_fallback(&self) -> impl Fn(ares_core::SliceDataFallback) + '_ {
+        move |event| {
             if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
-                log.slicedata_load_fallback(plate, ret);
+                log.slicedata_load_fallback(event);
             }
         }
     }
