@@ -256,3 +256,5 @@ mod empty_list_fixes;
 mod followup;
 #[path = "config_chain8/lead_rework.rs"]
 mod lead_rework;
+#[path = "config_chain8/saved_filament_vectors.rs"]
+mod saved_filament_vectors;
