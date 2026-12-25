@@ -339,12 +339,12 @@ pub(super) fn run(
                         // OrcaSlicer.cpp:7114,7141–7156: process threw before this plate's warnings were recorded.
                         error.report.warnings.clear();
                     }
-                    if directory.is_some_and(|dir| !dir.as_os_str().is_empty())
+                    if let Some(dir) = directory.filter(|dir| !dir.as_os_str().is_empty())
                         && let SliceError::ToolpathOutsidePrintableArea { .. } = reason.as_ref()
                         && let Some(write_error) = crate::failure::slicing::stage_retained_gcode(
                             &reason,
                             output_name.borrow().as_ref(),
-                            &result_path,
+                            &dir.join(format!("plate_{plate}.gcode")),
                             diagnostics.as_deref_mut(),
                         )
                     {
