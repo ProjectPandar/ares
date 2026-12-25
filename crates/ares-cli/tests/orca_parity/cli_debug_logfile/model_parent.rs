@@ -19,14 +19,29 @@ fn a_model_slice_creates_the_missing_directory() {
         ("export-stl-direct/cube.obj", "1"),
         ("export-stl-direct/cube.amf", "1"),
     ] {
-        compare(model, selection, "out", (0, CREATED));
+        compare(model, &["--slice", selection], "out", (0, CREATED));
+    }
+}
+
+#[test]
+fn an_assembly_creates_the_missing_directory() {
+    for flags in [
+        &["--assemble", "--slice", "1"][..],
+        &["--assemble", "--slice", "0", "--arrange", "1"],
+    ] {
+        compare("cube10.stl", flags, "out", (0, CREATED));
     }
 }
 
 #[test]
 fn a_model_slice_refuses_a_directory_without_a_parent() {
     for selection in ["1", "0"] {
-        compare("cube10.stl", selection, "missing/out", (156, FAILED));
+        compare(
+            "cube10.stl",
+            &["--slice", selection],
+            "missing/out",
+            (156, FAILED),
+        );
     }
 }
 
@@ -35,10 +50,10 @@ fn a_model_slice_refuses_a_file_as_directory() {
     let log = format!(
         "G-code export to occupied/plate_1.gcode failed.\nCannot open the file for writing.\n\n{FAILED}"
     );
-    compare("cube10.stl", "1", "occupied", (156, &log));
+    compare("cube10.stl", &["--slice", "1"], "occupied", (156, &log));
 }
 
-fn compare(model: &str, selection: &str, directory: &str, (exit, log): (i32, &str)) {
+fn compare(model: &str, flags: &[&str], directory: &str, (exit, log): (i32, &str)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -52,17 +67,16 @@ fn compare(model: &str, selection: &str, directory: &str, (exit, log): (i32, &st
     );
     let filament = presets.join("filament.json");
     let input = fixtures.join(model);
-    let args = [
+    let options = [
         "--outputdir",
         directory,
-        "--slice",
-        selection,
         "--load-settings",
         &settings,
         "--load-filaments",
         filament.to_str().unwrap(),
         input.to_str().unwrap(),
     ];
+    let args = [flags, &options].concat();
     let native = root.join("native/cwd");
     let ares = root.join("ares/cwd");
     for (cwd, bin) in [
