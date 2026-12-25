@@ -127,6 +127,7 @@ impl CliSavedSlicedProject<'_> {
             oriented: context.cli_orient,
             arranged: arranges(is_bbl && repetitions.is_none(), context.cli_arrange),
             recoloured: flush_matrix::recoloured(full, overrides)?,
+            regenerate_thumbnails: full.is_pre_1_5_9_project(),
         };
         // Same sliced-member gate as the single-plate export, per plate id:
         // a plate whose sliced members are in the archive re-emits its
