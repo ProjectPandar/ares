@@ -1,5 +1,7 @@
 #![cfg(target_os = "linux")]
 
+#[path = "preset_malformed/retract_enums.rs"]
+mod retract_enums;
 #[path = "preset_malformed/support.rs"]
 pub(crate) mod support;
 
