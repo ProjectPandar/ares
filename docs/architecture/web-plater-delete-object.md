@@ -27,7 +27,7 @@ Every `file:line` is at OrcaSlicer v2.5.0-beta `345efec64`. The plater's object 
   - deleting a single instance (`itInstance`, `ModelObject::delete_instance` with instance renumbering);
   - deleting volumes and mixed selections;
   - "Delete all" (`delete_all_objects_from_model`, `Plater.cpp:10793`);
-  - the cut-object warning (`delete_object_from_model`'s `obj->is_cut()` branch). Cut is not ported, so `is_cut()` is always false in the session and the branch is unreachable, not skipped;
+  - the cut-object warning (`delete_object_from_model`'s `obj->is_cut()` branch), which `2026-12-25-plater-cut-info.md` adds;
   - `decrease_instances` removing the object, which stays with "Set number of instances";
   - the undo snapshot.
 
