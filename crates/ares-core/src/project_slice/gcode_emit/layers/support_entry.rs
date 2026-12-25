@@ -78,17 +78,16 @@ pub(super) fn emit(
     let spacing =
         default_perimeter_spacing(&traversal.resolved.views.full, resolved, source, has_brim);
     let scale_ratio = motion_geometry.scale.checked_scale(1.0).unwrap() as f64 / 1_000_000.0;
-    let normal_support_below =
-        (state.options.reduce_crossing_wall && owner.belt_slice_transform().is_none()).then(|| {
-            // PrintObject.cpp:5547–5552 searches the owner's object layers at support Z + EPSILON.
-            let index = owner
-                .physical_layers()
-                .partition_point(|object| object.print_z < layer.print_z + 1.0e-4);
-            index
-                .checked_sub(1)
-                .and_then(|index| owner.slices(index))
-                .unwrap_or_default()
-        });
+    let normal_support_below = state.options.reduce_crossing_wall.then(|| {
+        // PrintObject.cpp:5547–5552 searches the owner's object layers at support Z + EPSILON.
+        let index = owner
+            .physical_layers()
+            .partition_point(|object| object.print_z < layer.print_z + 1.0e-4);
+        index
+            .checked_sub(1)
+            .and_then(|index| owner.slices(index))
+            .unwrap_or_default()
+    });
     motion_geometry.support_islands = Some(motion::LayerAreas {
         scaled_default_perimeter_spacing: Some((f64::from(spacing) * scale_ratio) as f32),
         slices: &layer.slices,
