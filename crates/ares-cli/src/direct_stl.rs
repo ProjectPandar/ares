@@ -87,7 +87,7 @@ pub(super) async fn run(
         || (single_loaded_stl_slice && !args.arrange.disabled())
         || clone_objects::active(args)
         || !args.saved_transform.ordered().is_empty();
-    let orient = args.orient == Some(1);
+    let orient = args.effective_orient();
     let inputs::LoadedModels {
         mesh,
         mut models,
