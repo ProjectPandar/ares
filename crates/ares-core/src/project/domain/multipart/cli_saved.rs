@@ -56,10 +56,13 @@ impl Project {
             }
             let mut identities = Vec::with_capacity(object.instances.len());
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                // Model.hpp:1439: a zero `loaded_id` is unset.
-                let preserved = instance.saved_identify_id().filter(|&id| id > 0);
+                // Every 3MF instance keeps the identifier it was saved with
+                // (`bbs_3mf.cpp:2498`, `Model.hpp:1437-1442`).
                 let allocated = labels.add_instance();
-                let label = preserved.unwrap_or(allocated);
+                let label = instance
+                    .saved_identify_id()
+                    .filter(|&id| id != 0)
+                    .unwrap_or(allocated);
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(
                     identity,
