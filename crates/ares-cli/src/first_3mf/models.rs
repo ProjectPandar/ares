@@ -35,7 +35,12 @@ pub(super) fn take_first_project(
             let filaments = as_load_settings_files(&presets.filaments);
             let request = presets.request(&settings, &filaments, &args.print_overrides);
             project
-                .into_refreshed_project(&request, refresh.as_ref(), None)
+                .into_refreshed_project(
+                    &request,
+                    refresh.as_ref(),
+                    None,
+                    (args.uptodate, args.enable_timelapse),
+                )
                 .map(Some)
         }
         None if !plain && project.is_bbl_family_3mf() => {

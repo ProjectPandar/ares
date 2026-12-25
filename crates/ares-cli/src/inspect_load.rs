@@ -14,11 +14,64 @@ pub(super) fn load(
     admission: &mut crate::first_3mf::Admission,
     orient: Option<OrientationDiagnostic<'_>>,
 ) -> Result<(Project, Vec<String>), CliFailure> {
+    let (project, sources, _) = load_with_upward(args, output, admission, orient)?;
+    Ok((project, sources))
+}
+
+pub(super) fn load_with_upward(
+    args: &mut DirectSliceArgs,
+    output: &Path,
+    admission: &mut crate::first_3mf::Admission,
+    orient: Option<OrientationDiagnostic<'_>>,
+) -> Result<(Project, Vec<String>, Option<Vec<String>>), CliFailure> {
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let presets = load_presets(args, &report)?;
-    let models = admission.take_models(args, &report, has_presets.then_some(&presets))?;
-    load_models_with(args, &report, models, &presets, orient)
+    let (models, saved_refreshed, upward_machines) = if admission
+        .project()
+        .is_some_and(|project| !project.is_plain_3mf())
+    {
+        let preloaded = admission.take().expect("checked above");
+        let settings = as_load_settings_files(&presets.settings);
+        let filaments = as_load_settings_files(&presets.filaments);
+        let request = ares_core::LoadSettingsRequest {
+            settings: &settings,
+            filaments: &filaments,
+            loaded_sources: Some(&presets.sources),
+            overrides: &args.print_overrides,
+        };
+        let refresh_args = crate::native_refresh::SavedProjectRefresh {
+            datadir: args.datadir.as_deref(),
+            report: &report,
+            uptodate: args.uptodate,
+            uptodate_settings: args.uptodate_settings.as_deref(),
+            uptodate_filaments: args.uptodate_filaments.as_deref(),
+            enable_timelapse: args.enable_timelapse,
+            skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+        };
+        let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
+            preloaded,
+            &request,
+            &refresh_args,
+            &mut args.diagnostics,
+        )?;
+        let models = admission.take_models_with_first(
+            Some(CliModel::Saved(Box::new(refreshed))),
+            args,
+            &report,
+            has_presets.then_some(&presets),
+        )?;
+        (models, true, Some(upward))
+    } else {
+        (
+            admission.take_models(args, &report, has_presets.then_some(&presets))?,
+            false,
+            None,
+        )
+    };
+    let (project, sources) =
+        load_models_inner(args, &report, models, &presets, orient, saved_refreshed)?;
+    Ok((project, sources, upward_machines))
 }
 
 pub(super) fn load_models(
@@ -93,6 +146,17 @@ pub(super) fn load_models_with(
     presets: &ExportPresets,
     orient: Option<OrientationDiagnostic<'_>>,
 ) -> Result<(Project, Vec<String>), CliFailure> {
+    load_models_inner(args, report, models, presets, orient, false)
+}
+
+fn load_models_inner(
+    args: &mut DirectSliceArgs,
+    report: &Path,
+    models: Vec<CliModel>,
+    presets: &ExportPresets,
+    orient: Option<OrientationDiagnostic<'_>>,
+    saved_refreshed: bool,
+) -> Result<(Project, Vec<String>), CliFailure> {
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
             message,
@@ -119,6 +183,7 @@ pub(super) fn load_models_with(
         args,
         &presets.sources,
         orient.filter(|_| args.effective_orient()),
+        saved_refreshed,
         None,
     );
     let mut project = ares_core::load_cli_inspect_project_from_models(
@@ -229,7 +294,7 @@ fn load_oriented_inner(
         .iter()
         .map(|(bytes, filename)| (bytes.as_slice(), filename.as_str()))
         .collect();
-    let options = inspect_options(args, &loaded_sources, Some(orient), preloaded);
+    let options = inspect_options(args, &loaded_sources, Some(orient), false, preloaded);
     ares_core::load_cli_inspect_project_with_options(
         &refs,
         &settings,
@@ -257,6 +322,7 @@ fn inspect_options<'a>(
     args: &'a DirectSliceArgs,
     loaded_sources: &'a ares_core::LoadedPresetSources,
     orient: Option<OrientationDiagnostic<'a>>,
+    saved_refreshed: bool,
     preloaded: Option<Project>,
 ) -> CliInspectOptions<'a> {
     CliInspectOptions {
@@ -268,6 +334,8 @@ fn inspect_options<'a>(
         orient,
         ensure_on_bed: args.ensure_on_bed == Some(true),
         repair: args.repair == Some(true),
+        enable_timelapse: args.enable_timelapse,
+        saved_refreshed,
         preloaded,
         clone_objects: &args.clone_objects,
         load_filament_ids: &args.load_filament_ids,

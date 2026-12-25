@@ -41,6 +41,7 @@ pub struct SavedStlExportOptions<'a> {
     pub arrange: bool,
     pub allow_rotations: bool,
     pub allow_multicolor_oneplate: Option<bool>,
+    pub enable_timelapse: bool,
 }
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.

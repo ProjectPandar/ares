@@ -17,19 +17,31 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
+        (uptodate, enable_timelapse): (bool, bool),
     ) -> Result<Project, SliceError> {
-        let loaded = self
+        let mut loaded = self
             .loaded
             .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
-        let retained =
-            refresh.map(|presets| crate::profiles::ProjectPresetRefresh::native(presets, false));
-        crate::profiles::project_for_3mf_export(
+        if uptodate && !loaded.is_bbl_family_3mf() {
+            loaded.apply_unmarked_uptodate_fields(
+                request.settings.is_empty(),
+                request.filaments.is_empty(),
+            )?;
+        }
+        let retained = refresh.map(|presets| {
+            crate::profiles::ProjectPresetRefresh::native(presets, false)
+                .with_cli_uptodate(uptodate)
+        });
+        let (project, _) = crate::profiles::project_for_3mf_export(
             (self.input.as_slice(), request, request.overrides),
             loaded,
             retained,
-            (catalog, false, false),
-        )
-        .map(|(project, _)| project)
+            (catalog, uptodate, enable_timelapse),
+        )?;
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+        Ok(project)
     }
 
     /// Export saved project settings using the already-loaded 3MF and an

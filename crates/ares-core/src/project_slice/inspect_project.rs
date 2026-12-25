@@ -12,6 +12,8 @@ pub struct CliInspectOptions<'a> {
     pub orient: Option<crate::OrientationDiagnostic<'a>>,
     pub ensure_on_bed: bool,
     pub repair: bool,
+    pub enable_timelapse: bool,
+    pub saved_refreshed: bool,
     pub preloaded: Option<Project>,
     pub clone_objects: &'a [i32],
     pub load_filament_ids: &'a [i32],
@@ -199,7 +201,7 @@ fn build_inspect_project(
     if project.cli_saved_bed.is_none() {
         project.cli_saved_bed = saved_bed;
     }
-    project = project.recenter_cli_once(None, false)?;
+    project = project.recenter_cli_once(None, options.enable_timelapse)?;
     crate::ProjectSettings::validate_loaded_config(
         project.settings(),
         &project.documents().project_settings_raw,

@@ -9,7 +9,7 @@ use ares_core::{CliModel, SliceError};
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure},
-    preset_sources::ExportPresets,
+    preset_sources::{ExportPresets, as_load_settings_files},
 };
 
 mod presets;
@@ -90,17 +90,77 @@ fn info_text(
             args.diagnostics.uptodate_missing_variants(true, true);
         }
     }
-    let upward_report = crate::compatible_machine::admitted_upward(admission)?;
+    let initial_upward = crate::compatible_machine::admitted_upward(admission)?;
     if args.orient == Some(1) && all_stl(args) {
         let text = oriented_text(args, orient)?;
         crate::failure::technology_without_presets(args, &report)?;
         crate::direct_stl::repetitions::admit(args, &report)?;
-        return Ok((text, upward_report));
+        return Ok((text, initial_upward));
     }
-    let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
+    let with_initial = |failure: CliFailure| failure.with_upward_report(initial_upward.clone());
     let presets =
-        crate::inspect_load::load_optional_presets_with_warnings(args, &report, Some(warnings))?;
-    let mut models = admission.take_models(args, &report, presets.as_ref())?;
+        crate::inspect_load::load_optional_presets_with_warnings(args, &report, Some(warnings))
+            .map_err(with_initial)?;
+    let (mut models, upward_report) = if admission
+        .project()
+        .is_some_and(|project| !project.is_plain_3mf())
+    {
+        let preloaded = admission.take().expect("checked above");
+        let settings = presets
+            .as_ref()
+            .map(|p| as_load_settings_files(&p.settings))
+            .unwrap_or_default();
+        let filaments = presets
+            .as_ref()
+            .map(|p| as_load_settings_files(&p.filaments))
+            .unwrap_or_default();
+        let request = ares_core::LoadSettingsRequest {
+            settings: &settings,
+            filaments: &filaments,
+            loaded_sources: presets.as_ref().map(|p| &p.sources),
+            overrides: &args.print_overrides,
+        };
+        let refresh_args = crate::native_refresh::SavedProjectRefresh {
+            datadir: args.datadir.as_deref(),
+            report: &report,
+            uptodate: args.uptodate,
+            uptodate_settings: args.uptodate_settings.as_deref(),
+            uptodate_filaments: args.uptodate_filaments.as_deref(),
+            enable_timelapse: args.enable_timelapse,
+            skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+        };
+        let (refreshed, upward) = crate::native_refresh::refresh_saved_project(
+            preloaded,
+            &request,
+            &refresh_args,
+            &mut args.diagnostics,
+        )
+        .map_err(with_initial)?;
+        let refreshed = refreshed
+            .prepare_cli_saved(args.enable_timelapse)
+            .map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+                .with_upward_report(upward.clone())
+            })?;
+        let models = admission.take_models_with_first(
+            Some(CliModel::Saved(Box::new(refreshed))),
+            args,
+            &report,
+            presets.as_ref(),
+        )?;
+        (models, upward)
+    } else {
+        (
+            admission.take_models(args, &report, presets.as_ref())?,
+            initial_upward,
+        )
+    };
+    let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
     if let Some(CliModel::Saved(project)) = models.first_mut() {
         project.validate_loaded_config().map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, Some(&mut args.diagnostics));
