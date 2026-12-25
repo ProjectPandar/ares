@@ -13,6 +13,10 @@ pub(crate) fn convert_cli_objects_units(objects: &mut [crate::ProjectObject]) {
 }
 
 impl Project {
+    pub fn apply_cli_orientation(&mut self) -> Result<(), SliceError> {
+        crate::plater::apply_cli_orientation(self, None)
+    }
+
     pub fn apply_cli_saved_transforms(
         &mut self,
         plate: Option<u32>,

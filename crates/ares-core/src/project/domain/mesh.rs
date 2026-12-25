@@ -7,6 +7,7 @@ pub(super) struct MeshGeometry {
     pub(super) triangles: Vec<[u32; 3]>,
     pub(super) face_properties: Vec<Box<str>>,
     repair_statistics: MeshStatistics,
+    scaled_volume: Option<f32>,
     convex_hull: OnceLock<Option<Arc<[[f32; 3]]>>>,
 }
 
@@ -34,6 +35,7 @@ impl MeshGeometry {
             triangles,
             face_properties,
             repair_statistics: self.repair_statistics.clone(),
+            scaled_volume: None,
             convex_hull: OnceLock::new(),
         }
     }
@@ -51,7 +53,30 @@ impl MeshGeometry {
             .clone()
     }
 
-    pub(super) fn clear_convex_hull(&mut self) {
+    /// `TriangleMesh::scale` (`TriangleMesh.cpp:263-285`): scale the cached
+    /// volume by `factor^3` before multiplying vertex coordinates in f32.
+    pub(super) fn scale_vertices(&mut self, factor: f32) {
+        let prev = self.scaled_volume.unwrap_or_else(|| {
+            let verts: Vec<[f32; 3]> = self
+                .vertices
+                .iter()
+                .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                .collect();
+            crate::its_volume::its_volume(&verts, self.triangles.iter().copied())
+        });
+        let next = if prev > 0.0 {
+            prev * (factor * factor * factor)
+        } else {
+            prev
+        };
+        for vertex in &mut self.vertices {
+            *vertex = Point3d::new(
+                f64::from(vertex.x as f32 * factor),
+                f64::from(vertex.y as f32 * factor),
+                f64::from(vertex.z as f32 * factor),
+            );
+        }
+        self.scaled_volume = Some(next);
         self.convex_hull = OnceLock::new();
     }
 }
@@ -124,6 +149,7 @@ impl ProjectMesh {
                 triangles,
                 face_properties,
                 repair_statistics,
+                scaled_volume: None,
                 convex_hull: OnceLock::new(),
             }),
             supported_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
@@ -152,6 +178,9 @@ impl ProjectMesh {
     }
     pub(crate) fn repair_statistics(&self) -> &MeshStatistics {
         &self.geometry.repair_statistics
+    }
+    pub(crate) fn cached_volume(&self) -> Option<f32> {
+        self.geometry.scaled_volume
     }
     /// Opaque BBS triangle properties, in source-triangle order.
     pub fn face_properties(&self) -> &[Box<str>] {

@@ -80,16 +80,15 @@ pub(super) fn raw_mesh_print_info_text(
         // `TriangleMesh::transform` (`TriangleMesh.cpp:353-363`) multiply the
         // cached raw-mesh volume by the transform determinant instead of
         // recomputing it from transformed vertices.
-        let raw_vertices: Vec<[f32; 3]> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32])
-            .collect();
-        let raw_volume = f64::from(crate::its_volume::its_volume(
-            &raw_vertices,
-            volume.mesh().triangles().iter().copied(),
-        ));
+        let raw_volume = f64::from(volume.mesh().cached_volume().unwrap_or_else(|| {
+            let raw_vertices: Vec<[f32; 3]> = volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32])
+                .collect();
+            crate::its_volume::its_volume(&raw_vertices, volume.mesh().triangles().iter().copied())
+        }));
         let scaled = (raw_volume * transform.linear_determinant()) as f32;
         volume_sum += scaled;
         let stats = volume.mesh().repair_statistics();
