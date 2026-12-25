@@ -15,6 +15,9 @@ use crate::{
     runner::OrcaRunner,
 };
 
+#[path = "sweep_parity/large_models.rs"]
+mod large_models;
+
 #[path = "sweep_parity/a1_timelapse_toolchange.rs"]
 mod a1_timelapse_toolchange;
 
