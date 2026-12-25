@@ -86,13 +86,14 @@ impl SkeletalTrapezoidation<'_> {
                 );
             }
             self.erase_transition_refs(references);
-            let lower_half_length = f64::from(
-                self.beading_strategy
-                    .transition_anchor_pos(i64::from(front.lower_bead_count)),
-            ) * self
+            // SkeletalTrapezoidation.cpp:926 multiplies float * coord_t in float.
+            let lower_half_length = self
                 .beading_strategy
-                .transitioning_length(i64::from(front.lower_bead_count))
-                as f64;
+                .transition_anchor_pos(i64::from(front.lower_bead_count))
+                * self
+                    .beading_strategy
+                    .transitioning_length(i64::from(front.lower_bead_count))
+                    as f32;
             dissolve_front |= self.filter_end_of_central_transition(
                 twin,
                 front.pos,
