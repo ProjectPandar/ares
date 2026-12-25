@@ -52,13 +52,14 @@ pub(crate) struct PlainBuildInputs<'a> {
     pub(crate) orders: std::collections::BTreeMap<(u32, u32), i32>,
     pub(crate) obj_offsets: bool,
     pub(crate) source_origins: Option<&'a [(String, i32)]>,
+    pub(crate) saved_count: usize,
 }
 
 fn source_offset(volume: &crate::ProjectVolume, obj_offsets: bool) -> [f64; 3] {
+    if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
+        return [x, y, z];
+    }
     if obj_offsets {
-        if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
-            return [x, y, z];
-        }
         let matrix = volume.transform().to_column_major();
         [matrix[12], matrix[13], matrix[14]]
     } else {
@@ -81,6 +82,7 @@ pub(crate) fn build_plain_load(
         orders,
         obj_offsets,
         source_origins,
+        saved_count,
     } = inputs;
     let project_presets = project.documents().project_presets.clone();
     let mut loaded: Vec<_> = project.objects().iter().collect();
@@ -90,7 +92,8 @@ pub(crate) fn build_plain_load(
     }
     let mut objects = Vec::with_capacity(loaded.len());
     for (position, loaded_object) in loaded.into_iter().enumerate() {
-        let source = plain_loaded_object(loaded_object, ground && !published)?;
+        let saved_object = position < saved_count;
+        let source = plain_loaded_object(loaded_object, ground && !published && !saved_object)?;
         let mut parts = Vec::with_capacity(source.volumes.len());
         for (index, volume) in source.volumes.iter().enumerate() {
             let mut part = model_part(volume);
@@ -101,15 +104,22 @@ pub(crate) fn build_plain_load(
             }
             part.metadata
                 .extend(volume.source_provenance.unit_metadata());
-            let (source_file, source_object) = source_origins
-                .and_then(|origins| origins.get(position))
-                .map_or_else(
-                    || (filename.to_owned(), position as i32),
-                    |(file, object)| (file.clone(), *object),
-                );
-            part.source_file = source_file;
-            part.source_object = source_object;
-            part.source_volume = index as i32;
+            if saved_object && !volume.source_provenance.input_file.is_empty() {
+                part.source_file
+                    .clone_from(&volume.source_provenance.input_file);
+                part.source_object = volume.source_provenance.object_index;
+                part.source_volume = volume.source_provenance.volume_index;
+            } else {
+                let (source_file, source_object) = source_origins
+                    .and_then(|origins| origins.get(position))
+                    .map_or_else(
+                        || (filename.to_owned(), position as i32),
+                        |(file, object)| (file.clone(), *object),
+                    );
+                part.source_file = source_file;
+                part.source_object = source_object;
+                part.source_volume = index as i32;
+            }
             parts.push(part);
         }
         let order = source
@@ -124,7 +134,7 @@ pub(crate) fn build_plain_load(
             .instances
             .into_iter()
             .map(|instance| Instance {
-                transform: if ground_items {
+                transform: if ground_items && !saved_object {
                     PlainBuildTransform::ground(instance.transform, &parts)
                 } else {
                     instance.transform
@@ -164,7 +174,7 @@ pub(crate) fn build_plain_load(
         sorted_objects.push(object);
     }
     let no_volumes = sorted_objects.iter().all(|object| object.parts.is_empty());
-    let mut plates = if arrange_enabled || no_volumes {
+    let mut plates = if arrange_enabled || no_volumes || saved_count > 0 {
         arranged_plates(&project, &indices)
     } else {
         Vec::new()
@@ -217,6 +227,7 @@ pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) copy_count: usize,
     pub(in crate::project::export) obj_offsets: bool,
     pub(in crate::project::export) source_origins: Option<&'a [(String, i32)]>,
+    pub(in crate::project::export) saved_count: usize,
 }
 
 pub(in crate::project::export) fn finish_plain_load(
@@ -235,6 +246,7 @@ pub(in crate::project::export) fn finish_plain_load(
         copy_count,
         obj_offsets,
         source_origins,
+        saved_count,
     } = inputs;
     project = compose_plain(project, filename, presets, overrides)?;
     if presets.settings.is_empty()
@@ -254,8 +266,8 @@ pub(in crate::project::export) fn finish_plain_load(
     if !options.transforms.is_empty() {
         project.apply_cli_saved_transforms(None, options.transforms)?;
     }
-    let arrange_enabled = ground
-        && !options.arrange_disabled
+    let arrange_enabled = !options.arrange_disabled
+        && (options.arrange_forced || ground)
         && project
             .objects()
             .iter()
@@ -296,6 +308,7 @@ pub(in crate::project::export) fn finish_plain_load(
             orders,
             obj_offsets,
             source_origins,
+            saved_count,
         },
     )
 }

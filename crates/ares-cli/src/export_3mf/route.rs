@@ -39,7 +39,9 @@ impl Route {
             && args.inputs.iter().all(|path| {
                 path.extension()
                     .and_then(|ext| ext.to_str())
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+                    .is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("3mf") || ext.eq_ignore_ascii_case("stl")
+                    })
             });
         let plain_multi_unsliced = plain_multi && args.selection.is_none_or(|plate| plate > 1);
         let placement = if args.arrange.disabled() {

@@ -111,7 +111,7 @@ fn load_project(
             (input, presets, &crate::ConfigOverrides::default()),
             Box::new(loaded),
             None,
-            (None, false),
+            (None, false, false),
         )
         .map(|(project, _)| project)
     } else {
