@@ -78,7 +78,6 @@ pub(super) fn is_saved_sliced_member(path: &str, plate: u32) -> bool {
 pub(super) struct SavedArchiveExtras {
     pub previews: Vec<PlatePreviews>,
     pub auxiliary: Vec<(String, Vec<u8>)>,
-    pub custom_gcodes: bool,
 }
 
 pub(super) fn cover_targets(
@@ -140,7 +139,6 @@ pub(super) fn load(
     let mut images = BTreeMap::new();
     let mut auxiliary = Vec::new();
     let mut group_order = [None; 3];
-    let mut custom_gcodes = false;
     for path in additional {
         let name = archive.entry_name(&path)?;
         if owners
@@ -153,7 +151,8 @@ pub(super) fn load(
             // plate record, and small images, which the export makes from the primary
             // (:6534–6543,6976–7012).
         } else if name == "Metadata/custom_gcode_per_layer.xml" {
-            custom_gcodes = true;
+            // Regenerated from loaded/modified plate custom G-codes on export
+            // (`bbs_3mf.cpp:9079-9132`).
         } else if name == "Metadata/layer_config_ranges.xml" {
             // Already loaded into the objects (`layer_config_ranges::load`);
             // regenerated from them on export.
@@ -193,7 +192,6 @@ pub(super) fn load(
     Ok(SavedArchiveExtras {
         previews,
         auxiliary: auxiliary.into_iter().map(|(_, member)| member).collect(),
-        custom_gcodes,
     })
 }
 

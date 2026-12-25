@@ -1,11 +1,11 @@
+mod options;
 mod plates;
 
 use std::path::Path;
 
 use ares_core::{
     CliSavedSlicedProject, CliUpwardMachine, ConfigOverrides, LoadSettingsRequest,
-    NativeRefreshPresets, SavedSlicedReplacement, SliceError, SlicedPlate, SlicerContext,
-    UpwardMachineInput,
+    NativeRefreshPresets, SavedSlicedReplacement, SliceError, SlicedPlate, UpwardMachineInput,
 };
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
@@ -132,6 +132,9 @@ pub(super) fn export(
             UpwardMachineInput::RetainedRefresh,
         )
     };
+    let selection = args.selection.unwrap();
+    let custom_gcodes =
+        options::load_custom_gcodes(args, version_report, project.is_bbl_family_3mf(), selection)?;
     *upward_report = match source.as_ref() {
         Some(source) => match source.select(upward_input()) {
             Ok(report) => report,
@@ -145,7 +148,6 @@ pub(super) fn export(
         (project.saved_printer_identity().as_ref(), None),
         (source.as_ref(), upward_input()),
     )?;
-    let selection = args.selection.unwrap();
     if let Err(error) = project.validate_plate_selection(selection) {
         *downward_report = project.check_downward(selection, &targets);
         if let SliceError::InvalidPlateSelection { selection, total } = &error {
@@ -175,26 +177,25 @@ pub(super) fn export(
             .borrow_mut()
             .warning(format_args!("got warnings: {warning}"));
     };
-    let context = SlicerContext::new(0)
-        .with_normative_check(args.project_actions.normative_check)
-        .with_downward_check(&targets, downward_report)
-        .with_cli_bed_reduction(&log_bed)
-        .with_gcode_diagnostic(&log_gcode)
-        .with_validation_warning(&mut log_validation_warning)
-        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
-        .with_cli_arrange_mode(args.arrange.core_mode())
-        .with_cli_arrange_rotations(args.arrange.allow_rotations)
-        .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
-        .with_cli_manual_filament_check()
-        .with_no_check(no_check)
-        .with_cli_path_conflict_check()
-        .with_cli_warning_admission(strict_mode)
-        .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
-        .with_cli_orient(args.orient == Some(1))
-        .with_cli_saved_transforms(args.saved_transform.ordered())
-        .with_enable_timelapse(args.enable_timelapse)
-        .with_model_metadata(&metadata)
-        .with_max_triangle_count(args.mtcpp.unwrap_or_default());
+    let context = options::apply_slice_options(
+        options::SavedContextOptions {
+            actions: &args.project_actions,
+            arrange: &args.arrange,
+            transforms: args.saved_transform.ordered(),
+            metadata: &metadata,
+            no_check,
+            strict: strict_mode,
+            orient: args.orient == Some(1),
+            enable_timelapse: args.enable_timelapse,
+            max_triangle_count: args.mtcpp.unwrap_or_default(),
+        },
+        &targets,
+        downward_report,
+        custom_gcodes,
+    )
+    .with_cli_bed_reduction(&log_bed)
+    .with_gcode_diagnostic(&log_gcode)
+    .with_validation_warning(&mut log_validation_warning);
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     #[cfg(target_os = "linux")]

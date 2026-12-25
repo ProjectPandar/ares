@@ -20,7 +20,12 @@ pub(crate) fn slice_saved_archive_plates<P>(
     };
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
+    let skip_modified_gcodes = context.skip_modified_gcodes();
     source.validate_post_process &= context.normative_check();
+    source.skip_modified_gcodes = skip_modified_gcodes;
+    source.refresh = source
+        .refresh
+        .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
     source.custom_gcodes = context.custom_gcodes.take();
     let downward = context.downward.take();
     let selected_printer = source
@@ -29,6 +34,9 @@ pub(crate) fn slice_saved_archive_plates<P>(
     let mut loaded = match source.profile.take() {
         Some(mut profile) => {
             profile.enable_timelapse = context.enable_timelapse;
+            profile.retained_refresh = profile
+                .retained_refresh
+                .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
             profile_entry::load_profile_slice(&mut source, profile, None, (false, None, false))?
         }
         None => state::load_project_source(source)?,
