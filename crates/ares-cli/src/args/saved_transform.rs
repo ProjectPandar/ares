@@ -172,10 +172,14 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     let args = &mut cli.direct;
     let saved_project_slice = supports_saved_slice(args);
     let inspect_route = args.inspected() || args.strict_only_route();
+    let non_slice_route = args.export_stl
+        || args.export_stls.is_some()
+        || (args.info && args.selection.is_none() && args.export_3mf.is_none());
     if args.ensure_on_bed.is_some()
         && !args.supports_single_loaded_stl_slice()
         && !supports_saved_slice(args)
         && !inspect_route
+        && !non_slice_route
     {
         clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,
@@ -191,6 +195,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         && !(matches!(args.orient, Some(0 | 1)) && saved_project_slice)
         && !crate::direct_stl::orient::supports_slice_orientation(args)
         && !inspect_route
+        && !non_slice_route
     {
         print_options::command()
             .mut_arg("orient", |arg| arg.requires("model_export"))
@@ -198,6 +203,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     }
     let ground = if saved_project_slice
         || inspect_route
+        || non_slice_route
         || (cli.command.is_none()
             && (args.supports_direct_stl_ground_route()
                 || args.supports_unsliced_stl_export_ground_route()))
@@ -221,10 +227,14 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         matches,
         ground,
         args.convert_unit
-            && (saved_project_slice || inspect_route || single_3mf_slice || single_3mf_info),
+            && (saved_project_slice
+                || inspect_route
+                || non_slice_route
+                || single_3mf_slice
+                || single_3mf_info),
     );
     let transforms = args.saved_transform.ordered();
-    if inspect_route {
+    if inspect_route || non_slice_route {
         return;
     }
     if transforms
@@ -242,13 +252,6 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
         [RotateY(_)] => "--rotate-y",
         [ConvertUnit] => "--convert-unit",
         transforms
-            if unsliced_stl_export
-                && transforms.len() >= 2
-                && transforms.iter().all(transform_or_ground) =>
-        {
-            "--rotate and --scale"
-        }
-        transforms
             if transforms.len() >= 2
                 && transforms
                     .iter()
@@ -264,26 +267,16 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
             "--rotate and --scale"
         }
         transforms
-            if saved_project_slice
+            if (saved_project_slice || single_3mf_slice)
                 && transforms.iter().all(|transform| {
-                    matches!(
-                        transform,
-                        Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Ground(_) | ConvertUnit
-                    )
+                    transform_or_ground(transform) || matches!(transform, ConvertUnit)
                 }) =>
         {
-            "--ground-face"
-        }
-        transforms
-            if single_3mf_slice
-                && transforms.iter().all(|transform| {
-                    matches!(
-                        transform,
-                        Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Ground(_) | ConvertUnit
-                    )
-                }) =>
-        {
-            "--rotate and --scale"
+            if saved_project_slice {
+                "--ground-face"
+            } else {
+                "--rotate and --scale"
+            }
         }
         _ => clap::Error::raw(
             clap::error::ErrorKind::ArgumentConflict,

@@ -54,7 +54,7 @@ pub(crate) fn saved_export(
     input: &[u8],
     presets: Option<&crate::LoadSettingsRequest<'_>>,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<Mesh>, SliceError> {
     let project = load_project(input, presets, input_path, options.enable_timelapse)?;
     saved_export_from_project(project, input_path, options)
@@ -63,7 +63,7 @@ pub(crate) fn saved_export(
 pub(crate) fn saved_export_from_project(
     mut project: crate::Project,
     input_path: &str,
-    options: SavedStlExportOptions,
+    options: SavedStlExportOptions<'_>,
 ) -> Result<Vec<Mesh>, SliceError> {
     project = project.recenter_cli_once(None, options.enable_timelapse)?;
     if project.objects().is_empty() {
@@ -73,8 +73,10 @@ pub(crate) fn saved_export_from_project(
     project
         .settings()
         .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-    // OrcaSlicer.cpp applies convert_unit before repair, orient and arrange.
-    if options.convert_unit {
+    // OrcaSlicer.cpp:4909–5245 applies ordered CLI transforms before repair, orient and arrange.
+    if !options.transforms.is_empty() {
+        project.apply_cli_saved_transforms(None, options.transforms)?;
+    } else if options.convert_unit {
         project
             .apply_cli_saved_transforms(None, &[crate::CliSavedProjectTransform::ConvertUnit])?;
     }
@@ -96,6 +98,9 @@ pub(crate) fn saved_export_from_project(
             options.allow_multicolor_oneplate,
             Some((&preparation, &overrides)),
         )?;
+    }
+    if options.ensure_on_bed {
+        project.ensure_import_objects_on_bed();
     }
     saved_meshes(&project, input_path)
 }
@@ -126,7 +131,10 @@ fn load_project(
     }
 }
 
-fn saved_meshes(project: &crate::Project, input_path: &str) -> Result<Vec<Mesh>, SliceError> {
+pub(crate) fn saved_meshes(
+    project: &crate::Project,
+    input_path: &str,
+) -> Result<Vec<Mesh>, SliceError> {
     let mut meshes = Vec::with_capacity(project.objects().len());
     for object in project.objects() {
         let name = object.name().to_owned();
