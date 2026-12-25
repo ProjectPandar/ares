@@ -42,17 +42,19 @@ impl SavedTransformArgs {
 
     /// `OrcaSlicer.cpp:5143-5148`: non-positive or non-finite `--scale` exits with `CLI_INVALID_PARAMS`.
     pub(crate) fn validate_scale(&self, _report: &Path) -> Result<(), crate::failure::CliFailure> {
-        for transform in &self.ordered {
-            if let CliSavedProjectTransform::Scale(ratio) = *transform {
-                let ratio = ratio as f32;
-                if !ratio.is_finite() || ratio <= 0.0 {
-                    return Err(crate::failure::CliFailure::invalid_parameters(
-                        #[cfg(target_os = "linux")]
-                        _report,
-                        String::new(),
-                    ));
-                }
-            }
+        let invalid = self.ordered.iter().any(|transform| {
+            matches!(
+                *transform,
+                CliSavedProjectTransform::Scale(ratio)
+                    if !(ratio as f32).is_finite() || (ratio as f32) <= 0.0
+            )
+        });
+        if invalid {
+            return Err(crate::failure::CliFailure::invalid_parameters(
+                #[cfg(target_os = "linux")]
+                _report,
+                String::new(),
+            ));
         }
         Ok(())
     }

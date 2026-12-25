@@ -11,14 +11,18 @@ use crate::{
 
 use super::validate::ExportRequest;
 
+pub(super) struct SavedExportOutcome {
+    pub(super) exported: Result<Vec<StlExport>, SliceError>,
+    pub(super) upward: Option<Vec<String>>,
+}
+
 pub(super) fn export_saved(
-    input: &[u8],
-    input_path: &str,
+    (input, input_path): (&[u8], &str),
     preloaded: Option<CliPresetProject>,
     loaded: Option<&ExportPresets>,
     args: &mut ExportRequest<'_>,
     report_path: &Path,
-) -> Result<(Result<Vec<StlExport>, SliceError>, Option<Vec<String>>), CliFailure> {
+) -> Result<SavedExportOutcome, CliFailure> {
     let marked = ares_core::saved_project_is_bbl_family(input);
     let options = SavedStlExportOptions {
         convert_unit: args.convert_unit,
@@ -62,7 +66,10 @@ pub(super) fn export_saved(
         )?;
         let exported =
             ares_core::export_saved_stl_project_from_project(refreshed, input_path, options);
-        return Ok((exported, Some(upward)));
+        return Ok(SavedExportOutcome {
+            exported,
+            upward: Some(upward),
+        });
     }
     let exported = if let Some(loaded) = loaded {
         let settings = as_load_settings_files(&loaded.settings);
@@ -72,7 +79,10 @@ pub(super) fn export_saved(
     } else {
         ares_core::export_saved_stl_project(input, None, input_path, options)
     };
-    Ok((exported, None))
+    Ok(SavedExportOutcome {
+        exported,
+        upward: None,
+    })
 }
 
 pub(super) fn export_transformed_inputs(
