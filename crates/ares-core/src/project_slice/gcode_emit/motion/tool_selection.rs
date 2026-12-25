@@ -50,12 +50,20 @@ pub(in crate::project_slice::gcode_emit) fn select(
         state.origin.1 - state.extruder_offset.1,
     );
     state.extruder_selected = true;
+    publish_head(state, traversal, filament);
+}
+
+/// Sets `current_nozzle_id` and `current_hotend` to the filament's nozzle on
+/// this layer (`GCode.cpp:1579-1582,11005-11009,11409-11414`).
+pub(in crate::project_slice::gcode_emit) fn publish_head(
+    state: &mut EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    filament: usize,
+) {
     let is_bbl = traversal.resolved.is_bbl;
     let layer_id = i32::try_from(state.layer_chunk_index).unwrap_or(i32::MAX);
-    let hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
-    let nozzle = state.placeholder_nozzle_id(filament, layer_id);
-    state.current_hotend = hotend;
-    state.current_nozzle_id = nozzle;
+    state.current_hotend = state.placeholder_hotend_id(is_bbl, filament, layer_id);
+    state.current_nozzle_id = state.placeholder_nozzle_id(filament, layer_id);
 }
 
 pub(in crate::project_slice::gcode_emit) fn toolchange(

@@ -13,6 +13,7 @@ Ares used the print-wide head for both. This slice ports the writer's head and t
 | --- | --- | --- |
 | `GCode.cpp:3759-3767,11409-11414` | `current_extruder` and `current_hotend` hold the initial filament from file start, and the incoming filament from the first `filament_start_gcode` after a change | `machine/first_filaments/export.rs`, `tool_transition.rs` |
 | `GCode.cpp:1186-1192` | the Type1 `filament_end_gcode` prints the outgoing filament's nozzle on that layer (already ported, covered here with a per-layer plan) | `wipe_tower/type1/templates.rs` |
+| `GCode.cpp:1579-1582` | every Type1 tower block sets `current_nozzle_id` and `current_hotend` to the nozzle of its filament on that layer, also a block without a filament change | `motion/tool_selection.rs`, `wipe_tower/type1/emit.rs` |
 | `GCode/ToolOrdering.cpp:1337-1395` | `first_filaments` and `first_non_support_filaments` resolve the head per layer when the ordering's own plan moves a filament; an object of a sequential print uses its own plan and layer numbers (`Print.cpp:3745-3775`, `GCode.cpp:3608-3645`) | `machine/first_filaments.rs`, `tool_ordering/filament_group/sequential.rs` |
 | `Extruder.cpp:48-130` | the shared E position and retraction are indexed by the writer's head | `motion/extruder_registry.rs` |
 | `GCode.cpp:6552,6570,7433` | `curr_physical_extruder_id` in `time_lapse_gcode` and `wrapping_detection_gcode` | `timelapse.rs` |

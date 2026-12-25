@@ -205,8 +205,9 @@ pub(in crate::project_slice::gcode_emit::wipe_tower) fn append(
     };
     let mut unretract = Vec::new();
     motion::tower::type1_unretract(&mut unretract, state, extra);
-    // `GCode.cpp:1577-1582`: the tower tool change publishes the new
-    // persistent ids before rendering its filament start template.
+    // `GCode.cpp:1577-1582`: every tower block, also one without a filament
+    // change, publishes the persistent ids before its filament start template.
+    motion::tool_selection::publish_head(state, context.traversal, tool);
     state.bbl_init_pending = false;
     let mut start_filament = templates::start(state, context, result.print_z, tool, close_mask)?;
     start_filament.push_str(std::str::from_utf8(&last_travel).expect("writer G-code is UTF-8"));
