@@ -4,4 +4,5 @@ pub(crate) struct PlainLoadOptions {
     pub(crate) align_to_y_axis: Option<bool>,
     pub(crate) orient: bool,
     pub(crate) repair: bool,
+    pub(crate) uptodate: bool,
 }

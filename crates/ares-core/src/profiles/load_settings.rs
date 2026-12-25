@@ -58,67 +58,6 @@ fn invalid(message: String) -> SliceError {
     SliceError::InvalidInput(message)
 }
 
-pub(crate) fn export_settings(
-    request: &LoadSettingsRequest<'_>,
-) -> Result<crate::project::raw_settings::ProjectSettingsRaw, SliceError> {
-    let mut raw = compose_with_project(
-        request,
-        None,
-        loaded_catalog(request)?,
-        (false, false, false),
-    )?
-    .0
-    .raw;
-    // CLI::run inserts selected machine/process identity and the process's
-    // compatibility list separately from update_full_config (:2304,:2344-2346,:3381).
-    for file in request.settings {
-        let (kind, document) = parse_file(file, request.loaded_sources)?;
-        if document
-            .inherits
-            .as_ref()
-            .is_some_and(|value| !value.is_empty())
-        {
-            return Err(invalid("3MF export requires flattened presets".to_owned()));
-        }
-        match kind.as_str() {
-            "machine" => raw.insert(
-                "printer_settings_id".into(),
-                RawConfigValue::Text(document.name),
-            ),
-            "process" => {
-                raw.insert(
-                    "print_settings_id".into(),
-                    RawConfigValue::Text(document.name),
-                );
-                raw.insert(
-                    "print_compatible_printers".into(),
-                    document
-                        .fields
-                        .get("compatible_printers")
-                        .cloned()
-                        .unwrap_or_else(|| RawConfigValue::List(Vec::new())),
-                );
-            }
-            _ => {}
-        }
-    }
-    let mut filament_ids = Vec::new();
-    let mut filament_names = Vec::new();
-    for file in request.filaments {
-        if file.json.is_empty() {
-            continue;
-        }
-        let (_, filament) = parse_file(file, request.loaded_sources)?;
-        filament_ids.push(super::catalog::document_text(&filament, "filament_id"));
-        filament_names.push(filament.name);
-    }
-    raw.insert_strings("filament_ids", &filament_ids);
-    if !filament_names.is_empty() {
-        raw.insert_strings("filament_settings_id", &filament_names);
-    }
-    Ok(raw)
-}
-
 /// Parses and validates one preset file exactly like the `load_config_file`
 /// lambda (`OrcaSlicer.cpp:2205-2260`): `from` must be `system|User|user`
 /// and `type` must be a known kind. A file without `type` keeps an empty

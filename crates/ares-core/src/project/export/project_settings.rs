@@ -8,48 +8,9 @@ use crate::options::{
     json_deserialize::decode,
 };
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{LoadSettingsRequest, OptionValueKind, SliceError, option_definitions};
+use crate::{OptionValueKind, SliceError, option_definitions};
 
 use super::{BAMBU_VERSION, deferred, invalid};
-
-pub(super) fn write(request: &LoadSettingsRequest<'_>) -> Result<Vec<u8>, SliceError> {
-    let filament_count = request
-        .filaments
-        .iter()
-        .filter(|file| !file.json.is_empty())
-        .count();
-    let mut raw = crate::profiles::export_settings(request)?;
-    // OrcaSlicer.cpp:4241 writes the run's resolved technology after the
-    // preset-file loop; the CLI's `load_config_file` moves machine configs
-    // before reading their technology, so 3MF export resolves to FFF.
-    raw.insert(
-        "printer_technology".to_owned(),
-        RawConfigValue::Text("FFF".to_owned()),
-    );
-    let (materialized, settings) = crate::project::load::materialize_embedded(
-        raw.clone(),
-        &crate::ConfigOverrides::default(),
-    )?;
-    settings.validate_loaded_config(&materialized, true)?;
-    // The load-settings CLI resizes the flush table to the logical
-    // filament count squared per nozzle (OrcaSlicer.cpp:3944–3945).
-    if filament_count == 1 {
-        let nozzles = raw
-            .get("nozzle_diameter")
-            .map(RawConfigValue::len)
-            .unwrap_or(1);
-        raw.insert_strings("flush_volumes_matrix", &vec!["0".to_owned(); nozzles]);
-        resize_flush_vectors(&mut raw, 1, nozzles);
-    }
-    complete_preset_groups(&mut raw, filament_count);
-    if !raw.contains_key("print_compatible_printers") {
-        raw.insert_strings("print_compatible_printers", &[]);
-    }
-    // `CLI::run` overlays the dynamic config on `FullPrintConfig` and
-    // applies it back (`OrcaSlicer.cpp:4252–4256`) before persisting JSON.
-    normalize_export_settings(&mut raw);
-    write_raw(&raw)
-}
 
 #[path = "project_settings/embedded.rs"]
 mod embedded;

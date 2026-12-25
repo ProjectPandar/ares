@@ -1,3 +1,4 @@
+use super::super::{project_settings::unsliced_stl_settings, write_project_settings_raw};
 use super::plain_labels::{PlainLoad, arranged_plates, filename_stem, identify_labels};
 use super::*;
 
@@ -20,8 +21,12 @@ pub(crate) fn load_with_presets(
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
     if filename.to_ascii_lowercase().ends_with(".stl") {
+        let model = crate::Project::from_stl_objects("", Vec::new());
+        let project = compose_plain(model, filename, presets, overrides, options.uptodate)?;
+        let settings = composed_settings(&project, overrides, options.uptodate)?;
         return stl(input, filename).map(|object| PlainLoad {
             objects: vec![object],
+            settings: Some(settings),
             embedded: None,
             mesh_resources: None,
             plates: Vec::new(),
@@ -37,40 +42,51 @@ pub(crate) fn load_with_presets(
     plain(input, filename, options, presets, overrides)
 }
 
+/// Apply the preset files to a loaded model. A 3MF without them keeps the
+/// configuration it was loaded with.
 pub(super) fn compose_plain(
     project: crate::Project,
     filename: &str,
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
+    uptodate: bool,
 ) -> Result<crate::Project, SliceError> {
-    if presets.settings.is_empty() && presets.filaments.is_empty() {
+    if !composes_presets(filename, presets) {
         return Ok(project);
     }
-    let mut plate = crate::SlicedPlate::default();
     let request = crate::LoadSettingsSliceRequest {
         filename,
         catalog_json: None,
         loaded_sources: presets.loaded_sources,
-        uptodate: false,
+        uptodate,
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
         overrides,
         placement: crate::profiles::Placement::None,
         orient: false,
-        sliced_plate: &mut plate,
+        sliced_plate: &mut Default::default(),
     };
-    crate::profiles::entry::load_settings::with_load_settings_source(
-        (
-            crate::project_slice::ProjectInput::Model(&project),
-            &[],
-            None,
-        ),
-        request,
-        None,
-        false,
-        |source| crate::project_slice::load_profile_project(&source),
-    )
+    crate::profiles::entry::load_settings::compose_project_for_model(&project, request, Ok)
+}
+
+pub(super) fn composes_presets(filename: &str, presets: &crate::LoadSettingsRequest<'_>) -> bool {
+    !presets.settings.is_empty()
+        || !presets.filaments.is_empty()
+        || !filename.to_ascii_lowercase().ends_with(".3mf")
+}
+
+/// `Metadata/project_settings.config` of a project composed from preset files
+/// (`OrcaSlicer.cpp:3849-4023,4226-4283`).
+pub(super) fn composed_settings(
+    project: &crate::Project,
+    overrides: &crate::ConfigOverrides,
+    uptodate: bool,
+) -> Result<Vec<u8>, SliceError> {
+    project
+        .settings()
+        .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+    write_project_settings_raw(&unsliced_stl_settings(project, uptodate, overrides)?)
 }
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
