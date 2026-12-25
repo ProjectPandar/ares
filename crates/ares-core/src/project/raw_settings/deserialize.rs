@@ -13,8 +13,20 @@ impl ProjectSettingsRaw {
     pub(crate) fn from_embedded_json(
         bytes: &[u8],
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
+        Self::from_embedded(bytes, true)
+    }
+
+    /// A mixed array ends the load of an embedded preset like Native (`Config.cpp:1054-1058`).
+    pub(in crate::project) fn from_embedded_preset_json(bytes: &[u8]) -> Result<Self, String> {
+        Self::from_embedded(bytes, false).map(|(raw, _)| raw)
+    }
+
+    fn from_embedded(
+        bytes: &[u8],
+        reset_mixed: bool,
+    ) -> Result<(Self, Vec<crate::ConfigSubstitution>), String> {
         let mut raw: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        let substitutions = raw.load_embedded_values()?;
+        let substitutions = raw.load_embedded_values(reset_mixed)?;
         if !raw.load_interrupted()
             && let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve")
         {
@@ -29,9 +41,10 @@ impl ProjectSettingsRaw {
 
     pub(in crate::project) fn load_embedded_values(
         &mut self,
+        reset_mixed: bool,
     ) -> Result<Vec<crate::ConfigSubstitution>, String> {
         let (substitutions, interrupted_at) =
-            crate::options::json_deserialize::load_embedded_values(&mut self.0)?;
+            crate::options::json_deserialize::load_embedded_values(&mut self.0, reset_mixed)?;
         self.2 = interrupted_at;
         Ok(substitutions)
     }
