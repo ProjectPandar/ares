@@ -86,9 +86,6 @@ pub(crate) fn parse() -> Cli {
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);
     saved_transform::resolve_route(&mut cli, &matches);
-    if cli.command.is_none() {
-        cli.direct.reject_metadata_mismatch();
-    }
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
     crate::direct_stl::skip_objects::resolve_route(&cli.direct);
