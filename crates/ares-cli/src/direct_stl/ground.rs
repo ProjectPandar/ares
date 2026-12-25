@@ -26,6 +26,12 @@ impl DirectGroundArgs {
             || self.ground_face_point.is_some()
     }
 
+    pub(crate) fn any_specified(&self) -> bool {
+        self.ground_largest_face.is_some()
+            || self.ground_face_normal.is_some()
+            || self.ground_face_point.is_some()
+    }
+
     pub(crate) fn saved_entries(
         &self,
         matches: &ArgMatches,
