@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
+    direct_stl::repetitions,
     native_refresh::load_for_saved_export,
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
     settings_export::saved_export,
@@ -48,6 +49,7 @@ pub(super) async fn run_direct(
     } = route::Route::new(args);
     args.diagnostics.startup_version();
     let version_report = version_report(args);
+    preflight::admit_clones(args, &version_report)?;
     let input_paths = args.inputs.clone();
     let plain_candidate = plain::candidate(args);
     let models = read_models_ordered(
@@ -66,6 +68,7 @@ pub(super) async fn run_direct(
     }
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !multi {
+        repetitions::admit(args, &version_report)?;
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
         ));
@@ -98,9 +101,6 @@ pub(super) async fn run_direct(
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
         && !saved_input;
-    if args.convert_unit && !stl && !(saved_input && matches!(args.selection, Some(0 | 1))) {
-        return Err(unsupported_option(&output, "--convert-unit"));
-    }
     let obj_unsliced = obj_input && args.selection.is_none_or(|plate| plate > 1);
     if sliced && !stl && !saved_input && !plain_3mf && !plain_multi && !obj_unsliced {
         return Err(failed(
@@ -122,28 +122,25 @@ pub(super) async fn run_direct(
         && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced)
         && !models.is_empty()
     {
-        if plain_multi {
+        let project = if plain_multi {
             let refs: Vec<(&[u8], &str)> = models
                 .iter()
                 .map(|(input, filename)| (input.as_slice(), *filename))
                 .collect();
-            let project = ares_core::CliUnsliced3mf::admit_many(&refs)
-                .map_err(|error| import_error(error, &args.inputs))?
-                .with_min_save(args.min_save)
-                .with_model_metadata(&args.model_metadata());
-            warnings.record(&args.inputs[0], &version_report, project.substitutions());
-            Some(project.with_volume_repair(args.repair == Some(true)))
-        } else if models.len() == 1 {
-            let (input, filename) = &models[0];
-            let project = ares_core::CliUnsliced3mf::admit(input, filename)
-                .map_err(|error| import_error(error, &args.inputs))?
-                .with_min_save(args.min_save)
-                .with_model_metadata(&args.model_metadata());
-            warnings.record(&args.inputs[0], &version_report, project.substitutions());
-            Some(project.with_volume_repair(args.repair == Some(true)))
+            ares_core::CliUnsliced3mf::admit_many(&refs)
         } else {
-            None
+            ares_core::CliUnsliced3mf::admit(&models[0].0, models[0].1)
         }
+        .map_err(|error| import_error(error, &args.inputs))?;
+        warnings.record(&args.inputs[0], &version_report, project.substitutions());
+        let transforms = args.saved_transform.ordered().to_vec();
+        Some(
+            project
+                .with_min_save(args.min_save)
+                .with_model_metadata(&args.model_metadata())
+                .with_volume_repair(args.repair == Some(true))
+                .with_object_options(transforms, args.ensure_on_bed == Some(true)),
+        )
     } else {
         None
     };
@@ -201,7 +198,9 @@ pub(super) async fn run_direct(
             obj_input,
         ) {
             Ok(imported) => {
+                let imported = stl::apply_object_options(imported, args, &version_report)?;
                 crate::failure::technology_without_presets(args, &output)?;
+                repetitions::admit(args, &version_report)?;
                 stl::export_stl(
                     (filename, imported, args.repair == Some(true)),
                     (presets, &overrides),
@@ -249,6 +248,7 @@ pub(super) async fn run_direct(
             (refresh.as_ref(), catalog.as_ref()),
             None,
         );
+        repetitions::admit(args, &version_report)?;
         project.export_with_refresh_and_overrides(
             (presets, &overrides),
             refresh.as_ref(),
@@ -291,7 +291,10 @@ pub(super) async fn run_direct(
             | SliceError::EmptyVolumeBeforeApply
             | SliceError::NoSuitableObjects(_)
             | SliceError::EmptySelectedPlate
-                if sliced && ((stl && !stl_selected) || saved_zero) =>
+                if sliced
+                    && ((stl && !stl_selected)
+                        || (plain_3mf && !plain_range_unsliced)
+                        || saved_zero) =>
             {
                 slice_failure(err, &output, u32::from(!stl))
             }
@@ -320,8 +323,13 @@ pub(super) async fn run_direct(
                 slice_failure(err, &version_report, 0)
                     .with_upward_report(std::mem::take(&mut upward_report))
             }
+            SliceError::NoPrintableObjectsAfterSkip { .. } => slice_failure(err, &output, 1),
             SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(stl)),
             SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
+            SliceError::InvalidScaleRatio(_) => {
+                args.diagnostics.error(format_args!("Invalid params:{err}"));
+                slice_failure(err, &version_report, 0)
+            }
             SliceError::ProcessNotCompatible => {
                 args.diagnostics.process_not_compatible();
                 slice_failure(err, &output, 0)

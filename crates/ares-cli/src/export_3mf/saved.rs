@@ -6,7 +6,7 @@ use ares_core::{
     SlicerContext, UpwardMachineInput,
 };
 
-use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
+use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs, direct_stl::repetitions};
 
 pub(super) fn export(
     args: &mut DirectSliceArgs,
@@ -120,9 +120,17 @@ pub(super) fn export(
         None => Vec::new(),
     };
     let selection = args.selection.unwrap();
+    if selection == 0 {
+        repetitions::admit(args, version_report)?;
+    }
     if let Err(error) = project.validate_plate_selection(selection) {
         if let SliceError::InvalidPlateSelection { selection, total } = &error {
-            args.diagnostics.invalid_plate_selection(*selection, *total);
+            if repetitions::active(args.repetitions) && *selection > 0 {
+                args.diagnostics
+                    .repetitions_invalid_plate(*selection, *total);
+            } else {
+                args.diagnostics.invalid_plate_selection(*selection, *total);
+            }
         }
         return Ok(Err(error));
     }
@@ -159,6 +167,9 @@ pub(super) fn export(
         .with_cli_allow_multicolor_oneplate(args.arrange.allow_multicolor_oneplate)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_cli_orient(args.orient == Some(1))
+        .with_cli_skip_objects(&args.skip_objects)
+        .with_cli_repetitions(args.repetitions.unwrap_or(1))
+        .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_enable_timelapse(args.enable_timelapse)
         .with_model_metadata(&metadata)
@@ -175,7 +186,7 @@ pub(super) fn export(
     let context = crate::progress_pipe::with_callback(context, &mut progress);
     #[cfg(not(target_os = "linux"))]
     let _ = pipe;
-    if selected && project.has_single_saved_plate() {
+    if selected && project.has_single_saved_plate() && !repetitions::active(args.repetitions) {
         let context = context
             .with_cli_manual_filament_check()
             .with_no_check(no_check)
@@ -228,6 +239,7 @@ pub(super) fn export(
             error,
             SliceError::GcodePathConflict(_)
                 | SliceError::NoSuitableObjects(_)
+                | SliceError::NoPrintableObjectsAfterSkip { .. }
                 | SliceError::EmptySelectedPlate
                 | SliceError::EmptyVolumeBeforeApply
                 | SliceError::PartlyOutside(_)

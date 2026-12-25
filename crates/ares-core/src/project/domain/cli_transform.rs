@@ -78,9 +78,7 @@ pub(super) fn cli_scale_factor(ratio: f64) -> Result<f64, SliceError> {
     // OrcaSlicer.cpp:5143 narrows the parsed scalar before the check and the transform.
     let ratio = ratio as f32;
     if !ratio.is_finite() || ratio <= 0.0 {
-        return Err(SliceError::InvalidInput(
-            "--scale requires a finite positive factor".to_owned(),
-        ));
+        return Err(SliceError::InvalidScaleRatio(ratio));
     }
     Ok(f64::from(ratio))
 }

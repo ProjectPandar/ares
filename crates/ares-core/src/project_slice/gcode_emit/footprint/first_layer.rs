@@ -92,17 +92,30 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
         None
     };
     let outline_slices = efc_bottom.as_deref().unwrap_or(first_slice);
+    // `PrintInstance::shift_without_plate_offset` (`Print.cpp:3206`) moves the scaled box.
+    let origin = Point::new(
+        scale.scaled_delta(plate_x) as i64,
+        scale.scaled_delta(plate_y) as i64,
+    );
+    let plate_shift = |shift: Point| Point::new(shift.x() - origin.x(), shift.y() - origin.y());
+    let in_plate =
+        |value: f64, origin: i64| scale.unscale((value / scale.factor()).round() as i64 - origin);
     let mut bounds = None;
     let slice_copies = if has_brim { copies.len() } else { 1 };
     for copy in copies.iter().take(slice_copies) {
         for polygon in outline_slices {
-            include_points(polygon.contour().points(), copy.shift, scale, &mut bounds);
+            include_points(
+                polygon.contour().points(),
+                plate_shift(copy.shift),
+                scale,
+                &mut bounds,
+            );
         }
     }
     if has_brim {
         // `Brim.cpp:970-976`: front support layer coverage per copy.
         for copy in copies {
-            include_points(support_spacing, copy.shift, scale, &mut bounds);
+            include_points(support_spacing, plate_shift(copy.shift), scale, &mut bounds);
         }
     }
     if let Some(Some(belt)) = schedule.belt_brim.get(index) {
@@ -115,19 +128,29 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
             .chain(&belt.prologue)
             .flat_map(|band| &band.areas)
         {
-            include_points(area.contour().points(), copies[0].shift, scale, &mut bounds);
+            include_points(
+                area.contour().points(),
+                plate_shift(copies[0].shift),
+                scale,
+                &mut bounds,
+            );
         }
     }
     if has_brim {
         include_bounds(
-            brim.and_then(|brim| brim.covered_bounds(scale)),
+            brim.and_then(|brim| brim.covered_bounds(scale))
+                .map(|(x0, y0, x1, y1)| {
+                    (
+                        in_plate(x0, origin.x()),
+                        in_plate(y0, origin.y()),
+                        in_plate(x1, origin.x()),
+                        in_plate(y1, origin.y()),
+                    )
+                }),
             &mut bounds,
         );
     }
-    let bounds = match bounds {
-        Some((x0, y0, x1, y1)) => [x0 - plate_x, y0 - plate_y, x1 - plate_x, y1 - plate_y],
-        None => [0.0; 4],
-    };
+    let bounds = bounds.map_or([0.0; 4], |(x0, y0, x1, y1)| [x0, y0, x1, y1]);
     let scaled_area = first_slice.iter().fold(0_f32, |area, polygon| {
         (f64::from(area) + polygon.area()) as f32
     });

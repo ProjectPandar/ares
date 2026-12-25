@@ -72,6 +72,7 @@ impl fmt::Display for SliceError {
                 f,
                 "filament_is_support's count {support_count} not equal to filament_colour's size {palette_count}"
             ),
+            Self::InvalidScaleRatio(ratio) => write!(f, "invalid scale ratio {ratio}"),
             Self::InvalidPrinterTechnology => f.write_str("invalid printer_technology"),
             Self::PostProcessNotSupported => {
                 f.write_str("post_process is not supported under CLI.")

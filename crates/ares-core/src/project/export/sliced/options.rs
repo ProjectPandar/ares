@@ -2,25 +2,35 @@ use crate::PresetCatalogHandle;
 use crate::SliceError;
 use crate::project::export::{EffectivePlate, MeshResources};
 
-pub(super) fn uses_selection(replacement: bool, selection: i32, plates: usize) -> bool {
+pub(super) fn uses_selection(
+    replacement: bool,
+    selection: i32,
+    plates: usize,
+    repetitions: bool,
+) -> bool {
     if replacement {
         selection != 1 && plates > 1
     } else {
-        selection != 1 || plates > 1
+        selection != 1 || plates > 1 || repetitions
     }
 }
 
-pub(super) fn oriented_export_project(
+/// The loaded project with the volume transforms and the orientation of the slice.
+pub(super) fn transformed_export_project(
     project: &crate::Project,
-    orient: bool,
+    context: &crate::SlicerContext<'_>,
     plate: Option<u32>,
 ) -> Result<Option<crate::Project>, SliceError> {
-    if !orient {
+    let transforms = context.cli_saved_transforms();
+    if transforms.is_empty() && !context.cli_orient {
         return Ok(None);
     }
-    let mut oriented = project.copy_for_slice();
-    crate::plater::apply_cli_orientation(&mut oriented, plate)?;
-    Ok(Some(oriented))
+    let mut project = project.copy_for_slice();
+    project.apply_cli_saved_transforms(plate, transforms)?;
+    if context.cli_orient {
+        crate::plater::apply_cli_orientation(&mut project, plate)?;
+    }
+    Ok(Some(project))
 }
 
 pub(super) struct PackageOptions<'a> {

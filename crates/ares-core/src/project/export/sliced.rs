@@ -21,6 +21,7 @@ mod custom_gcodes;
 mod member;
 mod object_ids;
 mod plate_maps;
+mod repetitions;
 mod selection;
 
 pub use object_ids::print_object_id;
@@ -28,8 +29,9 @@ use object_ids::saved_print_object_id;
 
 mod options;
 mod package;
-use options::{PackageOptions, oriented_export_project};
+use options::{PackageOptions, transformed_export_project};
 use package::write_sliced_3mf_package;
+use repetitions::{Repetitions, next_backup_id, sort_objects};
 
 /// Single-open saved 3MF slice + export: opens the source archive once to validate
 /// the saved object layout, extract geometry for export, and slice plate 1; `min_save`
@@ -149,6 +151,7 @@ impl<'a> CliSavedSlicedProject<'a> {
             replacement.is_some(),
             selection,
             self.loaded.project().plates().len(),
+            context.cli_repetitions > 1,
         ) {
             return self.export_selection(
                 filename,
@@ -210,7 +213,7 @@ impl<'a> CliSavedSlicedProject<'a> {
         // only the automatic non-BBL arrange branch is missing here.
         let auto_arrange = matches!(context.cli_arrange, crate::CliArrangeMode::Auto)
             && !loaded.is_bbl_family_3mf();
-        let first_id = saved_print_object_id(loaded.project(), plate_members)
+        let mut first_id = saved_print_object_id(loaded.project(), plate_members)
             .map_err(|detail| SliceError::InvalidInput(detail.into()))?
             + u32::from(auto_arrange) * 2;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
@@ -220,18 +223,11 @@ impl<'a> CliSavedSlicedProject<'a> {
             && archive
                 .paths()
                 .any(|path| super::saved_assets::is_saved_sliced_member(path.as_str(), 1));
-        let mut stored_members =
-            crate::project::layer_height_profiles::write(loaded.project().objects())
-                .into_iter()
-                .collect::<Vec<_>>();
-        stored_members.extend(crate::project::layer_config_ranges::write(
-            loaded.project().objects(),
-        )?);
-        stored_members.extend(crate::project::brim_ear_points::write(
-            loaded.project().objects(),
-        ));
-        // Stored members in upstream call order (`bbs_3mf.cpp:6691-6718`):
-        // layer-height profile, layer config ranges, brim ear points.
+        let repetitions = Repetitions::new(loaded.project(), 1, &context);
+        first_id += repetitions.as_ref().map_or(0, Repetitions::object_ids);
+        let copy_backup_id = repetitions
+            .as_ref()
+            .map(|_| next_backup_id(loaded.project()));
         let (custom_gcode_plates, fallback_pause, fallback_template) =
             custom_gcodes::archive_inputs(loaded.project());
         let mut options = PackageOptions {
@@ -240,21 +236,23 @@ impl<'a> CliSavedSlicedProject<'a> {
             preserve_saved_plate_metadata,
             model_metadata: context.model_metadata().to_vec(),
             catalog: system_catalog,
-            mesh_resources: full_saved_cli_slice
-                .then(|| MeshResources::for_project(loaded.project(), true))
-                .flatten(),
+            mesh_resources: None,
             arranged: context.cli_arrange.forced()
-                || (!context.cli_arrange.disabled() && !loaded.is_bbl_family_3mf()),
-            stored_members,
+                || (!context.cli_arrange.disabled() && !loaded.is_bbl_family_3mf())
+                || repetitions.is_some(),
+            stored_members: Vec::new(),
             plate_settings: EffectivePlate::for_project(loaded.project(), overrides),
             custom_gcodes: None,
             plate_count: Some(loaded.project().plates().len()),
         };
-        let oriented_project =
-            oriented_export_project(loaded.project(), context.cli_orient, Some(1))?;
+        let mut placed = repetitions
+            .as_ref()
+            .map_or(loaded.project(), |copies| &copies.project)
+            .copy_for_slice();
+        let transformed = transformed_export_project(loaded.project(), &context, Some(1))?;
         let saved_model = geometry::from_saved_project_with_extras(
             archive,
-            oriented_project.as_ref().unwrap_or(loaded.project()),
+            transformed.as_ref().unwrap_or(loaded.project()),
             filename,
             full_saved_cli_slice,
             false,
@@ -294,6 +292,20 @@ impl<'a> CliSavedSlicedProject<'a> {
             processed.archive.as_ref(),
         );
         let (mut model, extras) = saved_model?;
+        if let Some(copies) = &repetitions {
+            copies.append_to(&mut model);
+        }
+        if let Some(archive) = &processed.archive {
+            options.stored_members = sort_objects(
+                &mut placed,
+                &mut model,
+                &archive.model_order,
+                copy_backup_id,
+            )?;
+        }
+        if full_saved_cli_slice {
+            options.mesh_resources = MeshResources::for_project(&placed, true);
+        }
         member::apply_archive_transforms(&mut model, processed.archive.as_ref());
         if let Some(gcode) = gcode {
             processed.gcode = gcode.to_vec();

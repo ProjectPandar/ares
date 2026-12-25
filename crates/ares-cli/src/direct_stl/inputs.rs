@@ -310,8 +310,11 @@ pub(super) fn load_models(
                 .with_cli_skip_fresh_stl(skip_fresh_stl)
                 .with_cli_filament_slot(cli_slot);
             if plate_batch {
-                model =
-                    model.with_cli_clone_count(super::clone_objects::count(args, index, output)?);
+                model = model.with_cli_clone_count(super::clone_objects::count(
+                    (&args.clone_objects, index),
+                    &mut args.diagnostics,
+                    output,
+                )?);
             }
             stl_models.push(model);
             staged.push(StagedModel::Stl);

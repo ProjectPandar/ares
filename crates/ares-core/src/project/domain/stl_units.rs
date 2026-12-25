@@ -101,7 +101,15 @@ impl ImportedStl {
 
     pub fn from_obj(input: &[u8], filename: &str) -> Result<Self, SliceError> {
         let volume = crate::project::obj::read(input, filename).map_err(SliceError::model_read)?;
-        Ok(Self::from_volume(volume, None))
+        let vertices: Vec<[f32; 3]> = volume
+            .mesh()
+            .vertices()
+            .iter()
+            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+            .collect();
+        let solid_volume =
+            crate::its_volume::its_volume(&vertices, volume.mesh().triangles().iter().copied());
+        Ok(Self::from_volume(volume, Some(solid_volume)))
     }
 
     /// Build from an already-parsed model, for callers that parse each
@@ -201,6 +209,10 @@ impl ImportedStl {
     pub fn with_cli_clone_count(mut self, count: u16) -> Self {
         self.cli_clone_count = count.max(1);
         self
+    }
+
+    pub fn cli_clone_count(&self) -> u16 {
+        self.cli_clone_count
     }
 
     /// Apply the CLI's one-based filament slot to each object from this input.

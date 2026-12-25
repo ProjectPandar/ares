@@ -304,11 +304,11 @@ impl Project {
         }
         // OrcaSlicer.cpp:1940–1967,4039–4056 clones within each input first.
         // Single inputs allocate every object and volume before default instances
-        // (`Model::add_default_instances`, `Model.cpp:331`).
-        let single = count == 1;
-        let mut labels = if single {
+        // (`Model::add_default_instances`, `Model.cpp:331`), and their clones after them.
+        let single = count == 1 && clones == 0;
+        let mut labels = if count == 1 {
             let mut labels = ObjectIdCounter::model_read();
-            objects
+            objects[..if single { objects.len() } else { 1 }]
                 .iter()
                 .for_each(|object| labels.add_object_volumes(object.volumes.len()));
             labels
@@ -321,7 +321,8 @@ impl Project {
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {
             object.id = index as u32 + 1;
-            if !single {
+            let read_first = count == 1 && index == 0;
+            if !single && !read_first {
                 labels.add_object_volumes(object.volumes.len());
             }
             for volume in &mut object.volumes {
@@ -330,7 +331,7 @@ impl Project {
                 volume_id += 1;
             }
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                let first = single && index == 0 && i == 0;
+                let first = read_first && i == 0;
                 let label = labels.instance_label(instance, first);
                 let identity = [object.id, i as u32, label];
                 *instance = ProjectInstance::new(

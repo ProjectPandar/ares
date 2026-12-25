@@ -24,18 +24,19 @@ pub(super) struct Route {
 impl Route {
     pub(super) fn new(args: &DirectSliceArgs) -> Self {
         let (all_stl, obj_input) = preflight::input_extensions(&args.inputs);
-        let stl = all_stl || (obj_input && matches!(args.selection, Some(0 | 1)));
+        // OrcaSlicer.cpp:1940-1967 adds the clones of one input as further objects.
+        let clones = crate::direct_stl::clone_objects::active(args);
+        let stl = all_stl || (obj_input && (clones || matches!(args.selection, Some(0 | 1))));
         let sliced = args.selection.is_some();
+        let several = args.inputs.len() > 1 || clones;
         let single_stl = stl && args.inputs.len() == 1;
-        let stl_multi_slice = stl && args.inputs.len() > 1 && args.selection == Some(1);
+        let stl_multi_slice = stl && several && args.selection == Some(1);
         let stl_unsliced = stl && args.selection.is_some_and(|plate| plate > 1);
         let stl_invalid = single_stl && args.selection.is_some_and(|plate| plate < 0);
         let stl_selected = stl_unsliced || stl_invalid;
         let explicit_presets = args.load_settings.is_some() && args.load_filaments.is_some();
-        let arranged_stl =
-            stl && args.inputs.len() > 1 && args.selection == Some(0) && args.arrange.forced();
-        let stl_multi_unsliced =
-            stl && args.inputs.len() > 1 && args.selection.is_none_or(|plate| plate > 1);
+        let arranged_stl = stl && several && args.selection == Some(0);
+        let stl_multi_unsliced = stl && several && args.selection.is_none_or(|plate| plate > 1);
         let plain_multi = !stl
             && args.inputs.len() > 1
             && args.inputs.iter().all(|path| {

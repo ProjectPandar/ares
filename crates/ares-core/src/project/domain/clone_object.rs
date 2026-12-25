@@ -10,6 +10,7 @@
 //! `Model.cpp:1346-1354`), instance identify ids fresh (the export
 //! identity `next_identify_id` stands in for), names verbatim.
 
+use super::object_id::ObjectIdCounter;
 use super::plater_edits::object_offset;
 use super::{Project, ProjectInstance};
 use std::collections::BTreeSet;
@@ -127,39 +128,27 @@ impl Project {
 
     /// `PartPlate::duplicate_all_instance` (`PartPlate.cpp:4785-4849`):
     /// duplicates the selected plate's instances `duplicate_count` times and
-    /// gives every printable plate instance a fresh loaded label.
+    /// gives every printable plate instance a fresh loaded label. Returns the source object
+    /// index of each appended object.
     pub(crate) fn duplicate_plate_instances(
         &mut self,
         plate: usize,
         duplicate_count: u32,
         skip_objects: &[i32],
-    ) {
+    ) -> Vec<usize> {
+        let mut sources = Vec::new();
         if duplicate_count == 0 {
-            return;
+            return sources;
         }
         let Some(records) = self.plates.get(plate).map(|p| p.instances().to_vec()) else {
-            return;
+            return sources;
         };
         let skip_ids: BTreeSet<u32> = skip_objects
             .iter()
             .filter_map(|&id| u32::try_from(id).ok())
             .collect();
-        let mut next_label = self
-            .objects
-            .iter()
-            .flat_map(|object| object.instances.iter())
-            .filter_map(|instance| instance.saved_identify_id())
-            .max()
-            .unwrap_or_default()
-            .saturating_add(1);
-        let mut fresh_label = || {
-            while skip_ids.contains(&next_label) {
-                next_label = next_label.saturating_add(1);
-            }
-            let label = next_label;
-            next_label = next_label.saturating_add(1);
-            label
-        };
+        let mut runtime_ids = self.import_instance_ids();
+        let mut counter = ObjectIdCounter::saved_arrange(self);
 
         let mut entries = records.clone();
         let ordered = self.plate_instance_order(&records);
@@ -173,11 +162,13 @@ impl Project {
             }
             let source_name = self.objects[object].name.clone();
             for copy in 1..=duplicate_count {
-                self.duplicate_plate_instance(
+                sources.push(object);
+                let ids = self.duplicate_plate_instance(
                     (object, &source_name, copy),
                     &mut entries,
-                    &mut fresh_label,
+                    &mut counter,
                 );
+                runtime_ids.push(ids);
             }
         }
 
@@ -186,11 +177,15 @@ impl Project {
             if !self.objects[object].instances[instance].printable {
                 continue;
             }
-            let label = fresh_label();
+            let mut label = runtime_ids[object][instance];
+            while skip_ids.contains(&label) {
+                label += 1;
+            }
             self.relabel_instance(object, instance, label);
             entries[record][2] = label;
         }
         self.replace_plate_instances(plate, entries);
+        sources
     }
 
     fn plate_instance_order(&self, records: &[[u32; 3]]) -> Vec<(usize, usize, usize)> {
@@ -214,14 +209,17 @@ impl Project {
         &mut self,
         (object, source_name, copy): (usize, &str, u32),
         entries: &mut Vec<[u32; 3]>,
-        fresh_label: &mut impl FnMut() -> u32,
-    ) {
+        counter: &mut ObjectIdCounter,
+    ) -> Vec<u32> {
         let appended = self.append_clone_object(object, 0);
         self.objects[appended].name = format!("{source_name}_{copy}");
-        for instance in &mut self.objects[appended].instances {
-            instance.set_loaded_label(fresh_label());
+        let object = &mut self.objects[appended];
+        let first = counter.copy_object(object.volumes.len(), object.instances.len());
+        let ids: Vec<u32> = (first..).take(object.instances.len()).collect();
+        for (instance, &id) in object.instances.iter_mut().zip(&ids) {
+            instance.set_loaded_label(id);
         }
-        self.objects[appended].import_instances = self.objects[appended].instances.clone();
+        object.import_instances = object.instances.clone();
         let clone_id = self.objects[appended].id;
         entries.extend(self.objects[appended].instances.iter().map(|instance| {
             [
@@ -232,6 +230,29 @@ impl Project {
                     .unwrap_or_else(|| instance.labeled_id()),
             ]
         }));
+        ids
+    }
+
+    /// The `ObjectBase` ids of the loaded instances: the importer allocates every object
+    /// with its instances before the volumes (`bbs_3mf.cpp:2202-2221`).
+    fn import_instance_ids(&self) -> Vec<Vec<u32>> {
+        let mut ids = ObjectIdCounter::model_read();
+        let mut skipped = 0;
+        self.objects
+            .iter()
+            .enumerate()
+            .map(|(index, object)| {
+                let before = self.import_skipped_ids.get(index).copied().unwrap_or(0);
+                ids.add_import_skips(before - skipped);
+                skipped = before;
+                ids.add_object();
+                object
+                    .instances
+                    .iter()
+                    .map(|_| ids.add_instance())
+                    .collect()
+            })
+            .collect()
     }
 
     fn relabel_instance(&mut self, object: usize, instance: usize, label: u32) {

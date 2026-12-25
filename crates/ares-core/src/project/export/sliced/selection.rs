@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
-
 use super::super::package::EffectivePlate;
 use super::object_ids::{
     arrange_object_id_offset, print_object_id_for_plates, validate_saved_objects,
 };
+use super::repetitions::{Repetitions, next_backup_id, sort_objects};
 use super::{
     CliSavedSlicedProject, ConfigOverrides, MeshResources, NativeRefreshPresets,
     PresetCatalogHandle, ProjectPresetRefresh, SavedArchiveConfig, SliceError, Sliced, SlicedPlate,
@@ -75,32 +74,12 @@ impl CliSavedSlicedProject<'_> {
         {
             return Err(SliceError::MissingProjectPlate(id).into());
         }
-        let oriented = super::oriented_export_project(full, context.cli_orient, selected)?;
-        let export_full = oriented.as_ref().unwrap_or(full);
-        let mut scoped = export_full.copy_for_slice();
+        let transformed = super::transformed_export_project(full, &context, selected)?;
+        let mut scoped = transformed.unwrap_or_else(|| full.copy_for_slice());
         scoped.prepare_import_scope(selected);
+        let repetitions = selected.and_then(|plate| Repetitions::new(&scoped, plate, &context));
         let plate_count = full.plates().len();
-        let object_ids = scoped
-            .objects()
-            .iter()
-            .enumerate()
-            .map(|(index, object)| (object.id(), index))
-            .collect::<BTreeMap<_, _>>();
-        let missing = || invalid("sliced object is missing from the saved export scope");
-        let membership = full
-            .plates()
-            .iter()
-            .filter(|plate| selected.is_none_or(|id| id == plate.id()))
-            .map(|plate| {
-                let view = full.plate_view(plate.id(), selected.is_some())?;
-                let indices = view
-                    .objects()
-                    .iter()
-                    .map(|object| object_ids.get(&object.id()).copied().ok_or_else(missing))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok((plate.id(), indices))
-            })
-            .collect::<Result<BTreeMap<_, _>, SliceError>>()?;
+        let copy_backup_id = repetitions.as_ref().map(|_| next_backup_id(full));
         let (volumes, _) = validate_saved_objects(&scoped, false).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
         // volume assembly to the requested plate (bbs_3mf.cpp:2202–2220).
@@ -114,22 +93,14 @@ impl CliSavedSlicedProject<'_> {
         // `Model original_model`; its `Model` (`Model.hpp:1704`) and
         // `ModelWipeTower` (`Model.hpp:1753`) ObjectBase allocations shift
         // the following `PrintObject` IDs by two.
-        let mut first_id = print_object_id_for_plates(
-            full.objects().len() as u32,
-            volumes,
-            instances,
-            plate_count as u32,
-        ) + arrange_object_id_offset(is_bbl, context.cli_arrange);
-        let mesh_resources = MeshResources::for_selection(&scoped);
-        // bbs_3mf.cpp:6689,6711,6716 write the stored members of the exported
-        // (import-scoped) objects, in the order of the single-plate export.
-        let mut stored_members = crate::project::layer_height_profiles::write(scoped.objects())
-            .into_iter()
-            .collect::<Vec<_>>();
-        stored_members.extend(crate::project::layer_config_ranges::write(
-            scoped.objects(),
-        )?);
-        stored_members.extend(crate::project::brim_ear_points::write(scoped.objects()));
+        let mut first_id =
+            print_object_id_for_plates(
+                full.objects().len() as u32,
+                volumes,
+                instances,
+                plate_count as u32,
+            ) + arrange_object_id_offset(is_bbl && repetitions.is_none(), context.cli_arrange)
+                + repetitions.as_ref().map_or(0, Repetitions::object_ids);
         // Same sliced-member gate as the single-plate export, per plate id:
         // a plate whose sliced members are in the archive re-emits its
         // applied map (`bbs_3mf.cpp:8512-8515`).
@@ -140,13 +111,12 @@ impl CliSavedSlicedProject<'_> {
             .collect();
         let arranged = context.cli_arrange.forced()
             || (!context.cli_arrange.disabled() && !self.loaded.is_bbl_family_3mf());
-        let (mut model, extras) = geometry::from_saved_selection(
-            self.archive,
-            (export_full, &scoped),
-            filename,
-            true,
-            false,
-        )?;
+        let (mut model, extras) =
+            geometry::from_saved_selection(self.archive, (full, &scoped), filename, true, false)?;
+        if let Some(copies) = &repetitions {
+            copies.append_to(&mut model);
+        }
+        let mut placed = repetitions.map_or(scoped, |copies| copies.project);
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
         // `model.thumbnails` by `cover_thumbnails`).
@@ -170,7 +140,8 @@ impl CliSavedSlicedProject<'_> {
             .map(|presets| ProjectPresetRefresh::native(presets, false));
         let mut members = Vec::new();
         let mut settings = Vec::new();
-        let mut placed_transforms = Vec::new();
+        let mut placement = Vec::new();
+        let missing = || invalid("sliced object is missing from the saved export scope");
         slice_saved_archive_plates(
             ProjectSource {
                 filename: "",
@@ -183,7 +154,7 @@ impl CliSavedSlicedProject<'_> {
                     allow_multicolor_oneplate: context.cli_allow_multicolor_oneplate,
                     align_to_y_axis: context.cli_align_to_y_axis,
                     transforms: context.cli_saved_transforms,
-                    ensure_on_bed: false,
+                    ensure_on_bed: context.cli_ensure_on_bed,
                     skip_objects: context.cli_skip_objects,
                     repetitions: context.cli_repetitions,
                 },
@@ -203,23 +174,22 @@ impl CliSavedSlicedProject<'_> {
             },
             SavedArchiveConfig::CliRefreshed,
             context,
-            |id, mut processed, report| {
+            |(id, order), mut processed, report| {
                 let mut archive = processed
                     .archive
                     .take()
                     .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
                 project_presets = archive.project_presets.clone();
+                if placement.is_empty() {
+                    placement = order.to_vec();
+                    placement.retain(|(id, _)| placed.objects().iter().any(|o| o.id() == *id));
+                }
                 for instance in &mut archive.plate_instances {
-                    instance.model_index = membership
-                        .get(&id)
-                        .and_then(|indices| indices.get(instance.model_index))
-                        .copied()
+                    let object = archive.model_order[instance.model_index];
+                    instance.model_index = placement
+                        .iter()
+                        .position(|(id, _)| *id == object)
                         .ok_or_else(missing)?;
-                    placed_transforms.push((
-                        instance.model_index,
-                        instance.instance_index,
-                        instance.transform,
-                    ));
                 }
                 if arranged {
                     apply_arranged_transforms(&mut model, &archive);
@@ -247,12 +217,11 @@ impl CliSavedSlicedProject<'_> {
                 Ok(())
             },
         )?;
-        for (model_index, instance_index, transform) in placed_transforms {
-            if let Some(instance) = model
-                .objects
-                .get_mut(model_index)
-                .and_then(|object| object.instances.get_mut(instance_index as usize))
-            {
+        let order: Vec<u32> = placement.iter().map(|(id, _)| *id).collect();
+        let stored_members = sort_objects(&mut placed, &mut model, &order, copy_backup_id)?;
+        let mesh_resources = MeshResources::for_selection(&placed);
+        for (object, (_, transforms)) in model.objects.iter_mut().zip(placement) {
+            for (instance, transform) in object.instances.iter_mut().zip(transforms) {
                 instance.transform = transform;
             }
         }

@@ -192,6 +192,12 @@ pub(super) fn facts(
         cli_plate_placement: traversal.project.cli_plate_placement,
         project_presets: traversal.project.documents().project_presets.clone(),
         objects,
+        model_order: traversal
+            .project
+            .objects()
+            .iter()
+            .map(crate::ProjectObject::id)
+            .collect(),
         plate_instances,
         layer_count: schedule.layer_count(),
         filament_color: setting("filament_colour"),
@@ -272,6 +278,7 @@ pub(super) fn sliced_archive(
         .is_some_and(|token| token == "by object");
     Ok(crate::SlicedArchive {
         objects: facts.objects,
+        model_order: facts.model_order,
         plate_instances: facts.plate_instances,
         cli_plate_placement: facts.cli_plate_placement,
         project_presets: facts.project_presets,

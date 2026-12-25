@@ -95,7 +95,7 @@ pub struct Project {
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
-    pub(crate) import_skipped_ids: u32,
+    pub(crate) import_skipped_ids: Vec<u32>,
     pub(in crate::project) unsupported_cut_information: bool,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
@@ -137,7 +137,7 @@ impl Project {
             pending_bed_reduction: None,
             merged_saved_first: false,
             merged_saved_plate_size: None,
-            import_skipped_ids: 0,
+            import_skipped_ids: Vec::new(),
             unsupported_cut_information: false,
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
@@ -391,6 +391,7 @@ impl ProjectVolume {
         key: i32,
     ) {
         self.mesh_preparation.init_shift = shift;
+        self.mesh_preparation.source_shift = shift;
         self.mesh_preparation.component = component;
         self.mesh_preparation.key = key;
     }

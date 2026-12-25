@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::CliFailure;
-#[cfg(target_os = "linux")]
 use crate::args::DirectSliceArgs;
 
 /// Detect all-STL and single-OBJ positional inputs once for the export route.
@@ -17,6 +16,23 @@ pub(super) fn input_extensions(inputs: &[PathBuf]) -> (bool, bool) {
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| ext.eq_ignore_ascii_case("obj"));
     (all_stl, obj)
+}
+
+/// `--clone-objects` needs one count for each input and no 3MF as the first one
+/// (`OrcaSlicer.cpp:1677-1690,1743-1749`).
+pub(super) fn admit_clones(args: &mut DirectSliceArgs, report: &Path) -> Result<(), CliFailure> {
+    crate::direct_stl::clone_objects::admit(args, report)?;
+    let first_3mf = args.inputs.first().is_some_and(|path| {
+        crate::input_extension(path).as_deref() == Some("3mf") && path.exists()
+    });
+    if first_3mf {
+        crate::direct_project::errors::reject_saved_stl_flags(
+            (&args.clone_objects, &[]),
+            &mut args.diagnostics,
+            report,
+        )?;
+    }
+    Ok(())
 }
 
 /// Read positional inputs in Native order: for multiple inputs, admit the

@@ -105,6 +105,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
             paint_fuzzy_skin: volume.mesh().fuzzy_skin_facets.clone(),
             use_f32_vertices: true,
             source_offset: [0.0; 3],
+            loaded: None,
         },
         transform: volume.transform(),
         matrix: volume.transform().then(volume.source_transform()),

@@ -62,6 +62,7 @@ pub(super) fn export(
             total: model.objects().len(),
         }));
     }
+    crate::direct_stl::repetitions::admit(args, report)?;
     let resources = crate::installed_resources::resolve(None)?;
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
     let context = SlicerContext::new(0)
@@ -69,6 +70,9 @@ pub(super) fn export(
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
         .with_cli_load_placement(true)
+        .with_cli_skip_objects(&args.skip_objects)
+        .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
+        .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_enable_timelapse(args.enable_timelapse)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     let processed = project.slice_plain_3mf_for_export(
