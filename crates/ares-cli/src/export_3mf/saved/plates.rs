@@ -90,20 +90,28 @@ pub(super) fn failure(
     failure
 }
 
+pub(super) struct SinglePlatePaths<'a> {
+    pub(super) version_report: &'a Path,
+    pub(super) loose: Option<&'a Path>,
+    pub(super) outputdir: Option<&'a Path>,
+    pub(super) output_name: Option<&'a Result<String, String>>,
+}
+
 /// Maps a single-plate saved sliced export error onto the CLI failure channel
 /// (`OrcaSlicer.cpp:7134-7193`).
 pub(super) fn single_plate_error(
     error: SliceError,
     plate: SlicedPlate,
     (diagnostics, no_check): (&mut DiagnosticLog, bool),
-    (version_report, loose, outputdir, output_name): (
-        &Path,
-        Option<&Path>,
-        Option<&Path>,
-        Option<&Result<String, String>>,
-    ),
+    paths: SinglePlatePaths<'_>,
     (upward, downward): (Vec<String>, Vec<String>),
 ) -> Result<SliceError, CliFailure> {
+    let SinglePlatePaths {
+        version_report,
+        loose,
+        outputdir,
+        output_name,
+    } = paths;
     if !matches!(
         error,
         SliceError::GcodePathConflict(_)

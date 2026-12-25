@@ -50,13 +50,11 @@ pub(super) async fn export_stl(
         Option<&Path>,
         &mut crate::diagnostics::DiagnosticLog,
     ),
-    (min_save, catalog, model_metadata): (
-        bool,
-        Option<&ares_core::PresetCatalogHandle>,
-        &[(String, String)],
-    ),
     slice_options: ExportSliceOptions<'_>,
 ) -> Result<Result<Vec<u8>, ares_core::SliceError>, CliFailure> {
+    let min_save = slice_options.min_save;
+    let catalog = slice_options.catalog;
+    let model_metadata = slice_options.model_metadata;
     let custom_gcodes = crate::custom_gcodes::read(
         slice_options.actions.load_custom_gcodes.as_deref(),
         slice_options.report,
@@ -91,8 +89,7 @@ pub(super) async fn export_stl(
                     arrange.avoid_extrusion_cali_region,
                     arrange.allow_multicolor_oneplate,
                 ),
-                (min_save, model_metadata),
-                custom_gcodes.as_ref(),
+                (min_save, model_metadata, custom_gcodes.as_ref()),
             ),
         );
     }
@@ -166,8 +163,7 @@ pub(super) async fn export_stl(
                     arrange.avoid_extrusion_cali_region,
                     arrange.allow_multicolor_oneplate,
                 ),
-                (min_save, &[]),
-                custom_gcodes.as_ref(),
+                (min_save, &[], custom_gcodes.as_ref()),
             ),
         );
     }

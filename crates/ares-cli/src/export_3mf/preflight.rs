@@ -58,13 +58,14 @@ pub(super) fn write_success_report(
         bool,
         bool,
     ),
-    (upward_report, downward_report, sliced_plate, completed): (
-        &[String],
-        &[String],
-        ares_core::SlicedPlate,
-        &[(u32, ares_core::SlicedPlate)],
-    ),
+    reports: super::options::ExportSuccessReports<'_>,
 ) {
+    let super::options::ExportSuccessReports {
+        upward: upward_report,
+        downward: downward_report,
+        sliced_plate,
+        completed,
+    } = reports;
     if (stl && !arranged_stl) || plain_input {
         if let Some(selection) = args.selection {
             crate::result_json::Success {
