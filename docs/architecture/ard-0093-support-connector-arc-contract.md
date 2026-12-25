@@ -16,9 +16,9 @@ Status: independently verified prerequisite; combined runtime verification is se
   the neighboring endpoint passed to take_next. A neighboring arc's available
   length is not the current arc's length.
 - Vertical means equal X, matching the source directional test.
-- Pass epsilon from the selected CoordinateScale through marking, availability,
-  trimming and emitted finite arcs/caps: normal 100, large-bed 10. Do not fix
-  the value at 16 or reuse normal-only 100 in the large-bed marking radius.
+- Pass epsilon through marking, availability, trimming and emitted finite
+  arcs/caps: the single 1e-6 coordinate lattice uses `SCALED_EPSILON` = 100
+  units (ARD-0130). Do not fix the value at 16.
 - Keep native traversal and scalar arithmetic, with per-call costs
   (`Fill/FillBase.cpp:2697-2701` at `345efec64`).
   No new allocations, fallback, guard or global state is introduced.

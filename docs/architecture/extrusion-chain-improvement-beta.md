@@ -34,7 +34,7 @@ After the unchanged constrained greedy chain, improve=true chooses exact
 chaining for up to eight entities. Larger chains use the source nearest-32
 endpoint candidate grid, constrained 2-opt and or-opt moves, queue/sweep order,
 50*n move bound, and SCALED_EPSILON acceptance (`1e-4 / scale.factor()`),
-including large-printer coordinate scales. With a start point, compare the
+on the single 1e-6 coordinate scale (ARD-0130). With a start point, compare the
 nearest-next candidate against the locally improved greedy chain, improve and
 select it only under the source travel comparison. Keep index ties, reversal
 constraints and loop orientation behavior. Do not replace the bounded spatial

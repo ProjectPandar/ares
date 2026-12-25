@@ -35,7 +35,7 @@ pub(crate) const MAX_NUM_PLATES: usize = 36;
 /// `MAX_OUTER_NOZZLE_DIAMETER` (`Print.hpp:72`), in mm.
 pub const MAX_OUTER_NOZZLE_DIAMETER: f64 = 4.0;
 
-/// `SCALING_FACTOR_INTERNAL` (`libslic3r.h:65`): the scale of a printer below 2147 mm.
+/// `SCALING_FACTOR_INTERNAL` (`libslic3r.h:65`): the single 1e-6 coordinate scale (ARD-0130).
 pub const SCALING_FACTOR: f64 = 0.000_001;
 
 /// `arrangement::arrange` (`Arrange.cpp:1279-1321`): places `items` on `bed` and the virtual

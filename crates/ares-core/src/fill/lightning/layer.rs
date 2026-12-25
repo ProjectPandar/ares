@@ -15,8 +15,8 @@ use super::layer_geom::{GroundingContext, get_best_grounding_location};
 use super::tree_node::{Node, NodeSPtr};
 
 /// `locator_cell_size` — `scaled<coord_t>(4.)` (`TreeNode.hpp:21`), derived
-/// from the coordinate scale: `4 / NORMAL_SCALE` = 4,000,000 at the default
-/// scale, `4 / LARGE_BED_SCALE` = 400,000 on large beds.
+/// from the single 1e-6 coordinate scale: `4 / NORMAL_SCALE` = 4,000,000
+/// (ARD-0130).
 pub(super) fn locator_cell_size(scale: crate::geometry::CoordinateScale) -> Coord {
     scale.checked_scale(4.0).unwrap_or(4_000_000)
 }

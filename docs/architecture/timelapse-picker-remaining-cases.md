@@ -67,10 +67,10 @@ timelapse safe-position picker behind `GCode.cpp:3412,3488,3885,4571,6516-6580`.
   resolves bed, per-extruder, tower and bed-exclusion printable areas.
 - `crates/ares-core/src/options/bed_exclusion.rs` and its
   `api.rs`/`model.rs`/`belt_projection.rs` parse bed exclusions using the
-  runtime `CoordinateScale` (`Normal` or `LargeBed`) instead of rescaling
-  fixed `1e-6` coordinates; existing normal-scale callers are preserved and
-  the accepted belt material-keepout projection
-  (`docs/architecture/belt-arrangement-keepouts.md`) uses the same scale.
+  single `CoordinateScale` (1e-6; ARD-0130) instead of rescaling fixed
+  `1e-6` coordinates; all callers and the accepted belt material-keepout
+  projection (`docs/architecture/belt-arrangement-keepouts.md`) use the same
+  scale.
 - `crates/ares-core/src/project_slice/gcode_emit/timelapse_pos/object_exclusions.rs`
   owns instance bounds, raft heights, camera limits, centers, rod limits and
   `RealBBox`.
@@ -86,9 +86,9 @@ timelapse safe-position picker behind `GCode.cpp:3412,3488,3885,4571,6516-6580`.
   `layers.rs`, `layers/drive.inc` and `motion/state.rs` maintain the by-object
   `current_object` and `printed_objects` history appended at
   `GCode.cpp:4714` and consumed at `:6560-6561`.
-- `crates/ares-core/src/geometry` adds runtime-scale Clipper variants
-  (`*_at`) and raw offset support so `LargeBed` coordinates retain the
-  runtime `CoordinateScale::factor()` semantics.
+- `crates/ares-core/src/geometry` has explicit-scale Clipper variants
+  (`*_at`) and raw offset support for the single `CoordinateScale::factor()`
+  semantics (1e-6; ARD-0130).
 
 ## Verification
 

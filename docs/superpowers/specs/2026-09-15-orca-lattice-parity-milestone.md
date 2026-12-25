@@ -29,7 +29,7 @@ ares and OrcaSlicer 2.4.2:
   (`CoordinateScale::checked_scale`), so `closing_ex(ε)` gets delta=100
   at 1e6/mm (same geometry) but delta=0 at 4096/mm → assertion failure
   (verified by the lattice-probe branch, since deleted).
-- Ares `CoordinateScale`: Normal=1e-6/mm, LargeBed=1e-5/mm (dynamic).
+- Ares `CoordinateScale`: single 1e-6/mm (ARD-0130; formerly dynamic Normal/LargeBed).
   Orca: fixed `SCALING_FACTOR = 0.000244140625` (1/4096).
 - Independent µm quantizations exist outside CoordinateScale:
   `contours.rs:238`, `segments.rs:173`, `extrusions.rs:255`
