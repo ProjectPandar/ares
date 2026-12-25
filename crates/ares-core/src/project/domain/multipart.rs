@@ -58,7 +58,7 @@ impl ProjectVolume {
     }
 
     pub(crate) fn indexed_model_part_named(
-        vertices: Vec<[f32; 3]>,
+        mut vertices: Vec<[f32; 3]>,
         triangles: Vec<[u32; 3]>,
         source_model_path: &str,
         name: &str,
@@ -74,18 +74,26 @@ impl ProjectVolume {
             }
         }
         let center: [f64; 3] = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+        let center_f32: [f32; 3] = center.map(|value| value as f32);
+        let raw_vertices = crate::project::domain::center_vertices(&mut vertices, center_f32);
         let vertices = vertices
             .into_iter()
             .map(|vertex| {
-                let point: [f64; 3] =
-                    std::array::from_fn(|axis| f64::from(vertex[axis] - center[axis] as f32));
-                Point3d::new(point[0], point[1], point[2])
+                Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                )
             })
             .collect();
-        ProjectVolume::new(
+        let mut mesh = ProjectMesh::new(vertices, triangles, Vec::new());
+        if let Some(raw_vertices) = raw_vertices {
+            mesh.set_raw_vertices(raw_vertices);
+        }
+        let mut volume = ProjectVolume::new(
             source_model_path.to_owned(),
             id,
-            ProjectMesh::new(vertices, triangles, Vec::new()),
+            mesh,
             Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2])),
             (
                 name.to_owned(),
@@ -93,7 +101,13 @@ impl ProjectVolume {
                 Default::default(),
                 Transform3d::IDENTITY,
             ),
-        )
+        );
+        volume.set_mesh_preparation(
+            Point3d::new(center[0], center[1], center[2]),
+            Transform3d::IDENTITY,
+            id as i32,
+        );
+        volume
     }
 }
 
