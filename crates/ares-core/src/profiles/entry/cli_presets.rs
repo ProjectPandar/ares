@@ -308,49 +308,12 @@ impl CliPresetProject {
         })
     }
 
-    /// Capture the placed model and the same print as the loose G-code
-    /// for OrcaSlicer.cpp:7182–7193,7340–7345.
-    pub fn slice_plain_3mf_for_export(
-        self,
-        request: LoadSettingsSliceRequest<'_>,
-        context: SlicerContext<'_>,
-    ) -> Result<ProcessedGCode, SliceError> {
-        use crate::project_slice::{
-            ArchiveSource, ProjectInput, ProjectSource, slice_source_with_archive,
-        };
-        let (input_bytes, loaded) = self.into_parts();
-        let bytes = input_bytes.as_slice();
-        let input = ProjectInput::ReplacementCliBytes {
-            bytes,
-            arrange: context.cli_arrange,
-            allow_rotations: context.cli_arrange_rotations,
-            align_to_y_axis: context.cli_align_to_y_axis,
-            plain_load: true,
-            transforms: context.cli_saved_transforms(),
-            ensure_on_bed: context.cli_ensure_on_bed,
-            skip_objects: context.cli_skip_objects,
-            repetitions: context.cli_repetitions,
-        };
-        let arrange_disabled = context.cli_arrange.disabled();
-        let mut processed = load_settings::with_load_settings_source(
-            (input, bytes, None),
-            request,
-            None,
-            false,
-            |source| {
-                slice_source_with_archive(
-                    ProjectSource { loaded, ..source },
-                    GenerationMetadata::default(),
-                    false,
-                    context,
-                    Some(ArchiveSource::PlainThreeMf),
-                )
-            },
-        )?;
-        if arrange_disabled && let Some(archive) = processed.archive.as_mut() {
-            archive.plate_instances.clear();
-        }
-        Ok(processed)
+    /// Plain 3MF inputs without saved configuration or plate records, including
+    /// Bambu/Orca-tagged archives without `Metadata/model_settings.config`.
+    pub fn is_plain_model_3mf(&self) -> bool {
+        self.loaded.as_deref().is_some_and(|loaded| {
+            loaded.embedded_raw().is_none() && loaded.project().plates().is_empty()
+        })
     }
 
     pub fn slice_with_load_settings_processed(

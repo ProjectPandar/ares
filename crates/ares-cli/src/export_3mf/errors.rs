@@ -38,7 +38,8 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             if ctx.sliced
                 && ((ctx.stl && !ctx.stl_selected) || ctx.plain_sliced || ctx.saved_zero) =>
         {
-            slice_failure(err, ctx.output, u32::from(!ctx.stl))
+            // OrcaSlicer.cpp:6572,7050 records the active plate (`index + 1`).
+            slice_failure(err, ctx.output, 1)
         }
         SliceError::MissingProjectPlate(_) | SliceError::InvalidPlateSelection { .. } => {
             slice_failure(err, ctx.output, 0)

@@ -4,7 +4,7 @@ use super::{Point3d, ProjectObject};
 
 pub(crate) fn normalize_volume_offsets(objects: &mut [ProjectObject]) {
     let origin = Point3d::new(0.0, 0.0, 0.0);
-    for object in objects {
+    for object in objects.iter_mut() {
         let [volume] = object.volumes.as_mut_slice() else {
             continue;
         };
@@ -32,5 +32,26 @@ pub(crate) fn normalize_volume_offsets(objects: &mut [ProjectObject]) {
             instance.transform = instance.transform.translated(volume_offset);
         }
         volume.transform = volume.transform.without_translation();
+    }
+    stamp_default_source_indices(objects);
+}
+
+// Format/bbs_3mf.cpp:2360-2374 fills unset source indices in load order
+// before any later arrangement reorders `model.objects`.
+fn stamp_default_source_indices(objects: &mut [ProjectObject]) {
+    for (object_index, object) in objects.iter_mut().enumerate() {
+        for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+            if !volume.source_provenance.input_file.is_empty()
+                || volume.volume_type() != super::ProjectVolumeType::ModelPart
+            {
+                continue;
+            }
+            if volume.source_provenance.volume_index == -1 {
+                volume.source_provenance.volume_index = volume_index as i32;
+            }
+            if volume.source_provenance.object_index == -1 {
+                volume.source_provenance.object_index = object_index as i32;
+            }
+        }
     }
 }
