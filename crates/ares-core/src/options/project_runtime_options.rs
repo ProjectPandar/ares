@@ -70,6 +70,12 @@ pub(crate) struct ProjectRuntimeOptionsBuilder {
 }
 
 impl ProjectRuntimeOptionsBuilder {
+    pub(crate) fn apply_present(self, target: &mut ProjectRuntimeOptions) {
+        self.gcode.apply_present(&mut target.gcode);
+        self.print.apply_present(&mut target.print);
+        self.preset.apply_present(&mut target.preset);
+    }
+
     pub(crate) fn overlay(&mut self, child: Self) {
         self.gcode.overlay(child.gcode);
         self.print.overlay(child.print);
