@@ -239,7 +239,6 @@ fn load_project_from_archive(
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
-    let saved_bed_raw = project_settings_raw.clone();
     // OrcaSlicer.cpp:1822-1899 runs only inside the CLI `run()` BBL-3MF load;
     // GUI/browser loads and plain 3MFs keep their raw keys unchanged.
     if capture_cli_metadata && root_is_bbl_family {
@@ -268,6 +267,9 @@ fn load_project_from_archive(
         .map_err(SliceError::InvalidInput)?;
         project_settings_raw.insert("printable_area".to_owned(), default);
     }
+    // OrcaSlicer.cpp:1899-1910 captures the saved bed from the post-load
+    // config after Config.cpp:905-990 / handle_legacy truncation.
+    let saved_bed_raw = project_settings_raw.clone();
     // Config.cpp:1151–1171 runs the composite conversion after loading;
     // an invalid thumbnail string keeps the raw parsed value on the project path.
     if !project_settings_raw.load_interrupted() {

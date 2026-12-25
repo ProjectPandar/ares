@@ -171,17 +171,23 @@ pub(super) fn default_printable_area_size() -> (f64, f64) {
     printable_bed_size(&value)
 }
 
-/// Old bed-size loading (`OrcaSlicer.cpp:1899-1904`): the diagonal-corner
-/// difference of the embedded `printable_area`; fewer than four parsable points
-/// leave the old bed size at zero (`:1901` guard) for the caller to substitute.
+/// Old bed-size loading (`OrcaSlicer.cpp:1899-1905`): the bounding-box size of
+/// the embedded `printable_area`; fewer than four parsable points leave the
+/// old bed size at zero (`:1901` guard) for the caller to substitute.
 fn printable_bed_size(area: &RawConfigValue) -> (f64, f64) {
     let points = point_pairs(area);
     if points.len() < 4 {
         return (0.0, 0.0);
     }
-    let first = &points[0];
-    let diagonal = &points[2];
-    (diagonal.0 - first.0, diagonal.1 - first.1)
+    let (mut min_x, mut max_x) = (points[0].0, points[0].0);
+    let (mut min_y, mut max_y) = (points[0].1, points[0].1);
+    for &(x, y) in &points[1..] {
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    (max_x - min_x, max_y - min_y)
 }
 
 fn printable_height(raw: &ProjectSettingsRaw) -> Option<f64> {
