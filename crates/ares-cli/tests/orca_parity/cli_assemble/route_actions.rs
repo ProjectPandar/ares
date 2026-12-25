@@ -54,7 +54,7 @@ fn assemble_slice_subcommand_non_bbl_3mf_with_model_settings() {
     let native = run_native(&runner, &n, &args);
     let ares = run_ares(&a, Some("slice"), &args);
     assert_eq!(native.code, Some(0));
-    assert_equal_outputs("d1-plain-extruder2-subcmd", &native, &ares, false);
+    assert_equal_outputs("d1-plain-extruder2-subcmd", &native, &ares);
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn assemble_slice_subcommand_single_stl_slice_2_writes_no_gcode() {
     let ares = run_ares(&a, Some("slice"), &args);
     assert_eq!(native.code, Some(0));
     assert!(!native.files.contains_key("plate_1.gcode"));
-    assert_equal_outputs("d2-subcmd-s2", &native, &ares, false);
+    assert_equal_outputs("d2-subcmd-s2", &native, &ares);
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn load_assemble_list_multi_plate_slice_selection() {
         let ares = run_ares(&a, None, &args);
         assert_eq!(native.code, Some(0));
         assert!(!native.files.contains_key("plate_1.gcode"));
-        assert_equal_outputs("d2-list-1p-s2", &native, &ares, false);
+        assert_equal_outputs("d2-list-1p-s2", &native, &ares);
     }
 
     let list_2p = serde_json::to_vec(&json!({
@@ -154,8 +154,7 @@ fn load_assemble_list_multi_plate_slice_selection() {
         let native = run_native(&runner, &n, &args);
         let ares = run_ares(&a, None, &args);
         assert_eq!(native.code, Some(0));
-        // Object ID parity (`; model label id:`) is tracked as open for the object-ID slice.
-        assert_equal_outputs(&format!("d2-list-2p-s{slice_arg}"), &native, &ares, true);
+        assert_equal_outputs(&format!("d2-list-2p-s{slice_arg}"), &native, &ares);
     }
 }
 
@@ -227,7 +226,7 @@ fn load_assemble_list_info_and_export_stl() {
             let native = run_native(&runner, &n, &args);
             let ares = run_ares(&a, None, &args);
             assert_eq!(native.code, Some(0), "{label}");
-            assert_equal_outputs(&label, &native, &ares, false);
+            assert_equal_outputs(&label, &native, &ares);
         }
     }
 }
@@ -264,7 +263,7 @@ fn load_assemble_list_rejects_every_cli_transform() {
         let native = run_native(&runner, &n, &args);
         let ares = run_ares(&a, None, &args);
         assert_eq!(native.code, Some(254), "{label}");
-        assert_equal_outputs(&label, &native, &ares, false);
+        assert_equal_outputs(&label, &native, &ares);
         assert!(
             native.log_lines.iter().any(|l| l == expected_log),
             "{label}: native log {:?}",
