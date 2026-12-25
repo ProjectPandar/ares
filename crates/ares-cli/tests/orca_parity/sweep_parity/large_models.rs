@@ -14,6 +14,8 @@ use crate::{
 mod arachne_transition_rest_rounding;
 #[path = "large_models/arachne_zero_min_length_factor.rs"]
 mod arachne_zero_min_length_factor;
+#[path = "large_models/seam_bvh_centroid_rounding.rs"]
+mod seam_bvh_centroid_rounding;
 #[path = "large_models/short_travel_acceleration.rs"]
 mod short_travel_acceleration;
 #[path = "large_models/steep_overhang.rs"]
