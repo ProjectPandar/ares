@@ -44,6 +44,8 @@ mod plate_delete_all;
 mod plate_filament_edits;
 #[path = "plater_plate_offset.rs"]
 mod plate_offset;
+#[path = "plater_settings_clipboard.rs"]
+mod settings_clipboard;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]
