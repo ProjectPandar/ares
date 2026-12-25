@@ -9,7 +9,10 @@ use lookup::PresetLookup;
 pub(super) mod preset;
 pub(in crate::profiles) use filament::{dev_key, is_vector};
 pub(crate) use filament::{dev_key as is_filament_dev_key, set_filament_dev_options};
-pub(crate) use keys::{default_value as filament_preset_default_value, full_config_value};
+pub(crate) use keys::{
+    default_value as filament_preset_default_value,
+    definition_default as filament_definition_default_value, full_config_value,
+};
 pub(crate) use preset::{SystemNames, connection as is_connection_option};
 mod native;
 pub use native::{NativeRefreshFile, NativeRefreshPresets};
