@@ -73,7 +73,11 @@ fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
     )
 }
 
-fn conflict_failure(args: &DirectSliceArgs, outcome: Option<&SliceOutcome>) -> CliFailure {
+fn conflict_failure(
+    args: &mut DirectSliceArgs,
+    admission: &Admission,
+    outcome: Option<&SliceOutcome>,
+) -> CliFailure {
     if let Some(outcome) = outcome {
         CliFailure::slicedata_conflict_after_slice(
             #[cfg(target_os = "linux")]
@@ -81,7 +85,15 @@ fn conflict_failure(args: &DirectSliceArgs, outcome: Option<&SliceOutcome>) -> C
             outcome,
         )
     } else {
+        let report = report_path(args);
+        let (upward, downward) = if is_saved_3mf(args) {
+            preflight::saved_conflict_reports(args, admission, &report)
+        } else {
+            (Vec::new(), Vec::new())
+        };
         invalid(args, String::new())
+            .with_upward_report(upward)
+            .with_downward_report(downward)
     }
 }
 
@@ -294,13 +306,21 @@ async fn run_actions(
             Action::Export3mf => export_3mf = true,
             Action::ExportSlicedata => {
                 if load_seen {
-                    return Err(conflict_failure(&direct, last_slice.as_ref()));
+                    return Err(conflict_failure(
+                        &mut direct,
+                        admission,
+                        last_slice.as_ref(),
+                    ));
                 }
                 export_seen = true;
             }
             Action::LoadSlicedata => {
                 if export_seen || direct.repetitions.is_some_and(|count| count > 1) {
-                    return Err(conflict_failure(&direct, last_slice.as_ref()));
+                    return Err(conflict_failure(
+                        &mut direct,
+                        admission,
+                        last_slice.as_ref(),
+                    ));
                 }
                 load_seen = true;
             }
