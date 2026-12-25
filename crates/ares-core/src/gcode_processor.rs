@@ -331,6 +331,7 @@ pub(crate) type LayerFilaments = Vec<(Vec<u32>, Vec<(u32, u32)>)>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PlateInstance {
+    pub(crate) object_id: u32,
     pub(crate) model_index: usize,
     pub(crate) instance_index: u32,
     pub(crate) transform: Transform3d,

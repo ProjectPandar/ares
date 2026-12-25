@@ -28,6 +28,7 @@ pub(super) fn capture(
         return Ok(members
             .into_iter()
             .map(|(model_index, instance_index, identify_id)| PlateInstance {
+                object_id: project.objects()[model_index].id(),
                 model_index,
                 instance_index,
                 transform: project.objects()[model_index].instances()[instance_index as usize]
@@ -46,6 +47,7 @@ pub(super) fn capture(
     for (index, object) in objects.iter().enumerate() {
         for (ordinal, copy) in schedule.instances[index].iter().enumerate() {
             instances.push(PlateInstance {
+                object_id: project.objects()[object.model_index].id(),
                 model_index: object.model_index,
                 instance_index: copy.source_instance as u32,
                 transform: project.objects()[object.model_index].instances()[copy.source_instance]

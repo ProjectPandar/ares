@@ -87,20 +87,6 @@ impl CliSavedSlicedProject<'_> {
             .map(|(index, object)| (object.id(), index))
             .collect::<BTreeMap<_, _>>();
         let missing = || invalid("sliced object is missing from the saved export scope");
-        let membership = full
-            .plates()
-            .iter()
-            .filter(|plate| selected.is_none_or(|id| id == plate.id()))
-            .map(|plate| {
-                let view = full.plate_view(plate.id(), selected.is_some())?;
-                let indices = view
-                    .objects()
-                    .iter()
-                    .map(|object| object_ids.get(&object.id()).copied().ok_or_else(missing))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok((plate.id(), indices))
-            })
-            .collect::<Result<BTreeMap<_, _>, SliceError>>()?;
         let (volumes, _) = validate_saved_objects(&scoped, false).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
         // volume assembly to the requested plate (bbs_3mf.cpp:2202–2220).
@@ -210,9 +196,8 @@ impl CliSavedSlicedProject<'_> {
                     .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
                 project_presets = archive.project_presets.clone();
                 for instance in &mut archive.plate_instances {
-                    instance.model_index = membership
-                        .get(&id)
-                        .and_then(|indices| indices.get(instance.model_index))
+                    instance.model_index = object_ids
+                        .get(&instance.object_id)
                         .copied()
                         .ok_or_else(missing)?;
                     placed_transforms.push((
