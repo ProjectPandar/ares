@@ -203,23 +203,29 @@ fn stage_record(
         } else {
             (source, None)
         };
-    let mut slices = classify_with_fill(
-        domain,
-        upper,
-        lower,
-        (
-            context.external_width,
-            context.bottom_kind,
-            context.top_expansion,
-        ),
-    )?;
-    apply_spiral_surface_types(
-        &mut slices,
+    let slices = if let Some(kind) = spiral_surface_kind(
         context.spiral_mode,
         input.layer_id,
         context.bottom_shell_layers,
         context.layer_count,
-    );
+    ) {
+        let mut slices = source.to_vec();
+        for surface in &mut slices {
+            surface.retag(kind);
+        }
+        slices
+    } else {
+        classify_with_fill(
+            domain,
+            upper,
+            lower,
+            (
+                context.external_width,
+                context.bottom_kind,
+                context.top_expansion,
+            ),
+        )?
+    };
     let fill_surfaces = clipped_fill(&slices, &output.fill_expolygons)?;
     Ok(StagedRecord {
         slices,
@@ -227,28 +233,24 @@ fn stage_record(
     })
 }
 
-pub(super) fn apply_spiral_surface_types(
-    surfaces: &mut [RegionSurface],
+/// `PrintObject.cpp:1967-1977,2222-2228`: a vase classifies only the base layers
+/// below its last one. Every other layer keeps its slices whole under one type.
+fn spiral_surface_kind(
     spiral_mode: bool,
     layer_id: usize,
     bottom_shell_layers: usize,
     layer_count: usize,
-) {
+) -> Option<RegionSurfaceKind> {
     if !spiral_mode {
-        return;
+        return None;
     }
     let base_layer_count = bottom_shell_layers.min(layer_count);
-    let kind = if base_layer_count > 1 && layer_id + 1 == base_layer_count {
+    if base_layer_count > 1 && layer_id + 1 == base_layer_count {
         Some(RegionSurfaceKind::Top)
     } else if layer_id >= base_layer_count {
         Some(RegionSurfaceKind::Internal)
     } else {
         None
-    };
-    if let Some(kind) = kind {
-        for surface in surfaces {
-            surface.retag(kind);
-        }
     }
 }
 
