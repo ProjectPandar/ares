@@ -27,7 +27,10 @@ impl SliceOptions {
             );
         }
 
-        let filament_diameters = self.numeric_vector_or_default("filament_diameter")?;
+        let filament_diameters = match self.values().get("filament_diameter") {
+            Some(serde_json::Value::Array(values)) if values.is_empty() => Vec::new(),
+            _ => self.numeric_vector_or_default("filament_diameter")?,
+        };
         if filament_diameters.iter().any(|value| *value < 1.0) {
             errors.insert(
                 "filament_diameter".to_owned(),

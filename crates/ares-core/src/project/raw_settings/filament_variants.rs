@@ -97,6 +97,12 @@ impl ProjectSettingsRaw {
         &mut self,
         self_index_rule: SelfIndexRule,
     ) -> Result<(), SliceError> {
+        if matches!(
+            self.get("filament_self_index"),
+            Some(RawConfigValue::List(values)) if values.is_empty()
+        ) {
+            return Ok(());
+        }
         let count = self.decoded_vector_len("filament_diameter");
         if count == 0 || self.get("filament_diameter").is_none() {
             return Ok(());

@@ -153,9 +153,11 @@ impl Catalog {
 
     pub(in crate::profiles) fn push_import_with_identity(
         &mut self,
-        document: ProfileDocument,
+        mut document: ProfileDocument,
         source_identity: Option<&SourceIdentity>,
+        label: &str,
     ) -> Result<(), SliceError> {
+        document.source_label = label.to_owned();
         let kind = ProfileKind::parse(&document.kind)?;
         self.insert(
             Scope::User,
@@ -167,10 +169,12 @@ impl Catalog {
 
     pub(in crate::profiles) fn push_filament_slot(
         &mut self,
-        document: ProfileDocument,
+        mut document: ProfileDocument,
         slot: usize,
         source_identity: Option<&SourceIdentity>,
+        label: &str,
     ) -> Result<String, SliceError> {
+        document.source_label = label.to_owned();
         // CLI file slots own configs independently; authored preset names stay metadata.
         let key = slot.to_string();
         self.insert(

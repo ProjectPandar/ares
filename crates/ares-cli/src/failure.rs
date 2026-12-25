@@ -44,6 +44,10 @@ pub(super) struct FamilyFailure {
 }
 
 impl CliFailure {
+    pub(crate) fn refusal(message: String) -> Self {
+        Self::Legacy(Box::new(io::Error::other(message)))
+    }
+
     /// `CLI_CONFIG_FILE_ERROR`: global configuration admission before plate selection.
     pub(super) fn config_file_error(
         #[cfg(target_os = "linux")] output: &Path,

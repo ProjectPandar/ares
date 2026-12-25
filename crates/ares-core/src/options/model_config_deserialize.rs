@@ -159,8 +159,8 @@ pub(crate) fn validate_model_config_value(
         )
         .map_err(|error| invalid_value(key, value, &error.to_string()))?,
         kind => {
-            let decoded =
-                wire::decode(kind, value).map_err(|reason| invalid_value(key, value, &reason))?;
+            let decoded = wire::decode(kind, value)
+                .map_err(|reason| invalid_value(key, value, &reason.to_string()))?;
             validate_project_value(key, decoded)
                 .map_err(|error| invalid_value(key, value, &error.to_string()))?
         }
@@ -175,7 +175,7 @@ pub(crate) fn validate_model_config_value(
 }
 
 pub(crate) fn decode_wire(kind: OptionValueKind, value: &str) -> Result<WireValue, String> {
-    wire::decode(kind, value)
+    wire::decode(kind, value).map_err(|error| error.to_string())
 }
 
 fn validate_project_value(key: &str, value: WireValue) -> Result<bool, ValueError> {

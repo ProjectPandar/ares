@@ -23,6 +23,7 @@ pub(super) struct ExportErrorContext<'a> {
 }
 
 pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>) -> CliFailure {
+    crate::preset_sources::log_preset_option_failure(&err, Some(&mut ctx.args.diagnostics));
     let slice_failure = |error, output: &Path, _plate_index: u32| {
         crate::failure::slice_error_to_failure(
             error,
@@ -87,6 +88,7 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
             slice_failure(err, ctx.output, 0)
         }
         SliceError::PresetAdmission(_)
+        | SliceError::InvalidPresetFile(_)
         | SliceError::FileVersionNotSupported
         | SliceError::PostProcessNotSupported
         | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(

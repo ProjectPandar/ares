@@ -6,7 +6,7 @@ use serde::{
 };
 
 use super::value::{
-    ConfigValueError, serialize_config_value, serialize_config_value_with_active_count,
+    ConfigValueError, serialize_config_value, serialize_config_value_with_active_count_mode,
 };
 use crate::options::ProjectSettings;
 
@@ -20,16 +20,34 @@ pub(crate) struct ConfigEntry {
 pub(crate) fn collect_config_entries(
     settings: &ProjectSettings,
 ) -> Result<Vec<ConfigEntry>, ConfigValueError> {
+    collect_config_entries_mode(settings, false)
+}
+
+/// Serialize the full applied config with an integer nil sentinel kept as text
+/// for in-memory `DynamicPrintConfig` copies that Native never serializes.
+pub(crate) fn collect_config_entries_tolerant(
+    settings: &ProjectSettings,
+) -> Result<Vec<ConfigEntry>, ConfigValueError> {
+    collect_config_entries_mode(settings, true)
+}
+
+fn collect_config_entries_mode(
+    settings: &ProjectSettings,
+    allow_int_sentinel: bool,
+) -> Result<Vec<ConfigEntry>, ConfigValueError> {
     let mut entries = Vec::with_capacity(650);
     let active_count = Some(settings.filament.gcode.filament_diameter.0.len());
-    append_group(&settings.printer, &mut entries, None)?;
-    append_group(&settings.process, &mut entries, None)?;
+    append_group(&settings.printer, &mut entries, None, allow_int_sentinel)?;
+    append_group(&settings.process, &mut entries, None, allow_int_sentinel)?;
     // OrcaSlicer.cpp:3715-3729 routes filament predicates into expression groups;
     // the applied raw config retains the process's bare condition.
     entries.extend(
         settings
             .filament
-            .serialize(GroupSerializer { active_count })?
+            .serialize(GroupSerializer {
+                active_count,
+                allow_int_sentinel,
+            })?
             .into_iter()
             .filter(|entry| {
                 !matches!(
@@ -38,7 +56,7 @@ pub(crate) fn collect_config_entries(
                 )
             }),
     );
-    append_group(&settings.project, &mut entries, None)?;
+    append_group(&settings.project, &mut entries, None, allow_int_sentinel)?;
     finish(entries)
 }
 
@@ -51,7 +69,10 @@ pub(crate) fn collect_option_entries<T>(
 where
     T: Serialize + ?Sized,
 {
-    let entries = value.serialize(GroupSerializer { active_count: None })?;
+    let entries = value.serialize(GroupSerializer {
+        active_count: None,
+        allow_int_sentinel: false,
+    })?;
     let mut map = BTreeMap::new();
     for entry in entries {
         if map.insert(entry.key.clone(), entry.token).is_some() {
@@ -65,11 +86,15 @@ fn append_group<T>(
     value: &T,
     entries: &mut Vec<ConfigEntry>,
     active_count: Option<usize>,
+    allow_int_sentinel: bool,
 ) -> Result<(), ConfigValueError>
 where
     T: Serialize + ?Sized,
 {
-    entries.extend(value.serialize(GroupSerializer { active_count })?);
+    entries.extend(value.serialize(GroupSerializer {
+        active_count,
+        allow_int_sentinel,
+    })?);
     Ok(())
 }
 
@@ -83,6 +108,7 @@ fn finish(mut entries: Vec<ConfigEntry>) -> Result<Vec<ConfigEntry>, ConfigValue
 
 struct GroupSerializer {
     active_count: Option<usize>,
+    allow_int_sentinel: bool,
 }
 
 impl Serializer for GroupSerializer {
@@ -101,6 +127,7 @@ impl Serializer for GroupSerializer {
             entries: Vec::with_capacity(length.unwrap_or(0)),
             pending_key: None,
             active_count: self.active_count,
+            allow_int_sentinel: self.allow_int_sentinel,
         })
     }
 
@@ -269,6 +296,7 @@ struct ConfigMap {
     entries: Vec<ConfigEntry>,
     pending_key: Option<String>,
     active_count: Option<usize>,
+    allow_int_sentinel: bool,
 }
 
 impl SerializeMap for ConfigMap {
@@ -298,7 +326,11 @@ impl SerializeMap for ConfigMap {
             .pending_key
             .take()
             .ok_or_else(|| error("config map value is missing its key"))?;
-        let value = serialize_config_value_with_active_count(value, self.active_count)?;
+        let value = serialize_config_value_with_active_count_mode(
+            value,
+            self.active_count,
+            self.allow_int_sentinel,
+        )?;
         self.entries.push(ConfigEntry {
             key,
             token: value.token,

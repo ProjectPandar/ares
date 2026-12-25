@@ -88,6 +88,12 @@ async fn main() {
     }
     #[cfg(target_os = "linux")]
     let strict_mode = cli.direct.strict_enabled();
+    if let Some(message) = cli.filament_map_refusal() {
+        CliFailure::refusal(message).report(
+            #[cfg(target_os = "linux")]
+            strict_mode,
+        );
+    }
     let mut warnings = PositionalWarnings::default();
     let preflight = match &cli.command {
         Some(Commands::Slice(args)) if args.plugin.requested() && !plugin::supports(args) => {
@@ -116,7 +122,7 @@ async fn main() {
                 .await
             }
             None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
-                cli_info::run_export_stl_with_info(&mut cli.direct, &mut admission)
+                cli_info::run_export_stl_with_info(&mut cli.direct, &mut warnings, &mut admission)
             }
             None if cli.direct.inspect_mesh.is_some() => {
                 mesh_inspect::run(cli.direct, &mut admission)

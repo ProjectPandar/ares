@@ -7,9 +7,9 @@ mod config_export;
 pub(crate) mod flush_matrix;
 mod flush_volume;
 pub(crate) use config_export::{
-    ConfigValueError, collect_config_entries, collect_option_entries,
-    config_block_with_compat_temperatures, escape_scalar_string, escape_string_vector_element,
-    serialize_config_value, write_config_block,
+    ConfigValueError, collect_config_entries, collect_config_entries_tolerant,
+    collect_option_entries, config_block_with_compat_temperatures, escape_scalar_string,
+    escape_string_vector_element, serialize_config_value, write_config_block,
 };
 pub(crate) use typed_legacy::{LegacyAction, find_explicit_rule, is_obsolete_input};
 mod config_types;
@@ -61,6 +61,7 @@ mod update_multi_to_multi;
 mod update_printer_extruders;
 mod update_single_to_multi;
 mod validation;
+pub(crate) mod vector_at;
 mod vector_resize;
 pub(crate) use bed_temperature::first_layer_bed_temperature_key_for;
 pub(crate) use config_types::{
@@ -70,8 +71,10 @@ pub(crate) use config_types::{
 pub(crate) use validation::slot_is_mixed;
 mod arc_fitting;
 pub use arc_fitting::ArcFittingMode;
+pub(crate) use decode::INTEGER_NIL_SENTINEL;
 pub use decode::{
-    cxx_stof, decode_config_value, decode_config_value_by_key, scalar_float_prefix,
+    LexicalError, cli_int_vector_element, cxx_stof, decode_config_value,
+    decode_config_value_by_key, nil_sentinel_serialization_error, scalar_float_prefix,
     scalar_int_prefix,
 };
 use defaults::*;
@@ -97,8 +100,8 @@ pub(crate) use project_variants::{
 pub(crate) use project_variants::{
     NozzleInventory, ProcessNozzle, StaticFilamentMapInput, format_nozzle_counts,
     mapped_extruder_id, normalize_cli_filament_map, parse_nozzle_counts,
-    process_filament_config_index, process_nozzle_config_index, refresh_filament_map,
-    refresh_filament_variants, update_static_filament_maps,
+    printer_variants_materialize, process_filament_config_index, process_nozzle_config_index,
+    refresh_filament_map, refresh_filament_variants, update_static_filament_maps,
 };
 pub use region_options::RegionOptionOverrides;
 #[cfg_attr(not(test), allow(unused_imports))]

@@ -22,6 +22,37 @@ pub(crate) use booleans::native_bool;
 pub(crate) use project_actions::ProjectActionArgs;
 pub(crate) use slice_args::SliceArgs;
 
+/// Parsed comma-separated integer map with Native `getline` + `>> int`
+/// semantics: trailing commas add no element, while leading/middle empty
+/// elements are recorded for typed refusal (ARD-0128) rather than reading
+/// uninitialised stack memory.
+#[derive(Clone, Debug)]
+pub(crate) struct CliIntMap {
+    pub(crate) values: Vec<i32>,
+    empty_element: bool,
+}
+
+impl std::str::FromStr for CliIntMap {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let mut values = Vec::new();
+        for token in value.split_terminator(',') {
+            if token.trim().is_empty() {
+                return Ok(Self {
+                    values: Vec::new(),
+                    empty_element: true,
+                });
+            }
+            values.push(ares_core::cli_int_vector_element(token)?);
+        }
+        Ok(Self {
+            values,
+            empty_element: false,
+        })
+    }
+}
+
 pub(crate) fn parse() -> Cli {
     let command = print_options::command();
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
@@ -98,6 +129,33 @@ pub(crate) struct Cli {
     pub(crate) command: Option<Commands>,
     #[command(flatten)]
     pub(crate) direct: DirectSliceArgs,
+}
+
+impl Cli {
+    pub(crate) fn filament_map_refusal(&self) -> Option<String> {
+        let maps = [
+            self.direct.filament_map.as_ref(),
+            self.direct.filament_nozzle_map.as_ref(),
+            self.direct.filament_volume_map.as_ref(),
+        ];
+        for (key, map) in ["filament_map", "filament_nozzle_map", "filament_volume_map"]
+            .into_iter()
+            .zip(maps)
+        {
+            let Some(map) = map else {
+                continue;
+            };
+            if map.empty_element {
+                return Some(format!(
+                    "option {key} has an empty numeric element; Native reads an uninitialized value (undefined behaviour)"
+                ));
+            }
+            if map.values.contains(&i32::MAX) {
+                return Some(ares_core::nil_sentinel_serialization_error(Some(key)));
+            }
+        }
+        None
+    }
 }
 
 #[derive(Subcommand)]
@@ -257,14 +315,14 @@ pub(crate) struct DirectSliceArgs {
         conflicts_with_all = ["export_3mf", "export_settings"])]
     pub(crate) load_filament_ids: Vec<i32>,
     /// One-based extruder assignments in filament order.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
-    pub(crate) filament_map: Option<Vec<i32>>,
+    #[arg(long, allow_hyphen_values = true)]
+    pub(crate) filament_map: Option<CliIntMap>,
     /// Nozzle group labels in filament order.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
-    pub(crate) filament_nozzle_map: Option<Vec<i32>>,
+    #[arg(long, allow_hyphen_values = true)]
+    pub(crate) filament_nozzle_map: Option<CliIntMap>,
     /// Nozzle volume types in filament order.
-    #[arg(long, value_delimiter = ',', allow_hyphen_values = true)]
-    pub(crate) filament_volume_map: Option<Vec<i32>>,
+    #[arg(long, allow_hyphen_values = true)]
+    pub(crate) filament_volume_map: Option<CliIntMap>,
     /// Comma-separated nozzle volume types in physical head order for project slicing.
     #[arg(long, allow_hyphen_values = true)]
     pub(crate) nozzle_volume_type: Option<String>,

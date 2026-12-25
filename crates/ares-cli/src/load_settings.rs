@@ -80,6 +80,7 @@ pub(super) async fn slice(
             ));
         }
         Err(error) => {
+            crate::preset_sources::log_preset_option_failure(&error, Some(log));
             crate::failure::slicing::check(args, &sliced_plate, &sliced_plate.upward_machines)?;
             #[cfg(target_os = "linux")]
             let flow_spacing = matches!(&error, ares_core::SliceError::FlowSpacing(_));

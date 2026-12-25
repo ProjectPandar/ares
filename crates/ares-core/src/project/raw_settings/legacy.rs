@@ -22,7 +22,15 @@ fn normalize_legacy_array(mut key: String, values: Vec<RawConfigValue>) -> Optio
     if key.is_empty() {
         return None;
     }
-    let value = if crate::options::json_deserialize::is_vector(definition.kind) {
+    let value = if matches!(
+        definition.kind,
+        crate::options::registry::OptionValueKind::Bools
+            | crate::options::registry::OptionValueKind::BoolsNullable
+            | crate::options::registry::OptionValueKind::Enums
+            | crate::options::registry::OptionValueKind::EnumsNullable
+    ) {
+        RawConfigValue::List(values)
+    } else if crate::options::json_deserialize::is_vector(definition.kind) {
         crate::options::json_deserialize::decode(definition.kind, &wire)
             .unwrap_or(RawConfigValue::Text(wire))
     } else {

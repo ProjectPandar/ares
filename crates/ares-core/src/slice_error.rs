@@ -7,7 +7,7 @@ pub use types::*;
 pub use validation::ValidationData;
 
 mod preset_file;
-pub use preset_file::PresetFileFailure;
+pub use preset_file::{PresetFileFailure, PresetOptionFailure};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SliceError {

@@ -111,6 +111,7 @@ impl DiagnosticLog {
         error: &ares_core::SliceError,
     ) {
         use ares_core::SliceError;
+        self.preset_option_failure(error);
         match error {
             // OrcaSlicer.cpp:7009–7016 logs err.string verbatim, including any trailing LF.
             SliceError::Validate { message, .. }

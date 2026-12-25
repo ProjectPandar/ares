@@ -115,7 +115,7 @@ pub(super) fn append(
         append_template(
             output,
             state,
-            sources.get(filament).unwrap_or(&sources[0]),
+            crate::options::vector_at::str_or(sources, filament, ""),
             &mut config,
             EndTemplate::Filament(slot),
         )?;

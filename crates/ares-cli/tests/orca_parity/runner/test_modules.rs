@@ -72,6 +72,8 @@ mod concentric_sparse_gap_zero;
 mod concentric_top_forced_order;
 #[path = "concentric_top_order.rs"]
 mod concentric_top_order;
+#[path = "config_chain8.rs"]
+mod config_chain8;
 #[cfg(test)]
 #[path = "content_cache_tests.rs"]
 mod content_cache_tests;
@@ -203,6 +205,8 @@ mod normal_support_plate_tilt;
 #[cfg(test)]
 #[path = "nozzle_volume_templates.rs"]
 mod nozzle_volume_templates;
+#[path = "numeric_vector_edges.rs"]
+mod numeric_vector_edges;
 #[cfg(test)]
 #[path = "object_layer_height_ranges.rs"]
 mod object_layer_height_ranges;

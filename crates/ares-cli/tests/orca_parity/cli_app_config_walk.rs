@@ -239,3 +239,48 @@ fn app_config_section_walk_matches_native_semantics() {
         Case::new(label, Some(&conf)).compare_export(false);
     }
 }
+
+#[test]
+fn app_config_deep_nesting_matches_native() {
+    let app = r#""app":{"preset_folder":"chosen"}"#;
+    let nested_array = |depth: usize| format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+    let nested_object =
+        |depth: usize| format!("{}1{}", r#"{"a":"#.repeat(depth), "}".repeat(depth));
+    for (label, conf) in [
+        (
+            "deep-array-150",
+            format!(r#"{{{app},"extras":{{"deep":{}}}}}"#, nested_array(150)),
+        ),
+        (
+            "deep-array-500",
+            format!(r#"{{{app},"extras":{{"deep":{}}}}}"#, nested_array(500)),
+        ),
+        (
+            "deep-array-2000",
+            format!(r#"{{{app},"extras":{{"deep":{}}}}}"#, nested_array(2000)),
+        ),
+        (
+            "deep-object-150",
+            format!(r#"{{{app},"extras":{{"deep":{}}}}}"#, nested_object(150)),
+        ),
+        (
+            "deep-object-500",
+            format!(r#"{{{app},"extras":{{"deep":{}}}}}"#, nested_object(500)),
+        ),
+        (
+            "deep-orca-preset-200",
+            format!(
+                r#"{{{app},"orca_presets":[{{"machine":"m","nested":{}}}]}}"#,
+                nested_array(200)
+            ),
+        ),
+    ] {
+        Case::new(label, Some(&conf)).compare_export(true);
+    }
+    let broken_deep = format!(
+        r#"{{{app},"extras":{{"deep":{}1{}}}}}"#,
+        "[".repeat(200),
+        "]".repeat(199)
+    );
+    Case::new("deep-array-broken-200", Some(&broken_deep)).compare_export(false);
+}

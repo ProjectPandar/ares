@@ -5,7 +5,9 @@ pub(super) mod value;
 
 mod writer;
 
-pub(crate) use collector::{collect_config_entries, collect_option_entries};
+pub(crate) use collector::{
+    collect_config_entries, collect_config_entries_tolerant, collect_option_entries,
+};
 pub(crate) use value::{
     ConfigValueError, escape_scalar_string, escape_string_vector_element, serialize_config_value,
 };

@@ -1,15 +1,38 @@
 use std::{
     collections::BTreeSet,
-    fmt, fs, io,
+    fmt, fs,
     path::{Path, PathBuf},
 };
 
 use ares_core::{LoadedPresetSources, PresetFileFailure, SliceError, VendorManifest};
+use serde_json::Value;
+
+const INVALID_ITERATOR_207: &str =
+    "[json.exception.invalid_iterator.207] cannot use key() for non-object iterators";
+
+const MODEL_STRING_KEYS: &[&str] = &[
+    "name",
+    "model_id",
+    "nozzle_diameter",
+    "family",
+    "bed_model",
+    "bottom_texture_end_name",
+    "use_double_extruder_default_texture",
+    "bottom_texture_rect",
+    "bottom_texture_rect_longer",
+    "middle_texture_rect",
+    "image_bed_type",
+    "bed_texture",
+    "hotend_model",
+    "default_materials",
+    "not_support_bed_type",
+];
 
 #[derive(Debug)]
 pub(super) struct VendorLoadError {
     pub reason: String,
     pub clean_directory: Option<PathBuf>,
+    pub escapes: bool,
 }
 
 impl fmt::Display for VendorLoadError {
@@ -25,6 +48,7 @@ impl VendorLoadError {
         Self {
             reason,
             clean_directory: None,
+            escapes: false,
         }
     }
 
@@ -32,7 +56,27 @@ impl VendorLoadError {
         Self {
             reason,
             clean_directory: Some(root.to_path_buf()),
+            escapes: false,
         }
+    }
+
+    fn escaping(reason: String) -> Self {
+        Self {
+            reason,
+            clean_directory: None,
+            escapes: true,
+        }
+    }
+
+    pub(super) fn formatted(&self) -> String {
+        let mut message = self.reason.clone();
+        if let Some(clean) = self.clean_directory.as_deref() {
+            message.push_str(&format!(
+                "\nSuggest cleaning the directory {} first",
+                clean.display()
+            ));
+        }
+        message
     }
 }
 
@@ -45,11 +89,11 @@ pub(super) fn add_vendor(
     loaded: &mut BTreeSet<PathBuf>,
     root: &Path,
     id: &str,
-) -> Result<(), VendorLoadError> {
+) -> Result<usize, VendorLoadError> {
     let json_path = root.join(format!("{id}.json"));
     if json_path.is_file() {
         if !loaded.insert(json_path.clone()) {
-            return Ok(());
+            return Ok(0);
         }
         let bytes = fs::read(&json_path).map_err(|_| {
             VendorLoadError::new(format!(
@@ -57,23 +101,20 @@ pub(super) fn add_vendor(
                 json_path.display()
             ))
         })?;
-        if let Err(error) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-            return Err(VendorLoadError::with_clean(
-                format!(
-                    "Failed loading configuration file {}: [json.exception.parse_error.101] parse error at line {}, column {}: {}",
-                    json_path.display(),
-                    error.line(),
-                    error.column(),
-                    error
-                ),
-                root,
-            ));
+        let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+        if let Err(error) = serde_json::from_slice::<Value>(trimmed) {
+            return Err(parse_error_101(&json_path, &error, root));
         }
         let manifest = VendorManifest::parse(id, &bytes).map_err(|error| match error {
             SliceError::VendorVersionInvalid { vendor, version } => VendorLoadError::with_clean(
                 format!("Vendor {vendor}'s config version: {version} invalid"),
                 root,
             ),
+            SliceError::InvalidPresetFile(PresetFileFailure::Message(message))
+                if message.starts_with("[json.exception.") =>
+            {
+                VendorLoadError::escaping(message)
+            }
             SliceError::InvalidInput(message) => VendorLoadError::with_clean(
                 format!(
                     "Failed loading configuration file {}: {message}",
@@ -89,12 +130,30 @@ pub(super) fn add_vendor(
                 root,
             ),
         })?;
+        let error_count = manifest.error_count();
         let vendor_dir = root.join(id);
         let mut files = Vec::new();
-        for sub_path in manifest.sub_paths() {
+        // PresetBundle.cpp:8292-8398 parses machine_model_list before preset subfiles.
+        for sub_path in manifest.machine_model_sub_paths() {
             let path = vendor_dir.join(sub_path);
-            let (bytes, identity) = super::read_file_with_identity(&path)
-                .map_err(|error| sub_path_error(&path, &error, root))?;
+            let (bytes, identity) = super::read_file_with_identity(&path).map_err(|_| {
+                VendorLoadError::with_clean(
+                    format!(
+                        "Failed loading configuration file {}: [json.exception.parse_error.101] parse error at line 1, column 1: syntax error while parsing value - unexpected end of input; expected '[', '{{', or a literal",
+                        path.display()
+                    ),
+                    root,
+                )
+            })?;
+            validate_model_subfile(&path, &bytes, root)?;
+            files.push((sub_path.to_owned(), bytes, identity));
+        }
+        // PresetBundle.cpp:8425-8575 parses process, filament, then machine subfiles.
+        for sub_path in manifest.preset_sub_paths() {
+            let path = vendor_dir.join(sub_path);
+            let (bytes, identity) =
+                super::read_file_with_identity(&path).map_err(|_| failed_loading(&path, root))?;
+            validate_preset_subfile(&path, &bytes, root)?;
             files.push((sub_path.to_owned(), bytes, identity));
         }
         sources
@@ -105,12 +164,12 @@ pub(super) fn add_vendor(
                 }),
             )
             .map_err(|error| VendorLoadError::with_clean(format!("{error}"), root))?;
-        return Ok(());
+        return Ok(error_count);
     }
     let opc_path = root.join(format!("{id}.opc"));
     if opc_path.is_file() {
         if !loaded.insert(opc_path.clone()) {
-            return Ok(());
+            return Ok(0);
         }
         let (bytes, identity) = super::read_file_with_identity(&opc_path).map_err(|_| {
             VendorLoadError::new(format!(
@@ -120,65 +179,127 @@ pub(super) fn add_vendor(
         })?;
         let _ = sources.add_vendor_cache(id, &bytes, identity);
     }
+    Ok(0)
+}
+
+fn parse_error_101(path: &Path, error: &serde_json::Error, root: &Path) -> VendorLoadError {
+    VendorLoadError::with_clean(
+        format!(
+            "Failed loading configuration file {}: [json.exception.parse_error.101] parse error at line {}, column {}: {error}",
+            path.display(),
+            error.line(),
+            error.column()
+        ),
+        root,
+    )
+}
+
+fn failed_loading(path: &Path, root: &Path) -> VendorLoadError {
+    VendorLoadError::with_clean(
+        format!("Failed loading configuration file {}", path.display()),
+        root,
+    )
+}
+
+fn validate_model_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
+    let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let value: Value =
+        serde_json::from_slice(trimmed).map_err(|error| parse_error_101(path, &error, root))?;
+    let fields = match value {
+        Value::Object(fields) => fields,
+        Value::Null => return Ok(()),
+        Value::Array(items) if items.is_empty() => return Ok(()),
+        _ => return Err(VendorLoadError::escaping(INVALID_ITERATOR_207.to_owned())),
+    };
+    for (key, field_value) in fields {
+        if MODEL_STRING_KEYS
+            .iter()
+            .any(|expected| key.eq_ignore_ascii_case(expected))
+            && !field_value.is_string()
+        {
+            return Err(VendorLoadError::escaping(format!(
+                "[json.exception.type_error.302] type must be string, but is {}",
+                nlohmann_type_name(&field_value)
+            )));
+        }
+    }
     Ok(())
 }
 
-pub(super) fn failure(error: VendorLoadError, label: &str, system: &Path) -> SliceError {
-    let clean = error
-        .clean_directory
-        .as_deref()
-        .map_or_else(|| system.to_path_buf(), Path::to_path_buf);
-    let mut message = format!(
-        "operator(): can not resolve preset {label}: Failed to load presets for inheritance resolution: {}",
-        error.reason
-    );
-    if error.clean_directory.is_some() {
-        message.push_str(&format!(
-            "\nSuggest cleaning the directory {} first\n",
-            clean.display()
-        ));
-    }
-    SliceError::InvalidPresetFile(PresetFileFailure::Message(message))
-}
-
-fn sub_path_error(path: &Path, error: &io::Error, root: &Path) -> VendorLoadError {
-    let reason = if error.kind() == io::ErrorKind::NotFound {
-        format!("Failed loading configuration file {}", path.display())
-    } else {
-        format!(
-            "Failed loading configuration file {}: {error}",
-            path.display()
-        )
+fn validate_preset_subfile(path: &Path, bytes: &[u8], root: &Path) -> Result<(), VendorLoadError> {
+    let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let text = std::str::from_utf8(trimmed).map_err(|_| failed_loading(path, root))?;
+    let value: Value = serde_json::from_str(text).map_err(|_| failed_loading(path, root))?;
+    let Value::Object(fields) = value else {
+        return Err(failed_loading(path, root));
     };
-    VendorLoadError::with_clean(reason, root)
+    if let Some((_, inherits)) = fields
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("inherits"))
+    {
+        match inherits.as_str() {
+            Some("") => return Err(failed_loading(path, root)),
+            Some(_) => {}
+            None => return Err(failed_loading(path, root)),
+        }
+    }
+    ares_core::sanitize_preset_document(text).map_err(|_| failed_loading(path, root))?;
+    Ok(())
 }
 
-pub(super) fn system_failure(error: VendorLoadError, label: &str, system: &Path) -> SliceError {
-    let clean = error
-        .clean_directory
-        .as_deref()
-        .map_or_else(|| system.to_path_buf(), Path::to_path_buf);
-    let mut message = format!(
+fn nlohmann_type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+pub(super) fn escaping_failure(error: VendorLoadError, label: &str) -> SliceError {
+    SliceError::InvalidPresetFile(PresetFileFailure::Message(format!(
         "operator(): can not resolve preset {label}: {}",
         error.reason
-    );
-    if error.clean_directory.is_some() {
-        message.push_str(&format!(
-            "\nSuggest cleaning the directory {} first",
-            clean.display()
-        ));
-    }
-    SliceError::InvalidPresetFile(PresetFileFailure::Message(message))
+    )))
+}
+
+pub(super) fn cumulative_failure(errors: &str, label: &str) -> SliceError {
+    SliceError::InvalidPresetFile(PresetFileFailure::Message(format!(
+        "operator(): can not resolve preset {label}: Failed to load presets for inheritance resolution: {errors}"
+    )))
+}
+
+pub(super) fn error_count_failure(count: usize, label: &str) -> SliceError {
+    SliceError::InvalidPresetFile(PresetFileFailure::Message(format!(
+        "operator(): can not resolve preset {label}: Failed to load presets for inheritance resolution: Preset loading reported {count} error(s)"
+    )))
+}
+
+pub(super) fn system_failure(error: VendorLoadError, label: &str) -> SliceError {
+    let body = if error.escapes {
+        error.reason
+    } else {
+        error.formatted()
+    };
+    system_message(&body, label)
+}
+
+pub(super) fn system_message(reason: &str, label: &str) -> SliceError {
+    SliceError::InvalidPresetFile(PresetFileFailure::Message(format!(
+        "operator(): can not resolve preset {label}: {reason}"
+    )))
 }
 
 pub(super) fn has_type_and_inherits(json: &str) -> bool {
-    let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(json) else {
+    let Ok(Value::Object(fields)) = serde_json::from_str(json) else {
         return false;
     };
     ["type", "inherits"].into_iter().all(|key| {
         fields
             .get(key)
-            .and_then(serde_json::Value::as_str)
+            .and_then(Value::as_str)
             .is_some_and(|value| !value.is_empty())
     })
 }

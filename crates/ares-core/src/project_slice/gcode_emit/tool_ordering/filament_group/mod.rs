@@ -102,7 +102,7 @@ pub(super) fn check_scope(
 fn uses_tpu(settings: &ProjectSettings, used: &[usize]) -> bool {
     let filament_types = &settings.filament.gcode.filament_type.0;
     used.iter()
-        .any(|&id| filament_types.get(id).unwrap_or(&filament_types[0]) == "TPU")
+        .any(|&id| crate::options::vector_at::str_def(filament_types, id, "filament_type") == "TPU")
 }
 
 pub(super) fn apply(

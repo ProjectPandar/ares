@@ -1,7 +1,4 @@
 mod archive;
-mod project_settings;
-pub(crate) use project_settings::read_embedded_project_settings;
-use project_settings::read_project_settings;
 mod config_substitution;
 pub use config_substitution::ConfigSubstitution;
 mod assemble;
@@ -21,6 +18,10 @@ mod settings;
 mod volume_metadata;
 pub(crate) use embedded_presets::is_member;
 pub(crate) use profile_project::LoadedProfileProject;
+pub(crate) use settings::{
+    initialize_bbl_family_defaults, read_embedded_project_settings,
+    reject_empty_crash_slicing_vectors, reject_empty_slicing_vectors, supply_wipe_tower_defaults,
+};
 pub(crate) use settings::{materialize_embedded, normalize_embedded};
 
 use std::collections::BTreeSet;
@@ -56,7 +57,8 @@ pub fn project_config_substitutions(
     input: impl AsRef<[u8]>,
 ) -> Result<Vec<ConfigSubstitution>, SliceError> {
     let mut archive = ProjectArchive::open(input.as_ref(), ArchiveLimits::PROJECT)?;
-    let (mut raw, mut substitutions) = read_project_settings(&mut archive)?.unwrap_or_default();
+    let (mut raw, mut substitutions) =
+        settings::read_project_settings(&mut archive)?.unwrap_or_default();
     settings::normalize_embedded(&mut raw, &mut substitutions);
     Ok(substitutions)
 }
@@ -233,16 +235,18 @@ fn load_project_from_archive(
             plate_documents.push(document);
         }
     }
-    let embedded = read_project_settings(archive)?;
-    let project_settings_present = embedded.is_some();
-    let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
+    let embedded = settings::read_project_settings(archive)?;
+    let project_settings_present = embedded.is_some();
+    let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
     // OrcaSlicer.cpp:1822-1899 runs only inside the CLI `run()` BBL-3MF load;
     // GUI/browser loads and plain 3MFs keep their raw keys unchanged.
     if capture_cli_metadata && root_is_bbl_family {
         project_settings_raw.seed_cli_project_config_defaults()?;
+    } else if root_is_bbl_family && retained_defaults.is_none() {
+        settings::initialize_bbl_family_defaults(&mut project_settings_raw);
     }
     let embedded_raw =
         (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
