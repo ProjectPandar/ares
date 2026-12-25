@@ -32,6 +32,22 @@ impl TreeModelVolumes<'_> {
             .expect("placeable calculation inserted every requested layer"))
     }
 
+    /// The cached areas, or what `placeable_areas` reports on this miss.
+    pub(super) fn cached_placeable_areas(
+        &self,
+        original_radius: Coord,
+        layer: usize,
+    ) -> Result<&[Polygon], Option<TreeSupportDiagnostic>> {
+        let radius = self.radii.ceil(original_radius, true);
+        self.placeable_areas_cache
+            .area(radius, layer)
+            .ok_or_else(|| {
+                (self.precalculated && self.tree_support_diagnostic.is_some()).then_some(
+                    TreeSupportDiagnostic::NotPrecalculatedPlaceableAreas { radius, layer },
+                )
+            })
+    }
+
     pub(super) fn calculate_placeables_par(
         &mut self,
         radius: Coord,

@@ -26,9 +26,8 @@ pub(super) fn create_layer_pathing(
         .min(1000 / config.maximum_move_distance_slow.max(20))
         .min(3000 / config.mesh.layer_height) as usize;
     let mut merge_every = 1;
-    let geometry_error = |error: ClipperError| {
-        crate::SliceError::InvalidInput(format!("organic support geometry: {error:?}"))
-    };
+    let geometry_error: fn(ClipperError) -> crate::SliceError =
+        |error| crate::SliceError::InvalidInput(format!("organic support geometry: {error:?}"));
     for layer in (1..move_bounds.len()).rev() {
         cancel.check()?;
         let (below, above) = move_bounds.split_at_mut(layer);
@@ -62,10 +61,11 @@ pub(super) fn create_layer_pathing(
                 merge_layer: merge_this_layer,
                 merging: &mut influence_areas,
                 parents: previous,
+                scale,
             },
-            scale,
-        )
-        .map_err(geometry_error)?;
+            cancel,
+            geometry_error,
+        )?;
         let current = &mut below[layer - 1];
         influence_areas.retain_mut(|element| {
             if element.areas.influence_areas.is_empty() {

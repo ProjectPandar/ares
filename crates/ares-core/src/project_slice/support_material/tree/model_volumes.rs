@@ -4,6 +4,7 @@ mod avoidance;
 mod cache;
 mod collision;
 mod holefree;
+mod lookup;
 mod placeable;
 mod precalculate;
 mod radius;
@@ -16,6 +17,7 @@ use crate::geometry::simplification::polygons_simplify;
 use crate::geometry::{ClipperError, Coord, CoordinateScale, ExPolygon, Polygon};
 pub(super) use avoidance::AvoidanceType;
 use cache::RadiusLayerPolygonCache;
+pub(super) use lookup::{LoopItem, Volumes, run_items};
 use radius::RadiusQuantization;
 
 pub(super) struct TreeModelVolumes<'a> {
@@ -119,6 +121,16 @@ impl<'a> TreeModelVolumes<'a> {
             .collision_cache
             .area(radius, layer)
             .expect("calculated collision inserted every requested layer"))
+    }
+
+    fn cached_collision(
+        &self,
+        radius: Coord,
+        layer: usize,
+        minimum_xy: bool,
+    ) -> Option<&[Polygon]> {
+        self.collision_cache
+            .area(self.radii.ceil(radius, minimum_xy), layer)
     }
 
     pub(super) fn collision_lower_bound_area(
