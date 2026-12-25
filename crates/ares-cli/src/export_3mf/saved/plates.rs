@@ -11,7 +11,7 @@ pub(super) fn failure(
     rejected: Option<CliFailure>,
     (diagnostics, no_check, strict): (&mut DiagnosticLog, bool, bool),
     output: &Path,
-    (upward, _completed): (Vec<String>, Vec<(u32, SlicedPlate)>),
+    (upward, downward, _completed): (Vec<String>, Vec<String>, Vec<(u32, SlicedPlate)>),
 ) -> CliFailure {
     let CliPlateFailure {
         kind,
@@ -83,7 +83,8 @@ pub(super) fn failure(
             failure
         }
     }
-    .with_upward_report(upward);
+    .with_upward_report(upward)
+    .with_downward_report(downward);
     #[cfg(target_os = "linux")]
     let failure = failure.with_plate_batch(plate, *report, _completed);
     failure

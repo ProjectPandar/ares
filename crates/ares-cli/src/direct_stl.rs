@@ -159,6 +159,7 @@ pub(super) async fn run(
     let no_check = args.slice_no_check();
     let mut timer = None;
     let plates = if !has_loaded_presets && !multiple && !mesh && args.export_settings.is_none() {
+        crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if selection > 1 {
             Vec::new()
         } else {
@@ -232,9 +233,7 @@ pub(super) async fn run(
             #[cfg(target_os = "linux")]
             0,
         )?;
-        if single_loaded_stl_slice {
-            crate::downward::load(&args.project_actions, &output, (None, None))?;
-        }
+        crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {
             let json = ares_core::export_stl_settings(
                 single_input.as_slice(),

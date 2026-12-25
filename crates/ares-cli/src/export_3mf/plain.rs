@@ -31,6 +31,7 @@ pub(super) fn export(
     let Some(model) = project.project() else {
         return Err(super::unsupported_option(report, "--slice"));
     };
+    crate::downward::reject_stl_targets(&args.project_actions, report)?;
     let count = model.objects().len() as u32;
     if let Some(selection) = args.selection
         && selection < 0

@@ -1,6 +1,22 @@
 use std::path::Path;
 
-use crate::CliFailure;
+use ares_core::SlicedPlate;
+
+use crate::{CliFailure, args::ProjectActionArgs};
+
+/// Shared slice-path option bundle threaded through `--slice N --export-3mf` routes.
+#[derive(Clone, Copy)]
+pub(super) struct ExportSliceOptions<'a> {
+    pub(super) actions: &'a ProjectActionArgs,
+    pub(super) report: &'a Path,
+}
+
+/// Shared compatibility reports and completed plate list for `--export-3mf`.
+pub(super) struct ExportReports<'a> {
+    pub(super) upward: &'a mut Vec<String>,
+    pub(super) downward: &'a mut Vec<String>,
+    pub(super) completed: &'a mut Vec<(u32, SlicedPlate)>,
+}
 
 pub(super) fn unsupported_option(output: &Path, option: &str) -> CliFailure {
     CliFailure::project_export(

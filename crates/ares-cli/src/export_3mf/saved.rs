@@ -10,18 +10,24 @@ use ares_core::{
 
 use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
 
+use super::options::ExportReports;
+
 pub(super) fn export(
     args: &mut DirectSliceArgs,
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
     (warnings, version_report): (&mut PositionalWarnings, &Path),
-    (upward_report, completed, overrides, pipe): (
-        &mut Vec<String>,
-        &mut Vec<(u32, SlicedPlate)>,
+    (reports, overrides, pipe): (
+        ExportReports<'_>,
         &ConfigOverrides,
         &super::progress::Progress,
     ),
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
+    let ExportReports {
+        upward: upward_report,
+        downward: downward_report,
+        completed,
+    } = reports;
     let mut project = match CliSavedSlicedProject::admit(input, filename, args.allow_newer_file) {
         Ok(project) => project,
         Err(error) => return Ok(Err(error)),
@@ -133,8 +139,15 @@ pub(super) fn export(
         },
         None => Vec::new(),
     };
+    let targets = crate::downward::load_with_upward(
+        &args.project_actions,
+        version_report,
+        (project.saved_printer_identity().as_ref(), None),
+        (source.as_ref(), upward_input()),
+    )?;
     let selection = args.selection.unwrap();
     if let Err(error) = project.validate_plate_selection(selection) {
+        *downward_report = project.check_downward(selection, &targets);
         if let SliceError::InvalidPlateSelection { selection, total } = &error {
             args.diagnostics.invalid_plate_selection(*selection, *total);
         }
@@ -163,7 +176,8 @@ pub(super) fn export(
             .warning(format_args!("got warnings: {warning}"));
     };
     let context = SlicerContext::new(0)
-        .with_normative_check(false)
+        .with_normative_check(args.project_actions.normative_check)
+        .with_downward_check(&targets, downward_report)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning)
@@ -229,7 +243,8 @@ pub(super) fn export(
                 version_report,
                 (1, &plate),
                 upward_report,
-            )?;
+            )
+            .map_err(|failure| failure.with_downward_report(downward_report.clone()))?;
         }
         let error = match result {
             Ok(bytes) => {
@@ -282,7 +297,8 @@ pub(super) fn export(
             (diagnostics, failure_directory, no_check),
             (output_name.borrow().as_ref(), true),
         )
-        .with_upward_report(std::mem::take(upward_report));
+        .with_upward_report(std::mem::take(upward_report))
+        .with_downward_report(std::mem::take(downward_report));
         // Only a template exception occurs after the warning pass here (OrcaSlicer.cpp:7178–7193).
         #[cfg(target_os = "linux")]
         let failure = if custom {
@@ -354,7 +370,11 @@ pub(super) fn export(
             rejected.into_inner(),
             (diagnostics, no_check, strict_mode),
             version_report,
-            (std::mem::take(upward_report), std::mem::take(completed)),
+            (
+                std::mem::take(upward_report),
+                std::mem::take(downward_report),
+                std::mem::take(completed),
+            ),
         )),
     }
 }
