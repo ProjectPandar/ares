@@ -225,8 +225,6 @@ pub(super) async fn run_direct(
             Err(error) => Err(error),
         }
     } else if let Some(project) = unsliced_project {
-        let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
-        crate::settings_export::finish(pending)?;
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
@@ -258,6 +256,8 @@ pub(super) async fn run_direct(
             (refresh.as_ref(), catalog.as_ref()),
             None,
         );
+        let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
+        crate::settings_export::finish(pending)?;
         project.export_with_refresh_and_overrides(
             (presets, &overrides),
             refresh.as_ref(),
