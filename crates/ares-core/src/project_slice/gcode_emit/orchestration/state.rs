@@ -138,7 +138,6 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         template_context: template::ExportContext::new(traversal),
         writer_temperatures,
         first_layer_center,
-        first_layer_hull,
         in_head_wrap_detect_zone,
         hold_chamber_temp_for_flat_print: chamber::hold_temperature(
             traversal,
@@ -182,6 +181,11 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         role_change_config,
         ..Default::default()
     };
+    state.first_layer_hull_placeholder = motion::first_layer_hull_placeholder(
+        &first_layer_hull,
+        state.scale_factor,
+        state.xy_offset,
+    );
     state.apply_printable_area(&traversal.resolved.views.full)?;
     let exclusion_volumes =
         motion::exclusion::build_volumes(traversal, state.bed_printable_area.as_ref())?;

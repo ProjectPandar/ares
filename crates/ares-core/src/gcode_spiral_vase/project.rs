@@ -60,6 +60,10 @@ impl ProjectSpiralVaseRunState {
     /// Ports the serial vase filter boundary at `GCode.cpp:3693-3705`, before
     /// cooling, and `GCode/SpiralVase.cpp:66-216`'s full-layer transform.
     pub(crate) fn process_layer(&mut self, output: &mut Vec<u8>, layer: ProjectSpiralVaseLayer) {
+        // `GCode.cpp:3569-3570`: without `spiral_mode` there is no filter and no reader to feed.
+        if !self.config.enabled {
+            return;
+        }
         let input = std::str::from_utf8(&output[layer.start..])
             .expect("generated G-code is UTF-8")
             .to_owned();
