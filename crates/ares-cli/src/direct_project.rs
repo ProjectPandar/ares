@@ -78,7 +78,7 @@ pub(super) async fn run(
                 uptodate_settings: args.uptodate_settings.as_deref(),
                 uptodate_filaments: args.uptodate_filaments.as_deref(),
                 replacement_refresh_settings,
-                orient: args.orient == Some(1),
+                orient: args.effective_orient(),
                 repair: args.repair == Some(true),
                 allow_newer_file: args.allow_newer_file,
                 no_check,
@@ -126,7 +126,7 @@ pub(super) async fn run(
     {
         return Err(CliFailure::empty_selected_import(input, &output, error));
     }
-    let orient = args.orient == Some(1);
+    let orient = args.effective_orient();
     project.check_post_process(&context).map_err(map_err)?;
     if args.repair == Some(true) {
         project.repair_volumes().map_err(map_err)?;

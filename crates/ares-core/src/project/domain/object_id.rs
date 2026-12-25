@@ -52,7 +52,11 @@ impl ObjectIdCounter {
 
     pub(crate) fn add_volume(&mut self) {
         // Volume/config/four facets, plus eight displacement facets (Model.hpp:903–935).
-        self.0 += 6 + 8;
+        self.0 += Self::volume_ids(1);
+    }
+
+    pub(super) const fn volume_ids(count: usize) -> u32 {
+        (6 + 8) * count as u32
     }
 
     pub(crate) fn add_instance(&mut self) -> u32 {

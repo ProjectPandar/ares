@@ -39,7 +39,7 @@ pub(super) fn resolve(
             args.repair == Some(true),
             Some(plate),
             overrides,
-            args.orient == Some(1),
+            args.effective_orient(),
         ),
         (catalog, refresh),
         probe,

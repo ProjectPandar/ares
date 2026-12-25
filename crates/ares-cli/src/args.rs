@@ -273,11 +273,19 @@ pub(crate) struct DirectSliceArgs {
     pub(crate) print_overrides: ares_core::ConfigOverrides,
     #[arg(skip)]
     pub(crate) actions: ActionOrder,
+    #[arg(skip)]
+    pub(crate) orient_after_assemble: bool,
     #[arg(required_unless_present_any = ["inspect_mesh", "inspect_paint", "info", "export_stl", "export_stls", "help", "strict", "load_assemble_list", "assemble"])]
     pub(crate) inputs: Vec<PathBuf>,
 }
 
 impl DirectSliceArgs {
+    /// `--orient 1` only applies to an assembled object when placed after `--assemble`
+    /// (`OrcaSlicer.cpp:4909-4936,4988-4996,8221-8226`).
+    pub(crate) fn effective_orient(&self) -> bool {
+        self.orient == Some(1) && (!self.assemble || self.orient_after_assemble)
+    }
+
     /// Whether any `CLITransformConfigDef` option (`PrintConfig.cpp:12896-13044`)
     /// was supplied on the command line (`OrcaSlicer.cpp:1717-1722,8221-8226`).
     pub(crate) fn has_cli_transform(&self) -> bool {

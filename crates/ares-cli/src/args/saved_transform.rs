@@ -153,6 +153,11 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
     } else {
         Vec::new()
     };
+    args.orient_after_assemble = cli.command.is_none()
+        && matches
+            .index_of("orient")
+            .zip(matches.index_of("assemble"))
+            .is_some_and(|(orient, assemble)| orient > assemble);
     args.saved_transform.resolve_order(
         matches,
         ground,
