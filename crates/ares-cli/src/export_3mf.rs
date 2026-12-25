@@ -227,13 +227,15 @@ pub(super) async fn run_direct(
                         loose_gcode.as_deref(),
                         &mut args.diagnostics,
                     ),
-                    (args.min_save, catalog.as_ref(), &metadata),
                     ExportSliceOptions {
                         actions: &args.project_actions,
                         report: &version_report,
                         export_slicedata: export_slicedata.as_deref(),
                         load_slicedata: load_slicedata.as_deref(),
                         tab_slicedata,
+                        min_save: args.min_save,
+                        catalog: catalog.as_ref(),
+                        model_metadata: &metadata,
                     },
                 )
                 .await?
@@ -361,7 +363,12 @@ pub(super) async fn run_direct(
             plain_input,
             unsliced_export,
         ),
-        (&upward_report, &downward_report, sliced_plate, &completed),
+        options::ExportSuccessReports {
+            upward: &upward_report,
+            downward: &downward_report,
+            sliced_plate,
+            completed: &completed,
+        },
     );
     pipe.finish_project();
     Ok(())

@@ -41,20 +41,9 @@ pub(super) fn finish_success(
     version_report: &Path,
     warnings: &mut crate::PositionalWarnings,
     flags: (bool, bool, bool, bool, bool),
-    (upward_report, downward_report, sliced_plate, completed): (
-        &[String],
-        &[String],
-        ares_core::SlicedPlate,
-        &[(u32, ares_core::SlicedPlate)],
-    ),
+    reports: super::options::ExportSuccessReports<'_>,
 ) {
-    super::preflight::write_success_report(
-        args,
-        version_report,
-        warnings,
-        flags,
-        (upward_report, downward_report, sliced_plate, completed),
-    );
+    super::preflight::write_success_report(args, version_report, warnings, flags, reports);
 }
 
 pub(super) fn import_error(

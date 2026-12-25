@@ -135,10 +135,14 @@ pub fn export_imported_stl_models_3mf(
     presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
     modes: (Placement, bool, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
-    packaging: (bool, &[(String, String)]),
+    (min_save, model_metadata): (bool, &[(String, String)]),
 ) -> Result<Vec<u8>, SliceError> {
     export_imported_stl_models_3mf_with_custom_gcodes(
-        models, presets, modes, arrange, packaging, None,
+        models,
+        presets,
+        modes,
+        arrange,
+        (min_save, model_metadata, None),
     )
 }
 
@@ -149,8 +153,11 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
     (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
     (placement, orient, uptodate): (Placement, bool, bool),
     arrange: (bool, Option<bool>, bool, Option<bool>),
-    (min_save, model_metadata): (bool, &[(String, String)]),
-    custom_gcodes: Option<&crate::CustomGCodeInfo>,
+    (min_save, model_metadata, custom_gcodes): (
+        bool,
+        &[(String, String)],
+        Option<&crate::CustomGCodeInfo>,
+    ),
 ) -> Result<Vec<u8>, SliceError> {
     let single = models.len() == 1;
     let filename = models.first().map_or("", |model| model.volume().name());

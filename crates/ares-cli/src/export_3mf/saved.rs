@@ -278,12 +278,12 @@ pub(super) fn export(
             error,
             plate,
             (diagnostics, no_check),
-            (
+            plates::SinglePlatePaths {
                 version_report,
-                loose.as_deref(),
-                args.outputdir.as_deref(),
-                output_name.borrow().as_ref(),
-            ),
+                loose: loose.as_deref(),
+                outputdir: args.outputdir.as_deref(),
+                output_name: output_name.borrow().as_ref(),
+            },
             (
                 std::mem::take(upward_report),
                 std::mem::take(downward_report),
