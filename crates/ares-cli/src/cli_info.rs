@@ -234,15 +234,14 @@ fn info_text(
                     let (refresh, catalog) =
                         crate::native_refresh::load_for_saved_export(&saved, source, &request)
                             .map_err(with_upward)?;
-                    let project = opened
+                    opened
                         .validate_project_with_refresh(
                             (&request, &args.print_overrides),
                             refresh.as_ref(),
                             catalog.as_ref(),
                             (saved.uptodate, saved.actions.skip_modified_gcodes),
                         )
-                        .map_err(|error| with_upward(load_error(error)))?;
-                    project
+                        .map_err(|error| with_upward(load_error(error)))?
                 };
                 let transforms = args.saved_transform.ordered();
                 let mut project = project;
