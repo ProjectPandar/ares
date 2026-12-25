@@ -43,4 +43,11 @@ impl DiagnosticLog {
             "run: unknown config type {kind} of file {file} in load-filaments"
         ));
     }
+
+    pub(crate) fn convex_hull_failed(&mut self) {
+        // TriangleMesh.cpp:1382 logs when `its_convex_hull` cannot build a 3D hull.
+        self.error(format_args!(
+            "its_convex_hull: Unable to create convex hull"
+        ));
+    }
 }

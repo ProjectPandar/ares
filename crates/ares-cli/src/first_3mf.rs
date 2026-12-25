@@ -172,11 +172,15 @@ pub(super) fn admit_direct(
         if args.inputs[0].exists() {
             crate::direct_stl::clone_objects::reject_first_3mf(args, &report)?;
         }
-        admit(
+        admit_first(
             &args.inputs,
-            args.allow_newer_file,
-            args.project_actions.normative_check,
+            (
+                args.allow_newer_file,
+                args.project_actions.normative_check,
+                false,
+            ),
             Some(&report),
+            Some(&mut args.diagnostics),
         )?
     } else {
         Admission::none()
@@ -209,6 +213,7 @@ pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailu
             legacy_model_read,
         ),
         Some(report),
+        None,
     )?;
     if exports || args.inputs.len() > 1 {
         let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
@@ -228,13 +233,19 @@ pub(super) fn admit(
     normative_check: bool,
     report: Option<&Path>,
 ) -> Result<Admission, CliFailure> {
-    admit_first(inputs, (allow_newer_file, normative_check, false), report)
+    admit_first(
+        inputs,
+        (allow_newer_file, normative_check, false),
+        report,
+        None,
+    )
 }
 
 fn admit_first(
     inputs: &[PathBuf],
     (allow_newer_file, normative_check, legacy_model_read): (bool, bool, bool),
     report: Option<&Path>,
+    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
 ) -> Result<Admission, CliFailure> {
     let Some(first) = inputs.first() else {
         return Ok(Admission::none());
@@ -312,6 +323,13 @@ fn admit_first(
             }
         };
     let context = SlicerContext::new(0).with_normative_check(normative_check);
+    if let Some(diagnostics) = diagnostics
+        && let Some(loaded) = project.project()
+    {
+        for _ in 0..loaded.failed_convex_hull_count() {
+            diagnostics.convex_hull_failed();
+        }
+    }
     if let Err(error) = project.check_post_process(&context) {
         return refuse(error, report, None);
     }
