@@ -59,10 +59,12 @@ pub(in crate::project_slice) fn place_nearest_penalized(
         // `to_3d(unscaled_p, unscaled_z)` (`SeamPlacer.cpp:1537`): the
         // query z is the same constant `slice_z` every candidate carries.
         let query_z = layer.positions.first().map(|p| p.2).unwrap_or(0.0);
+        let scale_f32 = scale.factor() as f32;
         for _ in 0..points_count {
+            // `SeamPlacer.cpp:2356`: `unscaled<float>(closest_point.foot_pt)` (`Point.hpp:711-714`).
             let query = [
-                scale.unscale(current.x) as f32,
-                scale.unscale(current.y) as f32,
+                current.x as f32 * scale_f32,
+                current.y as f32 * scale_f32,
                 query_z,
             ];
             let closest = tree.find_closest(query, &coordinate)?;
@@ -76,10 +78,9 @@ pub(in crate::project_slice) fn place_nearest_penalized(
         perimeter
     };
     let &(start, end) = layer.perimeter_ranges.get(closest_perimeter)?;
-    let cursor = (
-        scale.unscale(cursor.x) as f32,
-        scale.unscale(cursor.y) as f32,
-    );
+    // `SeamPlacer.cpp:2378`: `unscaled<float>(last_pos)` (`Point.hpp:711-714`).
+    let scale_f32 = scale.factor() as f32;
+    let cursor = (cursor.x as f32 * scale_f32, cursor.y as f32 * scale_f32);
     // SeamPlacer.cpp:1176–1222: paint outranks geometric context and distance.
     let total_penalty = |idx: usize| -> f32 {
         let (px, py, _) = layer.positions[idx];
