@@ -339,6 +339,7 @@ fn load_project_from_archive(
                 })
                 .and_then(super::preset_version::parse)
         });
+    let has_plate_records = !metadata.plates.is_empty();
     let mut project = Project::new(
         models,
         objects,
@@ -362,6 +363,7 @@ fn load_project_from_archive(
             project_presets,
         },
     );
+    project.has_plate_records = has_plate_records;
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;

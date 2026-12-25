@@ -50,6 +50,13 @@ impl super::Project {
     pub(crate) fn replace_plate_instances(&mut self, index: usize, instances: Vec<[u32; 3]>) {
         self.plates[index].instances = instances;
     }
+
+    pub(in crate::project) fn set_plate_settings(
+        &mut self,
+        plates: Vec<crate::project::model_settings::PlateSettings>,
+    ) {
+        self.documents.model_settings.plates = plates;
+    }
 }
 
 #[derive(Debug)]

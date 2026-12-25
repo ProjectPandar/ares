@@ -1,4 +1,4 @@
-use super::{PlateMetadata, Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
+use super::{Project, ProjectInstance, ProjectObject, ProjectVolume, stl_object};
 use crate::{
     AmfLoadError, OrcaInt, SliceError,
     project::domain::{ImportedStl, object_id::ObjectIdCounter},
@@ -277,14 +277,7 @@ impl Project {
             return Self::merge_saved_project(*project, models);
         }
         let cli_used_filaments = cli_used_filaments(&models);
-        let plain_plate_count = models
-            .iter()
-            .filter_map(|model| match model {
-                CliModel::Plain(project, _) => Some(project.plates.len()),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0);
+        let last_plates = super::cli_saved::last_plain_plates(&models);
         if models.len() == 1 {
             match models.pop().unwrap() {
                 CliModel::Stl(model)
@@ -357,9 +350,10 @@ impl Project {
         }
         let name = objects[0].source_model_path.clone();
         let mut project = Self::from_stl_objects(&name, objects);
-        project.initialize_plate(instances);
-        for id in 2..=plain_plate_count as u32 {
-            project.plates.push(PlateMetadata::new(id, Vec::new()));
+        if let Some(last) = last_plates {
+            super::cli_saved::apply_last_plates(&mut project, last, instances);
+        } else {
+            project.initialize_plate(instances);
         }
         project.cli_used_filaments = cli_used_filaments;
         project

@@ -92,7 +92,7 @@ pub struct Project {
     import_scope: ImportScope,
     plate_view: bool,
     pub(crate) cli_plate_placement: CliPlatePlacement,
-    pub(in crate::project) has_plate_records: bool,
+    pub(crate) has_plate_records: bool,
     /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,

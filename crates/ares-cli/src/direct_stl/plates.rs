@@ -97,7 +97,11 @@ pub(super) fn slice_failure(
             _report,
         )
     {
-        return failure;
+        return if upward.is_empty() {
+            failure
+        } else {
+            failure.with_upward_report(upward)
+        };
     }
     let directory = output.parent();
     if directory.is_some_and(|parent| !parent.as_os_str().is_empty())

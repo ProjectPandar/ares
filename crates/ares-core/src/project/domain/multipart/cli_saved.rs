@@ -1,16 +1,58 @@
 use std::collections::BTreeMap;
 
 use super::{
-    Project, ProjectInstance,
+    PlateMetadata, Project, ProjectInstance,
     cli_stl::{CliModel, cli_used_filaments},
 };
-use crate::project::domain::object_id::ObjectIdCounter;
+use crate::project::{domain::object_id::ObjectIdCounter, model_settings::PlateSettings};
+
+/// Plate records from the last `.3mf` in a CLI positional list (`OrcaSlicer.cpp:1758`,
+/// `bbs_3mf.cpp:2415-2423`): every `.3mf` clears and overwrites `plate_data_src`, while
+/// non-`.3mf` inputs leave it untouched.
+pub(super) struct LastThreeMfPlates {
+    pub(super) has_records: bool,
+    pub(super) plate_ids: Vec<u32>,
+    pub(super) settings: Vec<PlateSettings>,
+}
+
+pub(super) fn last_plain_plates(models: &[CliModel]) -> Option<LastThreeMfPlates> {
+    models.iter().rev().find_map(|model| match model {
+        CliModel::Plain(project, _) => Some(LastThreeMfPlates {
+            has_records: project.has_plate_records,
+            plate_ids: project.plates.iter().map(PlateMetadata::id).collect(),
+            settings: project.documents.model_settings.plates.clone(),
+        }),
+        _ => None,
+    })
+}
+
+pub(super) fn apply_last_plates(
+    project: &mut Project,
+    last: LastThreeMfPlates,
+    instances: Vec<[u32; 3]>,
+) {
+    project.has_plate_records = last.has_records;
+    project.documents.model_settings.plates = last.settings;
+    if !last.has_records || last.plate_ids.is_empty() {
+        project.plates.clear();
+        project.initialize_plate(instances);
+        return;
+    }
+    let mut plates: Vec<PlateMetadata> = last
+        .plate_ids
+        .into_iter()
+        .map(|id| PlateMetadata::new(id, Vec::new()))
+        .collect();
+    plates[0] = PlateMetadata::new(plates[0].id(), instances);
+    project.replace_plates(plates);
+}
 
 impl Project {
     pub(super) fn merge_saved_project(mut project: Self, models: Vec<CliModel>) -> Self {
         if models.is_empty() {
             return project;
         }
+        let trailing_plates = last_plain_plates(&models);
         let cli_used_filaments = cli_used_filaments(&models);
         project.cli_used_filaments.extend(cli_used_filaments);
         project.merged_saved_first = true;
@@ -39,11 +81,9 @@ impl Project {
         // receive merged model identifiers.
         let mut labels = ObjectIdCounter::cli_merge(count, &objects, clones, Some(0));
         labels.add_import_skips(project.import_skipped_ids);
-        let saved_count = saved_object_ids.len();
         let mut new_identities = Vec::with_capacity(objects.len());
         let mut volume_id = 0;
         for (index, object) in objects.iter_mut().enumerate() {
-            let saved = index < saved_count;
             object.id = index as u32 + 1;
             labels.add_object_volumes(object.volumes.len());
             for volume in &mut object.volumes {
@@ -53,7 +93,7 @@ impl Project {
             }
             let mut identities = Vec::with_capacity(object.instances.len());
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                let preserved = saved.then(|| instance.saved_identify_id()).flatten();
+                let preserved = instance.saved_identify_id();
                 let allocated = labels.add_instance();
                 let label = preserved.unwrap_or(allocated);
                 let identity = [object.id, i as u32, label];
@@ -91,7 +131,10 @@ impl Project {
                     .collect()
             })
             .collect();
-        if plates.is_empty() {
+        if let Some(last) = trailing_plates {
+            let all = new_identities.iter().flatten().copied().collect();
+            apply_last_plates(&mut project, last, all);
+        } else if plates.is_empty() {
             project.initialize_plate(new_identities.iter().flatten().copied().collect());
         } else {
             plates[0].extend(new_identities[saved_count..].iter().flatten().copied());
