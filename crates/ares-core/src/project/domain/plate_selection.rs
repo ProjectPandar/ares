@@ -104,6 +104,7 @@ impl Project {
             raw.extend(
                 overrides
                     .raw_entries()
+                    .filter(|(key, _)| *key != "filament_colour")
                     .map(|(key, value)| (key.clone(), value)),
             );
         }

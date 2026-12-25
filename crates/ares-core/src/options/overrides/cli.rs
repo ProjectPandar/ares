@@ -1,7 +1,8 @@
-use super::{CliFilamentMaps, ConfigOverrides, OverrideValue, validate_entry};
+use super::{CliFilamentMaps, ConfigOverrides, OverrideValue, dirty_columns, validate_entry};
 use crate::{
     SliceError,
     options::{OrcaInt, OrcaInts, ProjectGCodeSourceOptions},
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
 type MapField = fn(&mut ProjectGCodeSourceOptions) -> &mut OrcaInts;
@@ -162,5 +163,34 @@ impl ConfigOverrides {
             }
         }
         Ok(self)
+    }
+
+    /// Applies the overrides onto the raw project-settings view
+    /// (`ConfigBase::apply_only`, `Config.cpp:461`: later values win).
+    pub(crate) fn apply(&self, raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
+        let mut changed = Vec::new();
+        let palette = self
+            .tokens("filament_colour")
+            .map(|colours| raw.overlay_filament_colours(colours))
+            .transpose()?
+            .flatten();
+        for (key, value) in self.raw_entries() {
+            if !dirty_columns::same_value(key, raw.get(key), &value)? {
+                changed.push(key.as_str());
+            }
+            raw.insert(key.clone(), value);
+        }
+        if let Some(palette) = palette {
+            raw.insert_strings("filament_colour", &palette);
+        }
+        dirty_columns::record_changed(raw, &changed)?;
+        if let Some(technology) = self.printer_technology_state {
+            let token = if technology == 0 { "FFF" } else { "SLA" };
+            raw.insert(
+                "printer_technology".to_owned(),
+                RawConfigValue::Text(token.to_owned()),
+            );
+        }
+        Ok(())
     }
 }

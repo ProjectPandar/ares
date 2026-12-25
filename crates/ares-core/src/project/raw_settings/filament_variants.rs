@@ -200,27 +200,52 @@ impl ProjectSettingsRaw {
         // (OrcaSlicer.cpp:3855-3862 sets filament_colors_grown here);
         // the padded palette alone would hide it from prepare_palette.
         self.note_palette_grown();
-        let definition = crate::option_definition("filament_colour")
-            .expect("filament_colour has a definition default");
-        let mut values = match self.get("filament_colour") {
-            None => {
-                let default = crate::options::json_deserialize::decode(
-                    definition.kind,
-                    definition.default_wire_value,
-                )
-                .map_err(SliceError::InvalidInput)?;
-                Self::colour_tokens(&default)?
-            }
-            Some(RawConfigValue::Text(token)) => {
-                let decoded = crate::options::json_deserialize::decode(definition.kind, token)
-                    .map_err(SliceError::InvalidInput)?;
-                Self::colour_tokens(&decoded)?
-            }
-            Some(value) => Self::colour_tokens(value)?,
+        let mut values = match self.filament_colours()? {
+            Some(values) => values,
+            None => Self::decoded_colours(
+                crate::option_definition("filament_colour")
+                    .expect("filament_colour has a definition default")
+                    .default_wire_value,
+            )?,
         };
         values.resize(filament_count, "#FFFFFF".to_owned());
         self.insert_strings("filament_colour", &values);
         Ok(())
+    }
+
+    fn decoded_colours(token: &str) -> Result<Vec<String>, SliceError> {
+        let kind = crate::option_definition("filament_colour")
+            .expect("filament_colour has a definition default")
+            .kind;
+        let decoded = crate::options::json_deserialize::decode(kind, token)
+            .map_err(SliceError::InvalidInput)?;
+        Self::colour_tokens(&decoded)
+    }
+
+    fn filament_colours(&self) -> Result<Option<Vec<String>>, SliceError> {
+        self.get("filament_colour")
+            .map(|value| match value {
+                RawConfigValue::Text(token) => Self::decoded_colours(token),
+                value => Self::colour_tokens(value),
+            })
+            .transpose()
+    }
+
+    /// Lays typed colours over the project's palette: a blank entry keeps the project's colour and
+    /// entries past the last filament are dropped (`OrcaSlicer.cpp:3853-3937`). `None` without
+    /// palette and filaments, where the typed colours stay as they are.
+    pub(crate) fn overlay_filament_colours(
+        &mut self,
+        typed: &[String],
+    ) -> Result<Option<Vec<String>>, SliceError> {
+        self.grow_filament_colour_palette()?;
+        let mut palette = self.filament_colours()?;
+        for (colour, typed) in palette.iter_mut().flatten().zip(typed) {
+            if !typed.is_empty() {
+                colour.clone_from(typed);
+            }
+        }
+        Ok(palette)
     }
 
     fn colour_tokens(value: &RawConfigValue) -> Result<Vec<String>, SliceError> {
@@ -280,8 +305,10 @@ impl ProjectSettingsRaw {
         overrides.apply(self)?;
         post(self)?;
         post(&mut materialized)?;
-        if let Some(columns) = self.get("different_settings_to_system") {
-            materialized.insert("different_settings_to_system".to_owned(), columns.clone());
+        for key in ["different_settings_to_system", "filament_colour"] {
+            if let Some(value) = self.get(key) {
+                materialized.insert(key.to_owned(), value.clone());
+            }
         }
         Ok(materialized)
     }
