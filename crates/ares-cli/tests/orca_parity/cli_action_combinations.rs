@@ -1,9 +1,11 @@
 #![cfg(target_os = "linux")]
 
+#[path = "cli_action_combinations/compare.rs"]
+pub(crate) mod compare;
 #[path = "cli_action_combinations/pipe.rs"]
 mod pipe;
 #[path = "cli_action_combinations/rework.rs"]
-mod rework;
+pub(crate) mod rework;
 #[path = "cli_action_combinations/same_names.rs"]
 mod same_names;
 
@@ -141,7 +143,7 @@ fn position(bytes: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn compare_stdout(
-    fixture: &str,
+    _fixture: &str,
     actions: &[&str],
     native: &[u8],
     ares: &[u8],
@@ -157,10 +159,6 @@ fn compare_stdout(
                 return Err("info/help order differs".into());
             }
         }
-        return Ok(());
-    }
-    if fixture == "saved" && actions.contains(&"info") && actions.contains(&"slice") {
-        // TODO 346 (W24): saved 3MF info output on slice routes is separate.
         return Ok(());
     }
     if native != ares {
