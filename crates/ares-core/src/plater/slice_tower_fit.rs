@@ -63,7 +63,12 @@ pub(crate) fn cli_recenter_bounds(
     // defaults before `check_plate_wipe_tower` tests `has("wipe_tower_x")`, so
     // a sparse project with no tower keys still includes the default footprint.
     let belt_printer = project.settings().printer.remaining.belt_printer.0;
-    let session = PlaterSession::with_project(Vec::new(), project);
+    let mut session = PlaterSession::with_project(Vec::new(), project);
+    // `PartPlateList::load_from_3mf_structure` (`PartPlate.cpp:8690`) rebuilds
+    // plate membership from the build items before `check_plate_wipe_tower`.
+    session
+        .plates
+        .reload_all_objects(&super::session::Model(&mut session.project));
     let instance_count: usize = session
         .project
         .objects()
