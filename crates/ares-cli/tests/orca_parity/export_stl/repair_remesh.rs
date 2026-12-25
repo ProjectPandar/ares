@@ -56,3 +56,10 @@ fn export_stl_repair_remesh_two_equal_shells_matches_native() {
 fn export_stl_repair_remesh_folded_box_edge_matches_native() {
     compare_covered("tests/parity/stl-repair-remesh/folded_box_edge.stl");
 }
+
+/// A vertex almost exactly on a straight box edge. The last bit of the
+/// points outside the hole decides which vertex the faces meet in.
+#[test]
+fn export_stl_repair_remesh_nearly_straight_edge_matches_native() {
+    compare_covered("tests/parity/stl-repair-remesh/folded_box_straight_edge.stl");
+}
