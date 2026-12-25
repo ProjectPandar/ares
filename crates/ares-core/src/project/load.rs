@@ -226,6 +226,7 @@ fn load_project_from_archive(
     let embedded = settings::read_project_settings(archive)?;
     let project_settings_present = embedded.is_some();
     let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
+    let embedded_config_nonempty = !project_settings_raw.as_map().is_empty();
     // OrcaSlicer.cpp:1822-1899 runs only inside the CLI `run()` BBL-3MF load;
     // GUI/browser loads and plain 3MFs keep their raw keys unchanged.
     if capture_cli_metadata && root_is_bbl_family {
@@ -359,6 +360,7 @@ fn load_project_from_archive(
             project_presets,
         },
     );
+    project.embedded_config_nonempty = embedded_config_nonempty;
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;

@@ -241,6 +241,7 @@ impl<'a> CliSavedSlicedProject<'a> {
                 arranged: arranges(loaded.is_bbl_family_3mf(), context.cli_arrange)
                     || repetitions.is_some(),
                 recoloured: flush_matrix::recoloured(loaded.project(), overrides)?,
+                regenerate_thumbnails: loaded.project().is_pre_1_5_9_project(),
             },
             stored_members: Vec::new(),
             plate_settings: EffectivePlate::for_project(loaded.project(), overrides),

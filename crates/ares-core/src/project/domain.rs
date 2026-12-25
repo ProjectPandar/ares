@@ -99,6 +99,8 @@ pub struct Project {
     pub(crate) cli_repetitions_arranged: bool,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
+    /// `OrcaSlicer.cpp:1782-1788`: `!config.empty()` before CLI defaults are seeded.
+    pub(in crate::project) embedded_config_nonempty: bool,
     pub(crate) merged_saved_first: bool,
     pub(crate) merged_saved_plate_size: Option<[i32; 3]>,
     pub(crate) import_skipped_ids: Vec<u32>,
@@ -144,6 +146,7 @@ impl Project {
             cli_repetitions_arranged: false,
             pending_bed_reduction: None,
             cli_saved_bed: None,
+            embedded_config_nonempty: false,
             merged_saved_first: false,
             merged_saved_plate_size: None,
             import_skipped_ids: Vec::new(),

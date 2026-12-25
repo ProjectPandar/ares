@@ -163,6 +163,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 loaded.clear_print_compatible_printers()?;
             }
             let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
+            let regenerate_thumbnails = loaded.project().is_pre_1_5_9_project();
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)
@@ -188,6 +189,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 oriented: orient,
                 arranged: arrange.0,
                 recoloured,
+                regenerate_thumbnails,
             };
             let (mut project, saved_plates) =
                 orient::apply(project, orient, arrange, (&preparation, overrides))?;

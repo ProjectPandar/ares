@@ -291,7 +291,7 @@ impl Project {
         if project.merged_saved_first {
             project = crate::plater::reload_slice_plate_membership(project);
         }
-        if cli_bbl_3mf {
+        if full_fff_config.is_none() && cli_bbl_3mf {
             project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
         }
         project.initialize_cli_loaded_project_config(filament_count);
