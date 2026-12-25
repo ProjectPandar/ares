@@ -160,6 +160,11 @@ pub(super) async fn export_stl(
         .with_cli_align_to_y_axis(arrange.align_to_y_axis)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
     let ([model], false) = (models.as_slice(), several) else {
+        let log = std::cell::RefCell::new(log);
+        let mut log_warning = |warning: &ares_core::ValidationWarning| {
+            log.borrow_mut()
+                .warning(format_args!("got warnings: {}", warning.message));
+        };
         let sliced = ares_core::slice_stl_models_with_load_settings(
             models,
             stl_slice_request(
@@ -174,7 +179,7 @@ pub(super) async fn export_stl(
                 // Negative selection returned above as InvalidPlateSelection.
                 selection.unwrap_or(0) as u32,
             ),
-            context,
+            context.with_validation_warning(&mut log_warning),
             false,
         );
         let fail = |failure: ares_core::StlPlateFailure,
@@ -185,23 +190,23 @@ pub(super) async fn export_stl(
         };
         let sliced = match sliced {
             Ok(sliced) => sliced,
-            Err(failure) => return Ok(Err(fail(failure, completed, log)?)),
+            Err(failure) => return Ok(Err(fail(failure, completed, *log.borrow_mut())?)),
         };
         let mut plates = Vec::new();
         for plate in sliced {
             let plate = match plate {
                 Ok(plate) => plate,
-                Err(failure) => return Ok(Err(fail(failure, completed, log)?)),
+                Err(failure) => return Ok(Err(fail(failure, completed, *log.borrow_mut())?)),
             };
             if let Err(error) = super::archive::publish_plate(
-                (gate.directory, None, log),
+                (gate.directory, None, *log.borrow_mut()),
                 (plate.id, &plate.processed.gcode, &plate.report),
                 (gate.no_check, gate.strict),
             ) {
                 return Ok(Err(gate.fail(
                     error,
                     (plate.id, plate.report, completed),
-                    log,
+                    *log.borrow_mut(),
                 )?));
             }
             completed.push((plate.id, plate.report.clone()));
@@ -241,7 +246,9 @@ pub(super) async fn export_stl(
             overrides,
         ),
         GenerationMetadata::default(),
-        context,
+        context.with_validation_warning(&mut |warning| {
+            log.warning(format_args!("got warnings: {}", warning.message));
+        }),
     )
     .await
     .and_then(|processed| {

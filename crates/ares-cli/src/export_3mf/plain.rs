@@ -53,11 +53,17 @@ pub(super) fn export(
     let catalog = crate::project_presets::sliced_export_catalog(&resources, None, None)?;
     let strict = args.strict_enabled();
     let no_check = args.slice_no_check();
+    let mut log_warning = |warning: &ares_core::ValidationWarning| {
+        // OrcaSlicer.cpp:7043-7046.
+        args.diagnostics
+            .warning(format_args!("got warnings: {}", warning.message));
+    };
     let context = SlicerContext::new(0)
         .with_no_check(no_check)
         .with_allow_mix_temp(args.allow_mix_temp)
         .with_cli_path_conflict_check()
         .with_cli_warning_admission(strict)
+        .with_validation_warning(&mut log_warning)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
