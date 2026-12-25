@@ -4,11 +4,17 @@ use ares_core::SlicerContext;
 
 use crate::{args::DirectSliceArgs, failure::CliFailure};
 
-pub(super) struct ValidationWarnings(std::cell::RefCell<Vec<String>>);
+pub(super) struct ValidationWarnings {
+    warnings: std::cell::RefCell<Vec<String>>,
+    slicedata_fallbacks: std::cell::RefCell<Vec<(u32, i32)>>,
+}
 
 impl ValidationWarnings {
     pub(super) fn new() -> Self {
-        Self(Default::default())
+        Self {
+            warnings: Default::default(),
+            slicedata_fallbacks: Default::default(),
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -27,13 +33,20 @@ impl ValidationWarnings {
         move |warning| self.record(&warning.message)
     }
 
+    pub(super) fn slicedata_fallback(&self) -> impl Fn(u32, i32) + '_ {
+        move |plate, ret| self.slicedata_fallbacks.borrow_mut().push((plate, ret))
+    }
+
     fn record(&self, warning: &str) {
-        self.0.borrow_mut().push(warning.to_owned());
+        self.warnings.borrow_mut().push(warning.to_owned());
     }
 
     pub(super) fn flush(&self, diagnostics: &mut crate::diagnostics::DiagnosticLog) {
-        for warning in self.0.borrow_mut().drain(..) {
+        for warning in self.warnings.borrow_mut().drain(..) {
             diagnostics.warning(format_args!("got warnings: {warning}"));
+        }
+        for (plate, ret) in self.slicedata_fallbacks.borrow_mut().drain(..) {
+            diagnostics.slicedata_load_fallback(plate, ret);
         }
     }
 }
@@ -47,6 +60,7 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
         .with_slicedata_load(crate::slice_cache::load_payload(
             args.slice_load_slicedata(),
         ))
+        .with_cli_path_conflict_check()
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
 }
 

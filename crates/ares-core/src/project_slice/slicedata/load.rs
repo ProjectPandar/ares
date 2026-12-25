@@ -38,6 +38,57 @@ pub(in crate::project_slice) struct LoadedEntry {
     pub(in crate::project_slice) object: ConvertedObject,
 }
 
+pub(in crate::project_slice) struct SliceDataAccess<'a> {
+    pub(in crate::project_slice) load: Option<&'a mut SliceDataLoad>,
+    pub(in crate::project_slice) fallback: Option<&'a dyn Fn(u32, i32)>,
+}
+
+impl SliceDataAccess<'_> {
+    pub(in crate::project_slice) fn none() -> Self {
+        Self {
+            load: None,
+            fallback: None,
+        }
+    }
+}
+
+/// Validates one plate's cache payload before slicing (`OrcaSlicer.cpp:7093-7100`).
+/// Recoverable cache errors (`-55`, `-56`, `-57`) invoke the CLI fallback callback
+/// and drop that plate from the loaded cache; unrepresentable payloads fail loudly.
+pub(in crate::project_slice) fn admit_plate(
+    project: &Project,
+    resolved: &BoundedResolvedProjectConfig,
+    access: SliceDataAccess<'_>,
+) -> Result<(), SliceError> {
+    let Some(load) = access.load else {
+        return Ok(());
+    };
+    if !load.is_active() {
+        return Ok(());
+    }
+    let plate = project.first_plate_id();
+    if let Some(fallback) = access.fallback
+        && !load.has_plate_dir(plate)
+    {
+        fallback(plate, -55);
+        load.remove_plate(plate);
+        return Ok(());
+    }
+    match resolve(project, resolved, Some(&*load)) {
+        Ok(_) => Ok(()),
+        Err(SliceError::SliceData(error)) => {
+            if let Some(fallback) = access.fallback {
+                fallback(plate, error.cli_code());
+                load.remove_plate(plate);
+                Ok(())
+            } else {
+                Err(SliceError::SliceData(error))
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
 pub(in crate::project_slice) fn resolve(
     project: &Project,
     resolved: &BoundedResolvedProjectConfig,

@@ -12,6 +12,7 @@ impl<'a> SlicerContext<'a> {
             export_capture: None,
             capture_slicedata: self.capture_slicedata,
             slicedata_load: self.slicedata_load.clone(),
+            cli_slicedata_fallback: None,
             status: None,
             include_warning_statuses: self.include_warning_statuses,
             pending_export_warnings: self.pending_export_warnings.clone(),

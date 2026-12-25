@@ -168,9 +168,7 @@ pub(super) fn run(
     let pending_export = crate::settings_export::prepare_plates(&args, &result_path, overrides)?;
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
-    let mut publish_failure = None;
-    let mut time_limit_failure = false;
-    let mut warning_prefix_len = 0;
+    let (mut publish_failure, mut time_limit_failure, mut warning_prefix_len) = (None, false, 0);
     let diagnostics = RefCell::new(args.diagnostics);
     let log = options::SliceLog {
         diagnostics: &diagnostics,
@@ -179,8 +177,11 @@ pub(super) fn run(
         directory,
     };
     let mut log_validation_warning = log.validation_warning();
-    let log_bed = log.bed_reduction();
-    let log_gcode = log.gcode_diagnostic();
+    let (log_bed, log_gcode, log_slicedata) = (
+        log.bed_reduction(),
+        log.gcode_diagnostic(),
+        log.slicedata_fallback(),
+    );
     let request = CliPlatesRequest {
         selection,
         filename,
@@ -194,7 +195,9 @@ pub(super) fn run(
         },
     };
     let context = context
+        .with_slicedata_load(crate::slice_cache::load_payload(args.load_slicedata))
         .with_downward_check(&targets, &mut downward_report)
+        .with_cli_slicedata_fallback(&log_slicedata)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)

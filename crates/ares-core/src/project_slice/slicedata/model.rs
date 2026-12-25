@@ -1,6 +1,6 @@
 //! Native slicedata payload model (`Print.cpp:5987-6915`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SliceDataPoint {
@@ -121,6 +121,8 @@ pub struct SliceDataObject {
 /// Byte-only cache payload passed by the CLI adapter into core.
 #[derive(Clone, Debug, Default)]
 pub struct SliceDataLoad {
+    active: bool,
+    present_plates: BTreeSet<u32>,
     plates: BTreeMap<u32, BTreeMap<u64, Vec<u8>>>,
 }
 
@@ -129,7 +131,21 @@ impl SliceDataLoad {
         Self::default()
     }
 
+    pub fn active() -> Self {
+        Self {
+            active: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn mark_plate_present(&mut self, plate: u32) {
+        self.active = true;
+        self.present_plates.insert(plate);
+    }
+
     pub fn insert(&mut self, plate: u32, identify_id: u64, bytes: Vec<u8>) {
+        self.active = true;
+        self.present_plates.insert(plate);
         self.plates
             .entry(plate)
             .or_default()
@@ -138,6 +154,19 @@ impl SliceDataLoad {
 
     pub fn is_empty(&self) -> bool {
         self.plates.is_empty()
+    }
+
+    pub(crate) fn is_active(&self) -> bool {
+        self.active
+    }
+
+    pub(crate) fn has_plate_dir(&self, plate: u32) -> bool {
+        self.present_plates.contains(&plate)
+    }
+
+    pub(crate) fn remove_plate(&mut self, plate: u32) {
+        self.present_plates.remove(&plate);
+        self.plates.remove(&plate);
     }
 
     pub(crate) fn payload(&self, plate: u32, identify_id: u64) -> Option<&[u8]> {

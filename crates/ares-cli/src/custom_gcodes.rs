@@ -24,7 +24,7 @@ pub(super) fn load_direct_stl<'a>(
         actions.load_custom_gcodes.as_deref(),
         output,
         0,
-        actions.skip_modified_gcodes && args.supports_single_loaded_stl_slice(),
+        actions.skip_modified_gcodes,
     )
 }
 

@@ -54,6 +54,14 @@ impl DiagnosticLog {
         ));
     }
 
+    pub(crate) fn slicedata_load_fallback(&mut self, plate: u32, ret: i32) {
+        // OrcaSlicer.cpp:7095-7098
+        self.warning(format_args!(
+            "plate {plate}: load Slicing data error, ret={ret}"
+        ));
+        self.warning(format_args!("plate {plate}: switch normal slicing"));
+    }
+
     pub(crate) fn bed_reduction(&mut self, [x, y, z]: [i32; 3], [w, d, h]: [i32; 3]) {
         // OrcaSlicer.cpp:4420–4424 logs the reduction and continues loading.
         self.error(format_args!(

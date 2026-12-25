@@ -8,7 +8,7 @@ pub(in crate::project_slice) fn probe_project_source(
     source: super::super::ProjectSource<'_>,
     cli_manual_filament_check: bool,
     cancel: &crate::CancelToken,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<(), SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {
