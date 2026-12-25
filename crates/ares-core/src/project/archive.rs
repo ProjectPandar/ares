@@ -50,8 +50,9 @@ impl<'a> ProjectArchive<'a> {
             {
                 return Err(invalid_entry(&path, "metadata changed during ZIP parsing"));
             }
-            // bbs_3mf.cpp:2132–2134 skips unrecognized members, including an empty name.
-            if !file.name_raw().is_empty() {
+            // bbs_3mf.cpp:2132–2134 skips unrecognized members, including an
+            // empty name and a directory.
+            if !matches!(file.name_raw(), [] | [.., b'/']) {
                 entries.insert(path, (index, expected.size));
             }
         }

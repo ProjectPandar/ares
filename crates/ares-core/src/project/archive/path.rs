@@ -8,11 +8,16 @@ impl PackagePath {
         Self("".into())
     }
 
+    /// A directory entry keeps its trailing slash, so `3D/` and a member
+    /// `3D` stay two names.
     pub(super) fn zip_member(raw: &[u8]) -> Result<Self, SliceError> {
-        if raw.is_empty() {
-            Ok(Self::root())
-        } else {
-            Self::entry(raw)
+        match raw {
+            [] => Ok(Self::root()),
+            [first, .., b'/'] if *first != b'/' => {
+                let directory = Self::entry(&raw[..raw.len() - 1])?;
+                Ok(Self(format!("{}/", directory.0).into()))
+            }
+            _ => Self::entry(raw),
         }
     }
 
