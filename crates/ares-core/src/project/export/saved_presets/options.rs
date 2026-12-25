@@ -23,6 +23,13 @@ impl CliUnsliced3mf<'_> {
         self
     }
 
+    /// Record CLI `--enable-timelapse` (`OrcaSlicer.cpp:1593-1595,4305-4320`).
+    #[must_use]
+    pub fn with_enable_timelapse(mut self, enable_timelapse: bool) -> Self {
+        self.enable_timelapse = enable_timelapse;
+        self
+    }
+
     /// The volume transforms in command-line order, and `--ensure-on-bed` after the
     /// orientation and the arrangement.
     #[must_use]

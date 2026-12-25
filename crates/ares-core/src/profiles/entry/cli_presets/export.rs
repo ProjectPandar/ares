@@ -25,7 +25,7 @@ impl CliPresetProject {
             (self.input.as_slice(), request, &ConfigOverrides::default()),
             loaded,
             retained,
-            (catalog, false),
+            (catalog, false, false),
         )
         .map(|(project, _)| project)
     }
@@ -70,7 +70,7 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            (catalog, uptodate),
+            (catalog, uptodate, false),
         )?;
         project
             .settings()
@@ -101,7 +101,7 @@ impl CliPresetProject {
             (input.as_slice(), request, overrides),
             loaded,
             retained,
-            (catalog, uptodate),
+            (catalog, uptodate, false),
         )?;
         let mut raw = project.documents().project_settings_raw.clone();
         if let Some(arrange) = arrange {

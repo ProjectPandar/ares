@@ -121,8 +121,12 @@ pub(super) async fn run_direct(
                 .map(|(input, filename)| (input.as_slice(), *filename))
                 .collect();
             ares_core::CliUnsliced3mf::admit_many(&refs)
-        } else {
+        } else if models.len() == 1 {
             ares_core::CliUnsliced3mf::admit(&models[0].0, models[0].1)
+        } else {
+            return Err(failed(
+                "3MF export requires exactly one input model".to_owned(),
+            ));
         }
         .map_err(|error| import_error(error, &args.inputs))?;
         warnings.record(&args.inputs[0], &version_report, project.substitutions());
@@ -130,6 +134,7 @@ pub(super) async fn run_direct(
         Some(
             project
                 .with_min_save(args.min_save)
+                .with_enable_timelapse(args.enable_timelapse)
                 .with_model_metadata(&args.model_metadata())
                 .with_volume_repair(args.repair == Some(true))
                 .with_object_options(transforms, args.ensure_on_bed == Some(true)),
@@ -203,6 +208,7 @@ pub(super) async fn run_direct(
                         orient_stl,
                         &args.arrange,
                         args.uptodate,
+                        args.enable_timelapse,
                     ),
                     (
                         &mut sliced_plate,
