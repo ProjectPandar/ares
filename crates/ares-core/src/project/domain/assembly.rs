@@ -1,12 +1,14 @@
 //! Model volume copying and fixed plate construction (`OrcaSlicer.cpp:732-760,823-1097,4911-4936`).
 mod assemble;
 mod list;
+mod model;
+use model::model;
 
 use std::collections::HashMap;
 
 use super::{
-    PlateMetadata, Point3d, Project, ProjectDocuments, ProjectInstance, ProjectModel,
-    ProjectObject, ProjectVolume, Transform3d, multipart::stl_volume, plate_selection,
+    PlateMetadata, Project, ProjectInstance, ProjectObject, ProjectVolume, Transform3d,
+    multipart::stl_volume,
 };
 use crate::{
     MtlLookup, OrcaInt,
@@ -101,6 +103,28 @@ impl Assembly<'_> {
         }
     }
 
+    /// Number of manifest or assembled plates (`OrcaSlicer.cpp:6426,6510-6515`).
+    pub fn plate_count(&self) -> usize {
+        match &self.source {
+            AssemblySource::Model(project) | AssemblySource::List(project, _) => {
+                project.plates().len().max(1)
+            }
+            AssemblySource::Archive(_) => 1,
+        }
+    }
+
+    /// Formats `Model::print_info` text for a non-archive assembly (`OrcaSlicer.cpp:6335-6340`).
+    pub fn print_info(&self) -> Result<String, crate::SliceError> {
+        match &self.source {
+            AssemblySource::Model(project) | AssemblySource::List(project, _) => {
+                project.print_info_text()
+            }
+            AssemblySource::Archive(_) => Err(crate::SliceError::InvalidInput(
+                "archive assembly info is handled by the 3MF loader".into(),
+            )),
+        }
+    }
+
     /// Sets the CLI packing options for arranged assembly inputs.
     #[must_use]
     pub fn with_arrange_options(
@@ -188,7 +212,13 @@ impl<'a> Assembly<'a> {
                 Ok(volume)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let object = object(1, "Assembly".to_owned(), volumes, Default::default());
+        let object = object(
+            1,
+            String::new(),
+            "Assembly".to_owned(),
+            volumes,
+            Default::default(),
+        );
         let mut project = model(
             vec![object],
             vec![PlateMetadata::new(1, vec![identity(1)])],
@@ -280,12 +310,13 @@ pub(super) fn set_volume_extruder(volume: &mut ProjectVolume, filament: i32) {
 
 fn object(
     id: u32,
+    source: String,
     name: String,
     volumes: Vec<ProjectVolume>,
     (overrides, region): (ObjectOptionOverrides, RegionOptionOverrides),
 ) -> ProjectObject {
     ProjectObject::new(
-        name.clone(),
+        source,
         id,
         (name, String::new(), overrides, region),
         volumes,
@@ -300,75 +331,4 @@ fn object(
 
 fn identity(id: u32) -> [u32; 3] {
     [id, 0, id]
-}
-
-fn model(objects: Vec<ProjectObject>, plates: Vec<PlateMetadata>, names: Vec<String>) -> Project {
-    use crate::project::{
-        filament_sequence::FilamentSequences,
-        model_settings::{Metadata, ModelSettings, PlateSettings},
-        slice_info::{SliceInfo, SliceInfoHeader},
-    };
-    Project::new(
-        vec![ProjectModel::new(
-            String::new(),
-            objects.iter().map(ProjectObject::id).collect(),
-        )],
-        objects,
-        plates,
-        Default::default(),
-        ProjectDocuments {
-            model_settings: ModelSettings {
-                objects: Vec::new(),
-                plates: names
-                    .into_iter()
-                    .map(|value| PlateSettings {
-                        metadata: vec![Metadata {
-                            key: "plater_name".into(),
-                            value,
-                        }],
-                        model_instances: Vec::new(),
-                    })
-                    .collect(),
-                assemble: None,
-            },
-            project_settings_raw: Default::default(),
-            embedded_post_process_nonempty: false,
-            embedded_process_compatible: true,
-            config_substitutions: Vec::new(),
-            slice_info: SliceInfo {
-                header: SliceInfoHeader { items: Vec::new() },
-            },
-            filament_sequences: FilamentSequences(Default::default()),
-            plate_documents: Vec::new(),
-            has_painted_layer_height_profile: false,
-            bbl_family_3mf: false,
-            cli_bbl_3mf: false,
-            preset_file_version: None,
-            model_metadata: Default::default(),
-            preset_selection: None,
-            config_composer: crate::project::domain::ConfigComposer::CliRun,
-            project_presets: Vec::new(),
-        },
-    )
-}
-
-impl Project {
-    pub(crate) fn place_fixed_assembly_plates(&mut self, arranged: &[usize]) {
-        let (cols, dimensions) = (
-            plate_selection::compute_colum_count(self.plates.len()),
-            plate_selection::plate_dimensions(&self.settings),
-        );
-        for (index, plate) in self.plates.iter().enumerate() {
-            if arranged.contains(&index) {
-                continue;
-            }
-            let (x, y) = plate_selection::plate_origin_at(index, cols, dimensions);
-            for &[id, _, _] in plate.instances() {
-                let object = &mut self.objects[id as usize - 1];
-                object.instances[0].transform =
-                    Transform3d::IDENTITY.pretranslated(Point3d::new(x, y, 0.0));
-                object.import_instances.clone_from(&object.instances);
-            }
-        }
-    }
 }

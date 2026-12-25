@@ -41,6 +41,13 @@ impl SavedTransformArgs {
         &self.ordered
     }
 
+    pub(crate) fn any_specified(&self) -> bool {
+        !self.scale.is_empty()
+            || !self.rotate.is_empty()
+            || !self.rotate_x.is_empty()
+            || !self.rotate_y.is_empty()
+    }
+
     pub(crate) fn take_ground_error(&mut self) -> Option<String> {
         self.ground_error.take()
     }
