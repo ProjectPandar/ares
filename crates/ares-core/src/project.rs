@@ -69,6 +69,7 @@ pub use export::{
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
     validate_stl_preset_stages,
 };
+pub(crate) use export_stl::export_project_stls;
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_saved_stl_project,
     export_saved_stl_project_from_project, export_stl, export_stls_arranged_cli_with_source_paths,

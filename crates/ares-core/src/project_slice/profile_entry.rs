@@ -304,3 +304,14 @@ pub(super) fn load_profile_slice(
         fit_tower,
     })
 }
+
+/// Loads and places an assembly-list project for CLI STL export (`OrcaSlicer.cpp:5375-5606,6364`).
+pub(crate) fn load_assembly_project_for_export(
+    mut source: ProjectSource<'_>,
+) -> Result<Project, SliceError> {
+    let profile = source
+        .profile
+        .take()
+        .ok_or_else(|| SliceError::InvalidInput("missing export profile".into()))?;
+    load_profile_slice(&mut source, profile, None, (false, None, false)).map(|s| s.project)
+}
