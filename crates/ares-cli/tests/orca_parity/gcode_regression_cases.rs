@@ -149,6 +149,8 @@ mod cli_switcher_flags;
 mod cli_switcher_load_settings;
 #[path = "saved_bed_columns.rs"]
 mod saved_bed_columns;
+#[path = "saved_process_defaults.rs"]
+mod saved_process_defaults;
 
 #[path = "xl_curl_segmentation.rs"]
 mod xl_curl_segmentation;
