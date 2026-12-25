@@ -119,12 +119,14 @@ impl ExportPresets {
         let overrides = ares_core::ConfigOverrides::default();
         ares_core::validate_stl_export_presets(&self.request(&settings, &filaments, &overrides))
             .map_err(|err| match err {
-                SliceError::PresetAdmission(_) => slice_error_to_failure(
-                    err,
-                    report,
-                    #[cfg(target_os = "linux")]
-                    0,
-                ),
+                SliceError::PresetAdmission(_) | SliceError::UnsupportedPresetSource { .. } => {
+                    slice_error_to_failure(
+                        err,
+                        report,
+                        #[cfg(target_os = "linux")]
+                        0,
+                    )
+                }
                 SliceError::InvalidInput(detail) if detail.starts_with("duplicate ") => {
                     CliFailure::invalid_preset_file(report).with_stderr(format!("{detail}\n"))
                 }

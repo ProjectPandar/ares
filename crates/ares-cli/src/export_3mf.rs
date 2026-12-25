@@ -56,6 +56,10 @@ pub(super) async fn run_direct(
     }
     let failed = |detail| CliFailure::project_export(&output, false, detail);
     if args.inputs.len() != 1 && !multi {
+        let presets = crate::inspect_load::load_optional_presets(args, &version_report)?;
+        if admission.project().is_some() {
+            let _ = admission.take_models(args, &version_report, presets.as_ref())?;
+        }
         return Err(failed(
             "3MF export requires exactly one input model".to_owned(),
         ));
@@ -320,23 +324,11 @@ pub(super) async fn run_direct(
                     .with_upward_report(std::mem::take(&mut upward_report))
             }
             SliceError::PartlyOutside(_) => slice_failure(err, &output, u32::from(stl)),
-            SliceError::InvalidPrinterTechnology => slice_failure(err, &output, 0),
-            SliceError::ProcessNotCompatible => {
-                args.diagnostics.process_not_compatible();
-                slice_failure(err, &output, 0)
+            err if crate::failure::is_preset_stage_error(&err) => {
+                crate::failure::preset_stage_failure(err, &mut args.diagnostics, &version_report)
             }
-            SliceError::FilamentSupportCount {
-                support_count,
-                palette_count,
-            }
-            | SliceError::FilamentSupportPaletteMismatch {
-                support_count,
-                palette_count,
-            } => {
-                args.diagnostics
-                    .filament_support_palette_mismatch(support_count, palette_count);
-                slice_failure(err, &output, 0)
-            }
+            SliceError::MixedFilamentInvalid { .. } => slice_failure(err, &version_report, 0)
+                .with_upward_report(std::mem::take(&mut upward_report)),
             SliceError::PresetAdmission(_)
             | SliceError::FileVersionNotSupported
             | SliceError::PostProcessNotSupported

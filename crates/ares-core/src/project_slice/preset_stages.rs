@@ -17,6 +17,7 @@ pub(crate) fn run(
             names,
             profile.raw,
             false,
+            &[],
         )?;
     }
     let raw = &project.documents().project_settings_raw;

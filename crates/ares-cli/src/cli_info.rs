@@ -105,32 +105,8 @@ fn info_text(
 ) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
-    let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let upward_report = crate::compatible_machine::admitted_upward(admission)?;
-    let has_stl = args
-        .inputs
-        .iter()
-        .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
-    let presets = if !has_presets {
-        None
-    } else if has_stl {
-        Some(ExportPresets::load_stl(args, &report, None)?)
-    } else {
-        let mut ctx = crate::preset_sources::PresetReadContext::new(
-            &report,
-            Some(&mut args.diagnostics),
-            None,
-        );
-        Some(ExportPresets::load(
-            args.datadir.as_deref(),
-            args.load_settings.as_deref().unwrap_or_default(),
-            args.load_filaments.as_deref().unwrap_or_default(),
-            &mut ctx,
-        )?)
-    };
-    if let Some(presets) = &presets {
-        presets.validate(&report)?;
-    }
+    let presets = crate::inspect_load::load_optional_presets(args, &report)?;
     let models = admission.take_models(args, &report, presets.as_ref())?;
     let mut infos = Vec::new();
     for (model, input_path) in models.iter().zip(&args.inputs) {
