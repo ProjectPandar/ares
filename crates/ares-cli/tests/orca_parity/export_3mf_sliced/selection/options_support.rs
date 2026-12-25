@@ -40,7 +40,10 @@ pub(super) fn run_bin(
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .args(argv);
-    if engine == "native" {
+    let has_export_slicedata = argv.iter().any(|arg| {
+        arg == "--export-slicedata" || arg.to_string_lossy().starts_with("--export-slicedata=")
+    });
+    if engine == "native" && !has_export_slicedata {
         crate::runner::native_command::run(&mut command, &run.join("capture"))
     } else {
         command.output().unwrap()
