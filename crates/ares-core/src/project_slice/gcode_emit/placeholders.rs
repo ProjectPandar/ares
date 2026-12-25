@@ -4,6 +4,7 @@ mod flush;
 mod manual_nozzle;
 mod retraction;
 mod timestamp;
+mod variants;
 mod volumetric;
 
 pub(super) use bounds::head_wrap_detect_zone;
@@ -167,6 +168,7 @@ pub(super) fn base_config(
     volumetric::insert_outer_wall_volumetric_speed(&mut config, traversal, non_support)?;
     bounds::insert_adaptive_bed_mesh(&mut config);
     bounds::insert_head_wrap_detect_zone(&mut config, in_head_wrap_detect_zone);
+    variants::remap_by_filament(&mut config, &traversal.resolved);
     let base = config.into_shared_map();
     *traversal.placeholder_cache.cached.lock().unwrap() = Some((key, Arc::clone(&base)));
     Ok(value::Config::from_shared_base(base, rng.cloned()))

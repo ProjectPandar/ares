@@ -151,9 +151,6 @@ pub(super) fn load_project_source(
     let old_clearance = old_clearance.filter(|_| change.is_none());
     if let Some(change) = change
         && !project.plates().is_empty()
-        && ["printable_area", "printable_height", "bed_exclude_area"]
-            .iter()
-            .any(|key| source.overrides.contains_key(key))
         && let ProjectInput::SavedCliBytes {
             placement: Some(options),
             ..

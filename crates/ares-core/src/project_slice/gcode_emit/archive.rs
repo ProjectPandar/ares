@@ -151,7 +151,18 @@ pub(super) fn facts(
     let (project_settings, stl_model) = match source {
         // bbs_3mf.cpp:8198-8204 writes the loaded config; options outside
         // FullPrintConfig stay absent unless a preset load supplied them.
-        ArchiveSource::Saved { .. } => (raw.clone(), None),
+        ArchiveSource::Saved { config, .. } => {
+            let mut raw = raw.clone();
+            if !matches!(config, SavedArchiveConfig::Secure) {
+                crate::project::export::complete_preset_groups(
+                    &mut raw,
+                    traversal.project.cli_filament_count(),
+                );
+                // OrcaSlicer.cpp:4250-4259 completes the defaults, then lays the variants out.
+                raw.complete_filament_variant_defaults(false)?;
+            }
+            (raw, None)
+        }
         ArchiveSource::PlainThreeMf | ArchiveSource::DirectStl => {
             let mut raw = crate::project::export::direct_stl_settings(&traversal.project);
             // OrcaSlicer.cpp:4250–4259 completes and normalizes defaults after slot ownership is set.

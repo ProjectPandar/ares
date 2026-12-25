@@ -149,6 +149,13 @@ impl ProjectSettingsRaw {
         self.insert_strings("filament_self_index", &indices);
     }
 
+    /// `OrcaSlicer.cpp:3541-3546,3836-3839`: without filaments `--uptodate` empties the
+    /// index, then gives every stored variant the first filament.
+    pub(crate) fn index_variants_without_filaments(&mut self) {
+        let variants = self.decoded_vector_len("filament_extruder_variant");
+        self.insert_strings("filament_self_index", &vec!["1".to_owned(); variants]);
+    }
+
     /// `PresetBundle::load_config_file_config` (`PresetBundle.cpp:6230-6237`):
     /// a config loaded over the full defaults has a one-entry index even when
     /// the file has none; regenerate only when its size is below the filament

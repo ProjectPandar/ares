@@ -48,41 +48,6 @@ pub(crate) fn fit_slice_wipe_tower(
     Ok(session.project)
 }
 
-/// `check_plate_wipe_tower` (`OrcaSlicer.cpp:4539–4597`): include the
-/// unfitted tower estimate in the saved plate's object bounds.
-pub(crate) fn cli_recenter_bounds(
-    project: Project,
-) -> Result<(Project, Option<BoundingBox>), SliceError> {
-    if !has_cli_recenter_inputs(&project) {
-        return Ok((project, None));
-    }
-    let belt_printer = project.settings().printer.remaining.belt_printer.0;
-    let session = PlaterSession::with_project(Vec::new(), project);
-    let instance_count: usize = session
-        .project
-        .objects()
-        .iter()
-        .map(|object| object.instances().len())
-        .sum();
-    // The equal-size exclusion route translates the whole model.
-    if session.plates.plates[0].instances.len() != instance_count {
-        return Ok((session.project, None));
-    }
-    let object_bounds = session.project.instances_world_bbox();
-    // OrcaSlicer.cpp:4539–4597: the plate bounds start as the objects' box and
-    // gain the tower footprint only when the tower is eligible; `translate_models`
-    // still uses those object bounds when no tower qualifies.
-    let bounds = if belt_printer {
-        object_bounds
-    } else {
-        let config = tower_config(&session.project, None)?;
-        let smooth_timelapse = config.option("timelapse_type").key() == "1";
-        session.cli_tower_bounds(&config, [Some(object_bounds)], smooth_timelapse)?[0]
-            .unwrap_or(object_bounds)
-    };
-    Ok((session.project, Some(bounds)))
-}
-
 /// Shrink-2 measures towers on the saved plate grid with the refreshed config and bed shape.
 pub(crate) fn cli_shrink_tower_bounds(
     project: Project,
@@ -101,12 +66,6 @@ pub(crate) fn cli_shrink_tower_bounds(
     );
     let bounds = session.cli_tower_bounds(&config, bounds.iter().copied(), smooth_timelapse)?;
     Ok((session.project, bounds))
-}
-
-/// Shrink placement uses stored anchors even on belts, which omit the footprint.
-fn has_cli_recenter_inputs(project: &Project) -> bool {
-    let raw = &project.documents().project_settings_raw;
-    raw.contains_key("wipe_tower_x") && raw.contains_key("wipe_tower_y")
 }
 
 fn tower_config(

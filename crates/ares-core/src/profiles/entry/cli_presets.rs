@@ -113,6 +113,19 @@ impl CliPresetProject {
         project.validate_plate_selection(selection, self.is_bbl_family_3mf())
     }
 
+    /// `OrcaSlicer.cpp:2988-3003`: the saved printer must be on the saved
+    /// process's printer list.
+    pub fn check_saved_process(&self) -> Result<(), SliceError> {
+        if self.is_bbl_family_3mf()
+            && self
+                .project()
+                .is_some_and(|project| !project.documents().embedded_process_compatible)
+        {
+            return Err(SliceError::ProcessNotCompatible);
+        }
+        Ok(())
+    }
+
     /// `OrcaSlicer.cpp:4229-4240` over the loaded project's original filament count.
     pub fn check_mixed_filament_load(&self) -> Result<(), SliceError> {
         self.loaded

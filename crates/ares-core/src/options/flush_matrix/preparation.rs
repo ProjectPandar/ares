@@ -223,5 +223,16 @@ pub(crate) fn rebuild_matrix(
             });
         }
     }
+    // OrcaSlicer.cpp:3982-4001: no nozzle ever purges a mixed slot.
+    for slot in (0..count).filter(|&slot| crate::options::slot_is_mixed(raw, slot)) {
+        for segment in matrix.chunks_exact_mut(count * count) {
+            segment[slot * count..][..count].fill(0.0);
+            segment
+                .iter_mut()
+                .skip(slot)
+                .step_by(count)
+                .for_each(|value| *value = 0.0);
+        }
+    }
     Ok(())
 }

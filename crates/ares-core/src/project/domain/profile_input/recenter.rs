@@ -11,11 +11,8 @@ use super::super::plate_selection::{compute_colum_count, plate_origin_at};
 use super::{
     Project, bed_center_offset, larger_bed_offset, point_pairs, saved_bed_size, shift_wipe_tower,
 };
-use crate::project::{effective_config::usage::has_wipe_tower, raw_settings::RawConfigValue};
-use crate::{
-    Point2d, Point3d, SliceError,
-    plater::{cli_recenter_bounds, cli_shrink_tower_bounds},
-};
+use crate::project::raw_settings::RawConfigValue;
+use crate::{Point2d, Point3d, SliceError, plater::cli_shrink_tower_bounds};
 
 pub(crate) struct SavedCliBed {
     size: [i32; 3],
@@ -91,33 +88,18 @@ impl SavedCliBed {
                 enable_timelapse,
             );
         }
-        if exclusion.is_empty() || same_exclusion {
+        if exclusion.is_empty() || same_exclusion || project.plates.is_empty() {
             return Ok(project);
         }
         let exclude = exclusion_span_or_zero(exclusion);
-        let bed = [dimensions[0], dimensions[1]];
-        if project.plates.len() == 1 {
-            let (mut project, bounds) = cli_recenter_bounds(project)?;
-            if let Some(bounds) = bounds {
-                let shared = SharedCenter::from_project(&project, bed);
-                let center = exclusion_center(bed, exclude, bounds, &shared);
-                translate_plate(&mut project, bed_center_offset(center, bounds));
-            }
-            return Ok(project);
-        }
-        let print = &project.settings().process.print;
-        if self.rectangle_at_origin
-            && !self.belt_printer
-            && !printer.belt_printer.0
-            && (area[0].x, area[0].y) == (0.0, 0.0)
-            && print.timelapse_type != crate::ProcessTimelapseType::Smooth
-            && !has_wipe_tower(project.settings(), project.cli_filament_count())
-            && let Some(plate) = plate.filter(|id| project.plates.iter().any(|p| p.id() == *id))
-        {
-            project.prepare_import_scope(Some(plate));
-            recenter_selected_exclusion(&mut project, bed, exclude);
-        }
-        Ok(project)
+        project.prepare_import_scope(plate);
+        recenter_shrunk_bed(
+            project,
+            old,
+            [dimensions[0], dimensions[1]],
+            exclude,
+            enable_timelapse,
+        )
     }
 }
 
@@ -220,26 +202,6 @@ fn recenter_shrunk_bed(
         (bed[0], bed[1]),
         height,
     ))
-}
-
-fn recenter_selected_exclusion(project: &mut Project, bed: [i32; 2], exclusion: [f64; 2]) {
-    let shared = SharedCenter::from_project(project, bed);
-    let cols = compute_colum_count(project.plates.len());
-    // Equal-size beds keep their grid, so the local anchor shift is also the world shift.
-    let offsets: Vec<_> = project
-        .plates
-        .iter()
-        .enumerate()
-        .map(|(index, plate)| {
-            // The selected import can leave original plate slots without loaded geometry.
-            let bounds = project.imported_plate_bbox(plate, None).unwrap_or_default();
-            let (x, y) = plate_origin_at(index, cols, (bed[0], bed[1]));
-            let [center_x, center_y] = exclusion_center(bed, exclusion, bounds, &shared);
-            bed_center_offset([x + center_x, y + center_y], bounds)
-        })
-        .collect();
-    translate_saved_plates(project, offsets.iter().copied());
-    shift_stored_plate_anchors(project, offsets.iter().copied(), false);
 }
 
 fn translate_to_larger_bed(project: &mut Project, old: [i32; 2], new: [i32; 2]) {

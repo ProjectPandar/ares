@@ -196,6 +196,10 @@ fn info_text(
                         0,
                     )
                 })?;
+                // OrcaSlicer.cpp:2988-3003 checks the saved pair before any action.
+                if !has_presets {
+                    opened.check_saved_process().map_err(load_error)?;
+                }
                 upward_report = crate::compatible_machine::export_upward(source, None)?;
                 for object in opened.project().unwrap().objects() {
                     text.push_str(&object.print_info_for_source(filename).map_err(info_error)?);

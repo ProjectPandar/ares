@@ -113,6 +113,10 @@ impl<'a> CliUnsliced3mf<'a> {
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| refresh.is_none());
         if let Some((archive, loaded)) = self.saved {
+            // OrcaSlicer.cpp:3512 refreshes a project without settings, too.
+            let no_presets = NativeRefreshPresets::default();
+            let refresh =
+                refresh.or((uptodate && loaded.is_bbl_family_3mf()).then_some(&no_presets));
             let retained = refresh.map(|presets| {
                 ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                     .with_cli_uptodate(uptodate)

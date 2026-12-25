@@ -169,6 +169,9 @@ impl Project {
                 settings,
                 (filament_count, filament_indices, profile.filament_raws),
             )?;
+            if filament_count == 0 && refresh.is_cli_uptodate() {
+                merged.index_variants_without_filaments();
+            }
         }
         if let Some(groups) = full_fff_config {
             groups.apply(&mut merged);
