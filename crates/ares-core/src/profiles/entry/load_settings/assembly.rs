@@ -116,3 +116,17 @@ pub async fn slice_assembly(
     })
     .map(|processed| processed.gcode)
 }
+
+/// Loads, arranges/places, and exports binary STLs for an assembly list
+/// (`OrcaSlicer.cpp:5375-5606,6364-6379`).
+pub fn export_assembly_stls(
+    assembly: &crate::Assembly<'_>,
+    request: LoadSettingsSliceRequest<'_>,
+) -> Result<Vec<crate::StlExport>, SliceError> {
+    let input = ProjectInput::Assembly(assembly);
+    let bytes = assembly.archive().map_or(&[][..], |file| file.bytes);
+    with_load_settings_source((input, bytes, None), request, None, false, |source| {
+        let project = crate::project_slice::load_assembly_project_for_export(source)?;
+        crate::project::export_project_stls(&project)
+    })
+}

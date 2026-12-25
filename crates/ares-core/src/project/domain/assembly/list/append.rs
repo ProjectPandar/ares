@@ -126,13 +126,19 @@ pub(crate) fn append_plate_objects(
                 target.volumes.push(volume);
                 continue;
             }
-            let name = if group > 0 {
+            let (source, name) = if group > 0 {
                 groups.insert(group, objects.len());
-                format!("assemble_{group}")
+                (String::new(), format!("assemble_{group}"))
             } else {
-                volume.name.clone()
+                (file.path.to_owned(), volume.name.clone())
             };
-            let mut object = object(objects.len() as u32 + 1, name, vec![volume], settings);
+            let mut object = object(
+                objects.len() as u32 + 1,
+                source,
+                name,
+                vec![volume],
+                settings,
+            );
             if group <= 0 {
                 object.set_layer_config_ranges(ranges.clone());
             }

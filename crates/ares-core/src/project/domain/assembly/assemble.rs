@@ -1,6 +1,5 @@
-use super::{
-    Project, ProjectInstance, ProjectModel, ProjectObject, Transform3d, set_volume_extruder,
-};
+use super::super::ProjectModel;
+use super::{Project, ProjectInstance, ProjectObject, Transform3d, set_volume_extruder};
 use crate::SliceError;
 use crate::project::domain::object_id::ObjectIdCounter;
 
