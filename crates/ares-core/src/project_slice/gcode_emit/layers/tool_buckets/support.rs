@@ -42,20 +42,14 @@ pub(in crate::project_slice::gcode_emit::layers) fn selectors(
     }
     let runtime = &traversal.resolved.views.runtime_gcode;
     let soluble = |id: usize| {
-        runtime
-            .filament_soluble
-            .0
-            .get(id)
-            .or_else(|| runtime.filament_soluble.0.first())
-            .is_some_and(|value| value.0)
+        crate::options::vector_at::bool_def(&runtime.filament_soluble.0, id, "filament_soluble")
     };
     let support = |id: usize| {
-        runtime
-            .filament_is_support
-            .0
-            .get(id)
-            .or_else(|| runtime.filament_is_support.0.first())
-            .is_some_and(|value| value.0)
+        crate::options::vector_at::bool_def(
+            &runtime.filament_is_support.0,
+            id,
+            "filament_is_support",
+        )
     };
     let mut dontcare = tools[0];
     if base_dontcare && !interface_dontcare {

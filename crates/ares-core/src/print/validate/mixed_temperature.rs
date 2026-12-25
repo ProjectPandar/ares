@@ -116,8 +116,11 @@ fn check(settings: &ProjectSettings, used: &[usize]) -> Result<(), Compatibility
         let mut low = get_at(&print.nozzle_temperature_range_low.0, slot).0;
         let mut high = get_at(&print.nozzle_temperature_range_high.0, slot).0;
         if low == 0 || high == 0 {
-            let material = get_at_opt(&settings.filament.gcode.filament_type.0, slot)
-                .map_or("", String::as_str);
+            let material = crate::options::vector_at::str_or(
+                &settings.filament.gcode.filament_type.0,
+                slot,
+                "",
+            );
             let (default_low, default_high) = material::range(material);
             if low == 0 {
                 low = default_low;
@@ -147,8 +150,4 @@ fn check(settings: &ProjectSettings, used: &[usize]) -> Result<(), Compatibility
 
 fn get_at<T>(values: &[T], slot: usize) -> &T {
     values.get(slot).unwrap_or(&values[0])
-}
-
-fn get_at_opt<T>(values: &[T], slot: usize) -> Option<&T> {
-    values.get(slot).or_else(|| values.first())
 }

@@ -61,6 +61,7 @@ mod update_multi_to_multi;
 mod update_printer_extruders;
 mod update_single_to_multi;
 mod validation;
+pub(crate) mod vector_at;
 mod vector_resize;
 pub(crate) use bed_temperature::first_layer_bed_temperature_key_for;
 pub(crate) use config_types::{

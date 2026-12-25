@@ -147,32 +147,26 @@ impl CoolingState {
                         (
                             id,
                             feedrate::Config {
-                                enabled: filament
-                                    .slow_down_for_layer_cooling
-                                    .0
-                                    .get(id)
-                                    .or_else(|| filament.slow_down_for_layer_cooling.0.first())
-                                    .is_none_or(|value| value.0),
-                                target_time: filament
-                                    .slow_down_layer_time
-                                    .0
-                                    .get(id)
-                                    .or_else(|| filament.slow_down_layer_time.0.first())
-                                    .map_or(5.0, |value| value.0)
-                                    as f32,
-                                minimum_speed: filament
-                                    .slow_down_min_speed
-                                    .0
-                                    .get(id)
-                                    .or_else(|| filament.slow_down_min_speed.0.first())
-                                    .map_or(10.0, |value| value.0)
-                                    as f32,
-                                keep_outer_wall_speed: filament
-                                    .dont_slow_down_outer_wall
-                                    .0
-                                    .get(id)
-                                    .or_else(|| filament.dont_slow_down_outer_wall.0.first())
-                                    .is_some_and(|value| value.0),
+                                enabled: crate::options::vector_at::bool_def(
+                                    &filament.slow_down_for_layer_cooling.0,
+                                    id,
+                                    "slow_down_for_layer_cooling",
+                                ),
+                                target_time: crate::options::vector_at::float_def(
+                                    &filament.slow_down_layer_time.0,
+                                    id,
+                                    "slow_down_layer_time",
+                                ) as f32,
+                                minimum_speed: crate::options::vector_at::float_def(
+                                    &filament.slow_down_min_speed.0,
+                                    id,
+                                    "slow_down_min_speed",
+                                ) as f32,
+                                keep_outer_wall_speed: crate::options::vector_at::bool_def(
+                                    &filament.dont_slow_down_outer_wall.0,
+                                    id,
+                                    "dont_slow_down_outer_wall",
+                                ),
                                 relative_e: runtime.use_relative_e_distances.0,
                                 keep_markers: slope > 0.0,
                             },

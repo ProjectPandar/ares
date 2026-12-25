@@ -66,22 +66,20 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
     // Tower interface selection must not change the allocation's soluble flags.
     let soluble = (0..count)
         .map(|tool| {
-            config
-                .filament_soluble
-                .0
-                .get(tool)
-                .or_else(|| config.filament_soluble.0.first())
-                .is_some_and(|value| value.0)
+            crate::options::vector_at::bool_def(
+                &config.filament_soluble.0,
+                tool,
+                "filament_soluble",
+            )
         })
         .collect::<Vec<_>>();
     let support_filaments = (0..count)
         .map(|tool| {
-            config
-                .filament_is_support
-                .0
-                .get(tool)
-                .or_else(|| config.filament_is_support.0.first())
-                .is_some_and(|value| value.0)
+            crate::options::vector_at::bool_def(
+                &config.filament_is_support.0,
+                tool,
+                "filament_is_support",
+            )
         })
         .collect::<Vec<_>>();
     let first_tool = ordering

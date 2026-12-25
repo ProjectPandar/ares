@@ -1,6 +1,6 @@
 //! `WipeTower2::set_extruder` and `FilamentParameters` (cpp 1346–1411).
 
-use crate::ProjectSettings;
+use crate::{ProjectSettings, options::vector_at};
 
 pub(super) fn at<T>(values: &[T], index: usize) -> &T {
     values.get(index).unwrap_or(&values[0])
@@ -54,62 +54,39 @@ impl Filament {
         let first_diameter = g.filament_diameter.0[0].0;
         let first_area = (std::f64::consts::FRAC_PI_4 * first_diameter.powi(2)) as f32;
         let max_volume = at(&g.filament_max_volumetric_speed.0, index).0 as f32;
-        let interface_temperature = g
-            .filament_tower_interface_print_temp
-            .0
-            .get(index)
-            .or_else(|| g.filament_tower_interface_print_temp.0.first())
-            .map_or(-1, |value| value.0);
+        let interface_temperature = vector_at::int_def(
+            &g.filament_tower_interface_print_temp.0,
+            index,
+            "filament_tower_interface_print_temp",
+        );
         let mut filament = Self {
-            material: g
-                .filament_type
-                .0
-                .get(index)
-                .or_else(|| g.filament_type.0.first())
-                .cloned()
-                .unwrap_or_else(|| "PLA".to_owned()),
+            material: vector_at::str_def(&g.filament_type.0, index, "filament_type").to_owned(),
             soluble: if chosen > 0 {
                 index != (chosen - 1) as usize
             } else {
-                g.filament_soluble
-                    .0
-                    .get(index)
-                    .or_else(|| g.filament_soluble.0.first())
-                    .is_some_and(|value| value.0)
+                vector_at::bool_def(&g.filament_soluble.0, index, "filament_soluble")
             },
-            support: g
-                .filament_is_support
-                .0
-                .get(index)
-                .or_else(|| g.filament_is_support.0.first())
-                .is_some_and(|value| value.0),
-            temperature: p
-                .nozzle_temperature
-                .0
-                .get(index)
-                .or_else(|| p.nozzle_temperature.0.first())
-                .map_or(200, |value| value.0),
-            first_temperature: p
-                .nozzle_temperature_initial_layer
-                .0
-                .get(index)
-                .or_else(|| p.nozzle_temperature_initial_layer.0.first())
-                .map_or(200, |value| value.0),
+            support: vector_at::bool_def(&g.filament_is_support.0, index, "filament_is_support"),
+            temperature: vector_at::int_def(&p.nozzle_temperature.0, index, "nozzle_temperature"),
+            first_temperature: vector_at::int_def(
+                &p.nozzle_temperature_initial_layer.0,
+                index,
+                "nozzle_temperature_initial_layer",
+            ),
             interface_temperature: if interface_temperature == -1 {
-                p.nozzle_temperature_range_high
-                    .0
-                    .get(index)
-                    .or_else(|| p.nozzle_temperature_range_high.0.first())
-                    .map_or(240, |value| value.0)
+                vector_at::int_def(
+                    &p.nozzle_temperature_range_high.0,
+                    index,
+                    "nozzle_temperature_range_high",
+                )
             } else {
                 interface_temperature
             },
-            minimal_purge: g
-                .filament_minimal_purge_on_wipe_tower
-                .0
-                .get(index)
-                .or_else(|| g.filament_minimal_purge_on_wipe_tower.0.first())
-                .map_or(15.0, |value| value.0) as f32,
+            minimal_purge: vector_at::float_def(
+                &g.filament_minimal_purge_on_wipe_tower.0,
+                index,
+                "filament_minimal_purge_on_wipe_tower",
+            ) as f32,
             loading_speed: 0.0,
             loading_start: 0.0,
             unloading_speed: 0.0,
@@ -134,30 +111,22 @@ impl Filament {
             multitool_ramming_time: 0.0,
             retract_length,
             retract_speed,
-            interface_distance: g
-                .filament_tower_interface_pre_extrusion_dist
-                .0
-                .get(index)
-                .or_else(|| g.filament_tower_interface_pre_extrusion_dist.0.first())
-                .map_or(0.0, |value| value.0) as f32,
-            interface_length: g
-                .filament_tower_interface_pre_extrusion_length
-                .0
-                .get(index)
-                .or_else(|| g.filament_tower_interface_pre_extrusion_length.0.first())
-                .map_or(0.0, |value| value.0) as f32,
-            ironing_area: g
-                .filament_tower_ironing_area
-                .0
-                .get(index)
-                .or_else(|| g.filament_tower_ironing_area.0.first())
-                .map_or(0.0, |value| value.0) as f32,
-            interface_purge: g
-                .filament_tower_interface_purge_volume
-                .0
-                .get(index)
-                .or_else(|| g.filament_tower_interface_purge_volume.0.first())
-                .map_or(20.0, |value| value.0) as f32,
+            interface_distance: vector_at::float_or(
+                &g.filament_tower_interface_pre_extrusion_dist.0,
+                index,
+                0.0,
+            ) as f32,
+            interface_length: vector_at::float_def(
+                &g.filament_tower_interface_pre_extrusion_length.0,
+                index,
+                "filament_tower_interface_pre_extrusion_length",
+            ) as f32,
+            ironing_area: vector_at::float_or(&g.filament_tower_ironing_area.0, index, 0.0) as f32,
+            interface_purge: vector_at::float_def(
+                &g.filament_tower_interface_purge_volume.0,
+                index,
+                "filament_tower_interface_purge_volume",
+            ) as f32,
         };
         if semm {
             filament.loading_speed = at(&g.filament_loading_speed.0, index).0 as f32;
@@ -165,22 +134,13 @@ impl Filament {
             filament.unloading_speed = at(&g.filament_unloading_speed.0, index).0 as f32;
             filament.unloading_start = at(&g.filament_unloading_speed_start.0, index).0 as f32;
             filament.delay = at(&g.filament_toolchange_delay.0, index).0 as f32;
-            filament.cooling_moves = g
-                .filament_cooling_moves
-                .0
-                .get(index)
-                .or_else(|| g.filament_cooling_moves.0.first())
-                .map_or(4, |value| value.0);
+            filament.cooling_moves =
+                vector_at::int_def(&g.filament_cooling_moves.0, index, "filament_cooling_moves");
             filament.cooling_initial = at(&g.filament_cooling_initial_speed.0, index).0 as f32;
             filament.cooling_final = at(&g.filament_cooling_final_speed.0, index).0 as f32;
             filament.stamping_speed = at(&g.filament_stamping_loading_speed.0, index).0 as f32;
             filament.stamping_distance = at(&g.filament_stamping_distance.0, index).0 as f32;
-            let ramming = g
-                .filament_ramming_parameters
-                .0
-                .get(index)
-                .or_else(|| g.filament_ramming_parameters.0.first())
-                .map_or("", String::as_str);
+            let ramming = vector_at::str_or(&g.filament_ramming_parameters.0, index, "");
             let mut numbers = ramming
                 .split('|')
                 .next()
@@ -191,25 +151,21 @@ impl Filament {
             filament.ramming_step = numbers.next().unwrap_or(0.0) / 100.0;
             filament.ramming_speeds.extend(numbers);
         } else {
-            let volume = g
-                .filament_multitool_ramming_volume
-                .0
-                .get(index)
-                .or_else(|| g.filament_multitool_ramming_volume.0.first())
-                .map_or(10.0, |value| value.0) as f32;
-            let flow = g
-                .filament_multitool_ramming_flow
-                .0
-                .get(index)
-                .or_else(|| g.filament_multitool_ramming_flow.0.first())
-                .map_or(10.0, |value| value.0) as f32;
-            filament.multitool_ramming = g
-                .filament_multitool_ramming
-                .0
-                .get(index)
-                .or_else(|| g.filament_multitool_ramming.0.first())
-                .is_some_and(|value| value.0)
-                && volume > 0.0
+            let volume = vector_at::float_def(
+                &g.filament_multitool_ramming_volume.0,
+                index,
+                "filament_multitool_ramming_volume",
+            ) as f32;
+            let flow = vector_at::float_def(
+                &g.filament_multitool_ramming_flow.0,
+                index,
+                "filament_multitool_ramming_flow",
+            ) as f32;
+            filament.multitool_ramming = vector_at::bool_def(
+                &g.filament_multitool_ramming.0,
+                index,
+                "filament_multitool_ramming",
+            ) && volume > 0.0
                 && flow > 0.0;
             filament.ramming_width = 2.0;
             filament.ramming_speeds.push(flow);

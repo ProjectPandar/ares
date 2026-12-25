@@ -3,6 +3,7 @@
 mod flush;
 mod travel;
 
+use crate::options::vector_at;
 use flush::{FlushContext, insert_flush};
 
 use super::super::placeholders;
@@ -77,47 +78,64 @@ pub(in crate::project_slice::gcode_emit::tool_transition) fn insert(
         ("z_after_toolchange", state.writer_z.unwrap_or(0.0)),
         (
             "old_retract_length",
-            old.map_or(0.0, |id| float(&runtime.retraction_length, id, 0.8)),
+            old.map_or(0.0, |id| {
+                float(&runtime.retraction_length, id, "retraction_length")
+            }),
         ),
         (
             "new_retract_length",
-            float(&runtime.retraction_length, filament, 0.8),
+            float(&runtime.retraction_length, filament, "retraction_length"),
         ),
         (
             "old_retract_length_toolchange",
             old.map_or(0.0, |id| {
-                float(&runtime.retract_length_toolchange, id, 10.0)
+                float(
+                    &runtime.retract_length_toolchange,
+                    id,
+                    "retract_length_toolchange",
+                )
             }),
         ),
         (
             "new_retract_length_toolchange",
-            float(&runtime.retract_length_toolchange, filament, 10.0),
+            float(
+                &runtime.retract_length_toolchange,
+                filament,
+                "retract_length_toolchange",
+            ),
         ),
     ] {
         config.insert(name, Value::number(number));
     }
     let print = &full.filament.print;
-    let temps = if state.on_first_layer {
-        &print.nozzle_temperature_initial_layer
+    let (temp_key, temps) = if state.on_first_layer {
+        (
+            "nozzle_temperature_initial_layer",
+            &print.nozzle_temperature_initial_layer,
+        )
     } else {
-        &print.nozzle_temperature
+        ("nozzle_temperature", &print.nozzle_temperature)
     };
-    let new_temps = if state.on_first_layer || context.print_z.abs() < 1e-4 {
-        &print.nozzle_temperature_initial_layer
+    let (new_temp_key, new_temps) = if state.on_first_layer || context.print_z.abs() < 1e-4 {
+        (
+            "nozzle_temperature_initial_layer",
+            &print.nozzle_temperature_initial_layer,
+        )
     } else {
-        &print.nozzle_temperature
+        ("nozzle_temperature", &print.nozzle_temperature)
     };
     config.insert(
         "old_filament_temp",
-        Value::Integer(old.map_or(0, |id| int(temps, id, 200))),
+        Value::Integer(old.map_or(0, |id| {
+            i64::from(vector_at::int_def(&temps.0, id, temp_key))
+        })),
     );
     config.insert(
         "new_filament_temp",
-        Value::Integer(
-            context
-                .temperature_override
-                .map_or_else(|| int(new_temps, filament, 200), i64::from),
-        ),
+        Value::Integer(context.temperature_override.map_or_else(
+            || i64::from(vector_at::int_def(&new_temps.0, filament, new_temp_key)),
+            i64::from,
+        )),
     );
     let diameter = runtime
         .filament_diameter
@@ -196,14 +214,8 @@ pub(super) fn insert_retractions(
     );
 }
 
-fn float(values: &crate::OrcaFloats, id: usize, default: f64) -> f64 {
-    f64::from(
-        values
-            .0
-            .get(id)
-            .or_else(|| values.0.first())
-            .map_or(default, |value| value.0) as f32,
-    )
+fn float(values: &crate::OrcaFloats, id: usize, key: &str) -> f64 {
+    f64::from(vector_at::float_def(&values.0, id, key) as f32)
 }
 
 /// `GCode.cpp:11232-11237`: the mapped extruder's variant string, or
@@ -234,14 +246,4 @@ fn old_extruder(state: &motion::EmitState, map: &[crate::OrcaInt], old: usize) -
     } else {
         extruder_of(map, old)
     }
-}
-
-fn int(values: &crate::OrcaInts, id: usize, default: i32) -> i64 {
-    i64::from(
-        values
-            .0
-            .get(id)
-            .or_else(|| values.0.first())
-            .map_or(default, |value| value.0),
-    )
 }

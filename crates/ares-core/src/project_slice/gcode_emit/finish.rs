@@ -115,10 +115,7 @@ pub(super) fn append(
         append_template(
             output,
             state,
-            sources
-                .get(filament)
-                .or_else(|| sources.first())
-                .map_or("", String::as_str),
+            crate::options::vector_at::str_or(sources, filament, ""),
             &mut config,
             EndTemplate::Filament(slot),
         )?;

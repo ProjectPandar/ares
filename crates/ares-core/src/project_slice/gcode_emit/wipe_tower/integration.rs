@@ -103,11 +103,10 @@ impl Integration {
                 .0
                 .iter()
                 .map(|id| {
-                    let offset = project
-                        .extruder_offset
-                        .0
-                        .get((id.0 - 1) as usize)
-                        .or_else(|| project.extruder_offset.0.first());
+                    let offset = crate::options::vector_at::opt(
+                        &project.extruder_offset.0,
+                        (id.0 - 1) as usize,
+                    );
                     offset.map_or([0.0, 0.0], |offset| [offset.x as f32, offset.y as f32])
                 })
                 .collect(),
