@@ -2,7 +2,7 @@
 
 mod state;
 
-use super::super::model_volumes::TreeModelVolumes;
+use super::super::model_volumes::Volumes;
 use super::{
     TreeSettings,
     area_growth::{Expansion, safe_offset_inc, safe_union},
@@ -10,17 +10,18 @@ use super::{
     move_inside::move_inside_if_outside,
 };
 use crate::geometry::{
-    BoundingBox, ClipperError, Coord, CoordinateScale, JoinType, Polygon,
-    intersection_polygons_paths, offset_paths,
+    BoundingBox, Coord, CoordinateScale, JoinType, Polygon, intersection_polygons_paths,
+    offset_paths,
 };
 
-pub(super) fn merge_two(
-    volumes: &mut TreeModelVolumes<'_>,
+/// Writes to `dst` and `src` only after its single cache lookup, leaving both untouched on miss.
+pub(super) fn merge_two<V: Volumes>(
+    volumes: &mut V,
     config: &TreeSettings,
     layer: usize,
     nodes: (&mut SupportElementMerging, &mut SupportElementMerging),
     scale: CoordinateScale,
-) -> Result<bool, ClipperError> {
+) -> Result<bool, V::Error> {
     let (dst, src) = nodes;
     if dst.state.bits.to_model_gracious != src.state.bits.to_model_gracious
         || dst.state.bits.use_min_xy_dist != src.state.bits.use_min_xy_dist

@@ -85,8 +85,13 @@ pub(super) fn create_layer_pathing(
         if merge_this_layer {
             let count_before_merge = influence_areas.len();
             if count_before_merge > 1 {
-                merge_influence_areas(volumes, config, layer, &mut influence_areas, scale)
-                    .map_err(geometry_error)?;
+                merge_influence_areas(
+                    volumes,
+                    config,
+                    (layer, scale),
+                    &mut influence_areas,
+                    cancel,
+                )?;
             }
             let reduced_by_merging = count_before_merge > influence_areas.len();
             last_merge_layer = layer;
