@@ -357,7 +357,7 @@ impl PlateList {
             .copied()
             .collect();
         self.update_outside_cli(new_last, moved, project, config)?;
-        Ok(index.min(self.plates.len().saturating_sub(1)))
+        Ok(index.saturating_sub(1))
     }
 
     /// Applies the CLI `check_outside` to `keys`, replacing their membership in the outside set.
