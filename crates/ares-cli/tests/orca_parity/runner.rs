@@ -228,6 +228,9 @@ pub(crate) mod application;
 pub(crate) mod filament_map;
 #[path = "runner/object_copy_second_print_instance.rs"]
 pub(crate) mod object_copy_second_print_instance;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "runner/one_nozzle_preset_on_two_head_project.rs"]
+mod one_nozzle_preset_on_two_head_project;
 #[cfg(test)]
 #[path = "runner/profile_entry.rs"]
 mod profile_entry;
