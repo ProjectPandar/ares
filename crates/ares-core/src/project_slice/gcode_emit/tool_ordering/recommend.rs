@@ -76,7 +76,16 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     let master_in_range = master >= 1 && usize::try_from(master).is_ok_and(|id| id <= head_count);
     if !master_in_range {
         let plate_index = traversal.project.first_plate_id();
-        if !is_bbl && head_count == 1 {
+        // ToolOrdering.cpp:1770-1797: Manual/Nozzle Manual return before the
+        // master-seeded map, and the context at :1807 handles several nozzles;
+        // only the one-nozzle Auto path passes an unchecked master nozzle id.
+        // BBL reaches the printable check at :3094 and returns its clean error.
+        let native_auto_single_nozzle = !is_bbl
+            && !multiple_nozzles
+            && head_count == 1
+            && manual_group.is_none()
+            && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual;
+        if native_auto_single_nozzle {
             return Err(SliceError::slicing(
                 current,
                 plate_index,
