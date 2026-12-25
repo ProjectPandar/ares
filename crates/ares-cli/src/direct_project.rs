@@ -262,7 +262,15 @@ pub(super) async fn run(
                 (refresh.as_deref(), catalog.as_deref()),
                 None,
             );
-            diagnostics.borrow_mut().variant_misses(refresh.as_deref());
+            match refresh.as_deref() {
+                Some(refresh) => diagnostics.borrow_mut().variant_misses(Some(refresh)),
+                None if args.uptodate => {
+                    diagnostics
+                        .borrow_mut()
+                        .uptodate_missing_variants(true, true);
+                }
+                None => {}
+            }
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
                 PlateSink::File(AtomicFileSink::for_plate(output.clone(), &open))
             });

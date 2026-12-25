@@ -62,6 +62,9 @@ pub(super) fn plate_vendors(
     let resources = args.resources_dir;
     if let Some(log) = args.diagnostics.as_deref_mut() {
         log.plate_vendors(original, settings, resources);
+        if args.uptodate && matches!(settings, ares_core::CliPlatesSettings::Embedded { .. }) {
+            log.uptodate_missing_variants(true, true);
+        }
         if repetitions > 1 {
             log.error(format_args!(
                 "Invalid params: can not set repetitions when slice all."

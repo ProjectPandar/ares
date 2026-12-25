@@ -142,6 +142,11 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 context.cli_bed_reduction(),
             )?
         };
+        if let Some(report) = context.cli_bed_reduction()
+            && let Some((old, new)) = loaded.project.pending_bed_reduction.take()
+        {
+            report(old, new);
+        }
         crate::downward::check_project(&loaded.project, loaded.plate, downward);
         loaded.project = crate::plater::initialize_slice_plates(loaded.project);
         let plates = loaded
@@ -312,11 +317,8 @@ fn prepare_plates(
     for &plate in &plates {
         progress(plate, None);
         if fit_tower {
-            project = crate::plater::fit_slice_wipe_tower(
-                project,
-                Some(plate),
-                Some((&loaded.preparation, overrides)),
-            )?;
+            let prep = Some((&loaded.preparation, overrides));
+            project = crate::plater::fit_slice_wipe_tower(project, Some(plate), prep)?;
         }
     }
     plates

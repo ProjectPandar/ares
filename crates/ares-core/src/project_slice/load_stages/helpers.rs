@@ -56,41 +56,25 @@ pub(super) fn simplify_post_closing_layer(
 
 pub(super) fn prepare_post_painted(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = prepare_post_conical_overhang(
-        project,
-        cancel,
-        reuse_shared,
-        slicedata_load,
-        bed_reduction,
-    )?;
+    let cancel = context.cancel_token();
+    let mut prepared = prepare_post_conical_overhang(project, context)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
     }
-    region_slices::painted::apply_project(&mut prepared, cancel)?;
-    region_slices::painted::apply_fuzzy_project(&mut prepared, cancel)?;
+    region_slices::painted::apply_project(&mut prepared, &cancel)?;
+    region_slices::painted::apply_fuzzy_project(&mut prepared, &cancel)?;
     Ok(prepared)
 }
 
 pub(super) fn prepare_post_conical_overhang(
     project: PlateInput<'_>,
-    cancel: &crate::CancelToken,
-    reuse_shared: bool,
-    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<PreparedPostRegions, SliceError> {
-    let mut prepared = super::prepare_post_top_empty_layers(
-        project,
-        cancel,
-        reuse_shared,
-        slicedata_load,
-        bed_reduction,
-    )?;
+    let cancel = context.cancel_token();
+    let mut prepared = super::prepare_post_top_empty_layers(project, context)?;
     cancel.check()?;
     if prepared.loaded.is_some() {
         return Ok(prepared);
@@ -99,7 +83,7 @@ pub(super) fn prepare_post_conical_overhang(
         &mut prepared.objects,
         &prepared.resolved.objects,
         prepared.scale,
-        reuse_shared,
+        context.reuses_shared_clone_geometry(),
     )?;
     Ok(prepared)
 }

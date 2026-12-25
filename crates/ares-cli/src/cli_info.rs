@@ -12,6 +12,9 @@ use crate::{
     preset_sources::ExportPresets,
 };
 
+mod presets;
+use presets::log_standalone_vendors;
+
 pub(super) fn info_failure(
     error: SliceError,
     #[cfg(target_os = "linux")] output: &Path,
@@ -65,6 +68,28 @@ fn info_text(
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
     admission.record_warnings(&report, warnings);
+    let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
+    let standalone = args.selection.is_none() && args.export_3mf.is_none();
+    if standalone && !has_presets {
+        if let Some(project) = admission.project() {
+            let source = project.upward_source().map_err(|error| {
+                slice_error_to_failure(
+                    error,
+                    &report,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+            })?;
+            log_standalone_vendors(
+                args,
+                source,
+                #[cfg(target_os = "linux")]
+                &report,
+            )?;
+        } else if args.uptodate {
+            args.diagnostics.uptodate_missing_variants(true, true);
+        }
+    }
     let upward_report = crate::compatible_machine::admitted_upward(admission)?;
     if args.orient == Some(1) && all_stl(args) {
         let text = oriented_text(args, orient)?;
@@ -75,8 +100,8 @@ fn info_text(
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
     let presets =
         crate::inspect_load::load_optional_presets_with_warnings(args, &report, Some(warnings))?;
-    let models = admission.take_models(args, &report, presets.as_ref())?;
-    if let Some(CliModel::Saved(project)) = models.first() {
+    let mut models = admission.take_models(args, &report, presets.as_ref())?;
+    if let Some(CliModel::Saved(project)) = models.first_mut() {
         project.validate_loaded_config().map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, Some(&mut args.diagnostics));
             with_upward(slice_error_to_failure(
@@ -86,6 +111,9 @@ fn info_text(
                 0,
             ))
         })?;
+        if standalone && let Some((old, new)) = project.take_pending_bed_reduction() {
+            args.diagnostics.bed_reduction(old, new);
+        }
     }
     if all_stl(args) {
         let (mut project, _) = match presets.as_ref() {

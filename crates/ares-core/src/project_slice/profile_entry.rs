@@ -161,8 +161,6 @@ pub(super) fn load_with_profile_preparation(
     Ok((loaded, preparation))
 }
 
-pub(super) type BedReductionCallback<'a> = Option<&'a dyn Fn([i32; 3], [i32; 3])>;
-
 /// Prepares the slice state for a selected-profile request: the loaded
 /// project enters the ordinary plate-selection lifecycle, with the
 /// requested placement applied first.
@@ -170,16 +168,13 @@ pub(super) fn prepare_profile_slice(
     project: &mut ProjectSource<'_>,
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
-    (cli_manual_filament_check, reuse_shared, slicedata_load): (
-        bool,
-        bool,
-        super::slicedata::load::SliceDataAccess<'_>,
-    ),
-    (cancel, bed_reduction): (&crate::CancelToken, BedReductionCallback<'_>),
+    cli_manual_filament_check: bool,
+    context: &mut crate::SlicerContext<'_>,
 ) -> Result<ProjectSliceState, SliceError> {
+    let cancel = context.cancel_token();
     cancel.check()?;
     let state::LoadedSlice {
-        project: loaded,
+        project: mut loaded,
         preparation,
         plate,
         arranged_without_rotations,
@@ -189,8 +184,13 @@ pub(super) fn prepare_profile_slice(
         profile,
         upward_report,
         (false, None, false),
-        bed_reduction,
+        context.cli_bed_reduction(),
     )?;
+    if let Some(report) = context.cli_bed_reduction()
+        && let Some((old, new)) = loaded.pending_bed_reduction.take()
+    {
+        report(old, new);
+    }
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     state::prepare_loaded_project_slice_with_validation(
         (loaded, fit_tower),
@@ -214,7 +214,14 @@ pub(super) fn prepare_profile_slice(
             .full_fff_config
             .is_none()
             .then_some((&preparation, project.overrides)),
-        (cancel, reuse_shared, slicedata_load),
+        (
+            &cancel,
+            context.reuses_shared_clone_geometry(),
+            super::slicedata::load::SliceDataAccess {
+                load: context.slicedata_load.as_mut(),
+                fallback: context.cli_slicedata_fallback,
+            },
+        ),
     )
 }
 
@@ -339,5 +346,5 @@ pub(crate) fn load_assembly_project_for_export(
         .profile
         .take()
         .ok_or_else(|| SliceError::InvalidInput("missing export profile".into()))?;
-    load_profile_slice(&mut source, profile, None, (false, None, false)).map(|s| s.project)
+    load_profile_slice(&mut source, profile, None, (false, None, false), None).map(|s| s.project)
 }
