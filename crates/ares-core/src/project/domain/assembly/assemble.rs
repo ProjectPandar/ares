@@ -36,7 +36,7 @@ impl Project {
         }
         let identity = [1, 0, assembled_label];
         self.objects.push(ProjectObject::new(
-            "Assembly".into(),
+            String::new(),
             1,
             (
                 "Assembly".into(),
