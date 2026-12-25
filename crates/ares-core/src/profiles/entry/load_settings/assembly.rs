@@ -136,8 +136,10 @@ pub fn export_assembly_stls(
 /// (`OrcaSlicer.cpp:823-1097,5375-5606,6389,7340-7405`, `bbs_3mf.cpp:6418`).
 pub fn export_assembly_3mf(
     assembly: &crate::Assembly<'_>,
-    request: LoadSettingsSliceRequest<'_>,
-    export: crate::AssembleExportRequest<'_>,
+    (request, export): (
+        LoadSettingsSliceRequest<'_>,
+        crate::AssembleExportRequest<'_>,
+    ),
     context: SlicerContext<'_>,
     completed: &mut Vec<(u32, crate::SlicedPlate)>,
     on_plate: impl FnMut(u32, &[u8], &crate::SlicedPlate) -> Result<(), SliceError>,
