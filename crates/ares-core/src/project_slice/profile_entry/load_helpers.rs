@@ -164,7 +164,7 @@ pub(super) fn arrange_profile_loaded(
         align_to_y_axis,
         plain_cli_input,
         bbl_family,
-        plain_model,
+        _plain_model,
         placed_without_rotations,
     ): (bool, Option<bool>, bool, bool, bool, bool),
 ) -> Result<(Project, bool), crate::SliceError> {
@@ -173,8 +173,7 @@ pub(super) fn arrange_profile_loaded(
         crate::project_slice::ProjectInput::ReplacementCliBytes { arrange, .. } => Some(arrange),
         _ => None,
     };
-    let plain_arranger =
-        plain_cli_input && (!bbl_family || (plain_model && project.plate.is_none()));
+    let plain_arranger = plain_cli_input;
     let arrange_plain = plain_arranger
         && match replacement_arrange {
             Some(crate::CliArrangeMode::Force) => true,
@@ -222,6 +221,7 @@ pub(super) fn arrange_profile_loaded(
                 !placement.arranged.is_empty() && !assembly.arrange_options.allow_rotations,
             )),
             crate::project::assembly::AssemblySource::Model(_)
+            | crate::project::assembly::AssemblySource::Archive(_)
                 if placement == crate::profiles::Placement::Arrange =>
             {
                 crate::plater::arrange_cli_assembly(
