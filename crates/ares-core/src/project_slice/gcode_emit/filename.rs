@@ -63,40 +63,7 @@ pub(super) fn render(
         Value::String(crate::ORCA_SLICER_COMPATIBILITY_VERSION.to_owned()),
     );
 
-    // PrintBase.cpp:37–75 uses the last printable instance's scale per object.
-    let mut first_name = None;
-    let mut instances = 0;
-    let mut scales = Vec::new();
-    for object in project.objects() {
-        let mut printable = None;
-        for instance in object
-            .instances()
-            .iter()
-            .filter(|instance| instance.is_printable())
-        {
-            instances += 1;
-            printable = Some(instance);
-        }
-        let Some(instance) = printable else { continue };
-        first_name.get_or_insert(object.name());
-        let [x, y, z] = crate::plater::transformation::scaling_factor(instance.transform())
-            .map(|n| super::motion::format::ostream_with_precision(n * 100.0, 17));
-        scales.push(Value::String(format!("x:{x}% y:{y}% z:{z}%")));
-    }
-    config.insert("num_objects", Value::Integer(scales.len() as i64));
-    config.insert("num_instances", Value::Integer(instances));
-    config.insert("scale", Value::List(scales));
-    let first_name = first_name.unwrap_or_default();
-    config.insert("first_object_name", Value::String(first_name.to_owned()));
-    let name = if first_name.is_empty() {
-        input_file
-    } else {
-        first_name
-    };
-    let file = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let base = file.rsplit_once('.').map_or(file, |(base, _)| base);
-    config.insert("input_filename", Value::String(format!("{base}.gcode")));
-    config.insert("input_filename_base", Value::String(base.to_owned()));
+    let base = placeholders::insert_object_placeholders(&mut config, project, Some(input_file));
 
     // PrintStatistics::placeholders (Print.cpp:5848–5856).
     for key in [

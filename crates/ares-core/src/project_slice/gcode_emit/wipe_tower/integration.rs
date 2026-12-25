@@ -1,5 +1,5 @@
 //! `GCode.hpp::WipeTowerIntegration` and `GCode.cpp:1497–1534` Type2 cursor.
-use super::{Data, filament::at, wait_position::WaitPosition};
+use super::{Data, wait_position::WaitPosition};
 use crate::{
     SliceError, geometry::CoordinateScale,
     project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -103,8 +103,11 @@ impl Integration {
                 .0
                 .iter()
                 .map(|id| {
-                    let offset = at(&project.extruder_offset.0, (id.0 - 1) as usize);
-                    [offset.x as f32, offset.y as f32]
+                    let offset = crate::options::vector_at::opt(
+                        &project.extruder_offset.0,
+                        (id.0 - 1) as usize,
+                    );
+                    offset.map_or([0.0, 0.0], |offset| [offset.x as f32, offset.y as f32])
                 })
                 .collect(),
             semm: settings.printer.gcode.single_extruder_multi_material.0,

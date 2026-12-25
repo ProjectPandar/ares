@@ -17,7 +17,9 @@ pub(super) fn settings_failure(
         return crate::failure::preset_stage_failure(error, &mut args.diagnostics, output);
     }
     match error {
-        SliceError::PresetAdmission(_) | SliceError::InvalidValuesInProject(_)
+        SliceError::PresetAdmission(_)
+        | SliceError::InvalidValuesInProject(_)
+        | SliceError::InvalidPresetFile(_)
             if args.selection.is_none()
                 && (matches!(error, SliceError::PresetAdmission(_))
                     || destination != Path::new("-")) =>

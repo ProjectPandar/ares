@@ -1,7 +1,9 @@
 #![cfg(target_os = "linux")]
 
+#[path = "preset_malformed/retract_enums.rs"]
+mod retract_enums;
 #[path = "preset_malformed/support.rs"]
-mod support;
+pub(crate) mod support;
 
 use super::OrcaRunner;
 use serde_json::{Value, json};

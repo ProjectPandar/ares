@@ -19,9 +19,12 @@ use crate::{
     runner::repo_root,
 };
 
+#[path = "cli_vendor_manifest_errors/subfiles.rs"]
+mod subfiles;
+
 const SAVED: &str = "tests/parity/orca_cli_ender3.3mf";
 
-fn root(label: &str) -> PathBuf {
+pub(super) fn root(label: &str) -> PathBuf {
     tempfile::Builder::new()
         .prefix(&format!("vendor-manifest-{label}-"))
         .tempdir_in(artifacts::root_from_env().unwrap())
@@ -29,7 +32,7 @@ fn root(label: &str) -> PathBuf {
         .keep()
 }
 
-fn user_child(data: &Path) -> PathBuf {
+pub(super) fn user_child(data: &Path) -> PathBuf {
     let child = data.join("user/chosen/process/My child.json");
     fs::create_dir_all(child.parent().unwrap()).unwrap();
     fs::write(
@@ -50,7 +53,7 @@ fn user_child(data: &Path) -> PathBuf {
     child
 }
 
-fn compare(label: &str, data: &Path, settings: &Path, normalize: bool) -> String {
+pub(super) fn compare(label: &str, data: &Path, settings: &Path, normalize: bool) -> String {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return String::new();
     };

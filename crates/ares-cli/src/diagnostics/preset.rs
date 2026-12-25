@@ -1,10 +1,30 @@
 use super::DiagnosticLog;
 
 impl DiagnosticLog {
+    pub(crate) fn preset_option_failure(&mut self, error: &ares_core::SliceError) {
+        let ares_core::SliceError::InvalidPresetFile(ares_core::PresetFileFailure::PresetOption(
+            failure,
+        )) = error
+        else {
+            return;
+        };
+        if failure.is_refusal() || failure.file.is_empty() {
+            return;
+        }
+        self.preset_generic_error(&failure.file, &failure.log_reason());
+    }
+
     pub(crate) fn preset_invalid_json_type(&mut self, file: &str, key: &str) {
         // Config.cpp:1170-1175 logs the skipped non-string/non-array value.
         self.error(format_args!(
             "load_from_json: parse {file} error, invalid json type for {key}"
+        ));
+    }
+
+    pub(crate) fn preset_invalid_json_array(&mut self, file: &str, key: &str) {
+        // Config.cpp:1049-1052 logs the invalid array before breaking out of the key loop.
+        self.error(format_args!(
+            "load_from_json: parse {file} error, invalid json array for {key}"
         ));
     }
 

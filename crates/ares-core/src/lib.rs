@@ -152,6 +152,7 @@ pub use project_slice::{
     smooth_layer_height_profile,
 };
 
+pub use options::{LexicalError, cli_int_vector_element, nil_sentinel_serialization_error};
 pub use plater::{GroundFace, GroundFaceOutcome};
 pub use profiles::Placement;
 pub use profiles::{
@@ -228,7 +229,7 @@ pub use project_slice::{
 pub(crate) use segments::Point2;
 pub use slice_error::{
     FlowSpacingError, PresetAdmissionError, PresetAdmissionReason, PresetFileFailure,
-    PrintValidationKind, SliceError, ValidationData,
+    PresetOptionFailure, PrintValidationKind, SliceError, ValidationData,
 };
 pub use slicer_context::{
     CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SliceDataFallback,

@@ -47,10 +47,18 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
         })
         .collect::<Vec<_>>();
     let soluble = (0..count)
-        .map(|i| at(&config.filament_soluble.0, i).0)
+        .map(|i| {
+            crate::options::vector_at::bool_def(&config.filament_soluble.0, i, "filament_soluble")
+        })
         .collect::<Vec<_>>();
     let support_filaments = (0..count)
-        .map(|i| at(&config.filament_is_support.0, i).0)
+        .map(|i| {
+            crate::options::vector_at::bool_def(
+                &config.filament_is_support.0,
+                i,
+                "filament_is_support",
+            )
+        })
         .collect::<Vec<_>>();
     let first_tool = ordering
         .first_extruder

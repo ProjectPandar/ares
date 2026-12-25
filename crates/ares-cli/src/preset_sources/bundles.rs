@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 use ares_core::{LoadedPresetSources, ProfileKind, parse_bundle_metadata};
 
-use super::load_user_directory;
+use super::user::load_user_directory;
 
 const LOCAL_DIR: &str = "_local";
 const SUBSCRIBED_DIR: &str = "_subscribed";

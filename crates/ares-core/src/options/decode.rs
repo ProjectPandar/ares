@@ -16,6 +16,7 @@ use super::registry::OptionValueKind;
 
 mod prefix;
 
+pub(crate) use prefix::cxx_int_prefix;
 pub(super) use prefix::{
     FloatPrefixError, cxx_float_prefix_c_locale, point_vector_coordinate, trim_c_locale_whitespace,
 };
@@ -30,14 +31,54 @@ where
         .map_err(|error| error.to_string())
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum LexicalError {
+    ScalarOverflow,
+    Invalid(String),
+    EmptyNumericElement,
+    NonNullableNil(String),
+}
+
+impl std::fmt::Display for LexicalError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::ScalarOverflow => "Orca scalar numeric prefix overflows",
+            Self::Invalid(message) | Self::NonNullableNil(message) => message,
+            Self::EmptyNumericElement => "empty numeric vector element",
+        })
+    }
+}
+
+pub(crate) const INTEGER_NIL_SENTINEL: &str = "2147483647";
+
+pub fn nil_sentinel_serialization_error(key: Option<&str>) -> String {
+    match key {
+        Some(key) => format!(
+            "option {key} has an integer element equal to the nil sentinel; Native aborts serializing (Serializing NaN)"
+        ),
+        None => "integer vector element reaches the nil sentinel; Native aborts serializing (Serializing NaN)"
+            .to_owned(),
+    }
+}
+
+pub fn cli_int_vector_element(value: &str) -> Result<i32, String> {
+    let token = int_vector_element(value, false).map_err(|error| error.to_string())?;
+    token.parse::<i32>().map_err(|error| error.to_string())
+}
+
 /// Config.hpp:1116–1136 pushes the value written by `>> int` even on failbit.
 /// An empty token never writes the local `int`; reject it before extraction.
-pub(super) fn int_vector_element(value: &str, nullable: bool) -> Result<String, String> {
+/// `INT_MAX` is kept as the parsed `nil_value()` until serialization.
+pub(crate) fn int_vector_element(value: &str, nullable: bool) -> Result<String, LexicalError> {
     let value = value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'));
     match value {
-        "" => return Err("empty Orca integer vector element".to_owned()),
+        "" => return Err(LexicalError::EmptyNumericElement),
         "nil" if nullable => return Ok("nil".to_owned()),
-        "nil" => return Err("nil in a non-nullable Orca integer vector".to_owned()),
+        "nil" => {
+            return Err(LexicalError::NonNullableNil(
+                "nil in a non-nullable Orca integer vector".to_owned(),
+            ));
+        }
         _ => {}
     }
     let number = decimal_int_prefix(value).map_or(0, |prefix| {
@@ -194,7 +235,7 @@ where
 /// Decodes `serialized` (a `ConfigOption::serialize()`-form value from a preset
 /// or 3MF) into typed JSON text according to `kind`.
 pub fn decode_config_value(kind: OptionValueKind, serialized: &str) -> Result<String, String> {
-    let wire = decode(kind, serialized)?;
+    let wire = decode(kind, serialized).map_err(|error| error.to_string())?;
     match (kind, wire) {
         (OptionValueKind::Bool, WireValue::Scalar(value)) => {
             bool_element(&value).map(str::to_owned)

@@ -42,7 +42,8 @@ pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>)
         output.extend_from_slice(b" ;cooldown\n");
         return;
     }
-    let idle = at(&full.filament.print.idle_temperature, id);
+    let idle = crate::options::vector_at::opt(&full.filament.print.idle_temperature.0, id)
+        .map_or(200, |value| value.0);
     let delta = full.process.print.standby_temperature_delta.0;
     let temperature = if idle != 0 {
         idle
@@ -176,5 +177,5 @@ fn operating(state: &EmitState, context: Context<'_>) -> i32 {
 }
 
 fn at(values: &crate::OrcaInts, id: usize) -> i32 {
-    values.0.get(id).unwrap_or(&values.0[0]).0
+    crate::options::vector_at::int_def(&values.0, id, "nozzle_temperature")
 }

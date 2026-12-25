@@ -48,9 +48,18 @@ pub(super) fn token(
     let nil = match kind {
         Kind::Enums => false,
         Kind::EnumsNullable => rendered.iter().all(|value| value == "nil"),
-        Kind::Ints | Kind::IntsNullable => rendered
+        Kind::Ints => {
+            if rendered
+                .iter()
+                .any(|value| value == crate::options::INTEGER_NIL_SENTINEL)
+            {
+                return Err(crate::options::nil_sentinel_serialization_error(Some(key)));
+            }
+            rendered.iter().all(|value| value == "nil")
+        }
+        Kind::IntsNullable => rendered
             .iter()
-            .all(|value| value == "nil" || value == "2147483647"),
+            .all(|value| value == "nil" || value == crate::options::INTEGER_NIL_SENTINEL),
         _ => rendered.iter().all(|value| value == "nil"),
     };
     Ok((!nil).then(|| rendered.join(",")))

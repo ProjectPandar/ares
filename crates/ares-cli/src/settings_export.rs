@@ -14,7 +14,7 @@ use crate::{
     slice_plates::PlateOptions,
 };
 
-pub(super) struct SavedExport<'a> {
+pub(crate) struct SavedExport<'a> {
     pub input: &'a Path,
     pub report: &'a Path,
     pub allow_newer_file: bool,
@@ -31,7 +31,7 @@ pub(super) struct SavedExport<'a> {
 
 pub(super) type Pending = Option<(PathBuf, Result<Vec<u8>, CliFailure>)>;
 
-pub(super) fn saved_export<'a>(
+pub(crate) fn saved_export<'a>(
     args: &'a DirectSliceArgs,
     report: &'a Path,
     overrides: &'a ConfigOverrides,
@@ -308,6 +308,7 @@ fn settings_export_failure(
         SliceError::PresetAdmission(_)
         | SliceError::ProcessNotCompatible
         | SliceError::InvalidValuesInProject(_)
+        | SliceError::InvalidPresetFile(_)
         | SliceError::FilamentSupportCount { .. }
         | SliceError::FilamentSupportPaletteMismatch { .. }
         | SliceError::UnsupportedPresetSource { .. } => {
@@ -359,18 +360,22 @@ fn export_explicit(
         &load_request,
         log.as_deref_mut(),
     )?;
-    project
-        .export_settings_with_load_settings(
-            &load_request,
-            request.enable_timelapse,
-            request.overrides,
-            (
-                refresh.as_ref(),
-                request.uptodate,
-                request.actions.skip_modified_gcodes,
-            ),
-        )
-        .map_err(|error| settings_export_failure(error, request, log))
+    match project.export_settings_with_load_settings(
+        &load_request,
+        request.enable_timelapse,
+        request.overrides,
+        (
+            refresh.as_ref(),
+            request.uptodate,
+            request.actions.skip_modified_gcodes,
+        ),
+    ) {
+        Ok(json) => Ok(json),
+        Err(error) => {
+            crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
+            Err(settings_export_failure(error, request, log))
+        }
+    }
 }
 
 pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {

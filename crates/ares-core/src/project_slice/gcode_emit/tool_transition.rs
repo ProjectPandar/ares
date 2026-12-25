@@ -228,12 +228,15 @@ pub(super) fn set_extruder(
         // `m_layer_index` is global across objects, so a later object's
         // first layer takes the ordinary value; `layer_chunk_index` is
         // that counter, unlike the per-object `layer_index`.
-        let values = if state.layer_chunk_index == 0 {
-            &filament_settings.nozzle_temperature_initial_layer
+        let (key, values) = if state.layer_chunk_index == 0 {
+            (
+                "nozzle_temperature_initial_layer",
+                &filament_settings.nozzle_temperature_initial_layer,
+            )
         } else {
-            &filament_settings.nozzle_temperature
+            ("nozzle_temperature", &filament_settings.nozzle_temperature)
         };
-        let temperature = values.0.get(filament).unwrap_or(&values.0[0]).0;
+        let temperature = crate::options::vector_at::int_def(&values.0, filament, key);
         super::temperature::append(
             output,
             context.traversal.resolved.views.runtime_gcode.gcode_flavor,
@@ -277,7 +280,7 @@ fn append_filament(
     } else {
         ("filament_end_gcode", &runtime.filament_end_gcode.0)
     };
-    let source = sources.get(filament).unwrap_or(&sources[0]);
+    let source = crate::options::vector_at::str_or(sources, filament, "");
     if source.is_empty() {
         return Ok(false);
     }

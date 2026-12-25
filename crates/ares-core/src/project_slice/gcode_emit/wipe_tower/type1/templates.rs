@@ -72,7 +72,7 @@ pub(super) fn end(
         .runtime_gcode
         .filament_end_gcode
         .0;
-    let source = sources.get(tool).unwrap_or(&sources[0]);
+    let source = crate::options::vector_at::str_or(sources, tool, "");
     if source.is_empty() {
         return Ok((String::new(), false));
     }
@@ -120,7 +120,7 @@ pub(super) fn start(
         .runtime_gcode
         .filament_start_gcode
         .0;
-    let source = sources.get(tool).unwrap_or(&sources[0]);
+    let source = crate::options::vector_at::str_or(sources, tool, "");
     if source.is_empty() {
         return Ok(String::new());
     }

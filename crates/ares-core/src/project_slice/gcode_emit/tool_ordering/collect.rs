@@ -210,12 +210,11 @@ fn next_support_extruder(
         if id >= width {
             continue;
         }
-        let soluble = runtime
-            .filament_soluble
-            .0
-            .get(id)
-            .unwrap_or(&runtime.filament_soluble.0[0])
-            .0;
+        let soluble = crate::options::vector_at::bool_def(
+            &runtime.filament_soluble.0,
+            id,
+            "filament_soluble",
+        );
         if soluble || Some(id) == current {
             continue;
         }

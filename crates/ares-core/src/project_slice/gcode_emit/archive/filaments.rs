@@ -77,13 +77,10 @@ fn record_filament_type(types: &[String], supports: &[crate::OrcaBool], id: usiz
     // The GFS00/GFS01 arm reads a singular "filament_id" option
     // that is never registered (only "filament_ids" is, at
     // PrintConfig.cpp:3640), so no loaded config reaches it.
-    let Some(raw) = types.get(id).or_else(|| types.first()) else {
-        return String::new();
+    let Some(raw) = crate::options::vector_at::opt(types, id) else {
+        return crate::options::vector_at::default_str("filament_type").to_owned();
     };
-    let is_support = supports
-        .get(id)
-        .or_else(|| supports.first())
-        .is_some_and(|support| support.0);
+    let is_support = crate::options::vector_at::bool_def(supports, id, "filament_is_support");
     match (is_support, raw.as_str()) {
         (true, "PLA") => "PLA-S".to_owned(),
         (true, "PA") => "PA-S".to_owned(),

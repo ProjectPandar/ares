@@ -38,7 +38,7 @@ impl Project {
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
         self.apply_project_config(raw, overrides, retained_thumbnails)?;
-        self.initialize_cli_loaded_project_config(self.cli_filament_count(), true);
+        self.initialize_cli_loaded_project_config(self.cli_filament_count());
         Ok(())
     }
 

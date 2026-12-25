@@ -2,8 +2,7 @@
 use crate::{args::DirectSliceArgs, diagnostics::DiagnosticLog, failure::CliFailure};
 use ares_core::{
     CliFilamentMaps, ConfigOverrides, LoadSettingsFile, LoadedPresetSources,
-    PresetInheritanceSource, ProfileKind, SliceError, SourceIdentity, VendorManifest,
-    preset_inheritance_source,
+    PresetInheritanceSource, SliceError, SourceIdentity, VendorManifest, preset_inheritance_source,
 };
 use std::{
     collections::BTreeSet,
@@ -12,9 +11,12 @@ use std::{
 };
 
 mod app_config;
+mod log;
+pub(crate) use log::log_preset_option_failure;
 mod bundles;
 mod export;
 mod mtl;
+mod user;
 mod vendor;
 pub(super) use export::{
     ExportPresets, PresetReadContext, read_filament_files, read_setting_files,
@@ -48,9 +50,9 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
 pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Result<ConfigOverrides> {
     let print = std::mem::take(&mut args.print_overrides);
     let maps = CliFilamentMaps {
-        extruders: args.filament_map.take(),
-        nozzles: args.filament_nozzle_map.take(),
-        volumes: args.filament_volume_map.take(),
+        extruders: args.filament_map.take().map(|value| value.values),
+        nozzles: args.filament_nozzle_map.take().map(|value| value.values),
+        volumes: args.filament_volume_map.take().map(|value| value.values),
     };
     let invalid = |error| io::Error::new(io::ErrorKind::InvalidInput, error);
     let overrides = match args.selection {
@@ -219,7 +221,11 @@ pub(super) fn load<'a>(
             None => continue,
             Some(PresetInheritanceSource::User) => {
                 if !users_loaded {
-                    load_user_presets(datadir.unwrap_or(Path::new("")), file.label, &mut sources)?;
+                    user::load_user_presets(
+                        datadir.unwrap_or(Path::new("")),
+                        file.label,
+                        &mut sources,
+                    )?;
                     users_loaded = true;
                 }
                 continue;
@@ -247,17 +253,31 @@ pub(super) fn load<'a>(
                 continue;
             }
             let library = "OrcaFilamentLibrary";
-            if id != library
-                && vendor::exists(root, library)
-                && let Err(error) = vendor::add_vendor(&mut sources, &mut loaded, root, library)
-                && vendor::has_type_and_inherits(file.json)
-            {
-                return Err(Box::new(vendor::system_failure(error, file.label, root)));
+            let typed_inherits = vendor::has_type_and_inherits(file.json);
+            if id != library && vendor::exists(root, library) {
+                load_system_vendor(
+                    &mut sources,
+                    &mut loaded,
+                    root,
+                    library,
+                    (
+                        typed_inherits,
+                        file.label,
+                        "OrcaFilamentLibrary contains invalid presets",
+                    ),
+                )?;
             }
-            // PresetBundle.cpp:618-647,689-722: a vendor manifest error is a
-            // per-candidate failure in resolve_preset_config_type, not a
-            // global load error.
-            let _ = vendor::add_vendor(&mut sources, &mut loaded, root, id);
+            load_system_vendor(
+                &mut sources,
+                &mut loaded,
+                root,
+                id,
+                (
+                    typed_inherits,
+                    file.label,
+                    "Vendor bundle contains invalid presets",
+                ),
+            )?;
             if let Some(identity) = file.source_identity {
                 sources.mark_source_manifest(identity);
             }
@@ -267,85 +287,20 @@ pub(super) fn load<'a>(
     Ok(sources)
 }
 
-fn load_user_presets(
-    datadir: &Path,
-    label: &str,
+fn load_system_vendor(
     sources: &mut LoadedPresetSources,
+    loaded: &mut BTreeSet<PathBuf>,
+    root: &Path,
+    id: &str,
+    (typed_inherits, label, invalid_message): (bool, &str, &str),
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let system = datadir.join("system");
-    let paths = fs::read_dir(&system)
-        .map_err(|error| export::directory_error(label, &system, error))?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut stems = std::collections::BTreeMap::new();
-    for path in paths {
-        let ext = path.extension().and_then(|value| value.to_str());
-        if !matches!(ext, Some("json" | "opc")) {
-            continue;
+    match vendor::add_vendor(sources, loaded, root, id) {
+        Ok(errors) if errors != 0 && typed_inherits => {
+            Err(Box::new(vendor::system_message(invalid_message, label)))
         }
-        let stem = path
-            .file_stem()
-            .and_then(|value| value.to_str())
-            .unwrap()
-            .to_owned();
-        if ext == Some("json") || !stems.contains_key(&stem) {
-            stems.insert(stem, ());
-        }
+        Err(error) if typed_inherits => Err(Box::new(vendor::system_failure(error, label))),
+        _ => Ok(()),
     }
-    let mut vendors: Vec<String> = stems.into_keys().collect();
-    vendors.sort_by_key(|id| (id != "OrcaFilamentLibrary", id.clone()));
-    let mut loaded = BTreeSet::new();
-    for id in vendors {
-        vendor::add_vendor(sources, &mut loaded, &system, &id)
-            .map_err(|error| vendor::failure(error, label, &system))?;
-    }
-    let user = app_config::preset_folder(datadir)?;
-    // PresetBundle.cpp:1424 joins strings: without --datadir this is `/user`, not a relative path.
-    let mut root = datadir.as_os_str().to_owned();
-    root.push("/user");
-    let root = PathBuf::from(root).join(user);
-    bundles::load_user_bundles(&root, sources)?;
-    for (kind, directory) in [
-        (ProfileKind::Process, "process"),
-        (ProfileKind::Filament, "filament"),
-        (ProfileKind::Machine, "machine"),
-    ] {
-        let path = root.join(directory);
-        if !path.is_dir() {
-            continue;
-        }
-        load_user_directory(&path, kind, "", sources)?;
-    }
-    Ok(())
-}
-
-fn load_user_directory(
-    directory: &Path,
-    kind: ProfileKind,
-    prefix: &str,
-    sources: &mut LoadedPresetSources,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let base = directory.join("base");
-    if base.is_dir() {
-        load_user_directory(&base, kind, prefix, sources)?;
-    }
-    let mut entries = Vec::new();
-    for entry in fs::read_dir(directory)? {
-        let path = entry?.path();
-        if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok((json, identity)) = read_preset_source(&path) else {
-            continue;
-        };
-        entries.push((
-            format!("{prefix}{}", path.file_stem().unwrap().to_str().unwrap()),
-            json,
-            identity,
-        ));
-    }
-    sources.add_user_directory(kind, &entries)?;
-    Ok(())
 }
 
 /// Loads the collections, then checks the types in the order of the upstream file loops
@@ -376,7 +331,10 @@ pub(super) fn sources_for_slice(
     })?;
     for (index, file) in files.enumerate() {
         match file.config_type(&sources) {
-            Err(error @ SliceError::PresetAdmission(_)) => return Err(slice_failure(error)),
+            Err(
+                error @ (SliceError::PresetAdmission(_)
+                | SliceError::UnsupportedPresetSource { .. }),
+            ) => return Err(slice_failure(error)),
             Ok(kind) if index >= settings.len() && kind != "filament" => {
                 if let Some(log) = log {
                     log.unknown_config_type_in_filaments(&kind, file.label);

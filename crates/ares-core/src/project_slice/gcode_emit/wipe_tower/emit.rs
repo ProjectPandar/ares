@@ -61,11 +61,11 @@ pub(super) fn append(
     let will_go_down = (z - current_z).abs() >= 1e-4;
     let settings = &context.traversal.resolved.views.full;
     let ramming = settings.printer.gcode.single_extruder_multi_material.0
-        || at(
+        || crate::options::vector_at::bool_def(
             &settings.filament.gcode.filament_multitool_ramming.0,
             result.initial_tool,
-        )
-        .0;
+            "filament_multitool_ramming",
+        );
     let should_travel = !result.priming
         && (result.force_travel
             || !needs_change
@@ -110,21 +110,21 @@ pub(super) fn append(
         }
         let tool = new_tool.expect("priming retains the new tool");
         if settings.process.print.enable_tower_interface_features.0 && result.contact {
-            let temperature = at(
+            let temperature = crate::options::vector_at::int_def(
                 &settings
                     .filament
                     .gcode
                     .filament_tower_interface_print_temp
                     .0,
                 tool,
-            )
-            .0;
+                "filament_tower_interface_print_temp",
+            );
             let temperature = if temperature == -1 {
-                at(
+                crate::options::vector_at::int_def(
                     &settings.filament.print.nozzle_temperature_range_high.0,
                     tool,
+                    "nozzle_temperature_range_high",
                 )
-                .0
             } else {
                 temperature
             };
