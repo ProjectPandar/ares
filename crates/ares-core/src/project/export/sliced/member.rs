@@ -24,7 +24,7 @@ pub(super) fn apply_archive_transforms(
     }
 }
 
-pub(super) fn sliced_member(
+pub(in crate::project::export) fn sliced_member(
     processed: ProcessedGCode,
     archive: crate::SlicedArchive,
     (plate, first_print_object_id): (u32, u32),
