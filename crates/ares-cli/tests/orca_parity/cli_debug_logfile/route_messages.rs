@@ -1,4 +1,10 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::Path,
+};
+
+use serde_json::{Value, json};
 
 use super::saved_template::artifact_dir;
 use crate::{
@@ -156,6 +162,62 @@ fn a_model_outside_the_bed_names_the_missing_rotations() {
     }
 }
 
+#[test]
+fn a_saved_value_of_a_wrong_type_is_logged_on_every_route() {
+    let root = artifact_dir("route-messages-input-");
+    let prism = repo_root().join("tests/parity").join(PROJECT);
+    for (label, key, value) in [
+        ("array", "z_hop", json!([0.4])),
+        ("type", "wall_loops", json!(2)),
+    ] {
+        let input = root.join(format!("{label}.3mf"));
+        rewrite_settings(&prism, &input, key, &value);
+        let expected = format!(
+            "load_from_json: parse _temp_3.config error, invalid json {label} for {key}\n{VENDOR}{VENDOR}"
+        );
+        for (flags, exit) in [
+            (&["--slice", "0"][..], 0),
+            (&["--slice", "1"], 0),
+            (&["--slice", "9"], 254),
+            (&["--export-settings", "s.json"], 0),
+            (&["--export-3mf", "missing/x.3mf"], 243),
+            (&["--info"], 0),
+        ] {
+            compare(input.to_str().unwrap(), flags, (exit, &expected));
+        }
+    }
+}
+
+fn rewrite_settings(from: &Path, to: &Path, key: &str, value: &Value) {
+    let mut input = zip::ZipArchive::new(fs::File::open(from).unwrap()).unwrap();
+    let mut output = zip::ZipWriter::new(fs::File::create(to).unwrap());
+    for index in 0..input.len() {
+        let mut member = input.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        member.read_to_end(&mut bytes).unwrap();
+        if member.name() == "Metadata/project_settings.config" {
+            let mut settings: Value = serde_json::from_slice(&bytes).unwrap();
+            settings[key] = value.clone();
+            bytes = serde_json::to_vec(&settings).unwrap();
+        }
+        output
+            .start_file(member.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    output.finish().unwrap();
+}
+
+/// The settings member is unpacked below a directory named after the time and the process.
+fn without_temporary_path(log: &str) -> String {
+    log.split_inclusive('\n')
+        .map(|line| match line.split_once("/_temp_3.config") {
+            Some((_, rest)) => format!("load_from_json: parse _temp_3.config{rest}"),
+            None => line.to_owned(),
+        })
+        .collect()
+}
+
 fn compare(input: &str, flags: &[&str], (exit, expected): (i32, &str)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -172,7 +234,9 @@ fn compare(input: &str, flags: &[&str], (exit, expected): (i32, &str)) {
         fs::create_dir_all(cwd.join("out")).unwrap();
         assert_eq!(invoke_cli(bin, cwd, &args), Some(exit), "{cwd:?}");
     }
-    let log = |cwd: &Path| fs::read_to_string(cwd.join("00000.log")).unwrap_or_default();
+    let log = |cwd: &Path| {
+        without_temporary_path(&fs::read_to_string(cwd.join("00000.log")).unwrap_or_default())
+    };
     assert!(log(&native).starts_with(expected), "{root:?}");
     if flags.contains(&"--export-3mf") && matches!(exit, 0 | 243) {
         // Headless thumbnail setup can add diagnostics on Native.
