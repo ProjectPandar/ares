@@ -99,3 +99,52 @@ fn missing_loaded_variant_key_uses_the_default_variant_name() {
         "{0};;{1}".into(),
     );
 }
+
+/// `PrintConfig.cpp:11409`: with one variant per filament the default stays a single value, which
+/// then pads the filaments in front of the loaded one (`Config.hpp:687`).
+#[test]
+fn option_the_project_lacks_is_not_spread_with_one_variant_per_filament() {
+    compare_lacking_options("single-variants", &["1", "2", "3"]);
+}
+
+/// `OrcaSlicer.cpp:3567-3570`: an option only the loaded filament has gets its default for every
+/// variant of the project first.
+#[test]
+fn option_the_project_lacks_is_spread_over_every_variant() {
+    compare_lacking_options("several-variants", &["1", "1", "2", "3"]);
+}
+
+fn compare_lacking_options(label: &str, self_index: &[&str]) {
+    let Some(_) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let options = json!({
+        "filament_max_volumetric_speed": ["7"],
+        "filament_retract_lift_above": ["3"],
+        "nozzle_temperature": ["231"],
+    });
+    for list in ["FILES", ";;FILES"] {
+        let root = root(&format!("lacking-{label}"));
+        let project = root.path().join("project.3mf");
+        write_project(&project, |saved| {
+            base_saved(
+                saved,
+                ["Custom 1", "Custom 2", "Custom 3"],
+                self_index.len(),
+            );
+            let mut variants = vec!["Direct Drive Standard"; self_index.len()];
+            if self_index.len() > 3 {
+                variants[1] = "Direct Drive High Flow";
+            }
+            saved.insert("filament_extruder_variant".into(), json!(variants));
+            saved.insert("filament_self_index".into(), json!(self_index));
+            for key in options.as_object().unwrap().keys() {
+                saved.remove(key);
+            }
+        });
+        let case = root.path().join("case");
+        fs::create_dir(&case).unwrap();
+        let loaded = filament("SynI", &["Direct Drive Standard"], options.clone());
+        compare_json(&case, &project, &[("loaded.json", loaded)], list.into());
+    }
+}
