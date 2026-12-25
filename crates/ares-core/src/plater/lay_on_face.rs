@@ -2,14 +2,17 @@
 
 use std::collections::HashMap;
 
-use crate::geometry::{ConvexHull3d, convex_hull_3d, mesh_normals::face_normal};
+use crate::geometry::{ConvexHull3d, convex_hull_3d, fixed_gcc_sort_by, mesh_normals::face_normal};
 use crate::{Point3d, ProjectObject, ProjectVolumeType, Transform3d};
-
-use super::eigen;
 
 mod block_inverse;
 mod ground;
+mod matrix;
 use block_inverse::block_inverse3;
+pub(super) use matrix::{Matrix3, Matrix3Ext, normal_matrix};
+use matrix::{inverse, linear};
+
+use super::eigen;
 pub use ground::{GroundFace, GroundFaceOutcome};
 pub(crate) use ground::{apply_ground_face, apply_ground_face_project, flatten_instance};
 
@@ -32,16 +35,33 @@ pub fn lay_on_face_planes(
         .iter()
         .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
     {
-        let points: Vec<_> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|point| point.map_f32())
-            .collect();
+        let shift = volume.init_mesh_center_shift().map(|value| value as f32);
+        let transform = volume.transform();
+        let points: Vec<_> = if let Some(raw) = volume.mesh().raw_vertices() {
+            raw.to_vec()
+        } else {
+            volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|point| {
+                    let point = point.map_f32();
+                    [
+                        point[0] + shift[0],
+                        point[1] + shift[1],
+                        point[2] + shift[2],
+                    ]
+                })
+                .collect()
+        };
         if let Some(hull) = convex_hull_3d(&points) {
             vertices.extend(hull.vertices.into_iter().map(|[x, y, z]| {
-                let point = Point3d::new(f64::from(x), f64::from(y), f64::from(z));
-                volume.transform().transform_point(point).map_f32()
+                let point = Point3d::new(
+                    f64::from(x - shift[0]),
+                    f64::from(y - shift[1]),
+                    f64::from(z - shift[2]),
+                );
+                transform.transform_point(point).map_f32()
             }));
         }
     }
@@ -61,7 +81,7 @@ pub fn lay_on_face_planes(
         .collect();
     let neighbors = facet_neighbors(&hull.facets);
     let mut visited = vec![false; hull.facets.len()];
-    let mut planes = Vec::new();
+    let mut candidates: Vec<(Vec<Point3d>, [f64; 3])> = Vec::new();
     for start in 0..hull.facets.len() {
         if visited[start] {
             continue;
@@ -75,6 +95,13 @@ pub fn lay_on_face_planes(
         if outline.len() == 3 && triangle_side_too_short(&outline) {
             continue;
         }
+        candidates.push((outline, normal));
+    }
+    let mut planes = Vec::with_capacity(candidates.len());
+    let mut polygon_id = 0;
+    while polygon_id < candidates.len() {
+        let outline = std::mem::take(&mut candidates[polygon_id].0);
+        let normal = candidates[polygon_id].1;
         let normal_transformed = block_inverse3(linear(instance_matrix))
             .transpose()
             .map_vector(normal);
@@ -84,8 +111,9 @@ pub fn lay_on_face_planes(
             .map(|point| outline_transform(to_plane_frame, [point.x, point.y, point.z]))
             .collect();
         let polygon = plane_outline(polygon);
-        let area = polygon_area(&polygon) as f32;
+        let area = polygon_area(&polygon);
         if area < 5. || has_sharp_angle(&polygon) {
+            candidates.swap_remove(polygon_id);
             continue;
         }
         let centroid = centroid(&polygon);
@@ -98,8 +126,12 @@ pub fn lay_on_face_planes(
             area,
             center,
         });
+        polygon_id += 1;
     }
-    planes.sort_by(|a, b| b.area.partial_cmp(&a.area).unwrap());
+    // LayOnFace.cpp:156 sorts the reverse range with `a.area < b.area`.
+    planes.reverse();
+    fixed_gcc_sort_by(&mut planes, |a, b| a.area < b.area);
+    planes.reverse();
     planes
 }
 
@@ -262,16 +294,14 @@ fn convex_hull_2d(points: &mut [Point3d]) -> Vec<Point3d> {
     hull
 }
 
-fn polygon_area(points: &[Point3d]) -> f64 {
-    0.5 * points
-        .iter()
-        .enumerate()
-        .map(|(index, point)| {
-            let next = points[(index + 1) % points.len()];
-            point.x * next.y - next.x * point.y
-        })
-        .sum::<f64>()
-        .abs()
+fn polygon_area(points: &[Point3d]) -> f32 {
+    // LayOnFace.cpp:121-125 accumulates each shoelace term into a float.
+    let mut area = 0.0_f32;
+    for (index, point) in points.iter().enumerate() {
+        let next = points[(index + 1) % points.len()];
+        area = (f64::from(area) + (point.x * next.y - next.x * point.y)) as f32;
+    }
+    0.5_f32 * area.abs()
 }
 
 fn has_sharp_angle(points: &[Point3d]) -> bool {
@@ -315,51 +345,6 @@ fn normalize(value: [f64; 3]) -> [f64; 3] {
     value.map(|component| component / length)
 }
 
-fn normal_matrix(transform: Transform3d) -> Matrix3 {
-    block_inverse3(linear(transform)).transpose()
-}
-
-fn linear(transform: Transform3d) -> Matrix3 {
-    let matrix = transform.as_matrix();
-    std::array::from_fn(|row| std::array::from_fn(|column| matrix[row][column]))
-}
-
-fn inverse(transform: Transform3d) -> Transform3d {
-    let matrix = transform.as_matrix();
-    let inverse_linear = plane_inverse3(linear(transform));
-    let offset = [matrix[0][3], matrix[1][3], matrix[2][3]];
-    let translation = multiply_vector(inverse_linear, offset.map(|value| -value));
-    let mut rows = [[0.; 4]; 4];
-    for row in 0..3 {
-        rows[row][..3].copy_from_slice(&inverse_linear[row]);
-        rows[row][3] = translation[row];
-    }
-    rows[3][3] = 1.;
-    Transform3d::from_rows(rows)
-}
-
-type Matrix3 = [[f64; 3]; 3];
-
-fn plane_inverse3(matrix: Matrix3) -> Matrix3 {
-    // Eigen/src/LU/InverseImpl.h expands the first column and multiplies
-    // the transposed cofactor matrix by a single reciprocal determinant.
-    let [x, y, z] = std::array::from_fn(|row| matrix[row][0] * cofactor3(matrix, row, 0));
-    let reciprocal = 1. / (x + (y + z));
-    std::array::from_fn(|row| {
-        std::array::from_fn(|column| cofactor3(matrix, column, row) * reciprocal)
-    })
-}
-
-fn cofactor3(matrix: Matrix3, row: usize, column: usize) -> f64 {
-    let (r1, r2) = ((row + 1) % 3, (row + 2) % 3);
-    let (c1, c2) = ((column + 1) % 3, (column + 2) % 3);
-    matrix[r1][c1] * matrix[r2][c2] - matrix[r1][c2] * matrix[r2][c1]
-}
-
-fn multiply_vector(matrix: Matrix3, value: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|row| dot(matrix[row], value))
-}
-
 trait Point3Ext {
     fn map_f32(self) -> [f32; 3];
 }
@@ -367,19 +352,5 @@ trait Point3Ext {
 impl Point3Ext for Point3d {
     fn map_f32(self) -> [f32; 3] {
         [self.x as f32, self.y as f32, self.z as f32]
-    }
-}
-
-trait Matrix3Ext {
-    fn map_vector(self, value: [f64; 3]) -> [f64; 3];
-    fn transpose(self) -> Self;
-}
-
-impl Matrix3Ext for Matrix3 {
-    fn map_vector(self, value: [f64; 3]) -> [f64; 3] {
-        multiply_vector(self, value)
-    }
-    fn transpose(self) -> Self {
-        std::array::from_fn(|row| std::array::from_fn(|column| self[column][row]))
     }
 }

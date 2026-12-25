@@ -12,7 +12,7 @@ pub(super) fn load(
     output: &Path,
     admission: &mut crate::first_3mf::Admission,
     orient: Option<OrientationDiagnostic<'_>>,
-) -> Result<(Project, Vec<String>), CliFailure> {
+) -> Result<(Project, Vec<String>, Vec<String>), CliFailure> {
     let report = output.join("result.json");
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
@@ -37,6 +37,12 @@ pub(super) fn load(
         #[cfg(target_os = "linux")]
         0,
     )?;
+    let upward_machines = admission
+        .project()
+        .and_then(|project| project.project())
+        .map_or_else(Vec::new, |project| {
+            project.upward_compatible_machine().to_vec()
+        });
     let models = admission.take_models(&report)?;
     let sources: Vec<String> = args
         .inputs
@@ -57,7 +63,7 @@ pub(super) fn load(
         options,
     )
     .map_err(|error| map_inspect_error(error, args, &report))?;
-    Ok((project, sources))
+    Ok((project, sources, upward_machines))
 }
 
 /// The model that an action without a slice sees after `--orient 1`

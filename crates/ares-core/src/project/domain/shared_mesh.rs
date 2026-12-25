@@ -12,6 +12,22 @@ pub(super) struct MeshPreparation {
     pub(super) key: i32,
 }
 
+pub(crate) fn center_vertices(vertices: &mut [[f32; 3]], shift: [f32; 3]) -> Option<Vec<[f32; 3]>> {
+    let needs_raw = shift != [0.0; 3]
+        && vertices.iter().any(|vertex| {
+            [0, 1, 2]
+                .iter()
+                .any(|&axis| (vertex[axis] - shift[axis]) + shift[axis] != vertex[axis])
+        });
+    let raw = needs_raw.then(|| vertices.to_vec());
+    for vertex in vertices {
+        vertex[0] -= shift[0];
+        vertex[1] -= shift[1];
+        vertex[2] -= shift[2];
+    }
+    raw
+}
+
 impl MeshPreparation {
     pub(super) fn new(mesh: &ProjectMesh, component: Transform3d, key: i32) -> Self {
         Self {
@@ -31,6 +47,11 @@ impl MeshPreparation {
 impl ProjectVolume {
     pub(in crate::project) fn local_mesh_center_shift(&self) -> [f64; 3] {
         let Point3d { x, y, z } = self.mesh_preparation.source_shift;
+        [x, y, z]
+    }
+
+    pub(crate) fn init_mesh_center_shift(&self) -> [f64; 3] {
+        let Point3d { x, y, z } = self.mesh_preparation.init_shift;
         [x, y, z]
     }
 

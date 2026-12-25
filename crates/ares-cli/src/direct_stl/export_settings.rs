@@ -52,7 +52,7 @@ pub(crate) fn write_oriented(
     crate::settings_export::write(destination, json, Some(&args.diagnostics))
 }
 
-pub(super) fn admit_export_input(args: &DirectSliceArgs, _output: &Path) -> Result<(), CliFailure> {
+pub(super) fn admit_export_input(args: &DirectSliceArgs) -> Result<(), CliFailure> {
     crate::export_stl::reject_unloadable_inputs(
         &args.inputs,
         args.outputdir.as_deref().unwrap_or(Path::new("")),
@@ -75,7 +75,7 @@ pub(super) fn admit_export_input(args: &DirectSliceArgs, _output: &Path) -> Resu
     } else {
         Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "--export-settings requires a saved 3MF project or STL input",
+            "--export-settings requires a 3MF project or STL, OBJ or AMF input",
         )
         .into())
     }

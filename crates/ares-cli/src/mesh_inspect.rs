@@ -23,9 +23,10 @@ pub(super) fn run(
     #[cfg(target_os = "linux")]
     let report = output.join("result.json");
     let orient = crate::orientation::diagnostic(args.orient == Some(1));
-    let (project, sources) = crate::inspect_load::load(&mut args, output, admission, orient)?;
-    #[cfg(target_os = "linux")]
-    let upward_machines = project.upward_compatible_machine().to_vec();
+    let (project, sources, upward_machines) =
+        crate::inspect_load::load(&mut args, output, admission, orient)?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = &upward_machines;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     write_project_summary(&project, &sources)?;

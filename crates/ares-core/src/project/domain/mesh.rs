@@ -8,6 +8,7 @@ pub(super) struct MeshGeometry {
     pub(super) face_properties: Vec<Box<str>>,
     repair_statistics: MeshStatistics,
     convex_hull: OnceLock<Option<Arc<[[f32; 3]]>>>,
+    raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
 impl PartialEq for MeshGeometry {
@@ -16,6 +17,7 @@ impl PartialEq for MeshGeometry {
             && self.triangles == other.triangles
             && self.face_properties == other.face_properties
             && self.repair_statistics == other.repair_statistics
+            && self.raw_vertices == other.raw_vertices
     }
 }
 
@@ -35,6 +37,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics: self.repair_statistics.clone(),
             convex_hull: OnceLock::new(),
+            raw_vertices: self.raw_vertices.clone(),
         }
     }
 
@@ -99,6 +102,14 @@ impl ProjectMesh {
         self.geometry.convex_hull_vertices()
     }
 
+    pub(crate) fn raw_vertices(&self) -> Option<Arc<[[f32; 3]]>> {
+        self.geometry.raw_vertices.clone()
+    }
+
+    pub(crate) fn set_raw_vertices(&mut self, vertices: Vec<[f32; 3]>) {
+        Arc::make_mut(&mut self.geometry).raw_vertices = Some(Arc::from(vertices));
+    }
+
     pub(crate) fn new(
         vertices: Vec<Point3d>,
         triangles: Vec<[u32; 3]>,
@@ -125,6 +136,7 @@ impl ProjectMesh {
                 face_properties,
                 repair_statistics,
                 convex_hull: OnceLock::new(),
+                raw_vertices: None,
             }),
             supported_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
