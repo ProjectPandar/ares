@@ -195,6 +195,9 @@ mod arranged_one_colour;
 #[path = "runner/arranged_later_plate_settings.rs"]
 mod arranged_later_plate_settings;
 
+#[path = "runner/assembled_transforms.rs"]
+mod assembled_transforms;
+
 #[path = "runner/two_loaded_filament_arrange.rs"]
 mod two_loaded_filament_arrange;
 
