@@ -9,9 +9,9 @@ mod side;
 mod support;
 mod validate;
 
-use crate::geometry::Point;
+use crate::geometry::{Line, Point};
 pub(super) use emit::finish_loop;
-use math::{Distancer, lines};
+use math::{Distancer, MITER_LIMIT, lines};
 use select::Selection;
 use validate::Validator;
 
@@ -45,13 +45,18 @@ pub(super) fn apply(path: &mut Vec<Point>, support: &WipeInwardSupport, params: 
     {
         return false;
     }
+    let area = seam_area(params);
+    let target_lines = lines_near_seam(&support.inner_lines, area);
+    if target_lines.is_empty() {
+        return false;
+    }
     let material;
     let support_lines = if params.seam_start == params.seam_end {
         material = side::material_support(
             path,
             params.seam_start,
             params.direction,
-            &support.inner_lines,
+            &target_lines,
             params.epsilon,
         );
         if material.is_empty() {
@@ -59,7 +64,7 @@ pub(super) fn apply(path: &mut Vec<Point>, support: &WipeInwardSupport, params: 
         }
         &material
     } else {
-        &support.inner_lines
+        &target_lines
     };
     let target = Distancer::new(support_lines);
     let Some(toward_support) = side::support_offset(
@@ -75,7 +80,7 @@ pub(super) fn apply(path: &mut Vec<Point>, support: &WipeInwardSupport, params: 
     if effective_offset <= params.epsilon {
         return false;
     }
-    let mut all_lines = support.printed_lines.clone();
+    let mut all_lines = lines_near_seam(&support.printed_lines, area);
     all_lines.extend_from_slice(&current_lines);
     let all_support = Distancer::new(&all_lines);
     let current = Distancer::new(&current_lines);
@@ -95,4 +100,30 @@ pub(super) fn apply(path: &mut Vec<Point>, support: &WipeInwardSupport, params: 
     };
     *path = selected;
     true
+}
+
+fn seam_area(params: Params) -> (i64, i64, i64, i64) {
+    let margin = (params.max_length + 2.0 * MITER_LIMIT * params.support_distance) as i64;
+    let points = [params.seam_start, params.seam_end, params.wipe_start];
+    let min_x = points.iter().map(|point| point.x()).min().unwrap() - margin;
+    let max_x = points.iter().map(|point| point.x()).max().unwrap() + margin;
+    let min_y = points.iter().map(|point| point.y()).min().unwrap() - margin;
+    let max_y = points.iter().map(|point| point.y()).max().unwrap() + margin;
+    (min_x, max_x, min_y, max_y)
+}
+
+fn lines_near_seam(
+    source: &[Line],
+    (min_x, max_x, min_y, max_y): (i64, i64, i64, i64),
+) -> Vec<Line> {
+    source
+        .iter()
+        .copied()
+        .filter(|line| {
+            line.a.x().max(line.b.x()) >= min_x
+                && line.a.x().min(line.b.x()) <= max_x
+                && line.a.y().max(line.b.y()) >= min_y
+                && line.a.y().min(line.b.y()) <= max_y
+        })
+        .collect()
 }
