@@ -182,6 +182,15 @@ fn info_text(
     args.saved_transform
         .validate_scale(&report)
         .map_err(with_upward)?;
+    if let Some(message) = args.saved_transform.take_ground_error() {
+        return Err(with_upward(
+            crate::direct_stl::ground::parse_failure_logged(
+                message,
+                &report,
+                &mut args.diagnostics,
+            ),
+        ));
+    }
     let merge_inspect = all_stl(args)
         || (args.assemble
             && args.inputs.len() > 1
@@ -232,7 +241,19 @@ fn info_text(
     let mut infos = Vec::new();
     for (model, filename) in models.iter().zip(&filenames) {
         let source = if assembled { "" } else { filename.as_str() };
-        infos.extend(object_infos(model, source, args, orient, &report)?);
+        infos.extend(object_infos(model, source, args, orient).map_err(|error| {
+            if matches!(error, SliceError::GroundFacePointMiss) {
+                return crate::direct_stl::ground::point_miss_failure(
+                    &report,
+                    Some(&mut args.diagnostics),
+                );
+            }
+            info_failure(
+                error,
+                #[cfg(target_os = "linux")]
+                &report,
+            )
+        })?);
     }
     crate::failure::technology_without_presets(args, &report)?;
     crate::direct_stl::repetitions::admit(args, &report)?;
@@ -244,41 +265,33 @@ fn info_text(
 fn object_infos(
     model: &CliModel,
     filename: &str,
-    args: &mut DirectSliceArgs,
-    orient: ares_core::OrientationDiagnostic<'_>,
-    report: &Path,
-) -> Result<Vec<String>, CliFailure> {
-    #[cfg(not(target_os = "linux"))]
-    let _ = report;
-    let info_err = |error| {
-        info_failure(
-            error,
-            #[cfg(target_os = "linux")]
-            report,
-        )
-    };
-    let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
-        return model.object_infos(filename).map_err(info_err);
-    };
-    if args.orient == Some(1) {
-        let oriented = crate::inspect_load::load_oriented(args, orient)?;
-        return oriented
-            .objects()
-            .iter()
-            .map(|object| object.print_info_for_source(filename).map_err(info_err))
-            .collect();
-    }
+    args: &DirectSliceArgs,
+    orient_diagnostic: ares_core::OrientationDiagnostic<'_>,
+) -> Result<Vec<String>, SliceError> {
     let transforms = args.saved_transform.ordered();
-    if transforms.is_empty() {
-        return model.object_infos(filename).map_err(info_err);
+    let repair = args.repair == Some(true);
+    let orient = args.effective_orient();
+    let ensure_on_bed = args.ensure_on_bed == Some(true);
+    let (CliModel::Saved(project) | CliModel::Plain(project, _)) = model else {
+        return model.object_infos(filename);
+    };
+    if transforms.is_empty() && !repair && !orient && !ensure_on_bed {
+        return model.object_infos(filename);
     }
     let mut project = project.clone();
-    project
-        .apply_cli_saved_transforms(None, transforms)
-        .map_err(info_err)?;
-    CliModel::Saved(project)
-        .object_infos(filename)
-        .map_err(info_err)
+    if !transforms.is_empty() {
+        project.apply_cli_saved_transforms(None, transforms)?;
+    }
+    if repair {
+        project.repair_volumes()?;
+    }
+    if orient {
+        project.apply_cli_orientation(Some(orient_diagnostic))?;
+    }
+    if ensure_on_bed {
+        project.ensure_import_objects_on_bed();
+    }
+    CliModel::Saved(project).object_infos(filename)
 }
 
 /// The info text of every object, in the order the action finds them.

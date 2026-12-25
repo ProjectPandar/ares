@@ -122,6 +122,13 @@ fn apply_ground_models(models: &mut [ImportedStl], face: GroundFace) -> Result<(
 }
 
 impl Project {
+    pub fn apply_cli_orientation(
+        &mut self,
+        diagnostic: Option<crate::OrientationDiagnostic<'_>>,
+    ) -> Result<(), SliceError> {
+        crate::plater::apply_cli_orientation(self, None, diagnostic)
+    }
+
     pub fn apply_cli_saved_transforms(
         &mut self,
         plate: Option<u32>,

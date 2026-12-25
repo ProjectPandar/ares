@@ -202,7 +202,7 @@ pub use project::{
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_project_settings,
-    export_project_settings_with_catalog, export_saved_sliced_3mf,
+    export_project_settings_with_catalog, export_project_stls, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_saved_stl_project,
     export_saved_stl_project_from_project, export_sliced_3mf, export_stl,
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,

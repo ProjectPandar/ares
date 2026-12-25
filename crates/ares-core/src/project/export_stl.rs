@@ -42,6 +42,7 @@ pub struct SavedStlExportOptions<'a> {
     pub allow_rotations: bool,
     pub allow_multicolor_oneplate: Option<bool>,
     pub enable_timelapse: bool,
+    pub ensure_on_bed: bool,
 }
 
 /// Export the objects of one STL or plain 3MF as ordered binary STL artifacts.
@@ -119,8 +120,12 @@ pub fn export_saved_stl_project_from_project(
     )?)
 }
 
-pub(crate) fn export_project_stls(project: &Project) -> Result<Vec<StlExport>, SliceError> {
-    finish_saved_meshes(geometry::saved_meshes(project, "")?)
+/// Export every object of an already-prepared project as binary STL artifacts.
+pub fn export_project_stls(
+    project: &Project,
+    input_path: &str,
+) -> Result<Vec<StlExport>, SliceError> {
+    finish_saved_meshes(geometry::saved_meshes(project, input_path)?)
 }
 
 fn finish_saved_meshes(meshes: Vec<geometry::Mesh>) -> Result<Vec<StlExport>, SliceError> {
