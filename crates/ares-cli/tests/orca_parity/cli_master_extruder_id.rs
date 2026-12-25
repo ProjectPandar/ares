@@ -1,13 +1,8 @@
 //! ToolOrdering.cpp:1150-1206; FilamentGroup.cpp:40-50; stock TPU is right-only.
 //! Failure inventory: overwritten mode/map, wrong TPU trigger, wrong base index,
 //! missing rejection, CLI channel mismatch, and footer-only false positive.
-#[path = "orca_parity/runner/application/cli_command.rs"]
-mod cli_command;
+use crate::runner::application::{cli_command, slice_project_plate_validated};
 use crate::{golden, native_environment};
-#[path = "orca_parity/native_wall_clock.rs"]
-mod native_wall_clock;
-#[path = "support/project_preset_catalog.rs"]
-mod project_presets;
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -19,7 +14,7 @@ use std::{
 };
 
 const INPUT: &[u8] =
-    include_bytes!("../../../tests/parity/master-extruder-id/stock-right-only.3mf");
+    include_bytes!("../../../../tests/parity/master-extruder-id/stock-right-only.3mf");
 const MESSAGE: &str = "Grouping error: TPU cannot be placed in the left nozzle";
 
 fn project(master: &str) -> Vec<u8> {
@@ -121,7 +116,7 @@ fn ares_case(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let public = runtime.block_on(project_presets::slice_project_plate_validated(
+    let public = runtime.block_on(slice_project_plate_validated(
         project,
         ares_core::GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
         None,
@@ -139,7 +134,7 @@ fn ares_case(
     fs::create_dir(&output_dir).unwrap();
     let output = output_dir.join("plate_1.gcode");
     let binary = env!("CARGO_BIN_EXE_ares");
-    let cli = cli_command::cli_command()
+    let cli = cli_command()
         .args(["slice", "-o"])
         .arg(&output)
         .arg(directory.join("input.3mf"))
@@ -179,10 +174,10 @@ fn master_extruder_stock_right_only_rejects_left_validated_api_and_cli() {
     assert_eq!(cli.stderr, native.stderr, "{directory:?}");
     assert_eq!(public.unwrap_err().to_string(), MESSAGE, "{directory:?}");
     assert_eq!(
-        native_wall_clock::result_comparison_bytes(
+        crate::native_wall_clock::result_comparison_bytes(
             &fs::read(directory.join("ares/result.json")).unwrap()
         ),
-        native_wall_clock::result_comparison_bytes(&result),
+        crate::native_wall_clock::result_comparison_bytes(&result),
         "{directory:?}"
     );
     assert!(!output.exists(), "{directory:?}");

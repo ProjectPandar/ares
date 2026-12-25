@@ -22,7 +22,7 @@ use ares_vgcode::{GCodeInputData, MoveType, PathVertex, ViewerImpl};
 
 use crate::native_environment;
 
-const TEST: &str = "heights_widths::native_segment_heights_widths_bits";
+const TEST: &str = "runner::vgcode_heights_widths::native_segment_heights_widths_bits";
 const FIXTURES: [&str; 3] = [
     "role-times/roles.gcode",
     "marker-time/path.gcode",

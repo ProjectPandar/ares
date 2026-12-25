@@ -7,14 +7,14 @@ use ares_core::{
 };
 use ares_wasm::SliceOutput;
 
-use crate::marker_time_native;
+use super::marker_time_native;
 
 #[test]
 fn required_missing_native_cannot_pass_from_frozen_transport() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "marker_time::marker_time_transport_preserves_native_bits_after_buffer_transfer",
+            "runner::wasm_marker_time::marker_time_transport_preserves_native_bits_after_buffer_transfer",
             "--nocapture",
         ])
         .env("ARES_REQUIRE_ORCA", "1")

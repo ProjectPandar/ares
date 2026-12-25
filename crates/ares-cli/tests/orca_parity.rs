@@ -11,7 +11,6 @@ mod gcode_regression_cases;
 mod native_environment;
 #[path = "orca_parity/object_emission_cases.rs"]
 mod object_emission_cases;
-#[cfg(target_os = "linux")]
 #[path = "support/orca_job_appdir.rs"]
 mod orca_job_appdir;
 #[path = "orca_parity/standalone_thin_gap_fill.rs"]

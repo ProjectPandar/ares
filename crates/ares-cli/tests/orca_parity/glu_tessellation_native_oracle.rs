@@ -1,5 +1,5 @@
 //! Admission proof for the test-time oracle, independent of the missing Rust operation.
-#[path = "../../../tests/support/glu_native_oracle.rs"]
+#[path = "../../../../tests/support/glu_native_oracle.rs"]
 mod native_oracle;
 use native_oracle::{NativeCase, NativeOracle};
 

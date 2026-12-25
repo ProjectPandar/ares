@@ -8,9 +8,20 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+#[path = "cli_export_settings.rs"]
+mod cli_export_settings;
+#[path = "cli_master_extruder_id.rs"]
+mod cli_master_extruder_id;
+#[path = "filament_sequence_import.rs"]
+mod filament_sequence_import;
+
 #[cfg(unix)]
 #[path = "presets/filesystem_tests.rs"]
 mod filesystem_tests;
+#[path = "project_filament_refresh.rs"]
+mod project_filament_refresh;
+#[path = "project_preset_selection.rs"]
+mod project_preset_selection;
 #[cfg(test)]
 #[path = "presets/tests.rs"]
 mod tests;

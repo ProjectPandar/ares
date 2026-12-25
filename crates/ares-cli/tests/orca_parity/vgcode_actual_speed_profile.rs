@@ -19,7 +19,8 @@ use ares_vgcode::{
 
 use crate::native_environment;
 
-const TEST: &str = "actual_speed_profile::native_profile_bits_for_every_marker_vertex";
+const TEST: &str =
+    "runner::vgcode_actual_speed_profile::native_profile_bits_for_every_marker_vertex";
 
 fn fixture() -> Option<PathBuf> {
     native_environment::binary("ARES_ACTUAL_SPEED_PROFILE_BIN")?;

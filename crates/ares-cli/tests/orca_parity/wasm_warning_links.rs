@@ -1,7 +1,7 @@
 //! Public WASM validation failures carry the Native link target and the
 //! warnings collected before the first error (`Plater.cpp:11519-11521,
 //! 22931-22932`; `Print.cpp:1972-1985`).
-#[path = "warning_links/support.rs"]
+#[path = "wasm_warning_links/support.rs"]
 mod support;
 
 use serde_json::{Value, json};

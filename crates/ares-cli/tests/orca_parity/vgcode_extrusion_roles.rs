@@ -15,7 +15,7 @@ use ares_vgcode::{GCodeExtrusionRole, GCodeInputData, MoveType, PathVertex, View
 
 use crate::native_environment;
 
-const TEST: &str = "extrusion_roles::native_role_and_travel_time_bits";
+const TEST: &str = "runner::vgcode_extrusion_roles::native_role_and_travel_time_bits";
 const FIXTURES: [&str; 4] = [
     "role-times/roles.gcode",
     "actual-speed-profile/profile.gcode",
