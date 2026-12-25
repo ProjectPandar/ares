@@ -111,7 +111,7 @@ impl CliSavedSlicedProject<'_> {
         let instances = full
             .objects()
             .iter()
-            .map(|object| object.instances().len() as u32 + object.split_allocation_extra())
+            .map(|object| object.instances().len() as u32 + object.split_allocation.unwrap_or(0))
             .sum();
         let is_bbl = self.loaded.is_bbl_family_3mf();
         // `OrcaSlicer.cpp:5620-5622` (arrange branch) default-constructs
@@ -203,7 +203,13 @@ impl CliSavedSlicedProject<'_> {
                 project_presets = archive.project_presets.clone();
                 let count = archive.objects.len() as u32;
                 publish(id, &processed.gcode, &report)?;
-                archive.plate_instances = placed.members(id, archive.gcode_object_names);
+                archive.plate_instances = if plate_count == 0 && !placed.arranged {
+                    // Only a restored plate, shrinking (OrcaSlicer.cpp:5617) or arranging
+                    // assigns the instances to a plate.
+                    Vec::new()
+                } else {
+                    placed.members(id, archive.gcode_object_names)
+                };
                 let (config, member) = sliced_member(
                     processed,
                     archive,

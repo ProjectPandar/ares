@@ -98,7 +98,7 @@ pub(crate) fn project_for_3mf_export(
         },
     };
     let (project, preparation) = Project::from_3mf_with_profiles(
-        (input, Some(loaded)),
+        (input, "", Some(loaded)),
         profile,
         overrides,
         (None, &crate::plater::NO_EDITS),

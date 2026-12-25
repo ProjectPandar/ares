@@ -141,7 +141,7 @@ pub(super) fn append_width_block(
     });
     // PrintApply.cpp's shared-region loop never inserts into region_set.
     for object in &traversal.resolved.objects {
-        for region in &object.all_regions {
+        for region in &object.own_regions {
             append_region_width_block(output, traversal, first, region, has_support)?;
         }
     }

@@ -9,7 +9,7 @@ use crate::{GCodeSink, GenerationMetadata, SliceError, SlicerContext, StreamedGC
 
 /// Validates a CLI byte-only slicedata payload against a fresh load of one plate.
 pub fn probe_slicedata_load(
-    input: &[u8],
+    (input, filename): (&[u8], &str),
     (allow_newer_file, repair, plate, overrides, orient): (
         bool,
         bool,
@@ -23,7 +23,8 @@ pub fn probe_slicedata_load(
     ),
     context: SlicerContext<'_>,
 ) -> Result<(), SliceError> {
-    let mut project = crate::CliPresetProject::open_3mf(input.to_vec(), allow_newer_file)?;
+    let mut project =
+        crate::CliPresetProject::open_3mf(input.to_vec(), allow_newer_file, filename)?;
     if repair {
         project.repair_volumes()?;
     }

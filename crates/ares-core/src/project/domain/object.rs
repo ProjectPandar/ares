@@ -10,6 +10,12 @@ pub struct ProjectModel {
 }
 
 impl ProjectModel {
+    pub(in crate::project) fn insert_object_after(&mut self, source: u32, id: u32) {
+        if let Some(index) = self.object_ids.iter().position(|&object| object == source) {
+            self.object_ids.insert(index + 1, id);
+        }
+    }
+
     pub(crate) fn new(path: String, object_ids: Vec<u32>) -> Self {
         Self { path, object_ids }
     }
@@ -44,7 +50,10 @@ pub struct ProjectObject {
     pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
     /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
     pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
-    pub(in crate::project) split_allocation_extra: u32,
+    /// Set on the copies of the other-vendor instance split
+    /// (`bbs_3mf.cpp:2173`): the object IDs the importer spent on discarded
+    /// instances while it built the copy.
+    pub(in crate::project) split_allocation: Option<u32>,
 }
 
 impl Project {
@@ -79,7 +88,7 @@ impl ProjectObject {
             instances,
             brim_points: Vec::new(),
             config_edits: Default::default(),
-            split_allocation_extra: 0,
+            split_allocation: None,
         }
     }
 
@@ -167,7 +176,7 @@ impl ProjectObject {
         &self.instances
     }
 
-    pub(crate) fn split_allocation_extra(&self) -> u32 {
-        self.split_allocation_extra
+    pub(crate) fn is_split_copy(&self) -> bool {
+        self.split_allocation.is_some()
     }
 }

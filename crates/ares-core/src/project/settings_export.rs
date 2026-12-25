@@ -35,7 +35,7 @@ fn export_saved_settings(
     input: &[u8],
     catalog: Option<&PresetCatalogHandle>,
 ) -> Result<Vec<u8>, SliceError> {
-    let (project, preparation) = load_project_for_profiles(input)?;
+    let (project, preparation) = load_project_for_profiles(input, "")?;
     export_loaded_project_settings(project, preparation, catalog)
 }
 

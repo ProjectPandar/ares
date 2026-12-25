@@ -267,50 +267,45 @@ fn admit_first(
         CliFailure::empty_selected_import(first, path, SliceError::EmptySelectedPlate)
     };
     let bytes = Arc::new(bytes);
-    let project =
-        match CliPresetProject::open_3mf_named(Arc::clone(&bytes), allow_newer_file, filename) {
-            Ok(project)
-                if project
-                    .project()
-                    .is_some_and(|project| project.objects().is_empty()) =>
-            {
-                let path = report.unwrap_or_else(|| Path::new("result.json"));
-                return report_failure(empty_model(path), report);
-            }
-            Ok(project) => project,
-            Err(error) => {
-                let path = report.unwrap_or_else(|| Path::new("result.json"));
-                let failure = match error {
-                    SliceError::ModelRead(_) if !legacy_model_read => {
-                        CliFailure::invalid_model_input(
-                            first,
-                            #[cfg(target_os = "linux")]
-                            path,
-                        )
-                    }
-                    SliceError::EmbeddedPresetIni(detail) => {
-                        CliFailure::invalid_model_input_detail(
-                            first,
-                            #[cfg(target_os = "linux")]
-                            path,
-                            detail,
-                        )
-                    }
-                    SliceError::FileVersionNotSupported
-                        if ares_core::saved_project_is_empty(&bytes, filename) =>
-                    {
-                        empty_model(path)
-                    }
-                    error => slice_error_to_failure(
-                        error,
-                        path,
-                        #[cfg(target_os = "linux")]
-                        0,
-                    ),
-                };
-                return report_failure(failure, report);
-            }
-        };
+    let project = match CliPresetProject::open_3mf(Arc::clone(&bytes), allow_newer_file, filename) {
+        Ok(project)
+            if project
+                .project()
+                .is_some_and(|project| project.objects().is_empty()) =>
+        {
+            let path = report.unwrap_or_else(|| Path::new("result.json"));
+            return report_failure(empty_model(path), report);
+        }
+        Ok(project) => project,
+        Err(error) => {
+            let path = report.unwrap_or_else(|| Path::new("result.json"));
+            let failure = match error {
+                SliceError::ModelRead(_) if !legacy_model_read => CliFailure::invalid_model_input(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                ),
+                SliceError::EmbeddedPresetIni(detail) => CliFailure::invalid_model_input_detail(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                    detail,
+                ),
+                SliceError::FileVersionNotSupported
+                    if ares_core::saved_project_is_empty(&bytes, filename) =>
+                {
+                    empty_model(path)
+                }
+                error => slice_error_to_failure(
+                    error,
+                    path,
+                    #[cfg(target_os = "linux")]
+                    0,
+                ),
+            };
+            return report_failure(failure, report);
+        }
+    };
     let context = SlicerContext::new(0).with_normative_check(normative_check);
     if let Err(error) = project.check_post_process(&context) {
         return refuse(error, report, None);

@@ -11,7 +11,7 @@ pub(super) struct ProbeArgs<'a, 'b> {
 
 pub(super) fn resolve(
     args: &DirectSliceArgs,
-    bytes: &[u8],
+    (bytes, filename): (&[u8], &str),
     plate: u32,
     presets: &ProjectPresets<'_>,
     probe: ProbeArgs<'_, '_>,
@@ -33,7 +33,7 @@ pub(super) fn resolve(
     };
     let probe = context.clone_for_probe().with_slicedata_load(load.clone());
     match ares_core::probe_slicedata_load(
-        bytes,
+        (bytes, filename),
         (
             args.allow_newer_file,
             args.repair == Some(true),
