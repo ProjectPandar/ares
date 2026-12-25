@@ -118,6 +118,17 @@ fn info_text(
     let with_upward = |failure: CliFailure| failure.with_upward_report(upward_report.clone());
     let presets =
         crate::inspect_load::load_optional_presets_with_warnings(args, &report, Some(warnings))?;
+    if presets.is_none()
+        && let Some(project) = admission.project()
+        && let Err(error) = project.check_saved_process()
+    {
+        return Err(slice_error_to_failure(
+            error,
+            &report,
+            #[cfg(target_os = "linux")]
+            0,
+        ));
+    }
     let models = admission.take_models(args, &report, presets.as_ref())?;
     if let Some(CliModel::Saved(project)) = models.first() {
         project.validate_loaded_config().map_err(|error| {

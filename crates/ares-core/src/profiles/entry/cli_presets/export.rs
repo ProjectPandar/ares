@@ -96,6 +96,11 @@ impl CliPresetProject {
         } = self;
         let loaded =
             loaded.ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
+        // OrcaSlicer.cpp:3512 refreshes a project without settings, too.
+        let no_presets = NativeRefreshPresets::default();
+        let refresh = refresh.or(
+            (uptodate && catalog.is_none() && loaded.is_bbl_family_3mf()).then_some(&no_presets),
+        );
         let retained = refresh.map(|presets| {
             crate::profiles::ProjectPresetRefresh::native(presets, skip_modified_gcodes)
                 .with_cli_uptodate(uptodate)
@@ -284,5 +289,18 @@ impl CliPresetProject {
             archive.plate_instances.clear();
         }
         Ok(processed)
+    }
+
+    /// `OrcaSlicer.cpp:2988-3003`: the saved printer must be on the saved
+    /// process's printer list.
+    pub fn check_saved_process(&self) -> Result<(), SliceError> {
+        if self.is_bbl_family_3mf()
+            && self
+                .project()
+                .is_some_and(|project| !project.documents().embedded_process_compatible)
+        {
+            return Err(SliceError::ProcessNotCompatible);
+        }
+        Ok(())
     }
 }

@@ -40,7 +40,7 @@ fn raw_tokens(value: &RawConfigValue) -> Vec<String> {
     }
 }
 
-pub(in crate::project::export) fn complete_preset_groups(
+pub(crate) fn complete_preset_groups(
     raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
     filament_count: usize,
 ) {

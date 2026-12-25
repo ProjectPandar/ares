@@ -234,7 +234,7 @@ fn load_project_from_archive(
     } else if root_is_bbl_family && retained_defaults.is_none() {
         settings::initialize_bbl_family_defaults(&mut project_settings_raw);
     }
-    let embedded_raw =
+    let mut embedded_raw =
         (capture_cli_metadata && project_settings_present).then(|| project_settings_raw.clone());
     let upward_source = if !capture_cli_metadata || !root_is_bbl_family || !project_settings_present
     {
@@ -245,17 +245,29 @@ fn load_project_from_archive(
             .map_err(|error| error.to_string())
     };
     settings::normalize_embedded(&mut project_settings_raw, &mut substitutions);
-    // OrcaSlicer.cpp:1899 creates the missing definition default in the
-    // loaded config; the key then counts as project-present for preset refresh.
-    if root_is_bbl_family && !project_settings_raw.contains_key("printable_area") {
-        let definition = crate::option_definition("printable_area")
-            .expect("printable_area has a definition default");
-        let default = crate::options::json_deserialize::decode(
-            definition.kind,
-            definition.default_wire_value,
-        )
-        .map_err(SliceError::InvalidInput)?;
-        project_settings_raw.insert("printable_area".to_owned(), default);
+    // OrcaSlicer.cpp:1804-1808,1899 create the missing definition defaults in the
+    // loaded config; the keys then count as project-present for preset refresh.
+    if root_is_bbl_family {
+        for key in [
+            "printer_model",
+            "printer_extruder_variant",
+            "print_extruder_variant",
+            "printable_area",
+        ] {
+            if project_settings_raw.contains_key(key) {
+                continue;
+            }
+            let definition = crate::option_definition(key).expect("registered definition default");
+            let default = crate::options::json_deserialize::decode(
+                definition.kind,
+                definition.default_wire_value,
+            )
+            .map_err(SliceError::InvalidInput)?;
+            project_settings_raw.insert(key.to_owned(), default.clone());
+            if let Some(raw) = embedded_raw.as_mut() {
+                raw.insert(key.to_owned(), default);
+            }
+        }
     }
     // OrcaSlicer.cpp:1899-1910 captures the saved bed from the post-load
     // config after Config.cpp:905-990 / handle_legacy truncation.

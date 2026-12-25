@@ -156,6 +156,12 @@ pub(super) fn facts(
         ArchiveSource::Saved { config, .. } => {
             let mut raw = raw.clone();
             if !matches!(config, SavedArchiveConfig::Secure) {
+                if traversal.project.documents().bbl_family_3mf {
+                    crate::project::export::complete_preset_groups(
+                        &mut raw,
+                        traversal.project.cli_filament_count(),
+                    );
+                }
                 crate::project::write_flush(&mut raw, settings, traversal.project.settings());
                 // OrcaSlicer.cpp:4250-4259 completes absent filament variant
                 // defaults and lays singletons out to the variant map.
