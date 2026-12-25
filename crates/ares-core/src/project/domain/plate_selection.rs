@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::{ImportScope, Project};
 use crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides;
-use crate::project::plate_bounds;
+use crate::project::{plate_bounds, raw_settings::ProjectSettingsRaw};
 use crate::{ConfigOverrides, ProjectSettings, SliceError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,8 +81,25 @@ impl Project {
         deserialize_config_values_ref_with_overrides(&values, overrides)
             .map_err(SliceError::InvalidInput)?
             .apply_present(&mut self.settings);
-        self.documents.project_settings_raw.extend(values);
+        for (key, value) in values {
+            let raw = &mut self.documents.project_settings_raw;
+            let global = raw.get(&key).cloned();
+            raw.insert(key.clone(), value);
+            self.cli_plate_replaced.push((key, global));
+        }
         Ok(())
+    }
+
+    /// The settings of the whole project, without the values of the sliced plate.
+    pub(crate) fn cli_global_settings_raw(&self) -> ProjectSettingsRaw {
+        let mut raw = self.documents.project_settings_raw.clone();
+        for (key, global) in &self.cli_plate_replaced {
+            match global {
+                Some(value) => raw.insert(key.clone(), value.clone()),
+                None => raw.remove(key),
+            }
+        }
+        raw
     }
 
     pub(crate) fn apply_assembly_plate_settings(
@@ -259,6 +276,7 @@ impl Project {
             next_object_id: self.next_object_id,
             next_volume_id: self.next_volume_id,
             cli_used_filaments: self.cli_used_filaments.clone(),
+            cli_plate_replaced: self.cli_plate_replaced.clone(),
         })
     }
 }
