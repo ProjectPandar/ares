@@ -63,7 +63,7 @@
             support_layers,
             group_end == merged.len(),
         );
-        group_start = group_end;
+        group_start = group_end; motion::tool_selection::enter_config_layer(state, traversal, cooling_layer_index);
         let spiral_last_layer = group::spiral_last_layer(traversal, &entries, merged.len());
         status_layer += 1; // One status per scheduled layer (`GCode.cpp:5149,5248`).
         slicer.set_status(80, format_args!("Generating G-code: layer {status_layer}"), 0);
