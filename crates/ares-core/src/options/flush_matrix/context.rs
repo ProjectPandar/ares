@@ -49,6 +49,21 @@ impl PreparationContext {
         Ok(Self::new(count, loaded.nozzle_volume_type, overrides))
     }
 
+    /// `OrcaSlicer.cpp:1544,1759,1824-1838,3441`: only a BBL-family 3MF seeds
+    /// `current_extruder_count` and `current_nozzle_volume_type` from the
+    /// archive; non-BBL 3MFs keep the CLI defaults (`1`, `[Standard]`).
+    pub(crate) fn capture_for_project(
+        raw: &ProjectSettingsRaw,
+        bbl_family_3mf: bool,
+        overrides: &ConfigOverrides,
+    ) -> Result<Self, SliceError> {
+        if bbl_family_3mf {
+            Self::capture(raw, overrides)
+        } else {
+            Ok(Self::new(1, Vec::new(), overrides))
+        }
+    }
+
     /// Captures the pre-CLI-extra nozzle count (`OrcaSlicer.cpp:3337`) from
     /// the merged loaded config before `m_extra_config` applies (`:4168`).
     pub(crate) fn bind_loaded_nozzle_count(

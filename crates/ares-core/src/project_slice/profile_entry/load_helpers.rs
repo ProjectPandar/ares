@@ -64,8 +64,9 @@ pub(crate) fn saved_model(
     ),
     crate::SliceError,
 > {
-    let preparation = crate::options::flush_matrix::PreparationContext::capture(
+    let preparation = crate::options::flush_matrix::PreparationContext::capture_for_project(
         &model.documents().project_settings_raw,
+        model.documents().bbl_family_3mf,
         source.overrides,
     )?;
     crate::Project::with_3mf_profiles(

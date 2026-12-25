@@ -157,10 +157,12 @@ impl<'a> ProjectInput<'a> {
                 if let Some(refresh) = refresh
                     && decision == crate::ThreeMfImportDecision::Project
                 {
-                    let preparation = crate::options::flush_matrix::PreparationContext::capture(
-                        &model.documents().project_settings_raw,
-                        overrides,
-                    )?;
+                    let preparation =
+                        crate::options::flush_matrix::PreparationContext::capture_for_project(
+                            &model.documents().project_settings_raw,
+                            model.documents().bbl_family_3mf,
+                            overrides,
+                        )?;
                     refresh.with_opened(opened).apply_to_project(
                         model.copy_for_slice(),
                         preparation,

@@ -86,8 +86,9 @@ pub(crate) fn saved_export_from_project(
     }
     if options.arrange {
         let overrides = crate::ConfigOverrides::default();
-        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+        let preparation = crate::options::flush_matrix::PreparationContext::capture_for_project(
             &project.documents().project_settings_raw,
+            project.documents().bbl_family_3mf,
             &overrides,
         )?;
         project = crate::plater::arrange_cli_saved_project(

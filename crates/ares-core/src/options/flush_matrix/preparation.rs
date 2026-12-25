@@ -166,12 +166,13 @@ pub(crate) fn rebuild_matrix(
             .0
             .resize(new_nozzle_count, OrcaFloat(1.0));
     }
-    // A short stored type vector with a malformed supplied matrix is the
-    // scalar UB shape (`o8-x2d-scalar-flush-context`) when a head beyond the
-    // stored types has printer variants of its own: decline reconstruction and
-    // let the downstream matrix-size authority reject the preserved matrix.
-    // Printers whose extra heads have no matching variant (ARD-0129) and
-    // well-formed supplied matrices reconstruct with `dataset`.
+    // Only a same-nozzle short stored type vector with a malformed supplied
+    // matrix is the scalar UB shape (`o8-x2d-scalar-flush-context`) when a
+    // head beyond the stored types has printer variants of its own: decline
+    // reconstruction and let the downstream matrix-size authority reject the
+    // preserved matrix. A nozzle-count change always rebuilds at
+    // `OrcaSlicer.cpp:3866`, as do printers whose extra heads have no matching
+    // variant (ARD-0129) and well-formed supplied matrices.
     let malformed_supplied = raw.contains_key("flush_volumes_matrix")
         && settings.project.print.flush_volumes_matrix.0.len()
             != new_nozzle_count * colors.len() * colors.len();
@@ -180,7 +181,11 @@ pub(crate) fn rebuild_matrix(
     let has_variant_without_type = types.len() < new_nozzle_count
         && (ids.len() < printer.printer_extruder_variant.0.len()
             || ids.iter().any(|id| id.0 > types.len() as i32));
-    if requires_dataset && malformed_supplied && has_variant_without_type {
+    if requires_dataset
+        && malformed_supplied
+        && has_variant_without_type
+        && context.current_nozzle_count == new_nozzle_count
+    {
         return Ok(());
     }
     let datasets = requires_dataset.then(|| {

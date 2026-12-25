@@ -252,8 +252,9 @@ pub(in crate::project::export) fn finish_plain_load(
     }
     let (project, orders) = if arrange_enabled {
         let overrides = crate::ConfigOverrides::default();
-        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+        let preparation = crate::options::flush_matrix::PreparationContext::capture_for_project(
             &project.documents().project_settings_raw,
+            project.documents().bbl_family_3mf,
             &overrides,
         )?;
         crate::plater::arrange_cli_plain_project_with_order(

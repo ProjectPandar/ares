@@ -283,9 +283,10 @@ fn load_project_from_archive(
     let embedded_process_compatible =
         crate::project_slice::compatibility::reject_incompatible_process(&project_settings_raw)
             .is_ok();
-    // CLI:1704 captures the old configuration before user edits.
-    let preparation = crate::options::flush_matrix::PreparationContext::capture(
+    // CLI:1544,1759,1824-1838 captures the old configuration only for BBL-family 3MFs.
+    let preparation = crate::options::flush_matrix::PreparationContext::capture_for_project(
         &project_settings_raw,
+        root_is_bbl_family,
         overrides,
     )?;
     let sparse_settings = if capture_cli_metadata {
