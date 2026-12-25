@@ -22,6 +22,7 @@ pub(super) fn run(
     args: &SliceArgs,
     diagnostics: &mut DiagnosticLog,
     write_report: bool,
+    warnings: Option<&mut crate::PositionalWarnings>,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
@@ -52,6 +53,7 @@ pub(super) fn run(
     export(
         ExportRequest {
             diagnostics,
+            warnings,
             inputs: &args.inputs,
             outputdir,
             export_stls: args.export_stls.as_deref(),
@@ -116,13 +118,19 @@ fn export(
     let arranged = !args.arrange.disabled() && all_stl_or_plain && !saved_any && !files.is_empty();
     let saved_presets =
         saved_any && (!args.load_settings.is_empty() || !args.load_filaments.is_empty());
+    validate::record_saved_warnings(
+        args.inputs,
+        &report_path,
+        args.warnings.as_deref_mut(),
+        admission,
+    );
     let loaded = if arranged || saved_presets {
         Some(load_presets(
             args.datadir,
             (&args.load_settings, &args.load_filaments),
             (&mut args.overrides, args.adopt_stl),
             &report_path,
-            &mut *args.diagnostics,
+            (&mut *args.diagnostics, args.warnings.as_deref_mut()),
         )?)
     } else {
         None
@@ -329,7 +337,7 @@ fn export(
             (&args.load_settings, &args.load_filaments),
             (&mut args.overrides, args.adopt_stl),
             &report_path,
-            &mut *args.diagnostics,
+            (&mut *args.diagnostics, args.warnings.as_deref_mut()),
         )?,
     };
     if raw_stl && all_stl && (!args.load_settings.is_empty() || !args.load_filaments.is_empty()) {
@@ -384,6 +392,7 @@ fn export(
     validate::write_report(
         &report_path,
         &upward_machines,
+        args.warnings,
         args.write_report,
         args.strict_mode,
     );

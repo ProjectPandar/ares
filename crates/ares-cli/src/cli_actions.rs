@@ -19,14 +19,14 @@ pub(super) async fn run_slice_command(
     // The slice subcommand has no diagnostic options, matching its plate path.
     let mut diagnostics = diagnostics::DiagnosticLog::silent();
     if args.selection.is_none() {
-        return export_stl::run(args, &mut diagnostics, true, admission);
+        return export_stl::run(args, &mut diagnostics, true, Some(warnings), admission);
     }
     if args.actions.before_slice(Action::ExportStl) {
-        export_stl::run(args, &mut diagnostics, false, admission)?;
+        export_stl::run(args, &mut diagnostics, false, None, admission)?;
         return run_slice(args, warnings, admission).await;
     }
     run_slice(args, warnings, admission).await?;
-    export_stl::run(args, &mut diagnostics, false, admission)
+    export_stl::run(args, &mut diagnostics, false, None, admission)
 }
 
 pub(super) async fn run_direct_export_stl_slice(
@@ -35,9 +35,9 @@ pub(super) async fn run_direct_export_stl_slice(
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     if direct.actions.before_slice(Action::ExportStl) {
-        export_stl::run_direct_with_report(direct, false, admission)?;
+        export_stl::run_direct_with_report(direct, false, None, admission)?;
         return direct_stl::run(direct, warnings, admission).await;
     }
     direct_stl::run(direct, warnings, admission).await?;
-    export_stl::run_direct_with_report(direct, false, admission)
+    export_stl::run_direct_with_report(direct, false, None, admission)
 }

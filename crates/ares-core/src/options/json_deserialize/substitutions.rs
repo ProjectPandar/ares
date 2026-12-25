@@ -217,26 +217,9 @@ pub(crate) fn normalize_unknown_wire_substitutions(
             continue;
         };
         match definition.kind {
-            OptionValueKind::Bool => {
-                let RawConfigValue::Text(text) = value else {
+            OptionValueKind::Bool | OptionValueKind::Bools | OptionValueKind::BoolsNullable => {
+                let Some(wire) = wire_value(definition.kind, value) else {
                     continue;
-                };
-                let Some(new_value) = substitute_bool_wire(definition, text) else {
-                    continue;
-                };
-                substitutions.push(ConfigSubstitution::new(key, text, &new_value));
-                *value = RawConfigValue::Text(new_value);
-            }
-            OptionValueKind::Bools | OptionValueKind::BoolsNullable => {
-                let wire = match value {
-                    RawConfigValue::Text(text) => text.clone(),
-                    RawConfigValue::List(items) if is_string_array(items) => {
-                        match encode_array(definition.kind, items) {
-                            Ok(wire) => wire,
-                            Err(_) => continue,
-                        }
-                    }
-                    _ => continue,
                 };
                 let Some(new_value) = substitute_bool_wire(definition, &wire) else {
                     continue;
@@ -245,7 +228,7 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                 *value = RawConfigValue::Text(new_value);
             }
             OptionValueKind::Enum => {
-                let RawConfigValue::Text(text) = value else {
+                let Some(wire) = wire_value(definition.kind, value) else {
                     continue;
                 };
                 // Scalar coEnum substitution (`Config.cpp:657-676`): a key
@@ -259,24 +242,24 @@ pub(crate) fn normalize_unknown_wire_substitutions(
                 let type_keys = definition
                     .enum_type_keys
                     .or_else(|| option_metadata(key).map(|metadata| metadata.enum_values));
-                if type_keys.is_none_or(|keys| keys.contains(&text.trim())) {
+                if type_keys.is_none_or(|keys| keys.contains(&wire.trim())) {
                     continue;
                 }
-                substitutions.push(ConfigSubstitution::new(key, text, definition.default_value));
+                substitutions.push(ConfigSubstitution::new(
+                    key,
+                    &wire,
+                    definition.default_value,
+                ));
                 *value = RawConfigValue::Text(definition.default_value.to_owned());
             }
             OptionValueKind::Enums | OptionValueKind::EnumsNullable => {
-                let wire = match value {
-                    // An empty vector is a valid vector (no substitution).
-                    RawConfigValue::Text(text) if !text.is_empty() => text.clone(),
-                    RawConfigValue::List(items) if is_string_array(items) => {
-                        match encode_array(definition.kind, items) {
-                            Ok(wire) => wire,
-                            Err(_) => continue,
-                        }
-                    }
-                    _ => continue,
+                let Some(wire) = wire_value(definition.kind, value) else {
+                    continue;
                 };
+                // An empty vector is a valid vector (no substitution).
+                if wire.is_empty() {
+                    continue;
+                }
                 let Some(metadata) = option_metadata(key) else {
                     continue;
                 };
@@ -311,6 +294,17 @@ pub(crate) fn normalize_unknown_wire_substitutions(
         }
     }
     substitutions
+}
+
+/// `Config.cpp:886-990`: flattens JSON string arrays before scalar or vector deserialization.
+fn wire_value(kind: OptionValueKind, value: &RawConfigValue) -> Option<Cow<'_, str>> {
+    match value {
+        RawConfigValue::Text(text) => Some(Cow::Borrowed(text.as_str())),
+        RawConfigValue::List(items) if is_string_array(items) => {
+            encode_array(kind, items).ok().map(Cow::Owned)
+        }
+        _ => None,
+    }
 }
 
 /// `ConfigHelpers::enum_looks_like_true_value` (`Config.hpp:96-99`).

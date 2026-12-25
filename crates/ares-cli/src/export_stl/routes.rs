@@ -10,6 +10,7 @@ pub(crate) fn requested(args: &SliceArgs) -> bool {
 
 pub(crate) fn run_direct(
     args: &mut DirectSliceArgs,
+    warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
@@ -17,7 +18,7 @@ pub(crate) fn run_direct(
         .selection
         .is_none()
         .then(|| crate::progress_pipe::ProgressPipe::start_project(args));
-    let result = super::run_direct_with_report(args, true, admission);
+    let result = super::run_direct_with_report(args, true, Some(warnings), admission);
     #[cfg(target_os = "linux")]
     if result.is_ok()
         && let Some(pipe) = pipe
@@ -31,6 +32,7 @@ pub(crate) fn run_direct(
 pub(crate) fn run_direct_with_report(
     args: &mut DirectSliceArgs,
     write_report: bool,
+    warnings: Option<&mut crate::PositionalWarnings>,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     let outputdir = args.outputdir.as_deref().unwrap_or_else(|| Path::new("."));
@@ -87,6 +89,7 @@ pub(crate) fn run_direct_with_report(
     super::export(
         ExportRequest {
             diagnostics: &mut args.diagnostics,
+            warnings,
             inputs: &args.inputs,
             outputdir,
             export_stls: args.export_stls.as_deref(),

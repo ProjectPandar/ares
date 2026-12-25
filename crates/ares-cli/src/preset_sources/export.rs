@@ -275,14 +275,14 @@ fn sanitize_read_file(
             log.preset_invalid_json_type(label, &key);
         }
     }
-    if !substitutions.is_empty() {
+    if !substitutions.is_empty()
+        && let Some(warnings) = ctx.warnings.as_deref_mut()
+    {
         eprint!(
             "{}",
             crate::failure::substitution_warnings(label, &substitutions)
         );
-        if let Some(warnings) = ctx.warnings.as_deref_mut() {
-            warnings.record_substitutions(label, ctx.report, &substitutions);
-        }
+        warnings.record_substitutions(label, ctx.report, &substitutions);
     }
     file.json = sanitized_json;
     Ok(())

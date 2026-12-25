@@ -134,6 +134,9 @@ pub(super) async fn run_direct(
         } else {
             None
         }
+    } else if saved_input && let Some(project) = admission.project() {
+        warnings.record(&args.inputs[0], &version_report, project.substitutions());
+        None
     } else {
         None
     };
@@ -271,7 +274,7 @@ pub(super) async fn run_direct(
             args,
             (&bytes, &filename),
             presets,
-            (warnings, &version_report),
+            &version_report,
             (&mut upward_report, &mut completed, &overrides, &pipe),
         )?
     }
