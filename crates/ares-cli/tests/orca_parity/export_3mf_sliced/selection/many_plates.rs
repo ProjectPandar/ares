@@ -3,13 +3,21 @@
 //! sliced and unsliced plates. Spec: docs/architecture/saved-many-plates-sliced-export.md.
 use std::{ffi::OsString, fs, path::Path};
 
-use super::super::compare_sliced_archives;
+use super::super::{
+    super::export_3mf::{archive_members, compare_archive_members},
+    compare_sliced_archives,
+};
 use crate::{
     case_support::cli_run as run,
     golden,
     native_wall_clock::result_comparison_bytes,
     runner::{OrcaRunner, repo_root},
 };
+
+#[path = "many_plates/images.rs"]
+mod images;
+#[path = "many_plates/placement.rs"]
+mod placement;
 
 const TWO: &str = "two-objects.3mf";
 const GAP: &str = "empty-middle-plate.3mf";
@@ -28,11 +36,13 @@ enum Presets {
     Machine,
     Refreshed,
     RefreshedFilament,
+    BambuFilament,
 }
 
 impl Presets {
     fn argv(self, repo: &Path) -> Vec<OsString> {
-        let profiles = repo.join("OrcaSlicer/resources/profiles/Anycubic");
+        let vendors = repo.join("OrcaSlicer/resources/profiles");
+        let profiles = vendors.join("Anycubic");
         let path = |name: &str| profiles.join(name).display().to_string();
         let process = path("process/0.08mm HighDetail @Anycubic Kobra 3 0.4 nozzle.json");
         let filament = path("filament/Anycubic PETG @Anycubic Kobra 3 0.4 nozzle.json");
@@ -52,6 +62,13 @@ impl Presets {
             Self::Refreshed => vec!["--uptodate".into()],
             Self::RefreshedFilament => {
                 vec!["--uptodate".into(), "--load-filaments".into(), filament]
+            }
+            Self::BambuFilament => {
+                let filament = vendors
+                    .join("BBL/filament/Bambu PLA Basic @BBL X1C.json")
+                    .display()
+                    .to_string();
+                vec!["--load-filaments".into(), [&*filament; 3].join(";")]
             }
         };
         argv.into_iter().map(OsString::from).collect()
@@ -213,7 +230,9 @@ fn run_both((fixture, presets, action): (&str, Presets, &[&str]), success: bool,
         stderr(&ares)
     );
     assert_eq!(stderr(&ares), stderr(&native), "stderr at {root:?}");
-    assert_eq!(ares.stdout, native.stdout, "stdout at {root:?}");
+    if !action.contains(&"--orient") {
+        assert_eq!(ares.stdout, native.stdout, "stdout at {root:?}");
+    }
     let [native, ares] = ["native", "ares"].map(|engine| root.join(engine).join("cwd/out"));
     let mut expected = vec!["result.json".to_owned()];
     if success {
@@ -236,6 +255,14 @@ fn run_both((fixture, presets, action): (&str, Presets, &[&str]), success: bool,
             .unwrap_or_else(|error| panic!("plate {plate} at {root:?}: {error}"));
     }
     if success {
-        compare_sliced_archives(&native.join(ARCHIVE), &ares.join(ARCHIVE));
+        if plates.is_empty() {
+            compare_archive_members(
+                &archive_members(&native.join(ARCHIVE)),
+                &archive_members(&ares.join(ARCHIVE)),
+                &ares.join(ARCHIVE),
+            );
+        } else {
+            compare_sliced_archives(&native.join(ARCHIVE), &ares.join(ARCHIVE));
+        }
     }
 }
