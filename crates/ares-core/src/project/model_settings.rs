@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, de::Error as _};
 
 use crate::options::{ObjectOptionOverrides, RegionOptionOverrides};
-use crate::{SliceError, Transform3d};
+use crate::{ConfigSubstitution, SliceError, Transform3d};
 
 mod object_metadata;
 pub(crate) mod parametric;
@@ -67,6 +67,7 @@ pub(crate) struct ObjectSettings {
     pub overrides: ObjectOptionOverrides,
     pub region_overrides: RegionOptionOverrides,
     pub options: Vec<Metadata>,
+    pub substitutions: Vec<ConfigSubstitution>,
     pub parts: Vec<PartSettings>,
 }
 
@@ -136,6 +137,7 @@ pub(crate) struct PartSettings {
     pub(super) source_provenance: SourceProvenance,
     /// Known options that `region_overrides` has no field for.
     pub other_options: Vec<Metadata>,
+    pub substitutions: Vec<ConfigSubstitution>,
     // `precise_seam_config:`-prefixed entries held aside until the
     // volume's final type is known (bbs_3mf.cpp:5438-5439,5467-5478).
     pub dormant_metadata: Vec<Metadata>,

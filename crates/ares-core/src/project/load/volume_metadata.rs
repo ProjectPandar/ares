@@ -1,5 +1,5 @@
 use crate::{
-    SliceError,
+    ConfigSubstitution, SliceError,
     options::{RegionOptionOverrides, deserialize_region_model_field},
     project::{
         PreciseSeamType, ProjectVolumeType, Transform3d,
@@ -24,6 +24,7 @@ pub(crate) struct SelectedVolumeMetadata {
     pub(crate) mesh_statistics: MeshStatistics,
     pub(in crate::project) source_provenance: SourceProvenance,
     pub(crate) other_options: Vec<Metadata>,
+    pub(crate) substitutions: Vec<ConfigSubstitution>,
     pub(crate) emboss_shape: Option<EmbossShape>,
     pub(crate) text_configuration: Option<TextConfiguration>,
 }
@@ -51,6 +52,7 @@ pub(super) fn select(
                 mesh_statistics: MeshStatistics::default(),
                 source_provenance: SourceProvenance::default(),
                 other_options: Vec::new(),
+                substitutions: Vec::new(),
                 emboss_shape: None,
                 text_configuration: None,
             })
@@ -61,6 +63,14 @@ pub(super) fn select(
 
 pub(super) fn validate(part: &PartSettings) -> Result<(), SliceError> {
     from_part(part).map(|_| ())
+}
+
+pub(super) fn collect_substitutions(
+    part: &PartSettings,
+    substitutions: &mut Vec<ConfigSubstitution>,
+) -> Result<(), SliceError> {
+    substitutions.extend(from_part(part)?.substitutions);
+    Ok(())
 }
 
 fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> {
@@ -94,6 +104,7 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
         None
     };
     let mut region_overrides = part.region_overrides.clone();
+    let mut substitutions = part.substitutions.clone();
     if precise_seam.is_some() {
         for (key, value) in part.dormant_metadata.iter().filter_map(|entry| {
             entry
@@ -102,7 +113,12 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
                 .filter(|key| !key.is_empty())
                 .map(|key| (key, &entry.value))
         }) {
-            deserialize_region_model_field(key.to_owned(), value.clone(), &mut region_overrides)?;
+            deserialize_region_model_field(
+                key.to_owned(),
+                value.clone(),
+                &mut region_overrides,
+                Some(&mut substitutions),
+            )?;
         }
     }
     Ok(SelectedVolumeMetadata {
@@ -117,6 +133,7 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
         mesh_statistics: part.mesh_stat.clone().unwrap_or_default(),
         source_provenance: part.source_provenance.clone(),
         other_options: part.other_options.clone(),
+        substitutions,
         emboss_shape: part.emboss_shape.clone(),
         text_configuration: part.text_configuration.clone(),
     })

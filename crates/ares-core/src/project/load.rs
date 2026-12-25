@@ -1,6 +1,6 @@
 mod archive;
 mod config_substitution;
-pub use config_substitution::ConfigSubstitution;
+pub use config_substitution::{ConfigSubstitution, project_config_substitutions};
 mod assemble;
 pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
 pub(crate) use archive::{is_bbl_family_metadata, is_published_3mf_metadata};
@@ -47,21 +47,6 @@ const SLICE_INFO_PATH: &str = "Metadata/slice_info.config";
 const FILAMENT_SEQUENCE_PATH: &str = "Metadata/filament_sequence.json";
 const PROJECT_SETTINGS_PATH: &str = "Metadata/project_settings.config";
 const LAYER_HEIGHT_PROFILE_PATH: &str = "Metadata/layer_heights_profile.txt";
-
-/// The substitutions the 3MF load makes in the project settings
-/// (`config_substitutions` of `Model::read_from_file`, `OrcaSlicer.cpp:1737-1758`), which the CLI
-/// reports after the load (`cli_report_config_substitutions`, `:1992`). `load_from_json` hands
-/// each value to `handle_legacy` before `set_deserialize_raw` substitutes it (`set_deserialize_nothrow`, `Config.cpp:596-611`), so
-/// a legacy token (`enable_arc_fitting` "0") is translated, not substituted.
-pub fn project_config_substitutions(
-    input: impl AsRef<[u8]>,
-) -> Result<Vec<ConfigSubstitution>, SliceError> {
-    let mut archive = ProjectArchive::open(input.as_ref(), ArchiveLimits::PROJECT)?;
-    let (mut raw, mut substitutions) =
-        settings::read_project_settings(&mut archive)?.unwrap_or_default();
-    settings::normalize_embedded(&mut raw, &mut substitutions);
-    Ok(substitutions)
-}
 
 pub fn load_project(input: impl AsRef<[u8]>) -> Result<Project, SliceError> {
     load_project_with(input, &crate::ConfigOverrides::default())
@@ -305,8 +290,13 @@ fn load_project_from_archive(
     let (project_settings_raw, settings) =
         settings::resolve(project_settings_raw, overrides, retained_defaults)?;
 
-    let (mut models, mut objects) =
-        assemble::project_domain(&graph, &metadata, &model_settings, saved_filament_limit)?;
+    let (mut models, mut objects) = assemble::project_domain(
+        &graph,
+        &metadata,
+        &model_settings,
+        saved_filament_limit,
+        &mut substitutions,
+    )?;
     let split = archive::split_loaded_copies(
         &graph,
         &mut models,
@@ -319,7 +309,8 @@ fn load_project_from_archive(
     super::domain::normalize_volume_offsets(&mut objects);
     let unsupported_cut_information =
         super::cut_information::load(archive, &archive_paths, &mut objects)?;
-    super::layer_config_ranges::load(archive, &archive_paths, &mut objects)?;
+    super::layer_config_ranges::load(archive, &archive_paths, &mut objects, &mut substitutions)?;
+    ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
     super::brim_ear_points::load(archive, &archive_paths, &mut objects)?;
     let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;

@@ -231,6 +231,7 @@ fn decode_height_ranges(source: &[HeightRange]) -> Result<Vec<LayerConfigRange>,
                 .range_params
                 .iter()
                 .map(|(key, value)| (key.clone(), value.clone())),
+            None,
         )
     }))
     .map_err(|error| AssemblyError::Data(error.to_string()))
@@ -259,7 +260,7 @@ fn apply_print_params(
     region: &mut RegionOptionOverrides,
 ) -> Result<(), AssemblyError> {
     for (key, value) in params {
-        deserialize_object_model_field(key.clone(), value.clone(), object, region)
+        deserialize_object_model_field(key.clone(), value.clone(), object, region, None)
             .map_err(|error| AssemblyError::Data(error.to_string()))?;
     }
     Ok(())
