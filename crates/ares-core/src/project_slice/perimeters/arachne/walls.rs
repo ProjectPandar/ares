@@ -272,21 +272,17 @@ pub(in crate::project_slice) fn surface_infill_boundary(
     } else {
         spacings.perimeter_spacing
     };
-    // `PerimeterGenerator.cpp:2490-2497`: retain the top overlap before
-    // replacing the ordinary inset with its selected wall overlap.
-    let top_inset = scale
-        .scaled_delta(scale.unscale(base_inset) * overlaps.top_bottom_infill_wall_overlap / 100.0)
-        as i64;
-    let overlap_factor = if top_or_bottom {
-        overlaps.top_bottom_infill_wall_overlap / 100.0
+    // `coord_t(scale_(get_abs_value(unscale<double>(inset))))`
+    // (`PerimeterGenerator.cpp:3117-3135`): the truncation after the round trip
+    // through millimetres can lose one unit of an exact product.
+    let overlap =
+        |percent: f64| scale.scaled_delta(scale.unscale(base_inset) * percent / 100.0) as i64;
+    let top_inset = overlap(overlaps.top_bottom_infill_wall_overlap);
+    let inset = if top_or_bottom {
+        top_inset
     } else {
-        overlaps.infill_wall_overlap / 100.0
+        overlap(overlaps.infill_wall_overlap)
     };
-    // `coord_t(scale_(...get_abs_value(...)))` (`PerimeterGenerator.cpp:2492-2501`):
-    // the overlap percentage product truncates to the integer domain before it
-    // feeds the offset delta, keeping `inset + min/2` on upstream's rounding
-    // grid.
-    let inset = (overlap_factor * base_inset as f64) as i64;
     // Simplify infill contours and collapse narrow areas
     // (`PerimeterGenerator.cpp:2495-2502`).
     let mut polygons = Vec::new();
