@@ -172,7 +172,7 @@ pub(super) async fn run(
             {
                 let presets = presets::load(&mut project, refresh, files, &mut args.diagnostics)?;
                 let invalid = ((*selection, *total), args.repetitions.unwrap_or(1) > 1);
-                presets.invalid_plate(&mut args.diagnostics, invalid, &output)?
+                presets.invalid_plate((&mut args.diagnostics, args.uptodate), invalid, &output)?
             } else {
                 Vec::new()
             };
@@ -277,10 +277,9 @@ pub(super) async fn run(
             diagnostics.borrow_mut().project_vendors(
                 source.as_ref(),
                 (&[], &[], None),
-                (refresh.as_deref(), catalog.as_deref()),
+                (refresh.as_deref(), catalog.as_deref(), args.uptodate),
                 None,
             );
-            diagnostics.borrow_mut().variant_misses(refresh.as_deref());
             let mut sink = directory.map_or(PlateSink::Discard, |_| {
                 PlateSink::File(AtomicFileSink::for_plate(output.clone(), &open))
             });

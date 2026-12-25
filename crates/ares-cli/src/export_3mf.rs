@@ -3,9 +3,7 @@ use std::path::Path;
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
-    native_refresh::load_for_saved_export,
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
-    settings_export::saved_export,
 };
 
 mod archive;
@@ -192,6 +190,10 @@ pub(super) async fn run_direct(
         ) {
             Ok(imported) => {
                 technology?;
+                if args.uptodate {
+                    args.diagnostics
+                        .variant_misses(None, (presets.settings, presets.loaded_sources));
+                }
                 stl::export_stl(
                     (filename, imported, args.repair == Some(true)),
                     (presets, &overrides),
@@ -218,34 +220,13 @@ pub(super) async fn run_direct(
         let source = project
             .upward_source()
             .map_err(|error| failed(error.to_string()))?;
-        let mut log = std::mem::replace(
-            &mut args.diagnostics,
-            crate::diagnostics::DiagnosticLog::silent(),
-        );
-        let request = saved_export(args, &version_report, &overrides);
-        let explicit_bbl = project.is_bbl_family_3mf()
-            && !args.uptodate
-            && (!presets.settings.is_empty() || !presets.filaments.is_empty());
-        let loaded = if explicit_bbl {
-            crate::native_refresh::load_for_explicit_saved(
-                &request,
-                source,
-                &presets,
-                Some(&mut log),
-            )
-            .map(|refresh| (refresh, None))
-        } else {
-            load_for_saved_export(&request, source, &presets, Some(&mut log))
-        };
-        args.diagnostics = log;
-        let (refresh, catalog) = loaded?;
+        let (refresh, catalog) = crate::native_refresh::load_whole_project(
+            args,
+            (project.is_bbl_family_3mf(), source),
+            &presets,
+            &version_report,
+        )?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
-        args.diagnostics.project_vendors(
-            source,
-            (presets.settings, presets.filaments, presets.loaded_sources),
-            (refresh.as_ref(), catalog.as_ref()),
-            None,
-        );
         let pending = crate::settings_export::prepare(args, &version_report, &overrides)?;
         crate::settings_export::finish(pending)?;
         project.export_with_refresh_and_overrides(

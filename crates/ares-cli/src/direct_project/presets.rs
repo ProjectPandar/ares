@@ -23,7 +23,7 @@ pub(super) enum ProjectPresets<'a> {
 impl ProjectPresets<'_> {
     pub(super) fn invalid_plate(
         &self,
-        diagnostics: &mut DiagnosticLog,
+        (diagnostics, uptodate): (&mut DiagnosticLog, bool),
         ((selection, total), repetitions): ((i32, usize), bool),
         output: &Path,
     ) -> Result<Vec<String>, CliFailure> {
@@ -37,7 +37,7 @@ impl ProjectPresets<'_> {
             diagnostics.project_vendors(
                 source.as_ref(),
                 (&[], &[], None),
-                (refresh.as_deref(), catalog.as_deref()),
+                (refresh.as_deref(), catalog.as_deref(), uptodate),
                 None,
             );
         }
