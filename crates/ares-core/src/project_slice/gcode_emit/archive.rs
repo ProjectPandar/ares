@@ -154,7 +154,7 @@ pub(super) fn facts(
         // bbs_3mf.cpp:8198-8204 writes the loaded config; options outside
         // FullPrintConfig stay absent unless a preset load supplied them.
         ArchiveSource::Saved { config, .. } => {
-            let mut raw = raw.clone();
+            let mut raw = traversal.project.cli_global_settings_raw();
             if !matches!(config, SavedArchiveConfig::Secure) {
                 crate::project::write_flush(&mut raw, settings, traversal.project.settings());
                 // OrcaSlicer.cpp:4250-4259 completes absent filament variant
