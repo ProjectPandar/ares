@@ -123,3 +123,29 @@ fn plain_two_plate_3mf_moved_5000_matches_native() {
     ];
     run_case("sweep-plain-plate-moved-5000-", inputs, &runner);
 }
+
+// `PartPlate.cpp:3284-3296`: the tower counts printable objects, also those partly outside.
+fn compare_tower_count(prefix: &str, file: &str) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let repo = super::repo_root();
+    let inputs = vec![
+        repo.join("tests/parity/stl-loaded-filament-ids-tower/cube20.stl")
+            .into_os_string(),
+        repo.join("tests/parity/plain-plate-membership")
+            .join(file)
+            .into_os_string(),
+    ];
+    run_case(prefix, inputs, &runner);
+}
+
+#[test]
+fn plain_3mf_object_that_is_not_printable_leaves_the_tower_count() {
+    compare_tower_count("sweep-plain-not-printable-", "plain-not-printable.3mf");
+}
+
+#[test]
+fn plain_3mf_object_partly_outside_stays_in_the_tower_count() {
+    compare_tower_count("sweep-plain-partly-outside-", "plain-partly-outside.3mf");
+}
