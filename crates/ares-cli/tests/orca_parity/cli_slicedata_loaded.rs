@@ -13,6 +13,8 @@ use crate::runner::OrcaRunner;
 
 #[path = "cli_slicedata_loaded_all_plates.rs"]
 mod all_plates;
+#[path = "cli_slicedata_loaded_diagnostics.rs"]
+mod diagnostics;
 #[path = "cli_slicedata_layer_swap.rs"]
 mod layer_swap;
 #[path = "cli_slicedata_loaded_objects.rs"]
