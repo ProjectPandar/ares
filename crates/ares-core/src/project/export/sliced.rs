@@ -206,13 +206,10 @@ impl<'a> CliSavedSlicedProject<'a> {
             && replacement.is_none()
             && !context.cli_arrange.forced()
             && context.cli_saved_transforms().is_empty();
-        // Forced arrange already adds its two IDs in `write_sliced_3mf_package`;
-        // only the automatic non-BBL arrange branch is missing here.
-        let auto_arrange = matches!(context.cli_arrange, crate::CliArrangeMode::Auto)
-            && !loaded.is_bbl_family_3mf();
+        // `write_sliced_3mf_package` adds `arranged_plate_object_offset(arranged)`
+        // (`OrcaSlicer.cpp:5619-5627`) for both forced and automatic non-BBL arrange.
         let first_id = saved_print_object_id(loaded.project(), plate_members)
-            .map_err(|detail| SliceError::InvalidInput(detail.into()))?
-            + u32::from(auto_arrange) * 2;
+            .map_err(|detail| SliceError::InvalidInput(detail.into()))?;
         // PartPlate.cpp:8480 carries the applied plate map into PlateData;
         // the sliced archive captures the same config vector for the
         // model-settings writer (`bbs_3mf.cpp:8512-8515`).
