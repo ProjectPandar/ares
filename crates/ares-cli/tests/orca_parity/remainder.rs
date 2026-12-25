@@ -21,5 +21,11 @@ mod export_settings_variant_layout;
 mod filament_overlay_slots;
 #[path = "input_file_errors.rs"]
 mod input_file_errors;
+#[path = "inspect_mesh_geometry.rs"]
+mod inspect_mesh_geometry;
+#[path = "inspect_mesh_planes.rs"]
+mod inspect_mesh_planes;
+#[path = "mstpp_routes.rs"]
+mod mstpp_routes;
 #[path = "uptodate_saved_matrix.rs"]
 mod uptodate_saved_matrix;
