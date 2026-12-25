@@ -12,6 +12,7 @@ pub(super) struct EmitStateInputs<'a> {
     pub(super) schedule: &'a mut layers::Schedule,
     pub(super) metadata: GenerationMetadata,
     pub(super) seed: u32,
+    pub(super) cancel: &'a crate::CancelToken,
     pub(super) brim: &'a [Option<brim::BrimPlan>],
     pub(super) skirt: Option<&'a skirt::SkirtPlan>,
     pub(super) first_layer_hull: Vec<Point>,
@@ -29,6 +30,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         schedule,
         metadata,
         seed,
+        cancel,
         brim,
         skirt,
         first_layer_hull,
@@ -152,8 +154,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
                 )
             })
             .transpose()?,
-        auto_lift: motion::auto_lift::AutoLift::prepare(traversal)
-            .map_err(|error| SliceError::InvalidInput(format!("auto lift geometry: {error:?}")))?,
+        auto_lift: motion::auto_lift::AutoLift::prepare(traversal, cancel)?,
         extruders,
         layered_group,
         current_nozzle_id: initial_nozzle_id,

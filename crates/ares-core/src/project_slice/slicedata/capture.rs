@@ -171,10 +171,7 @@ pub(in crate::project_slice) fn capture(
             .map(u64::from)
             .unwrap_or_else(|| u64::from(instance.labeled_id()));
         let overhangs =
-            crate::project_slice::gcode_emit::motion::overhang_expolygons(traversal, object_index)
-                .map_err(|error| {
-                    SliceError::InvalidInput(format!("overhang geometry: {error:?}"))
-                })?;
+            crate::project_slice::gcode_emit::motion::overhang_expolygons(traversal, object_index)?;
         let groups = crate::project_slice::gcode_emit::first_layer_groups(traversal, object_index)?;
         let records = &horizontal.objects[object_index].records;
         let layer_count = plan.layers.len();

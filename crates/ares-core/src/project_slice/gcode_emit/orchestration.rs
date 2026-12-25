@@ -201,6 +201,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         schedule: &mut schedule,
         metadata,
         seed: context.seed(),
+        cancel: context.cancel_ref(),
         brim: &brim,
         skirt: skirt.as_ref(),
         first_layer_hull,
