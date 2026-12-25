@@ -44,6 +44,8 @@ pub(in super::super) trait Volumes {
     ) -> Result<&[Polygon], Self::Error>;
 
     fn placeable_areas(&mut self, radius: Coord, layer: usize) -> Result<&[Polygon], Self::Error>;
+
+    fn report(&mut self, event: TreeSupportDiagnostic);
 }
 
 impl Volumes for TreeModelVolumes<'_> {
@@ -95,6 +97,10 @@ impl Volumes for TreeModelVolumes<'_> {
 
     fn placeable_areas(&mut self, radius: Coord, layer: usize) -> Result<&[Polygon], ClipperError> {
         TreeModelVolumes::placeable_areas(self, radius, layer)
+    }
+
+    fn report(&mut self, event: TreeSupportDiagnostic) {
+        TreeModelVolumes::report(self, event);
     }
 }
 
@@ -183,6 +189,10 @@ impl Volumes for Frozen<'_, '_> {
             }
             Err(_) => Err(Stop::NotCached),
         }
+    }
+
+    fn report(&mut self, event: TreeSupportDiagnostic) {
+        self.diagnostics.push(event);
     }
 }
 

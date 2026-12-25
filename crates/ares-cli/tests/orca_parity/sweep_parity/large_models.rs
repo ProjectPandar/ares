@@ -22,6 +22,8 @@ mod rectilinear_vertical_line_validation;
 mod short_travel_acceleration;
 #[path = "large_models/steep_overhang.rs"]
 mod steep_overhang;
+#[path = "large_models/tree_lost_branch_message.rs"]
+mod tree_lost_branch_message;
 
 /// Position of a preset in the list `preset_files` returns.
 #[derive(Clone, Copy, PartialEq)]
