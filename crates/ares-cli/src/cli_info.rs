@@ -122,7 +122,7 @@ pub(super) async fn dispatch_none(
         return crate::assembly::slice(&args, &mut diagnostics).await;
     }
     if direct.export_stl {
-        return run_export_stl_with_info(&mut direct, admission);
+        return run_export_stl_with_info(&mut direct, warnings, admission);
     }
     if direct.inspect_mesh.is_some() {
         return crate::mesh_inspect::run(direct, admission);
@@ -135,7 +135,7 @@ pub(super) async fn dispatch_none(
             print_info_only(&mut direct, admission)?;
             direct.info = false;
         } else {
-            return run(direct, admission);
+            return run(direct, warnings, admission);
         }
     }
     match direct.export_3mf.clone().as_deref() {
@@ -148,10 +148,17 @@ pub(super) async fn dispatch_none(
 
 fn info_text(
     args: &mut DirectSliceArgs,
+    mut warnings: Option<&mut crate::PositionalWarnings>,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
+    if let Some(warnings) = warnings.as_deref_mut()
+        && let Some(project) = admission.project()
+        && let Some(first) = args.inputs.first()
+    {
+        warnings.record(first, &report, project.substitutions());
+    }
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let has_stl = args
         .inputs
@@ -159,12 +166,12 @@ fn info_text(
         .any(|path| crate::input_extension(path).as_deref() == Some("stl"));
     let loaded = if has_presets {
         let presets = if has_stl {
-            ExportPresets::load_stl(args, &report, None)?
+            ExportPresets::load_stl(args, &report, warnings)?
         } else {
             let mut ctx = crate::preset_sources::PresetReadContext::new(
                 &report,
                 Some(&mut args.diagnostics),
-                None,
+                warnings,
             );
             ExportPresets::load(
                 args.datadir.as_deref(),
@@ -250,28 +257,40 @@ pub(super) fn print_info_only(
     args: &mut DirectSliceArgs,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
-    let (text, _) = info_text(args, admission)?;
+    let (text, _) = info_text(args, None, admission)?;
     print_text(&text)
 }
 
 pub(super) fn run_export_stl_with_info(
     args: &mut DirectSliceArgs,
+    warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     if args.info {
+        if let Some(project) = admission.project()
+            && let Some(first) = args.inputs.first()
+        {
+            let report = args
+                .outputdir
+                .as_deref()
+                .unwrap_or_else(|| Path::new("."))
+                .join("result.stl");
+            warnings.record(first, &report, project.substitutions());
+        }
         print_info_only(args, admission)?;
         args.info = false;
     }
-    crate::export_stl::run_direct(args, admission)
+    crate::export_stl::run_direct(args, warnings, admission)
 }
 
 pub(super) fn run(
     mut args: DirectSliceArgs,
+    warnings: &mut crate::PositionalWarnings,
     admission: &mut crate::first_3mf::Admission,
 ) -> Result<(), CliFailure> {
     #[cfg(target_os = "linux")]
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&args);
-    let (text, upward_report) = info_text(&mut args, admission)?;
+    let (text, upward_report) = info_text(&mut args, Some(&mut *warnings), admission)?;
     #[cfg(target_os = "linux")]
     pipe.loading_finished();
     print_text(&text)?;
@@ -284,7 +303,7 @@ pub(super) fn run(
             (0, "Success."),
             (0, args.strict_enabled()),
             &upward_report,
-            &[],
+            &warnings.take(),
         );
         #[cfg(target_os = "linux")]
         pipe.finish_project();

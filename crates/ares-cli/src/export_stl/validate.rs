@@ -72,6 +72,7 @@ use crate::{
 
 pub(super) struct ExportRequest<'a> {
     pub(super) diagnostics: &'a mut DiagnosticLog,
+    pub(super) warnings: Option<&'a mut crate::PositionalWarnings>,
     pub(super) inputs: &'a [PathBuf],
     pub(super) outputdir: &'a Path,
     pub(super) datadir: Option<&'a Path>,
@@ -124,14 +125,28 @@ impl ExportPresets {
     }
 }
 
+pub(super) fn record_saved_warnings(
+    inputs: &[PathBuf],
+    report: &Path,
+    warnings: Option<&mut crate::PositionalWarnings>,
+    admission: &crate::first_3mf::Admission,
+) {
+    if let Some(warnings) = warnings
+        && let Some(project) = admission.project()
+        && let Some(first) = inputs.first()
+    {
+        warnings.record(first, report, project.substitutions());
+    }
+}
+
 pub(super) fn load_presets(
     datadir: Option<&Path>,
     (settings, filaments): (&[&str], &[&str]),
     (overrides, adopt_stl): (&mut ConfigOverrides, bool),
     report: &Path,
-    diagnostics: &mut DiagnosticLog,
+    (diagnostics, warnings): (&mut DiagnosticLog, Option<&mut crate::PositionalWarnings>),
 ) -> Result<ExportPresets, CliFailure> {
-    let mut ctx = PresetReadContext::new(report, Some(diagnostics), None);
+    let mut ctx = PresetReadContext::new(report, Some(diagnostics), warnings);
     let presets = if adopt_stl {
         ExportPresets::load_stl_files(datadir, settings, filaments, overrides, &mut ctx)?
     } else {
@@ -142,7 +157,12 @@ pub(super) fn load_presets(
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn write_success(report_path: &Path, upward_machines: &[String], strict_mode: bool) {
+pub(super) fn write_success(
+    report_path: &Path,
+    upward_machines: &[String],
+    warnings: &[crate::result_json::CliWarning],
+    strict_mode: bool,
+) {
     let _ = crate::result_json::ResultJson {
         strict_mode,
         return_code: 0,
@@ -155,7 +175,7 @@ pub(super) fn write_success(report_path: &Path, upward_machines: &[String], stri
         downward_machines: &[],
         sliced_count: None,
         sliced_plates: &[],
-        warnings: &[],
+        warnings,
     }
     .write(report_path);
 }
@@ -163,14 +183,16 @@ pub(super) fn write_success(report_path: &Path, upward_machines: &[String], stri
 pub(super) fn write_report(
     report_path: &Path,
     upward_machines: &[String],
+    warnings: Option<&mut crate::PositionalWarnings>,
     enabled: bool,
     strict_mode: bool,
 ) {
     #[cfg(not(target_os = "linux"))]
-    let _ = (report_path, upward_machines, enabled, strict_mode);
+    let _ = (report_path, upward_machines, warnings, enabled, strict_mode);
     #[cfg(target_os = "linux")]
     if enabled {
-        write_success(report_path, upward_machines, strict_mode);
+        let warnings = warnings.map_or_else(Vec::new, crate::PositionalWarnings::take);
+        write_success(report_path, upward_machines, &warnings, strict_mode);
     }
 }
 

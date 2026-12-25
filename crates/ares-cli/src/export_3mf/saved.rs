@@ -8,13 +8,13 @@ use ares_core::{
     UpwardMachineInput,
 };
 
-use crate::{CliFailure, PositionalWarnings, args::DirectSliceArgs};
+use crate::{CliFailure, args::DirectSliceArgs};
 
 pub(super) fn export(
     args: &mut DirectSliceArgs,
     (input, filename): (&[u8], &str),
     presets: LoadSettingsRequest<'_>,
-    (warnings, version_report): (&mut PositionalWarnings, &Path),
+    version_report: &Path,
     (upward_report, completed, overrides, pipe): (
         &mut Vec<String>,
         &mut Vec<(u32, SlicedPlate)>,
@@ -43,7 +43,6 @@ pub(super) fn export(
     {
         return Ok(Err(error));
     }
-    warnings.record(&args.inputs[0], version_report, project.substitutions());
     let source = match project.take_upward_source() {
         Ok(source) => source,
         Err(error) => return Ok(Err(error)),

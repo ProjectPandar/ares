@@ -116,7 +116,7 @@ async fn main() {
                 .await
             }
             None if cli.direct.export_stl || cli.direct.export_stls.is_some() => {
-                cli_info::run_export_stl_with_info(&mut cli.direct, &mut admission)
+                cli_info::run_export_stl_with_info(&mut cli.direct, &mut warnings, &mut admission)
             }
             None if cli.direct.inspect_mesh.is_some() => {
                 mesh_inspect::run(cli.direct, &mut admission)
