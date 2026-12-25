@@ -30,6 +30,10 @@ fn generator_normalization_changes_only_the_validated_line() {
         normalize_one_generator_line(ares, GeneratorKind::Ares).unwrap(),
         expected
     );
+    assert_eq!(
+        golden::compare_ordered_bytes_generator_only(orca, ares),
+        Ok(())
+    );
 }
 
 #[test]

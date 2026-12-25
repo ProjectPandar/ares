@@ -3,8 +3,8 @@
 
 use super::producer;
 use crate::{
-    golden::ordered_bytes_tests::mutations,
     runner::{ExportedCase, cache_identity, repo_root},
+    shared_mesh_import_contract::ordered_bytes_tests::mutations,
 };
 use std::fs;
 

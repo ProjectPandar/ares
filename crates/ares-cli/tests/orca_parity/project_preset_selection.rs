@@ -37,6 +37,8 @@ mod support;
 mod system;
 #[path = "project_preset_selection/variants.rs"]
 mod variants;
+#[path = "project_preset_selection/variants_lengths.rs"]
+mod variants_lengths;
 
 use serde_json::json;
 use support::Case;

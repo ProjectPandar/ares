@@ -5,7 +5,11 @@
 //! counts, tree drop percents, G-code layer numbers restarting per object); `RELOAD_SCENE` on the
 //! wrong status; a callback changing the G-code.
 
-use crate::{native_environment, slice_project_plate_support as direct_project};
+use super::direct_catalog;
+use crate::native_environment;
+#[path = "../../../../tests/support/slice_project_plate.rs"]
+mod slice_project_plate_support;
+use slice_project_plate_support as direct_project;
 use std::{
     fs,
     io::{Cursor, Read, Write},
@@ -13,10 +17,9 @@ use std::{
     process::Command,
 };
 
-const OVERHANG: &[u8] =
-    include_bytes!("../../ares-cli/tests/organic_merge_affinity/overhang-organic.3mf");
+const OVERHANG: &[u8] = include_bytes!("../organic_merge_affinity/overhang-organic.3mf");
 const TWO_CUBES: &[u8] =
-    include_bytes!("../../../tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf");
+    include_bytes!("../../../../tests/parity/aligned-seam-rotated-object/rotated-two-cubes.3mf");
 const RELOAD_SCENE: u32 = 1 << 1;
 
 type Status = (i32, String);

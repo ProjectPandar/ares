@@ -56,26 +56,6 @@ fn toolchanger_padding_only_extends_names() {
 }
 
 #[test]
-fn non_fff_is_rejected_before_native_printer_load_would_index_an_absent_default() {
-    let mut checks = Checks::default();
-    let mut catalog = catalog();
-    let printer = catalog["vendors"][0]["files"]
-        .as_object_mut()
-        .unwrap()
-        .values_mut()
-        .find(|record| record["type"] == "machine" && record["name"] == SINGLE)
-        .unwrap();
-    printer["printer_technology"] = json!("SLA");
-    checks.rejects(
-        "non-fff-printer",
-        &catalog,
-        &request(SINGLE, state(&[PLA], 1), vec![], overwrite()),
-        "FFF",
-    );
-    checks.finish();
-}
-
-#[test]
 fn empty_stored_multi_colour_errors_only_when_written_with_entries() {
     let mut checks = Checks::default();
     let catalog = catalog();
@@ -272,6 +252,26 @@ fn flush_rebuild_preserves_non_square_stride_and_defined_odd_vector() {
         "zero-sync-ignores-flush",
         &catalog,
         &request(SINGLE, before, vec![empty(0, false)], overwrite()),
+    );
+    checks.finish();
+}
+
+#[test]
+fn non_fff_is_rejected_before_native_printer_load_would_index_an_absent_default() {
+    let mut checks = Checks::default();
+    let mut catalog = catalog();
+    let printer = catalog["vendors"][0]["files"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .find(|record| record["type"] == "machine" && record["name"] == SINGLE)
+        .unwrap();
+    printer["printer_technology"] = json!("SLA");
+    checks.rejects(
+        "non-fff-printer",
+        &catalog,
+        &request(SINGLE, state(&[PLA], 1), vec![], overwrite()),
+        "FFF",
     );
     checks.finish();
 }
