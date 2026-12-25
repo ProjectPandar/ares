@@ -2,6 +2,9 @@
 
 #[path = "spiral_lift_printable_area/coverage.rs"]
 mod coverage;
+#[cfg(target_os = "linux")]
+#[path = "spiral_lift_printable_area/plate_origin_overhang.rs"]
+mod plate_origin_overhang;
 
 #[test]
 fn front_edge_circle_uses_native_normal_lift() {
