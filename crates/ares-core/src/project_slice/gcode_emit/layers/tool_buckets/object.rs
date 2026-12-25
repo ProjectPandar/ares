@@ -1,19 +1,20 @@
 //! `LayerTools::extruder` and `GCode.cpp:5074–5095` mixed wall splitting.
 
 use crate::project_slice::gcode_emit::tool_ordering::{LayerTools, wiping::CollectionId};
-use std::collections::BTreeMap;
+use std::{cell::LazyCell, collections::BTreeMap};
 
 use crate::project_slice::{
-    extrusion_islands::{fill_collection_usage, fill_role, gap_role, is_inner_wall},
+    extrusion_islands::{IslandLookup, fill_collection_usage, fill_role, gap_role, is_inner_wall},
     island_print_order::{IslandPrintEntity, OrderedExtrusionIsland, OrderedExtrusionLayer},
     perimeters::classic::entity_collections::ExtrusionEntityCollection,
     perimeters::classic::traversal::PreparedPostClassicTraversal,
 };
-use crate::{ExtrusionRole, ObjectOptions, RegionOptions};
+use crate::{ExtrusionRole, ObjectOptions, RegionOptions, geometry::ExPolygon};
 
 pub(super) fn split<'a>(
     layer: &mut OrderedExtrusionLayer,
     layer_tools: &LayerTools,
+    slices: &[ExPolygon],
     region_options: impl Fn(usize) -> &'a RegionOptions,
     override_tool: impl Fn(CollectionId) -> Option<usize>,
 ) -> BTreeMap<(usize, bool), OrderedExtrusionLayer> {
@@ -41,42 +42,62 @@ pub(super) fn split<'a>(
             *tools.last().unwrap()
         }
     };
+    let mut walls = Vec::new();
     for (island_id, island) in layer.islands.iter_mut().enumerate() {
-        let mut walls = std::mem::take(&mut island.perimeter_regions).into_iter();
+        let mut wall_regions = std::mem::take(&mut island.perimeter_regions).into_iter();
         let mut fills = std::mem::take(&mut island.infill_regions)
             .into_iter()
             .zip(std::mem::take(&mut island.infill_collections));
         for entity in std::mem::take(&mut island.entities) {
-            let (region, collection) = if let IslandPrintEntity::Perimeter(wall) = &entity {
-                (
-                    walls.next().expect("perimeter retains canonical region"),
-                    wall.source_order,
-                )
-            } else {
-                fills.next().expect("fill retains canonical owner")
-            };
-            let id = if matches!(entity, IslandPrintEntity::Perimeter(_)) {
-                CollectionId::Perimeter(collection)
-            } else {
-                CollectionId::Infill(collection)
-            };
-            if let Some(tool) = override_tool(id) {
-                append(
-                    &mut buckets,
-                    (tool, true),
-                    (count, island_id, region, collection),
-                    entity,
-                );
+            if let IslandPrintEntity::Perimeter(wall) = entity {
+                let region = wall_regions
+                    .next()
+                    .expect("perimeter retains canonical region");
+                walls.push((island_id, region, wall));
                 continue;
             }
-            let options = region_options(region);
-            for (tool, entity) in route(entity, options, select_tool).into_iter().flatten() {
-                append(
-                    &mut buckets,
-                    (tool, false),
-                    (count, island_id, region, collection),
-                    entity,
-                );
+            let (region, collection) = fills.next().expect("fill retains canonical owner");
+            let bucket = override_tool(CollectionId::Infill(collection)).map_or_else(
+                || {
+                    let (role, infill, solid) = entity_kind(&entity);
+                    let id = filament(role, infill, solid, region_options(region));
+                    (select_tool(id), false)
+                },
+                |tool| (tool, true),
+            );
+            append(
+                &mut buckets,
+                bucket,
+                (count, island_id, region, collection),
+                entity,
+            );
+        }
+    }
+    // `GCode.cpp:7212-7248` looks each half of a split collection up by its own
+    // first point without flush overrides, so a region's walls are placed in
+    // layer order.
+    walls.sort_by_key(|(_, _, wall)| wall.source_order);
+    let lookup = LazyCell::new(|| IslandLookup::new(slices));
+    for (island_id, region, wall) in walls {
+        let collection = wall.source_order;
+        let mut place = |island_id, wall, bucket| {
+            append(
+                &mut buckets,
+                bucket,
+                (count, island_id, region, collection),
+                IslandPrintEntity::Perimeter(wall),
+            );
+        };
+        match split_walls(wall, region_options(region)) {
+            SplitWalls::Whole(wall, id) => {
+                let bucket = override_tool(CollectionId::Perimeter(collection))
+                    .map_or_else(|| (select_tool(id), false), |tool| (tool, true));
+                place(island_id, wall, bucket);
+            }
+            SplitWalls::Halves(halves) => {
+                for (half, id) in halves {
+                    place(lookup.wall_island(&half), half, (select_tool(id), false));
+                }
             }
         }
     }
@@ -130,68 +151,40 @@ pub(super) fn raft(
     buckets
 }
 
-fn route(
-    entity: IslandPrintEntity,
-    options: &RegionOptions,
-    select_tool: impl Fn(i32) -> usize,
-) -> [Option<(usize, IslandPrintEntity)>; 2] {
-    if let IslandPrintEntity::Perimeter(collection) = entity {
-        split_walls(collection, options, select_tool).map(|entry| {
-            entry.map(|(tool, collection)| (tool, IslandPrintEntity::Perimeter(collection)))
-        })
-    } else {
-        let (role, infill, solid) = entity_kind(&entity);
-        [
-            Some((select_tool(filament(role, infill, solid, options)), entity)),
-            None,
-        ]
-    }
-}
-
-fn split_walls(
-    collection: ExtrusionEntityCollection,
-    options: &RegionOptions,
-    select_tool: impl Fn(i32) -> usize,
-) -> [Option<(usize, ExtrusionEntityCollection)>; 2] {
+/// The collection with its filament, or its outer and inner halves
+/// (`GCode.cpp:7228-7245`).
+fn split_walls(collection: ExtrusionEntityCollection, options: &RegionOptions) -> SplitWalls {
     let inner_count = collection
         .entities
         .iter()
         .filter(|entity| is_inner_wall(entity))
         .count();
-    if options.outer_wall_filament_id == options.inner_wall_filament_id
-        || inner_count == 0
-        || inner_count == collection.entities.len()
-    {
-        let all_inner = !collection.entities.is_empty() && inner_count == collection.entities.len();
-        let id = if all_inner {
-            options.inner_wall_filament_id.0
-        } else {
-            options.outer_wall_filament_id.0
-        };
-        return [Some((select_tool(id), collection)), None];
+    let (outer_id, inner_id) = (
+        options.outer_wall_filament_id.0,
+        options.inner_wall_filament_id.0,
+    );
+    if outer_id == inner_id || inner_count == 0 || inner_count == collection.entities.len() {
+        let id = if inner_count > 0 { inner_id } else { outer_id };
+        return SplitWalls::Whole(collection, id);
     }
-    let mut outer = ExtrusionEntityCollection {
-        entities: Vec::new(),
-        source_order: collection.source_order,
-    };
-    let mut inner = ExtrusionEntityCollection {
-        entities: Vec::new(),
-        source_order: collection.source_order,
-    };
-    for entity in collection.entities {
-        if is_inner_wall(&entity) {
-            inner.entities.push(entity);
-        } else {
-            outer.entities.push(entity);
-        }
-    }
-    [
-        (outer, options.outer_wall_filament_id.0),
-        (inner, options.inner_wall_filament_id.0),
-    ]
-    .map(|(collection, id)| {
-        (!collection.entities.is_empty()).then(|| (select_tool(id), collection))
-    })
+    let source_order = collection.source_order;
+    let (inner, outer) = collection.entities.into_iter().partition(is_inner_wall);
+    SplitWalls::Halves(
+        [(outer, outer_id), (inner, inner_id)].map(|(entities, id)| {
+            (
+                ExtrusionEntityCollection {
+                    entities,
+                    source_order,
+                },
+                id,
+            )
+        }),
+    )
+}
+
+enum SplitWalls {
+    Whole(ExtrusionEntityCollection, i32),
+    Halves([(ExtrusionEntityCollection, i32); 2]),
 }
 
 pub(super) fn append<K: Ord>(
