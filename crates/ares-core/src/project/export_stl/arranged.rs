@@ -46,8 +46,8 @@ fn apply_cli_options(mut model: ImportedStl, slot: Option<i32>, clone_count: i32
 pub(super) fn export_stls_arranged_inner<'a>(
     inputs: impl IntoIterator<Item = ArrangedInput<'a>>,
     input_paths: &[String],
-    presets: LoadSettingsRequest<'a>,
-    options: ArrangedExportOptions<'a>,
+    presets: LoadSettingsRequest<'_>,
+    options: ArrangedExportOptions<'_>,
     (clones, filament_ids): (&[i32], &[i32]),
 ) -> Result<Vec<StlExport>, SliceError> {
     let ArrangedExportOptions {
@@ -97,7 +97,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
                 &filename,
                 &input_path,
                 (slot, clone_count, repair),
-                (first_mesh, is_plain),
+                first_mesh,
             )?,
             ArrangedInput::Bytes { bytes, .. } => bytes_arranged_input(
                 bytes,
@@ -179,7 +179,7 @@ fn loaded_arranged_input(
     filename: &str,
     input_path: &str,
     (slot, clone_count, repair): (Option<i32>, usize, bool),
-    (first_mesh, _is_plain): (usize, bool),
+    first_mesh: usize,
 ) -> ArrangedInputResult {
     let mut model = apply_cli_options(model, slot, clone_count as i32);
     let mut input_objects = vec![geometry::load_imported_stl(&model, filename)?];

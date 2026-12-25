@@ -82,7 +82,17 @@ fn info_text(
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("input.stl");
-        infos.extend(object_infos(model, filename, args).map_err(|error| {
+        let source = if args
+            .saved_transform
+            .ordered()
+            .iter()
+            .any(|transform| matches!(transform, ares_core::CliSavedProjectTransform::Assemble))
+        {
+            ""
+        } else {
+            filename
+        };
+        infos.extend(object_infos(model, source, args).map_err(|error| {
             info_failure(
                 error,
                 #[cfg(target_os = "linux")]
