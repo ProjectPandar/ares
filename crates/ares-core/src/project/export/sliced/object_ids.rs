@@ -95,6 +95,6 @@ pub(super) fn print_object_id_for_plates(
 
 // `OrcaSlicer.cpp:5619-5627`: the arrange branch default-constructs
 // `Model original_model`, allocating Model and ModelWipeTower ObjectBase IDs.
-pub(super) fn arranged_plate_object_offset(arranged: bool) -> u32 {
+pub(in crate::project::export) fn arranged_plate_object_offset(arranged: bool) -> u32 {
     if arranged { 2 } else { 0 }
 }
