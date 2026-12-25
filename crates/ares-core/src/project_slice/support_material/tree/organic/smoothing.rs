@@ -3,8 +3,9 @@
 use std::collections::VecDeque;
 
 use super::super::model_volumes::TreeModelVolumes;
-use super::{TreeSettings, support_element::SupportElement};
+use super::{TreeSettings, branch_mesh::BranchExtrusion, support_element::SupportElement};
 use crate::{
+    CancelToken, SliceError,
     geometry::{CoordinateScale, Point},
     project_slice::parameters::SlicingParameters,
 };
@@ -40,24 +41,23 @@ struct Sphere {
 
 pub(super) fn organic_smooth_branches_avoid_collisions(
     volumes: &TreeModelVolumes<'_>,
-    config: &TreeSettings,
-    slicing: &SlicingParameters,
+    extrusion: &BranchExtrusion<'_>,
     graph: &mut [VecDeque<SupportElement>],
-    scale: CoordinateScale,
-) -> BranchLinks {
+    cancel: &CancelToken,
+) -> Result<BranchLinks, SliceError> {
     let links = BranchLinks::new(graph);
     let spheres = {
         let context = Smoothing {
             graph,
             links: &links,
-            config,
-            slicing,
-            scale,
+            config: extrusion.config,
+            slicing: extrusion.slicing,
+            scale: extrusion.scale,
         };
         let cache = context.collision_cache(volumes);
         let mut spheres = context.spheres(cache.len());
         for _ in 0..100 {
-            if context.iteration(&mut spheres, &cache) == 0 {
+            if context.iteration(&mut spheres, &cache, cancel)? == 0 {
                 break;
             }
         }
@@ -65,11 +65,11 @@ pub(super) fn organic_smooth_branches_avoid_collisions(
     };
     for (link, sphere) in links.elements.iter().zip(spheres) {
         graph[link.layer][link.index].state.result_on_layer = Some(Point::new(
-            (sphere.position[0] / scale.factor() as f32) as i64,
-            (sphere.position[1] / scale.factor() as f32) as i64,
+            (sphere.position[0] / extrusion.scale.factor() as f32) as i64,
+            (sphere.position[1] / extrusion.scale.factor() as f32) as i64,
         ));
     }
-    links
+    Ok(links)
 }
 
 impl Smoothing<'_> {
@@ -77,20 +77,23 @@ impl Smoothing<'_> {
         &self,
         spheres: &mut [Sphere],
         cache: &[Option<crate::geometry::FloatLineDistanceTree>],
-    ) -> usize {
+        cancel: &CancelToken,
+    ) -> Result<usize, SliceError> {
         for sphere in spheres.iter_mut() {
             sphere.previous = sphere.position;
         }
+        let snapshot: &[Sphere] = spheres;
+        let updates = crate::parallel::par_range_map_try(snapshot.len(), cancel, |index| {
+            let mut sphere = snapshot[index];
+            let moved = !sphere.locked && self.move_sphere(&mut sphere, snapshot, cache);
+            Ok((sphere, moved))
+        })?;
         let mut moved = 0;
-        for index in 0..spheres.len() {
-            let mut sphere = spheres[index];
-            if sphere.locked {
-                continue;
-            }
-            moved += usize::from(self.move_sphere(&mut sphere, spheres, cache));
-            spheres[index] = sphere;
+        for (slot, (sphere, sphere_moved)) in spheres.iter_mut().zip(updates) {
+            *slot = sphere;
+            moved += usize::from(sphere_moved);
         }
-        moved
+        Ok(moved)
     }
 
     fn element(&self, sphere: &Sphere) -> &SupportElement {

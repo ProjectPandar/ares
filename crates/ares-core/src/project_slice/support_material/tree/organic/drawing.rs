@@ -102,14 +102,14 @@ pub(super) fn draw_branch_slices(
 ) -> Result<Vec<Slice>, SliceError> {
     cancel.check()?;
     let config = interface.config;
-    organic_smooth_branches_avoid_collisions(volumes, config, interface.slicing, graph, scale);
-    volumes.clear_all_but_object_collision();
-    let trees = traversal::collect(graph);
     let extrusion = BranchExtrusion {
         config,
         slicing: interface.slicing,
         scale,
     };
+    organic_smooth_branches_avoid_collisions(volumes, &extrusion, graph, cancel)?;
+    volumes.clear_all_but_object_collision();
+    let trees = traversal::collect(graph);
     let top_interface_count = interface.counts.top;
     let mut items = trees
         .into_iter()
