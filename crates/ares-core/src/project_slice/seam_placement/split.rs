@@ -192,6 +192,14 @@ pub(super) fn split_at_projected(
     let single_path = loop_.paths.len() == 1;
     let target = loop_.paths.remove(projection.path);
     let split = projected_parts(target, &projection, scale);
+    // `Polyline.cpp:857-862`: the split hands back the point it produced, the
+    // end of the first part or else the start of the second. An arc cut at
+    // that vertex moves it off the projection.
+    let vertex = match &split {
+        (_, Some(prefix)) => prefix.polyline.points[prefix.polyline.points.len() - 1],
+        (Some(suffix), None) => suffix.polyline.points[0],
+        (None, None) => unreachable!("a projected loop path has a valid side"),
+    };
     if single_path {
         match split {
             (Some(mut suffix), Some(prefix)) => {
@@ -209,7 +217,7 @@ pub(super) fn split_at_projected(
             split.1.into_iter().chain(split.0),
         );
     }
-    vertex::split_at_vertex(loop_, (projection.x, projection.y), snap_distance, scale);
+    vertex::split_at_vertex(loop_, (vertex.x, vertex.y), snap_distance, scale);
 }
 
 pub(super) fn projected_parts(
