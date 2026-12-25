@@ -260,6 +260,8 @@ pub(super) use fixture_support::preset_helpers::{
 };
 pub(super) use fixture_support::volume_fixture;
 
+#[path = "runner/locked_plate_arrange.rs"]
+mod locked_plate_arrange;
 #[path = "option_coverage/safc_reference.rs"]
 pub(super) mod safc_reference;
 #[path = "runner/spiral_transition_e_precision.rs"]
