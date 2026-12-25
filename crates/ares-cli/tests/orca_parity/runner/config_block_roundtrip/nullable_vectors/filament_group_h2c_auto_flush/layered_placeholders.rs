@@ -188,6 +188,38 @@ fn h2d_layered_timelapse_and_wrapping_heads_match_native() {
     assert!(values(&native, "WR", "cur").len() > 1);
 }
 
+/// A Type1 tower also prints on layers without a filament change, where the
+/// active filament may move to the other head.
+fn h2d_smooth_timelapse(updates: Value) -> Value {
+    let mut settings = json!({
+        "printer_model": "Bambu Lab H2D",
+        "extruder_max_nozzle_count": ["1", "1"],
+        "enable_prime_tower": "1",
+        "timelapse_type": "1",
+    });
+    settings
+        .as_object_mut()
+        .unwrap()
+        .extend(updates.as_object().unwrap().clone());
+    settings
+}
+
+#[test]
+fn h2d_layered_hotend_follows_the_last_filament_of_the_print() {
+    let updates = h2d_smooth_timelapse(json!({ "single_extruder_multi_material": "0" }));
+    let project = cubes(updates, [0.4, 0.6, 0.2, 0.2]);
+    let native = compare_layered("h2d-layered-last-filament-hotend-", &project);
+    assert!(values(&native, "TL", "hot").len() > 1);
+}
+
+#[test]
+fn h2d_layered_hotend_follows_a_filament_kept_between_layers() {
+    let updates = h2d_smooth_timelapse(json!({ "filament_is_support": ["0", "0", "0", "1"] }));
+    let project = cubes(updates, [0.4, 0.4, 0.3, 0.6]);
+    let native = compare_layered("h2d-layered-kept-filament-hotend-", &project);
+    assert!(values(&native, "FE", "hot").len() > 1);
+}
+
 #[test]
 fn h2c_layered_first_non_support_filaments_match_native() {
     let updates = json!({ "filament_is_support": ["0", "0", "0", "1"] });
