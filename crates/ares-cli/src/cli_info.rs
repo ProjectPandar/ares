@@ -153,9 +153,7 @@ fn info_text(
 ) -> Result<(String, Vec<String>), CliFailure> {
     let output = args.outputdir.clone().unwrap_or_default();
     let report = output.join("result.json");
-    if let (Some(project), Some(first_input)) = (admission.project(), args.inputs.first()) {
-        warnings.record(first_input, &report, project.substitutions());
-    }
+    admission.record_warnings(&report, warnings);
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let has_stl = args
         .inputs
@@ -259,10 +257,17 @@ fn info_text(
     let loaded = has_stl
         .then(|| presets.map(|presets| (presets, args.print_overrides.clone())))
         .flatten();
+    let saved_first = validated_first.is_some();
     let models = admission.take_models_with_first(validated_first, &report)?;
     let input_paths = args.inputs.clone();
+    let mut pairs: Vec<_> = models.into_iter().zip(input_paths.iter()).collect();
+    // `OrcaSlicer.cpp:4045-4055,5346,6337`: non-BBL inputs without `--arrange 0`
+    // auto-arrange before `--info`, while saved BBL 3MFs and `--arrange 0` keep input order.
+    if !saved_first && !args.arrange.disabled() {
+        pairs.reverse();
+    }
     let mut text = String::new();
-    for (model, input_path) in models.into_iter().zip(input_paths.iter()).rev() {
+    for (model, input_path) in pairs {
         let filename = input_path
             .file_name()
             .and_then(|name| name.to_str())
