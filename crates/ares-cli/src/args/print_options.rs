@@ -223,11 +223,17 @@ fn all_stl_inputs(args: &super::DirectSliceArgs) -> bool {
             .all(|input| crate::input_extension(input).as_deref() == Some("stl"))
 }
 
+fn export_stl_or_inspect_route(args: &super::DirectSliceArgs) -> bool {
+    args.export_stl || args.export_stls.is_some() || args.info || args.inspect_mesh.is_some()
+}
+
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {
     let args = &cli.direct;
     let direct_print = cli.command.is_none()
         && (args.assemble || args.load_assemble_list.is_some() || all_stl_inputs(args));
-    let admitted = direct_print || (cli.command.is_none() && saved_project_route(args));
+    let admitted = direct_print
+        || (cli.command.is_none()
+            && (saved_project_route(args) || export_stl_or_inspect_route(args)));
     // Config.cpp:1864–1916: accumulate each vector in argv order, replacing
     // the base vector once. For a scalar, only the last operand is applied.
     let mut entries: BTreeMap<String, Vec<String>> = matches
