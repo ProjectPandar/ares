@@ -145,9 +145,13 @@ pub(crate) fn rebuild_matrix(
             palette_count: colors.len(),
         });
     }
+    let mixed = mixed_slots(raw, overrides);
+    let is_mixed = |slot: usize| mixed.get(slot).copied().unwrap_or(false);
     let requires_dataset = support.first().is_some_and(|first| {
         (0..colors.len()).any(|from| {
-            (0..colors.len()).any(|to| from != to && !support.get(to).unwrap_or(first).0)
+            !is_mixed(from)
+                && (0..colors.len())
+                    .any(|to| from != to && !is_mixed(to) && !support.get(to).unwrap_or(first).0)
         })
     });
     // CLI `flush_multiplier` is already materialized into typed settings;
@@ -205,23 +209,43 @@ pub(crate) fn rebuild_matrix(
     // CLI:3944–3949 resizes the applied matrix before computing its cells.
     matrix.resize(count * count * new_nozzle_count, 0.0);
     for (nozzle, segment) in matrix.chunks_exact_mut(count * count).enumerate() {
-        let Some(dataset) = datasets.as_ref().map(|datasets| datasets[nozzle]) else {
-            segment.fill(230.0);
-            segment
-                .iter_mut()
-                .step_by(count + 1)
-                .for_each(|value| *value = 0.0);
-            continue;
-        };
+        let dataset = datasets.as_ref().map_or(0, |datasets| datasets[nozzle]);
         for (index, value) in segment.iter_mut().enumerate() {
             let (from, to) = (index / count, index % count);
-            *value = f64::from(match (from == to, support[from].0, support[to].0) {
-                (true, _, _) => 0,
-                (_, _, true) => 230,
-                (_, true, _) => calculate(minima[from], dataset, colors[from], colors[to]).max(700),
-                (_, false, false) => calculate(minima[from], dataset, colors[from], colors[to]),
-            });
+            // OrcaSlicer.cpp:3999-4017: mixed-slot rows and columns stay zero
+            // before support-filament or calculator evaluation.
+            *value = f64::from(
+                match (
+                    from == to || is_mixed(from) || is_mixed(to),
+                    support[from].0,
+                    support[to].0,
+                ) {
+                    (true, _, _) => 0,
+                    (_, _, true) => 230,
+                    (_, true, _) => {
+                        calculate(minima[from], dataset, colors[from], colors[to]).max(700)
+                    }
+                    (_, false, false) => calculate(minima[from], dataset, colors[from], colors[to]),
+                },
+            );
         }
     }
     Ok(())
+}
+
+/// `OrcaSlicer.cpp:3982-3989`: CLI `m_extra_config` wins over `m_print_config`
+/// as a whole option; indices past the stored vector length are not mixed.
+fn mixed_slots(raw: &ProjectSettingsRaw, overrides: &crate::ConfigOverrides) -> Vec<bool> {
+    let flag = |token: &str| matches!(token.trim(), "1" | "true");
+    if let Some(tokens) = overrides.tokens("filament_is_mixed") {
+        return tokens.iter().map(|token| flag(token)).collect();
+    }
+    match raw.get("filament_is_mixed") {
+        Some(RawConfigValue::List(values)) => values
+            .iter()
+            .map(|value| value.token().is_some_and(|token| flag(&token)))
+            .collect(),
+        Some(RawConfigValue::Text(text)) => text.split(',').map(flag).collect(),
+        _ => Vec::new(),
+    }
 }
