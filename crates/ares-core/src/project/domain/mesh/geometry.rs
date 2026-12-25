@@ -1,0 +1,90 @@
+//! Mesh data shared by the volumes cloned from one source, with the convex hull derived from
+//! its vertices (`ModelVolume::m_convex_hull`, `Model.cpp:2811-2815,2846-2894`).
+
+use std::sync::OnceLock;
+
+use crate::{
+    geometry::{ConvexHull3d, convex_hull_3d},
+    project::{domain::Point3d, model_settings::MeshStatistics},
+};
+
+#[derive(Clone, Debug)]
+pub(in crate::project::domain) struct MeshGeometry {
+    vertices: Vec<Point3d>,
+    pub(in crate::project::domain) triangles: Vec<[u32; 3]>,
+    pub(in crate::project::domain) face_properties: Vec<Box<str>>,
+    repair_statistics: MeshStatistics,
+    /// Hull of `vertices`, computed on first use. `vertices_mut` is the only way to change
+    /// them and drops it.
+    convex_hull: OnceLock<Option<ConvexHull3d>>,
+}
+
+impl PartialEq for MeshGeometry {
+    fn eq(&self, other: &Self) -> bool {
+        self.vertices == other.vertices
+            && self.triangles == other.triangles
+            && self.face_properties == other.face_properties
+            && self.repair_statistics == other.repair_statistics
+    }
+}
+
+impl MeshGeometry {
+    pub(super) fn new(
+        vertices: Vec<Point3d>,
+        triangles: Vec<[u32; 3]>,
+        face_properties: Vec<Box<str>>,
+        repair_statistics: MeshStatistics,
+    ) -> Self {
+        Self {
+            vertices,
+            triangles,
+            face_properties,
+            repair_statistics,
+            convex_hull: OnceLock::new(),
+        }
+    }
+
+    /// Replacement vertices (the originals plus any duplicated by
+    /// repair), repair statistics, replacement triangles and face
+    /// properties (one per replacement triangle).
+    pub(in crate::project::domain) fn with_triangles(
+        &self,
+        vertices: Vec<Point3d>,
+        triangles: Vec<[u32; 3]>,
+        face_properties: Vec<Box<str>>,
+    ) -> Self {
+        Self::new(
+            vertices,
+            triangles,
+            face_properties,
+            self.repair_statistics.clone(),
+        )
+    }
+
+    pub(in crate::project::domain) fn vertices(&self) -> &[Point3d] {
+        &self.vertices
+    }
+
+    pub(in crate::project::domain) fn vertices_mut(&mut self) -> &mut [Point3d] {
+        self.convex_hull = OnceLock::new();
+        &mut self.vertices
+    }
+
+    pub(super) fn repair_statistics(&self) -> &MeshStatistics {
+        &self.repair_statistics
+    }
+
+    /// `TriangleMesh::convex_hull_3d` of the float vertices; none for a flat or non-finite mesh.
+    pub(super) fn convex_hull_3d(&self) -> Option<&ConvexHull3d> {
+        self.convex_hull
+            .get_or_init(|| {
+                let points: Vec<_> = self
+                    .vertices
+                    .iter()
+                    .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                    .collect();
+                convex_hull_3d(&points)
+            })
+            .as_ref()
+    }
+}

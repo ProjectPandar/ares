@@ -54,7 +54,7 @@ impl ProjectVolume {
             return Ok(());
         };
         let source_vertices: Vec<[f32; 3]> = geometry
-            .vertices
+            .vertices()
             .iter()
             .map(|point| [point.x as f32, point.y as f32, point.z as f32])
             .collect();
@@ -133,14 +133,14 @@ fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> 
 
 fn repair_geometry(geometry: &MeshGeometry) -> Result<Option<CleanedGeometry>, SliceError> {
     if geometry
-        .vertices
+        .vertices()
         .iter()
         .any(|point| !(point.x.is_finite() && point.y.is_finite() && point.z.is_finite()))
     {
         return Err(unsupported("mesh repair refuses non-finite vertices"));
     }
     let mut vertices: Vec<[f32; 3]> = geometry
-        .vertices
+        .vertices()
         .iter()
         .map(|point: &Point3d| [point.x as f32, point.y as f32, point.z as f32])
         .collect();
