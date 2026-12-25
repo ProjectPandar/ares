@@ -146,10 +146,12 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
     Ok(part)
 }
 
+pub(super) type PlateRecord = (String, Vec<(usize, u32, u32)>);
+
 pub(super) fn target_plates(
     selection: i32,
     plate_count: usize,
-    plate_records: &[(String, Vec<(usize, u32, u32)>)],
+    plate_records: &[PlateRecord],
 ) -> Vec<u32> {
     if selection == 0 {
         (1..=plate_count as u32)
@@ -173,7 +175,7 @@ pub(super) fn target_plates(
     }
 }
 
-pub(super) fn collect_plate_records(project: &Project) -> Vec<(String, Vec<(usize, u32, u32)>)> {
+pub(super) fn collect_plate_records(project: &Project) -> Vec<PlateRecord> {
     let docs = &project.documents().model_settings.plates;
     let mut records = Vec::new();
     for (plate_idx, plate) in project.plates().iter().enumerate() {
