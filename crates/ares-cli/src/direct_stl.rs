@@ -95,6 +95,9 @@ pub(super) async fn run(
     } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
     let filename = filename.as_str();
     crate::failure::technology_without_presets(args, &output)?;
+    if args.uptodate && args.load_settings.is_none() {
+        args.diagnostics.variant_misses(None, (&[], None));
+    }
     repetitions::admit(args, &output)?;
     if args.repair == Some(true) {
         let repair_error = |error| {
@@ -136,9 +139,6 @@ pub(super) async fn run(
     let limit = args.mstpp.last().copied().unwrap_or_default();
     let no_check = args.slice_no_check();
     let mut timer = None;
-    if args.uptodate && args.load_settings.is_none() {
-        args.diagnostics.uptodate_missing_variants(true, true);
-    }
     let plates = if models.is_empty()
         && !has_loaded_presets
         && !multiple
@@ -184,7 +184,7 @@ pub(super) async fn run(
                 plates::slice_failure(
                     (&args.inputs[0], &output),
                     &mut args.diagnostics,
-                    error,
+                    args.arrange.empty_volume(error),
                     (1, Some(&sliced_plate)),
                     output_name.borrow().as_ref(),
                 )
@@ -209,6 +209,10 @@ pub(super) async fn run(
             for file in filaments.iter_mut().filter(|file| file.label.is_empty()) {
                 *file = first;
             }
+        }
+        if args.uptodate && !settings.is_empty() {
+            let files = (&*settings, Some(&loaded_sources));
+            args.diagnostics.variant_misses(None, files);
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output)?;
         if let Some(destination) = args.export_settings.clone() {

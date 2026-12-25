@@ -16,7 +16,11 @@ pub(super) fn export(
     args: &mut DirectSliceArgs,
     (bytes, filename, preloaded): (std::sync::Arc<Vec<u8>>, &str, Option<CliPresetProject>),
     presets: LoadSettingsRequest<'_>,
-    (overrides, plate): (&ares_core::ConfigOverrides, &mut SlicedPlate),
+    (overrides, plate, pipe): (
+        &ares_core::ConfigOverrides,
+        &mut SlicedPlate,
+        &crate::progress_pipe::ProgressPipe,
+    ),
     report: &Path,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let mut project = match preloaded {
@@ -65,6 +69,10 @@ pub(super) fn export(
     let load_slicedata = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+    if args.uptodate {
+        args.diagnostics
+            .variant_misses(None, (presets.settings, presets.loaded_sources));
+    }
     let mut log_warning = |warning: &ares_core::ValidationWarning| {
         // OrcaSlicer.cpp:7043-7046.
         args.diagnostics
@@ -95,6 +103,8 @@ pub(super) fn export(
         Some(info) => context.with_custom_gcodes(0, info),
         None => context,
     };
+    let mut progress = pipe.begin_slice();
+    let context = crate::progress_pipe::with_callback(context, &mut progress);
     let processed = project.slice_plain_3mf_for_export(
         LoadSettingsSliceRequest {
             filename,
@@ -136,8 +146,17 @@ pub(super) fn export(
                 (no_check, strict),
             ));
         }
-        Err(error) => return Ok(Err(error)),
+        Err(error) => {
+            super::options::log_non_plate_error(
+                &mut args.diagnostics,
+                args.outputdir.as_deref(),
+                1,
+                &error,
+            );
+            return Ok(Err(error));
+        }
     };
+    pipe.plate_finished();
     crate::slice_cache::export(
         args.slice_export_slicedata(),
         1,

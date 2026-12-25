@@ -13,6 +13,42 @@ use crate::{
     preset_sources::{ExportPresets, as_load_settings_files},
 };
 
+pub(super) fn take_first_model(
+    project: Option<CliPresetProject>,
+    input: LoadedInput,
+    args: &mut DirectSliceArgs,
+    report: &Path,
+    presets: Option<&ExportPresets>,
+) -> Result<CliModel, CliFailure> {
+    let opened = match project {
+        Some(opened) => opened,
+        None if input.model.is_none()
+            && crate::input_extension(&input.path).as_deref() == Some("3mf") =>
+        {
+            CliPresetProject::open_3mf_named(
+                Arc::clone(&input.bytes),
+                args.allow_newer_file,
+                &input.filename,
+            )
+            .map_err(|error| {
+                open_3mf_failure(
+                    error,
+                    (&input.path, report, &input.filename),
+                    (&input.bytes, false),
+                )
+            })?
+        }
+        None => return input.into_model(report),
+    };
+    let plain = opened.is_plain_3mf();
+    let project = take_first_project(opened, &input.path, args, report, presets)?;
+    Ok(if plain {
+        CliModel::plain_from_project(project, &input.filename)
+    } else {
+        CliModel::Saved(Box::new(project))
+    })
+}
+
 /// Compose or open the admitted first 3MF after preset files and optional
 /// `--uptodate` refresh (`OrcaSlicer.cpp:2539-3005,4228-4242`).
 pub(super) fn take_first_project(
@@ -22,6 +58,9 @@ pub(super) fn take_first_project(
     report: &Path,
     presets: Option<&ExportPresets>,
 ) -> Result<Project, CliFailure> {
+    if args.inputs.len() > 1 {
+        project.followed_by_input();
+    }
     let plain = project.is_plain_3mf();
     let refresh = if !plain && project.is_cli_bbl_3mf() {
         load_first_refresh(&mut project, args, report, presets)?

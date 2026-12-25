@@ -161,18 +161,10 @@ impl Admission {
         if let Some(model) = first_model {
             let _ = inputs.next();
             models.push(model);
-        } else if let Some(project) = project {
-            let Some((_, first)) = inputs.next() else {
-                return Ok(models);
-            };
-            let plain = project.is_plain_3mf();
-            let filename = first.filename;
-            let project = models::take_first_project(project, &first.path, args, report, presets)?;
-            models.push(if plain {
-                CliModel::plain_from_project(project, &filename)
-            } else {
-                CliModel::Saved(Box::new(project))
-            });
+        } else if let Some((_, first)) = inputs.next() {
+            models.push(models::take_first_model(
+                project, first, args, report, presets,
+            )?);
         }
         for (_, input) in inputs {
             models.push(input.into_model(report)?);

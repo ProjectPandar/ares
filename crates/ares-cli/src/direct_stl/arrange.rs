@@ -1,4 +1,4 @@
-use ares_core::Placement;
+use ares_core::{Placement, SliceError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ArrangeMode {
@@ -85,6 +85,16 @@ pub(crate) struct DirectArrangeArgs {
 }
 
 impl DirectArrangeArgs {
+    /// `OrcaSlicer.cpp:6013,6565` name the missing rotations when the arrange ran without them.
+    pub(super) fn empty_volume(&self, error: SliceError) -> SliceError {
+        match error {
+            SliceError::EmptyVolumeBeforeApply if !self.disabled() && !self.allow_rotations => {
+                SliceError::EmptyVolumeAfterUnrotatedArrange { plate_index: 1 }
+            }
+            error => error,
+        }
+    }
+
     pub(crate) fn requested(&self) -> bool {
         self.arrange.is_some()
     }
