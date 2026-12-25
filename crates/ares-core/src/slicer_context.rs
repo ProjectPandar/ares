@@ -1,7 +1,6 @@
 mod cancel;
 mod cli_arrange;
 mod plugin;
-mod probe_clone;
 mod slicedata;
 pub use cancel::CancelToken;
 mod rng;

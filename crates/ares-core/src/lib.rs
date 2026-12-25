@@ -210,7 +210,7 @@ pub use project::{
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
     CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,
-    ResidentProjectSlice, SliceDataError, SliceDataLoad, SlicedPlate, probe_slicedata_load,
+    ResidentProjectSlice, SliceDataError, SliceDataLoad, SlicedPlate,
     slice_cli_project_plate_validated, slice_cli_project_plate_validated_to_sink,
     slice_cli_project_plate_validated_with_catalog,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_cli_project_plate_with_refresh,

@@ -94,7 +94,7 @@ pub use cli_stl::{
     slice_stl_models_with_load_settings,
 };
 pub use streaming::{
-    probe_slicedata_load, slice_cli_project_plate_validated_to_sink,
+    slice_cli_project_plate_validated_to_sink,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_project_plate_processed_to_sink,
     slice_project_plate_to_sink, slice_project_plate_validated_to_sink,
 };
