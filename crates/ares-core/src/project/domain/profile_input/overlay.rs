@@ -126,7 +126,7 @@ pub(super) fn merged_profile_raw(
         }
         let values =
             if crate::options::registry::filament_options_with_variant().contains(&key.as_str()) {
-                sparse_variants.values(embedded_raw, key.as_str())
+                sparse_variants.values(embedded_raw, key.as_str())?
             } else {
                 let embedded_len = embedded_raw
                     .get(key.as_str())
@@ -161,7 +161,7 @@ pub(super) fn merged_profile_raw(
             {
                 continue;
             }
-            let values = sparse_variants.values(embedded_raw, key);
+            let values = sparse_variants.values(embedded_raw, key)?;
             inserts.push(((*key).to_owned(), RawConfigValue::List(values)));
         }
     }

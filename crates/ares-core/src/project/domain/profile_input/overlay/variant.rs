@@ -52,7 +52,11 @@ impl<'a> SparseVariants<'a> {
         }
     }
 
-    pub(super) fn values(&self, embedded: &ProjectSettingsRaw, key: &str) -> Vec<RawConfigValue> {
+    pub(super) fn values(
+        &self,
+        embedded: &ProjectSettingsRaw,
+        key: &str,
+    ) -> Result<Vec<RawConfigValue>, crate::SliceError> {
         let mut variants = Self::raw_values(embedded.get("filament_extruder_variant"));
         if variants.len() < self.slots.len() {
             variants.resize(
@@ -62,8 +66,10 @@ impl<'a> SparseVariants<'a> {
         }
         let mut values = if key == "filament_extruder_variant" {
             variants.clone()
-        } else {
+        } else if embedded.contains_key(key) {
             Self::raw_values(embedded.get(key))
+        } else {
+            default_values(embedded, self.slots.len(), key)?
         };
         let mut shift = 0isize;
         for slot in &self.slots {
@@ -80,7 +86,7 @@ impl<'a> SparseVariants<'a> {
             shift += slot.count as isize - old_count as isize;
         }
         values.truncate(self.length);
-        values
+        Ok(values)
     }
 
     fn raw_values(value: Option<&RawConfigValue>) -> Vec<RawConfigValue> {
@@ -191,11 +197,29 @@ impl<'a> SparseVariants<'a> {
     }
 }
 
-fn variant_ranges(
+/// An option only a loaded filament has starts as its single default, which every variant of the
+/// project gets when a filament has more than one (`OrcaSlicer.cpp:3567-3570`,
+/// `PrintConfig.cpp:11402-11429`).
+fn default_values(
     embedded: &ProjectSettingsRaw,
     filament_count: usize,
-) -> (Vec<usize>, Vec<usize>, usize) {
-    let mut ids = embedded
+    key: &str,
+) -> Result<Vec<RawConfigValue>, crate::SliceError> {
+    let variants = self_indices(embedded, filament_count).len();
+    let count = if variants > filament_count {
+        variants
+    } else {
+        1
+    };
+    Ok(crate::profiles::filament_definition_default(key)?
+        .and_then(|value| value.element(0).cloned())
+        .map_or_else(Vec::new, |default| vec![default; count]))
+}
+
+/// The project's `filament_self_index`, regenerated when it does not fit the filament count
+/// (`OrcaSlicer.cpp:3517-3548`).
+fn self_indices(embedded: &ProjectSettingsRaw, filament_count: usize) -> Vec<i32> {
+    let ids = embedded
         .get("filament_self_index")
         .into_iter()
         .flat_map(|ids| (0..ids.len()).filter_map(|index| ids.element(index)))
@@ -203,10 +227,18 @@ fn variant_ranges(
         .collect::<Vec<_>>();
     let max = ids.iter().copied().max().unwrap_or(0);
     let min = ids.iter().copied().min().unwrap_or(1);
-    let valid = ids.len() >= filament_count && max == filament_count as i32 && min >= 1;
-    if !valid {
-        ids = (1..=filament_count as i32).collect();
+    if ids.len() >= filament_count && max == filament_count as i32 && min >= 1 {
+        ids
+    } else {
+        (1..=filament_count as i32).collect()
     }
+}
+
+fn variant_ranges(
+    embedded: &ProjectSettingsRaw,
+    filament_count: usize,
+) -> (Vec<usize>, Vec<usize>, usize) {
+    let ids = self_indices(embedded, filament_count);
     let mut starts = vec![0usize; filament_count];
     let mut counts = vec![1usize; filament_count];
     let mut current = 0i32;
