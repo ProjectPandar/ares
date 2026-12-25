@@ -343,9 +343,6 @@ fn emit_piece(
         state.last_scaled_position = last_scaled;
         state.last_position_defined = true;
         state.pending_start_position = None;
-        if properties.explicit_z.is_none() {
-            state.scarf_z = Some(state.layer_z);
-        }
         output.extend_from_slice(b";_EXTRUDE_END\n");
     } else if properties.explicit_z.is_some() {
         contour::emit(

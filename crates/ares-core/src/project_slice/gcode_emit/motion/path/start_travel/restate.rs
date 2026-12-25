@@ -66,8 +66,5 @@ pub(super) fn restate(output: &mut Vec<u8>, state: &mut EmitState, context: Rest
     // `GCode.cpp:9408`, `GCode.hpp:311`: `unretract` is the writer's
     // `unlift` followed by the E restoration, whatever the travel did.
     travel::unlift(output, state);
-    if is_sloped || contour_z.is_some() {
-        state.scarf_z = state.writer_z;
-    }
     travel::unretract(output, state);
 }
