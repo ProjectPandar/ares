@@ -41,6 +41,7 @@ pub(super) fn export(
                 && (followed || !ares_core::saved_project_is_bbl_family(input))),
         allow_rotations: args.arrange_options.0,
         allow_multicolor_oneplate: args.allow_multicolor_oneplate,
+        enable_timelapse: args.enable_timelapse,
     };
     let (settings, filaments) = loaded.map_or_else(Default::default, |loaded| {
         (
@@ -81,8 +82,12 @@ pub(super) fn export(
     } else {
         None
     };
-    let project = match project.into_refreshed_project(&request, refresh.as_ref(), catalog.as_ref())
-    {
+    let project = match project.into_refreshed_project(
+        &request,
+        refresh.as_ref(),
+        catalog.as_ref(),
+        (args.uptodate, args.enable_timelapse),
+    ) {
         Ok(project) => project,
         Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
             return Err(mixed_filament_load_failure(error, report, upward));
@@ -148,7 +153,7 @@ fn load_refresh(
         )?;
         return Ok(refresh);
     }
-    if !args.uptodate {
+    if !args.uptodate && !args.skip_modified_gcodes {
         return Ok(None);
     }
     let Some(source) = project.upward_source().map_err(std::io::Error::other)? else {
@@ -158,8 +163,8 @@ fn load_refresh(
         native_refresh::RefreshInputs {
             datadir: args.datadir,
             resources_dir: None,
-            settings: args.uptodate_settings,
-            filaments: args.uptodate_filaments,
+            settings: args.uptodate_settings.filter(|_| args.uptodate),
+            filaments: args.uptodate_filaments.filter(|_| args.uptodate),
             #[cfg(target_os = "linux")]
             output: report,
         },

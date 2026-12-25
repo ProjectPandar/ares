@@ -21,8 +21,13 @@ pub(super) fn run(
     #[cfg(target_os = "linux")]
     let report = output.join("result.json");
     #[cfg(target_os = "linux")]
-    let upward = crate::compatible_machine::admitted_upward(admission)?;
-    let (project, sources) = crate::inspect_load::load(&mut args, output, admission)?;
+    let initial_upward = crate::compatible_machine::admitted_upward(admission)?;
+    let (project, sources, upward_override) =
+        crate::inspect_load::load_with_upward(&mut args, output, admission)?;
+    #[cfg(target_os = "linux")]
+    let upward = upward_override.unwrap_or(initial_upward);
+    #[cfg(not(target_os = "linux"))]
+    let _ = upward_override;
     crate::direct_stl::repetitions::admit(&mut args, &output.join("result.json"))?;
     write_project_summary(&project, &sources)?;
     #[cfg(target_os = "linux")]

@@ -52,7 +52,7 @@ pub(crate) fn saved_export(
     options: SavedStlExportOptions,
     transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<Mesh>, SliceError> {
-    let project = load_project(input, presets, input_path)?;
+    let project = load_project(input, presets, input_path, options.enable_timelapse)?;
     saved_export_from_project(project, input_path, options, transforms)
 }
 
@@ -62,7 +62,7 @@ pub(crate) fn saved_export_from_project(
     options: SavedStlExportOptions,
     transforms: &[crate::CliSavedProjectTransform],
 ) -> Result<Vec<Mesh>, SliceError> {
-    project = project.recenter_cli_once(None, false)?;
+    project = project.recenter_cli_once(None, options.enable_timelapse)?;
     if project.objects().is_empty() {
         return Err(invalid(EMPTY_MESSAGE));
     }
@@ -98,6 +98,7 @@ fn load_project(
     input: &[u8],
     presets: Option<&crate::LoadSettingsRequest<'_>>,
     filename: &str,
+    enable_timelapse: bool,
 ) -> Result<crate::Project, SliceError> {
     if let Some(presets) = presets {
         // Preset replacement translates instances to the new bed before export.
@@ -108,10 +109,10 @@ fn load_project(
             return Err(invalid(EMPTY_MESSAGE));
         }
         crate::profiles::project_for_3mf_export(
-            (input, presets, &crate::ConfigOverrides::default()),
+            (input, presets, presets.overrides),
             Box::new(loaded),
             None,
-            (None, false, false),
+            (None, false, enable_timelapse),
         )
         .map(|(project, _)| project)
     } else {

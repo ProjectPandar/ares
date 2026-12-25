@@ -75,6 +75,8 @@ pub(super) fn run(
             clone_objects,
             load_filament_ids,
             allow_newer_file: args.allow_newer_file,
+            enable_timelapse: false,
+            skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
             load_settings: args
                 .load_settings
                 .as_deref()
