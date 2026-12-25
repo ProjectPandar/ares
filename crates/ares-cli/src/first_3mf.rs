@@ -13,7 +13,7 @@ use crate::{
 
 mod models;
 pub(super) use models::{LoadedInput, load_input_model};
-use models::{input_name, read_input};
+use models::{input_name, is_unopenable_3mf, log_loaded_diagnostics, read_input, report_failure};
 
 /// The saved first 3MF and all positional inputs loaded once by the shared
 /// CLI admission step (`OrcaSlicer.cpp:1724-2002`).
@@ -353,6 +353,11 @@ fn admit_first(
             }
             Ok(project) => project,
             Err(error) => {
+                if let Some(diagnostics) = diagnostics
+                    && is_unopenable_3mf(&error)
+                {
+                    diagnostics.cannot_open_file(first);
+                }
                 let path = report.unwrap_or_else(|| Path::new("result.json"));
                 let failure = models::open_3mf_failure(
                     error,
@@ -369,9 +374,7 @@ fn admit_first(
     if let Some(diagnostics) = diagnostics
         && let Some(loaded) = project.project()
     {
-        for _ in 0..loaded.failed_convex_hull_count() {
-            diagnostics.convex_hull_failed();
-        }
+        log_loaded_diagnostics(diagnostics, loaded);
     }
     if let Err(error) = project.check_post_process(&context) {
         let path = report.unwrap_or_else(|| Path::new("result.json"));
@@ -388,11 +391,4 @@ fn admit_first(
         project: Some(project),
         inputs: Vec::new(),
     })
-}
-
-fn report_failure(failure: CliFailure, report: Option<&Path>) -> Result<Admission, CliFailure> {
-    match report {
-        Some(_) => Err(failure),
-        None => failure.report_without_result(),
-    }
 }

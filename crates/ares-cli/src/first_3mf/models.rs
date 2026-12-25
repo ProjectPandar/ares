@@ -319,3 +319,38 @@ pub(super) fn open_3mf_failure(
         ),
     }
 }
+
+pub(super) fn is_unopenable_3mf(error: &SliceError) -> bool {
+    let SliceError::ModelRead(inner) = error else {
+        return false;
+    };
+    matches!(inner.as_ref(), SliceError::EmptyInput)
+        || matches!(
+            inner.as_ref(),
+            SliceError::InvalidInput(message)
+                if message.starts_with("invalid project archive:")
+                    && !message.starts_with("invalid project archive: entry ")
+        )
+}
+
+pub(super) fn log_loaded_diagnostics(
+    diagnostics: &mut crate::diagnostics::DiagnosticLog,
+    loaded: &ares_core::Project,
+) {
+    if let Some(reason) = loaded.embedded_settings_parse_error() {
+        diagnostics.embedded_settings_parse_error(reason);
+    }
+    for _ in 0..loaded.failed_convex_hull_count() {
+        diagnostics.convex_hull_failed();
+    }
+}
+
+pub(super) fn report_failure(
+    failure: CliFailure,
+    report: Option<&Path>,
+) -> Result<super::Admission, CliFailure> {
+    match report {
+        Some(_) => Err(failure),
+        None => failure.report_without_result(),
+    }
+}
