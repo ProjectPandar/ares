@@ -1,9 +1,11 @@
 //! Config.cpp:927-929/952-1006 maps preset JSON strings/arrays to ConfigOption wire values.
 mod nullable_percent;
 mod partial_strings;
+mod preset_decode;
 mod scalar;
 mod substitutions;
 pub(crate) mod with_overrides;
+use preset_decode::decode_preset_values;
 
 pub(crate) use substitutions::{
     EmbeddedLoadError, bool_vector_wire_error, load_embedded_values,
@@ -33,21 +35,29 @@ use crate::{
 pub(crate) fn deserialize_preset_config<T: DeserializeOwned>(
     input: RawConfigValue,
 ) -> Result<T, String> {
-    deserialize_preset_config_for_profile(input).map_err(|error| error.to_string())
+    deserialize_preset_config_for_profile(input, "").map_err(|error| error.to_string())
 }
 
 pub(crate) fn deserialize_preset_config_for_profile<T: DeserializeOwned>(
     input: RawConfigValue,
+    file: &str,
 ) -> Result<T, SliceError> {
-    T::deserialize(RawConfigValue::Object(decode_preset_values(input)?))
-        .map_err(|error| SliceError::InvalidInput(error.to_string()))
+    T::deserialize(RawConfigValue::Object(decode_preset_values(input, file)?)).map_err(|error| {
+        SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
+            crate::PresetOptionFailure {
+                key: String::new(),
+                file: file.to_owned(),
+                error: crate::options::LexicalError::Invalid(error.to_string()),
+            },
+        ))
+    })
 }
 
 // A refreshed project retains its loaded scalar strings but still runs the composite builder.
 pub(crate) fn deserialize_refreshed_config(
     input: RawConfigValue,
 ) -> Result<super::ProjectSettingsBuilder, String> {
-    let values = decode_preset_values(input).map_err(|error| error.to_string())?;
+    let values = decode_preset_values(input, "").map_err(|error| error.to_string())?;
     super::ProjectSettingsBuilder::deserialize(RawConfigValue::Object(values))
         .map_err(|error| error.to_string())
 }
@@ -56,7 +66,7 @@ pub(crate) fn deserialize_refreshed_config(
 pub(crate) fn deserialize_config_values(
     input: RawConfigValue,
 ) -> Result<super::ProjectSettingsBuilder, String> {
-    let values = decode_preset_values(input).map_err(|error| error.to_string())?;
+    let values = decode_preset_values(input, "").map_err(|error| error.to_string())?;
     crate::options::project_deserialize::deserialize_config_values(RawConfigValue::Object(values))
 }
 
@@ -108,41 +118,6 @@ fn decode_borrowed_value<'a>(
 
 pub(crate) use super::model_config_deserialize::wire::decode_document_scalar_strings;
 pub(crate) use scalar::normalize_scalar_number;
-
-fn decode_preset_values(
-    input: RawConfigValue,
-) -> Result<BTreeMap<String, RawConfigValue>, SliceError> {
-    let RawConfigValue::Object(mut values) = input else {
-        unreachable!("preset config loader receives an option object")
-    };
-    for (key, value) in &mut values {
-        let Some(definition) = option_definition(key) else {
-            continue;
-        };
-        let kind = definition.kind;
-        let decoded = match value {
-            RawConfigValue::Text(value) if is_vector(kind) || scalar::is_scalar(kind) => {
-                Some(decode_option(kind, value))
-            }
-            RawConfigValue::List(values) if is_string_array(values) => Some(
-                encode_array(kind, values)
-                    .map_err(|error| wire::LexicalError::Invalid(error.to_owned()))
-                    .and_then(|wire| decode_option(kind, &wire)),
-            ),
-            // Numeric/boolean typed representations are not preset wire strings.
-            _ => None,
-        };
-        if let Some(decoded) = decoded {
-            *value = decoded.map_err(|error| match error {
-                wire::LexicalError::ScalarOverflow => SliceError::PresetScalarOverflow(key.clone()),
-                wire::LexicalError::Invalid(message) => {
-                    SliceError::InvalidInput(format!("invalid Orca option {key}: {message}"))
-                }
-            })?;
-        }
-    }
-    Ok(values)
-}
 
 /// Bare empty preset strings on vector-kind options deserialize to EMPTY
 /// vectors upstream (`ConfigOptionStrings::deserialize` Config.hpp:1153-1159
@@ -331,7 +306,7 @@ fn decode_option(kind: OptionValueKind, value: &str) -> Result<RawConfigValue, w
     if scalar::is_scalar(kind) {
         wire::validate_lexical(kind, &value)?;
     }
-    let value = wire::decode(kind, &value).map_err(wire::LexicalError::Invalid)?;
+    let value = wire::decode(kind, &value)?;
     Ok(match value {
         WireValue::Scalar(value) => RawConfigValue::Text(value),
         WireValue::Sequence(values) => {

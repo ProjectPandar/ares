@@ -158,7 +158,7 @@ pub(super) async fn run_direct(
     let presets = files.request(&settings, &filaments, &overrides);
     let mut sliced_plate = ares_core::SlicedPlate::default();
     let mut completed = Vec::new();
-    let archive = if plain_3mf && sliced && !plain_range_unsliced {
+    let archive_result = if plain_3mf && sliced && !plain_range_unsliced {
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
         plain::export(
@@ -274,8 +274,9 @@ pub(super) async fn run_direct(
             (warnings, &version_report),
             (&mut upward_report, &mut completed, &overrides, &pipe),
         )?
-    }
-    .map_err(|err| {
+    };
+    let archive = archive_result.map_err(|err| {
+        crate::preset_sources::log_preset_option_failure(&err, Some(&mut args.diagnostics));
         use ares_core::SliceError;
         let slice_failure = |error, output: &Path, _plate_index: u32| {
             crate::failure::slice_error_to_failure(
@@ -338,6 +339,7 @@ pub(super) async fn run_direct(
                 slice_failure(err, &output, 0)
             }
             SliceError::PresetAdmission(_)
+            | SliceError::InvalidPresetFile(_)
             | SliceError::FileVersionNotSupported
             | SliceError::PostProcessNotSupported
             | SliceError::UnsupportedPresetSource { .. } => crate::failure::slice_error_to_failure(

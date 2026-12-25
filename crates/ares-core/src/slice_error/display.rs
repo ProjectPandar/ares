@@ -45,7 +45,7 @@ impl fmt::Display for SliceError {
             }
             Self::ModelRead(error) => fmt::Display::fmt(error, f),
             Self::PresetAdmission(error) => error.fmt(f),
-            Self::InvalidPresetFile(failure) => f.write_str(failure.text()),
+            Self::InvalidPresetFile(failure) => fmt::Display::fmt(failure, f),
             Self::UnsupportedPresetSource {
                 file,
                 from: Some(from),

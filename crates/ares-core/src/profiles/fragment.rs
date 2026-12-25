@@ -89,7 +89,14 @@ impl ProfileFragment {
     fn from_flattened_config_bytes(input: &[u8]) -> Result<Self, SliceError> {
         let mut values: BTreeMap<String, crate::project::raw_settings::RawConfigValue> =
             serde_json::from_slice(input).map_err(|error| {
-                SliceError::InvalidInput(format!("profile JSON is invalid: {error}"))
+                let reason = format!("profile JSON is invalid: {error}");
+                SliceError::InvalidPresetFile(crate::PresetFileFailure::PresetOption(
+                    crate::PresetOptionFailure {
+                        key: String::new(),
+                        file: String::new(),
+                        error: crate::options::LexicalError::Invalid(reason),
+                    },
+                ))
             })?;
         // Config.cpp:978–1060 loads strings/arrays; other shapes leave defaults.
         values.retain(|_, value| {
@@ -103,7 +110,8 @@ impl ProfileFragment {
             .map_err(SliceError::InvalidInput)?;
         // OrcaSlicer.cpp::load_config_file loads into an empty DynamicPrintConfig;
         // collection defaults belong to resolved presets, not flattened files.
-        Self::from_catalog_values(values, BTreeMap::new(), false, None).map(|(profile, _)| profile)
+        Self::from_catalog_values(values, BTreeMap::new(), false, None, "")
+            .map(|(profile, _)| profile)
     }
 
     pub(super) fn from_catalog_values(
@@ -111,6 +119,7 @@ impl ProfileFragment {
         mut defaults: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
         preserve_default_thumbnails: bool,
         cli_overlay: Option<&mut CliPresetOverlay>,
+        file: &str,
     ) -> Result<(Self, ProjectRuntimeOptionsBuilder), SliceError> {
         // The collection default bypasses the authored thumbnail composite conversion.
         if preserve_default_thumbnails && let Some((key, value)) = input.remove_entry("thumbnails")
@@ -148,10 +157,17 @@ impl ProfileFragment {
         // project loading, before parent/child overlay; keep absence as absence.
         let builder = crate::options::json_deserialize::deserialize_preset_config_for_profile::<
             ProjectSettingsBuilder,
-        >(input)
+        >(input, file)
         .map_err(|error| match error {
-            SliceError::PresetScalarOverflow(_) => error,
-            _ => SliceError::InvalidInput(format!("profile option JSON is invalid: {error}")),
+            SliceError::PresetScalarOverflow(_) | SliceError::InvalidPresetFile(_) => error,
+            SliceError::InvalidInput(reason) => SliceError::InvalidPresetFile(
+                crate::PresetFileFailure::PresetOption(crate::PresetOptionFailure {
+                    key: String::new(),
+                    file: file.to_owned(),
+                    error: crate::options::LexicalError::Invalid(reason),
+                }),
+            ),
+            other => other,
         })?;
         let (authored_printer, authored_process, authored_filament, authored_runtime) =
             builder.into_profile_parts();
