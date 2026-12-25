@@ -6,3 +6,5 @@ mod admission;
 mod bed_adaptation;
 #[path = "cli_route_options/support.rs"]
 mod support;
+#[path = "cli_route_options/transforms.rs"]
+mod transforms;
