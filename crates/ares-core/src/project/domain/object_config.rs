@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 
 use super::{Project, ProjectObject};
-use crate::SliceError;
-use crate::options::deserialize_object_model_field;
+use crate::options::{deserialize_object_model_field, deserialize_region_model_field};
 use crate::profiles::is_print_option;
 use crate::project::model_settings::Metadata;
+use crate::{ObjectOptionOverrides, RegionOptionOverrides, SliceError};
 
 impl Project {
     /// Sets (`Some`) or erases (`None`) one key of an object's config, as the object tab's field
@@ -50,6 +50,62 @@ impl Project {
             .filter(|item| is_print_option(&item.key))
             .map(|Metadata { key, value }| (key, value))
             .collect()
+    }
+
+    /// The settings of an object without its filament, and those of its part `volume` over them.
+    pub(crate) fn model_settings(
+        &self,
+        object: usize,
+        volume: Option<usize>,
+    ) -> Result<BTreeMap<String, String>, SliceError> {
+        let mut own = (
+            ObjectOptionOverrides::default(),
+            RegionOptionOverrides::default(),
+        );
+        for Metadata { key, value } in self.object_metadata(object) {
+            deserialize_object_model_field(key, value, &mut own.0, &mut own.1)?;
+        }
+        let mut settings = own.0.serialized_options()?;
+        settings.extend(own.1.serialized_options()?);
+        if let Some(volume) = volume {
+            let part = &self.objects[object].volumes[volume];
+            settings.extend(part.region_overrides.serialized_options()?);
+        }
+        settings.remove("extruder");
+        Ok(settings)
+    }
+
+    /// Replaces all settings of an object except its filament.
+    pub(crate) fn replace_object_settings(
+        &mut self,
+        object: usize,
+        settings: &BTreeMap<String, String>,
+    ) -> Result<(), SliceError> {
+        let held = self.object_metadata(object);
+        let object = &mut self.objects[object];
+        for item in held.iter().filter(|item| item.key != "extruder") {
+            object.erase_option(&item.key);
+        }
+        for (key, value) in settings {
+            object.set_option(key, Some(value))?;
+        }
+        Ok(())
+    }
+
+    /// Replaces all settings of a part except its filament with the region settings of `settings`.
+    pub(crate) fn replace_part_settings<'a>(
+        &mut self,
+        (object, volume): (usize, usize),
+        settings: impl IntoIterator<Item = (&'a String, &'a String)>,
+    ) -> Result<(), SliceError> {
+        let part = &mut self.objects[object].volumes[volume];
+        let mut overrides = RegionOptionOverrides::default();
+        for (key, value) in settings {
+            deserialize_region_model_field(key.clone(), value.clone(), &mut overrides)?;
+        }
+        overrides.extruder = part.region_overrides.extruder;
+        part.region_overrides = overrides;
+        Ok(())
     }
 
     /// The object's config as saved: the loaded metadata with the plater's edits replacing their

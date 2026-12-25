@@ -66,6 +66,10 @@ impl Project {
     pub(crate) fn set_object_name(&mut self, object: usize, name: String) {
         self.objects[object].name = name;
     }
+
+    pub(crate) fn set_layer_config_ranges(&mut self, object: usize, ranges: Vec<LayerConfigRange>) {
+        self.objects[object].layer_config_ranges = ranges;
+    }
 }
 
 impl ProjectObject {

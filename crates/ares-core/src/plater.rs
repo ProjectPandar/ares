@@ -84,6 +84,7 @@ mod scale;
 mod scale_to_fit;
 mod selection;
 mod session;
+mod settings_clipboard;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;
@@ -109,6 +110,7 @@ pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
 pub use session::{PlaterPlate, PlaterSession};
+pub use settings_clipboard::SettingsClipboard;
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
 pub(crate) use slice_tower_fit::{
     cli_recenter_bounds, cli_shrink_tower_bounds, fit_slice_wipe_tower,

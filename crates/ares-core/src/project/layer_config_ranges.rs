@@ -111,6 +111,11 @@ impl LayerConfigRange {
         self.max_z
     }
 
+    /// The filament of the range; the object list shows only ranges with one.
+    pub fn filament(&self) -> Option<i32> {
+        self.region_overrides.extruder.map(|slot| slot.0)
+    }
+
     pub(crate) fn layer_height(&self) -> Option<OrcaFloat> {
         self.layer_height
     }
@@ -261,9 +266,14 @@ fn parse_ranges(source: Vec<LayerRange>) -> Result<Vec<LayerConfigRange>, SliceE
 pub(super) fn collect_decoded_ranges(
     source: impl IntoIterator<Item = Result<LayerConfigRange, SliceError>>,
 ) -> Result<Vec<LayerConfigRange>, SliceError> {
+    Ok(merged(source.into_iter().collect::<Result<Vec<_>, _>>()?))
+}
+
+/// A `t_layer_config_ranges` (`Slicing.hpp:159`) of `source`: sorted by limits, and of ranges with the
+/// same limits the last.
+pub(crate) fn merged(source: impl IntoIterator<Item = LayerConfigRange>) -> Vec<LayerConfigRange> {
     let mut ranges = Vec::<LayerConfigRange>::new();
     for parsed in source {
-        let parsed = parsed?;
         if let Some(index) = ranges
             .iter()
             .position(|old| old.min_z == parsed.min_z && old.max_z == parsed.max_z)
@@ -278,7 +288,7 @@ pub(super) fn collect_decoded_ranges(
             .total_cmp(&right.min_z)
             .then_with(|| left.max_z.total_cmp(&right.max_z))
     });
-    Ok(ranges)
+    ranges
 }
 
 fn parse_bound(value: &str, name: &str) -> Result<f64, SliceError> {

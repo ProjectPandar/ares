@@ -79,6 +79,7 @@ pub use import::{
     import_three_mf,
 };
 pub use layer_config_ranges::LayerConfigRange;
+pub(crate) use layer_config_ranges::merged as merged_layer_ranges;
 pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
     load::is_bbl_family_archive(input).unwrap_or(false)
 }
