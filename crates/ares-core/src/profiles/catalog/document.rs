@@ -1,5 +1,6 @@
 pub(super) mod cache;
 mod child;
+mod index;
 mod source;
 
 pub(in crate::profiles) use source::fold_inherited_from;
@@ -73,6 +74,12 @@ pub(in crate::profiles) struct VendorEntry {
 }
 
 impl VendorEntry {
+    pub(super) fn from_name_and_subpath(name: String, sub_path: String) -> Self {
+        let mut metadata = BTreeMap::new();
+        metadata.insert("name".to_owned(), Value::String(name));
+        Self { sub_path, metadata }
+    }
+
     pub(super) fn row_name(&self) -> Option<&str> {
         self.metadata
             .iter()
@@ -129,46 +136,6 @@ pub(in crate::profiles) fn deserialize_includes<'de, D: serde::Deserializer<'de>
     })
 }
 
-fn decode_explicit_vendor_index(
-    vendor: &str,
-    fields: BTreeMap<String, Value>,
-) -> Result<VendorIndex, crate::SliceError> {
-    const SCALARS: [&str; 4] = ["version", "url", "description", "name"];
-    let mut canonical = BTreeMap::new();
-    // PresetBundle.cpp:8232–8261 validates each surviving scalar spelling in key order.
-    for (spelling, value) in fields {
-        let Some(key) = SCALARS
-            .into_iter()
-            .find(|key| spelling.eq_ignore_ascii_case(key))
-        else {
-            canonical.insert(spelling, value);
-            continue;
-        };
-        if key == "description" {
-            // Native only logs this value and accepts any JSON type.
-            continue;
-        }
-        let text = value.as_str().ok_or_else(|| {
-            crate::SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
-                "vendor index {spelling} must be a string"
-            )))
-        })?;
-        if key == "version" && crate::project::preset_version::parse(text).is_none() {
-            return Err(crate::SliceError::VendorVersionInvalid {
-                vendor: vendor.to_owned(),
-                version: text.to_owned(),
-            });
-        }
-        if key != "url" {
-            canonical.insert(key.to_owned(), value);
-        }
-    }
-    canonical
-        .entry("name".to_owned())
-        .or_insert_with(|| Value::String(String::new()));
-    decode_vendor_index(canonical).map_err(invalid_vendor_index)
-}
-
 fn decode_vendor_index(mut fields: BTreeMap<String, Value>) -> serde_json::Result<VendorIndex> {
     // PresetBundle.cpp:8262–8277 appends each distinct matching list in parsed key order.
     for key in [
@@ -217,6 +184,7 @@ fn invalid_vendor_index(error: serde_json::Error) -> crate::SliceError {
 pub struct VendorManifest {
     pub(in crate::profiles) id: String,
     pub(in crate::profiles) index: VendorIndex,
+    pub(in crate::profiles) errors: usize,
 }
 
 impl VendorManifest {
@@ -239,35 +207,48 @@ impl VendorManifest {
         Ok(Some(Self {
             id: id.into(),
             index,
+            errors: 0,
         }))
     }
 
     /// Parses an explicit vendor index JSON with optional root metadata.
     pub fn parse(id: impl Into<String>, index_json: &[u8]) -> Result<Self, crate::SliceError> {
         let id = id.into();
-        let fields = last_wins_object(crate::profiles::without_utf8_bom(index_json))
+        let value: Value = serde_json::from_slice(crate::profiles::without_utf8_bom(index_json))
             .map_err(invalid_vendor_index)?;
-        let index = decode_explicit_vendor_index(&id, fields)?;
-        Ok(Self { id, index })
+        let (index, errors) = index::decode_explicit_vendor_index(&id, value)?;
+        Ok(Self { id, index, errors })
     }
 
     pub fn id(&self) -> &str {
         &self.id
     }
 
-    pub fn sub_paths(&self) -> impl Iterator<Item = &str> {
+    pub fn error_count(&self) -> usize {
+        self.errors
+    }
+
+    pub fn machine_model_sub_paths(&self) -> impl Iterator<Item = &str> {
         self.index
             .machine_model_list
             .iter()
             .map(|entry| entry.sub_path.as_str())
-            .chain(
-                self.index
-                    .machine_list
-                    .iter()
-                    .chain(&self.index.process_list)
-                    .chain(&self.index.filament_list)
-                    .map(|entry| entry.sub_path.as_str()),
-            )
+    }
+
+    /// `PresetBundle.cpp:8531-8533`: preset subfiles load in
+    /// `process_list`, `filament_list`, `machine_list` order.
+    pub fn preset_sub_paths(&self) -> impl Iterator<Item = &str> {
+        self.index
+            .process_list
+            .iter()
+            .chain(&self.index.filament_list)
+            .chain(&self.index.machine_list)
+            .map(|entry| entry.sub_path.as_str())
+    }
+
+    pub fn sub_paths(&self) -> impl Iterator<Item = &str> {
+        self.machine_model_sub_paths()
+            .chain(self.preset_sub_paths())
     }
 }
 

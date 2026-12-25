@@ -312,6 +312,7 @@ impl VendorManifest {
         Ok(Self {
             id,
             index: input.index,
+            errors: 0,
         })
     }
 }
