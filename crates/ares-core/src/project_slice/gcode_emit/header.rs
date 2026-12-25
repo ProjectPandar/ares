@@ -139,9 +139,10 @@ pub(super) fn append_width_block(
             || object.object.enforce_support_layers.0 > 0
             || object.object.raft_layers.0 > 0
     });
-    // PrintApply.cpp's shared-region loop never inserts into region_set.
+    // PrintApply.cpp:2189-2206 collects each object's own PrintObjectRegions
+    // before toolpath sharing (Print.cpp:3314-3379) and never inserts into region_set.
     for object in &traversal.resolved.objects {
-        for region in &object.all_regions {
+        for region in &object.own_regions {
             append_region_width_block(output, traversal, first, region, has_support)?;
         }
     }
