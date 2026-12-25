@@ -329,7 +329,7 @@ pub fn export_assembled_project_3mf(
             archive.filament_color.clone_from(color);
         }
         let object_count = archive.objects.len() as u32;
-        let (plate_settings_bytes, member) = sliced::sliced_member(
+        let (plate_settings_bytes, mut member) = sliced::sliced_member(
             processed,
             archive,
             (plate_id, next_print_object_id),
@@ -340,6 +340,11 @@ pub fn export_assembled_project_3mf(
                 EffectivePlate::find(&plate_settings, plate_id),
             ),
         );
+        if let Some(record) = EffectivePlate::find(&plate_settings, plate_id)
+            && !record.instances.is_empty()
+        {
+            member.object_ids.clone_from(&record.instances);
+        }
         next_print_object_id += object_count;
         if settings.is_none() {
             settings = Some(if request.saved_project {

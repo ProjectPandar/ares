@@ -1,4 +1,5 @@
 mod actions;
+mod export_3mf;
 mod slice;
 pub(crate) use actions::{check_direct_list_conflict, run_direct_list};
 use slice::slice_loaded_assembly;
