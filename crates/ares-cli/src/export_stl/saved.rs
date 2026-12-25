@@ -82,8 +82,12 @@ pub(super) fn export(
     } else {
         None
     };
-    let project = match project.into_refreshed_project(&request, refresh.as_ref(), catalog.as_ref())
-    {
+    let project = match project.into_refreshed_project(
+        &request,
+        refresh.as_ref(),
+        catalog.as_ref(),
+        args.uptodate,
+    ) {
         Ok(project) => project,
         Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
             return Err(mixed_filament_load_failure(error, report, upward));

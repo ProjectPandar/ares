@@ -293,6 +293,7 @@ fn settings_export_failure(
         }
         SliceError::PresetAdmission(_)
         | SliceError::ProcessNotCompatible
+        | SliceError::MachineSwitchDefaultProcess { .. }
         | SliceError::InvalidValuesInProject(_)
         | SliceError::InvalidPresetFile(_)
         | SliceError::FilamentSupportCount { .. }
@@ -303,12 +304,18 @@ fn settings_export_failure(
             {
                 log.process_not_compatible();
             }
+            let upward = if matches!(error, SliceError::MachineSwitchDefaultProcess { .. }) {
+                upward
+            } else {
+                Vec::new()
+            };
             slice_error_to_failure(
                 error,
                 request.report,
                 #[cfg(target_os = "linux")]
                 0,
             )
+            .with_upward_report(upward)
         }
         other => io::Error::other(other).into(),
     }
@@ -373,11 +380,8 @@ pub(super) fn write(destination: &Path, json: &[u8]) -> Result<(), CliFailure> {
         io::stdout().lock().write_all(json)?;
     } else {
         // ConfigBase::save_to_json serializes before replacing the destination.
-        let parent = destination
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        let parent = destination.parent().filter(|p| !p.as_os_str().is_empty());
+        let mut file = tempfile::NamedTempFile::new_in(parent.unwrap_or_else(|| Path::new(".")))?;
         file.write_all(json)?;
         file.persist(destination).map_err(|error| error.error)?;
     }

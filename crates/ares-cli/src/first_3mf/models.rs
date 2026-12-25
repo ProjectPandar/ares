@@ -35,7 +35,7 @@ pub(super) fn take_first_project(
             let filaments = as_load_settings_files(&presets.filaments);
             let request = presets.request(&settings, &filaments, &args.print_overrides);
             project
-                .into_refreshed_project(&request, refresh.as_ref(), None)
+                .into_refreshed_project(&request, refresh.as_ref(), None, args.uptodate)
                 .map(Some)
         }
         None => {
@@ -49,6 +49,10 @@ pub(super) fn take_first_project(
         .map_err(|error| match error {
             SliceError::MixedFilamentInvalid { .. } => {
                 mixed_filament_load_failure(error, report, upward)
+            }
+            SliceError::MachineSwitchDefaultProcess { .. } => {
+                preset_stage_failure(error, &mut args.diagnostics, report)
+                    .with_upward_report(upward)
             }
             error => preset_stage_failure(error, &mut args.diagnostics, report),
         })?

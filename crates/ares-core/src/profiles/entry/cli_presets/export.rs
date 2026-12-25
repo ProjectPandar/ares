@@ -15,17 +15,20 @@ impl CliPresetProject {
         request: &LoadSettingsRequest<'_>,
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
+        uptodate: bool,
     ) -> Result<Project, SliceError> {
         let loaded = self
             .loaded
             .ok_or_else(|| SliceError::InvalidInput("expected a saved 3MF".to_owned()))?;
-        let retained =
-            refresh.map(|presets| crate::profiles::ProjectPresetRefresh::native(presets, false));
+        let retained = refresh.map(|presets| {
+            crate::profiles::ProjectPresetRefresh::native(presets, false)
+                .with_cli_uptodate(uptodate)
+        });
         crate::profiles::project_for_3mf_export(
             (self.input.as_slice(), request, &ConfigOverrides::default()),
             loaded,
             retained,
-            (catalog, false),
+            (catalog, uptodate),
         )
         .map(|(project, _)| project)
     }

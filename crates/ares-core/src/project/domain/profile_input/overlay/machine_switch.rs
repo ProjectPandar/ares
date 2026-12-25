@@ -74,3 +74,50 @@ pub(crate) fn machine_switch(
         rename_process: cli_bbl_3mf,
     }))
 }
+
+/// `OrcaSlicer.cpp:1544-1551,1824-1826,2321-2323,3336-3341,3409,3466-3481`:
+/// when `machine_switch` runs without a loaded process and either the extruder
+/// count or variant count changes, Native loads the new machine's
+/// `default_print_profile` from `<resources>/profiles/BBL/process_full/`.
+pub(crate) fn check_variant_change(
+    embedded_raw: &ProjectSettingsRaw,
+    merged: &ProjectSettingsRaw,
+    profile_raw: &ProjectSettingsRaw,
+    refreshed_process: bool,
+) -> Result<(), SliceError> {
+    let current_extruder_count = vector_len_or_default(embedded_raw, "nozzle_diameter");
+    let print_source = if refreshed_process {
+        merged
+    } else {
+        embedded_raw
+    };
+    let current_print_variant_count = vector_len_or_default(print_source, "print_extruder_variant");
+    let (new_extruder_count, new_printer_variant_count) = if merged.contains_key("nozzle_diameter")
+    {
+        (
+            merged.decoded_vector_len("nozzle_diameter"),
+            vector_len_or_default(merged, "printer_extruder_variant"),
+        )
+    } else {
+        (1, 1)
+    };
+    if current_extruder_count == new_extruder_count
+        && current_print_variant_count == new_printer_variant_count
+    {
+        return Ok(());
+    }
+    let profile = profile_raw
+        .get("default_print_profile")
+        .and_then(crate::project::raw_settings::RawConfigValue::token)
+        .unwrap_or_default()
+        .to_owned();
+    Err(SliceError::MachineSwitchDefaultProcess { profile })
+}
+
+fn vector_len_or_default(raw: &ProjectSettingsRaw, key: &str) -> usize {
+    if raw.contains_key(key) {
+        raw.decoded_vector_len(key)
+    } else {
+        1
+    }
+}

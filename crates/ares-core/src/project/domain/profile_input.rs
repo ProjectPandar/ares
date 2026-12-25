@@ -261,4 +261,4 @@ fn shift_first_slot(value: &RawConfigValue, offset: f64) -> Option<RawConfigValu
 mod overlay;
 
 pub(crate) use overlay::SelectedProfile;
-use overlay::{OverlayContext, machine_switch, merged_profile_raw};
+use overlay::{OverlayContext, check_variant_change, machine_switch, merged_profile_raw};
