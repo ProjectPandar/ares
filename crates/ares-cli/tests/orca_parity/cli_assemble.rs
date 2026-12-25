@@ -2,6 +2,8 @@
 
 #[path = "cli_assemble/export_3mf_assemble.rs"]
 mod export_3mf_assemble;
+#[path = "cli_assemble/export_3mf_list.rs"]
+mod export_3mf_list;
 #[path = "cli_assemble/fixture.rs"]
 mod fixture;
 #[path = "cli_assemble/list_arrange.rs"]

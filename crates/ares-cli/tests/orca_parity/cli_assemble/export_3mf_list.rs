@@ -1,0 +1,162 @@
+//! End-to-end parity for `--load-assemble-list --export-3mf` across 1-plate and
+//! 2-plate lists, unsliced and `--slice 0/1/2`
+//! (`OrcaSlicer.cpp:823-1097,5375-5606,6389,7340-7405`, `bbs_3mf.cpp:6418`).
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde_json::json;
+
+use super::route_harness::{parity_fixture, preset_paths, run_ares, run_native};
+use crate::{
+    case_support::{
+        export_3mf::{archive_members, compare_archive_members},
+        export_3mf_sliced::compare_sliced_archives,
+    },
+    golden::compare_ordered_bytes_generator_only,
+    native_wall_clock::result_comparison_bytes,
+    runner::OrcaRunner,
+};
+
+fn pair_dirs(name: &str) -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("assemble-list-3mf-{name}-"))
+        .tempdir()
+        .unwrap();
+    let n = dir.path().join("native");
+    let a = dir.path().join("ares");
+    fs::create_dir_all(&n).unwrap();
+    fs::create_dir_all(&a).unwrap();
+    (dir, n, a)
+}
+
+fn compare_case(runner: &OrcaRunner, label: &str, list_json: &str, slice: Option<&str>) {
+    let (_tmp, n, a) = pair_dirs(label);
+    let (settings, filament) = preset_paths();
+    for root in [&n, &a] {
+        fs::write(root.join("list.json"), list_json).unwrap();
+    }
+    let mut args = vec!["--debug", "0", "--load-assemble-list", "list.json"];
+    if let Some(selector) = slice {
+        args.extend_from_slice(&["--slice", selector]);
+    }
+    args.extend_from_slice(&[
+        "--export-3mf",
+        "out.3mf",
+        "--load-settings",
+        &settings,
+        "--load-filaments",
+        &filament,
+    ]);
+    let native = run_native(runner, &n, &args);
+    let ares = run_ares(&a, None, &args);
+    assert_eq!(
+        native.code,
+        Some(0),
+        "{label}: native failed: {}",
+        native.stderr
+    );
+    assert_eq!(
+        ares.code,
+        Some(0),
+        "{label}: ares failed (rc={:?}): {}",
+        ares.code,
+        ares.stderr
+    );
+    assert_eq!(ares.stderr, native.stderr, "{label}: stderr");
+    let native_keys: Vec<_> = native.files.keys().cloned().collect();
+    let ares_keys: Vec<_> = ares.files.keys().cloned().collect();
+    assert_eq!(ares_keys, native_keys, "{label}: output inventory");
+    assert_eq!(
+        result_comparison_bytes(&ares.files["result.json"]),
+        result_comparison_bytes(&native.files["result.json"]),
+        "{label}: result.json"
+    );
+    for (name, expected) in &native.files {
+        if name.ends_with(".gcode") {
+            compare_ordered_bytes_generator_only(expected, &ares.files[name])
+                .unwrap_or_else(|err| panic!("{label} {name}: {err}"));
+        }
+    }
+    let native_3mf = n.join("out/out.3mf");
+    let ares_3mf = a.join("out/out.3mf");
+    if slice.is_some() {
+        compare_sliced_archives(&native_3mf, &ares_3mf);
+    } else {
+        compare_archive_members(
+            &archive_members(&native_3mf),
+            &archive_members(&ares_3mf),
+            &ares_3mf,
+        );
+    }
+}
+
+fn fixture_path(rel: &str) -> String {
+    parity_fixture(rel).display().to_string()
+}
+
+#[test]
+fn assemble_list_export_3mf_single_plate_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let cube = fixture_path("cube10.stl");
+    let list = json!({
+        "plates": [{
+            "plate_name": "Plate 1",
+            "need_arrange": true,
+            "objects": [{
+                "path": cube,
+                "count": 1,
+                "filaments": [1],
+                "pos_x": [60],
+                "pos_y": [70]
+            }]
+        }]
+    })
+    .to_string();
+    compare_case(&runner, "list1p-unsliced", &list, None);
+    compare_case(&runner, "list1p-slice1", &list, Some("1"));
+}
+
+#[test]
+fn assemble_list_export_3mf_two_plates_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let cube = fixture_path("cube10.stl");
+    let overhang = fixture_path("overhang.stl");
+    let list = json!({
+        "plates": [
+            {
+                "plate_name": "Plate 1",
+                "need_arrange": true,
+                "objects": [{
+                    "path": cube,
+                    "count": 1,
+                    "filaments": [1],
+                    "pos_x": [60],
+                    "pos_y": [70]
+                }]
+            },
+            {
+                "plate_name": "Plate 2",
+                "need_arrange": false,
+                "objects": [{
+                    "path": overhang,
+                    "count": 1,
+                    "filaments": [1],
+                    "pos_x": [120],
+                    "pos_y": [100]
+                }]
+            }
+        ]
+    })
+    .to_string();
+    compare_case(&runner, "list2p-unsliced", &list, None);
+    compare_case(&runner, "list2p-slice0", &list, Some("0"));
+    compare_case(&runner, "list2p-slice1", &list, Some("1"));
+    compare_case(&runner, "list2p-slice2", &list, Some("2"));
+}
