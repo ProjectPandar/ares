@@ -96,3 +96,32 @@ fn tool_change_lift_without_retraction_matches_native() {
     ];
     run_case("sweep-zero-retraction-", argv, &runner);
 }
+
+// `Config.hpp:856-862,985-995`: `Print::apply` keeps the default of a scalar or nullable float
+// option that differs from it by less than `EPSILON`; `filament_diameter` compares exactly.
+#[test]
+fn options_near_their_defaults_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let parity = super::repo_root().join("tests/parity");
+    let fixture = parity.join("last-digit-differences");
+    let argv = vec![
+        OsString::from("--outputdir"),
+        OsString::from("out"),
+        OsString::from("--slice"),
+        OsString::from("0"),
+        OsString::from("--load-settings"),
+        OsString::from(format!(
+            "{};{}",
+            parity
+                .join("direct-stl-process-compatibility/machine.json")
+                .display(),
+            fixture.join("near-default-process.json").display()
+        )),
+        OsString::from("--load-filaments"),
+        fixture.join("near-default-filament.json").into_os_string(),
+        parity.join("cube10.stl").into_os_string(),
+    ];
+    run_case("sweep-near-default-options-", argv, &runner);
+}
