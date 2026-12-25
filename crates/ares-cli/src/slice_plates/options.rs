@@ -46,6 +46,7 @@ pub(crate) struct PlateOptions<'a> {
     pub export_before_slice: bool,
     pub enable_timelapse: bool,
     pub export_slicedata: Option<&'a Path>,
+    pub load_slicedata: Option<&'a Path>,
     pub slicedata_conflict_after_slice: bool,
     pub diagnostics: Option<&'a mut DiagnosticLog>,
     #[cfg(target_os = "linux")]
@@ -97,6 +98,7 @@ impl<'a> From<&'a SliceArgs> for PlateOptions<'a> {
             export_before_slice: false,
             enable_timelapse: false,
             export_slicedata: args.slice_export_slicedata(),
+            load_slicedata: args.slice_load_slicedata(),
             slicedata_conflict_after_slice: args.slicedata_conflict()
                 == Some(crate::args::ConflictTiming::AfterSlice),
             diagnostics: None,
@@ -139,6 +141,14 @@ impl SliceLog<'_, '_> {
         move |event| {
             if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
                 log.gcode_diagnostic(self.directory, event);
+            }
+        }
+    }
+
+    pub(super) fn slicedata_fallback(&self) -> impl Fn(u32, i32) + '_ {
+        move |plate, ret| {
+            if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
+                log.slicedata_load_fallback(plate, ret);
             }
         }
     }

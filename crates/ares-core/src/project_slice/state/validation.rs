@@ -10,7 +10,7 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
     (cancel, reuse_shared, slicedata_load): (
         &crate::CancelToken,
         bool,
-        Option<&crate::SliceDataLoad>,
+        super::super::slicedata::load::SliceDataAccess<'_>,
     ),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;

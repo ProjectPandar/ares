@@ -207,7 +207,7 @@ pub(super) struct AppliedPlate {
 
 pub(super) fn apply_plate(
     mut project: Project,
-    (selected_printer, slicedata_load): (Option<&str>, Option<&crate::SliceDataLoad>),
+    (selected_printer, slicedata_load): (Option<&str>, super::slicedata::load::SliceDataAccess<'_>),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
     after_volume_checks: impl FnOnce(&Project),
@@ -255,7 +255,6 @@ pub(super) fn apply_plate(
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,
     };
-    super::slicedata::load::resolve(&project, &resolved, slicedata_load)?;
     super::belt::admit(&project, &resolved)?;
     // OrcaSlicer.cpp:6564-6573: an empty plate is rejected before Print::validate
     // (the after-validate check at 7047-7055 remains as well).
@@ -291,6 +290,7 @@ pub(super) fn apply_plate(
             SliceError::EMPTY_PLATE_REASON.to_owned(),
         ));
     }
+    super::slicedata::load::admit_plate(&project, &resolved, slicedata_load)?;
     let report_config = if assembly_settings_applied {
         base_report_config
     } else {
@@ -305,6 +305,13 @@ pub(super) fn apply_plate(
 }
 
 impl AppliedPlate {
+    pub(super) fn admit_slicedata(
+        &self,
+        access: super::slicedata::load::SliceDataAccess<'_>,
+    ) -> Result<(), SliceError> {
+        super::slicedata::load::admit_plate(&self.project, &self.resolved, access)
+    }
+
     pub(super) fn report(&self, report: &mut crate::SlicedPlate) {
         self.report_config.write(report);
     }

@@ -148,11 +148,11 @@ pub(super) async fn run(
     let mut log_validation_warning = validation_warnings.callback(&pipe);
     #[cfg(not(target_os = "linux"))]
     let mut log_validation_warning = validation_warnings.callback();
+    let log_slicedata = validation_warnings.slicedata_fallback();
     let context = crate::custom_gcodes::load_direct_stl(context::base(args), args, &output)?
-        .with_validation_warning(&mut log_validation_warning);
-    let mut export_after = None;
-    let mut completed = Vec::new();
-    let context = context.with_cli_path_conflict_check();
+        .with_validation_warning(&mut log_validation_warning)
+        .with_cli_slicedata_fallback(&log_slicedata);
+    let (mut export_after, mut completed) = (None, Vec::new());
     let output_name = std::cell::RefCell::new(None);
     let context = crate::gcode_file_sink::with_output(context, (filename, &output), &output_name);
     let limit = args.mstpp.last().copied().unwrap_or_default();

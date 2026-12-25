@@ -243,7 +243,10 @@ fn precheck(
             *current = id;
             let state = state::apply_plate(
                 project.plate_view(id, false)?,
-                (selected_printer, context.slicedata_load.as_ref()),
+                (
+                    selected_printer,
+                    super::slicedata::load::SliceDataAccess::none(),
+                ),
                 state::PlateValidation {
                     print: source.validate_print,
                     cli: true,

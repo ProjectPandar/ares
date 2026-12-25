@@ -10,7 +10,7 @@ pub(in crate::project_slice) fn prepare_project_source(
     cli_manual_filament_check: bool,
     cancel: &crate::CancelToken,
     reuse_shared: bool,
-    slicedata_load: Option<&crate::SliceDataLoad>,
+    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {

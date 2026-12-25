@@ -19,7 +19,6 @@ mod outcome;
 mod presets;
 mod repetitions;
 mod replacement;
-mod slicedata;
 mod time_limit;
 use presets::ProjectPresets;
 pub(super) async fn run(
@@ -48,7 +47,6 @@ pub(super) async fn run(
         files,
     );
     let (bytes_arc, preloaded_project) = guards::read_input(args, &output, admission)?;
-    let bytes = bytes_arc.as_slice();
     errors::reject_saved_stl_flags(
         (&args.clone_objects, &args.load_filament_ids),
         &mut args.diagnostics,
@@ -96,6 +94,7 @@ pub(super) async fn run(
                 export_before_slice,
                 enable_timelapse: args.enable_timelapse,
                 export_slicedata,
+                load_slicedata: args.slice_load_slicedata(),
                 slicedata_conflict_after_slice,
                 diagnostics: Some(&mut diagnostics),
                 #[cfg(target_os = "linux")]
@@ -199,11 +198,7 @@ pub(super) async fn run(
         .with_enable_timelapse(args.enable_timelapse)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_load_placement(true);
-    let probe = slicedata::ProbeArgs {
-        overrides: &overrides,
-        context: &context,
-    };
-    let load = slicedata::resolve(args, bytes, plate, &presets, probe);
+    let load = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let mut downward_machines = Vec::new();
     let targets = presets.downward_targets(&project, (args, &output))?;
     let context = crate::custom_gcodes::load(
@@ -228,7 +223,9 @@ pub(super) async fn run(
         diagnostics.borrow_mut().gcode_diagnostic(directory, event)
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
+    let log_slicedata = |plate, ret| diagnostics.borrow_mut().slicedata_load_fallback(plate, ret);
     let context = context
+        .with_cli_slicedata_fallback(&log_slicedata)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
         .with_validation_warning(&mut log_validation_warning);

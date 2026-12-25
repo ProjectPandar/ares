@@ -21,7 +21,7 @@ pub fn probe_slicedata_load(
         Option<&crate::PresetCatalogHandle>,
         Option<&crate::NativeRefreshPresets>,
     ),
-    context: SlicerContext<'_>,
+    mut context: SlicerContext<'_>,
 ) -> Result<(), SliceError> {
     let mut project = crate::CliPresetProject::open_3mf(input.to_vec(), allow_newer_file)?;
     if repair {
@@ -45,6 +45,7 @@ pub fn probe_slicedata_load(
         Some(_) => ProjectInput::Bytes(input),
     };
     let validate_post_process = source_input.has_embedded_3mf();
+    let cancel = context.cancel_token();
     super::state::probe_project_source(
         ProjectSource {
             filename: "",
@@ -80,8 +81,11 @@ pub fn probe_slicedata_load(
             edits: &crate::plater::NO_EDITS,
         },
         context.cli_manual_filament_check,
-        context.cancel_ref(),
-        context.slicedata_load.as_ref(),
+        &cancel,
+        super::slicedata::load::SliceDataAccess {
+            load: context.slicedata_load.as_mut(),
+            fallback: None,
+        },
     )
 }
 
